@@ -137,7 +137,7 @@ structure CheckedSpec (T : TypeTable) (W : NodeRef → Prop) where
   (`Program.tysIn`). -/
   ok : ∀ v ∈ spec.services, v.TysWithin (Ty.Ok T true)
 
-theorem CheckedSpec.within (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.TysWithin (·.within T.size = true) :=
+theorem CheckedSpec.within (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.TysWithin (·.within T.has = true) :=
   fun v hv => (c.ok v hv).mono fun _ h => h.within
 
 theorem CheckedSpec.tys (c : CheckedSpec T W) : c.program.TysWithin := c.program.tysWithin
@@ -360,15 +360,15 @@ theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} 
 theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
     {P : List (AnySite T)} {W : NodeRef → Prop}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
-    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true) {v : UnresolvedService T}
+    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true) {v : UnresolvedService T}
     (hv : v ∈ s.services) (hreach : v.Reach P W) : ∀ t ∈ pendingTys v, t.embeddable T = true := by
   have hw := hQ.services v hv
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
-  have hfield : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.holdsFn T = false ∧ t.declOk T.toList = true := by
+  have hfield : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.holdsFn T = false ∧ t.declOk T.decl = true := by
     intro sh hsh t ht
     obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
     have hin := shapes_inSites hreach hsh
-    have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.toList = true :=
+    have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
       fun x hx => ⟨x.source.hF, (hsites x hx).2⟩
     simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
@@ -385,7 +385,7 @@ theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : 
         (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) d hd
       simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hext
       exact ⟨(Ty.isStructureFree_of_isPlain _ (hext _ hi)).2, (DeclaredV.TysWithin.wire (hw.declared _ hxd) _ hi).decl⟩
-    · show (Ty.tuple sh.ensures.capturedΓ).holdsFn T = false ∧ (Ty.tuple sh.ensures.capturedΓ).declOk T.toList = true
+    · show (Ty.tuple sh.ensures.capturedΓ).holdsFn T = false ∧ (Ty.tuple sh.ensures.capturedΓ).declOk T.decl = true
       rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
       · rw [he]; exact ⟨rfl, rfl⟩
       · rw [he]; exact hsite _ (hin.2 es hes)
@@ -399,7 +399,7 @@ theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : 
 theorem loadedTys_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
     {P : List (AnySite T)} {W : NodeRef → Prop}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
-    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true)
+    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true)
     (hreach : ∀ v ∈ s.services, v.Reach P W) : ∀ v ∈ s.services, v.loadedTys = true := by
   intro v hv
   have hw := hQ.services v hv
@@ -500,7 +500,7 @@ theorem check_ok {T : TypeTable} {W : NodeRef → Prop} {r : Ty} (p : Program T 
     (h : UnresolvedSpec.illegal s handles p.defs.sites sent = []) :
     ∀ v ∈ (UnresolvedSpec.resolveChecked h).services, Checked p.defs.sites W v := by
   have hP := p.sitesUnique
-  have hsites : ∀ x ∈ p.defs.sites, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true :=
+  have hsites : ∀ x ∈ p.defs.sites, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
     fun x hx => ⟨(p.sitesOk x hx).below rfl, (p.sitesOk x hx).decl⟩
   have hloaded := loadedTys_of p.table h hQ hsites hreach
   have hok := wireOk_of p.table h hQ

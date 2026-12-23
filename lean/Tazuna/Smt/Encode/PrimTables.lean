@@ -166,9 +166,9 @@ theorem tableGet_ok : PrimOk T M L .tableGet := by
   intro pl args hp t s h X; cases h
   refine rel_one (hr := rfl) ?_ ?_; · exact fun _ _ => trivial
   refine fun xs (x, k, _) ⟨hx, hk, _⟩ => termOf_keeps (T := T) (M := M) fun kt _ hkt => .bind (lookupCode_keeps (T := T) (M := M) _ _) fun h1 r hr =>
-    .bind (adt_keeps M (i := 1) (args := [argOf args 1, Ty.nil]) ⟨0, by simp⟩) fun h2 ok hok =>
-    .bind (adt_keeps M (i := 0) (args := []) ⟨0, by simp⟩) fun h3 nil hnil =>
-    .bind (adt_keeps M (i := 1) (args := [argOf args 1, Ty.nil]) ⟨1, by simp⟩) fun h4 err herr => one_keeps ((ite_keeps _ _ _).mono fun X hX h => ?_)
+    .bind (adt_keeps M (i := .prelude .result) (args := [argOf args 1, Ty.nil]) ⟨0, by simp⟩) fun h2 ok hok =>
+    .bind (adt_keeps M (i := .prelude .nil) (args := []) ⟨0, by simp⟩) fun h3 nil hnil =>
+    .bind (adt_keeps M (i := .prelude .result) (args := [argOf args 1, Ty.nil]) ⟨1, by simp⟩) fun h4 err herr => one_keeps ((ite_keeps _ _ _).mono fun X hX h => ?_)
   have hX := (Build.le _).trans hX
   obtain ⟨hhit, hval⟩ := hr X (by le_chain) x k (Rel.term (c := xs.hd) hx rfl (by le_chain)) (hkt X (by le_chain) k (Rel.le (by le_chain) hk))
   rw [h M]
@@ -186,7 +186,7 @@ theorem tableLookup_ok : PrimOk T M L .tableLookup := by
   refine fun xs (x, k, e, n, _) ⟨hx, hk, he, hn, _⟩ => termOf_keeps (T := T) (M := M) fun kt _ hkt =>
     .bind (lookupCode_keeps (T := T) (M := M) _ _) fun h1 r hr => .needs fun hv1 =>
     .bind (CodeIn.item_keeps hv1 (Rel.le h1 hn) r.2) fun h2 v hv =>
-    termOf_keeps (T := T) (M := M) fun rj _ hrj => .bind (adt_keeps M (i := 1) (args := [argOf args 2, argOf args 3]) ⟨1, by simp⟩) fun h3 err herr =>
+    termOf_keeps (T := T) (M := M) fun rj _ hrj => .bind (adt_keeps M (i := .prelude .result) (args := [argOf args 2, argOf args 3]) ⟨1, by simp⟩) fun h3 err herr =>
     .ofG <| .mono (choose_keeps (T := T) (M := M) (lookupBy (Ty.deq T _) k x.1).isSome) fun X hX h => ?_
   have hX := (Build.le _).trans hX
   have hX2 := h2.trans (h3.trans hX)

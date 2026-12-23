@@ -48,7 +48,7 @@ theorem relAlts_proj (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact hi
 
-theorem adtView_den {i : Nat} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length) (F : Found L (.adt i args))
+theorem adtView_den {i : TypeName} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length) (F : Found L (.adt i args))
     {X : TermTable} (s : Tm (L.sort (.adt i args))) (x : (Ty.adt i args).den T)
     (hx : RelV L (.adt i args) x (X.den M s.id)) :
     (X.den M s.id).is F.d v = (Alts.proj (Adt.toAlts x) v).isSome ∧

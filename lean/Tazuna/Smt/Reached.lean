@@ -128,7 +128,7 @@ theorem within_congr {v : ServiceV T} {lf : LayoutFacts v} {s s' : State v} (h :
 
 structure Embeddable (v : ServiceV T) (lf : LayoutFacts v) : Prop where
   data : v.data.embeddable T = true
-  pending : (pendingTable T).embeddable lf.table = true
+  pending : pendingTable.embeddable lf.table = true
   machines : ∀ m ∈ v.machines, m.table.embeddable T = true
 
 theorem _root_.Tazuna.Ir.Checked.embeddable {lf : LayoutFacts v} {P : List (AnySite T)} {W : NodeRef → Prop}
@@ -146,7 +146,7 @@ theorem within_of_rel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he 
   refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
   have h1 := embed_of_relV _ he.data _ _ hr
   have h2 : (embedPending L ⟨l', keysUnique_perm hl'.symm tbl.2⟩).isSome :=
-    embed_table_perm (k := .dsl .fresh []) (w := pendingEntry T) hl'.symm (embed_of_relV (T := lf.table) _ he.pending _ _ htbl)
+    embed_table_perm (k := .dsl .fresh []) (w := pendingEntry) hl'.symm (embed_of_relV (T := lf.table) _ he.pending _ _ htbl)
   have h3 := embedMachines_of_rel xs s.machines he.machines hm
   revert h1 h2 h3
   simp only [embedState]
@@ -235,7 +235,7 @@ def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .fn .. | .param _ => false
 termination_by t => t.size T
 
-theorem fitsAll_adt {L : Layout} {n : Option Nat} {i : Nat} {a : List Ty} :
+theorem fitsAll_adt {L : Layout} {n : Option Nat} {i : TypeName} {a : List Ty} :
     fitsAll L T n (.adt i a) = ((L.find? (.adt i a)).isSome &&
       (TypeDecl.altsAt T i a).all fun b => b.tys.all (fitsAll L T n)) := by
   rw [fitsAll]; simp

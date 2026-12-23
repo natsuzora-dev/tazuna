@@ -123,7 +123,7 @@ def ErlRel (T : TypeTable) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
 abbrev altErl (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1) : ErlangTerm :=
   ErlangTerm.variant (atomName (vs.get (Alts.view x).1).name) (Dens.mapMem _ (Alts.view x).2 fun t _ z => Ty.erl t z)
 
-theorem erl_adt {i : Nat} {args : List Ty} (x : (Ty.adt i args).den0 T) :
+theorem erl_adt {i : TypeName} {args : List Ty} (x : (Ty.adt i args).den0 T) :
     Ty.erl (.adt i args) x = altErl _ (Adt.toAlts x) := by
   rw [Ty.erl]
 

@@ -317,7 +317,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
     (os : Owners L v.event ds) (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort (pendingEntry T)) → (nid q : TmIn t .int) →
+    (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort pendingEntry) → (nid q : TmIn t .int) →
     Build t (RoundIn L T v.event)
   | [], .nil, .nil, _, _, _, _, _ => (G.int 0).bind fun _ z => .pure ⟨⟨[], AllIn.nil⟩, z, ⟨[], AllIn.nil⟩, z⟩
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, nid, q =>
@@ -374,7 +374,7 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
     (senv : StepEnv L lf) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort (pendingEntry T))) →
+    (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort pendingEntry)) →
     (nid q : TmIn t .int) → (roundStarts L lf os senv ms mes sts h dflt nid q).Keeps fun X r =>
       ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
         StartsRel X M L true ms sts reqss →

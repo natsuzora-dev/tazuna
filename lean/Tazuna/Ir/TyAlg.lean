@@ -1,4 +1,5 @@
 import Tazuna.Ir.TyWithin
+import Std.Data.HashMap
 
 /-! A type's meaning in an algebra: one recursion on the type, where a declared type reads its declaration's meaning
 from a table the declarations build in order, each read against the declarations before it and with its parameters
@@ -47,19 +48,25 @@ def Env.tys : Env α → List Ty → List Ty
   | none, ts => ts
   | some e, ts => Ty.insts (e.map Prod.fst) ts
 
-/-- The declarations' meanings, each a function of its arguments. -/
-abbrev Decls (α : Type u) := List (List (Ty × α) → α)
+/-- What a declaration means: a function of its arguments, each with its meaning. -/
+abbrev Entry (α : Type u) := List (Ty × α) → α
+
+/-- The meanings of the declared types, by name. -/
+abbrev Entries (α : Type u) := TypeName → Entry α
+
+/-- The meanings of the types a table declares, by name. -/
+abbrev Decls (α : Type u) := DeclaredName → Entry α
 
 set_option linter.tazuna.silentDefault false in
 mutual
-def interp (S : Decls α) (env : Env α) : Ty → α
+def interp (S : Entries α) (env : Env α) : Ty → α
   | .int => A.int
   | .str => A.str
   | .bool => A.bool
   | .list t => A.list (interp S env t)
   | .tuple ts => A.tuple (interps S env ts)
   | .fn ps r => A.fn (interps S env ps) (interp S env r)
-  | .adt i ts => (S[i]?.getD fun _ => A.alts []) (interpArgs S env ts)
+  | .adt n ts => S n (interpArgs S env ts)
   | .param k => match env with
     | none => A.param
     | some e => (e[k]?.map Prod.snd).getD A.param
@@ -69,54 +76,67 @@ def interp (S : Decls α) (env : Env α) : Ty → α
   | .span => A.span
   | .id => A.id
   | .dsl k ts => A.dsl k (Env.tys env ts) (interps S env ts)
-def interps (S : Decls α) (env : Env α) : List Ty → List α
+def interps (S : Entries α) (env : Env α) : List Ty → List α
   | [] => []
   | t :: ts => interp S env t :: interps S env ts
-def interpArgs (S : Decls α) (env : Env α) : List Ty → List (Ty × α)
+def interpArgs (S : Entries α) (env : Env α) : List Ty → List (Ty × α)
   | [] => []
   | t :: ts => (Env.ty env t, interp S env t) :: interpArgs S env ts
 end
 
-def interpVariants (S : Decls α) (env : Env α) : List (Alt Ty) → List (List α)
+def interpVariants (S : Entries α) (env : Env α) : List (Alt Ty) → List (List α)
   | [] => []
   | v :: vs => A.interps S env v.tys :: interpVariants S env vs
 
-abbrev interpAlts (S : Decls α) (env : Env α) (vs : List (Alt Ty)) : α := A.alts (A.interpVariants S env vs)
+abbrev interpAlts (S : Entries α) (env : Env α) (vs : List (Alt Ty)) : α := A.alts (A.interpVariants S env vs)
 
-/-- A declaration's meaning against the declarations before it. -/
-def entry (S : Decls α) (d : TypeDecl) : List (Ty × α) → α :=
-  fun env => A.interpAlts S (some env) d.variants
+/-- A declaration's meaning, the meanings of the types its fields name at hand. -/
+def entry (S : Entries α) (d : TypeDecl) : Entry α := fun env => A.interpAlts S (some env) d.variants
 
-/-- The meanings of `ds` after the declarations `S`, each against those before it. Built front first, so a
-declaration's meaning unfolds without the declarations after it: the prelude's meanings compute whatever the table. -/
-def declsAfter (S : Decls α) : List TypeDecl → Decls α
-  | [] => []
-  | d :: ds => A.entry S d :: declsAfter (S ++ [A.entry S d]) ds
+/-- A type without variants: what a name with no declaration means. -/
+def undeclared : Entry α := fun _ => A.alts []
 
-def declsFrom (S : Decls α) (ds : List TypeDecl) : Decls α := S ++ A.declsAfter S ds
+/-- A prelude type's meaning. A prelude declaration's fields name prelude types whose own fields name none, so two steps
+reach them all (`prelude_eq`), and the meaning computes whatever the table. -/
+def prelude (p : PreludeTy) : Entry α :=
+  A.entry (fun
+    | .prelude q => A.entry (fun _ => A.undeclared) q.decl
+    | .declared _ => A.undeclared) p.decl
 
-@[simp] theorem declsFrom_nil (S : Decls α) : A.declsFrom S [] = S := by simp [declsFrom, declsAfter]
+/-- The declared types' meanings with the prelude's. -/
+def withPrelude (S : Decls α) : Entries α
+  | .prelude p => A.prelude p
+  | .declared n => S n
 
-theorem declsFrom_cons (S : Decls α) (d : TypeDecl) (ds : List TypeDecl) :
-    A.declsFrom S (d :: ds) = A.declsFrom (S ++ [A.entry S d]) ds := by simp [declsFrom, declsAfter]
+/-- The meanings `S` with `d`'s, read against them. -/
+def extend (S : Decls α) (d : Declaration) : Decls α := fun n =>
+  if n = d.name then A.entry (A.withPrelude S) d.decl else S n
+
+/-- The meanings of `ds` after those of `S`, each read against those before it. -/
+def declsFrom (S : Decls α) : List Declaration → Decls α
+  | [] => S
+  | d :: ds => declsFrom (A.extend S d) ds
+
+/-- The meanings of the declarations `ds`. -/
+def declsOf (ds : List Declaration) : Decls α := A.declsFrom (fun _ => A.undeclared) ds
 
 variable {A}
 
-theorem interps_eq_map {S : Decls α} {env : Env α} : (ts : List Ty) → A.interps S env ts = ts.map (A.interp S env)
+theorem interps_eq_map {S : Entries α} {env : Env α} : (ts : List Ty) → A.interps S env ts = ts.map (A.interp S env)
   | [] => rfl
   | t :: ts => by simp [interps, interps_eq_map ts]
 
-theorem interpVariants_eq_map {S : Decls α} {env : Env α} :
+theorem interpVariants_eq_map {S : Entries α} {env : Env α} :
     (vs : List (Alt Ty)) → A.interpVariants S env vs = vs.map fun v => v.tys.map (A.interp S env)
   | [] => rfl
   | v :: vs => by simp [interpVariants, interps_eq_map, interpVariants_eq_map vs]
 
-theorem interpArgs_eq_map {S : Decls α} {env : Env α} : (ts : List Ty) →
+theorem interpArgs_eq_map {S : Entries α} {env : Env α} : (ts : List Ty) →
     A.interpArgs S env ts = ts.map fun t => (Env.ty env t, A.interp S env t)
   | [] => rfl
   | t :: ts => by simp [interpArgs, interpArgs_eq_map ts]
 
-theorem interpArgs_fst {S : Decls α} (args : List Ty) : (A.interpArgs S none args).map Prod.fst = args := by
+theorem interpArgs_fst {S : Entries α} (args : List Ty) : (A.interpArgs S none args).map Prod.fst = args := by
   simp [interpArgs_eq_map, Env.ty, Function.comp_def]
 
 theorem insts_eq_map {args : List Ty} : (ts : List Ty) → Ty.insts args ts = ts.map (Ty.inst args)
@@ -125,7 +145,7 @@ theorem insts_eq_map {args : List Ty} : (ts : List Ty) → Ty.insts args ts = ts
 
 mutual
 /-- A declaration's field read at the arguments' meanings means what the field instantiated at the arguments means. -/
-theorem interp_inst (S : Decls α) (args : List Ty) : (f : Ty) →
+theorem interp_inst (S : Entries α) (args : List Ty) : (f : Ty) →
     A.interp S (some (A.interpArgs S none args)) f = A.interp S none (Ty.inst args f)
   | .int | .str | .bool | .span | .id | .point _ => rfl
   | .param k => by
@@ -138,18 +158,18 @@ theorem interp_inst (S : Decls α) (args : List Ty) : (f : Ty) →
   | .fn ps r => by simp only [interp, Ty.inst, interps_inst S args ps, interp_inst S args r]
   | .adt i ts => by simp only [interp, Ty.inst, interpArgs_inst S args ts]
   | .dsl k ts => by simp only [interp, Ty.inst, Env.tys, interpArgs_fst, interps_inst S args ts]
-theorem interps_inst (S : Decls α) (args : List Ty) : (ts : List Ty) →
+theorem interps_inst (S : Entries α) (args : List Ty) : (ts : List Ty) →
     A.interps S (some (A.interpArgs S none args)) ts = A.interps S none (Ty.insts args ts)
   | [] => rfl
   | t :: ts => by simp only [interps, Ty.insts, interp_inst S args t, interps_inst S args ts]
-theorem interpArgs_inst (S : Decls α) (args : List Ty) : (ts : List Ty) →
+theorem interpArgs_inst (S : Entries α) (args : List Ty) : (ts : List Ty) →
     A.interpArgs S (some (A.interpArgs S none args)) ts = A.interpArgs S none (Ty.insts args ts)
   | [] => rfl
   | t :: ts => by
     simp only [interpArgs, Ty.insts, Env.ty, interpArgs_fst, interp_inst S args t, interpArgs_inst S args ts]
 end
 
-theorem interpVariants_inst (S : Decls α) (args : List Ty) : (vs : List (Alt Ty)) →
+theorem interpVariants_inst (S : Entries α) (args : List Ty) : (vs : List (Alt Ty)) →
     A.interpVariants S (some (A.interpArgs S none args)) vs = A.interpVariants S none (Ty.instss args vs)
   | [] => rfl
   | ⟨n, fs⟩ :: vs => by
@@ -159,76 +179,95 @@ theorem interpVariants_inst (S : Decls α) (args : List Ty) : (vs : List (Alt Ty
       | cons f fs ih => obtain ⟨_, _⟩ := f; simp [Ty.instFields, Ty.insts, ih]
     simp only [interpVariants, Ty.instss, Alt.tys, hf, interps_inst S args, interpVariants_inst S args vs]
 
+section
+variable {S S' : Entries α} {N : DeclaredName → Bool} (h : ∀ n : TypeName, n.among N = true → S n = S' n)
+include h
+
+-- The list theorems use `h` only through `interp_congr`, which the linter does not see across the mutual block.
+set_option linter.unusedSectionVars false in
 mutual
-/-- The meaning of a type that names only the first declarations reads only theirs. -/
-theorem interp_append {S : Decls α} (S' : Decls α) (env : Env α) : (t : Ty) → t.within S.length = true →
-    A.interp (S ++ S') env t = A.interp S env t
+/-- The meaning of a type reads only the meanings of the types it names. -/
+theorem interp_congr (env : Env α) : (t : Ty) → t.within N = true → A.interp S env t = A.interp S' env t
   | .int, _ | .str, _ | .bool, _ | .span, _ | .id, _ | .point _, _ | .param _, _ => rfl
-  | .list t, h | .bag t, h => by simp only [interp, Ty.within] at h ⊢; rw [interp_append S' env t h]
-  | .table k v, h => by
-    simp only [interp, Ty.within, Bool.and_eq_true] at h ⊢; rw [interp_append S' env k h.1, interp_append S' env v h.2]
-  | .tuple ts, h => by simp only [interp, Ty.within] at h ⊢; rw [interps_append S' env ts h]
-  | .dsl _ ts, h => by simp only [interp, Ty.within] at h ⊢; rw [interps_append S' env ts h]
-  | .fn ps r, h => by
-    simp only [interp, Ty.within, Bool.and_eq_true] at h ⊢
-    rw [interps_append S' env ps h.1, interp_append S' env r h.2]
-  | .adt i ts, h => by
-    simp only [interp, Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
-    rw [interpArgs_append S' env ts h.2, List.getElem?_append_left h.1]
-theorem interps_append {S : Decls α} (S' : Decls α) (env : Env α) : (ts : List Ty) → Ty.withins S.length ts = true →
-    A.interps (S ++ S') env ts = A.interps S env ts
+  | .list t, ht | .bag t, ht => by simp only [interp, Ty.within] at ht ⊢; rw [interp_congr env t ht]
+  | .table k v, ht => by
+    simp only [interp, Ty.within, Bool.and_eq_true] at ht ⊢; rw [interp_congr env k ht.1, interp_congr env v ht.2]
+  | .tuple ts, ht => by simp only [interp, Ty.within] at ht ⊢; rw [interps_congr env ts ht]
+  | .dsl _ ts, ht => by simp only [interp, Ty.within] at ht ⊢; rw [interps_congr env ts ht]
+  | .fn ps r, ht => by
+    simp only [interp, Ty.within, Bool.and_eq_true] at ht ⊢
+    rw [interps_congr env ps ht.1, interp_congr env r ht.2]
+  | .adt n ts, ht => by
+    simp only [interp, Ty.within, Bool.and_eq_true] at ht ⊢
+    rw [interpArgs_congr env ts ht.2, h n ht.1]
+theorem interps_congr (env : Env α) : (ts : List Ty) → Ty.withins N ts = true → A.interps S env ts = A.interps S' env ts
   | [], _ => rfl
-  | t :: ts, h => by
-    simp only [interps, Ty.withins, Bool.and_eq_true] at h ⊢; rw [interp_append S' env t h.1, interps_append S' env ts h.2]
-theorem interpArgs_append {S : Decls α} (S' : Decls α) (env : Env α) : (ts : List Ty) → Ty.withins S.length ts = true →
-    A.interpArgs (S ++ S') env ts = A.interpArgs S env ts
+  | t :: ts, ht => by
+    simp only [interps, Ty.withins, Bool.and_eq_true] at ht ⊢; rw [interp_congr env t ht.1, interps_congr env ts ht.2]
+theorem interpArgs_congr (env : Env α) : (ts : List Ty) → Ty.withins N ts = true →
+    A.interpArgs S env ts = A.interpArgs S' env ts
   | [], _ => rfl
-  | t :: ts, h => by
-    simp only [interpArgs, Ty.withins, Bool.and_eq_true] at h ⊢
-    rw [interp_append S' env t h.1, interpArgs_append S' env ts h.2]
+  | t :: ts, ht => by
+    simp only [interpArgs, Ty.withins, Bool.and_eq_true] at ht ⊢
+    rw [interp_congr env t ht.1, interpArgs_congr env ts ht.2]
 end
 
-theorem interpVariants_append {S : Decls α} (S' : Decls α) (env : Env α) : (vs : List (Alt Ty)) →
-    (∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within S.length = true) →
-    A.interpVariants (S ++ S') env vs = A.interpVariants S env vs
+theorem interpVariants_congr (env : Env α) : (vs : List (Alt Ty)) →
+    (∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within N = true) → A.interpVariants S env vs = A.interpVariants S' env vs
   | [], _ => rfl
-  | v :: vs, h => by
+  | v :: vs, hv => by
     simp only [interpVariants]
-    rw [interps_append S' env _ (Ty.withins_iff.2 fun t ht => by
-        obtain ⟨f, hf, rfl⟩ := List.mem_map.1 ht; exact h v List.mem_cons_self f hf),
-      interpVariants_append S' env vs fun w hw => h w (List.mem_cons_of_mem _ hw)]
+    rw [interps_congr h env _ (Ty.withins_iff.2 fun t ht => by
+        obtain ⟨f, hf, rfl⟩ := List.mem_map.1 ht; exact hv v List.mem_cons_self f hf),
+      interpVariants_congr env vs fun w hw => hv w (List.mem_cons_of_mem _ hw)]
 
-theorem declsFrom_append (S : Decls α) : (ds ds' : List TypeDecl) →
+theorem entry_congr {d : TypeDecl} (hd : d.within N = true) : A.entry S d = A.entry S' d :=
+  funext fun args => congrArg A.alts (interpVariants_congr h (some args) _ (TypeDecl.within_iff.1 hd))
+
+end
+
+/-- A prelude type means its declaration, whatever the table. -/
+theorem prelude_eq (S : Decls α) (p : PreludeTy) : A.prelude p = A.entry (A.withPrelude S) p.decl := by
+  cases p <;> rfl
+
+theorem withPrelude_congr {S S' : Decls α} {N : DeclaredName → Bool} (h : ∀ n, N n = true → S n = S' n) :
+    ∀ n : TypeName, n.among N = true → A.withPrelude S n = A.withPrelude S' n
+  | .prelude _, _ => rfl
+  | .declared n, hn => h n hn
+
+/-- Declarations after `S` change the meaning of no name `S` had. -/
+theorem declsFrom_of_named {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
+    ∀ n, N n = true → A.declsFrom S ds n = S n
+  | _, [], _, _, _ => rfl
+  | S, d :: ds, h, n, hn => by
+    rw [declsFrom, declsFrom_of_named h.2.2 n (by simp [Declaration.adding, hn]), extend, ite_eq_right]
+    rintro rfl; rw [h.1] at hn; cases hn
+
+theorem declsFrom_of_not_declared : {S : Decls α} → {ds : List Declaration} → {n : DeclaredName} →
+    (∀ d ∈ ds, d.name ≠ n) → A.declsFrom S ds n = S n
+  | _, [], _, _ => rfl
+  | S, d :: ds, n, h => by
+    rw [declsFrom, declsFrom_of_not_declared fun e he => h e (List.mem_cons_of_mem _ he), extend,
+      ite_eq_right fun e => h d List.mem_cons_self e.symm]
+
+/-- A declaration's meaning reads its fields in the finished table: those types were declared before it. -/
+theorem declsFrom_mem {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
+    ∀ d ∈ ds, A.declsFrom S ds d.name = A.entry (A.withPrelude (A.declsFrom S ds)) d.decl
+  | S, e :: ds, h, d, hd => by
+    rcases List.mem_cons.1 hd with rfl | hd
+    · rw [declsFrom, declsFrom_of_named h.2.2 _ (by simp [Declaration.adding]), extend, ite_eq_left rfl]
+      refine entry_congr (withPrelude_congr fun n hn => ?_) h.2.1
+      rw [← declsFrom_of_named (S := S) (ds := d :: ds) h n hn]; rfl
+    · exact declsFrom_mem h.2.2 d hd
+
+theorem declsFrom_append (S : Decls α) : (ds ds' : List Declaration) →
     A.declsFrom S (ds ++ ds') = A.declsFrom (A.declsFrom S ds) ds'
-  | [], _ => by simp
-  | d :: ds, ds' => by rw [List.cons_append, declsFrom_cons, declsFrom_cons, declsFrom_append (S ++ [A.entry S d]) ds ds']
-
-theorem declsFrom_prefix (S : Decls α) (ds : List TypeDecl) : ∃ R, A.declsFrom S ds = S ++ R := ⟨_, rfl⟩
-
-theorem length_declsFrom (S : Decls α) : (ds : List TypeDecl) → (A.declsFrom S ds).length = S.length + ds.length
-  | [] => by simp
-  | d :: ds => by simp [declsFrom_cons, length_declsFrom _ ds]; omega
-
-theorem length_declsFrom_nil (T : List TypeDecl) : (A.declsFrom [] T).length = T.length := by simp [length_declsFrom]
-
-/-- The `i`-th declaration's meaning is its entry against the declarations before it. -/
-theorem declsFrom_getElem? {T : List TypeDecl} {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) :
-    ∃ P R, A.declsFrom [] T = P ++ A.entry P d :: R ∧ P.length = i := by
-  have hi : i < T.length := (List.getElem?_eq_some_iff.1 hd).1
-  have hT : T = T.take i ++ d :: T.drop (i + 1) := by
-    rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hd
-    rw [← hd, List.getElem_cons_drop]; exact (List.take_append_drop i T).symm
-  obtain ⟨R, e⟩ := declsFrom_prefix (A.declsFrom [] (T.take i) ++ [A.entry (A.declsFrom [] (T.take i)) d])
-    (T.drop (i + 1))
-  refine ⟨A.declsFrom [] (T.take i), R, ?_, by simp [length_declsFrom_nil]; omega⟩
-  have e' : A.declsFrom [] T =
-      A.declsFrom (A.declsFrom [] (T.take i) ++ [A.entry (A.declsFrom [] (T.take i)) d]) (T.drop (i + 1)) :=
-    (congrArg (A.declsFrom []) hT).trans (by rw [declsFrom_append, declsFrom_cons])
-  rw [e', e]; simp
+  | [], _ => rfl
+  | d :: ds, ds' => declsFrom_append (A.extend S d) ds ds'
 
 
 section
-variable {S : Decls α}
+variable {S : Entries α}
 
 theorem env_ty_noParam {env : Env α} {t : Ty} (h : t.noParam = true) : Env.ty env t = t := by
   cases env <;> simp only [Env.ty]; exact Ty.inst_noParam _ t h
@@ -281,115 +320,111 @@ theorem interpVariants_noParam (env env' : Env α) {d : TypeDecl} (h : d.noParam
 
 end
 
-/-- Per declaration, its meaning when that reads no argument (`none` when it reads one): data computed once, which a
-fold reads in place of the declaration's entry. -/
-abbrev Consts (α : Type u) := List (Option α)
+/-- A declaration after `l` changes the meaning of no name of `l`. -/
+theorem declsOf_push {l : List Declaration} {d : Declaration} (hf : Declaration.among l d.name = false) :
+    ∀ n, Declaration.among l n = true → A.declsOf (l ++ [d]) n = A.declsOf l n := fun n hn => by
+  rw [declsOf, declsFrom_append]
+  exact ite_eq_right fun e => by rw [e, hf] at hn; cases hn
 
-set_option linter.tazuna.silentDefault false in
-variable (A) in
-/-- Each constant of `C` is what the entry at its index means at every argument. -/
-def ConstsOk (S : Decls α) (C : Consts α) : Prop :=
-  ∀ (i : Nat) (r : α), C[i]? = some (some r) → ∀ args, (S[i]?.getD fun _ => A.alts []) args = r
+/-- A declaration's meaning as a table keeps it: computed once where it reads no argument. -/
+inductive Meaning (α : Type u) where
+  | const (r : α)
+  | reads (e : Entry α)
 
-variable (A) in
-/-- A declaration's constant against the declarations `S` before it: one whose fields name no parameter reads no
-argument. -/
-def constOf (S : Decls α) (d : TypeDecl) : Option α :=
-  if d.noParam then some (A.interpAlts S none d.variants) else none
-
-variable (A) in
-def constsAfter (S : Decls α) : List TypeDecl → Consts α
-  | [] => []
-  | d :: ds => A.constOf S d :: constsAfter (S ++ [A.entry S d]) ds
-
-theorem length_constsAfter : (S : Decls α) → (ds : List TypeDecl) → (A.constsAfter S ds).length = ds.length
-  | _, [] => rfl
-  | _, _ :: ds => by simp [constsAfter, length_constsAfter _ ds]
-
-theorem constsOk_declsFrom : (S : Decls α) → (C : Consts α) → A.ConstsOk S C → C.length = S.length →
-    (ds : List TypeDecl) → A.ConstsOk (A.declsFrom S ds) (C ++ A.constsAfter S ds)
-  | S, C, h, _, [] => by simpa [constsAfter] using h
-  | S, C, h, hl, d :: ds => by
-    have e : C ++ A.constsAfter S (d :: ds) = (C ++ [A.constOf S d]) ++ A.constsAfter (S ++ [A.entry S d]) ds := by
-      simp [constsAfter]
-    rw [declsFrom_cons, e]
-    refine constsOk_declsFrom (S ++ [A.entry S d]) (C ++ [A.constOf S d]) ?_ (by simp [hl]) ds
-    intro i r hc args
-    by_cases hi : i < S.length
-    · rw [List.getElem?_append_left (hl ▸ hi)] at hc
-      rw [List.getElem?_append_left hi]; exact h i r hc args
-    · have hle : S.length ≤ i := Nat.le_of_not_lt hi
-      rw [List.getElem?_append_right (hl ▸ hle), hl] at hc
-      rw [List.getElem?_append_right hle]
-      cases e : i - S.length with
-      | succ n => rw [e] at hc; simp at hc
-      | zero =>
-        rw [e] at hc
-        simp only [List.getElem?_cons_zero, Option.some.injEq, Option.getD_some] at hc ⊢
-        simp only [entry, constOf] at hc ⊢
-        split at hc
-        · rename_i hp; cases hc; simp only [interpAlts]; rw [interpVariants_noParam (some args) none hp]
-        · cases hc
-
-/-- The meanings in `A` of the declarations `l`, built once per table: the entries, each with
-the equation that defines it, and the constant of every declaration whose meaning reads no argument. A fold reads a
-declared type from them by index. -/
-structure Memo (A : TyAlg α) (l : List TypeDecl) where
-  decls : Decls α
-  decls_eq : decls = A.declsFrom [] l
-  consts : Consts α
-  consts_length : consts.length = decls.length
-  consts_ok : A.ConstsOk decls consts
+def Meaning.entry : Meaning α → Entry α
+  | .const r => fun _ => r
+  | .reads e => e
 
 variable (A) in
-def Memo.of (l : List TypeDecl) : A.Memo l :=
-  ⟨A.declsFrom [] l, rfl, A.constsAfter [] l, by rw [length_constsAfter, length_declsFrom_nil],
-    by simpa using A.constsOk_declsFrom [] [] (fun _ _ h => by simp at h) rfl l⟩
+/-- A declaration whose fields name no parameter reads no argument. -/
+def meaningOf (S : Entries α) (d : TypeDecl) : Meaning α :=
+  if d.noParam then .const (A.interpAlts S none d.variants) else .reads (A.entry S d)
+
+theorem meaningOf_entry (S : Entries α) (d : TypeDecl) : (A.meaningOf S d).entry = A.entry S d := by
+  unfold meaningOf
+  split
+  · rename_i h; exact funext fun args => congrArg A.alts (interpVariants_noParam none (some args) h)
+  · rfl
+
+variable (A) in
+/-- A declared type's meaning, `none` being a name with no declaration. -/
+def Meaning.orUndeclared : Option (Meaning α) → Meaning α
+  | some m => m
+  | none => .const (A.alts [])
+
+/-- The meanings in `A` of the declarations `l`, by name, built once per table. -/
+structure Memo (A : TyAlg α) (l : List Declaration) where
+  map : Std.HashMap DeclaredName (Meaning α)
+  map_eq : ∀ n, (Meaning.orUndeclared A map[n]?).entry = A.declsOf l n
+
+namespace Memo
+
+def meaning {l : List Declaration} (M : A.Memo l) : TypeName → Meaning α
+  | .prelude p => .reads (A.prelude p)
+  | .declared n => Meaning.orUndeclared A M.map[n]?
+
+theorem meaning_eq {l : List Declaration} (M : A.Memo l) :
+    (fun n => (M.meaning n).entry) = A.withPrelude (A.declsOf l) := by
+  funext n
+  cases n with
+  | prelude p => rfl
+  | declared n => exact M.map_eq n
+
+variable (A) in
+def empty : A.Memo [] := ⟨{}, fun n => by simp [Meaning.orUndeclared]; rfl⟩
+
+/-- The memo of `l` with `d` declared after it. -/
+def push {l : List Declaration} (M : A.Memo l) (d : Declaration) : A.Memo (l ++ [d]) :=
+  ⟨M.map.insert d.name (A.meaningOf (fun n => (M.meaning n).entry) d.decl), fun n => by
+    rw [declsOf, declsFrom_append, Std.HashMap.getElem?_insert, M.meaning_eq]
+    show _ = A.extend (A.declsOf l) d n
+    unfold extend
+    by_cases h : n = d.name
+    · subst h; simp [Meaning.orUndeclared, meaningOf_entry]
+    · simp [h, Ne.symm h, M.map_eq]⟩
+
+end Memo
 
 set_option linter.tazuna.silentDefault false in
 variable (A) in
 mutual
-/-- `interp`, a declared type read from its constant when it has one. -/
-def interpBy (S : Decls α) (C : Consts α) (env : Env α) : Ty → α
+/-- `interp`, a declared type's meaning read from `M`. -/
+def interpBy (M : TypeName → Meaning α) (env : Env α) : Ty → α
   | .int => A.int
   | .str => A.str
   | .bool => A.bool
-  | .list t => A.list (interpBy S C env t)
-  | .tuple ts => A.tuple (interpsBy S C env ts)
-  | .fn ps r => A.fn (interpsBy S C env ps) (interpBy S C env r)
-  | .adt i ts => match C[i]? with
-    | some (some r) => r
-    | _ => (S[i]?.getD fun _ => A.alts []) (interpArgsBy S C env ts)
+  | .list t => A.list (interpBy M env t)
+  | .tuple ts => A.tuple (interpsBy M env ts)
+  | .fn ps r => A.fn (interpsBy M env ps) (interpBy M env r)
+  | .adt n ts => match M n with
+    | .const r => r
+    | .reads e => e (interpArgsBy M env ts)
   | .param k => match env with
     | none => A.param
     | some e => (e[k]?.map Prod.snd).getD A.param
-  | .bag t => A.bag (interpBy S C env t)
-  | .table k v => A.table (interpBy S C env k) (interpBy S C env v)
+  | .bag t => A.bag (interpBy M env t)
+  | .table k v => A.table (interpBy M env k) (interpBy M env v)
   | .point u => A.point u
   | .span => A.span
   | .id => A.id
-  | .dsl k ts => A.dsl k (Env.tys env ts) (interpsBy S C env ts)
-def interpsBy (S : Decls α) (C : Consts α) (env : Env α) : List Ty → List α
+  | .dsl k ts => A.dsl k (Env.tys env ts) (interpsBy M env ts)
+def interpsBy (M : TypeName → Meaning α) (env : Env α) : List Ty → List α
   | [] => []
-  | t :: ts => interpBy S C env t :: interpsBy S C env ts
-def interpArgsBy (S : Decls α) (C : Consts α) (env : Env α) : List Ty → List (Ty × α)
+  | t :: ts => interpBy M env t :: interpsBy M env ts
+def interpArgsBy (M : TypeName → Meaning α) (env : Env α) : List Ty → List (Ty × α)
   | [] => []
-  | t :: ts => (Env.ty env t, interpBy S C env t) :: interpArgsBy S C env ts
+  | t :: ts => (Env.ty env t, interpBy M env t) :: interpArgsBy M env ts
 end
 
-theorem interpsBy_eq_map {S : Decls α} {C : Consts α} {env : Env α} :
-    (ts : List Ty) → A.interpsBy S C env ts = ts.map (A.interpBy S C env)
+theorem interpsBy_eq_map {M : TypeName → Meaning α} {env : Env α} :
+    (ts : List Ty) → A.interpsBy M env ts = ts.map (A.interpBy M env)
   | [] => rfl
   | t :: ts => by simp [interpsBy, interpsBy_eq_map ts]
 
 section
-variable {S : Decls α} {C : Consts α} (h : A.ConstsOk S C)
-include h
-
--- The list theorems use `h` only through `interpBy_eq`, which the linter does not see across the mutual block.
-set_option linter.unusedSectionVars false in
+variable {M : TypeName → Meaning α}
 mutual
-theorem interpBy_eq (env : Env α) : (t : Ty) → A.interpBy S C env t = A.interp S env t
+theorem interpBy_eq (env : Env α) : (t : Ty) → A.interpBy M env t = A.interp (fun n => (M n).entry) env t
   | .int | .str | .bool | .span | .id | .point _ | .param _ => rfl
   | .list t => by simp only [interpBy, interp, interpBy_eq env t]
   | .bag t => by simp only [interpBy, interp, interpBy_eq env t]
@@ -399,25 +434,17 @@ theorem interpBy_eq (env : Env α) : (t : Ty) → A.interpBy S C env t = A.inter
   | .dsl k ts => by simp only [interpBy, interp, interpsBy_eq env ts]
   | .adt i ts => by
     simp only [interpBy, interp]
-    split
-    · rename_i r hc; exact (h i r hc _).symm
-    · rw [interpArgsBy_eq env ts]
-theorem interpsBy_eq (env : Env α) : (ts : List Ty) → A.interpsBy S C env ts = A.interps S env ts
+    rw [← interpArgsBy_eq env ts]
+    split <;> rename_i h <;> rw [h] <;> rfl
+theorem interpsBy_eq (env : Env α) : (ts : List Ty) → A.interpsBy M env ts = A.interps (fun n => (M n).entry) env ts
   | [] => rfl
   | t :: ts => by simp only [interpsBy, interps, interpBy_eq env t, interpsBy_eq env ts]
-theorem interpArgsBy_eq (env : Env α) : (ts : List Ty) → A.interpArgsBy S C env ts = A.interpArgs S env ts
+theorem interpArgsBy_eq (env : Env α) : (ts : List Ty) → A.interpArgsBy M env ts = A.interpArgs (fun n => (M n).entry) env ts
   | [] => rfl
   | t :: ts => by simp only [interpArgsBy, interpArgs, interpBy_eq env t, interpArgsBy_eq env ts]
 end
 
 end
-
-/-- The memo of `l` with `d` appended: the entries and constants of `l` kept, `d`'s built against them. -/
-def Memo.push {l : List TypeDecl} (M : A.Memo l) (d : TypeDecl) : A.Memo (l ++ [d]) :=
-  ⟨A.declsFrom M.decls [d], by rw [M.decls_eq, declsFrom_append],
-    M.consts ++ A.constsAfter M.decls [d],
-    by simp only [List.length_append, length_constsAfter, length_declsFrom, M.consts_length],
-    A.constsOk_declsFrom _ _ M.consts_ok M.consts_length _⟩
 
 /-! An algebra whose `dsl` ignores the types reads a parameter only through its meaning: two environments that give
 every parameter the same meaning give every type the same meaning. With every argument meaning `param`, a type means
@@ -430,7 +457,7 @@ def envAt (env : Env α) (k : Nat) : α := match env with
   | some e => (e[k]?.map Prod.snd).getD A.param
 
 /-- Declarations whose meanings read only the arguments' meanings. -/
-def SndOnly (S : Decls α) : Prop := ∀ f ∈ S, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → f a = f b
+def SndOnly (S : Entries α) : Prop := ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b
 
 section
 variable (hdsl : ∀ k ts ts' xs, A.dsl k ts xs = A.dsl k ts' xs)
@@ -439,7 +466,7 @@ include hdsl
 -- The list theorems use `hdsl` only through `interp_env`, which the linter does not see across the mutual block.
 set_option linter.unusedSectionVars false in
 mutual
-theorem interp_env {S : Decls α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
+theorem interp_env {S : Entries α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
     (t : Ty) → A.interp S e t = A.interp S e' t
   | .int | .str | .bool | .span | .id | .point _ => rfl
   | .param k => he k
@@ -448,42 +475,45 @@ theorem interp_env {S : Decls α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, 
   | .table k v => by simp only [interp, interp_env hS he k, interp_env hS he v]
   | .tuple ts => by simp only [interp, interps_env hS he ts]
   | .fn ps r => by simp only [interp, interps_env hS he ps, interp_env hS he r]
-  | .adt i ts => by
-    simp only [interp]
-    cases h : S[i]? with
-    | none => rfl
-    | some f => exact hS f (List.mem_of_getElem? h) _ _ (interpArgs_env hS he ts)
+  | .adt n ts => hS n _ _ (interpArgs_env hS he ts)
   | .dsl k ts => by simp only [interp, interps_env hS he ts]; exact hdsl _ _ _ _
-theorem interps_env {S : Decls α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
+theorem interps_env {S : Entries α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
     (ts : List Ty) → A.interps S e ts = A.interps S e' ts
   | [] => rfl
   | t :: ts => by simp only [interps, interp_env hS he t, interps_env hS he ts]
-theorem interpArgs_env {S : Decls α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
+theorem interpArgs_env {S : Entries α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
     (ts : List Ty) → (A.interpArgs S e ts).map Prod.snd = (A.interpArgs S e' ts).map Prod.snd
   | [] => rfl
   | t :: ts => by simp only [interpArgs, List.map_cons, interp_env hS he t, interpArgs_env hS he ts]
 end
 
-theorem interpVariants_env {S : Decls α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
+theorem interpVariants_env {S : Entries α} (hS : SndOnly S) {e e' : Env α} (he : ∀ k, A.envAt e k = A.envAt e' k) :
     (vs : List (Alt Ty)) → A.interpVariants S e vs = A.interpVariants S e' vs
   | [] => rfl
   | v :: vs => by simp only [interpVariants, interps_env hdsl hS he, interpVariants_env hS he vs]
 
-theorem sndOnly_declsFrom {S : Decls α} (hS : SndOnly S) : (ds : List TypeDecl) → SndOnly (A.declsFrom S ds)
-  | [] => by simpa using hS
-  | d :: ds => by
-    rw [declsFrom_cons]
-    refine sndOnly_declsFrom ?_ ds
-    intro f hf a b hab
-    rcases List.mem_append.1 hf with hf | hf
-    · exact hS f hf a b hab
-    · simp only [List.mem_singleton] at hf
-      subst hf
-      simp only [entry, interpAlts]
-      congr 1
-      refine interpVariants_env hdsl hS (fun k => ?_) _
-      simp only [envAt, List.getElem?_map.symm]
-      rw [hab]
+theorem entry_env {S : Entries α} (hS : SndOnly S) (d : TypeDecl) {a b : List (Ty × α)}
+    (hab : a.map Prod.snd = b.map Prod.snd) : A.entry S d a = A.entry S d b := by
+  refine congrArg A.alts (interpVariants_env hdsl hS (fun k => ?_) _)
+  simp only [envAt, List.getElem?_map.symm]
+  rw [hab]
+
+theorem sndOnly_withPrelude {S : Decls α} (hS : ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b) :
+    SndOnly (A.withPrelude S)
+  | .prelude _, _, _, h => entry_env hdsl (fun
+      | .prelude _, _, _, h => entry_env hdsl (fun _ _ _ _ => rfl) _ h
+      | .declared _, _, _, _ => rfl) _ h
+  | .declared n, a, b, h => hS n a b h
+
+theorem sndOnly_declsFrom {S : Decls α} (hS : ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b) :
+    (ds : List Declaration) → ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd →
+      A.declsFrom S ds n a = A.declsFrom S ds n b
+  | [] => hS
+  | d :: ds => sndOnly_declsFrom (S := A.extend S d) (fun n a b h => by
+      simp only [extend]
+      split
+      · exact entry_env hdsl (sndOnly_withPrelude hdsl hS) _ h
+      · exact hS n a b h) ds
 
 end
 

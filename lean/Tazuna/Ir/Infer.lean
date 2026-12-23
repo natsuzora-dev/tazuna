@@ -23,209 +23,197 @@ open Typed (Sc surfOf? surfOfs?)
 
 mutual
 /-- A type of the table as Gleam sees it, its parameters replaced by `args`: a kept function is its function type. -/
-def ofTy (T : TypeTable) (args : List ITy) : (t : Ty) → t.within T.size = true →
-    t.paramsBelow args.length = true → ITy
-  | .int, _, _ => intT
-  | .str, _, _ => strT
-  | .bool, _, _ => boolT
-  | .list t, hw, hp => con "List" [ofTy T args t (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)]
-  | .adt i as, hw, hp =>
-    con (T.decls[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2
-      (by simp only [Ty.paramsBelow] at hp; exact Ty.paramsBelows_iff.1 hp))
-  | .dsl .closure [u], hw, hp => ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
-  | .dsl .requestClosure [u], hw, hp =>
-    ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
-  | .dsl k as, hw, hp => con (DslModule.tazuna.name ++ "." ++ k.name) (ofTys T args as (Ty.within_dsl.1 hw)
-      (by simpa [Ty.paramsBelow] using hp))
-  | .bag a, hw, hp => con Opaque.bag.type.qualified [ofTy T args a (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)]
-  | .table k v, hw, hp =>
-    con Opaque.table.type.qualified [ofTy T args k (Ty.within_table.1 hw).1 (by
-        simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.1),
-      ofTy T args v (Ty.within_table.1 hw).2 (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.2)]
-  | .point .day, _, _ => con Opaque.date.type.qualified []
-  | .point .ms, _, _ => con Opaque.instant.type.qualified []
-  | .span, _, _ => con Opaque.duration.type.qualified []
-  | .id, _, _ => con Opaque.id.type.qualified []
-  | .tuple ts, hw, hp => .app .tuple (ofTys T args ts (Ty.within_tuple.1 hw) (by simpa [Ty.paramsBelow] using hp))
-  | .fn ps r, hw, hp =>
-    fnT (ofTys T args ps (Ty.within_fn.1 hw).1 (by
-        simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact Ty.paramsBelows_iff.1 hp.1))
-      (ofTy T args r (Ty.within_fn.1 hw).2 (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.2))
-  | .param k, _, hp => args[k]'(by simpa [Ty.paramsBelow] using hp)
-def ofTys (T : TypeTable) (args : List ITy) : (ts : List Ty) → (∀ t ∈ ts, t.within T.size = true) →
-    (∀ t ∈ ts, t.paramsBelow args.length = true) → List ITy
-  | [], _, _ => []
-  | t :: ts, hw, hp => ofTy T args t (hw t List.mem_cons_self) (hp t List.mem_cons_self) ::
-      ofTys T args ts (fun u hu => hw u (List.mem_cons_of_mem _ hu)) (fun u hu => hp u (List.mem_cons_of_mem _ hu))
+def ofTy (args : List ITy) : (t : Ty) → t.paramsBelow args.length = true → ITy
+  | .int, _ => intT
+  | .str, _ => strT
+  | .bool, _ => boolT
+  | .list t, hp => con "List" [ofTy args t (by simpa [Ty.paramsBelow] using hp)]
+  | .adt n as, hp => con n.text (ofTys args as (by simp only [Ty.paramsBelow] at hp; exact Ty.paramsBelows_iff.1 hp))
+  | .dsl .closure [u], hp => ofTy args u (by simpa [Ty.paramsBelow] using hp)
+  | .dsl .requestClosure [u], hp => ofTy args u (by simpa [Ty.paramsBelow] using hp)
+  | .dsl k as, hp => con (DslModule.tazuna.name ++ "." ++ k.name) (ofTys args as (by simpa [Ty.paramsBelow] using hp))
+  | .bag a, hp => con Opaque.bag.type.qualified [ofTy args a (by simpa [Ty.paramsBelow] using hp)]
+  | .table k v, hp =>
+    con Opaque.table.type.qualified [ofTy args k (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.1),
+      ofTy args v (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.2)]
+  | .point .day, _ => con Opaque.date.type.qualified []
+  | .point .ms, _ => con Opaque.instant.type.qualified []
+  | .span, _ => con Opaque.duration.type.qualified []
+  | .id, _ => con Opaque.id.type.qualified []
+  | .tuple ts, hp => .app .tuple (ofTys args ts (by simpa [Ty.paramsBelow] using hp))
+  | .fn ps r, hp =>
+    fnT (ofTys args ps (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact Ty.paramsBelows_iff.1 hp.1))
+      (ofTy args r (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact hp.2))
+  | .param k, hp => args[k]'(by simpa [Ty.paramsBelow] using hp)
+def ofTys (args : List ITy) : (ts : List Ty) → (∀ t ∈ ts, t.paramsBelow args.length = true) → List ITy
+  | [], _ => []
+  | t :: ts, hp => ofTy args t (hp t List.mem_cons_self) :: ofTys args ts (fun u hu => hp u (List.mem_cons_of_mem _ hu))
 end
 
 mutual
-theorem surfOf_ofTy (T : TypeTable) (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
-    (hw : t.within T.size = true) → (hp : t.paramsBelow args.length = true) →
-    surfOf? T (args.map (Sg σ)) t = some (Sg σ (ofTy T args t hw hp))
-  | .int, _, _ | .str, _, _ | .bool, _, _ | .point .day, _, _ | .point .ms, _, _ | .span, _, _ | .id, _, _ => by
+theorem surfOf_ofTy (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
+    (hp : t.paramsBelow args.length = true) →
+    surfOf? (args.map (Sg σ)) t = some (Sg σ (ofTy args t hp))
+  | .int, _ | .str, _ | .bool, _ | .point .day, _ | .point .ms, _ | .span, _ | .id, _ => by
     simp [surfOf?, ofTy, intT, strT, boolT]
-  | .list t, hw, hp => by
-    have := surfOf_ofTy T args σ t (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)
+  | .list t, hp => by
+    have := surfOf_ofTy args σ t (by simpa [Ty.paramsBelow] using hp)
     simp [surfOf?, ofTy, this]
-  | .bag t, hw, hp => by
-    have := surfOf_ofTy T args σ t (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)
+  | .bag t, hp => by
+    have := surfOf_ofTy args σ t (by simpa [Ty.paramsBelow] using hp)
     simp [surfOf?, ofTy, this]
-  | .table k v, hw, hp => by
+  | .table k v, hp => by
     simp only [Ty.paramsBelow, Bool.and_eq_true] at hp
-    have h1 := surfOf_ofTy T args σ k (Ty.within_table.1 hw).1 hp.1
-    have h2 := surfOf_ofTy T args σ v (Ty.within_table.1 hw).2 hp.2
+    have h1 := surfOf_ofTy args σ k hp.1
+    have h2 := surfOf_ofTy args σ v hp.2
     simp [surfOf?, ofTy, h1, h2]
-  | .adt i as, hw, hp => by
+  | .adt i as, hp => by
     have hp' := hp
     simp only [Ty.paramsBelow] at hp'
-    have h := surfOfs_ofTys T args σ as (Ty.within_adt.1 hw).2 (Ty.paramsBelows_iff.1 hp')
-    simp [surfOf?, ofTy, Array.getElem?_eq_getElem (Ty.within_adt.1 hw).1, h]
-  | .dsl .closure [u], hw, hp => by
-    simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
-  | .dsl .requestClosure [u], hw, hp => by
-    simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
-  | .dsl .closure [], hw, hp | .dsl .requestClosure [], hw, hp => by simp [surfOf?, ofTy, surfOfs?, ofTys]
-  | .dsl .closure (a :: b :: as), hw, hp | .dsl .requestClosure (a :: b :: as), hw, hp => by
-    have h := surfOfs_ofTys T args σ (a :: b :: as) (Ty.within_dsl.1 hw) (by simpa [Ty.paramsBelow] using hp)
+    have h := surfOfs_ofTys args σ as (Ty.paramsBelows_iff.1 hp')
+    simp [surfOf?, ofTy, h]
+  | .dsl .closure [u], hp => by
+    simp only [surfOf?, ofTy]; exact surfOf_ofTy args σ u _
+  | .dsl .requestClosure [u], hp => by
+    simp only [surfOf?, ofTy]; exact surfOf_ofTy args σ u _
+  | .dsl .closure [], hp | .dsl .requestClosure [], hp => by simp [surfOf?, ofTy, surfOfs?, ofTys]
+  | .dsl .closure (a :: b :: as), hp | .dsl .requestClosure (a :: b :: as), hp => by
+    have h := surfOfs_ofTys args σ (a :: b :: as) (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
-  | .dsl .spec as, hw, hp | .dsl .service as, hw, hp | .dsl .command as, hw, hp | .dsl .query as, hw, hp
-  | .dsl .ownCommand as, hw, hp | .dsl .ownQuery as, hw, hp
-  | .dsl .callers as, hw, hp | .dsl .machine as, hw, hp | .dsl .lateness as, hw, hp | .dsl .reaction as, hw, hp
-  | .dsl .external as, hw, hp | .dsl .externalCommand as, hw, hp | .dsl .externalQuery as, hw, hp
-  | .dsl .topic as, hw, hp | .dsl .declared as, hw, hp | .dsl .request as, hw, hp | .dsl .subscription as, hw, hp
-  | .dsl .model as, hw, hp | .dsl .scope as, hw, hp | .dsl .values as, hw, hp | .dsl .valuesFor as, hw, hp
-  | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp
-  | .dsl .deadline as, hw, hp
-  | .dsl .fresh as, hw, hp | .dsl .anyService as, hw, hp | .dsl .timers as, hw, hp
-  | .dsl .inputKind as, hw, hp | .dsl .explore as, hw, hp | .dsl .search as, hw, hp | .dsl .rule as, hw, hp => by
-    have h := surfOfs_ofTys T args σ as (Ty.within_dsl.1 hw) (by simpa [Ty.paramsBelow] using hp)
+  | .dsl .spec as, hp | .dsl .service as, hp | .dsl .command as, hp | .dsl .query as, hp
+  | .dsl .ownCommand as, hp | .dsl .ownQuery as, hp
+  | .dsl .callers as, hp | .dsl .machine as, hp | .dsl .lateness as, hp | .dsl .reaction as, hp
+  | .dsl .external as, hp | .dsl .externalCommand as, hp | .dsl .externalQuery as, hp
+  | .dsl .topic as, hp | .dsl .declared as, hp | .dsl .request as, hp | .dsl .subscription as, hp
+  | .dsl .model as, hp | .dsl .scope as, hp | .dsl .values as, hp | .dsl .valuesFor as, hp
+  | .dsl .budgets as, hp | .dsl .bounds as, hp | .dsl .bound as, hp
+  | .dsl .deadline as, hp
+  | .dsl .fresh as, hp | .dsl .anyService as, hp | .dsl .timers as, hp
+  | .dsl .inputKind as, hp | .dsl .explore as, hp | .dsl .search as, hp | .dsl .rule as, hp => by
+    have h := surfOfs_ofTys args σ as (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
-  | .tuple ts, hw, hp => by
-    have h := surfOfs_ofTys T args σ ts (Ty.within_tuple.1 hw) (by simpa [Ty.paramsBelow] using hp)
+  | .tuple ts, hp => by
+    have h := surfOfs_ofTys args σ ts (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
-  | .fn ps r, hw, hp => by
+  | .fn ps r, hp => by
     have hp' := hp
     simp only [Ty.paramsBelow, Bool.and_eq_true] at hp'
-    have h1 := surfOfs_ofTys T args σ ps (Ty.within_fn.1 hw).1 (Ty.paramsBelows_iff.1 hp'.1)
-    have h2 := surfOf_ofTy T args σ r (Ty.within_fn.1 hw).2 hp'.2
+    have h1 := surfOfs_ofTys args σ ps (Ty.paramsBelows_iff.1 hp'.1)
+    have h2 := surfOf_ofTy args σ r hp'.2
     simp only [surfOf?, ofTy]; rw [h1, h2]; simp
-  | .param k, hw, hp => by
+  | .param k, hp => by
     have hk : k < args.length := by simpa [Ty.paramsBelow] using hp
     simp [surfOf?, ofTy, List.getElem?_eq_getElem hk]
-theorem surfOfs_ofTys (T : TypeTable) (args : List ITy) (σ : List (Nat × ITy)) : (ts : List Ty) →
-    (hw : ∀ t ∈ ts, t.within T.size = true) → (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) →
-    surfOfs? T (args.map (Sg σ)) ts = some ((ofTys T args ts hw hp).map (Sg σ))
-  | [], _, _ => rfl
-  | t :: ts, hw, hp => by
-    have h1 := surfOf_ofTy T args σ t (hw t List.mem_cons_self) (hp t List.mem_cons_self)
-    have h2 := surfOfs_ofTys T args σ ts (fun u hu => hw u (List.mem_cons_of_mem _ hu))
+theorem surfOfs_ofTys (args : List ITy) (σ : List (Nat × ITy)) : (ts : List Ty) →
+    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) →
+    surfOfs? (args.map (Sg σ)) ts = some ((ofTys args ts hp).map (Sg σ))
+  | [], _ => rfl
+  | t :: ts, hp => by
+    have h1 := surfOf_ofTy args σ t (hp t List.mem_cons_self)
+    have h2 := surfOfs_ofTys args σ ts
       (fun u hu => hp u (List.mem_cons_of_mem _ hu))
     simp [surfOfs?, ofTys, h1, h2]
 end
 
-theorem length_ofTys (T : TypeTable) (args : List ITy) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.size = true) →
-    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (ofTys T args ts hw hp).length = ts.length
-  | [], _, _ => rfl
-  | _ :: ts, _, _ => by simp [ofTys, length_ofTys T args ts]
+theorem length_ofTys (args : List ITy) : (ts : List Ty) → 
+    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (ofTys args ts hp).length = ts.length
+  | [], _ => rfl
+  | _ :: ts, _ => by simp [ofTys, length_ofTys args ts]
 
 theorem wf_con {T : TypeTable} {rg : List String} {n : String} {ts : List ITy}
     (hn : Elab.conArity T n = some ts.length) (hs : ∀ t ∈ ts, t.Wf (Wp T rg)) : (con n ts).Wf (Wp T rg) :=
   ⟨hn, (Unify.ITy.wfs_iff ts).2 hs⟩
 
 mutual
-theorem wf_ofTy {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → (hw : t.within T.size = true) →
-    (hp : t.paramsBelow args.length = true) → t.declOk T.toList = true → t.surfOk = true →
-    (ofTy T args t hw hp).Wf (Wp T rg)
-  | .int, _, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
-  | .str, _, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
-  | .bool, _, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
-  | .list t, hw, hp, hd, hs => by
+theorem wf_ofTy {T : TypeTable} {rg : List String} {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → 
+    (hp : t.paramsBelow args.length = true) → t.declOk T.decl = true → t.surfOk = true →
+    (ofTy args t hp).Wf (Wp T rg)
+  | .int, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
+  | .str, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
+  | .bool, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
+  | .list t, hp, hd, hs => by
     simp only [ofTy]
     exact wf_con (by simp [Elab.conArity]) (by
       simp only [List.mem_singleton, forall_eq]
-      exact wf_ofTy hT ha t _ _ (by simpa [Ty.declOk] using hd) (by simpa [Ty.surfOk] using hs))
-  | .bag t, hw, hp, hd, hs => by
+      exact wf_ofTy ha t _ (by simpa [Ty.declOk] using hd) (by simpa [Ty.surfOk] using hs))
+  | .bag t, hp, hd, hs => by
     simp only [ofTy]
     exact wf_con (Elab.conArity_opaque (m := 1) (by decide) (by decide)) (by
       simp only [List.mem_singleton, forall_eq]
-      exact wf_ofTy hT ha t _ _ (by simpa [Ty.declOk] using hd) (by simpa [Ty.surfOk] using hs))
-  | .table k v, hw, hp, hd, hs => by
+      exact wf_ofTy ha t _ (by simpa [Ty.declOk] using hd) (by simpa [Ty.surfOk] using hs))
+  | .table k v, hp, hd, hs => by
     simp only [Ty.declOk, Ty.surfOk, Bool.and_eq_true] at hd hs
     simp only [ofTy]
     exact wf_con (Elab.conArity_opaque (m := 2) (by decide) (by decide)) (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-      exact ⟨wf_ofTy hT ha k _ _ hd.1 hs.1, wf_ofTy hT ha v _ _ hd.2 hs.2⟩)
-  | .point .day, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
-  | .point .ms, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
-  | .span, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
-  | .id, _, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
-  | .adt i as, hw, hp, hd, hs => by
+      exact ⟨wf_ofTy ha k _ hd.1 hs.1, wf_ofTy ha v _ hd.2 hs.2⟩)
+  | .point .day, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
+  | .point .ms, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
+  | .span, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
+  | .id, _, _, _ => wf_con (Elab.conArity_opaque (m := 0) (by decide) (by decide)) (by simp)
+  | .adt i as, hp, hd, hs => by
     obtain ⟨⟨d, hdi, hl⟩, hds⟩ := Ty.declOk_adt.1 hd
     simp only [ofTy]
-    have hi := (Ty.within_adt.1 hw).1
-    rw [Array.getElem?_toList] at hdi
-    have hTi : T.decls[i] = d := by rw [Array.getElem?_eq_getElem hi] at hdi; exact Option.some.inj hdi
-    exact wf_con (by rw [length_ofTys, hTi, hl]; exact Elab.conArity_decl hT (hTi ▸ Array.getElem?_eq_getElem hi))
-      (wf_ofTys hT ha as _ _ hds (by simpa [Ty.surfOk] using hs))
-  | .dsl .closure _, _, _, _, hs | .dsl .requestClosure _, _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
-  | .dsl .spec as, hw, hp, hd, hs | .dsl .service as, hw, hp, hd, hs | .dsl .command as, hw, hp, hd, hs | .dsl .query as, hw, hp, hd, hs
-  | .dsl .ownCommand as, hw, hp, hd, hs | .dsl .ownQuery as, hw, hp, hd, hs
-  | .dsl .callers as, hw, hp, hd, hs | .dsl .machine as, hw, hp, hd, hs | .dsl .lateness as, hw, hp, hd, hs | .dsl .reaction as, hw, hp, hd, hs
-  | .dsl .external as, hw, hp, hd, hs | .dsl .externalCommand as, hw, hp, hd, hs | .dsl .externalQuery as, hw, hp, hd, hs
-  | .dsl .topic as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .request as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
-  | .dsl .model as, hw, hp, hd, hs | .dsl .scope as, hw, hp, hd, hs | .dsl .values as, hw, hp, hd, hs | .dsl .valuesFor as, hw, hp, hd, hs
-  | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs
-  | .dsl .deadline as, hw, hp, hd, hs
-  | .dsl .fresh as, hw, hp, hd, hs | .dsl .anyService as, hw, hp, hd, hs | .dsl .timers as, hw, hp, hd, hs
-  | .dsl .inputKind as, hw, hp, hd, hs | .dsl .explore as, hw, hp, hd, hs | .dsl .search as, hw, hp, hd, hs | .dsl .rule as, hw, hp, hd, hs => by
+    exact wf_con (by rw [length_ofTys, hl]; exact Elab.conArity_decl hdi)
+      (wf_ofTys ha as _ hds (by simpa [Ty.surfOk] using hs))
+  | .dsl .closure _, _, _, hs | .dsl .requestClosure _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
+  | .dsl .spec as, hp, hd, hs | .dsl .service as, hp, hd, hs | .dsl .command as, hp, hd, hs | .dsl .query as, hp, hd, hs
+  | .dsl .ownCommand as, hp, hd, hs | .dsl .ownQuery as, hp, hd, hs
+  | .dsl .callers as, hp, hd, hs | .dsl .machine as, hp, hd, hs | .dsl .lateness as, hp, hd, hs | .dsl .reaction as, hp, hd, hs
+  | .dsl .external as, hp, hd, hs | .dsl .externalCommand as, hp, hd, hs | .dsl .externalQuery as, hp, hd, hs
+  | .dsl .topic as, hp, hd, hs | .dsl .declared as, hp, hd, hs | .dsl .request as, hp, hd, hs | .dsl .subscription as, hp, hd, hs
+  | .dsl .model as, hp, hd, hs | .dsl .scope as, hp, hd, hs | .dsl .values as, hp, hd, hs | .dsl .valuesFor as, hp, hd, hs
+  | .dsl .budgets as, hp, hd, hs | .dsl .bounds as, hp, hd, hs | .dsl .bound as, hp, hd, hs
+  | .dsl .deadline as, hp, hd, hs
+  | .dsl .fresh as, hp, hd, hs | .dsl .anyService as, hp, hd, hs | .dsl .timers as, hp, hd, hs
+  | .dsl .inputKind as, hp, hd, hs | .dsl .explore as, hp, hd, hs | .dsl .search as, hp, hd, hs | .dsl .rule as, hp, hd, hs => by
     simp only [Ty.surfOk, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Ty.surfOks_iff] at hs
     simp only [Ty.declOk, Ty.declOks_iff] at hd
     simp only [ofTy]
-    exact wf_con (by rw [length_ofTys, hs.1.2]; exact Elab.conArity_dsl hs.1.1) (wf_ofTys hT ha as _ _ hd hs.2)
-  | .tuple ts, hw, hp, hd, hs => by
+    exact wf_con (by rw [length_ofTys, hs.1.2]; exact Elab.conArity_dsl hs.1.1) (wf_ofTys ha as _ hd hs.2)
+  | .tuple ts, hp, hd, hs => by
     simp only [ofTy]
-    exact ⟨trivial, (Unify.ITy.wfs_iff _).2 (wf_ofTys hT ha ts _ _ (by simpa [Ty.declOk] using hd)
+    exact ⟨trivial, (Unify.ITy.wfs_iff _).2 (wf_ofTys ha ts _ (by simpa [Ty.declOk] using hd)
       (by simpa [Ty.surfOk] using hs))⟩
-  | .fn ps r, hw, hp, hd, hs => by
+  | .fn ps r, hp, hd, hs => by
     simp only [Ty.declOk, Ty.surfOk, Bool.and_eq_true, Ty.declOks_iff] at hd hs
     simp only [ofTy]
-    exact ⟨trivial, wf_ofTy hT ha r _ _ hd.2 hs.2, (Unify.ITy.wfs_iff _).2 (wf_ofTysP hT ha ps _ _ hd.1 hs.1)⟩
-  | .param k, _, hp, _, _ => by
+    exact ⟨trivial, wf_ofTy ha r _ hd.2 hs.2, (Unify.ITy.wfs_iff _).2 (wf_ofTysP ha ps _ hd.1 hs.1)⟩
+  | .param k, hp, _, _ => by
     simp only [ofTy]
     exact ha _ (List.getElem_mem _)
 termination_by t => sizeOf t
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTys {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → (hw : ∀ t ∈ ts, t.within T.size = true) →
-    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T.toList = true) →
-    (∀ t ∈ ts, t.surfOk = true) → ∀ u ∈ ofTys T args ts hw hp, u.Wf (Wp T rg)
-  | [], _, _, _, _ => fun _ h => nomatch h
-  | t :: ts, hw, hp, hd, hs => fun u hu => by
+theorem wf_ofTys {T : TypeTable} {rg : List String} {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → 
+    (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T.decl = true) →
+    (∀ t ∈ ts, t.surfOk = true) → ∀ u ∈ ofTys args ts hp, u.Wf (Wp T rg)
+  | [], _, _, _ => fun _ h => nomatch h
+  | t :: ts, hp, hd, hs => fun u hu => by
     simp only [ofTys, List.mem_cons] at hu
     rcases hu with rfl | hu
-    · exact wf_ofTy hT ha t _ _ (hd t List.mem_cons_self) (hs t List.mem_cons_self)
-    · exact wf_ofTys hT ha ts _ _ (fun x hx => hd x (List.mem_cons_of_mem _ hx))
+    · exact wf_ofTy ha t _ (hd t List.mem_cons_self) (hs t List.mem_cons_self)
+    · exact wf_ofTys ha ts _ (fun x hx => hd x (List.mem_cons_of_mem _ hx))
         (fun x hx => hs x (List.mem_cons_of_mem _ hx)) u hu
 termination_by ts => sizeOf ts
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
-theorem wf_ofTysP {T : TypeTable} {rg : List String} (hT : TableOk T) {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → (hw : ∀ t ∈ ps, t.within T.size = true) →
-    (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T.toList = true) →
-    Ty.paramsSurfOk ps = true → ∀ u ∈ ofTys T args ps hw hp, u.Wf (Wp T rg)
-  | [], _, _, _, _ => fun _ h => nomatch h
-  | p :: ps, hw, hp, hd, hs => fun u hu => by
+theorem wf_ofTysP {T : TypeTable} {rg : List String} {args : List ITy}
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → 
+    (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T.decl = true) →
+    Ty.paramsSurfOk ps = true → ∀ u ∈ ofTys args ps hp, u.Wf (Wp T rg)
+  | [], _, _, _ => fun _ h => nomatch h
+  | p :: ps, hp, hd, hs => fun u hu => by
     have hs' := Ty.paramsSurfOk_iff.1 hs
     simp only [ofTys, List.mem_cons] at hu
     rcases hu with rfl | hu
     · rcases hs' p List.mem_cons_self with h | ⟨k, w, hpk, hk, hw'⟩
-      · exact wf_ofTy hT ha p _ _ (hd p List.mem_cons_self) h
-      · have hdw : w.declOk T.toList = true := by simpa [hpk, Ty.declOk] using hd _ List.mem_cons_self
+      · exact wf_ofTy ha p _ (hd p List.mem_cons_self) h
+      · have hdw : w.declOk T.decl = true := by simpa [hpk, Ty.declOk] using hd _ List.mem_cons_self
         subst hpk
         cases k <;> simp only [Dsl.kept, Bool.false_eq_true] at hk <;> simp only [ofTy] <;>
-          exact wf_ofTy hT ha w _ _ hdw hw'
-    · exact wf_ofTysP hT ha ps _ _ (fun x hx => hd x (List.mem_cons_of_mem _ hx))
+          exact wf_ofTy ha w _ hdw hw'
+    · exact wf_ofTysP ha ps _ (fun x hx => hd x (List.mem_cons_of_mem _ hx))
         (Ty.paramsSurfOk_iff.2 fun x hx => hs' x (List.mem_cons_of_mem _ hx)) u hu
 termination_by ps => sizeOf ps
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega) | (subst_vars; simp; omega)
@@ -267,7 +255,7 @@ theorem ScWf.lookup {cx : Cx W k} {sc : Locals} (h : ScWf cx sc) {n : String} {t
     · cases hl; exact h _ List.mem_cons_self
     · exact ih (fun p hp => h p (List.mem_cons_of_mem _ hp)) hl
 
-abbrev refTy (cx : Cx W k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop := Typed.refO cx.T cx.sigAt
+abbrev refTy (cx : Cx W k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop := Typed.refO cx.sigAt
 
 abbrev Typing (cx : Cx W k) (σ : List (Nat × ITy)) (sc : Locals) (x : TE W k) (t : ITy) : Prop :=
   Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) (Sg σ t)
@@ -291,12 +279,11 @@ structure GlobalRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
 def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St cx.P) : IM W s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
-    have hw := Ty.within_mono cx.T.preludeFirst.length_le _ (Prim.ty_ok p).1
     have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
-    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
-      fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩,
-      wf_ofTy cx.table (wfs_freshMany _ s) p.ty hw hp
-        (Ty.declOk_mono cx.T.preludeFirst p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
+    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy f.val.1 p.ty hp,
+      fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy f.val.1 s'.pairs p.ty hp⟩,
+      wf_ofTy (wfs_freshMany _ s) p.ty hp
+        (Ty.declOk_mono cx.T.decl_of_only p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
         wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
@@ -322,13 +309,12 @@ def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-def tableDecl (cx : Cx W k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.toList ∧ cx.T.lookup n = some d} :=
-  if h : (cx.T.lookup n).isSome then
-    some ⟨(cx.T.lookup n).get h, cx.table.fields _ (TypeTable.mem_of_lookup (Option.some_get h).symm),
-      (Option.some_get h).symm⟩
-  else none
+def tableDecl (cx : Cx W k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T ∧ cx.T.declNamed n = some d} :=
+  match h : cx.T.declNamed n with
+  | some d => some ⟨d, have ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 h; cx.table.fields hd, rfl⟩
+  | none => none
 
-theorem boolDecl_fieldsOk (T : TypeTable) : Elab.boolDecl.FieldsOk T.toList := by
+theorem boolDecl_fieldsOk (T : TypeTable) : Elab.boolDecl.FieldsOk T := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
 structure VariantAt (cx : Cx W k) (type variant : String) where
@@ -340,9 +326,9 @@ structure VariantAt (cx : Cx W k) (type variant : String) where
   found : Typed.Found cx.T type decl
   hv : decl.variants.find? (·.name == variant) = some alt
   len : fields.length = alt.fields.length
-  hty : ty = con decl.name targs
+  hty : ty = con type targs
   hargs : targs.length = decl.params.length
-  typed : ∀ σ, surfOfs? cx.T (targs.map (Sg σ)) alt.tys = some (fields.map fun f => Sg σ f.2)
+  typed : ∀ σ, surfOfs? (targs.map (Sg σ)) alt.tys = some (fields.map fun f => Sg σ f.2)
   tywf : ty.Wf cx.P
   fieldswf : ∀ f ∈ fields, f.2.Wf cx.P
 
@@ -362,55 +348,52 @@ theorem VariantAt.recordOf {cx : Cx W k} {type variant : String} (r : VariantAt 
 
 def variantType (cx : Cx W k) (pos : RefIn W) (type variant : String) (s : St cx.P) :
     IM W s fun _ => VariantAt cx type variant := do
-  let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
+  let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolName then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
-      match h : cx.T.lookup type with
+      match h : cx.T.declNamed type with
       | none => fail pos s!"unknown type {type}"
-      | some d => pure ⟨d, cx.table.fields d (TypeTable.mem_of_lookup h), .inr ⟨hb, h⟩⟩ :
-    Except (Failure W) {d : TypeDecl // d.FieldsOk cx.T.toList ∧ Typed.Found cx.T type d})
+      | some d => pure ⟨d, have ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 h; cx.table.fields hd, .inr ⟨hb, h⟩⟩ :
+    Except (Failure W) {d : TypeDecl // d.FieldsOk cx.T ∧ Typed.Found cx.T type d})
   match hv : d.variants.find? (·.name == variant) with
-  | none => fail pos s!"{d.name} has no variant {variant}"
+  | none => fail pos s!"{type} has no variant {variant}"
   | some v =>
     let f := freshMany d.params.length s
     let ok := hd v (List.mem_of_find?_eq_some hv)
-    have hw : ∀ fd ∈ v.fields, fd.ty.within cx.T.size = true ∧ fd.ty.paramsBelow d.params.length = true := by
+    have hfs : ∀ fd ∈ v.fields, fd.ty.paramsBelow f.val.1.length = true := by
+      rw [f.val.2]
       rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
       · intro fd hf
         have := List.mem_of_find?_eq_some hv
         simp only [Elab.boolDecl, List.mem_cons, List.not_mem_nil, or_false] at this
         rcases this with rfl | rfl <;> cases hf
-      · exact fun fd hf => ⟨cx.T.field_within (TypeTable.mem_of_lookup hfd) (List.mem_of_find?_eq_some hv) hf,
-          TypeDecl.paramsBelow_iff.1 (cx.T.params _ (TypeTable.mem_of_lookup hfd)) v (List.mem_of_find?_eq_some hv) fd hf⟩
-    have hfs : ∀ fd ∈ v.fields, fd.ty.within cx.T.size = true ∧ fd.ty.paramsBelow f.val.1.length = true :=
-      fun fd hf => ⟨(hw fd hf).1, by rw [f.val.2]; exact (hw fd hf).2⟩
+      · obtain ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 hfd
+        exact TypeDecl.paramsBelow_iff.1 (TypeTable.decl_params hd) v (List.mem_of_find?_eq_some hv)
     let fields : List (Option String × ITy) :=
-      v.fields.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy cx.T f.val.1 fd.ty (hfs fd hf).1 (hfs fd hf).2)
-    have typed : ∀ σ, surfOfs? cx.T (f.val.1.map (Sg σ)) v.tys = some (fields.map fun x => Sg σ x.2) := fun σ => by
-      have key : ∀ (fs : List (Field Ty)) (hfs : ∀ fd ∈ fs, fd.ty.within cx.T.size = true ∧
-          fd.ty.paramsBelow f.val.1.length = true),
-          surfOfs? cx.T (f.val.1.map (Sg σ)) (fs.map Field.ty) =
-            some ((fs.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy cx.T f.val.1 fd.ty (hfs fd hf).1
-              (hfs fd hf).2)).map fun x => Sg σ x.2) := by
+      v.fields.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy f.val.1 fd.ty (hfs fd hf))
+    have typed : ∀ σ, surfOfs? (f.val.1.map (Sg σ)) v.tys = some (fields.map fun x => Sg σ x.2) := fun σ => by
+      have key : ∀ (fs : List (Field Ty)) (hfs : ∀ fd ∈ fs, fd.ty.paramsBelow f.val.1.length = true),
+          surfOfs? (f.val.1.map (Sg σ)) (fs.map Field.ty) =
+            some ((fs.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy f.val.1 fd.ty (hfs fd hf))).map fun x => Sg σ x.2) := by
         intro fs hfs
         induction fs with
         | nil => rfl
         | cons fd fs ih =>
-          have h1 := surfOf_ofTy cx.T f.val.1 σ fd.ty (hfs fd List.mem_cons_self).1 (hfs fd List.mem_cons_self).2
+          have h1 := surfOf_ofTy f.val.1 σ fd.ty (hfs fd List.mem_cons_self)
           have h2 := ih fun x hx => hfs x (List.mem_cons_of_mem _ hx)
           simp only [List.map_cons, surfOfs?, h1, h2, List.attach_cons, List.map_map, Function.comp_def]
           simp
       exact key v.fields hfs
-    have tywf : (con d.name f.val.1).Wf cx.P := wf_con (by
+    have tywf : (con type f.val.1).Wf cx.P := wf_con (by
         rw [f.val.2]
-        rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
-        · simp [Elab.conArity, Elab.boolDecl]
-        · obtain ⟨i, -, hdi⟩ := TypeTable.index_of_lookup hfd
-          exact Elab.conArity_decl cx.table hdi) (wfs_freshMany _ s)
+        rcases hfound with ⟨rfl, rfl⟩ | ⟨_, hfd⟩
+        · simp [Elab.conArity, Elab.boolDecl, Elab.boolName]
+        · obtain ⟨_, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hfd
+          exact Elab.conArity_decl hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx
-      exact wf_ofTy cx.table (wfs_freshMany _ s) fd.ty _ _ (ok fd hf).2.1 (ok fd hf).2.2.1
-    pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
+      exact wf_ofTy (wfs_freshMany _ s) fd.ty _ (ok fd hf).2.1 (ok fd hf).2.2.1
+    pure ⟨f.st, f.ext, ⟨con type f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 
 def lookupScope (sc : Locals) (pos : RefIn W) (n : String) : Except (Failure W) {t : ITy // sc.lookup n = some t} :=

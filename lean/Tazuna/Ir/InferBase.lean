@@ -303,22 +303,22 @@ theorem wf_instantiate {tvars : List String} {ts : List ITy} (hl : tvars.length 
     subst ht; exact hts u hu) ty s h
 
 mutual
-theorem settled_wf (hT : TableOk T) : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
-  | .mvar _, _ => ⟨Elab.conArity_nil hT, trivial⟩
-  | .app (.con _) args, ⟨ha, hs⟩ => ⟨by rw [settleds_eq, List.length_map]; exact ha, settleds_wf hT args hs⟩
-  | .app .fn (r :: ps), ⟨_, hr, hs⟩ => ⟨settleds_wf hT ps hs, settled_wf hT r hr⟩
+theorem settled_wf : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
+  | .mvar _, _ => ⟨Elab.conArity_nil, trivial⟩
+  | .app (.con _) args, ⟨ha, hs⟩ => ⟨by rw [settleds_eq, List.length_map]; exact ha, settleds_wf args hs⟩
+  | .app .fn (r :: ps), ⟨_, hr, hs⟩ => ⟨settleds_wf ps hs, settled_wf r hr⟩
   | .app .fn [], _ => trivial
-  | .app .tuple ts, ⟨_, hs⟩ => settleds_wf hT ts hs
+  | .app .tuple ts, ⟨_, hs⟩ => settleds_wf ts hs
   | .app (.var _) _, ⟨hn, _⟩ => hn
-theorem settleds_wf (hT : TableOk T) : (ts : List ITy) → ITy.Wfs (Wp T rg) ts →
+theorem settleds_wf : (ts : List ITy) → ITy.Wfs (Wp T rg) ts →
     Elab.WfTys T (· ∈ rg) false (settleds ts)
   | [], _ => trivial
-  | t :: ts, ⟨h, hs⟩ => ⟨settled_wf hT t h, settleds_wf hT ts hs⟩
+  | t :: ts, ⟨h, hs⟩ => ⟨settled_wf t h, settleds_wf ts hs⟩
 end
 
-theorem wf_Sg (hT : TableOk T) {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
+theorem wf_Sg {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
     (ht : t.Wf (Wp T rg)) : Elab.WfTy T (· ∈ rg) false (Sg σ t) :=
-  settled_wf hT _ (Unify.wf_apply hσ t ht)
+  settled_wf _ (Unify.wf_apply hσ t ht)
 
 end Wf
 

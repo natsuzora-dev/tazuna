@@ -154,9 +154,9 @@ def pendingAlts {e : Ty} (k : Nat) : List (PendingShape T e) → List (Alt Ty)
   | [] => []
   | sh :: shs => ⟨indexedName k sh.name, Fields.positional sh.fields⟩ :: pendingAlts (k + 1) shs
 
-/-- The pending-request type of the service named `name` with the request shapes `shs`. -/
-def pendingDeclOf {e : Ty} (name : String) (shs : List (PendingShape T e)) : TypeDecl :=
-  { name := s!"{name}.PendingEntry", params := [], variants := pendingAlts 0 shs }
+/-- The pending-request type of a service with the request shapes `shs`. -/
+def pendingDeclOf {e : Ty} (shs : List (PendingShape T e)) : TypeDecl :=
+  { params := [], variants := pendingAlts 0 shs }
 
 section
 variable {e : Ty}
@@ -189,9 +189,9 @@ theorem exists_pendingAlts {k : Nat} {shs : List (PendingShape T e)} {sh : Pendi
     · obtain ⟨a, ha, e⟩ := ih (k := k + 1) h
       exact ⟨a, List.mem_cons_of_mem _ ha, e⟩
 
-theorem pendingDeclOf_below (name : String) {shs : List (PendingShape T e)} {n : Nat}
-    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) : (pendingDeclOf name shs).namesBelow n = true := by
-  simp only [TypeDecl.namesBelow, List.all_eq_true]
+theorem pendingDeclOf_within {shs : List (PendingShape T e)} {n : DeclaredName → Bool}
+    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) : (pendingDeclOf shs).within n = true := by
+  simp only [TypeDecl.within, List.all_eq_true]
   intro a ha f hf
   obtain ⟨sh, hsh, he⟩ := mem_pendingAlts (by simpa [pendingDeclOf] using ha)
   rw [he] at hf
@@ -199,8 +199,8 @@ theorem pendingDeclOf_below (name : String) {shs : List (PendingShape T e)} {n :
   obtain ⟨t, ht, rfl⟩ := hf
   exact h sh hsh t ht
 
-theorem pendingDeclOf_params (name : String) {shs : List (PendingShape T e)}
-    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) : (pendingDeclOf name shs).paramsBelow = true := by
+theorem pendingDeclOf_params {shs : List (PendingShape T e)}
+    (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) : (pendingDeclOf shs).paramsBelow = true := by
   simp only [TypeDecl.paramsBelow, List.all_eq_true]
   intro a ha f hf
   obtain ⟨sh, hsh, he⟩ := mem_pendingAlts (by simpa [pendingDeclOf] using ha)
@@ -209,7 +209,7 @@ theorem pendingDeclOf_params (name : String) {shs : List (PendingShape T e)}
   obtain ⟨t, ht, rfl⟩ := hf
   exact h sh hsh t ht
 
-theorem pendingDeclOf_distinct (name : String) (shs : List (PendingShape T e)) : (pendingDeclOf name shs).Distinct := by
+theorem pendingDeclOf_distinct (shs : List (PendingShape T e)) : (pendingDeclOf shs).Distinct := by
   refine ⟨?_, ?_, fun a ha => ?_⟩
   · rw [pendingDeclOf, pendingAlts_eq, map_mapIdx']
     exact nodup_mapIdx (fun _ _ _ _ h => by have := indexedName_inj h; omega) _
@@ -224,18 +224,18 @@ theorem pendingDeclOf_distinct (name : String) (shs : List (PendingShape T e)) :
 end
 
 /-- The service's pending-request type, one variant per request shape. The engine declares it, one declaration per
-service after the spec's declarations: no spec names it. -/
-def pendingDecl {e : Ty} {n : Nat} (name : String) (shs : List (PendingShape T e))
+service, under a name no spec's type has. -/
+def pendingDecl {e : Ty} {n : DeclaredName → Bool} (fresh : n .pending = false) (shs : List (PendingShape T e))
     (h : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.within n = true) (hg : ∀ sh ∈ shs, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) :
     CheckedDecl n :=
-  ⟨pendingDeclOf name shs, pendingDeclOf_distinct _ _, pendingDeclOf_params name hg, pendingDeclOf_below name h⟩
+  { name := .pending, decl := pendingDeclOf shs, fresh, distinct := pendingDeclOf_distinct _
+    params := pendingDeclOf_params hg, within := pendingDeclOf_within h }
 
-/-- The type of a service's pending entries: the declaration at index `T.size`, the service's `pendingDecl` in the
-table its layout reads. Its meaning is read there; the semantics reads the entries' variants
+/-- The type of a service's pending entries: the service's `pendingDecl` in the table its layout reads. Its meaning is read there; the semantics reads the entries' variants
 as `Ty.alts T (pendingAlts 0 (shapes v))` (`pendingOf`). -/
-def pendingEntry (T : TypeTable) : Ty := .adt T.size []
+def pendingEntry : Ty := .adt (.declared .pending) []
 
-def pendingTable (T : TypeTable) : Ty := .table (.dsl .fresh []) (pendingEntry T)
+def pendingTable : Ty := .table (.dsl .fresh []) pendingEntry
 
 /-- The types the service's pending entries hold: each request shape's fields. -/
 def pendingTys {O N : Type} (v : ServiceIn T O N) : List Ty := (shapes v).flatMap PendingShape.fields

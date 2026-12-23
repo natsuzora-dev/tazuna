@@ -7,12 +7,15 @@ open Tazuna.Ir Tazuna.Ir.Step
 inductive Place where
   | caller
   | payload
-  | field (decl index : Nat)
+  | field (decl : DeclaredName) (index : Nat)
 deriving DecidableEq
 
-def Place.enter (here : Place) (i k : Nat) : Place := if i < PreludeTy.all.length then here else .field i k
+def Place.enter (here : Place) (type : TypeName) (k : Nat) : Place :=
+  match type with
+  | .prelude _ => here
+  | .declared n => .field n k
 
-def Place.item (here : Place) (decl : Option Nat) (k : Nat) : Place :=
+def Place.item (here : Place) (decl : Option TypeName) (k : Nat) : Place :=
   match decl with
   | some i => here.enter i k
   | none => here

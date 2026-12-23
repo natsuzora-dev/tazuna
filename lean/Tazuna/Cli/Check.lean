@@ -99,7 +99,7 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
   /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
   each input type or initial state the layout does not code. -/
   built : Except (List EncodeGaps) (ServiceEnv L c.P v lf)
-  errors_reported : ∀ g ∈ errorsOf built, g.Reportable c.nameable
+  errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
 
 /-- The service's layout `L` and its environment at the bounds `b`, its table read from `lf`. -/
 def ServiceAt.ofLayout (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
@@ -136,57 +136,32 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV T) (model : String) (bounds
   | .builtin _ | .requestClosure | .unsortable _ => ⟨_, LineOf.restricted .structureValue place message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
 
-theorem ServiceAt.declared_within {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services}
-    {b : BoundsV T Nat v.data}
-    (s : ServiceAt c hv b) (hb : ∀ x ∈ b.except, x.Reach c.P W) : ∀ j ∈ s.L.declared, j < T.layoutSize := by
-  rw [s.L_eq]
-  intro j hj
-  obtain ⟨⟨t, n⟩, ht, hj⟩ := List.mem_filterMap.1 hj
-  have hw := layout_within hv hb _ ht
-  cases t <;> simp only [Option.some.injEq, reduceCtorEq] at hj
-  subst hj
-  exact (Ty.within_adt.1 hw).1
-
 /-- A service of the spec with its layout and environment at its scope's bounds. -/
 abbrev BuiltService (c : CheckedSpec T W) (bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data) : Type :=
   (x : {v // v ∈ c.spec.services}) × ServiceAt c x.2 (bounds x.1 x.2)
 
-/-- check's line for each gap of `gs`, gaps of the service `s`: the construct's kind and the gap's text, at the place of
+/-- check's line for each gap of `gs`, gaps of the service `v`: the construct's kind and the gap's text, at the place of
 the construct the encoding meets it in, or at the service's for a gap in a step's own types, which no code writes. -/
 def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String) {v : ServiceV T}
-    {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data} (s : ServiceAt c hv b) (boundsAt : RefIn W)
-    (hb : ∀ x ∈ b.except, x.Reach c.P W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Named c.nameable) : List AnyLine :=
+    (hv : v ∈ c.spec.services) (boundsAt : RefIn W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Named W) : List AnyLine :=
   gs.pmap (fun r hr =>
     let gap := r.reported hr
-    let message := (gap.lacks.text (typeName (s.lf.table.keys) s.L.declared)).get
-      (Unencodable.text_isSome (fun _ hi => typeName_isSome
-        (by rw [s.lf.table_eq, TypeTable.size_keys, TypeTable.size_push]; exact s.declared_within hb)
-        (by rw [s.lf.table_eq, TypeTable.size_keys, TypeTable.size_push]; exact hi)) gap.within)
     let ref := match gap.ref with
       | some ref => ref
       | none => ⟨v.ref, (c.checked v hv).reach.ref⟩
-    gap.lacks.line v model (placeOf boundsAt) (placeOf ref) message) hgs
+    gap.lacks.line v model (placeOf boundsAt) (placeOf ref) gap.lacks.text) hgs
 
 /-- check's lines for the gaps of each service at its scope's bounds: each handler whose body has no terms, and each
 input type or initial state the layout does not code. -/
 def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String)
     {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data} (built : List (BuiltService c bounds))
-    (boundsAt : ∀ v ∈ c.spec.services, RefIn W)
-    (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.Reach c.P W) : List AnyLine :=
+    (boundsAt : ∀ v ∈ c.spec.services, RefIn W) : List AnyLine :=
   built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
     match h : s.built with
-    | .error es => gapLinesOf c placeOf model s (boundsAt v hv) (hb v hv) (es.flatMap EncodeGaps.toList) fun r hr => by
+    | .error es => gapLinesOf c placeOf model hv (boundsAt v hv) (es.flatMap EncodeGaps.toList) fun r hr => by
       obtain ⟨g, hg, hr⟩ := List.mem_flatMap.1 hr
       exact s.errors_reported g (by rw [h]; exact hg) r hr
     | .ok _ => []
-
-theorem boundsAt_reach {P : List (AnySite T)} {W : NodeRef → Prop} {sc : ScopeV T Int} {d : Ty} (hd : sc.toNat.data = d)
-    (h : ∀ x ∈ sc.except, x.Reach P W) : ∀ x ∈ (sc.toNat.boundsAt hd).except, x.Reach P W := by
-  obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _, _, _⟩ := sc
-  subst hd
-  intro x hx
-  obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-  exact ⟨(h y hy).of, (h y hy).ref⟩
 
 /-- The labels of the `fresh` calls a command or an own command reaches from its `decide` and `ensures`, each call
 once. -/
@@ -370,7 +345,7 @@ def checkModel (s : Ir.Load.SpecLoad) (U : Ir.DefsUses s.program.defs) (name : S
           if initFits x.L x.lf then none
           else some ⟨_, LineOf.initialBounds (s.places.at (boundsAt v hv)) name v.name⟩)
     else
-      throw (gapLines c s.places.at name built boundsAt fun v hv => boundsAt_reach (scope v hv).2 (hsc v hv).except)
+      throw (gapLines c s.places.at name built boundsAt)
 
 structure CheckedModel (s : Ir.Load.SpecLoad) extends ModelParts s.table s.places.Writes where
   /-- Only check builds one: its parts are what check makes of a model function of some IR, loaded as `s`. -/

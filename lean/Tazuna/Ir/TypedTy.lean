@@ -25,30 +25,29 @@ open Surface (SurfaceTy)
 
 mutual
 /-- A type of the table as inference writes it, its parameters replaced by `args`: a kept function is its function.
-`none` when it names a parameter `args` lacks or a declaration `T` lacks. -/
-def surfOf? (T : TypeTable) (args : List SurfaceTy) : Ty → Option SurfaceTy
+`none` when it names a parameter `args` lacks. -/
+def surfOf? (args : List SurfaceTy) : Ty → Option SurfaceTy
   | .int => some (.con "Int" [])
   | .str => some (.con "String" [])
   | .bool => some (.con "Bool" [])
-  | .list t => return .con "List" [← surfOf? T args t]
+  | .list t => return .con "List" [← surfOf? args t]
   | .adt i as => do
-    let d ← T.decls[i]?
-    return .con d.name (← surfOfs? T args as)
-  | .dsl .closure [u] => surfOf? T args u
-  | .dsl .requestClosure [u] => surfOf? T args u
-  | .dsl k as => return .con (DslModule.tazuna.name ++ "." ++ k.name) (← surfOfs? T args as)
-  | .bag a => return .con Opaque.bag.type.qualified [← surfOf? T args a]
-  | .table k v => return .con Opaque.table.type.qualified [← surfOf? T args k, ← surfOf? T args v]
+    return .con i.text (← surfOfs? args as)
+  | .dsl .closure [u] => surfOf? args u
+  | .dsl .requestClosure [u] => surfOf? args u
+  | .dsl k as => return .con (DslModule.tazuna.name ++ "." ++ k.name) (← surfOfs? args as)
+  | .bag a => return .con Opaque.bag.type.qualified [← surfOf? args a]
+  | .table k v => return .con Opaque.table.type.qualified [← surfOf? args k, ← surfOf? args v]
   | .point .day => some (.con Opaque.date.type.qualified [])
   | .point .ms => some (.con Opaque.instant.type.qualified [])
   | .span => some (.con Opaque.duration.type.qualified [])
   | .id => some (.con Opaque.id.type.qualified [])
-  | .tuple ts => return .tuple (← surfOfs? T args ts)
-  | .fn ps r => return .fn (← surfOfs? T args ps) (← surfOf? T args r)
+  | .tuple ts => return .tuple (← surfOfs? args ts)
+  | .fn ps r => return .fn (← surfOfs? args ps) (← surfOf? args r)
   | .param k => args[k]?
-def surfOfs? (T : TypeTable) (args : List SurfaceTy) : List Ty → Option (List SurfaceTy)
+def surfOfs? (args : List SurfaceTy) : List Ty → Option (List SurfaceTy)
   | [] => some []
-  | t :: ts => return (← surfOf? T args t) :: (← surfOfs? T args ts)
+  | t :: ts => return (← surfOf? args t) :: (← surfOfs? args ts)
 end
 
 abbrev Sc := List (String × SurfaceTy)
@@ -75,15 +74,15 @@ variable {α : Type} (T : TypeTable)
 
 /-- The declaration a constructor names: `Bool`, which the table does not hold, or the table's by name. -/
 def Found (type : String) (d : TypeDecl) : Prop :=
-  (type = Elab.boolDecl.name ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolDecl.name ∧ T.lookup type = some d)
+  (type = Elab.boolName ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolName ∧ T.declNamed type = some d)
 
 def VariantOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants.find? (·.name == variant) = some v ∧ targs.length = d.params.length ∧
-    t = .con d.name targs ∧ surfOfs? T targs v.tys = some fields
+    t = .con type targs ∧ surfOfs? targs v.tys = some fields
 
 def RecordOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants = [v] ∧ v.name = variant ∧ targs.length = d.params.length ∧
-    t = .con d.name targs ∧ surfOfs? T targs v.tys = some fields
+    t = .con type targs ∧ surfOfs? targs v.tys = some fields
 
 mutual
 /-- The pattern matches values of `t` and binds `Δ`, in the order inference binds them. -/
@@ -118,7 +117,7 @@ def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
   | .neg => t = .con "Int" []
 
 def refO {k : Nat} (sigAt : Fin k → Option Elab.Sig) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop
-  | .prim p, targs, t => targs.length = p.sig.tvars.length ∧ surfOf? T targs p.ty = some t
+  | .prim p, targs, t => targs.length = p.sig.tvars.length ∧ surfOf? targs p.ty = some t
   | .global i, targs, t => ∃ sig, sigAt i = some sig ∧ targs.length = sig.tvars.length ∧
     InstOf (sig.tvars.zip targs) sig.ty t
 
@@ -138,8 +137,8 @@ def NodeTy : Sc → Node α γ SurfaceTy → SurfaceTy → Prop
   | sc, .var n, t => sc.lookup n = some t
   | _, .global r targs, t => refTy r targs t
   | sc, .ctor type variant ty args, t => t = ty ∧ ∃ targs fs, VariantOf T type variant targs ty fs ∧ HasTys sc args fs
-  | sc, .field r label, t => ∃ n targs d k ft, HasTy sc r (.con n targs) ∧ T.lookup n = some d ∧
-      d.accessor label = some (k, ft) ∧ targs.length = d.params.length ∧ surfOf? T targs ft = some t
+  | sc, .field r label, t => ∃ n targs d k ft, HasTy sc r (.con n targs) ∧ T.declNamed n = some d ∧
+      d.accessor label = some (k, ft) ∧ targs.length = d.params.length ∧ surfOf? targs ft = some t
   | sc, .index e k, t => ∃ ts, HasTy sc e (.tuple ts) ∧ ts[k]? = some t
   | sc, .update type variant r fs, t =>
     (∃ targs fields, RecordOf T type variant targs t fields ∧ OptsTy sc fs fields) ∧ HasTy sc r t

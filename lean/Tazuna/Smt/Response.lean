@@ -40,7 +40,7 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending T e)} (h : l.Perm l')
       exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
 theorem find_pending {v : ServiceV T} (lf : LayoutFacts v) :
-    (tbl : List (Nat × (pendingEntry T).den lf.table)) →
+    (tbl : List (Nat × pendingEntry.den lf.table)) →
     tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) → (a : Nat × _) → a ∈ tbl →
     (tbl.map fun x => pendingOf lf.shapes x.1 (lf.entry x.2)).find? (·.id == a.1) = some (pendingOf lf.shapes a.1 (lf.entry a.2))
   | [], _, _, h => by simp at h
@@ -95,7 +95,7 @@ section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem filter_pendingList {v : ServiceV T} (lf : LayoutFacts v) (to : Nat)
-    (xs : List (Nat × (pendingEntry T).den lf.table)) :
+    (xs : List (Nat × pendingEntry.den lf.table)) :
     (xs.filter fun e => !((to == e.1) || (e.1 == to))).map (fun x => pendingOf lf.shapes x.1 (lf.entry x.2)) =
       (xs.map fun x => pendingOf lf.shapes x.1 (lf.entry x.2)).filter (·.id != to) := by
   rw [List.filter_map]
@@ -232,10 +232,10 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
       Bool.and_true] at h
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
   have hpv := S.valid.pending
-  let PE : Found L (pendingEntry T) := ⟨senv.dP, senv.nP, senv.hPE⟩
-  (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]
+  let PE : Found L pendingEntry := ⟨senv.dP, senv.nP, senv.hPE⟩
+  (G.slotsOf (L.dtOf pendingTable) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort pendingEntry]
     S.pending).bind fun {t1} h1 PS =>
-  (pendingSlotAt L T (L.dtOf (pendingTable T)) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
+  (pendingSlotAt L T (L.dtOf pendingTable) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
   have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ sl.2.2.2.1
   have hid : sl.val.id.Valid t2 := sl.2.2.1
   (G.eq ⟨sl.val.id.id, hid⟩ (request.lift (by le_chain))).bind fun {t3} h3 eqT =>
@@ -259,7 +259,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (by le_chain)
   (G.keepQs (.made fun _ p => G.eq p.1 p.2) (request.lift (by le_chain)) ⟨PS.val, hPS12⟩).bind fun {t13} h13 qs =>
   (G.filterSlots PS.val qs.val (hPS12.le h13) qs.valid).bind fun {t14} h14 kept =>
-  (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT kept).bind fun {t15} h15 pT =>
+  (G.slotsTerm (L.dtOf pendingTable) senv.dtT kept).bind fun {t15} h15 pT =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
     (S.fresh.lift (by le_chain)) pT
     (eo.1.lift (by le_chain))).bind fun {t16} h16 fr =>
@@ -314,7 +314,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
-      (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j
+      (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j
         (X.den M S.val.pending.id) (X.den M request.id))) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (to : Nat)
@@ -360,7 +360,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Build.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
-    (E := ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
+    (E := ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
   refine Build.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
   refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t16} h16 fr hfr => ?_
@@ -406,7 +406,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have x0 : t.Le X := by le_chain
   refine ⟨fun M => ?_, fun M hfA hfI hcfx s hsinv hR to value hto hval hJ => ?_⟩
   · have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
-        pendingSlotV M (L.dtOf (pendingTable T)) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
+        pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
     simp only [pendingSlotV, Prod.mk.injEq] at hD
     obtain ⟨hd1, hd2, hd3⟩ := hD
     show X.den M hit.id = _
@@ -431,8 +431,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_val htbl senv.hT
   have hjl : (j : Nat) < sv.length := by rw [hl]; exact j.2
   have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
-      pendingSlotV M (L.dtOf (pendingTable T)) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
-  have hsel : M.sel (L.dtOf (pendingTable T)) 0 j (X.den M S.val.pending.id) =
+      pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
+  have hsel : M.sel (L.dtOf pendingTable) 0 j (X.den M S.val.pending.id) =
       .ctor senv.dtT 0 (.bool (sv[(j : Nat)]'hjl).1 :: (sv[(j : Nat)]'hjl).2) := by
     rw [hv]; exact sel_slotsVal _ _ hjl
   obtain ⟨hflag, hdens⟩ : X.den M sl.slot.1.id = .bool (sv[(j : Nat)]'hjl).1 ∧
@@ -528,7 +528,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
       have : p.2 ∈ sv.map (·.2) := hsnd ▸ List.mem_map_of_mem hp'
       obtain ⟨q, hq, e⟩ := List.mem_map.1 this
       rw [← e]; exact hw q hq
-    let Q := fun (e : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table) =>
+    let Q := fun (e : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table) =>
       !((Ty.dsl .fresh []).deq lf.table (to : Nat) e.1 || (Ty.dsl .fresh []).deq lf.table e.1 (to : Nat))
     let tbl' : PendingVal lf := ⟨tbl.1.filter Q, tbl.2.filter _⟩
     have hrel := table_rel (x := tbl') senv.hT (hpT X x15 M sv' hS') hl' hw'

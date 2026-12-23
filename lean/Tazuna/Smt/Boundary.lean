@@ -14,8 +14,6 @@ variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
-variable {nm : Nameable}
-
 section
 variable {L : Layout} (hL : SortedLayout L T)
 include hL
@@ -57,9 +55,9 @@ theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutF
   have hs := stepTys_has (bnd := bnd) c.program.defs hk lf
   have hL := sorted_ofService (bnd := bnd) lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs (pendingTable T) (by simp [stepTys]))
+  obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs pendingTable (by simp [stepTys]))
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
-  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry T], (Layout.ofService lf bnd).Has lf.table u ∧ u.sorted lf.table = true := by
+  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry], (Layout.ofService lf bnd).Has lf.table u ∧ u.sorted lf.table = true := by
     intro u hu
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl
@@ -115,18 +113,18 @@ variable (v : ServiceV T) {bnd : BoundsV T Nat v.data}
 /-- What encoding an input kind needs of its types: each is within the spec's table and the layout holds it under
 the table it is built in, and each value type's tables have keyable keys. -/
 def KindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) : Prop :=
-  (∀ t ∈ inp.tys, t.within T.size = true ∧ Avail T.layoutSize (Layout.ofService lf bnd) lf.table t) ∧
+  (∀ t ∈ inp.tys, t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t) ∧
     ∀ t ∈ inp.valueTys, t.keysKeyable T = true
 
 /-- The spec-level reading of `KindAvail`: each type is available under the spec's table. -/
 theorem KindAvail.spec {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} {n : Nat}
     {inp : SymInput (Layout.ofService lf bnd) v lf n} (ha : KindAvail (bnd := bnd) v inp) :
-    ∀ t ∈ inp.tys, Avail T.layoutSize (Layout.ofService lf bnd) T t :=
+    ∀ t ∈ inp.tys, Avail (Layout.ofService lf bnd) T t :=
   fun t ht => lf.avail_pull (ha.1 t ht).2 (ha.1 t ht).1
 
 theorem KindAvail.valueTys {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} {n : Nat}
     {inp : SymInput (Layout.ofService lf bnd) v lf n} (ha : KindAvail (bnd := bnd) v inp) :
-    ∀ t ∈ inp.valueTys, Avail T.layoutSize (Layout.ofService lf bnd) T t :=
+    ∀ t ∈ inp.valueTys, Avail (Layout.ofService lf bnd) T t :=
   fun _ ht => ha.spec _ (SymInput.mem_tys_of_valueTys ht)
 
 variable (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
@@ -136,11 +134,11 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     KindAvail (bnd := bnd) v inp := by
   refine ⟨?_, valueTys_keysKeyable hK inp⟩
   have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys v bnd ++ useTys lf (Layout.kindsOf lf))
-      (hw : t.within T.size = true) =>
-    (⟨hw, avail_layout lf bnd hu (Ty.within_mono (Nat.le_succ _) t hw)⟩ :
-      t.within T.size = true ∧ Avail T.layoutSize (Layout.ofService lf bnd) lf.table t)
+      (hw : t.within T.has = true) =>
+    (⟨hw, avail_layout lf bnd hu⟩ :
+      t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t)
   have use := fun {t : Ty} (hu : t ∈ useTys lf (Layout.kindsOf lf)) => lay (List.mem_append_right _ hu)
-  have hint : Ty.int.within T.size = true ∧ Avail T.layoutSize (Layout.ofService lf bnd) lf.table .int :=
+  have hint : Ty.int.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table .int :=
     ⟨rfl, avail_int⟩
   have hcaller := lay (t := v.caller) (List.mem_append_left _ (List.mem_append_left _ (by simp [stepTys])))
     lf.tys.caller
@@ -149,14 +147,12 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     have hi := use (t := (v.commands.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))))) (lf.command_within (List.get_mem _ i))
-    simp only [List.get_eq_getElem] at hi
-    simp [SymInput.tys, SymInput.slots, hcaller, hi]
+    exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
   | query i x y =>
     have hi := use (t := (v.queries.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))) (lf.query_within (List.get_mem _ i))
-    simp only [List.get_eq_getElem] at hi
-    simp [SymInput.tys, SymInput.slots, hcaller, hi]
+    exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
   | response j k x y =>
     have hi := use (t := responseTy lf.shapes[j].result lf.shapes[j].rejection) (by
       simp only [useTys, List.mem_append, List.mem_map]
@@ -171,8 +167,7 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     have hi := use (t := (v.subscriptions.get i).event) (by
       simp only [useTys, List.mem_append, List.mem_map]
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))) (lf.tys.subscriptions _ (List.get_mem _ i))
-    simp only [List.get_eq_getElem] at hi
-    simp [SymInput.tys, SymInput.slots, hi]
+    exact List.forall_mem_cons.2 ⟨hi, nofun⟩
   | clock x =>
     intro t ht
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
@@ -182,34 +177,33 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     have ht := lay (t := .tuple [(v.machines.get j).key])
       (List.mem_append_left _ (List.mem_append_left _ (keyTuple_mem_stepTys (List.get_mem _ j))))
       (Ty.within_tuple.2 fun u hu => by simp only [List.mem_singleton] at hu; subst hu; exact hkw)
-    have hk : Avail T.layoutSize (Layout.ofService lf bnd) lf.table (v.machines.get j).key :=
-      ⟨Ty.within_tuple.1 ht.2.within _ (List.mem_singleton_self _), fun hs => by
+    have hk : Avail (Layout.ofService lf bnd) lf.table (v.machines.get j).key :=
+      fun hs => by
         have hs' : (Ty.tuple [(v.machines.get j).key]).sorted lf.table = true := by
           simp only [Ty.sorted_tuple, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true]; exact hs
-        exact (got_tuple ⟨ht.2 hs', hs', ht.2.within⟩ _ (List.mem_singleton_self _)).1⟩
+        exact (got_tuple ⟨ht.2 hs', hs'⟩ _ (List.mem_singleton_self _)).1
     intro t ht
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
     subst ht; exact ⟨hkw, hk⟩
 
 end
 
-/-- A gap a line can report: its types have names, and its construct, when it is one the spec writes, has a place. -/
-structure ReportedGap (nm : Nameable) where
+/-- A gap a line can report: its construct, when it is one the spec writes, has a place. -/
+structure ReportedGap (W : NodeRef → Prop) where
   lacks : Unencodable
-  within : lacks.within nm.types = true
-  ref : Option (RefIn nm.written)
+  ref : Option (RefIn W)
 
-def EncodeGap.reported : (r : EncodeGap) → r.Named nm → ReportedGap nm
-  | .unencodable l none, h => ⟨l, h.1, none⟩
-  | .unencodable l (some ref), h => ⟨l, h.1, some ⟨ref, h.2 ref rfl⟩⟩
+def EncodeGap.reported : (r : EncodeGap) → r.Named W → ReportedGap W
+  | .unencodable l none, _ => ⟨l, none⟩
+  | .unencodable l (some ref), h => ⟨l, some ⟨ref, h ref rfl⟩⟩
   | .layout _, h => h.elim
 
-theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail nm.types L T t) (hk : t.keysKeyable T = true)
+theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail L T t) (hk : t.keysKeyable T = true)
     (hn : ¬ TyCoded L T t) :
-    (lacksType T t).Named nm := by
+    (lacksType T t).Named W := by
   unfold lacksType
   split
-  · exact ⟨ha.within, nofun⟩
+  · exact nofun
   · rename_i he
     simp only [Bool.not_eq_true', Bool.not_eq_false] at he
     exact absurd ⟨ha (sorted_of_embeddable t he), he, hk⟩ hn
@@ -222,11 +216,11 @@ include hv
 /-- Each type of `kindTys` is available at the service's own layout and its tables' keys are keyable: each is the type
 of an input kind's value, or the caller's or the event's. -/
 theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
-    Avail T.layoutSize (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := by
+    Avail (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := by
   have hK := (c.checked v hv).wireKeysKeyable
   have hg := serviceGot_ofService (bnd := bnd) hv lf
   have one : ∀ (inp : SymInput (Layout.ofService lf bnd) v lf 1), t ∈ inp.valueTys →
-      Avail T.layoutSize (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := fun inp h =>
+      Avail (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := fun inp h =>
     ⟨(kindAvail (bnd := bnd) v hK inp).valueTys t h, (kindAvail (bnd := bnd) v hK inp).2 t h⟩
   simp only [kindTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
   rcases ht with (((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
@@ -246,7 +240,7 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
 
 /-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
 theorem inputs_ofService :
-    ∀ t, AllReported c.nameable ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
+    ∀ t, AllReported W ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
       .one (BuildE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf))) := fun _ => by
   refine allReported_both (allReported_check fun r hr => ?_) fun _ => allReported_one (p := fun _ => True) ?_
   · unfold InputsCoded.check at hr
@@ -259,7 +253,7 @@ theorem inputs_ofService :
   · unfold initGap
     split
     · rename_i he; exact soundG_orGap (initState_ofService c lf hv he)
-    · exact soundG_orGap_of fun _ => ⟨Ty.within_mono (Nat.le_succ _) _ (c.within v hv).decl.data, nofun⟩
+    · exact soundG_orGap_of fun _ => nofun
 
 end
 

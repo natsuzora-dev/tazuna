@@ -20,13 +20,13 @@ def SymInput.isClock : SymInput L v lf n → Bool
   | .clock .. | .timer .. => true
   | _ => false
 
-def responseEvs (P : List (AnySite T)) (v : ServiceV T) (i : Nat) (t : Ty) : Option (List Nat) :=
+def responseEvs (P : List (AnySite T)) (v : ServiceV T) (i : DeclaredName) (t : Ty) : Option (List Nat) :=
   let ss := sitesOf P (.fn [t] (.list v.event))
   if v.quiet i && !t.mentions T i && ss.all (fun s => !(Ty.tuple s.1).mentions T i) then
     some (ss.flatMap (fun s => s.2.body.evs i (s.2.defs.evs i)) ++ v.cascadeEvs i)
   else none
 
-def SymInput.evs (P : List (AnySite T)) (i : Nat) : SymInput L v lf n → Option (List Nat)
+def SymInput.evs (P : List (AnySite T)) (i : DeclaredName) : SymInput L v lf n → Option (List Nat)
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
   | .response k _ _ _ => responseEvs P v i (responseTy lf.shapes[k].result lf.shapes[k].rejection)
   | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
@@ -47,7 +47,7 @@ end
 section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout}
 
-theorem responseEvs_some {P : List (AnySite T)} {i : Nat} {t : Ty} {ns : List Nat}
+theorem responseEvs_some {P : List (AnySite T)} {i : DeclaredName} {t : Ty} {ns : List Nat}
     (h : responseEvs P v i t = some ns) :
     v.quiet i = true ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ t.mentions T i = false ∧
       ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
@@ -63,7 +63,7 @@ theorem responseEvs_some {P : List (AnySite T)} {i : Nat} {t : Ty} {ns : List Na
     exact List.mem_append_left _ (List.mem_flatMap.2 ⟨s, hs', hk⟩)
   · cases h
 
-theorem evs_entry {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P i = some ns)
+theorem evs_entry {P : List (AnySite T)} {i : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P i = some ns)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ Step.EntryOk P i (· ∈ ns) x ∧ x.isClock = inp.isClock := by
   cases inp with
@@ -108,7 +108,7 @@ theorem evs_entry {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns
     · cases h
   | query => cases h
 
-theorem evs_quiet {P : List (AnySite T)} {i : Nat} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P i = some ns) :
+theorem evs_quiet {P : List (AnySite T)} {i : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P i = some ns) :
     Quiet i v ∧ ∀ k ∈ v.cascadeEvs i, k ∈ ns := by
   cases inp with
   | response k j to value =>
@@ -143,7 +143,7 @@ theorem liveJ_run [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} {a :
     (o : OwnSend v) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  exact Step.liveOk_runOwn hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha i ns hi hns) o ((ha i ns hi hns).1.own o ho) h
 
 theorem liveJ_apply [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} (s : State v)
@@ -154,9 +154,8 @@ theorem liveJ_apply [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} (s
   subst h
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  have hUser := (eventDecl_some hi).1
-  exact ⟨Step.applyEvents_ok hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s),
-    Step.applyEvents_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
+  exact ⟨Step.applyEvents_ok hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s),
+    Step.applyEvents_live hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h)⟩
 
 theorem liveJ_clock (hv : v.Reach P W) {inp : SymInput L v lf n} (hcl : inp.isClock = true) (s : State v)
@@ -166,10 +165,9 @@ theorem liveJ_clock (hv : v.Reach P W) {inp : SymInput L v lf n} (hcl : inp.isCl
   intro i ns hi hns
   rw [hcl]
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  have hUser := (eventDecl_some hi).1
-  exact ⟨Step.start_ok _ reqs _ (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h),
+  exact ⟨Step.start_ok _ reqs _ (Step.accOk_start false s') (Step.fire_ok hq hc _ _ hf) (fun h => by cases h),
     Step.start_queue _ _ _ (fun _ h => by cases h)
-      (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
+      (Step.fire_live hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
 theorem liveJ_command [Runnable v] (hv : v.Reach P W) (k : Fin v.commands.length) {sc si : Nat} (s : State v)
     (caller : v.caller.den0 T) (payload : (v.commands.get k).payload.den0 T) {evs : List (v.event.den0 T)}
@@ -184,14 +182,13 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P W) (k : Fin v.commands.length
     have hq := quiet_facts hqb
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
     obtain ⟨hin, -, hΓ⟩ := hq.commands _ hmem
-    have hUser := (eventDecl_some hi).1
     simp only [List.get_eq_getElem] at hin
     have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
-      (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ (by simpa using hΓ) _)
+      (fun k hk => List.mem_append_left _ hk) (oks_free _ (by simpa using hΓ) _)
     have hps : (Ty.tuple [Ty.commandContext v.data v.caller (v.commands.get k).payload]).isStructureFree T = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (Ok_fn.1 hf _ (oks_free _ (by
-      simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]; have := prelude_length; unfold UserDecl at hUser; omega) _)) hdec
+      simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]) _)) hdec
   · cases hns
 
 theorem liveJ_event [Runnable v] (hv : v.Reach P W) (k : Fin v.subscriptions.length) {sv : Nat} (s : State v)
@@ -212,7 +209,7 @@ theorem liveJ_event [Runnable v] (hv : v.Reach P W) (k : Fin v.subscriptions.len
     have hps : (Ty.tuple [(v.subscriptions.get k).event]).isStructureFree T = true := by
       have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
-    exact Ok_fn.1 (Closure.ok_eval (eventDecl_some hi).1 _ (fun k hk => List.mem_append_left _ hk)
+    exact Ok_fn.1 (Closure.ok_eval _ (fun k hk => List.mem_append_left _ hk)
       (oks_free _ (by simpa using hΓ) _)) _ (oks_free _ (by simpa using hevt) _)
   · cases hns
 
@@ -225,7 +222,7 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf 
   obtain ⟨hΓ, hev⟩ := hs _ (mem_sitesOf_self hf)
   have hps : (Ty.tuple [t]).isStructureFree T = true := by
     have := f.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
-  have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ (by simpa using hΓ) _)
+  have hf' := f.ok_eval (okV := (· ∈ ns)) hev (oks_free _ (by simpa using hΓ) _)
   exact fn_events _ hps (value, ()) (Ok_list.1 (Ok_fn.1 hf' _ (oks_free _ (by simp [ht]) _)))
 
 theorem liveJ_response [Runnable v] (hv : v.Reach P W) {k : Fin lf.shapes.length} {j : Fin n} {toT valT : Nat}

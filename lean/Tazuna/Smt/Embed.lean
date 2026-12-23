@@ -40,7 +40,7 @@ theorem FitsV_table {k w : Ty} {x : (Ty.table k w).den T} :
   simp only [FitsV]
 theorem FitsV_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : FitsV L (.tuple ts) x ↔ FitsVs L ts x := by
   simp only [FitsVs, FitsV]
-theorem FitsV_adt {i : Nat} {a : List Ty} {x : (Ty.adt i a).den T} :
+theorem FitsV_adt {i : TypeName} {a : List Ty} {x : (Ty.adt i a).den T} :
     FitsV L (.adt i a) x ↔ Alts.All (fun _ y => FitsVs L _ y) (Adt.toAlts x) := by simp only [FitsVs, FitsV]
 end FitsStep
 
@@ -227,17 +227,17 @@ theorem embedMachines_iff : {ms : List (MachineV T v.data v.event)} → (sms : S
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
 theorem embedState_iff {v : ServiceV T} {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf)
-    (hr : Layout.HasWith L D T v.data) (her : v.data.embeddable T = true) (hp : Layout.HasWith L D lf.table (pendingTable T))
-    (hep : (pendingTable T).embeddable lf.table = true) (hm : ∀ m ∈ v.machines, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true) :
+    (hr : Layout.HasWith L D T v.data) (her : v.data.embeddable T = true) (hp : Layout.HasWith L D lf.table pendingTable)
+    (hep : pendingTable.embeddable lf.table = true) (hm : ∀ m ∈ v.machines, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true) :
     (embedState L s pv).isSome ↔
-      FitsV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV (T := lf.table) L (pendingTable T) pv ∧ MachinesFit L s.machines := by
+      FitsV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV (T := lf.table) L pendingTable pv ∧ MachinesFit L s.machines := by
   have e1 := embed_iff (T := T) v.data hr her (Ty.up _ v.data_isStructureFree s.data)
-  have e2 := embed_iff (pendingTable T) hp hep pv
+  have e2 := embed_iff pendingTable hp hep pv
   have e3 := embedMachines_iff s.machines hm
   simp only [embedState, embedPending]
   rw [← e1, ← e2, ← e3]
   cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
-    cases embedV L (pendingTable T) pv <;> cases embedMachines L s.machines <;> simp
+    cases embedV L pendingTable pv <;> cases embedMachines L s.machines <;> simp
 
 end
 

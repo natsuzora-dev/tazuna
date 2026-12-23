@@ -130,7 +130,7 @@ theorem valTree_same : (t : Ty) → (x y : t.den0 T) → Ty.Same t x y → (te :
       (Ty.relWith_tuple.1 h) tes htes
     exact ⟨.seq tes', by rw [valTree_tuple, show valTrees ts y = some tes' from h1]; rfl, Tree.same_seq.2 h2⟩
   | .adt i a, x, y, h, te, hx => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [valTree_nil] at hx ⊢
       rw [← encNil_rel (Ty.relWith_adt.1 h)]
@@ -444,7 +444,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
     cases litTree_same hx hw hs
     exact ⟨x, by rw [dec.eq_def], Ty.rel0_refl _ rfl _⟩
   | .adt i a, hc, x, w, te, tl, hx, hw, hs, hu => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [valTree_nil, Option.bind_eq_some_iff] at hx
       obtain ⟨w0, h0, hl0⟩ := hx
@@ -668,7 +668,7 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0 T) → dec lookup t w
     cases Option.some.inj (show some b = some y from h)
     exact ⟨_, _, valTree_bool _, by rw [wireTree.eq_def]; rfl, rfl⟩
   | .adt i a, w, y, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [dec_nil, Option.map_eq_some_iff] at h
       obtain ⟨z, hz, rfl⟩ := h

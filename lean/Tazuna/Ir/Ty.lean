@@ -1,5 +1,4 @@
-import Tazuna.Ir.Str
-import Tazuna.Enum
+import Tazuna.Ir.TypeName
 
 namespace Tazuna.Ir
 
@@ -105,7 +104,7 @@ inductive Ty where
   | list (t : Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
-  | adt (i : Nat) (args : List Ty)
+  | adt (n : TypeName) (args : List Ty)
   | param (k : Nat)
   | bag (t : Ty)
   | table (k v : Ty)
@@ -188,7 +187,6 @@ def isFn : Ty → Bool
 end Ty
 
 structure TypeDecl where
-  name : String
   params : List String
   variants : List (Alt Ty)
 deriving Inhabited
@@ -219,91 +217,82 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-def Ty.nil : Ty := .adt 0 []
+def Ty.nil : Ty := .adt (.prelude .nil) []
 def Ty.spec : Ty := .dsl .spec []
-def Ty.pickError : Ty := .adt 3 []
-def Ty.result (a e : Ty) : Ty := .adt 1 [a, e]
-def Ty.option (a : Ty) : Ty := .adt 2 [a]
+def Ty.pickError : Ty := .adt (.prelude .pickError) []
+def Ty.result (a e : Ty) : Ty := .adt (.prelude .result) [a, e]
+def Ty.option (a : Ty) : Ty := .adt (.prelude .option) [a]
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
-def Ty.commandContext (d c i : Ty) : Ty := .adt 4 [d, c, i]
-def Ty.ownCommandContext (d i : Ty) : Ty := .adt 11 [d, i]
-def Ty.next (s : Ty) : Ty := .adt 5 [s]
-def Ty.timer (s : Ty) : Ty := .adt 6 [s]
-def Ty.machineContext (d k s : Ty) : Ty := .adt 7 [d, k, s]
-def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d]
-def Ty.queryContext (d c i : Ty) : Ty := .adt 9 [d, c, i]
-def Ty.ownQueryContext (d i : Ty) : Ty := .adt 14 [d, i]
-def Ty.applyContext (d : Ty) : Ty := .adt 12 [d]
-def Ty.timerContext (d k s : Ty) : Ty := .adt 13 [d, k, s]
-def Ty.never : Ty := .adt 10 []
+def Ty.commandContext (d c i : Ty) : Ty := .adt (.prelude .commandContext) [d, c, i]
+def Ty.ownCommandContext (d i : Ty) : Ty := .adt (.prelude .ownCommandContext) [d, i]
+def Ty.next (s : Ty) : Ty := .adt (.prelude .next) [s]
+def Ty.timer (s : Ty) : Ty := .adt (.prelude .timer) [s]
+def Ty.machineContext (d k s : Ty) : Ty := .adt (.prelude .machineContext) [d, k, s]
+def Ty.reactionContext (d : Ty) : Ty := .adt (.prelude .reactionContext) [d]
+def Ty.queryContext (d c i : Ty) : Ty := .adt (.prelude .queryContext) [d, c, i]
+def Ty.ownQueryContext (d i : Ty) : Ty := .adt (.prelude .ownQueryContext) [d, i]
+def Ty.applyContext (d : Ty) : Ty := .adt (.prelude .applyContext) [d]
+def Ty.timerContext (d k s : Ty) : Ty := .adt (.prelude .timerContext) [d, k, s]
+def Ty.never : Ty := .adt (.prelude .never) []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.ownAfter (d i : Ty) : Ty := .adt 15 [d, i]
-def Ty.after (d c i : Ty) : Ty := .adt 16 [d, c, i]
-
-inductive PreludeTy where
-  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never
-  | ownCommandContext | applyContext | timerContext | ownQueryContext | ownAfter | after
-deriving Repr, DecidableEq
-
-enum_list PreludeTy
+def Ty.ownAfter (d i : Ty) : Ty := .adt (.prelude .ownAfter) [d, i]
+def Ty.after (d c i : Ty) : Ty := .adt (.prelude .after) [d, c, i]
 
 namespace PreludeTy
 
 def decl : PreludeTy → TypeDecl
   | .nil =>
-    { name := "Nil", params := [], variants := [⟨"Nil", []⟩] }
+    { params := [], variants := [⟨"Nil", []⟩] }
   | .result =>
-    { name := "Result", params := ["a", "e"],
+    { params := ["a", "e"],
         variants := [⟨"Ok", [⟨none, .param 0⟩]⟩, ⟨"Error", [⟨none, .param 1⟩]⟩] }
   | .option =>
-    { name := "gleam/option.Option", params := ["a"],
+    { params := ["a"],
         variants := [⟨"Some", [⟨none, .param 0⟩]⟩, ⟨"None", []⟩] }
   | .pickError =>
-    { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
+    { params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
   | .commandContext =>
-    { name := "tazuna.CommandContext", params := ["data", "caller", "payload"],
+    { params := ["data", "caller", "payload"],
         variants := [⟨"CommandContext", [⟨some "data", .param 0⟩, ⟨some "caller", .param 1⟩,
           ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .next =>
-    { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
+    { params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
   | .timer =>
-    { name := "tazuna.Timer", params := ["state"],
+    { params := ["state"],
         variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
   | .machineContext =>
-    { name := "tazuna.MachineContext", params := ["data", "key", "state"],
+    { params := ["data", "key", "state"],
         variants := [⟨"MachineContext", [⟨some "data", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩,
           ⟨some "now", .point .ms⟩]⟩] }
   | .reactionContext =>
-    { name := "tazuna.ReactionContext", params := ["data"],
+    { params := ["data"],
         variants := [⟨"ReactionContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .queryContext =>
-    { name := "tazuna.QueryContext", params := ["data", "caller", "payload"],
+    { params := ["data", "caller", "payload"],
         variants := [⟨"QueryContext", [⟨some "data", .param 0⟩, ⟨some "caller", .param 1⟩,
           ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .never =>
-    { name := "tazuna.Never", params := [], variants := [] }
+    { params := [], variants := [] }
   | .ownCommandContext =>
-    { name := "tazuna.OwnCommandContext", params := ["data", "payload"],
+    { params := ["data", "payload"],
         variants := [⟨"OwnCommandContext", [⟨some "data", .param 0⟩, ⟨some "payload", .param 1⟩, ⟨some "now", .point .ms⟩,
           ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .applyContext =>
-    { name := "tazuna.ApplyContext", params := ["data"],
+    { params := ["data"],
         variants := [⟨"ApplyContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .timerContext =>
-    { name := "tazuna.TimerContext", params := ["data", "key", "state"],
+    { params := ["data", "key", "state"],
         variants := [⟨"TimerContext", [⟨some "data", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
   | .ownQueryContext =>
-    { name := "tazuna.OwnQueryContext", params := ["data", "payload"],
+    { params := ["data", "payload"],
         variants := [⟨"OwnQueryContext", [⟨some "data", .param 0⟩, ⟨some "payload", .param 1⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .ownAfter =>
-    { name := "tazuna.OwnAfter", params := ["data", "payload"],
+    { params := ["data", "payload"],
         variants := [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext (.param 0) (.param 1)⟩, ⟨some "data", .param 0⟩]⟩] }
   | .after =>
-    { name := "tazuna.After", params := ["data", "caller", "payload"],
+    { params := ["data", "caller", "payload"],
         variants := [⟨"After", [⟨some "ctx", Ty.commandContext (.param 0) (.param 1) (.param 2)⟩,
           ⟨some "data", .param 0⟩]⟩] }
-
-def index (p : PreludeTy) : Nat := p.ctorIdx
 
 def nowField (p : PreludeTy) : Option Nat :=
   match p.decl.variants with
@@ -311,14 +300,6 @@ def nowField (p : PreludeTy) : Option Nat :=
   | _ => none
 
 end PreludeTy
-
-def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
-
-
-abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
-
-/-- The prelude's size as a numeral, for `omega` against the prelude's fixed indices. -/
-theorem prelude_length : prelude.length = 17 := rfl
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel

@@ -2,7 +2,6 @@ import Tazuna.Ir.Core
 import Tazuna.Ir.Literal
 import Tazuna.Ir.Restricted
 import Tazuna.Ir.Number
-import Tazuna.Ir.TextBy
 
 namespace Tazuna.Ir.Elab
 
@@ -117,49 +116,39 @@ def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "Bool
 
 /-- Bool is built in, as Int and String are, so the type table holds no entry for it; its variants still resolve by
 name, `True` first. -/
-def boolDecl : TypeDecl := { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
+def boolName : String := "Bool"
 
-/-- Whether `n` is a name as Gleam qualifies a top-level declaration: a module path, a dot, and the declaration's own
-name, of letters, digits, `_`, `/` and `.` only. A type's text and a site's global are read back by these names, so
-none holds the parentheses, commas and spaces those texts are built with. -/
-def qualifiedName (n : String) : Bool :=
-  n.toList.contains '.' && n.toList.all fun c => c.isAlphanum || c == '_' || c == '/' || c == '.'
+def boolDecl : TypeDecl := { params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
 
-def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => (m.name ++ ".").toList.isPrefixOf n.toList
-
-section
-variable (T : TypeTable)
-
-def showTy (t : Ty) (h : t.within T.size = true) : String :=
-  match t, h with
-  | .dsl .closure [u], h | .dsl .requestClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
-  | t, h => match hh : t.head with
-    | .named n args => applied n (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
-    | .decl i args => applied (T.decls[i]'(decl_lt hh h)).name
-      (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
-    | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
-      ++ ")"
-    | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨u, hu⟩ =>
-        showTy u (within_head h u (by rw [hh]; exact List.mem_cons_of_mem _ hu))) ++ ") -> " ++
-      showTy r (within_head h r (by rw [hh]; exact List.mem_cons_self))
+/-- A type as a message writes it, its declared types by their full names. -/
+def showTy (t : Ty) : String :=
+  match t with
+  | .dsl .closure [u] | .dsl .requestClosure [u] => showTy u
+  | t => match _ : t.head with
+    | .named n args => applied n (args.attach.map fun ⟨u, _⟩ => showTy u)
+    | .decl n args => applied n.text (args.attach.map fun ⟨u, _⟩ => showTy u)
+    | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨u, _⟩ => showTy u) ++ ")"
+    | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨u, _⟩ => showTy u) ++ ") -> " ++ showTy r
     | .param k => s!"param{k}"
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
+section
+variable (T : TypeTable)
+
 def conTy (n : String) (args : List Ty) : Except String Ty := do
   if let some t := opaqueTy? n args then return t
-  let some i := T.index n | throw s!"unknown type {n}"
-  let some d := T.decls[i]? | throw s!"unknown type {n}"
-  if builtinName n || d.params.length != args.length then
-    throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
-  return .adt i args
+  let some name := T.named n | throw s!"unknown type {n}"
+  let some d := T.decl name | throw s!"unknown type {n}"
+  if d.params.length != args.length then throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
+  return .adt name args
 
 def conArity (n : String) : Option Nat :=
   if n == "Int" || n == "String" || n == "Bool" then some 0
   else if n == "List" then some 1
   else match opaqueTypes.find? (·.qualified == n) with
     | some o => some o.params.length
-    | none => (T.lookup n).map (·.params.length)
+    | none => (T.declNamed n).map (·.params.length)
 
 def writtenTyError (holes : Bool) : SurfaceTy → Option String
   | .con n args => match conArity T n with

@@ -67,7 +67,7 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → 
 response type. -/
 theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf)
     (k : Fin lf.shapes.length) (j : Fin senv.nT)
-    (hhit : pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true) :
+    (hhit : pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.result = lf.shapes[k].result ∧
       p.request.rejection = lf.shapes[k].rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
@@ -701,7 +701,7 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
 /-- The model of values `ws` of the constants `tys`, each in its type, has its constants in their sorts. -/
 theorem coverModel_sorted {dts : List Datatype} (hd : L.datatypes? lf.table = some dts) {tys : List Ty} {ws : List Val}
     (hv : Forall2 (SortedIf L T) tys ws)
-    (hsf : ∀ t ∈ tys, t.isStructureFree T = true) (hwi : ∀ t ∈ tys, t.within T.size = true)
+    (hsf : ∀ t ∈ tys, t.isStructureFree T = true) (hwi : ∀ t ∈ tys, t.within T.has = true)
     (hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true) :
     (∀ n (h : n < tys.length), VarSorted L lf.table tys[n] ((coverModel L lf.table ws).vars n)) ∧
       LayoutSorted L lf.table tys (coverModel L lf.table ws) := by
@@ -729,7 +729,7 @@ theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : Lis
       rw [Nat.zero_add]
       exact coverModel_vars (List.getElem?_eq_getElem h)
   obtain ⟨hM, hS⟩ := coverModel_sorted senv.hdatatypes hv.1 hv.2
-    (h.tys_all (Q := fun t => t.within T.size = true) rfl fun _ _ hp c => unrollKinds_within hp c) hsrt
+    (h.tys_all (Q := fun t => t.within T.has = true) rfl fun _ _ hp c => unrollKinds_within hp c) hsrt
   exact ⟨_, hM, hS, hc.2.1, hc.1⟩
 
 end

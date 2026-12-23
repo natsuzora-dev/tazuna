@@ -84,7 +84,7 @@ theorem TysIn_table {k v : Ty} {x : (Ty.table k v).den T} :
     TysIn Q (.table k v) x ↔ ∀ e ∈ Ty.entries x, TysIn Q k e.1 ∧ TysIn Q v e.2 := by simp only [TysIn]
 theorem TysIn_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : TysIn Q (.tuple ts) x ↔ TysIns Q ts x := by
   simp only [TysIn, TysIns]
-theorem TysIn_adt {i : Nat} {args : List Ty} {x : (Ty.adt i args).den T} :
+theorem TysIn_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
     TysIn Q (.adt i args) x ↔ TysInAlts Q _ (Adt.toAlts x) := by simp only [TysIn, TysInAlts, TysIns]
 theorem TysIn_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     TysIn Q (.fn ps r) f ↔ ∀ xs, TysIns Q ps xs → TysIn Q r (f xs) := by simp only [TysIn, TysIns]
@@ -126,7 +126,7 @@ theorem tysIn_dsls {k : Dsl} {a : List Ty} {xs : (Ty.list (.dsl k a)).den T} (h 
     ∀ x ∈ Ty.listItems xs, DslTysWithin Q k a x :=
   fun x hx => TysIn_dsl.1 (TysIn_list.1 h x hx)
 
-theorem TysIn_ofAlts {i : Nat} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : TysInAlts Q _ x) :
+theorem TysIn_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : TysInAlts Q _ x) :
     TysIn Q (.adt i args) (Adt.ofAlts x) :=
   TysIn_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 
@@ -372,7 +372,7 @@ abbrev primArgsV : Visit T G Ty where
 
 abbrev ArgsWith (Q : Ty → Prop) (xs : List Ty) : Prop := ∀ u ∈ xs, Q u
 
-abbrev ArgsWithin (n : Nat) (xs : List Ty) : Prop := ArgsWith (·.within n = true) xs
+abbrev ArgsWithin (N : DeclaredName → Bool) (xs : List Ty) : Prop := ArgsWith (·.within N = true) xs
 
 mutual
 theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → ArgsWith Q (e.collect primArgsV) →
@@ -624,18 +624,15 @@ theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) 
     · exact hf defs body h.2 x hx
 
 /-- Every type the program's expressions are at (`tysC`), every type argument of a primitive they name, and every type a
-function they write captures is within its type table, which starts with the prelude: so a line can name each declared
-type the engine meets. -/
+function they write captures is within its type table. -/
 structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
-  prelude : PreludeIn T.size
-  nodes : ArgsWithin T.size (p.defs.collect tysC)
-  args : ArgsWithin T.size (p.defs.collect primArgsC)
-  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.size = true
+  nodes : ArgsWithin T.has (p.defs.collect tysC)
+  args : ArgsWithin T.has (p.defs.collect primArgsC)
+  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.has = true
 
 theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
-  prelude := TypeTable.preludeIn T
-  nodes := Defs.collect_of_within tysC (fun u => u.within T.size = true) (fun _ body hb u hu =>
-      ExprAt.collect_of_within tysV (fun u => u.within T.size = true) (fun e h u hu => by
+  nodes := Defs.collect_of_within tysC (fun u => u.within T.has = true) (fun _ body hb u hu =>
+      ExprAt.collect_of_within tysV (fun u => u.within T.has = true) (fun e h u hu => by
         cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
           first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1))
         body hb u (by rw [← ExprAt.tys_eq_collect]; exact hu))
@@ -644,8 +641,8 @@ theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
       cases e <;> simp only [List.not_mem_nil] at hu
       exact h.2 u hu) body hb)
     p.defs p.within
-  sites := Defs.collect_of_within sitesC (fun s => (Ty.tuple s.1).within T.size = true) (fun D body hb s hs =>
-      ExprAt.collect_of_within (sitesV D) (fun s => (Ty.tuple s.1).within T.size = true) (fun e h s hs => by
+  sites := Defs.collect_of_within sitesC (fun s => (Ty.tuple s.1).within T.has = true) (fun D body hb s hs =>
+      ExprAt.collect_of_within (sitesV D) (fun s => (Ty.tuple s.1).within T.has = true) (fun e h s hs => by
         cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1))
         body hb s (by rw [← ExprAt.sites_eq_collect]; exact hs))
     p.defs p.within

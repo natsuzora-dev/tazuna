@@ -11,7 +11,7 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   names : GlobalTable String globals
   root : Var globals rootTy
   /-- The types the spec declares, each with the construct that declares it. -/
-  declared : List (TypeDecl × NodeRef)
+  declared : List (Declaration × NodeRef)
   table : TableOk T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup
@@ -20,7 +20,7 @@ structure Program.Placed {T : TypeTable} {r : Ty} (W : NodeRef → Prop) (p : Pr
   defs : p.defs.Placed W
   declared : ∀ d ∈ p.declared, W d.2
 
-theorem Program.within {T : TypeTable} {r : Ty} (p : Program T r) : p.defs.Within T.size :=
+theorem Program.within {T : TypeTable} {r : Ty} (p : Program T r) : p.defs.Within T.has :=
   Defs.all_mono (fun _ h => h.within) _ p.ok
 
 end Tazuna.Ir

@@ -221,7 +221,7 @@ def Place.root : Place → String
 
 /-- The leaf paths of the types `ts` in turn, the `k`-th (counting from `k`) under `path` extended by the head of
 `names` (each later type takes the rest), at the place `p.item decl k`, each type's paths by `f`. -/
-def leafPathsIn (path : List String) (p : Place) (decl : Option Nat) : (names : List String) → (k : Nat) →
+def leafPathsIn (path : List String) (p : Place) (decl : Option TypeName) : (names : List String) → (k : Nat) →
     (ts : List Ty) → ((t : Ty) → t ∈ ts → List String → Place → List (List String × Place × Leaf)) →
     List (List String × Place × Leaf)
   | _, _, [], _ => []
@@ -237,8 +237,9 @@ def leafPaths (T : TypeTable) (path : List String) (p : Place) : Ty → List (Li
   | .table k w => leafPaths T path p k ++ leafPaths T path p w
   | .tuple ts => leafPathsIn path p none [] 0 ts fun t _ path q => leafPaths T path q t
   | .adt i args => (TypeDecl.altsAt T i args).attach.flatMap fun ⟨a, _⟩ =>
-    let names := if i < PreludeTy.all.length then [] else
-      (labelKeys a.labels).map fun key =>
+    let names := match i with
+      | .prelude _ => []
+      | .declared _ => (labelKeys a.labels).map fun key =>
         if (TypeDecl.altsAt T i args).length > 1 then a.name ++ "." ++ key else key
     leafPathsIn path p (some i) names 0 a.tys fun t _ path q => leafPaths T path q t
   | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []

@@ -7,8 +7,8 @@ namespace Tazuna.Ir
 variable {T : TypeTable}
 
 /-- Whether a value of the type can hold a value of the type declaration `i`. -/
-def Ty.mentions (T : TypeTable) (i : Nat) : Ty → Bool
-  | .adt j a => j == i ||
+def Ty.mentions (T : TypeTable) (i : DeclaredName) : Ty → Bool
+  | .adt j a => j == .declared i ||
       (TypeDecl.altsAt T j a).attach.any fun ⟨v, _⟩ => v.tys.attach.any fun ⟨t, _⟩ => Ty.mentions T i t
   | .list t | .bag t => Ty.mentions T i t
   | .tuple ts => ts.attach.any fun ⟨t, _⟩ => Ty.mentions T i t
@@ -19,16 +19,16 @@ def Ty.mentions (T : TypeTable) (i : Nat) : Ty → Bool
 termination_by t => t.size T
 
 /-- `Ty.mentions` of some type of the list. -/
-def Ty.mentionss (T : TypeTable) (i : Nat) (ts : List Ty) : Bool := Ty.mentions T i (.tuple ts)
+def Ty.mentionss (T : TypeTable) (i : DeclaredName) (ts : List Ty) : Bool := Ty.mentions T i (.tuple ts)
 
 section
-variable {i : Nat} {ts : List Ty}
+variable {i : DeclaredName} {ts : List Ty}
 @[simp] theorem Ty.mentions_tuple : Ty.mentions T i (.tuple ts) = Ty.mentionss T i ts := rfl
 @[simp] theorem Ty.mentionss_nil : Ty.mentionss T i [] = false := by rw [Ty.mentionss, Ty.mentions]; rfl
 @[simp] theorem Ty.mentionss_cons {t : Ty} : Ty.mentionss T i (t :: ts) = (Ty.mentions T i t || Ty.mentionss T i ts) := by
   rw [Ty.mentionss, Ty.mentionss, Ty.mentions, Ty.mentions]; simp
-@[simp] theorem Ty.mentions_adt {j : Nat} {a : List Ty} :
-    Ty.mentions T i (.adt j a) = (j == i || (TypeDecl.altsAt T j a).any fun v => Ty.mentionss T i v.tys) := by
+@[simp] theorem Ty.mentions_adt {j : TypeName} {a : List Ty} :
+    Ty.mentions T i (.adt j a) = (j == .declared i || (TypeDecl.altsAt T j a).any fun v => Ty.mentionss T i v.tys) := by
   rw [Ty.mentions]; simp [Ty.mentionss, Ty.mentions, -Ty.mentions_tuple]
 @[simp] theorem Ty.mentions_fn {r : Ty} : Ty.mentions T i (.fn ts r) = (Ty.mentionss T i ts || Ty.mentions T i r) := by
   rw [Ty.mentions, Ty.mentionss, Ty.mentions]
@@ -44,7 +44,7 @@ variable {i : Nat} {ts : List Ty}
 @[simp] theorem Ty.mentions_id : Ty.mentions T i .id = false := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_span : Ty.mentions T i .span = false := by rw [Ty.mentions]
 @[simp] theorem Ty.mentions_point {u : TimeUnit} : Ty.mentions T i (.point u) = false := by rw [Ty.mentions]
-theorem Ty.mentionss_eq_false {i : Nat} {ts : List Ty} : Ty.mentionss T i ts = false ↔ ∀ t ∈ ts, Ty.mentions T i t = false := by
+theorem Ty.mentionss_eq_false {i : DeclaredName} {ts : List Ty} : Ty.mentionss T i ts = false ↔ ∀ t ∈ ts, Ty.mentions T i t = false := by
   induction ts with
   | nil => simp
   | cons t ts ih => simp [ih]
@@ -53,7 +53,7 @@ end
 def Alts.index {vs : List (Alt Ty)} (x : Ty.alts T vs) : Nat := (Alts.view x).1.val
 
 section
-variable (i : Nat) (okV : Nat → Prop)
+variable (i : DeclaredName) (okV : Nat → Prop)
 
 /-- The events a request's `on_response` returns at any response of a type that cannot hold a value of the type
 declaration `i` pass `p`. -/
@@ -74,7 +74,7 @@ def Ok : (t : Ty) → t.den T → Prop
   | .bag t, xs => ∀ x ∈ Ty.bagItems xs, Ok t x
   | .table k w, x => ∀ e ∈ Ty.entries x, Ok k e.1 ∧ Ok w e.2
   | .tuple ts, x => Dens.All ts (fun t _ x => Ok t x) x
-  | .adt j _, x => (j = i → okV (Alts.index (Adt.toAlts x))) ∧
+  | .adt j _, x => (j = .declared i → okV (Alts.index (Adt.toAlts x))) ∧
       Alts.All (fun _ y => Dens.All _ (fun t _ x => Ok t x) y) (Adt.toAlts x)
   | .fn ps r, f => ∀ xs, Dens.All ps (fun t _ x => Ok t x) xs → Ok r (f xs)
   | .dsl .closure [t], f => Ok t (Closure.eval (Fun.toClosure (t := t) f))
@@ -106,8 +106,8 @@ theorem Ok_table {k v : Ty} {x : (Ty.table k v).den T} :
     Ok i okV (.table k v) x ↔ ∀ e ∈ Ty.entries x, Ok i okV k e.1 ∧ Ok i okV v e.2 := by simp only [Ok]
 theorem Ok_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : Ok i okV (.tuple ts) x ↔ Oks i okV ts x := by
   simp only [Ok, Oks]
-theorem Ok_adt {j : Nat} {args : List Ty} {x : (Ty.adt j args).den T} :
-    Ok i okV (.adt j args) x ↔ (j = i → okV (Alts.index (Adt.toAlts x))) ∧ OkAlts i okV _ (Adt.toAlts x) := by
+theorem Ok_adt {j : TypeName} {args : List Ty} {x : (Ty.adt j args).den T} :
+    Ok i okV (.adt j args) x ↔ (j = .declared i → okV (Alts.index (Adt.toAlts x))) ∧ OkAlts i okV _ (Adt.toAlts x) := by
   simp only [Ok, OkAlts, Oks]
 theorem Ok_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     Ok i okV (.fn ps r) f ↔ ∀ xs, Oks i okV ps xs → Ok i okV r (f xs) := by simp only [Ok, Oks]
@@ -293,7 +293,7 @@ def requestPrim {G Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) : Bool
   | _ => false
 
 section
-variable {G : List Ty} (i : Nat) (tbl : GlobalTable (List Nat) G)
+variable {G : List Ty} (i : DeclaredName) (tbl : GlobalTable (List Nat) G)
 
 mutual
 /-- The constructors of the declaration `i` an expression can build when it runs, by `tbl` for each global: those
@@ -302,10 +302,10 @@ arguments of a request. -/
 def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr T G Γ t → List Nat
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => v.entry tbl
-  | @ExprAt.ctor _ _ _ _ _ j _ v es _ => (if j = i then [v.val] else []) ++ ExprsAt.evs es
+  | @ExprAt.ctor _ _ _ _ _ j _ v es _ => (if j = .declared i then [v.val] else []) ++ ExprsAt.evs es
   | .tuple es _ => ExprsAt.evs es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.evs e
-  | @ExprAt.update _ _ _ _ _ j _ _ _ e p _ => (if j = i then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
+  | @ExprAt.update _ _ _ _ _ j _ _ _ e p _ => (if j = .declared i then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
   | .call f args => if requestPrim f then [] else ExprAt.evs f ++ ExprsAt.evs args
   | .let_ e body | .bin _ e body _ => ExprAt.evs e ++ ExprAt.evs body
   | .case e cs _ _ => ExprAt.evs e ++ ClausesAt.evs cs
@@ -330,16 +330,16 @@ end
 end
 
 /-- For each global, innermost first, the constructors of the declaration `i` its body can build when it runs. -/
-def Defs.evs (i : Nat) : {G : List Ty} → Defs T G → GlobalTable (List Nat) G
+def Defs.evs (i : DeclaredName) : {G : List Ty} → Defs T G → GlobalTable (List Nat) G
   | _, .nil => ()
   | _, .snoc defs _ body => (body.evs i (defs.evs i), defs.evs i)
 
-def Defs.evsAt (i : Nat) {G : List Ty} {t : Ty} (D : Defs T G) (v : Var G t) : List Nat := v.entry (D.evs i)
+def Defs.evsAt (i : DeclaredName) {G : List Ty} {t : Ty} (D : Defs T G) (v : Var G t) : List Nat := v.entry (D.evs i)
 
-def Closure.evs {t : Ty} (i : Nat) (f : Closure T t) : List Nat := f.source.body.evs i (f.source.defs.evs i)
+def Closure.evs {t : Ty} (i : DeclaredName) (f : Closure T t) : List Nat := f.source.body.evs i (f.source.defs.evs i)
 
 section
-variable {i : Nat} {okV : Nat → Prop}
+variable {i : DeclaredName} {okV : Nat → Prop}
 
 theorem ok_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v).den T)
     (hk : Ok i okV k key)
@@ -352,15 +352,12 @@ theorem ok_insert {k v : Ty} (key : k.den T) (val : v.den T) (t : (Ty.table k v)
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args = true) :
+theorem Prim.den_ok (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args = true) :
     Ok i okV (p.ty.inst args) (p.den T pl args h) := by
-  unfold UserDecl at hi
-  have hpl := prelude_length
-  have hne : ∀ j, j < 16 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
-    | (refine Ok_fn.2 fun _ _ => ok_free _ ?_ _; simp [Ty.result, Ty.nil, Ty.inst, Alt.tys] <;> omega)
+    | (refine Ok_fn.2 fun _ _ => ok_free _ ?_ _; simp [Ty.result, Ty.nil, Ty.inst, Alt.tys]; done)
     | exact Ok_fn.2 fun _ _ => Ok_dsl_true (by decide)
     | exact Ok_fn.2 fun _ _ => Ok_request.2 trivial
     | refine Ok_fn.2 ?_
@@ -382,11 +379,11 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     exact Ok_fn.1 hf (x, ()) ⟨Ok_bag.1 hb x hx, trivial⟩
   case bagMinBy | bagMaxBy =>
     rintro ⟨xs, f, ⟨⟩⟩ ⟨hb, -, -⟩
-    refine Ok_adt.2 ⟨hne 1 (by omega) _, ?_⟩
+    refine Ok_adt.2 ⟨nofun, ?_⟩
     change OkAlts i okV _ (Adt.toAlts (Ty.ofPick (Builtin.pick _ (fun x => f (x, ())) xs)))
     cases hp : Builtin.pick _ (fun x => f (x, ())) xs with
     | ok w => exact ⟨Ok_bag.1 hb w (pick_mem _ _ _ hp), trivial⟩
-    | error b => cases b <;> exact ⟨ok_free _ (by simp [Ty.pickError, Ty.inst, Alt.tys]; omega) _, trivial⟩
+    | error b => cases b <;> exact ⟨ok_free _ (by simp [Ty.pickError, Ty.inst, Alt.tys]) _, trivial⟩
   case tableNew => intro _ _; exact Ok_table.2 fun e he => by cases he
   case tableFromList =>
     rintro ⟨pairs, ⟨⟩⟩ ⟨hp, -⟩
@@ -404,7 +401,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     exact Ok_table.2 fun e he => Ok_table.1 ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    refine Ok_adt.2 ⟨hne 1 (by omega) _, ?_⟩
+    refine Ok_adt.2 ⟨nofun, ?_⟩
     simp only [Prim.den, Ty.eqV_eq]
     change OkAlts i okV _ (Adt.toAlts (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ())))
@@ -412,7 +409,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(Ok_table.1 ht e he).2, trivial⟩
-    | none => exact ⟨ok_free _ (by simp [Ty.nil, Ty.inst, Alt.tys]; omega) _, trivial⟩
+    | none => exact ⟨ok_free _ (by simp [Ty.nil, Ty.inst, Alt.tys]) _, trivial⟩
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩
     refine Ok_bag.2 fun y hy => ?_
@@ -438,7 +435,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     have key : ∀ c : Bool, Ok i okV (Ty.inst args ((Ty.param 0).result (Ty.param 1)))
         (if c = true then next () else Ty.error rej) := fun c => by
       cases c
-      · exact Ok_adt.2 ⟨hne 1 (by omega) _, hr, trivial⟩
+      · exact Ok_adt.2 ⟨nofun, hr, trivial⟩
       · exact Ok_fn.1 hn () trivial
     exact key _
   case tableLookup =>
@@ -449,13 +446,13 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact Ok_fn.1 hn (e.2, ()) ⟨(Ok_table.1 ht e he).2, trivial⟩
-    | none => exact Ok_adt.2 ⟨hne 1 (by omega) _, hr, trivial⟩
+    | none => exact Ok_adt.2 ⟨nofun, hr, trivial⟩
   case requestCommand =>
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     refine Ok_request.2 ?_
     intro hj y z hz
     have hm : Ty.mentionss T i [Ty.result Ty.nil ((Ty.param 3).inst args)] = false := by
-      simp only [Ty.inst] at hj; simp [Ty.result, Ty.nil, Ty.inst, Alt.tys, hj]; omega
+      simp only [Ty.inst] at hj; simp [Ty.result, Ty.nil, Ty.inst, Alt.tys, hj]
     exact Ok_list.1 (Ok_fn.1 (Ok_closure.1 ho) y (oks_free _ hm y)) z hz
   case requestQuery =>
     rintro ⟨q, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
@@ -466,7 +463,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
 end
 
 section
-variable {i : Nat} {okV : Nat → Prop} {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T)
+variable {i : DeclaredName} {okV : Nat → Prop} {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T)
 
 theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (hf : requestPrim f = true)
     (ρ : Ty.dens T Γ) (xs : Ty.dens T ps) : Ok i okV r (f.eval D look ρ xs) := by
@@ -481,13 +478,13 @@ theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (
 
 end
 
-theorem BinOp.free {i : Nat} {a b c : Ty} : BinOp T a b c → c.mentions T i = false
+theorem BinOp.free {i : DeclaredName} {a b c : Ty} : BinOp T a b c → c.mentions T i = false
   | .add | .sub | .mul | .div | .mod | .concat | .lt | .le | .gt | .ge | .and | .or | .eq _ | .ne _ => by simp
 
 section
-variable {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {G : List Ty} (D : Defs T G)
+variable {i : DeclaredName} {okV : Nat → Prop} {G : List Ty} (D : Defs T G)
   (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (D.get v))
-include hi hg
+include hg
 set_option linter.unusedSectionVars false
 
 mutual
@@ -529,7 +526,7 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (∀ k ∈ e
   | .bin op _ _ _, _, _, _ => ok_free _ op.free _
   | .not _, _, _, _ => ok_free _ (by simp) _
   | .neg _, _, _, _ => by simp only [Ok]
-  | .prim p args h pl, _, _, _ => Prim.den_ok hi p pl args h
+  | .prim p args h pl, _, _, _ => Prim.den_ok p pl args h
   | .close site env hΓ hF ht body, hs, ρ, hρ => by
     refine Ok_closure.2 ?_
     show Ok i okV _ (ExprAt.eval D D.get body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.get env ρ))))
@@ -579,19 +576,19 @@ end
 
 end
 
-theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs T G) → {t : Ty} →
+theorem Defs.ok {i : DeclaredName} {okV : Nat → Prop} : {G : List Ty} → (D : Defs T G) → {t : Ty} →
     (v : Var G t) → (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (D.get v)
-  | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
-  | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
+  | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok defs (fun v h => Defs.ok defs v h) body hu () trivial
+  | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok defs v hu
 
-theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty} (f : Closure T t)
+theorem Closure.ok_eval {i : DeclaredName} {okV : Nat → Prop} {t : Ty} (f : Closure T t)
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks (T := T) i okV f.Γ (Ty.up _ f.source.hΓ f.env)) : Ok i okV t f.eval :=
-  ExprAt.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
+  ExprAt.ok f.source.defs (Defs.ok f.source.defs) f.source.body hf _ henv
 
 namespace ServiceV
 variable (v : ServiceV T)
 
-def quiet (i : Nat) : Bool :=
+def quiet (i : DeclaredName) : Bool :=
   !v.data.mentions T i && !v.caller.mentions T i &&
   v.machines.all (fun m => !m.key.mentions T i && !m.state.mentions T i && !(Ty.tuple m.entry.Γ).mentions T i) &&
   v.commands.all (fun x => !x.payload.mentions T i && !x.rejection.mentions T i && !(Ty.tuple x.decide.Γ).mentions T i) &&
@@ -601,13 +598,13 @@ def quiet (i : Nat) : Bool :=
   v.reactions.all (fun x => !(Ty.tuple x.react.Γ).mentions T i) &&
   v.subscriptions.all (fun sub => !sub.event.mentions T i && !(Ty.tuple sub.wrap.Γ).mentions T i)
 
-def cascadeEvs (i : Nat) : List Nat :=
+def cascadeEvs (i : DeclaredName) : List Nat :=
   v.machines.flatMap (·.entry.evs i) ++ v.reactions.flatMap (·.react.evs i) ++
     v.ownCommands.flatMap (·.decide.evs i)
 
 end ServiceV
 
-structure Quiet (i : Nat) (v : ServiceV T) : Prop where
+structure Quiet (i : DeclaredName) (v : ServiceV T) : Prop where
   data : v.data.mentions T i = false
   caller : v.caller.mentions T i = false
   machines : ∀ m ∈ v.machines,
@@ -621,7 +618,7 @@ structure Quiet (i : Nat) (v : ServiceV T) : Prop where
   reactions : ∀ x ∈ v.reactions, (Ty.tuple x.react.Γ).mentions T i = false
   subscriptions : ∀ sub ∈ v.subscriptions, sub.event.mentions T i = false ∧ (Ty.tuple sub.wrap.Γ).mentions T i = false
 
-theorem quiet_facts {v : ServiceV T} {i : Nat} (h : v.quiet i = true) : Quiet i v := by
+theorem quiet_facts {v : ServiceV T} {i : DeclaredName} (h : v.quiet i = true) : Quiet i v := by
   simp only [ServiceV.quiet, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h4'⟩, h5'⟩, h6⟩, h7⟩ := h
   exact ⟨h1, h2, fun m hm => by have := h3 m hm; simp_all, fun x hx => by have := h4 x hx; simp_all,
@@ -630,7 +627,7 @@ theorem quiet_facts {v : ServiceV T} {i : Nat} (h : v.quiet i = true) : Quiet i 
     fun x hx => by have := h7 x hx; simp_all⟩
 
 section
-variable {i : Nat} {okV : Nat → Prop}
+variable {i : DeclaredName} {okV : Nat → Prop}
 
 theorem upAlts_index : (vs : List (Alt Ty)) → (h : Ty.isStructureFreess T vs = true) →
     (x : (Ty.semAltsWith Dsl.base T vs).1) → Alts.index (T := T) (Ty.upAlts vs h x) = altIndex vs x
@@ -641,13 +638,13 @@ theorem upAlts_index : (vs : List (Alt Ty)) → (h : Ty.isStructureFreess T vs =
     have hvs : Ty.isStructureFreess T vs = true := by simp_all
     rw [Ty.upAlts_inr a vs h hvs y, Alts.index_inr, upAlts_index vs hvs y]; rfl
 
-theorem altIndex_up {k : Nat} {a : List Ty} (h : (Ty.adt k a).isStructureFree T = true)
+theorem altIndex_up {k : TypeName} {a : List Ty} (h : (Ty.adt k a).isStructureFree T = true)
     (x : (Ty.adt k a).den0 T) : Alts.index (Adt.toAlts (Ty.up _ h x)) = altIndex _ (Adt.toAlts x) := by
   rw [Ty.up_adt, Adt.toAlts_ofAlts]; exact upAlts_index _ _ _
 
 theorem ok_variant {V : Option String} {ns : List Nat} {a : List Ty} : (t : Ty) →
-    (h : t.isStructureFree T = true) → (x : t.den0 T) → t = .adt i a → Ok (T := T) i (· ∈ ns) t (Ty.up t h x) →
-    (ns.any fun n => variantName (TypeDecl.altsAt T i a) n == V) = false → variantOf t x ≠ V
+    (h : t.isStructureFree T = true) → (x : t.den0 T) → t = .adt (.declared i) a → Ok (T := T) i (· ∈ ns) t (Ty.up t h x) →
+    (ns.any fun n => variantName (TypeDecl.altsAt T (.declared i) a) n == V) = false → variantOf t x ≠ V
   | _, h, x, rfl, hok, hns, hv => by
     have hm := (Ok_adt.1 hok).1 rfl
     rw [altIndex_up h x] at hm
@@ -686,11 +683,11 @@ end
 
 namespace Step
 
-variable {v : ServiceV T} {i : Nat} {okV : Nat → Prop}
+variable {v : ServiceV T} {i : DeclaredName} {okV : Nat → Prop}
 
-abbrev RequestOk (i : Nat) (okV : Nat → Prop) (req : RequestV T v.event) : Prop := Ok i okV (.dsl .request [v.event]) req
+abbrev RequestOk (i : DeclaredName) (okV : Nat → Prop) (req : RequestV T v.event) : Prop := Ok i okV (.dsl .request [v.event]) req
 
-structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
+structure AccOk (i : DeclaredName) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
   events : ∀ ev ∈ a.events, ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)
   own : ∀ o ∈ a.own, RequestOk i okV (RequestV.own o.1)
   out : b = true → a.out = [] ∨ a.events ≠ []
@@ -710,8 +707,8 @@ theorem start_ok {b : Bool} : (a : Acc v) → (reqs : List (Requester T × Reque
       (fun y hy => he y (List.mem_cons_of_mem _ hy)) hb
 
 section
-variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
-include hi hq hc
+variable (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
+include hq hc
 
 theorem enter_ok {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (data : v.data.den0 T) (now : Int)
     (key : m.key.den0 T) (st : m.state.den0 T) : ∀ x ∈ (enter m data now key st).2, RequestOk i okV x.2 := by
@@ -719,21 +716,21 @@ theorem enter_ok {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (data :
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
   obtain ⟨hk, hs, hΓ⟩ := hq.machines m hm
-  have hf := m.entry.ok_eval (okV := okV) hi (fun k hk' => hc k (by
+  have hf := m.entry.ok_eval (okV := okV) (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ (by simpa using hΓ) _)
   have hy := Ok_fn.1 hf (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ())) (oks_free _ (by
-    simp [Ty.machineContext, Alt.tys, hk, hs, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)) _)
+    simp [Ty.machineContext, Alt.tys, hk, hs, hq.data]) _)
   exact Ok_list.1 hy req heff
 
 theorem reaction_ok {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0 T)
     (hev : ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)) (data : v.data.den0 T) (now : Int) :
     ∀ req ∈ x.requestsAt ev data now, RequestOk i okV req := by
-  have hf := x.react.ok_eval (okV := okV) hi (fun k hk' => hc k (by
+  have hf := x.react.ok_eval (okV := okV) (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inr ⟨x, hx, hk'⟩))) (oks_free _ (by simpa using hq.reactions x hx) _)
   refine Ok_list.1 (Ok_fn.1 hf _ (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-    simp [Ty.reactionContext, Alt.tys, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)) _)
+    simp [Ty.reactionContext, Alt.tys, hq.data]) _)
     (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial))))
 
 theorem react_ok (s : State v) (ev : v.event.den0 T)
@@ -750,12 +747,12 @@ theorem react_ok (s : State v) (ev : v.event.den0 T)
     unfold reactKey
     split
     · split
-      · exact enter_ok hi hq hc (PerMachine.fst_mem hsm) _ _ _ _ x
+      · exact enter_ok hq hc (PerMachine.fst_mem hsm) _ _ _ _ x
       · intro h; cases h
-    · exact enter_ok hi hq hc (PerMachine.fst_mem hsm) _ _ _ _ x
+    · exact enter_ok hq hc (PerMachine.fst_mem hsm) _ _ _ _ x
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact reaction_ok hi hq hc hy ev hev data s.now req heff
+    exact reaction_ok hq hc hy ev hev data s.now req heff
 
 theorem applyEvents_ok [Runnable v] {b : Bool} : (evs : List (v.event.den0 T)) →
     (∀ ev ∈ evs, ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)) →
@@ -764,13 +761,13 @@ theorem applyEvents_ok [Runnable v] {b : Bool} : (evs : List (v.event.den0 T)) �
   | ev :: evs, hevs, a, ha => by
     rw [applyEvents_cons]
     refine applyEvents_ok evs (fun y hy => hevs y (by simp [hy])) _ ?_
-    refine start_ok _ _ _ ?_ (react_ok hi hq hc a.state ev (hevs ev (by simp))) (fun _ => by simp [Acc.applied])
+    refine start_ok _ _ _ ?_ (react_ok hq hc a.state ev (hevs ev (by simp))) (fun _ => by simp [Acc.applied])
     refine ⟨fun e he => ?_, ha.own, fun _ => .inr (by simp [Acc.applied])⟩
     rcases List.mem_append.1 he with he | he
     · exact ha.events e he
     · simp only [List.mem_singleton] at he; subst he; exact hevs _ (by simp)
 
-omit hi hq hc in
+omit hq hc in
 theorem result_events {ps : List Ty} {e j : Ty} (f : Fun T (.fn ps (.result (.list e) j)))
     (hps : (Ty.tuple ps).isStructureFree T = true) (xs : (Ty.tuple ps).den0 T)
     (hf : Ok i okV (.result (.list e) j) (f.eval (Ty.up _ hps xs))) {evs : List (e.den0 T)}
@@ -796,7 +793,7 @@ theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a
     (hΓ : (Ty.tuple x.decide.Γ).mentions T i = false) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
-  have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ (by simpa using hΓ) _)
+  have hf := x.decide.ok_eval (okV := okV) hd (oks_free _ (by simpa using hΓ) _)
   have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree T = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
   have ha1 : AccOk i okV b ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) :=
@@ -808,7 +805,7 @@ theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a
     · cases h
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
-      refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (Ok_fn.1 hf _ (oks_free _ hcm _)) hdec) _ ha1
+      refine applyEvents_ok hq hc evs (result_events x.decide hps _ (Ok_fn.1 hf _ (oks_free _ hcm _)) hdec) _ ha1
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
 theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : OwnCommandV T v.data v.event)
@@ -824,10 +821,10 @@ theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a)
   split at h
   · cases h
   · rename_i r hr
-    have hi1 := execCommand_ok hi hq hc a ha x (by simp [Side.commandContext, Ty.ownCommandContext, Alt.tys, (hq.ownCommands x hx).1, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)) (hq.ownCommands x hx).2.2 hd _ hr
+    have hi1 := execCommand_ok hq hc a ha x (by simp [Side.commandContext, Ty.ownCommandContext, Alt.tys, (hq.ownCommands x hx).1, hq.data]) (hq.ownCommands x hx).2.2 hd _ hr
     split at h
-    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inl rfl))
-    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
+    · cases h; exact applyEvents_ok hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inl rfl))
+    · cases h; exact applyEvents_ok hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
 
 theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : OwnQueryV T v.data)
     (payload : x.payload.den0 T) (onResponse : Fun T (Ty.fn [x.result] (.list v.event)))
@@ -839,14 +836,14 @@ theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (
   split at h
   · cases h
   · cases h
-    refine applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ ?_
+    refine applyEvents_ok hq hc _ (fn_events onResponse hps _ (hoa _)) _ ?_
     exact ⟨ha.events, ha.own, ha.out⟩
 
 end
 
 section
-variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
-include hi hq hc
+variable (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
+include hq hc
 
 theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (req : OwnSend v)
     (he : RequestOk i okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : AccOk i okV b a' := by
@@ -854,10 +851,10 @@ theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (re
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · have hrej := (hq.ownCommands x hmem).2.1
-    refine runCommand_ok hi hq hc a ha x hmem (fun k hk => hc k ?_) _ _ (Ok_request.1 he hrej) h
+    refine runCommand_ok hq hc a ha x hmem (fun k hk => hc k ?_) _ _ (Ok_request.1 he hrej) h
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inr ⟨x, hmem, hk⟩
-  · exact runQuery_ok hi hq hc a ha x _ _ (Ok_request.1 he (hq.ownQueries x hmem)) h
+  · exact runQuery_ok hq hc a ha x _ _ (Ok_request.1 he (hq.ownQueries x hmem)) h
 
 theorem finish_ok [Runnable v] {b : Bool} (s0 : State v) (x : Acc v) (hx : AccOk i okV b x) :
     (∀ ev ∈ (finish s0 x).events, ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)) ∧
@@ -869,18 +866,18 @@ theorem finish_ok [Runnable v] {b : Bool} (s0 : State v) (x : Acc v) (hx : AccOk
     split
     · exact ⟨fun _ h => (by cases h), fun _ => .inl rfl⟩
     · have h := settle_keeps (AccOk i okV b) (fun a req rest hown ha a1 h1 =>
-        runOwn_ok hi hq hc { a with own := rest } ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho),
+        runOwn_ok hq hc { a with own := rest } ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho),
           ha.out⟩ req (ha.own req (by rw [hown]; exact List.mem_cons_self)) h1) _ x hx _ ha
       exact ⟨h.events, h.out⟩
 
 theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Requester T × RequestV T v.event)} :
     fire s t = some r → ∀ x ∈ r.2, RequestOk i okV x.2 := fun h x hx => by
   obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
-  exact enter_ok hi hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
+  exact enter_ok hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
 
 end
 
-def EntryOk (P : List (AnySite T)) (i : Nat) (okV : Nat → Prop) : Input v → Prop
+def EntryOk (P : List (AnySite T)) (i : DeclaredName) (okV : Nat → Prop) : Input v → Prop
   | .command k _ _ => ∀ n ∈ (v.commands.get k).decide.evs i, okV n
   | .query .. => True
   | .response _ ⟨t, _⟩ => t.mentions T i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
@@ -892,14 +889,14 @@ def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
   | .clock _ | .timer _ => true
   | _ => false
 
-theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List (AnySite T)}
+theorem step_events [Runnable v] (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List (AnySite T)}
     (s : State v) (hs : PendingInv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step v s x).events, ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)) ∧
       (x.isClock = false → (step v s x).out = [] ∨ (step v s x).events ≠ []) := by
   have fin : ∀ (s0 : State v) (y : Acc v), AccOk i okV true y →
       (∀ ev ∈ (finish s0 y).events, ∀ h : v.event.isStructureFree T = true, Ok i okV v.event (Ty.up _ h ev)) ∧
         (x.isClock = false → (finish s0 y).out = [] ∨ (finish s0 y).events ≠ []) := fun s0 y hy =>
-    let h := finish_ok hi hq hc s0 y hy
+    let h := finish_ok hq hc s0 y hy
     ⟨h.1, fun _ => h.2 rfl⟩
   refine step_cases (fun _ _ => ⟨nofun, fun _ => .inl rfl⟩) (fun a hb => ?_)
   have hca := cascade_inv hb
@@ -909,8 +906,8 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
     have key : ∀ p : Ty, p.mentions T i = false → Ty.mentionss T i [Ty.commandContext v.data v.caller p] = false :=
       fun p hp => by
         simp [Ty.commandContext, Alt.tys, hp, hq.data, hq.caller]
-        (have := prelude_length; unfold UserDecl at hi; omega)
-    exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) (v.commands.get k) (key _ (hq.commands _ hmem).1)
+        
+    exact fin _ _ (execCommand_ok hq hc _ (accOk_start true s) (v.commands.get k) (key _ (hq.commands _ hmem).1)
       (hq.commands _ hmem).2.2 hx _ hca.2 _ (.inl rfl))
   | query => exact hca.elim
   | response to w =>
@@ -924,12 +921,12 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
     obtain ⟨hΓ, hev⟩ := hsites _ hsite
     have hps : (Ty.tuple [responseTy p.request.result p.request.rejection]).isStructureFree T = true := by
       have := p.request.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
-    have hf := p.request.onResponse.ok_eval (okV := okV) hi hev (oks_free _ (by simpa using hΓ) _)
-    exact applyEvents_ok hi hq hc _ (fn_events _ hps _ (Ok_list.1 (Ok_fn.1 hf _ (oks_free _ (by
+    have hf := p.request.onResponse.ok_eval (okV := okV) hev (oks_free _ (by simpa using hΓ) _)
+    exact applyEvents_ok hq hc _ (fn_events _ hps _ (Ok_list.1 (Ok_fn.1 hf _ (oks_free _ (by
       simp [ht]) _)))) _ (accOk_start true _)
   | event k value =>
     obtain rfl := hca
-    refine fin _ _ (applyEvents_ok hi hq hc _ ?_ _ (accOk_start true _))
+    refine fin _ _ (applyEvents_ok hq hc _ ?_ _ (accOk_start true _))
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
@@ -938,25 +935,25 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
     have hps : (Ty.tuple [(v.subscriptions.get k).event]).isStructureFree T = true := by
       have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
-    exact Ok_fn.1 (Closure.ok_eval hi _ hx (oks_free _ (by simpa using hΓ) _)) _ (oks_free _ (by simpa using hevt) _)
+    exact Ok_fn.1 (Closure.ok_eval _ hx (oks_free _ (by simpa using hΓ) _)) _ (oks_free _ (by simpa using hevt) _)
   | clock advance =>
     obtain ⟨s', reqs, -, hr, rfl⟩ := hca
-    exact ⟨(finish_ok hi hq hc (b := false) _ _
-      (start_ok _ reqs _ (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
+    exact ⟨(finish_ok hq hc (b := false) _ _
+      (start_ok _ reqs _ (accOk_start false s') (fire_ok hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
   | timer t =>
     obtain ⟨s', reqs, -, hr, rfl⟩ := hca
-    exact ⟨(finish_ok hi hq hc (b := false) _ _
-      (start_ok _ reqs _ (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
+    exact ⟨(finish_ok hq hc (b := false) _ _
+      (start_ok _ reqs _ (accOk_start false s') (fire_ok hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
 
 end Step
 
 section
-variable (i : Nat) (ok : Nat → Bool)
+variable (i : DeclaredName) (ok : Nat → Bool)
 
 mutual
 /-- Whether a pattern can match a value whose values of the declaration `i` are built with constructors `ok` allows. -/
 def Pat.live {t : Ty} {Δ : List Ty} : Pat T t Δ → Bool
-  | @Pat.ctor _ j _ _ v ps => (j != i || ok v.val) && Pats.live ps
+  | @Pat.ctor _ j _ _ v ps => (j != .declared i || ok v.val) && Pats.live ps
   | .tuple ps => Pats.live ps
   | .as p => Pat.live p
   | .wild | .bind | .int _ | .str _ | .bool _ => true
@@ -993,7 +990,7 @@ mutual
 whatever its variables hold: what a constructor, a `let`, a `case`, a list or a function returns, a global that builds
 only allowed ones, or any value of a type that cannot hold one. -/
 def ExprAt.pure {Γ : List Ty} {t : Ty} : Expr T G Γ t → Bool
-  | @ExprAt.ctor _ _ _ _ _ j _ v es _ => (j != i || ok v.val) && ExprsAt.pure es
+  | @ExprAt.ctor _ _ _ _ _ j _ v es _ => (j != .declared i || ok v.val) && ExprsAt.pure es
   | .tuple es _ => ExprsAt.pure es
   | .list items _ => ItemsAt.pure items
   | .let_ _ body => ExprAt.pure body
@@ -1019,7 +1016,7 @@ def ExprAt.pureFn {Γ : List Ty} {t : Ty} : Expr T G Γ t → Bool
 
 end
 
-def RequestFun.liveUses (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : List (AnySite T) :=
+def RequestFun.liveUses (i : DeclaredName) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : List (AnySite T) :=
   f.source.body.liveUses i ok f.source.defs
 
 theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) →
@@ -1031,7 +1028,7 @@ theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : F
   | _ :: _, .inr _, ⟨0, _⟩, _, hp => by cases hp
 
 section
-variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
+variable {i : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
 
 mutual
 theorem Pat.live_of_match (hok : ∀ k, okV k → ok k = true) {t : Ty} {Δ : List Ty} :
@@ -1042,7 +1039,7 @@ theorem Pat.live_of_match (hok : ∀ k, okV k → ok k = true) {t : Ty} {Δ : Li
     simp only [Pat.live, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq]
     replace hx := Ok_adt.1 hx
     refine ⟨?_, Pats.live_of_match hok ps y hm (Alts.ok_proj _ v hy hx.2)⟩
-    by_cases hj : j = i
+    by_cases hj : j = .declared i
     · have := hx.1 hj
       rw [Alts.index_proj _ v hy] at this
       exact .inr (hok _ this)
@@ -1067,8 +1064,8 @@ theorem Pats.live_of_match (hok : ∀ k, okV k → ok k = true) {ts : List Ty} {
     exact ⟨Pat.live_of_match hok p x ha h.1, Pats.live_of_match hok ps xs hb h.2⟩
 end
 
-variable {G : List Ty} {D : Defs T G} (hi : UserDecl i) (hok : ∀ k, ok k = true → okV k)
-include hi hok
+variable {G : List Ty} {D : Defs T G} (hok : ∀ k, ok k = true → okV k)
+include hok
 
 set_option linter.unusedSectionVars false
 
@@ -1091,7 +1088,7 @@ theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → ExprAt.
     simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
     rcases h with h | h
     · exact ok_free _ h _
-    · exact Defs.ok hi D v (fun k hk => hok k (List.all_eq_true.1 h k hk))
+    · exact Defs.ok D v (fun k hk => hok k (List.all_eq_true.1 h k hk))
   | .int _, _, _ | .str _, _, _ | .neg _, _, _ | .bool _, _, _ => by simp only [Ok]
   | .var _, h, _ | .field .., h, _ | .index .., h, _ | .update .., h, _ | .call .., h, _ | .bin .., h, _
   | .not _, h, _ | .prim .., h, _ | .close .., h, _ | .closeRequest .., h, _ =>
@@ -1140,23 +1137,23 @@ theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr T G Γ (.fn ps r))
     obtain ⟨rfl, rfl⟩ := h1
     cases eq_of_heq h2
     intro h
-    exact ExprAt.ok_pure hi hok _ h _
+    exact ExprAt.ok_pure hok _ h _
   · intro h; cases h
 
 end
 
 section
-variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
+variable {i : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
   {P : List (AnySite T)} {G : List Ty} {D : Defs T G}
   (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P (fun _ => True) t (D.get v))
-  (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
-include hg hi hok
+  (hok : ∀ k, okV k ↔ ok k = true)
+include hg hok
 
 set_option linter.unusedSectionVars false
 
 theorem ExprAt.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (h : e.okIn i ok D = true) (ρ : Ty.dens T Γ)
     (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.get ρ) :=
-  ExprAt.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
+  ExprAt.ok D (Defs.ok D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
 
 theorem ExprAt.reach_uses {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
     (ρ : Ty.dens T Γ) (hρ : Reaches P (fun _ => True) Γ ρ) : Reach P (fun _ => True) t (e.eval D D.get ρ) := by
@@ -1171,27 +1168,27 @@ theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (∀
     simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      have hx := ExprAt.reach_uses hg hi hok e (sub_l hs) ρ hρ
+      have hx := ExprAt.reach_uses hg hok e (sub_l hs) ρ hρ
       simp only [ExprAt.eval]
-      exact ExprAt.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨ExprAt.okIn_ok hg hi hok e hk ρ hoρ, hoρ⟩
+      exact ExprAt.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨ExprAt.okIn_ok hg hok e hk ρ hoρ, hoρ⟩
     · simp only [hk] at hs
-      exact ExprAt.reach_uses hg hi hok _ hs ρ hρ
+      exact ExprAt.reach_uses hg hok _ hs ρ hρ
   | .case e cs hc _, hs, ρ, hρ, hoρ => by
     simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      have hx := ExprAt.reach_uses hg hi hok e (sub_l hs) ρ hρ
+      have hx := ExprAt.reach_uses hg hok e (sub_l hs) ρ hρ
       simp only [ExprAt.eval]
-      exact ClausesAt.reach_live cs (sub_r hs) ρ hρ hoρ _ hx (ExprAt.okIn_ok hg hi hok e hk ρ hoρ) _
+      exact ClausesAt.reach_live cs (sub_r hs) ρ hρ hoρ _ hx (ExprAt.okIn_ok hg hok e hk ρ hoρ) _
     · simp only [hk] at hs
-      exact ExprAt.reach_uses hg hi hok _ hs ρ hρ
+      exact ExprAt.reach_uses hg hok _ hs ρ hρ
   | .int _, hs, ρ, hρ, _ | .str _, hs, ρ, hρ, _ | .var _, hs, ρ, hρ, _
   | .global _, hs, ρ, hρ, _ | .ctor .., hs, ρ, hρ, _ | .field .., hs, ρ, hρ, _
   | .index .., hs, ρ, hρ, _ | .update .., hs, ρ, hρ, _ | .call .., hs, ρ, hρ, _
   | .lam _, hs, ρ, hρ, _ | .list _ _, hs, ρ, hρ, _ | .tuple _ _, hs, ρ, hρ, _
   | .bin .., hs, ρ, hρ, _ | .not _, hs, ρ, hρ, _ | .neg _, hs, ρ, hρ, _
   | .prim .., hs, ρ, hρ, _ | .close .., hs, ρ, hρ, _ | .closeRequest .., hs, ρ, hρ, _ | .bool _, hs, ρ, hρ, _ =>
-    ExprAt.reach_uses hg hi hok _ hs ρ hρ
+    ExprAt.reach_uses hg hok _ hs ρ hρ
 theorem ClausesAt.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses T G Γ t r sh ne) → (∀ s ∈ ClausesAt.liveSites i ok D cs, s ∈ P) →
     (ρ : Ty.dens T Γ) →
@@ -1226,7 +1223,7 @@ end
 
 end
 
-theorem RequestFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
+theorem RequestFun.reach_live {i : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
     (hok : ∀ k, okV k ↔ ok k = true) {P' : List (AnySite T)} {ps : List Ty} {r : Ty}
     (f : RequestFun T ps r) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
     (hΓ : (Ty.tuple f.Γ).mentions T i = false) (xs : (Ty.tuple ps).den0 T) (hxs : Oks (T := T) i okV ps (Ty.up _ f.hps xs)) :
@@ -1256,22 +1253,22 @@ theorem RequestFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
     cases eq_of_heq h2
     intro hP' _
     simp only [ExprAt.eval]
-    exact ExprAt.reach_live hg hi hok _ hP' _ (Dens.reach_append P' _ (Ty.up _ f.hps xs) _ hps hρ)
+    exact ExprAt.reach_live hg hok _ hP' _ (Dens.reach_append P' _ (Ty.up _ f.hps xs) _ hps hρ)
       (Dens.ok_append _ _ hxs (oks_free _ (by simpa using hΓ) _))
   · intro hP' hdflt
     exact hdflt hP'
 
 /-- The declaration of a custom type of the program's own whose variants hold no value of it, and the variant a value
 of it is. -/
-def stateIndex : (t : Ty) → t.den0 T → Option (Nat × Nat)
-  | .adt j a, x => if decide (UserDecl j) && !(TypeDecl.altsAt T j a).any (fun v => Ty.mentionss T j v.tys) then
+def stateIndex : (t : Ty) → t.den0 T → Option (DeclaredName × Nat)
+  | .adt (.declared j) a, x => if !(TypeDecl.altsAt T (.declared j) a).any (fun v => Ty.mentionss T j v.tys) then
       some (j, altIndex _ (Adt.toAlts x)) else none
   | _, _ => none
 
 /-- For a machine whose state is such a type `j` (`stateIndex`): `j` and the states a step without a clock line can
 enter, its `initial` and those its `on` builds, where `on` returns only states it builds (`ExprAt.pureFn`) and no other
 value its `entry` reads can hold a state. -/
-def MachineV.enters {d e : Ty} (m : MachineV T d e) : Option (Nat × List Nat) :=
+def MachineV.enters {d e : Ty} (m : MachineV T d e) : Option (DeclaredName × List Nat) :=
   (stateIndex m.state m.initial).bind fun (j, k) =>
     let ns := k :: m.on.evs j
     if !m.key.mentions T j && !d.mentions T j && !(Ty.tuple m.entry.Γ).mentions T j &&
@@ -1284,24 +1281,24 @@ def MachineV.liveSites {d e : Ty} (m : MachineV T d e) (clock : Bool) : List (An
   | false, some (j, ns) => m.entry.liveUses j (fun n => ns.contains n)
   | _, _ => m.entry.uses sitesC
 
-theorem stateIndex_some : {t : Ty} → {x : t.den0 T} → {j k : Nat} → stateIndex t x = some (j, k) →
-    UserDecl j ∧ ∀ (okV : Nat → Prop), okV k → ∀ h : t.isStructureFree T = true, Ok (T := T) j okV t (Ty.up t h x)
-  | .adt j' a, x, j, k, hs => by
+theorem stateIndex_some : {t : Ty} → {x : t.den0 T} → {j : DeclaredName} → {k : Nat} → stateIndex t x = some (j, k) →
+    ∀ (okV : Nat → Prop), okV k → ∀ h : t.isStructureFree T = true, Ok (T := T) j okV t (Ty.up t h x)
+  | .adt (.declared j') a, x, j, k, hs => by
     simp only [stateIndex] at hs
     split at hs
     · rename_i hc
       simp only [Option.some.injEq, Prod.mk.injEq] at hs
       obtain ⟨rfl, rfl⟩ := hs
-      simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.any_eq_false, Bool.not_eq_true] at hc
-      refine ⟨hc.1, fun okV hk h => Ok_adt.2 ⟨fun _ => by rw [altIndex_up h x]; exact hk, ?_⟩⟩
-      exact ok_free.okAlts_all _ (fun v => oks_free _ (hc.2 _ (List.get_mem _ v))) _
+      simp only [Bool.not_eq_true', List.any_eq_false, Bool.not_eq_true] at hc
+      refine fun okV hk h => Ok_adt.2 ⟨fun _ => by rw [altIndex_up h x]; exact hk, ?_⟩
+      exact ok_free.okAlts_all _ (fun v => oks_free _ (hc _ (List.get_mem _ v))) _
     · cases hs
-  | .int, _, _, _, hs | .str, _, _, _, hs | .param _, _, _, _, hs | .point _, _, _, _, hs | .id, _, _, _, hs
+  | .adt (.prelude _) _, _, _, _, hs | .int, _, _, _, hs | .str, _, _, _, hs | .param _, _, _, _, hs | .point _, _, _, _, hs | .id, _, _, _, hs
   | .list _, _, _, _, hs | .bag _, _, _, _, hs | .table .., _, _, _, hs | .tuple _, _, _, _, hs
   | .fn .., _, _, _, hs | .dsl .., _, _, _, hs => by cases hs
 
-theorem MachineV.enters_some {d e : Ty} {m : MachineV T d e} {j : Nat} {ns : List Nat} (h : m.enters = some (j, ns)) :
-    UserDecl j ∧ (∀ hs : m.state.isStructureFree T = true, Ok (T := T) j (· ∈ ns) m.state (Ty.up _ hs m.initial)) ∧
+theorem MachineV.enters_some {d e : Ty} {m : MachineV T d e} {j : DeclaredName} {ns : List Nat} (h : m.enters = some (j, ns)) :
+    (∀ hs : m.state.isStructureFree T = true, Ok (T := T) j (· ∈ ns) m.state (Ty.up _ hs m.initial)) ∧
       m.key.mentions T j = false ∧ d.mentions T j = false ∧ (Ty.tuple m.entry.Γ).mentions T j = false ∧
       m.on.source.body.pureFn j (fun n => ns.contains n) m.on.source.defs = true := by
   unfold MachineV.enters at h
@@ -1313,19 +1310,19 @@ theorem MachineV.enters_some {d e : Ty} {m : MachineV T d e} {j : Nat} {ns : Lis
     obtain ⟨rfl, rfl⟩ := h
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
     obtain ⟨⟨⟨hk, hr⟩, hΓ⟩, hp⟩ := hc
-    obtain ⟨hUser, hok⟩ := stateIndex_some hs
-    exact ⟨hUser, hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
+    have hok := stateIndex_some hs
+    exact ⟨hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
   · cases h
 
-theorem MachineV.on_enters {d e : Ty} {m : MachineV T d e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
+theorem MachineV.on_enters {d e : Ty} {m : MachineV T d e} {j : DeclaredName} {ns : List Nat} (hm : m.enters = some (j, ns))
     (xs : (Ty.tuple [Ty.machineContext d m.key m.state, e]).den0 T) {s : m.state.den0 T}
     (h : m.on.fn xs = .inr (.inl (s, ()))) (hs : m.state.isStructureFree T = true) : Ok (T := T) j (· ∈ ns) m.state (Ty.up _ hs s) := by
-  obtain ⟨hUser, -, -, -, -, hp⟩ := MachineV.enters_some hm
+  obtain ⟨-, -, -, -, hp⟩ := MachineV.enters_some hm
   have hps : (Ty.tuple [Ty.machineContext d m.key m.state, e]).isStructureFree T = true := by
     have := m.on.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
   have hr : (Ty.next m.state).isStructureFree T = true := by
     have := m.on.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2
-  have hok := ExprAt.ok_pureFn (okV := (· ∈ ns)) hUser (fun k hk => List.mem_of_elem_eq_true hk) m.on.source.body hp
+  have hok := ExprAt.ok_pureFn (okV := (· ∈ ns)) (fun k hk => List.mem_of_elem_eq_true hk) m.on.source.body hp
     (Ty.up _ m.on.source.hΓ m.on.env) (Ty.up _ hps xs)
   have hy : m.on.eval (Ty.up _ hps xs) = Ty.up _ hr (.inr (.inl (s, ()))) := by
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]
@@ -1337,18 +1334,18 @@ theorem MachineV.on_enters {d e : Ty} {m : MachineV T d e} {j : Nat} {ns : List 
     Ty.upAlts_inl ⟨"Enter", [⟨none, m.state⟩]⟩ [] _ hfs, Ty.up_tuple m.state [] hfs hs rfl] at hok2
   exact hok2.1
 
-theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV T d e) {P' : List (AnySite T)} {j : Nat} {ns : List Nat}
+theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV T d e) {P' : List (AnySite T)} {j : DeclaredName} {ns : List Nat}
     (he : m.enters = some (j, ns))
     (hP' : ∀ s ∈ m.entry.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0 T) (st : m.state.den0 T)
     (data : d.den0 T) (now : Int) (hst : ∀ h : m.state.isStructureFree T = true, Ok (T := T) j (· ∈ ns) m.state (Ty.up _ h st)) :
     ∀ req ∈ m.entryAt key st data now, req.Reach P' := by
-  obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
-  have hx := RequestFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  obtain ⟨-, hk, hr, hΓ, -⟩ := MachineV.enters_some he
+  have hx := RequestFun.reach_live (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     m.entry hP' hΓ (.inl (data, key, st, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [d, m.key, m.state, .point .ms]).isStructureFree T = true := by
         simp_all [Ty.machineContext]
-      refine Ok_adt.2 ⟨fun h8 => absurd h8 (by (have := prelude_length; unfold UserDecl at hUser; omega)), ?_⟩
+      refine Ok_adt.2 ⟨nofun, ?_⟩
       erw [Ty.up_adt, Adt.toAlts_ofAlts, Ty.upAlts_inl ⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", m.key⟩,
         ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩ [] _ hfs]
       exact oks_up_cons (t := d) (ts := [m.key, m.state, .point .ms]) hfs data (key, st, now, ()) (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ =>
@@ -1356,18 +1353,18 @@ theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV T d e) {P' : List (
           (fun _ => trivial)))))
   exact fun req h => Reach_dsl.1 (Reach_list.1 hx req h)
 
-def ServiceV.liveSites (v : ServiceV T) (i : Nat) (ok : Nat → Bool) (clock : Bool) : List (AnySite T) :=
+def ServiceV.liveSites (v : ServiceV T) (i : DeclaredName) (ok : Nat → Bool) (clock : Bool) : List (AnySite T) :=
   v.machines.flatMap (·.liveSites clock) ++ v.reactions.flatMap (·.react.liveUses i ok)
 
 namespace Step
 
-variable {v : ServiceV T} {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
+variable {v : ServiceV T} {i : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
   {P : List (AnySite T)} {W : NodeRef → Prop}
 
 section
-variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P W)
+variable (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) (hv : v.Reach P W)
   (hok : ∀ k, okV k ↔ ok k = true) {clock : Bool} {P' : List (AnySite T)} (hP' : ∀ s ∈ v.liveSites i ok clock, s ∈ P')
-include hi hq hc hv hok hP'
+include hq hc hv hok hP'
 
 set_option linter.unusedSectionVars false
 
@@ -1403,17 +1400,17 @@ theorem react_live (s : State v) (ev : v.event.den0 T)
     split
     · split
       · rename_i hon
-        exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hsm) _ _ _ _
+        exact enter_live hq hc hv hok hP' (PerMachine.fst_mem hsm) _ _ _ _
           (fun _ _ _ hen hs => MachineV.on_enters hen _ hon hs) x
       · intro h; cases h
-    · exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hsm) _ _ _ _
-        (fun _ _ _ hen hs => (MachineV.enters_some hen).2.1 hs) x
+    · exact enter_live hq hc hv hok hP' (PerMachine.fst_mem hsm) _ _ _ _
+        (fun _ _ _ hen hs => (MachineV.enters_some hen).1 hs) x
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    have hr := RequestFun.reach_live hi hok y.react (fun s hs => hP' s (by
+    have hr := RequestFun.reach_live hok y.react (fun s hs => hP' s (by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inr ⟨y, hy, hs⟩))
       (hq.reactions y hy) (.inl (data, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionContext, Alt.tys, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)) _)
+        simp [Ty.reactionContext, Alt.tys, hq.data]) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
     exact Reach_dsl.1 (Reach_list.1 hr req heff)
 
@@ -1424,7 +1421,7 @@ theorem applyEvents_live [Runnable v] : (evs : List (v.event.den0 T)) →
   | ev :: evs, hevs, a, ha => by
     rw [applyEvents_cons]
     exact applyEvents_live evs (fun y hy => hevs y (by simp [hy])) _
-      (start_queue _ _ _ ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp))))
+      (start_queue _ _ _ ha (react_live hq hc hv hok hP' a.state ev (hevs ev (by simp))))
 
 theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) {side : Side}
     (x : CommandEntry T v.data v.event side) (hcm : Ty.mentionss T i [side.commandContext v.data x.payload] = false)
@@ -1432,7 +1429,7 @@ theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) {side : S
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection}
     (h : execCommand a x cx = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     QueueOk P' a' := by
-  have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ (by simpa using hΓ) _)
+  have hf := x.decide.ok_eval (okV := okV) hd (oks_free _ (by simpa using hΓ) _)
   have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree T = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
   simp only [execCommand] at h
@@ -1442,7 +1439,7 @@ theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) {side : S
     · cases h
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
-      exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (Ok_fn.1 hf _ (oks_free _ hcm _))
+      exact applyEvents_live hq hc hv hok hP' evs (result_events x.decide hps _ (Ok_fn.1 hf _ (oks_free _ hcm _))
         hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 
@@ -1465,30 +1462,30 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     · rename_i r hr
       have hcm : Ty.mentionss T i [Ty.ownCommandContext v.data x.payload] = false := by
         simp [Ty.ownCommandContext, Alt.tys,
-          (hq.ownCommands x hmem).1, hq.data]; (have := prelude_length; unfold UserDecl at hi; omega)
-      have hl := execCommand_live hi hq hc hv hok hP' a hqa x hcm (hq.ownCommands x hmem).2.2 hd _ hr
+          (hq.ownCommands x hmem).1, hq.data]
+      have hl := execCommand_live hq hc hv hok hP' a hqa x hcm (hq.ownCommands x hmem).2.2 hd _ hr
       split at h
-      · cases h; exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he hrej _)) _ (hl _ (.inl rfl))
+      · cases h; exact applyEvents_live hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he hrej _)) _ (hl _ (.inl rfl))
       · cases h
-        exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he hrej _)) _ (hl _ (.inr ⟨_, rfl⟩))
+        exact applyEvents_live hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he hrej _)) _ (hl _ (.inr ⟨_, rfl⟩))
   · have hps : (Ty.tuple [x.result]).isStructureFree T = true := by
       have := onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
     simp only [runQuery] at h
     split at h
     · cases h
     · cases h
-      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he (hq.ownQueries x hmem) _)) a hqa
+      exact applyEvents_live hq hc hv hok hP' _ (fn_events _ hps _ (Ok_request.1 he (hq.ownQueries x hmem) _)) a hqa
 
-def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List (AnySite T)) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
+def LiveOk (i : DeclaredName) (okV : Nat → Prop) (P' : List (AnySite T)) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
 theorem liveOk_runOwn [Runnable v] (a : Acc v) (ha : LiveOk i okV P' a) (req : OwnSend v)
     (he : RequestOk i okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : LiveOk i okV P' a' :=
-  ⟨runOwn_ok hi hq hc a ha.1 req he h, runOwn_live hi hq hc hv hok hP' a ha.2 req he h⟩
+  ⟨runOwn_ok hq hc a ha.1 req he h, runOwn_live hq hc hv hok hP' a ha.2 req he h⟩
 
 theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
     {r : State v × List (Requester T × RequestV T v.event)} : fire s t = some r → RequestsReach P' r.2 := fun h x hx => by
   obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
-  exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
+  exact enter_live hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
     (fun h => absurd (hcl.symm.trans h) (by decide)) x hx
 
 end
@@ -1496,18 +1493,15 @@ end
 end Step
 
 /-- The declaration of the service's event type, a custom type of the spec's own; none for any other type. -/
-def eventDecl (v : ServiceV T) : Option Nat :=
+def eventDecl (v : ServiceV T) : Option DeclaredName :=
   match v.event with
-  | .adt i _ => if UserDecl i then some i else none
+  | .adt (.declared i) _ => some i
   | _ => none
 
-theorem eventDecl_some {v : ServiceV T} {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃ a, v.event = .adt i a := by
+theorem eventDecl_some {v : ServiceV T} {i : DeclaredName} (h : eventDecl v = some i) : ∃ a, v.event = .adt (.declared i) a := by
   unfold eventDecl at h
   split at h
-  · rename_i j a he
-    split at h
-    · rename_i hle; cases h; exact ⟨hle, a, he⟩
-    · cases h
+  · rename_i j a he; cases h; exact ⟨a, he⟩
   · cases h
 
 /-- The sites that make the events a step writes: each command's and own command's `decide`, and each `on_response`.
@@ -1519,11 +1513,11 @@ def eventSites (P : List (AnySite T)) (v : ServiceV T) : List (AnySite T) :=
       | _ => false
 
 /-- The constructors of the declaration `i` a site's body can build. -/
-def AnySite.evs (i : Nat) (s : AnySite T) : List Nat := s.source.body.evs i (s.source.defs.evs i)
+def AnySite.evs (i : DeclaredName) (s : AnySite T) : List Nat := s.source.body.evs i (s.source.defs.evs i)
 
 /-- Whether a site neither captures nor takes a value that can hold one of the declaration `i`, so each such value it
 returns is one its body builds. -/
-def AnySite.quiet (i : Nat) (s : AnySite T) : Bool :=
+def AnySite.quiet (i : DeclaredName) (s : AnySite T) : Bool :=
   !(Ty.tuple s.Γ).mentions T i && match s.t with
     | .fn ps _ => !Ty.mentionss T i ps
     | _ => true
@@ -1542,8 +1536,8 @@ def writtenVariants (P : List (AnySite T)) (v : ServiceV T) : List (Option Strin
     else variantsOf T v.event
   | none => variantsOf T v.event
 
-theorem variantOf_where {i : Nat} {ns : List Nat} : (t : Ty) → (h : t.isStructureFree T = true) → (x : t.den0 T) →
-    (∃ a, t = .adt i a) → Ok (T := T) i (· ∈ ns) t (Ty.up t h x) →
+theorem variantOf_where {i : DeclaredName} {ns : List Nat} : (t : Ty) → (h : t.isStructureFree T = true) → (x : t.den0 T) →
+    (∃ a, t = .adt (.declared i) a) → Ok (T := T) i (· ∈ ns) t (Ty.up t h x) →
       variantOf t x ∈ variantsWhere T (fun k => ns.contains k) t := by
   intro t h x ⟨a, he⟩ hok
   subst he
@@ -1554,16 +1548,16 @@ theorem variantOf_where {i : Nat} {ns : List Nat} : (t : Ty) → (h : t.isStruct
 
 namespace Step
 
-variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} {i : Nat} {okV : Nat → Prop}
+variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} {i : DeclaredName} {okV : Nat → Prop}
 
 /-- What makes the events a site returns built only with constructors `okV` allows. -/
-structure SiteOk (i : Nat) (okV : Nat → Prop) (s : AnySite T) : Prop where
+structure SiteOk (i : DeclaredName) (okV : Nat → Prop) (s : AnySite T) : Prop where
   env : (Ty.tuple s.Γ).mentions T i = false
   params : ∀ ps r, s.t = .fn ps r → Ty.mentionss T i ps = false
   evs : ∀ k ∈ s.evs i, okV k
 
 /-- `a`'s events after `pre` are built only with constructors `okV` allows. -/
-def EventsOk (i : Nat) (okV : Nat → Prop) (pre : List (v.event.den0 T)) (a : Acc v) : Prop :=
+def EventsOk (i : DeclaredName) (okV : Nat → Prop) (pre : List (v.event.den0 T)) (a : Acc v) : Prop :=
   ∃ rest, a.events = pre ++ rest ∧ ∀ ev ∈ rest, ∀ h : v.event.isStructureFree T = true, Ok (T := T) i okV v.event (Ty.up _ h ev)
 
 theorem start_events : (a : Acc v) → (reqs : List (Requester T × RequestV T v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
@@ -1585,21 +1579,19 @@ theorem applyEvents_eventsOk [Runnable v] {pre : List (v.event.den0 T)} : (evs :
       · rw [List.mem_singleton.1 hy]; exact hevs _ List.mem_cons_self
 
 section
-variable (hi : UserDecl i)
-include hi
 
 theorem fn_eventsOk {ps : List Ty} {e : Ty} (f : Fun T (.fn ps (.list e))) (hs : SiteOk i okV f.asSite)
     (xs : (Ty.tuple ps).den0 T) : ∀ ev ∈ @id (List (e.den0 T)) (f.fn xs), ∀ h : e.isStructureFree T = true, Ok (T := T) i okV e (Ty.up e h ev) := by
   have hps : (Ty.tuple ps).isStructureFree T = true := by
     have := f.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
-  exact fn_events f hps xs (Ok_list.1 (Ok_fn.1 (f.ok_eval hi hs.evs (oks_free _ (by rw [← Ty.mentions_tuple]; exact hs.env) _)) _
+  exact fn_events f hps xs (Ok_list.1 (Ok_fn.1 (f.ok_eval hs.evs (oks_free _ (by rw [← Ty.mentions_tuple]; exact hs.env) _)) _
     (oks_free _ (hs.params ps _ rfl) _)))
 
 theorem execCommand_eventsOk [Runnable v] {pre : List (v.event.den0 T)} (a : Acc v) (ha : EventsOk i okV pre a) {side : Side}
     (x : CommandEntry T v.data v.event side) (hs : SiteOk i okV x.decide.asSite)
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : EventsOk i okV pre a' := by
-  have hf := x.decide.ok_eval hi hs.evs (oks_free _ (by rw [← Ty.mentions_tuple]; exact hs.env) _)
+  have hf := x.decide.ok_eval hs.evs (oks_free _ (by rw [← Ty.mentions_tuple]; exact hs.env) _)
   have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree T = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.1
   have ha1 : EventsOk i okV pre ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := ha
@@ -1616,7 +1608,6 @@ theorem execCommand_eventsOk [Runnable v] {pre : List (v.event.den0 T)} (a : Acc
 variable (hS : ∀ s ∈ eventSites P v, SiteOk i okV s)
 include hS
 
-omit hi in
 theorem onResponse_site {t : Ty} {f : Fun T (.fn [t] (.list v.event))} (h : f.asSite ∈ P) : SiteOk i okV f.asSite :=
   hS _ (List.mem_append_right _ (List.mem_filter.2 ⟨h, by simp [Closure.asSite]⟩))
 
@@ -1635,16 +1626,16 @@ theorem runOwn_eventsOk [Runnable v] {pre : List (v.event.den0 T)} (a : Acc v) (
     · rename_i r hr'
       split at h
       · cases h
-        exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _
-          (execCommand_eventsOk hi a ha x hd _ hr' _ (.inl rfl))
+        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _
+          (execCommand_eventsOk a ha x hd _ hr' _ (.inl rfl))
       · cases h
-        exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _
-          (execCommand_eventsOk hi a ha x hd _ hr' _ (.inr ⟨_, rfl⟩))
+        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _
+          (execCommand_eventsOk a ha x hd _ hr' _ (.inr ⟨_, rfl⟩))
   · simp only [runQuery] at h
     split at h
     · cases h
     · cases h
-      exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _ ha
+      exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _ ha
 
 theorem finish_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P W) {pre : List (v.event.den0 T)}
     (s0 : State v)
@@ -1662,7 +1653,7 @@ theorem finish_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P W) {pr
       have hq' : QueueOk P { a with own := rest } := fun y hy => ha.2.1 y (by rw [hown]; exact List.mem_cons_of_mem _ hy)
       have hr : req.1.Reach P := ha.2.1 req (by rw [hown]; exact List.mem_cons_self)
       exact ⟨runOwn_inv hP hv { a with own := rest } ha.1 req h, runOwn_queue hP hv { a with own := rest } ha.1 hq' req h,
-        runOwn_eventsOk hi hS { a with own := rest } ha.2.2 req hr h⟩
+        runOwn_eventsOk hS { a with own := rest } ha.2.2 req hr h⟩
 
 /-- Every event a step writes, so every one but the event a subscription's `wrap` makes of an event line's value, is
 built only with constructors `okV` allows, where every event site is. -/
@@ -1673,7 +1664,7 @@ theorem step_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P W) {s : 
       PendingInv P a.state → QueueOk P a → EventsOk i okV pre a →
       ∀ ev ∈ x.shownEvents (finish s a).events, ∀ h : v.event.isStructureFree T = true,
         Ok i okV v.event (Ty.up _ h ev) := fun pre a hpre hp hq he => by
-    rcases finish_eventsOk hi hS hP hv s a hp hq he with h | ⟨rest, h, hr⟩
+    rcases finish_eventsOk hS hP hv s a hp hq he with h | ⟨rest, h, hr⟩
     · rw [h]; intro ev hev; simp [Input.shownEvents] at hev
     · rw [h, hpre]; exact hr
   have none0 : EventsOk i okV ([] : List (v.event.den0 T)) ({ state := s } : Acc v) := ⟨[], rfl, fun _ h => by cases h⟩
@@ -1684,7 +1675,7 @@ theorem step_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P W) {s : 
     have hd : SiteOk i okV (v.commands.get k).decide.asSite :=
       hS _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
     refine fin [] a (fun _ => rfl) (execCommand_inv hP hv _ hs _ _ hca.2 a (.inl rfl)) ?_
-      (execCommand_eventsOk hi _ none0 _ hd _ hca.2 a (.inl rfl))
+      (execCommand_eventsOk _ none0 _ hd _ hca.2 a (.inl rfl))
     rcases execCommand_acc _ _ _ hca.2 a (.inl rfl) with rfl | ⟨evs, rfl⟩
     · exact fun _ h => by cases h
     · exact applyEvents_queue hP hv evs _ (PendingInv.congr hs rfl) (fun _ h => by cases h)
@@ -1696,7 +1687,7 @@ theorem step_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P W) {s : 
     subst h
     have hp0 : PendingInv P (s.filterPending (·.id != to)) := hs.filterPending _
     exact fin [] _ (fun _ => rfl) (applyEvents_inv hP hv _ _ hp0) (applyEvents_queue hP hv _ _ hp0 (fun _ h => by cases h))
-      (applyEvents_eventsOk _ (fn_eventsOk hi _ (onResponse_site hS (hs.reach p hpm).1) _) _ ⟨[], rfl, fun _ h => by cases h⟩)
+      (applyEvents_eventsOk _ (fn_eventsOk _ (onResponse_site hS (hs.reach p hpm).1) _) _ ⟨[], rfl, fun _ h => by cases h⟩)
   | event k value =>
     obtain rfl := hca
     refine fin [(v.subscriptions.get k).wrap.fn (value, ())] _ (fun _ => rfl) (applyEvents_inv hP hv _ _ hs)
@@ -1726,7 +1717,7 @@ theorem step_written {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Pr
   unfold writtenVariants
   split
   · rename_i i hi
-    obtain ⟨hU, a, he⟩ := eventDecl_some hi
+    obtain ⟨a, he⟩ := eventDecl_some hi
     split
     · rename_i hq
       have hS : ∀ s ∈ eventSites P v, Step.SiteOk i (· ∈ (eventSites P v).flatMap (·.evs i)) s := fun s hs => by
@@ -1737,7 +1728,7 @@ theorem step_written {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Pr
         rw [ht] at h2
         simpa using h2
       exact variantOf_where v.event v.event_isStructureFree ev ⟨a, he⟩
-        (Step.step_eventsOk hU hS hP hv hs x ev hev _)
+        (Step.step_eventsOk hS hP hv hs x ev hev _)
     · exact variantOf_mem _ ev
   · exact variantOf_mem _ ev
 

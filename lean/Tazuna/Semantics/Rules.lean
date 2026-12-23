@@ -2,7 +2,6 @@ import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
 import Tazuna.Semantics.TyPredicates
 import Tazuna.Enum
-import Tazuna.Ir.TextBy
 
 namespace Tazuna.Ir
 
@@ -319,7 +318,7 @@ def DeclaredV.wireKey (decl : DeclaredV T d e c) : HandleKey := ⟨decl.kind, de
 end
 
 def Ty.rejectable : Ty → Bool
-  | .adt i _ => i == PreludeTy.never.index || decide (UserDecl i)
+  | .adt (.prelude .never) _ | .adt (.declared _) _ => true
   | _ => false
 
 def collectionFields (T : TypeTable) : Ty → List String
@@ -522,7 +521,7 @@ def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr T G �
   | some l, _ => .lit l
   | none, some ms => .span ms
   | none, none => match e with
-    | .field (i := i) _ k _ _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
+    | .field (i := .prelude p) _ k _ _ _ => if p.nowField == some k then .now else .other
     | _ => .other
 
 def ExprsAt.args (tbl : GlobalTable Arg G) {Γ ps : List Ty} : Exprs T G Γ ps → List Arg
@@ -932,8 +931,8 @@ def caseTwins {α : Type} (name : α → String) (xs : List α) : List (α × α
     if (xs.take k).any (name · == name x) then none
     else ((xs.take k).find? fun y => (name y).toLower == (name x).toLower).map (·, x)
 
-def caseNameRules (declared : List (TypeDecl × NodeRef)) : List Finding :=
-  declared.flatMap fun (d, pl) => (caseTwins (·.name) d.variants).map fun (y, x) =>
+def caseNameRules (declared : List (Declaration × NodeRef)) : List Finding :=
+  declared.flatMap fun (d, pl) => (caseTwins (·.name) d.decl.variants).map fun (y, x) =>
     ⟨pl, .caseName x.name y.name⟩
 
 /-- Whether a name is one an id holds as written: a lower-case ASCII letter, then lower-case ASCII letters, digits

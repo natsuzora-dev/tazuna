@@ -320,8 +320,8 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
       (fun t ht => by
         rw [htys] at ht
         exact (List.mem_append.1 ht).elim
-          (hfull.tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)
-          (hbrk'.tys_all (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)) hsrt
+          (hfull.tys_all (Q := fun t => t.within T.has = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)
+          (hbrk'.tys_all (Q := fun t => t.within T.has = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)) hsrt
     obtain ⟨a, ha, hna⟩ := cubeAsk_noModel hu hd hvars M hM hS
     rcases List.mem_append.1 ha with ha | ha
     · rw [hb] at ha

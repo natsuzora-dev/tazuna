@@ -18,9 +18,9 @@ def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingS
     .pure ((qs.lift h3).append rs)
 
 def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
-    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) : Build t (PairsIn L) :=
-  match L.find? (pendingEntry T) with
-  | some _ => slotsIds news fun xs => entryIds L (L.dtOf (pendingEntry T)) xs.snd lf.shapes 0
+    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort pendingEntry]) : Build t (PairsIn L) :=
+  match L.find? pendingEntry with
+  | some _ => slotsIds news fun xs => entryIds L (L.dtOf pendingEntry) xs.snd lf.shapes 0
   | none => .pure .nil
 
 end
@@ -141,14 +141,14 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
     (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M ds reqs n0 written,
       NewsRel X M L lf ds news reqs n0 → Forall2 (Step.Writes ds) (reqs.zipIdx n0) written →
       IdsExact (T := T) X M L ps.val (linesIds written) := by
-  let f := fun z : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table =>
+  let f := fun z : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table =>
     Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
   have hex : (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M sv zs,
       SlotsDen X M (news.map PendingSlot.slot) sv →
-      Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv →
+      Holds2 (ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) zs sv →
       IdsExact (T := T) X M L ps.val (zs.flatMap f) := by
     unfold newsIdsT
-    rcases hf : L.find? (pendingEntry T) with _ | ⟨dP, nP⟩
+    rcases hf : L.find? pendingEntry with _ | ⟨dP, nP⟩
     · intro X _ M sv zs _ hh
       cases zs with
       | nil => exact .nil

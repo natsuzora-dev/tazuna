@@ -32,7 +32,7 @@ def ownKeys (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List OwnKey
     (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site, s.1⟩
   | _ => []
 def stepTys (v : ServiceV T) : List Ty :=
-  [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable T, .tuple []] ++
+  [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable, .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
     v.machines.map (fun _ => .list (.dsl .request [v.event]))
 
@@ -76,35 +76,35 @@ def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite) (P : List (AnySite T)) : Li
 
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
-def _root_.Tazuna.Ir.SiteKey.order (ks : Array DeclKey) (a : SiteKey) : String :=
-  Canonical.tys ks a.Γ (Canonical.siteId a.site "") ++ a.site.digest ++ " "
+def _root_.Tazuna.Ir.SiteKey.order (F : Fingerprints) (a : SiteKey) : String :=
+  Canonical.tys F a.Γ (Canonical.siteId a.site "") ++ a.site.digest ++ " "
 
-def _root_.Tazuna.Ir.Ensures.order (ks : Array DeclKey) {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
+def _root_.Tazuna.Ir.Ensures.order (F : Fingerprints) {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
   | _, .command => "-"
-  | _, .query s => s.order ks
+  | _, .query s => s.order F
 
 /-- A handle's name as an order key: its name first, so handles order as their names do. -/
 def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
   s!"{n.name.length}:{n.name} {n.module.length}:{n.module}"
 
-/-- An external key as an order key, its types read by the declarations' keys `ks`. -/
-def _root_.Tazuna.Smt.ExternalKey.order (ks : Array DeclKey) (k : ExternalKey) : String :=
-  s!"{k.name.order} " ++ Canonical.ty ks k.event (Canonical.ty ks k.payload
-    (Canonical.ty ks k.result (Canonical.tys ks k.rejection.toList ""))) ++
-    k.ensures.order ks ++ " " ++ k.response.order ks
+/-- An external key as an order key, its types read by the fingerprints `F`. -/
+def _root_.Tazuna.Smt.ExternalKey.order (F : Fingerprints) (k : ExternalKey) : String :=
+  s!"{k.name.order} " ++ Canonical.ty F k.event (Canonical.ty F k.payload
+    (Canonical.ty F k.result (Canonical.tys F k.rejection.toList ""))) ++
+    k.ensures.order F ++ " " ++ k.response.order F
 
-/-- An own key as an order key, its types read by the declarations' keys `ks`. -/
-def _root_.Tazuna.Ir.OwnKey.order (ks : Array DeclKey) : OwnKey → String
+/-- An own key as an order key, its types read by the fingerprints `F`. -/
+def _root_.Tazuna.Ir.OwnKey.order (F : Fingerprints) : OwnKey → String
   | .command e n i j a =>
-    s!"command {n.order} " ++ Canonical.tys ks [e, i, j] "" ++ a.order ks
-  | .query e n i o a => s!"query {n.order} " ++ Canonical.tys ks [e, i, o] "" ++ a.order ks
+    s!"command {n.order} " ++ Canonical.tys F [e, i, j] "" ++ a.order F
+  | .query e n i o a => s!"query {n.order} " ++ Canonical.tys F [e, i, o] "" ++ a.order F
 
 /-- The external keys of the service `v` with the event types `es`, whose functions reach the sites `S`, in the order
-of their order keys under its layout table's declaration keys; their fields read under that table, as every type of
+of their order keys under its layout table's fingerprints; their fields read under that table, as every type of
 its layout. -/
 abbrev Layout.externalKeysIn {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty)
     (S : List (AnySite T)) : List ExternalKey :=
-  byName (ExternalKey.order lf.table.keys) (dedupBy (· == ·) ((es.flatMap fun e =>
+  byName (ExternalKey.order lf.table.fingerprint) (dedupBy (· == ·) ((es.flatMap fun e =>
     (externalShapesAt v.declared e S).map (·.key)).filter fun k =>
       Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
 
@@ -113,7 +113,7 @@ abbrev Layout.externalKeys {v : ServiceV T} (lf : LayoutFacts v) : List External
 
 /-- The own keys of the keys `keys` the service's functions send. -/
 abbrev Layout.ownKeys (T : TypeTable) (keys : List OwnKey) : List OwnKey :=
-  byName (OwnKey.order T.keys) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
+  byName (OwnKey.order T.fingerprint) (dedupBy (· == ·) (keys.filter fun k => Ty.sorteds T k.fields && (Ty.tuple k.fields).isStructureFree T))
 
 def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
   { externals := Layout.externalKeys lf,
@@ -208,7 +208,7 @@ def Layout.ofServiceWith (K : Layout) {v : ServiceV T} (lf : LayoutFacts v)
   Layout.addTys (stepSlots v b (heldColls lf) (reachLits v) (reachCaps v)) lf.table { K with written := b.written }
     ((stepTys v ++ reachTys v b ++ useTys lf K).filter (Ty.sortable lf.table))
 
-/-- The layout of the service `v` in the bounds `b`, its kinds ordered by its layout table's declaration keys. -/
+/-- The layout of the service `v` in the bounds `b`, its kinds ordered by its layout table's fingerprints. -/
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
   Layout.ofServiceWith (Layout.kindsOf lf) lf b
 

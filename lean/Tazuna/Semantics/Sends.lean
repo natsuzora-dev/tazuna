@@ -64,7 +64,7 @@ theorem Sent_table {k v : Ty} {x : (Ty.table k v).den T} :
     Sent H S (.table k v) x ↔ ∀ e ∈ Ty.entries x, Sent H S k e.1 ∧ Sent H S v e.2 := by simp only [Sent]
 theorem Sent_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : Sent H S (.tuple ts) x ↔ Sents H S ts x := by
   simp only [Sent, Sents]
-theorem Sent_adt {i : Nat} {args : List Ty} {x : (Ty.adt i args).den T} :
+theorem Sent_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
     Sent H S (.adt i args) x ↔ SentAlts H S _ (Adt.toAlts x) := by simp only [Sent, SentAlts, Sents]
 theorem Sent_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     Sent H S (.fn ps r) f ↔ ∀ xs, Sents H S ps xs → Sent H S r (f xs) := by simp only [Sent, Sents]
@@ -186,7 +186,7 @@ theorem Alts.sent_cast {vs ws : List (Alt Ty)} (e : vs = ws) {x : Ty.alts T vs} 
     SentAlts H S ws (cast (congrArg (Ty.alts T) e) x) := by
   subst e; exact h
 
-theorem Sent_ofAlts {i : Nat} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : SentAlts H S _ x) :
+theorem Sent_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : SentAlts H S _ x) :
     Sent H S (.adt i args) (Adt.ofAlts x) :=
   Sent_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 

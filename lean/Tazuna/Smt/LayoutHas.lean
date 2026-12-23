@@ -73,7 +73,7 @@ section HasStep
 variable {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
 theorem HasWith_tuple {ts : List Ty} :
     HasWith L D T (.tuple ts) ↔ HasWiths L D T ts ∧ (L.find? (.tuple ts)).isSome := by simp only [HasWith]
-theorem HasWith_adt {i : Nat} {a : List Ty} :
+theorem HasWith_adt {i : TypeName} {a : List Ty} :
     HasWith L D T (.adt i a) ↔ HasWithss L D T (TypeDecl.altsAt T i a) ∧ (L.find? (.adt i a)).isSome := by
   simp only [HasWith]
 theorem HasWith_id : HasWith L D T .id ↔ (L.find? .id).isSome := by simp only [HasWith]
@@ -122,8 +122,8 @@ instance decHasWith {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decida
 termination_by t => t.size T
 
 /-- Weakening: pushing a declaration keeps `HasWith` of a type within the table before it. -/
-theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.size) :
-    (t : Ty) → t.within T.size = true → (HasWith L D (T.push d) t ↔ HasWith L D T t)
+theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.has) :
+    (t : Ty) → t.within T.has = true → (HasWith L D (T.push d) t ↔ HasWith L D T t)
   | .tuple ts, h => by
     have hw := Ty.within_tuple.1 h
     rw [HasWith_tuple, HasWith_tuple]
@@ -131,7 +131,7 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
   | .adt i a, h => by
     rw [HasWith_adt, HasWith_adt, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
     exact and_congr_left' (forall₂_congr fun v hv => forall₂_congr fun t ht =>
-      HasWith_push d t (TypeDecl.altsAt_within h v hv t ht))
+      HasWith_push d t (TypeDecl.altsAt_within (Ty.within_adt.1 h).2 v hv t ht))
   | .list t, h => by
     rw [HasWith_list, HasWith_list, HasWith_push d t (by simpa using h)]
   | .bag t, h => by
@@ -149,7 +149,7 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
 termination_by t => t.size T
 
 /-- Restriction: `HasWith` of any type after a push holds before it (the pushed index has no variants before it). -/
-theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.size) :
+theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.has) :
     (t : Ty) → HasWith L D (T.push d) t → HasWith L D T t
   | .tuple ts, h => by
     obtain ⟨h1, h2⟩ := HasWith_tuple.1 h
@@ -181,7 +181,7 @@ instance decHasDsl (L : Layout) (T : TypeTable) : (k : Dsl) → (a : List Ty) �
 
 abbrev Has (L : Layout) (T : TypeTable) (t : Ty) : Prop := HasWith L (HasDsl L T) T t
 
-theorem HasDsl_pull {L : Layout} {T : TypeTable} (d : CheckedDecl T.size) :
+theorem HasDsl_pull {L : Layout} {T : TypeTable} (d : CheckedDecl T.has) :
     (k : Dsl) → (a : List Ty) → HasDsl L (T.push d) k a → HasDsl L T k a
   | .request, [_], h => ⟨fun fs hfs t ht => HasWith_pull d t (h.1 fs hfs t ht), h.2⟩
   | .request, [], _ | .request, _ :: _ :: _, _ => trivial
@@ -221,7 +221,7 @@ theorem HasWith.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl �
 termination_by t => t.size T
 
 /-- Restriction of `Has`: what the layout holds of a type under a pushed table, it holds under the table before. -/
-theorem Has_pull {L : Layout} {T : TypeTable} (d : CheckedDecl T.size) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=
+theorem Has_pull {L : Layout} {T : TypeTable} (d : CheckedDecl T.has) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=
   HasWith.mono (Le.refl L) (HasDsl_pull d) t (HasWith_pull d t h)
 
 theorem HasWiths.mono {T : TypeTable} {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop}

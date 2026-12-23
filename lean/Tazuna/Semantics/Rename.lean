@@ -156,7 +156,7 @@ theorem Ty.relWith_tuple {ts : List Ty} {a b : (Ty.semWith D T (.tuple ts)).1} :
 theorem Ty.relWith_fn {ps : List Ty} {r : Ty} {f g : (Ty.semWith D T (.fn ps r)).1} :
     Ty.relWith D RD R (.fn ps r) f g ↔ ∀ xs ys, Ty.relsWith D RD R ps xs ys → Ty.relWith D RD R r (f xs) (g ys) := by
   simp only [Ty.relsWith, Ty.relWith]
-theorem Ty.relWith_adt {i : Nat} {args : List Ty} {a b : (Ty.semWith D T (.adt i args)).1} :
+theorem Ty.relWith_adt {i : TypeName} {args : List Ty} {a b : (Ty.semWith D T (.adt i args)).1} :
     Ty.relWith D RD R (.adt i args) a b ↔
       Alts.Rel2 (fun _ x y => Ty.relsWith D RD R _ x y) (Adt.toAlts a) (Adt.toAlts b) := by
   simp only [Ty.relsWith, Ty.relWith]

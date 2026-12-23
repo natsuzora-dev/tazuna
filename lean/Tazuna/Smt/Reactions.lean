@@ -22,7 +22,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     (os : Owners L v.event ds) (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event)
     {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → X0.Le t →
-    TmIn t (L.sort (Ty.reactionContext d)) → TmIn t (L.sort v.event) → TmIn t (L.sort (pendingEntry T)) →
+    TmIn t (L.sort (Ty.reactionContext d)) → TmIn t (L.sort v.event) → TmIn t (L.sort pendingEntry) →
     (n q : TmIn t .int) → Build t (fun u => SendsIn L T v.event u × TmIn u .bool)
   | [], .nil, _, _, _, _, _, _, n, q => (G.lit true).bind fun h c => .pure (.none (n.lift h) (q.lift h), c)
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, ev, dflt, n, q =>
@@ -46,7 +46,7 @@ def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × 
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (xs ≠ [] → ReactionsEnv L T d v.event) →
     {t : TermTable} → X0.Le t → TmIn t (L.sort d) → TmIn t .int → TmIn t (L.sort v.event) →
-    TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) → Build t (fun u => SendsIn L T v.event u × TmIn u .bool)
+    TmIn t (L.sort pendingEntry) → (n q : TmIn t .int) → Build t (fun u => SendsIn L T v.event u × TmIn u .bool)
   | [], _, _, _, _, _, _, _, _, _, n, q => (G.lit true).bind fun h c => .pure (.none (n.lift h) (q.lift h), c)
   | x :: xs, rcs, hcs, R, _, h0, data, now, ev, dflt, n, q =>
     let E := R (List.cons_ne_nil x xs)
@@ -61,7 +61,7 @@ variable {L : Layout} {M : SolverModel} {d e : Ty}
 theorem up_rctx (hrd : d.isStructureFree T = true) (h : (Ty.reactionContext d).isStructureFree T = true) (dat : d.den0 T)
     (now : Int) :
     Ty.up (T := T) _ h (.inl (dat, now, ()) : (Ty.reactionContext d).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := 8) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
+      Adt.ofAlts (D := Dsl.val T) (i := .prelude .reactionContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inl _ _ _ (by simp [hrd, Ty.instFields, Ty.inst]) _).trans ?_
@@ -73,7 +73,7 @@ theorem up_rctx (hrd : d.isStructureFree T = true) (h : (Ty.reactionContext d).i
 theorem up_actx (hrd : d.isStructureFree T = true) (h : (Ty.applyContext d).isStructureFree T = true) (dat : d.den0 T)
     (now : Int) :
     Ty.up (T := T) _ h (.inl (dat, now, ()) : (Ty.applyContext d).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := 12) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
+      Adt.ofAlts (D := Dsl.val T) (i := .prelude .applyContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inl _ _ _ (by simp [hrd, Ty.instFields, Ty.inst]) _).trans ?_
@@ -128,7 +128,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → (h0 : X0.Le t) →
     (cx : TmIn t (L.sort (Ty.reactionContext d))) → (evT : TmIn t (L.sort v.event)) →
-    (dflt : TmIn t (L.sort (pendingEntry T))) → (n q : TmIn t .int) →
+    (dflt : TmIn t (L.sort pendingEntry)) → (n q : TmIn t .int) →
     (reactionSlots L lf os senv E xs rcs hcs h0 cx evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L _ (Ty.up _ hctx (.inl (dat, tnow, ()))) (X.den M cx.id) →
@@ -192,7 +192,7 @@ theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : Site
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (R : xs ≠ [] → ReactionsEnv L T d v.event) →
     {t : TermTable} → (h0 : X0.Le t) → (data : TmIn t (L.sort d)) → (now : TmIn t .int) → (evT : TmIn t (L.sort v.event)) →
-    (dflt : TmIn t (L.sort (pendingEntry T))) → (n q : TmIn t .int) →
+    (dflt : TmIn t (L.sort pendingEntry)) → (n q : TmIn t .int) →
     (encodeReactions L lf os senv xs rcs hcs R h0 data now evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L d (Ty.up _ hrd dat) (X.den M data.id) → X.den M now.id = .int tnow →

@@ -3,25 +3,6 @@ import Tazuna.Ir.Ty
 
 namespace Tazuna.Ir
 
-inductive DslModule where
-  | tazuna | bag | table | date | duration | instant | string
-deriving Repr, DecidableEq
-
-enum_list DslModule
-
-namespace DslModule
-
-def name : DslModule → String
-  | .tazuna => "tazuna"
-  | .bag => "tazuna/bag"
-  | .table => "tazuna/table"
-  | .date => "tazuna/date"
-  | .duration => "tazuna/duration"
-  | .instant => "tazuna/instant"
-  | .string => "tazuna/string"
-
-end DslModule
-
 structure OpaqueType where
   module : DslModule
   name : String
@@ -56,11 +37,11 @@ def OpaqueType.qualified (o : OpaqueType) : String := o.module.name ++ "." ++ o.
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
   (opaqueTypes.find? (·.qualified == name)).bind (·.make args)
 
-/-- What a type is written as: a name with arguments, a declared type by its index in the type table, or a tuple,
+/-- What a type is written as: a name with arguments, a declared type, or a tuple,
 function or type parameter, which have none. -/
 inductive TyHead where
   | named (name : String) (args : List Ty)
-  | decl (i : Nat) (args : List Ty)
+  | decl (n : TypeName) (args : List Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
   | param (k : Nat)
@@ -70,7 +51,7 @@ def Ty.head : Ty → TyHead
   | .str => .named "String" []
   | .bool => .named "Bool" []
   | .list t => .named "List" [t]
-  | .adt i args => .decl i args
+  | .adt n args => .decl n args
   | .dsl k args => .named (DslModule.tazuna.name ++ "." ++ k.name) args
   | .bag a => .named Opaque.bag.type.qualified [a]
   | .table k v => .named Opaque.table.type.qualified [k, v]

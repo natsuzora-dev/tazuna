@@ -11,10 +11,10 @@ open Tazuna.Ir
 structure PendingSlot (L : Layout) (T : TypeTable) where
   flag : Tm .bool
   id : Tm .int
-  entry : Tm (L.sort (pendingEntry T))
+  entry : Tm (L.sort pendingEntry)
 
 def PendingSlot.slot {L : Layout} (s : PendingSlot L T) :
-    Slot [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] := (s.flag, s.id, s.entry, ())
+    Slot [L.sort (.dsl .fresh []), L.sort pendingEntry] := (s.flag, s.id, s.entry, ())
 
 /-- The pending slots `S`, each flag also requiring `f`. -/
 def gatePending {L : Layout} {t : TermTable} (f : TmIn t .bool)
@@ -33,7 +33,7 @@ def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val 
 /-- The slot `i` of the pending table `s`. -/
 def pendingSlotAt (L : Layout) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
     Build t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
-  (G.slotAt d dt [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] s i).bind fun _ r =>
+  (G.slotAt d dt [L.sort (.dsl .fresh []), L.sort pendingEntry] s i).bind fun _ r =>
   .pure ⟨⟨r.flag.tm, r.items.val.1, r.items.val.2.1⟩, r.flag.valid, r.items.valid⟩
 
 theorem pendingSlotAt_keeps (L : Layout) (T : TypeTable) {d dt : Nat} (i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
@@ -74,7 +74,7 @@ variable (L : Layout) {d e : Ty}
 /-- The pending entries of the external requests in `S`, numbered from `n`, and the number after them. `js` gives each
 request constructor its entry's shape, and `keyT` the fields of the requester's key, of datatype `dk`. -/
 def externalSlots {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (dk : Nat) (js : List (Option Nat)) :
-    {t : TermTable} → TmIn t (L.sort (pendingEntry T)) → ArgsIn t →
+    {t : TermTable} → TmIn t (L.sort pendingEntry) → ArgsIn t →
     (S : List (Slot [L.sort (.dsl .request [v.event])])) → SlotsValid t S → TmIn t .int →
     Build t (fun u => SlotsBy (PendingSlot.slot (L := L) (T := T)) u × TmIn u .int)
   | _, _, _, [], _, n => .pure (⟨[], AllIn.nil⟩, n)
@@ -85,7 +85,7 @@ def externalSlots {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (d
       fun h1 en =>
     (G.nextT (n.lift h1) ⟨f.id, hv.1.1.le h1⟩).bind fun h2 n' =>
     (externalSlots senv dk js (dflt.lift (by le_chain)) (keyT.lift (by le_chain)) S (hv.2.le (by le_chain)) n').bind fun h3 r =>
-    have hs : SmtSort.dt senv.dP = L.sort (pendingEntry T) := by rw [← Layout.dtOf_eq senv.hPE]; rfl
+    have hs : SmtSort.dt senv.dP = L.sort pendingEntry := by rw [← Layout.dtOf_eq senv.hPE]; rfl
     .pure (⟨⟨f, n.tm, en.tm.cast hs⟩ :: r.1.val,
       AllIn.cons_iff.2 ⟨⟨hv.1.1.le (by le_chain), n.valid.le (by le_chain), (en.valid.le (by le_chain)).cast hs, trivial⟩, r.1.valid⟩⟩, r.2)
 
@@ -106,7 +106,7 @@ def ownNext (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn 
 
 /-- The starts' new pending entries, each start's numbered from what `nb` builds. -/
 def startNews {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T)))
+    (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort pendingEntry))
     (ws : StartsIn L m t) (nb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)) :
     Build t (SlotsBy (PendingSlot.slot (L := L) (T := T))) :=
   (G.mapT (fun s => s) ws.val fun h _ hw =>
@@ -126,7 +126,7 @@ def startOwns (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {
 
 /-- What one machine's starts send: within the machine by key, numbered from `n` and `q`. -/
 def machineSends {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : MachineV T d v.event}
-    (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T)))
+    (me : MachineEnv L m) (js : List (Option Nat)) {t : TermTable} (dflt : TmIn t (L.sort pendingEntry))
     (ws : StartsIn L m t) (n q : TmIn t .int) : Build t (SendsIn L T v.event) :=
   (startCounts L senv.requests false me ws).bind fun h1 cR =>
   (startCounts L senv.requests true me (ws.lift h1)).bind fun h2 cO =>
@@ -147,7 +147,7 @@ def encodeStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ex
     (os : Owners L v.event ds) (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort (pendingEntry T)) → (n q : TmIn t .int) →
+    (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort pendingEntry) → (n q : TmIn t .int) →
     Build t (SendsIn L T v.event)
   | [], .nil, .nil, _, _, _, n, q => .pure (.none n q)
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, n, q =>
@@ -163,7 +163,7 @@ variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 def WritesEntry {v : ServiceV T} (lf : LayoutFacts v) (ds : List (String × (ExternalDeclaredV T)))
     (x : (Requester T × RequestV T v.event) × Nat)
-    (y : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table) : Prop :=
+    (y : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table) : Prop :=
   y.1 = x.2 ∧ Step.Writes ds x (pendingOf lf.shapes y.1 (lf.entry y.2))
 
 end
@@ -182,7 +182,7 @@ def NewsAt (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf :
     (ds : List (String × (ExternalDeclaredV T))) (news : List (PendingSlot L T))
     (xs : List ((Requester T × RequestV T v.event) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen X M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧
-    Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv ∧
+    Holds2 (ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) zs sv ∧
     ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry lf ds) ys zs
 
 abbrev NewsRel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
@@ -287,7 +287,7 @@ theorem externalSlots_keeps {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEn
     (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks)
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))}
     {os : Owners L v.event ds} {js : List (Option Nat)} (hjs : shapeIdxs lf.shapes os ⟨ks, sd⟩ = js) (dk : Nat) :
-    {t : TermTable} → (dflt : TmIn t (L.sort (pendingEntry T))) → (keyT : ArgsIn t) →
+    {t : TermTable} → (dflt : TmIn t (L.sort pendingEntry)) → (keyT : ArgsIn t) →
     (S : List (Slot [L.sort (.dsl .request [v.event])])) → (hS : SlotsValid t S) → (n : TmIn t .int) →
     (externalSlots L senv dk js dflt keyT S hS n).Keeps fun X r =>
       ∀ M (snd : Requester T) sv (reqs : List (RequestV T v.event)) (n0 : Nat),
@@ -497,7 +497,7 @@ variable {P : List (AnySite T)} (hP : SitesUnique P) {v : ServiceV T} {lf : Layo
 include hP hshs hjs
 
 /-- The starts' new pending entries, each start's numbered from the base `nb` builds. -/
-theorem startNews_keeps {t : TermTable} (dflt : TmIn t (L.sort (pendingEntry T))) (ws : StartsIn L m t)
+theorem startNews_keeps {t : TermTable} (dflt : TmIn t (L.sort pendingEntry)) (ws : StartsIn L m t)
     {nb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)} {NB : StartSlot L m → TermTable → Nat → Prop}
     (hnb : ∀ {u : TermTable} (h : t.Le u) w, (nb h w).Keeps fun X r => NB w.val X r.id) :
     (startNews L senv me js dflt ws nb).Keeps fun X ps => ∀ M {α : Type} (κ : α → m.key.den0 T)
@@ -630,7 +630,7 @@ theorem machineSends_keeps {P : List (AnySite T)} (hP : SitesUnique P) {v : Serv
     (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (senv : StepEnv L lf)
     {m : MachineV T d v.event} {os : Owners L v.event ds} {js : List (Option Nat)}
     (hjs : shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩ = js) (me : MachineEnv L m) {t : TermTable}
-    (dflt : TmIn t (L.sort (pendingEntry T))) (ws : StartsIn L m t) (n q : TmIn t .int) :
+    (dflt : TmIn t (L.sort pendingEntry)) (ws : StartsIn L m t) (n q : TmIn t .int) :
     (machineSends L senv me js dflt ws n q).Keeps fun X r => ∀ M (reqs : List (Requester T × RequestV T v.event)),
       StartSlots X M L false m ws.val reqs → (∀ x ∈ reqs, x.2.Reach P) → (∀ x ∈ reqs, ShapedFrom lf.shapes ds x.1 x.2) →
       ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → SentAt X M lf ds r reqs n0 q0 := by
@@ -697,7 +697,7 @@ theorem encodeStarts_keeps {P : List (AnySite T)} (hP : SitesUnique P) {v : Serv
     (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
-    (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort (pendingEntry T))) →
+    (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort pendingEntry)) →
     (n q : TmIn t .int) → (encodeStarts L lf os senv ms mes sts h dflt n q).Keeps fun X r =>
       ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
         StartsRel X M L false ms sts reqss →
@@ -732,32 +732,32 @@ end
 /-- The pending table after the step, in place: the new entries moved into the free slots, and the condition that
 they fit. -/
 def encodePending (L : Layout) {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {t : TermTable}
-    (pending : TmIn t (L.sort (pendingTable T))) (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
-    Build t (fun u => TmIn u (L.sort (pendingTable T)) × TmIn u .bool) :=
-  (G.slotsOf (L.dtOf (pendingTable T)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry T)] pending).bind fun h1 U =>
+    (pending : TmIn t (L.sort pendingTable)) (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort pendingEntry]) :
+    Build t (fun u => TmIn u (L.sort pendingTable) × TmIn u .bool) :=
+  (G.slotsOf (L.dtOf pendingTable) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort pendingEntry] pending).bind fun h1 U =>
   (G.moveAll senv.dT senv.dtT U news.val (news.valid.le h1)).bind fun _ mv =>
-  (G.slotsTerm (L.dtOf (pendingTable T)) senv.dtT mv.1).bind fun h3 r => .pure (r, mv.2.lift h3)
+  (G.slotsTerm (L.dtOf pendingTable) senv.dtT mv.1).bind fun h3 r => .pure (r, mv.2.lift h3)
 
 /-- The pending table after the step: the condition is exact for the new entries fitting; where it holds, the table
 holds the old entries and one written entry per new request. -/
 theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))}
-    (senv : StepEnv L lf) {t : TermTable} (pending : TmIn t (L.sort (pendingTable T)))
-    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort (pendingEntry T)]) :
+    (senv : StepEnv L lf) {t : TermTable} (pending : TmIn t (L.sort pendingTable))
+    (news : SlotsIn t [L.sort (.dsl .fresh []), L.sort pendingEntry]) :
     (encodePending L senv pending news).Keeps fun X r =>
       ∀ M (ps0 : List (Step.Pending T v.event)) (reqs : List (Requester T × RequestV T v.event)) sv
-        (zs : List ((Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table))
+        (zs : List ((Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table))
         (xs : List ((Requester T × RequestV T v.event) × Nat)) (n0 : Nat),
         PendingRel L lf (X.den M pending.id) ps0 → SlotsDen X M news.val sv →
-        (∀ p ∈ sv, p.2.length = 2) → Holds2 (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) zs sv →
+        (∀ p ∈ sv, p.2.length = 2) → Holds2 (ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) zs sv →
         xs.Perm (reqs.zipIdx n0) → Forall2 (WritesEntry lf ds) xs zs →
-        (X.Holds M r.2.tm ↔ ps0.length + reqs.length ≤ L.count (pendingTable T)) ∧
+        (X.Holds M r.2.tm ↔ ps0.length + reqs.length ≤ L.count pendingTable) ∧
         (X.Holds M r.2.tm → (∀ p ∈ ps0, p.id < n0) → (ps0.map (·.id)).Nodup →
           ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps ∧ PendingRel L lf (X.den M r.1.id) (ps0 ++ ps)) := by
   unfold encodePending
   have h1 := senv.hT
   have hdt := collD_dtOf h1
   refine Build.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1' U hU => ?_
-  refine Build.Keeps.bind (G.moveAll_keeps (ETab (T := lf.table) L (.dsl .fresh []) (pendingEntry T)) _ _ _ _ _) fun {t2} h2 mv hmv => ?_
+  refine Build.Keeps.bind (G.moveAll_keeps (ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) _ _ _ _ _) fun {t2} h2 mv hmv => ?_
   refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t3} h3 r ht => fun X hX => ?_
   dsimp only [Build.pure]
   simp only [TmIn.lift_tm]
@@ -768,7 +768,7 @@ theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := Layout.coll?_det (collD_coll h1) hc0
   have hT := hUd M sv0 (by rw [hv, hdt]) hl hw0
-  have hc : L.count (pendingTable T) = senv.nT := by simp [Layout.count, (collD_ok h1).1]
+  have hc : L.count pendingTable = senv.nT := by simp [Layout.count, (collD_ok h1).1]
   refine ⟨?_, fun hcH hbelow hnd => ?_⟩
   · rw [hexact M sv sv0 hS hw hT hw0, ← holds2_length hh, ← holds2_length hh0, ← forall2_length hq, hxs.length_eq,
       List.length_zipIdx, hp0.length_eq, hl, ← hlist.length_eq, pendingList, List.length_map, hc]
@@ -779,12 +779,12 @@ theorem encodePending_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {
   refine ⟨zs''.map fun y => pendingOf lf.shapes y.1 (lf.entry y.2),
     forall2_map_right (R := fun a y => Step.Writes ds a (pendingOf lf.shapes y.1 (lf.entry y.2))) _ (fun _ _ h => h)
       (forall2_imp (fun _ _ h => h.2) hq''), ?_⟩
-  let key : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table → Nat := fun y => y.1
+  let key : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table → Nat := fun y => y.1
   have hkeysNew : zs.map key = xs.map (·.2) := (forall2_map_eq (·.2) key (fun _ _ h => h.1.symm) hq).symm
   have hkeysOld : (ys0.map key).Perm (ps0.map (·.id)) := by
     refine List.Perm.trans ?_ (hlist.map _)
     simp only [pendingList, List.map_map]
-    have : ((·.id) ∘ fun y : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table =>
+    have : ((·.id) ∘ fun y : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table =>
       pendingOf lf.shapes y.1 (lf.entry y.2)) = key := funext fun y => pendingOf_id _ _ _
     rw [this]
     exact hp0.map _
@@ -821,21 +821,21 @@ section
 variable (L : Layout) {e : Ty}
 
 /-- That every pending entry's id is below `nextId`. -/
-def pendingBelowT {t : TermTable} (pending : TmIn t (L.sort (pendingTable T))) (nextId : TmIn t .int) :
+def pendingBelowT {t : TermTable} (pending : TmIn t (L.sort pendingTable)) (nextId : TmIn t .int) :
     Option (Build t (TmIn · .bool)) :=
-  (L.coll? (pendingTable T) [.dsl .fresh [], pendingEntry T]).map fun (_, n, dt) =>
-    itemsCheck (L.dtOf (pendingTable T)) dt n [L.sort (pendingEntry T)]
+  (L.coll? pendingTable [.dsl .fresh [], pendingEntry]).map fun (_, n, dt) =>
+    itemsCheck (L.dtOf pendingTable) dt n [L.sort pendingEntry]
       (fun {u} h x => (x.build (.refl u)).bind fun h1 y => (AtomCheck.names nextId).atom (by le_chain) y) (.refl t)
       (.of pending)
 
 theorem pendingBelowT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable}
-    {pending : TmIn t (L.sort (pendingTable T))} {nextId : TmIn t .int} {b : Build t (TmIn · .bool)}
+    {pending : TmIn t (L.sort pendingTable)} {nextId : TmIn t .int} {b : Build t (TmIn · .bool)}
     (hb : pendingBelowT L pending nextId = some b) : b.Keeps fun X c => ∀ M (ps0 : List (Step.Pending T v.event)) (n0 : Nat),
       PendingRel L lf (X.den M pending.id) ps0 → X.den M nextId.id = .int (n0 : Int) →
       (X.Holds M c.tm ↔ ∀ p ∈ ps0, p.id < n0) := by
   simp only [pendingBelowT, Option.map_eq_some_iff] at hb
   obtain ⟨⟨d, n, dt⟩, hc, rfl⟩ := hb
-  refine (itemsCheck_keeps (α := (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table)
+  refine (itemsCheck_keeps (α := (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table)
     (E := fun y => RelV L (.dsl .fresh []) y.1) (R := fun M y => @LT.lt Nat _ y.1 (nextId.bound M)) (.refl t)
     (Read.gives_of _) fun h y => ?_).mono fun X hX hr M ps0 n0 hpend hn0 => ?_
   · refine Build.Keeps.bind (Read.gives_of y (.refl _)) fun h1 y' hy' => ?_

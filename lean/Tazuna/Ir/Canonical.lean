@@ -8,11 +8,11 @@ def atom (s : String) (out : String) : String := out ++ s ++ " "
 
 def str (s : String) (out : String) : String := out ++ s!"{s.length}:{s} "
 
-def ty (ks : Array DeclKey) (t : Ty) (out : String) : String := TypeText.render (TypeText.words ks t) out
+def ty (F : Fingerprints) (t : Ty) (out : String) : String := TypeText.render (TypeText.words F t) out
 
-def tys (ks : Array DeclKey) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll ks ts) out
+def tys (F : Fingerprints) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll F ts) out
 
-def binOp (ks : Array DeclKey) {T : TypeTable} {a b c : Ty} : BinOp T a b c → String → String
+def binOp (F : Fingerprints) {T : TypeTable} {a b c : Ty} : BinOp T a b c → String → String
   | .add, out => atom "+" out
   | .sub, out => atom "-" out
   | .mul, out => atom "*" out
@@ -25,8 +25,8 @@ def binOp (ks : Array DeclKey) {T : TypeTable} {a b c : Ty} : BinOp T a b c → 
   | .and, out => atom "&&" out
   | .or, out => atom "||" out
   | .concat, out => atom "<>" out
-  | @BinOp.eq _ t _, out => ty ks t (atom "==" out)
-  | @BinOp.ne _ t _, out => ty ks t (atom "!=" out)
+  | @BinOp.eq _ t _, out => ty F t (atom "==" out)
+  | @BinOp.ne _ t _, out => ty F t (atom "!=" out)
 
 mutual
 def pat {t : Ty} {Δ : List Ty} : Pat T t Δ → String → String

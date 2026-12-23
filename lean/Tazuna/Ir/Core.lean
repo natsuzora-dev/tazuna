@@ -476,10 +476,10 @@ def Defs.Placed : {G : List Ty} → Defs T G → Prop
 
 end
 
-abbrev ExprAt.Within {L R : Type} {G Γ : List Ty} {t : Ty} (n : Nat) (e : ExprAt T L R G Γ t) : Prop :=
-  e.All fun u => u.within n = true
+abbrev ExprAt.Within {L R : Type} {G Γ : List Ty} {t : Ty} (N : DeclaredName → Bool) (e : ExprAt T L R G Γ t) : Prop :=
+  e.All fun u => u.within N = true
 
-abbrev Defs.Within {G : List Ty} (n : Nat) (D : Defs T G) : Prop := D.All fun u => u.within n = true
+abbrev Defs.Within {G : List Ty} (N : DeclaredName → Bool) (D : Defs T G) : Prop := D.All fun u => u.within N = true
 
 /-- The names of the sites every body lists, oldest body first. -/
 def Defs.siteNames : {G : List Ty} → Defs T G → List SiteName

@@ -46,11 +46,11 @@ def eventsHitT (L : Layout) (v : ServiceV T) {t : TermTable} (S : List (Slot [L.
     G.andT ⟨sl.1.id, (hS sl hsl).1.le (by le_chain)⟩ c
 
 def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {t : TermTable}
-    (x : TmIn t (L.sort (pendingEntry T))) : Build t (TmIn · .bool) :=
-  match L.find? (pendingEntry T) with
+    (x : TmIn t (L.sort pendingEntry)) : Build t (TmIn · .bool) :=
+  match L.find? pendingEntry with
   | some (_, _) => G.anyMap ((List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
     | some sh => sh.external == e && sh.name == n
-    | none => false) fun hle k _ => G.is (L.dtOf (pendingEntry T)) k (x.lift hle)
+    | none => false) fun hle k _ => G.is (L.dtOf pendingEntry) k (x.lift hle)
   | none => G.lit false
 
 def requestHitT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} (news : List (PendingSlot L T))
@@ -347,9 +347,9 @@ theorem writes_det {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {x : (
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this
 
-theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den lf.table × (pendingEntry T).den lf.table} {zv : Val}
-    (hz : RelV (T := lf.table) L (pendingEntry T) z.2 zv) :
-    ∃ dP nP j sh fx vals, L.find? (pendingEntry T) = some (dP, nP) ∧ lf.shapes[j]? = some sh ∧
+theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table} {zv : Val}
+    (hz : RelV (T := lf.table) L pendingEntry z.2 zv) :
+    ∃ dP nP j sh fx vals, L.find? pendingEntry = some (dP, nP) ∧ lf.shapes[j]? = some sh ∧
       zv = .ctor dP j vals ∧ pendingOf lf.shapes z.1 (lf.entry z.2) = sh.pending z.1 fx := by
   obtain ⟨d, n, hf, hra⟩ := (lf.relV_entry _ _).1 hz
   obtain ⟨j, sh, fx, vals, hj, hzv, -, hpo⟩ := relAlts_pending (L := L) z.1 lf.shapes 0 (lf.entry z.2) zv hra
@@ -608,17 +608,17 @@ theorem eventsHitT_hits {S : List (Slot [L.sort v.event])} {t : TermTable} (hS :
     exact hc M ⟨_, hsl, hf, v.event_isStructureFree, ev, hz ▸ hr, hV⟩
 
 /-- The shape test holds of an entry made by a shape of the external and name. -/
-theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : TmIn t (L.sort (pendingEntry T))) :
+theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : TmIn t (L.sort pendingEntry)) :
     (shapeIsT L lf e n x).Keeps fun X c => ∀ M j sh dP nP vals, lf.shapes[j]? = some sh →
-      sh.external = e → sh.name = n → L.find? (pendingEntry T) = some (dP, nP) → X.den M x.id = .ctor dP j vals →
+      sh.external = e → sh.name = n → L.find? pendingEntry = some (dP, nP) → X.den M x.id = .ctor dP j vals →
       X.Holds M c.tm := by
   unfold shapeIsT
-  rcases hf : L.find? (pendingEntry T) with _ | ⟨d0, n0⟩
+  rcases hf : L.find? pendingEntry with _ | ⟨d0, n0⟩
   · exact fun X _ M _ _ _ _ _ _ _ _ hf' => by cases hf'
   · simp only
-    refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id).is (L.dtOf (pendingEntry T)) k = true) _ _
+    refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id).is (L.dtOf pendingEntry) k = true) _ _
       fun k _ u hle X hX M hq => ?_).mono fun X _ hc M j sh dP nP vals hj he hn hf' hv => ?_
-    · have e := G.is_den (d := L.dtOf (pendingEntry T)) (k := k) (x.lift hle) M
+    · have e := G.is_den (d := L.dtOf pendingEntry) (k := k) (x.lift hle) M
       have hux : u.Le X := (Build.le _).trans hX
       rw [TmIn.holds_at _ hX, Build.val_den, e]
       simp only [TmIn.den, TmIn.lift, toBool_bool]
@@ -638,7 +638,7 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
       ∀ p ∈ ps, p.external = e → p.request.name = n → X.Holds M c.tm := by
   refine (G.anyMap_holds (Q := fun X M (s : PendingSlot L T) =>
       X.Holds M s.flag ∧ ∃ j sh dP nP vals, lf.shapes[j]? = some sh ∧ sh.external = e ∧ sh.name = n ∧
-        L.find? (pendingEntry T) = some (dP, nP) ∧ X.den M s.entry.id = .ctor dP j vals) _ _
+        L.find? pendingEntry = some (dP, nP) ∧ X.den M s.entry.id = .ctor dP j vals) _ _
     fun s hs u hle => ?_).mono fun X _ hc M reqs n0 ps hNr hW p hpm he hn => ?_
   · let C := shapeIsT L lf e n ⟨s.entry.id, (hN s hs).2.2.1.le hle⟩
     let F := G.andT (t := C.tab) ⟨s.flag.id, (hN s hs).1.le (hle.trans C.le)⟩ C.val

@@ -158,11 +158,11 @@ theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
   | none => rw [ho] at h; cases h
   | some o => rw [ho] at h; exact h
 
-theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T.decls[i]? = some d) :
-    conArity T d.name = some d.params.length := by
-  obtain ⟨hi, hb, ho⟩ := hT.name_decl hd
-  have hfind : opaqueTypes.find? (·.qualified == d.name) = none := by
-    cases h : opaqueTypes.find? (·.qualified == d.name) with
+theorem conArity_decl {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) :
+    conArity T n.text = some d.params.length := by
+  obtain ⟨hb, ho⟩ := n.not_builtin
+  have hfind : opaqueTypes.find? (·.qualified == n.text) = none := by
+    cases h : opaqueTypes.find? (·.qualified == n.text) with
     | none => rfl
     | some o =>
       obtain ⟨t, ht⟩ := opaque_make (List.mem_of_find?_eq_some h) (args := List.replicate o.params.length .int)
@@ -171,10 +171,9 @@ theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T.decls[i]
       simp [opaqueTy?, h, ht] at this
   simp only [builtinName, Bool.or_eq_false_iff] at hb
   simp only [conArity, hb.1.1.1, hb.1.1.2, hb.1.2, hb.2, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hfind]
-  simp [TypeTable.lookup, hi, hd]
+  rw [TypeTable.declNamed_eq_some.2 ⟨n, rfl, hd⟩]; rfl
 
-theorem conArity_nil (hT : TableOk T) : conArity T "Nil" = some 0 :=
-  conArity_decl hT (by rw [← Array.getElem?_toList]; exact T.nil)
+theorem conArity_nil : conArity T PreludeTy.nil.name = some 0 := conArity_decl (n := .prelude .nil) rfl
 
 theorem opaque_dsl_arity : Dsl.all.all (fun k => k.kept ||
     (opaqueTypes.find? (·.qualified == DslModule.tazuna.name ++ "." ++ k.name)).map (·.params.length) ==
@@ -231,11 +230,10 @@ theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : Surface
       exact ⟨t, by simp [bind, Except.bind, conTy, hop, pure, Except.pure]⟩
     · rename_i ho
       obtain ⟨d, hd, hdl⟩ := Option.map_eq_some_iff.1 ha'
-      obtain ⟨i, hi, hdi⟩ := TypeTable.index_of_lookup hd
+      obtain ⟨i, hi, hdi⟩ := Option.bind_eq_some_iff.1 hd
       have hop : opaqueTy? n us = none := by simp [opaqueTy?, ho]
-      have hb : builtinName n = false := by simp [builtinName, hInt, hStr, hBool, hList]
       exact ⟨.adt i us, by
-        simp [bind, Except.bind, conTy, hop, hi, hdi, hb, hdl, hlen, pure, Except.pure]⟩
+        simp [bind, Except.bind, conTy, hop, hi, hdi, hdl, hlen, pure, Except.pure]⟩
   | .fn ps r, ⟨hp, hr⟩ => by
     obtain ⟨us, hus⟩ := toTys_ok hV ps hp
     obtain ⟨u, hu⟩ := toTy_ok hV r hr

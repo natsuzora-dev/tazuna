@@ -1,2 +1,2 @@
 {"col":15,"file":"src/m.gleam","kind":"Restricted.structureValue","line":83,"message":"the built-in bounds builds a structure value, which the solver has no value for"}
-{"col":61,"file":"src/m.gleam","kind":"Restricted.structureValue","line":83,"message":"a value of List(Bound(Nil)) holds a structure value or a type variable, which the solver has no value for"}
+{"col":61,"file":"src/m.gleam","kind":"Restricted.structureValue","line":83,"message":"a value of List(tazuna.Bound(Nil)) holds a structure value or a type variable, which the solver has no value for"}

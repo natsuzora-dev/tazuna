@@ -136,7 +136,7 @@ theorem enc_tree : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name t x =
     simp only [Tree.map, Tree.maps_eq]
     exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
   | .adt i a, x, w, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [enc_nil] at h
       obtain rfl := encNil_null h
@@ -275,7 +275,7 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0 T) → (te : Tree Key) → val
     rw [idsOf]; simp only [Tree.leaves]
     exact encsBy_leaves (fun t m y te h => valTree_leaves t y te h) x tes htes
   | .adt i a, x, te, hx => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [valTree_nil, Option.bind_eq_some_iff] at hx
       obtain ⟨w, hw, hl⟩ := hx

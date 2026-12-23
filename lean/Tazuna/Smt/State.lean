@@ -9,39 +9,38 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-/-- The size of a service's layout table: the spec's declarations and the service's pending declaration. -/
-abbrev _root_.Tazuna.Ir.TypeTable.layoutSize (T : TypeTable) : Nat := T.size + 1
-
 /-- What the layout of the service `v` reads, built once per service (`LayoutFacts.ofService`): its request shapes
-(`shapes_eq`) and its layout table (`table_eq`), the spec's declarations then the service's pending declaration at
-index `T.size`; and the invariant the layout table needs, that the service's types and its shapes' fields and responses
-are within the spec's table, so the layout table reads each of them as the spec's table does, and that the shapes'
-fields are ground, as the pending declaration has no parameters. -/
+(`shapes_eq`) and its layout table (`table_eq`), the spec's declarations and the service's pending declaration; and the
+invariant the layout table needs, that the service's types and its shapes' fields and responses are within the spec's
+table, so the layout table reads each of them as the spec's table does, and that the shapes' fields are ground, as the
+pending declaration has no parameters. -/
 structure LayoutFacts (v : ServiceV T) where
   shapes : List (PendingShape T v.event)
   shapes_eq : shapes = Ir.shapes v
-  tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf
-  shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.size = true) ∧
-    (responseTy sh.result sh.rejection).within T.size = true
+  tys : ServiceOf.TysWithin (·.within T.has = true) (·.toSubscriptionDecl) v.toServiceOf
+  shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.has = true) ∧
+    (responseTy sh.result sh.rejection).within T.has = true
   shapesGround : ∀ sh ∈ shapes, ∀ t ∈ sh.fields, t.paramsBelow 0 = true
+  fresh : T.has .pending = false
   table : TypeTable
-  table_eq : table = T.push (pendingDecl v.name shapes (fun sh h => (shapesWithin sh h).1) shapesGround)
+  table_eq : table = T.push (pendingDecl fresh shapes (fun sh h => (shapesWithin sh h).1) shapesGround)
 
 namespace LayoutFacts
 
 /-- The layout facts of `v` from what its layout needs: its pending shapes, and the spec's table with their
 declaration pushed. -/
-def build {v : ServiceV T} (tys : ServiceOf.TysWithin (·.within T.size = true) (·.toSubscriptionDecl) v.toServiceOf)
-    (hs : ∀ sh ∈ Ir.shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
-      (responseTy sh.result sh.rejection).within T.size = true)
+def build {v : ServiceV T} (fresh : T.has .pending = false)
+    (tys : ServiceOf.TysWithin (·.within T.has = true) (·.toSubscriptionDecl) v.toServiceOf)
+    (hs : ∀ sh ∈ Ir.shapes v, (∀ t ∈ sh.fields, t.within T.has = true) ∧
+      (responseTy sh.result sh.rejection).within T.has = true)
     (hg : ∀ sh ∈ Ir.shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) : LayoutFacts v :=
   let shs := Ir.shapes v
-  { shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg,
-    table := T.push (pendingDecl v.name shs (fun sh h => (hs sh h).1) hg), table_eq := rfl }
+  { shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg, fresh,
+    table := T.push (pendingDecl fresh shs (fun sh h => (hs sh h).1) hg), table_eq := rfl }
 
-/-- The service's pending declaration, the last of its layout table. -/
-abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.size :=
-  pendingDecl v.name lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
+/-- The service's pending declaration. -/
+abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.has :=
+  pendingDecl lf.fresh lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
 
 theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=
@@ -56,19 +55,19 @@ variable {v : ServiceV T} (lf : LayoutFacts v)
 @[elab_as_elim] theorem toPush {motive : TypeTable → Prop} (h : motive lf.table) : motive (T.push lf.decl) :=
   lf.table_eq ▸ h
 
-theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.size = true) (w : Val) :
+theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.has = true) (w : Val) :
     Sorted L lf.table t w ↔ Sorted L T t w :=
   lf.ofPush (Smt.Sorted_push lf.decl t h w)
 
-theorem isStructureFree_push {t : Ty} (hw : t.within T.size = true) (h : Ty.isStructureFree T t = true) :
+theorem isStructureFree_push {t : Ty} (hw : t.within T.has = true) (h : Ty.isStructureFree T t = true) :
     Ty.isStructureFree lf.table t = true :=
   lf.ofPush (Ty.isStructureFree_push (d := lf.decl) hw h)
 
-theorem isStructureFreess_push {vs : List (Alt Ty)} (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.size = true) :
+theorem isStructureFreess_push {vs : List (Alt Ty)} (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.has = true) :
     Ty.isStructureFreess lf.table vs = Ty.isStructureFreess T vs :=
   lf.ofPush (Ty.isStructureFreess_push lf.decl h)
 
-theorem keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.size = true)
+theorem keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true)
     (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
     Ty.sorteds lf.table fs = true ∧ (Ty.tuple fs).isStructureFree lf.table = true :=
   lf.ofPush (Ty.keyFields_push (d := lf.decl) hw h)
@@ -77,13 +76,13 @@ theorem sorted_pull (t : Ty) (h : Ty.sorted lf.table t = true) : Ty.sorted T t =
   Ty.sorted_pull lf.decl t (lf.toPush h)
 
 include lf in
-theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.size = true := by
+theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.has = true := by
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
   exact (lf.shapesWithin sh (lf.shapes_eq ▸ hsh)).1 t ht
 
 include lf in
 /-- Every state type is within the spec's table. -/
-theorem within : ∀ t ∈ v.stateTys, t.within T.size = true := by
+theorem within : ∀ t ∈ v.stateTys, t.within T.has = true := by
   intro t ht
   simp only [ServiceIn.stateTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
   rcases ht with ((rfl | ⟨m, hm, rfl⟩) | ht) | rfl | rfl
@@ -97,12 +96,12 @@ theorem within : ∀ t ∈ v.stateTys, t.within T.size = true := by
 include lf in
 /-- A machine's table is one of the service's state types, so within `T`. -/
 theorem table_within {t : Ty} (ht : t ∈ v.machines.map (·.table)) :
-    t.within T.size = true :=
+    t.within T.has = true :=
   lf.within t (List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ ht)))
 
 include lf in
 theorem command_within {x : CommandV T v.data v.event v.caller}
-    (hx : x ∈ v.commands) : x.payload.within T.size = true := by
+    (hx : x ∈ v.commands) : x.payload.within T.has = true := by
   obtain ⟨dcl, hd, he⟩ := List.mem_filterMap.1 hx
   have h := lf.tys.declarations dcl hd
   cases dcl <;> simp only [DeclaredV.command?, reduceCtorEq, Option.some.injEq] at he
@@ -110,13 +109,13 @@ theorem command_within {x : CommandV T v.data v.event v.caller}
 
 include lf in
 theorem query_within {x : QueryV T v.data v.caller}
-    (hx : x ∈ v.queries) : x.payload.within T.size = true := by
+    (hx : x ∈ v.queries) : x.payload.within T.has = true := by
   obtain ⟨dcl, hd, he⟩ := List.mem_filterMap.1 hx
   have h := lf.tys.declarations dcl hd
   cases dcl <;> simp only [DeclaredV.query?, reduceCtorEq, Option.some.injEq] at he
   subst he; exact h.1
 
-theorem fields_within : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ f ∈ a.fields, f.ty.within T.size = true := by
+theorem fields_within : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ f ∈ a.fields, f.ty.within T.has = true := by
   intro a ha f hf
   obtain ⟨sh, hsh, e⟩ := mem_pendingAlts ha
   rw [e] at hf
@@ -134,13 +133,13 @@ theorem structureFree_spec : Ty.isStructureFreess T (pendingAlts 0 lf.shapes) = 
     simp only [Ty.isStructureFree_tuple] at h
     simp [ih, pendingAlts, Fields.positional, Function.comp_def, h, Alt.tys]
 
-theorem altsAt : TypeDecl.altsAt lf.table T.size [] = pendingAlts 0 lf.shapes := by
-  rw [lf.table_eq, TypeDecl.altsAt_push_last, TypeDecl.alts_nil]
-  simp [pendingDecl, pendingDeclOf]
+theorem altsAt : TypeDecl.altsAt lf.table (.declared .pending) [] = pendingAlts 0 lf.shapes := by
+  rw [lf.table_eq]
+  exact (TypeDecl.altsAt_push_self lf.decl []).trans (TypeDecl.alts_nil _)
 
 include lf in
 /-- Each field type of the layout's pending entry is one of the service's pending types. -/
-theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt lf.table T.size []) {t : Ty} (ht : t ∈ a.tys) :
+theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt lf.table (.declared .pending) []) {t : Ty} (ht : t ∈ a.tys) :
     t ∈ pendingTys v := by
   rw [lf.altsAt] at ha
   obtain ⟨sh, hsh, e⟩ := mem_pendingAlts_tys ha
@@ -148,7 +147,7 @@ theorem mem_pendingTys {a : Alt Ty} (ha : a ∈ TypeDecl.altsAt lf.table T.size 
   exact List.mem_flatMap.2 ⟨sh, lf.shapes_eq ▸ hsh, ht⟩
 
 /-- The layout's pending entry type means the semantics' pending variants. -/
-theorem sem_eq : (pendingEntry T).sem lf.table = Ty.semAltsWith (Dsl.val T) T (pendingAlts 0 lf.shapes) := by
+theorem sem_eq : pendingEntry.sem lf.table = Ty.semAltsWith (Dsl.val T) T (pendingAlts 0 lf.shapes) := by
   have hT := lf.structureFree_spec
   have hfold : Ty.semAltsWith Dsl.base lf.table (pendingAlts 0 lf.shapes) =
       Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes) := by
@@ -160,11 +159,11 @@ theorem sem_eq : (pendingEntry T).sem lf.table = Ty.semAltsWith (Dsl.val T) T (p
     Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hT]
 
 /-- A pending entry the layout reads, as the semantics' variants. -/
-def entry (x : (pendingEntry T).den lf.table) : Ty.alts T (pendingAlts 0 lf.shapes) :=
+def entry (x : pendingEntry.den lf.table) : Ty.alts T (pendingAlts 0 lf.shapes) :=
   cast (congrArg (·.1) lf.sem_eq) x
 
 /-- The semantics' variants as a pending entry the layout reads. -/
-def unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : (pendingEntry T).den lf.table :=
+def unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : pendingEntry.den lf.table :=
   cast (congrArg (·.1) lf.sem_eq).symm x
 
 @[simp] theorem entry_unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : lf.entry (lf.unentry x) = x := by
@@ -177,7 +176,7 @@ structure SymState (L : Layout) (v : ServiceV T) where
   now : Tm .int
   fresh : Tm .int
   nextId : Tm .int
-  pending : Tm (L.sort (pendingTable T))
+  pending : Tm (L.sort pendingTable)
   machines : PerMachine (fun m => Tm (L.sort m.table)) v.machines
 
 def tableTerms {L : Layout} {d e : Ty} : {ms : List (MachineV T d e)} → PerMachine (fun m => Tm (L.sort m.table)) ms →
@@ -195,7 +194,7 @@ def StateField.index (f : StateField) : Nat := f.ctorIdx
 def StateField.ty (v : ServiceV T) : StateField → Ty
   | .data => v.data
   | .now | .fresh | .nextId => .int
-  | .pending => pendingTable T
+  | .pending => pendingTable
 
 theorem StateField.index_lt (f : StateField) : f.index < StateField.all.length := by
   cases f <;> decide
@@ -251,7 +250,7 @@ variable {t : TermTable} (S : StateIn L v t)
 @[inline] def now : TmIn t .int := ⟨S.val.now.id, S.valid.now⟩
 @[inline] def fresh : TmIn t .int := ⟨S.val.fresh.id, S.valid.fresh⟩
 @[inline] def nextId : TmIn t .int := ⟨S.val.nextId.id, S.valid.nextId⟩
-@[inline] def pending : TmIn t (L.sort (pendingTable T)) := ⟨S.val.pending.id, S.valid.pending⟩
+@[inline] def pending : TmIn t (L.sort pendingTable) := ⟨S.val.pending.id, S.valid.pending⟩
 @[inline] def tables : TablesIn L v.machines t := ⟨S.val.machines, S.valid.machines⟩
 
 end StateIn
@@ -297,7 +296,7 @@ def StateIn.vars {t : TermTable} (b : Nat) : Build t (StateIn L v) :=
   (G.var .int (b + StateField.now.index)).bind fun h2 now =>
   (G.var .int (b + StateField.fresh.index)).bind fun h3 fresh =>
   (G.var .int (b + StateField.nextId.index)).bind fun h4 nextId =>
-  (G.var (L.sort (pendingTable T)) (b + StateField.pending.index)).bind fun h5 pending =>
+  (G.var (L.sort pendingTable) (b + StateField.pending.index)).bind fun h5 pending =>
   (TablesIn.vars v.machines (b + StateField.all.length)).bind fun h6 machines =>
   .pure ⟨⟨data.tm, now.tm, fresh.tm, nextId.tm, pending.tm, machines.val⟩, data.valid.le (by le_chain),
     now.valid.le (by le_chain), fresh.valid.le (by le_chain), nextId.valid.le (by le_chain), pending.valid.le h6,
@@ -329,7 +328,7 @@ section
 variable {v : ServiceV T}
 
 /-- A value of the layout's pending table: each pending id with its entry. -/
-abbrev PendingVal (lf : LayoutFacts v) : Type := (pendingTable T).den lf.table
+abbrev PendingVal (lf : LayoutFacts v) : Type := pendingTable.den lf.table
 
 def pendingList (lf : LayoutFacts v) (tbl : PendingVal lf) : List (Step.Pending T v.event) :=
   tbl.1.map fun (id, x) => pendingOf lf.shapes id (lf.entry x)
@@ -351,11 +350,11 @@ section
 variable (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
 
 def decodePending (lf : LayoutFacts v) (w : Val) : Option (List (Step.Pending T v.event)) :=
-  (decodeV (T := lf.table) L (pendingTable T) w).map (pendingList lf)
+  (decodeV (T := lf.table) L pendingTable w).map (pendingList lf)
 
-def PendingSorted (lf : LayoutFacts v) (w : Val) : Prop := Sorted L lf.table (pendingTable T) w
+def PendingSorted (lf : LayoutFacts v) (w : Val) : Prop := Sorted L lf.table pendingTable w
 
-def embedPending {lf : LayoutFacts v} (tbl : PendingVal lf) : Option Val := embedV L (pendingTable T) tbl
+def embedPending {lf : LayoutFacts v} (tbl : PendingVal lf) : Option Val := embedV L pendingTable tbl
 
 def decodeMachines : (ms : List (MachineV T v.data v.event)) → PerMachine (fun m => Tm (L.sort m.table)) ms →
     Option (Step.Machines ms)
@@ -418,7 +417,7 @@ theorem TablesIn.ite_keeps {t : TermTable} (c : TmIn t .bool) : {ms : List (Mach
         (obtain ⟨⟨tbl, ht, he⟩, hm⟩ := h; exact ⟨⟨tbl, hx.symm ▸ ht, he⟩, hxs sms hm⟩)
 
 def PendingRel (lf : LayoutFacts v) (w : Val) (ps : List (Step.Pending T v.event)) : Prop :=
-  ∃ tbl : PendingVal lf, RelV L (pendingTable T) tbl w ∧ (pendingList lf tbl).Perm ps
+  ∃ tbl : PendingVal lf, RelV L pendingTable tbl w ∧ (pendingList lf tbl).Perm ps
 
 structure StateRel (lf : LayoutFacts v) (S : SymState L v) (s : State v) : Prop where
   data : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M S.data.id)
@@ -436,7 +435,7 @@ def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :
   (intOf (X.denOf M S.now.id)).bind fun now =>
   (natOf (X.denOf M S.fresh.id)).bind fun fresh =>
   (natOf (X.denOf M S.nextId.id)).bind fun nextId =>
-  (decodeV (T := lf.table) L (pendingTable T) (X.denOf M S.pending.id)).bind fun tbl =>
+  (decodeV (T := lf.table) L pendingTable (X.denOf M S.pending.id)).bind fun tbl =>
   (decodeMachines X M L v.machines S.machines).bind fun machines =>
   if h : ∀ p ∈ pendingList lf tbl, p.id < nextId then
     some { data := Ty.down (T := T) _ v.data_isStructureFree r, machines, pending := pendingList lf tbl, now, fresh, nextId,
@@ -445,7 +444,7 @@ def SymState.decode (lf : LayoutFacts v) (S : SymState L v) : Option (State v) :
 
 def StateIn.wf (lf : LayoutFacts v) {t : TermTable} (S : StateIn L v t) : Option (Build t (TmIn · .bool)) := do
   let fd ← atomsT L .wf T v.data
-  let fp ← atomsT L .wf lf.table (pendingTable T)
+  let fp ← atomsT L .wf lf.table pendingTable
   let fm ← atomsMachinesT L .wf v.machines
   pure <|
     (fd (.refl t) (.of S.data)).bind fun h1 c =>
@@ -810,7 +809,7 @@ theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t
   simp only [StateIn.wf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
   obtain ⟨fd, hfd, fp, hfp, fm, hfm, rfl⟩ := hb
   refine Build.Keeps.bind (wfT_keeps (T := T) v.data fd hfd _ (Read.gives_of _)) fun h1 cr hcr => ?_
-  refine Build.Keeps.bind (wfT_keeps (T := lf.table) (pendingTable T) fp hfp _ (Read.gives_of _)) fun h2 cp hcp => ?_
+  refine Build.Keeps.bind (wfT_keeps (T := lf.table) pendingTable fp hfp _ (Read.gives_of _)) fun h2 cp hcp => ?_
   refine Build.Keeps.bind (wfMachines_keeps v.machines fm hfm _ _) fun h3 cm hcm => ?_
   refine Build.Keeps.bind (G.int_keeps 0) fun h4 z hz => ?_
   refine Build.Keeps.bind (G.le_keeps _ _) fun h5 a1 ha1 => ?_
@@ -845,7 +844,7 @@ theorem StateIn.wf_keeps {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
       omega
   simp only [SymState.decode, TermTable.denOf_eq, hnow, hfr, hni, intOf, natOf, Option.bind_some]
-  rcases hpd : decodeV (T := lf.table) L (pendingTable T) (X.den M S.val.pending.id) with _ | tbl <;>
+  rcases hpd : decodeV (T := lf.table) L pendingTable (X.den M S.val.pending.id) with _ | tbl <;>
     cases decodeV L v.data (X.den M S.val.data.id) <;> cases decodeMachines X M L v.machines S.val.machines <;>
     simp [decodePending, hpd]
   all_goals by_cases h1 : 0 ≤ fr <;> by_cases h2 : 0 ≤ ni <;> simp [h1, h2]

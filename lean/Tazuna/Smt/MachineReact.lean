@@ -52,7 +52,7 @@ theorem any_find? {α : Type} (p : α → Bool) (l : List α) : l.any p = (l.fin
 
 theorem up_tctx (m : MachineV T d e) (k : m.key.den0 T) (st : m.state.den0 T) (dat : d.den0 T) :
     Ty.up (T := T) _ m.tctx_isStructureFree (.inl (dat, k, st, ()) : (Ty.timerContext d m.key m.state).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := 13) (args := [d, m.key, m.state]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (i := .prelude .timerContext) (args := [d, m.key, m.state]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1

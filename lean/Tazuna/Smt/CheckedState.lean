@@ -14,14 +14,14 @@ variable {v : ServiceV T} (lf : LayoutFacts v)
 include lf in
 /-- The layout's pending entry has SMT values when the service's pending types do. -/
 theorem entry_embeddable (he : ∀ t ∈ pendingTys v, t.embeddable T = true) :
-    (pendingEntry T).embeddable lf.table = true := by
+    pendingEntry.embeddable lf.table = true := by
   rw [pendingEntry]
   exact Ty.embeddable_adt.2 fun a ha t ht => lf.ofPush ((Ty.embeddable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
     (he t (lf.mem_pendingTys ha ht)))
 
 include lf in
 theorem entry_keysKeyable (hk : ∀ t ∈ pendingTys v, t.keysKeyable T = true) :
-    (pendingEntry T).keysKeyable lf.table = true := by
+    pendingEntry.keysKeyable lf.table = true := by
   simp only [pendingEntry, Ty.keysKeyable_adt, List.all_eq_true]
   exact fun a ha t ht => lf.ofPush ((Ty.keysKeyable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
     (hk t (lf.mem_pendingTys ha ht)))
@@ -57,20 +57,20 @@ theorem table_mem_stateTys {v : ServiceV T} {m : MachineV T v.data v.event} (hm 
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {v : ServiceV T}
 
-theorem embeddable_pending {T' : TypeTable} (he : (pendingEntry T).embeddable T' = true) :
-    (pendingTable T).embeddable T' = true := by
+theorem embeddable_pending {T' : TypeTable} (he : pendingEntry.embeddable T' = true) :
+    pendingTable.embeddable T' = true := by
   simp only [pendingTable, Ty.embeddable_table, Bool.and_eq_true]; exact ⟨by simp [Ty.embeddable_dsl], he⟩
 
 
 /-- The pending table's well-formedness check has terms. -/
-theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table (pendingTable T))
-    (he : (pendingEntry T).embeddable lf.table = true) (hk : (pendingEntry T).keysKeyable lf.table = true)
-    {b : TermTable} : (atomsT (b := b) L .wf lf.table (pendingTable T)).isSome := by
+theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table pendingTable)
+    (he : pendingEntry.embeddable lf.table = true) (hk : pendingEntry.keysKeyable lf.table = true)
+    {b : TermTable} : (atomsT (b := b) L .wf lf.table pendingTable).isSome := by
   obtain ⟨-, hw, hf1, hf2⟩ := Layout.HasWith_table.1 hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
   obtain ⟨pw, hpw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (b := b) (W := .wf) _ hw he fun _ => hk)
-  show (atomsT (b := b) L .wf lf.table (.table (.dsl .fresh []) (pendingEntry T))).isSome
+  show (atomsT (b := b) L .wf lf.table (.table (.dsl .fresh []) pendingEntry)).isSome
   rw [atomsT]
   simp [Layout.coll?_of hd hdt, hpw, atomsT, Ty.eqable_dsl]
 end
@@ -129,7 +129,7 @@ theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t
 theorem embedState_ofService (hk : Checked defs.sites W v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
     (embedState (Layout.ofService lf bnd) s pv).isSome ↔
       FitsV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
-        FitsV (T := lf.table) (Layout.ofService lf bnd) (pendingTable T) pv ∧
+        FitsV (T := lf.table) (Layout.ofService lf bnd) pendingTable pv ∧
         MachinesFit (Layout.ofService lf bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk lf
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk

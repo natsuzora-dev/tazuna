@@ -7,7 +7,7 @@ variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
-variable {tb : Nat}
+variable {tb : DeclaredName → Bool}
 
 section
 variable {L : Layout} {M : SolverModel} {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop}

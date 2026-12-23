@@ -229,7 +229,7 @@ theorem UnresolvedService.ruleNameRules_placed {v : UnresolvedService T} (h : v.
   · exact hr (h.ownCommands c hc).ensures f hf
   · exact hr (h.ownQueries q hq).validates f hf
 
-theorem caseNameRules_placed {declared : List (TypeDecl × NodeRef)} (h : ∀ x ∈ declared, W x.2) :
+theorem caseNameRules_placed {declared : List (Declaration × NodeRef)} (h : ∀ x ∈ declared, W x.2) :
     ∀ f ∈ caseNameRules declared, W f.ref := by
   intro f hf
   obtain ⟨x, hx, hf⟩ := List.mem_flatMap.1 hf

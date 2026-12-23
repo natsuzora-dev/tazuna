@@ -10,29 +10,29 @@ open Tazuna.Ir
 /-- The layout's relation on a pending entry (read under `lf.table`) is the semantics' relation on its variants
 (read under `T`): the entry's fields are structure-free and within `T`. -/
 theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v)
-    (y : (pendingEntry T).den lf.table) (w : Val) :
-    RelV (T := lf.table) L (pendingEntry T) y w ↔
-      ∃ dd n, L.find? (pendingEntry T) = some (dd, n) ∧
+    (y : pendingEntry.den lf.table) (w : Val) :
+    RelV (T := lf.table) L pendingEntry y w ↔
+      ∃ dd n, L.find? pendingEntry = some (dd, n) ∧
         RelAlts (T := T) L dd 0 (pendingAlts 0 lf.shapes) (lf.entry y) w := by
-  obtain ⟨shs, hs, ht, hsw, hsg, _, rfl⟩ := lf
-  let lf : LayoutFacts v := ⟨shs, hs, ht, hsw, hsg, _, rfl⟩
+  obtain ⟨shs, hs, ht, hsw, hsg, fresh, _, rfl⟩ := lf
+  let lf : LayoutFacts v := ⟨shs, hs, ht, hsw, hsg, fresh, _, rfl⟩
   have hsf := lf.structureFree_spec
-  have hw : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ u ∈ a.tys, u.within T.size = true := by
+  have hw : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ u ∈ a.tys, u.within T.has = true := by
     intro a ha u hu
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
     exact lf.fields_within a ha f hf
   have hsf' : Ty.isStructureFreess lf.table (pendingAlts 0 lf.shapes) = true := by
     rw [lf.isStructureFreess_push lf.fields_within]; exact hsf
-  have e : (pendingEntry T).den lf.table = (Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes)).1 :=
+  have e : pendingEntry.den lf.table = (Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes)).1 :=
     congrArg Sigma.fst (lf.sem_eq.trans (Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hsf))
-  have hy : Adt.toAlts (i := T.size) (args := []) y =
+  have hy : Adt.toAlts (i := .declared .pending) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val lf.table) lf.table vs).1) lf.altsAt.symm)
         (Ty.upAlts (T := lf.table) _ hsf' (Ty.pullAlts lf.decl hw (cast e y))) := by
     simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts, cast_cast]
     rfl
   have hent : lf.entry y = Ty.upAlts (T := T) _ hsf (cast e y) := by
     simp only [LayoutFacts.entry, Ty.upAlts, cast_cast]
-  refine (RelWith_adt (i := T.size) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
+  refine (RelWith_adt (i := .declared .pending) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
     and_congr_right fun _ => ?_)
   rw [hy, hent]
   refine (altsRelMem_cast dd 0 lf.altsAt.symm _ w).trans ?_
@@ -383,7 +383,7 @@ theorem entry_rel {X : TermTable} {M : SolverModel} {Q : List (AnySite T)} (hQ :
     {ds : List (String × (ExternalDeclaredV T))} {os : Owners L v.event ds} {js : List (Option Nat)}
     (hjs : shapeIdxs lf.shapes os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [v.event]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry T) = some (dP, nP))
+    (hPE : L.find? pendingEntry = some (dP, nP))
     (kv : (Ty.tuple ks).den0 T) {keyT : List (Σ s, Tm s)}
     (hK : RelStructureFree L (.tuple ks) kv (.ctor dk 0 (X.dens M keyT)))
     {req : RequestV T v.event} (hr : req.Reach Q) (hat : ShapedFrom lf.shapes ds (sd.requester kv) req)
@@ -392,7 +392,7 @@ theorem entry_rel {X : TermTable} {M : SolverModel} {Q : List (AnySite T)} (hQ :
     (hw : ∀ vals i key j, X.den M reqT.id = .ctor dE (0 + i) vals →
       ((L.externalsOf v.event).zip js)[i]? = some (key, some j) → w = entryVal X M dE dP dk keyT reqT (0 + i) j) :
     ∃ xr x, req = .external xr ∧ xr.ownerIn ds = some x ∧ ∃ y,
-      RelV (T := lf.table) L (pendingEntry T) y w ∧
+      RelV (T := lf.table) L pendingEntry y w ∧
         pendingOf lf.shapes id (lf.entry y) = ⟨id, sd.requester kv, x, xr⟩ := by
   cases req with
   | own => cases hreq

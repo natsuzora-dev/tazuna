@@ -154,9 +154,9 @@ theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
     rw [tysKey_inj _ _ h.1, tyKey_inj _ _ h.2]
   | .adt i a, b, h => by
     cases b <;> mismatch
-    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and,
+    simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq, ErlangTerm.bin.injEq, true_and,
       and_true] at h
-    rw [h.1, tysKey_inj _ _ h.2]
+    rw [TypeName.text_inj h.1, tysKey_inj _ _ h.2]
   | .param k, b, h => by
     cases b <;> mismatch
     simp only [tyKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, true_and, and_true] at h

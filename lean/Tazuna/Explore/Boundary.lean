@@ -50,13 +50,13 @@ inductive Src where
   | param (j : Nat)
 deriving DecidableEq
 
-def fieldSrc (here : Option Src) (i k : Nat) : Option Src :=
-  if i == PreludeTy.commandContext.index || i == PreludeTy.queryContext.index then
-    if k == 2 then some (.place .payload) else none
-  else if i < PreludeTy.all.length then here
-  else some (.place (.field i k))
+def fieldSrc (here : Option Src) (type : TypeName) (k : Nat) : Option Src :=
+  match type with
+  | .prelude .commandContext | .prelude .queryContext => if k == 2 then some (.place .payload) else none
+  | .prelude _ => here
+  | .declared n => some (.place (.field n k))
 
-def itemSrc (here : Option Src) (decl : Option Nat) (k : Nat) : Option Src :=
+def itemSrc (here : Option Src) (decl : Option TypeName) (k : Nat) : Option Src :=
   match decl with
   | some i => fieldSrc here i k
   | none => here
@@ -87,7 +87,7 @@ def Pat.srcs {t : Ty} {Δ : List Ty} (here : Option Src) : Pat T t Δ → Global
   | .tuple ps => Pats.srcs here none 0 ps
   | .ctor (i := i) _ ps => Pats.srcs here (some i) 0 ps
   | .as p => (Pat.srcs here p).append (here, ())
-def Pats.srcs {ts Δ : List Ty} (here : Option Src) (decl : Option Nat) (k : Nat) :
+def Pats.srcs {ts Δ : List Ty} (here : Option Src) (decl : Option TypeName) (k : Nat) :
     Pats T ts Δ → GlobalTable (Option Src) Δ
   | .nil => ()
   | .cons p ps => (Pat.srcs (itemSrc here decl k) p).append (Pats.srcs here decl (k + 1) ps)
@@ -101,7 +101,7 @@ def Pat.limits {t : Ty} {Δ : List Ty} (here : Option Src) : Pat T t Δ → List
   | .tuple ps => Pats.limits here none 0 ps
   | .ctor (i := i) _ ps => Pats.limits here (some i) 0 ps
   | .as p => Pat.limits here p
-def Pats.limits {ts Δ : List Ty} (here : Option Src) (decl : Option Nat) (k : Nat) :
+def Pats.limits {ts Δ : List Ty} (here : Option Src) (decl : Option TypeName) (k : Nat) :
     Pats T ts Δ → List (Src × Limit)
   | .nil => []
   | .cons p ps => Pat.limits (itemSrc here decl k) p ++ Pats.limits here decl (k + 1) ps

@@ -186,66 +186,69 @@ theorem toList_applied (n : String) (strs : List String) :
   | nil => simp
   | cons s ss => simp
 
-def Shows (T : TypeTable) (u : Ty) (s : String) : Prop := ∃ hu : u.within T.size = true, s = Elab.showTy T u hu
+def Shows (u : Ty) (s : String) : Prop := s = Elab.showTy u
 
-def ShowsAll (T : TypeTable) : List Ty → List String → Prop
+def ShowsAll : List Ty → List String → Prop
   | [], [] => True
-  | u :: us, s :: ss => Shows T u s ∧ ShowsAll T us ss
+  | u :: us, s :: ss => Shows u s ∧ ShowsAll us ss
   | _, _ => False
 
-theorem shows_attach {T : TypeTable} (args : List Ty) (f : ∀ u ∈ args, u.within T.size = true) :
-    ShowsAll T args (args.attach.map fun ⟨u, hu⟩ => Elab.showTy T u (f u hu)) := by
+theorem shows_attach (args : List Ty) : ShowsAll args (args.attach.map fun ⟨u, _⟩ => Elab.showTy u) := by
   induction args with
   | nil => trivial
   | cons a as ih =>
     simp only [List.attach_cons, List.map_cons, List.map_map]
-    exact ⟨⟨f a (by simp), rfl⟩, by simpa [Function.comp_def] using ih fun u hu => f u (List.mem_cons_of_mem _ hu)⟩
+    exact ⟨rfl, by simpa [Function.comp_def] using ih⟩
 
-theorem showTy_shape {T : TypeTable} {t : Ty} (h : t.within T.size = true)
-    (hk : ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u]) :
-    (∃ n args strs, t.head = .named n args ∧ ShowsAll T args strs ∧ Elab.showTy T t h = applied n strs) ∨
-    (∃ i args strs, ∃ hi : i < T.size, t.head = .decl i args ∧ ShowsAll T args strs ∧
-      Elab.showTy T t h = applied T.decls[i].name strs) ∨
-    (∃ ts strs, t.head = .tuple ts ∧ ShowsAll T ts strs ∧
-      Elab.showTy T t h = "#(" ++ ", ".intercalate strs ++ ")") ∨
-    (∃ ps r strs sr, t.head = .fn ps r ∧ ShowsAll T ps strs ∧ Shows T r sr ∧
-      Elab.showTy T t h = "fn(" ++ ", ".intercalate strs ++ ") -> " ++ sr) ∨
+theorem shows_map (args : List Ty) : ShowsAll args (args.map Elab.showTy) := by
+  induction args with
+  | nil => trivial
+  | cons a as ih => exact ⟨rfl, ih⟩
+
+theorem showTy_shape {t : Ty} (hk : ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u]) :
+    (∃ n args strs, t.head = .named n args ∧ ShowsAll args strs ∧ Elab.showTy t = applied n strs) ∨
+    (∃ i args strs, t.head = .decl i args ∧ ShowsAll args strs ∧
+      Elab.showTy t = applied i.text strs) ∨
+    (∃ ts strs, t.head = .tuple ts ∧ ShowsAll ts strs ∧
+      Elab.showTy t = "#(" ++ ", ".intercalate strs ++ ")") ∨
+    (∃ ps r strs sr, t.head = .fn ps r ∧ ShowsAll ps strs ∧ Shows r sr ∧
+      Elab.showTy t = "fn(" ++ ", ".intercalate strs ++ ") -> " ++ sr) ∨
     (∃ k, t.head = .param k) := by
-  rw [Elab.showTy.eq_3 T t h (fun u _ he _ => (hk u).1 he) (fun u _ he _ => (hk u).2 he)]
+  rw [Elab.showTy.eq_3 t (fun u he => (hk u).1 he) (fun u he => (hk u).2 he)]
   split
   · rename_i n args hh
-    exact .inl ⟨n, args, _, hh, shows_attach args _, rfl⟩
+    exact .inl ⟨n, args, _, hh, shows_attach args, rfl⟩
   · rename_i i args hh
-    exact .inr (.inl ⟨i, args, _, decl_lt hh h, hh, shows_attach args _, rfl⟩)
+    exact .inr (.inl ⟨i, args, _, hh, shows_attach args, rfl⟩)
   · rename_i ts hh
-    exact .inr (.inr (.inl ⟨ts, _, hh, shows_attach ts _, rfl⟩))
+    exact .inr (.inr (.inl ⟨ts, _, hh, shows_attach ts, rfl⟩))
   · rename_i ps r hh
-    exact .inr (.inr (.inr (.inl ⟨ps, r, _, _, hh, shows_attach ps _, ⟨_, rfl⟩, rfl⟩)))
+    exact .inr (.inr (.inr (.inl ⟨ps, r, _, _, hh, shows_attach ps, rfl, rfl⟩)))
   · rename_i k hh
     exact .inr (.inr (.inr (.inr ⟨k, hh⟩)))
 
 mutual
 /-- A type as `toTy` builds it from ground types: no type parameter and no kept function. Its text names each
-declared type's index and arguments, which fix it. -/
-def Ty.Built (T : TypeTable) : Ty → Prop
-  | .adt _ a => Ty.Builts T a
-  | .list t | .bag t => Ty.Built T t
-  | .table k v => Ty.Built T k ∧ Ty.Built T v
-  | .tuple ts => Ty.Builts T ts
-  | .fn ps r => Ty.Builts T ps ∧ Ty.Built T r
-  | .dsl k ts => k.kept = false ∧ Ty.Builts T ts
+declared type and its arguments, which fix it. -/
+def Ty.Built : Ty → Prop
+  | .adt _ a => Ty.Builts a
+  | .list t | .bag t => Ty.Built t
+  | .table k v => Ty.Built k ∧ Ty.Built v
+  | .tuple ts => Ty.Builts ts
+  | .fn ps r => Ty.Builts ps ∧ Ty.Built r
+  | .dsl k ts => k.kept = false ∧ Ty.Builts ts
   | .param _ => False
   | .int | .str | .bool | .point _ | .span | .id => True
-def Ty.Builts (T : TypeTable) : List Ty → Prop
+def Ty.Builts : List Ty → Prop
   | [] => True
-  | t :: ts => Ty.Built T t ∧ Ty.Builts T ts
+  | t :: ts => Ty.Built t ∧ Ty.Builts ts
 end
 
-theorem Ty.builts_iff {T : TypeTable} : {ts : List Ty} → Ty.Builts T ts ↔ ∀ t ∈ ts, Ty.Built T t
+theorem Ty.builts_iff : {ts : List Ty} → Ty.Builts ts ↔ ∀ t ∈ ts, Ty.Built t
   | [] => by simp [Ty.Builts]
   | t :: ts => by simp [Ty.Builts, Ty.builts_iff]
 
-theorem Ty.built_parts {T : TypeTable} : {t : Ty} → t.Built T → ∀ u ∈ t.head.parts, u.Built T
+theorem Ty.built_parts : {t : Ty} → t.Built → ∀ u ∈ t.head.parts, u.Built
   | .point .day, _, _, hu | .point .ms, _, _, hu | .int, _, _, hu | .str, _, _, hu | .bool, _, _, hu | .span, _, _, hu
   | .id, _, _, hu | .param _, _, _, hu => by simp [Ty.head, TyHead.parts] at hu
   | .list _, h, _, hu | .bag _, h, _, hu => by simp only [Ty.head, TyHead.parts, List.mem_singleton] at hu; subst hu; exact h
@@ -263,12 +266,12 @@ theorem Ty.built_parts {T : TypeTable} : {t : Ty} → t.Built T → ∀ u ∈ t.
     · exact h.2
     · exact Ty.builts_iff.1 h.1 u hu
 
-theorem Ty.built_notKept {T : TypeTable} {t : Ty} (h : t.Built T) :
+theorem Ty.built_notKept {t : Ty} (h : t.Built) :
     ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u] := by
   intro u
   constructor <;> rintro rfl <;> simp [Ty.Built, Dsl.kept] at h
 
-theorem Ty.built_param {T : TypeTable} : {t : Ty} → t.Built T → {k : Nat} → t.head ≠ .param k
+theorem Ty.built_param : {t : Ty} → t.Built → {k : Nat} → t.head ≠ .param k
   | .param _, h, _ => absurd h (by simp [Ty.Built])
   | .int, _, _ | .str, _, _ | .bool, _, _ | .list _, _, _ | .bag _, _, _ | .table _ _, _, _ | .point .day, _, _
   | .point .ms, _, _ | .span, _, _ | .id, _, _ | .dsl .., _, _ | .adt .., _, _ | .tuple _, _, _ | .fn .., _, _ => by
@@ -290,37 +293,34 @@ theorem nameOk_named {t : Ty} {n : String} {args : List Ty} (h : t.head = .named
   have : ∀ n ∈ namedNames, NameOk n := by decide
   exact this n (named_mem h)
 
-theorem qualified_nameOk {n : String} (h : Elab.qualifiedName n = true) : NameOk n := by
-  simp only [Elab.qualifiedName, Bool.and_eq_true, List.contains_iff_mem, List.all_eq_true, Bool.or_eq_true,
+theorem qualified_nameOk {n : String} (h : qualifiedName n = true) : NameOk n := by
+  simp only [qualifiedName, Bool.and_eq_true, List.contains_iff_mem, List.all_eq_true, Bool.or_eq_true,
     beq_iff_eq] at h
   obtain ⟨hd, hc⟩ := h
   refine ⟨⟨fun hp => ?_, fun hp => ?_, fun hp => ?_⟩, fun he => by simp [he] at hd, fun he => by simp [he] at hd,
     fun he => by simp [he] at hd⟩
   all_goals have := hc _ hp; simp at this
 
-theorem TableOk.nameOk {T : TypeTable} (hT : TableOk T) {i : Nat} (hi : i < T.size) : NameOk T.decls[i].name := by
-  rcases hT.named _ (List.getElem_mem hi) with hd | ⟨hq, -, -⟩
-  · have : ∀ d ∈ prelude, NameOk d.name := by
-      intro d hd
-      simp only [prelude, List.mem_map] at hd
-      obtain ⟨p, -, rfl⟩ := hd
-      cases p <;> decide
-    exact this _ hd
-  · exact qualified_nameOk hq
+theorem TypeName.nameOk : (n : TypeName) → NameOk n.text
+  | .prelude p => by cases p <;> decide
+  | .declared (.spec n) => qualified_nameOk n.qualified
+  | .declared .pending => by decide
 
-theorem TableOk.named_ne {T : TypeTable} (hT : TableOk T) {t : Ty} {n : String} {args : List Ty}
-    (h : t.head = .named n args) {i : Nat} (hi : i < T.size) : T.decls[i].name ≠ n := by
+theorem named_ne {t : Ty} {s : String} {args : List Ty} (h : t.head = .named s args) (n : TypeName) : n.text ≠ s := by
   intro he
   have hn := named_mem h
   rw [← he] at hn
-  rcases hT.named _ (List.getElem_mem hi) with hd | ⟨-, ho, hb⟩
-  · have : ∀ d ∈ prelude, d.name ∉ namedNames := by decide
-    exact this _ hd hn
-  · have : ∀ n ∈ namedNames, Elab.builtinName n = true ∨ Elab.ownedByTazuna n = true := by decide
-    rcases this _ hn with h' | h' <;> simp_all
+  match n, hn with
+  | .prelude p, hn => revert hn; cases p <;> decide
+  | .declared .pending, hn => exact absurd hn (by decide)
+  | .declared (.spec n), hn =>
+    have : ∀ n ∈ namedNames, qualifiedName n = false ∨ ownedByTazuna n = true := by decide
+    rcases this _ hn with h' | h'
+    · exact absurd (n.qualified.symm.trans h') (by decide)
+    · exact absurd (h'.symm.trans n.notOwned) (by decide)
 
-theorem showsAll_mem {T : TypeTable} : {args : List Ty} → {strs : List String} → ShowsAll T args strs →
-    ∀ s ∈ strs, ∃ u ∈ args, Shows T u s
+theorem showsAll_mem : {args : List Ty} → {strs : List String} → ShowsAll args strs →
+    ∀ s ∈ strs, ∃ u ∈ args, Shows u s
   | [], [], _, _, hs => by cases hs
   | u :: us, s :: ss, h, x, hx => by
     rcases List.mem_cons.1 hx with rfl | hx
@@ -350,28 +350,27 @@ theorem item_arrow {a r : List Char} (ha : Item a) (hr : Item r) : Item (a ++ ['
       simp at this) (by rw [ha.1.1]; exact Int.le_refl 0)
   exact ⟨bal_append hm hr.1, by simp [ha.2.1], comma_append hmc hr.2.2 (by rw [hm.1]; exact Int.le_refl 0)⟩
 
-theorem showTy_item {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t : Ty) (h : t.within T.size = true),
-    sizeOf t < N → t.Built T → Item (Elab.showTy T t h).toList
-  | 0, _, _, hN, _ => absurd hN (Nat.not_lt_zero _)
-  | N + 1, t, h, hN, hc => by
-    have ih : ∀ u ∈ t.head.parts, ∀ s, Shows T u s → Item s.toList := fun u hu s ⟨hu', hs⟩ => by
+theorem showTy_item : ∀ (N : Nat) (t : Ty), sizeOf t < N → t.Built → Item (Elab.showTy t).toList
+  | 0, _, hN, _ => absurd hN (Nat.not_lt_zero _)
+  | N + 1, t, hN, hc => by
+    have ih : ∀ u ∈ t.head.parts, ∀ s, Shows u s → Item s.toList := fun u hu s hs => by
       subst hs
-      exact showTy_item hT N u hu' (by have := Ty.sizeOf_head t u hu; omega) (Ty.built_parts hc u hu)
-    have hitems : ∀ (args : List Ty) (strs : List String), (∀ u ∈ args, u ∈ t.head.parts) → ShowsAll T args strs →
+      exact showTy_item N u (by have := Ty.sizeOf_head t u hu; omega) (Ty.built_parts hc u hu)
+    have hitems : ∀ (args : List Ty) (strs : List String), (∀ u ∈ args, u ∈ t.head.parts) → ShowsAll args strs →
         ∀ x ∈ strs.map String.toList, Item x := fun args strs hsub hs x hx => by
       obtain ⟨s, hs', rfl⟩ := List.mem_map.1 hx
       obtain ⟨u, hu, hsh⟩ := showsAll_mem hs s hs'
       exact ih u (hsub u hu) s hsh
     have happ : ∀ (n : String) (args : List Ty) (strs : List String), NameOk n → (∀ u ∈ args, u ∈ t.head.parts) →
-        ShowsAll T args strs → Item (applied n strs).toList := fun n args strs hn hsub hs => by
+        ShowsAll args strs → Item (applied n strs).toList := fun n args strs hn hsub hs => by
       rw [toList_applied]
       split
       · simp only [List.append_nil]; exact ⟨bal_unpunctuated hn.1, hn.2.1, fun p q hpq => absurd (hpq ▸ by simp) hn.1.2.2⟩
       · exact item_wrap hn.1 (bal_intercalate _ fun x hx => (hitems args strs hsub hs x hx).1)
-    rcases showTy_shape h (Ty.built_notKept hc) with ⟨n, args, strs, hh, hs, he⟩ | ⟨i, args, strs, hi, hh, hs, he⟩ |
+    rcases showTy_shape (Ty.built_notKept hc) with ⟨n, args, strs, hh, hs, he⟩ | ⟨i, args, strs, hh, hs, he⟩ |
       ⟨ts, strs, hh, hs, he⟩ | ⟨ps, r, strs, sr, hh, hs, hsr, he⟩ | ⟨k, hh⟩
     · rw [he]; exact happ n args strs (nameOk_named hh) (fun u hu => by rw [hh]; exact hu) hs
-    · rw [he]; exact happ _ args strs (hT.nameOk hi) (fun u hu => by rw [hh]; exact hu) hs
+    · rw [he]; exact happ _ args strs (i.nameOk) (fun u hu => by rw [hh]; exact hu) hs
     · rw [he]
       have := item_wrap (n := ['#']) (by decide)
         (bal_intercalate _ fun x hx => (hitems ts strs (fun u hu => by rw [hh]; exact hu) hs x hx).1)
@@ -471,10 +470,10 @@ theorem fromNamed_head : {t : Ty} → {n : String} → {a : List Ty} → t.head 
     rcases a with _ | ⟨x, _ | ⟨y, _ | ⟨z, a⟩⟩⟩ <;> simp [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hf k]
   | .adt .., _, _, h | .tuple _, _, _, h | .fn .., _, _, h | .param _, _, _, h => by cases h
 
-theorem showsAll_inj {T : TypeTable} (P : List Ty)
-    (ih : ∀ x ∈ P, ∀ y s, x.Built T → y.Built T → Shows T x s → Shows T y s → x = y) :
-    {a b : List Ty} → {strs : List String} → (∀ x ∈ a, x ∈ P) → Ty.Builts T a → Ty.Builts T b →
-    ShowsAll T a strs → ShowsAll T b strs → a = b
+theorem showsAll_inj (P : List Ty)
+    (ih : ∀ x ∈ P, ∀ y s, x.Built → y.Built → Shows x s → Shows y s → x = y) :
+    {a b : List Ty} → {strs : List String} → (∀ x ∈ a, x ∈ P) → Ty.Builts a → Ty.Builts b →
+    ShowsAll a strs → ShowsAll b strs → a = b
   | [], [], [], _, _, _, _, _ => rfl
   | x :: a, y :: b, s :: strs, hP, ha, hb, h1, h2 => by
     rw [ih x (hP x List.mem_cons_self) y s ha.1 hb.1 h1.1 h2.1,
@@ -482,49 +481,43 @@ theorem showsAll_inj {T : TypeTable} (P : List Ty)
   | [], _ :: _, [], _, _, _, _, h | _ :: _, [], [], _, _, _, h, _ | [], _, _ :: _, _, _, _, h, _
   | _ :: _, _, [], _, _, _, h, _ | _, [], _ :: _, _, _, _, _, h => absurd h (by simp [ShowsAll])
 
-theorem TableOk.name_inj {T : TypeTable} (hT : TableOk T) {i j : Nat} (hi : i < T.size) (hj : j < T.size)
-    (h : T.decls[i].name = T.decls[j].name) : i = j := by
-  have := (List.Nodup.getElem_inj hT.names (i := i) (j := j) (hi := by simpa using hi) (hj := by simpa using hj)).1
-  exact this (by simpa using h)
-
 set_option linter.unusedSimpArgs false in
-theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (ht : t.within T.size = true)
-    (hu : u.within T.size = true), sizeOf t < N → t.Built T → u.Built T →
-    Elab.showTy T t ht = Elab.showTy T u hu → t = u
-  | 0, _, _, _, _, hN, _, _, _ => absurd hN (Nat.not_lt_zero _)
-  | N + 1, t, u, ht, hu, hN, hct, hcu, h => by
-    have ih : ∀ x ∈ t.head.parts, ∀ y s, x.Built T → y.Built T → Shows T x s → Shows T y s → x = y :=
-      fun x hx y s hx' hy' ⟨hxw, hxs⟩ ⟨hyw, hys⟩ =>
-        showTy_inj hT N x y hxw hyw (by have := Ty.sizeOf_head t x hx; omega) hx' hy' (hxs.symm.trans hys)
-    have item : ∀ (v : Ty), v.Built T → ∀ s, Shows T v s → Item s.toList := fun v hv s ⟨hw, hs⟩ => by
-      subst hs; exact showTy_item hT (sizeOf v + 1) v hw (by omega) hv
-    have items : ∀ (args : List Ty) (strs : List String), Ty.Builts T args → ShowsAll T args strs →
+theorem showTy_inj : ∀ (N : Nat) (t u : Ty), sizeOf t < N → t.Built → u.Built →
+    Elab.showTy t = Elab.showTy u → t = u
+  | 0, _, _, hN, _, _, _ => absurd hN (Nat.not_lt_zero _)
+  | N + 1, t, u, hN, hct, hcu, h => by
+    have ih : ∀ x ∈ t.head.parts, ∀ y s, x.Built → y.Built → Shows x s → Shows y s → x = y :=
+      fun x hx y s hx' hy' hxs hys =>
+        showTy_inj N x y (by have := Ty.sizeOf_head t x hx; omega) hx' hy' (hxs.symm.trans hys)
+    have item : ∀ (v : Ty), v.Built → ∀ s, Shows v s → Item s.toList := fun v hv s hs => by
+      subst hs; exact showTy_item (sizeOf v + 1) v (by omega) hv
+    have items : ∀ (args : List Ty) (strs : List String), Ty.Builts args → ShowsAll args strs →
         ∀ x ∈ strs.map String.toList, Item x := fun args strs hc hs x hx => by
       obtain ⟨s, hs', rfl⟩ := List.mem_map.1 hx
       obtain ⟨v, hv, hsh⟩ := showsAll_mem hs s hs'
       exact item v (Ty.builts_iff.1 hc v hv) s hsh
-    have hcp : ∀ (v : Ty), v.Built T → Ty.Builts T v.head.parts := fun v hv =>
+    have hcp : ∀ (v : Ty), v.Built → Ty.Builts v.head.parts := fun v hv =>
       Ty.builts_iff.2 (Ty.built_parts hv)
     have hS := congrArg String.toList h
     have hK := congrArg key hS
-    rcases showTy_shape ht (Ty.built_notKept hct) with ⟨n, a, sa, hh, hs, he⟩ | ⟨i, a, sa, hi, hh, hs, he⟩ |
+    rcases showTy_shape (Ty.built_notKept hct) with ⟨n, a, sa, hh, hs, he⟩ | ⟨i, a, sa, hh, hs, he⟩ |
       ⟨a, sa, hh, hs, he⟩ | ⟨a, r, sa, sr, hh, hs, hsr, he⟩ | ⟨k, hh⟩ <;>
-    rcases showTy_shape hu (Ty.built_notKept hcu) with ⟨n', b, sb, hh', hs', he'⟩ | ⟨j, b, sb, hj, hh', hs', he'⟩ |
+    rcases showTy_shape (Ty.built_notKept hcu) with ⟨n', b, sb, hh', hs', he'⟩ | ⟨j, b, sb, hh', hs', he'⟩ |
       ⟨b, sb, hh', hs', he'⟩ | ⟨b, r', sb, sr', hh', hs', hsr', he'⟩ | ⟨k', hh'⟩
     · rw [he, he'] at hS hK
       rw [key_applied (nameOk_named hh), key_applied (nameOk_named hh')] at hK
       have hn : n = n' := String.toList_injective hK
       subst hn
-      have hca : Ty.Builts T a := by simpa [hh, TyHead.parts] using hcp t hct
-      have hcb : Ty.Builts T b := by simpa [hh', TyHead.parts] using hcp u hcu
+      have hca : Ty.Builts a := by simpa [hh, TyHead.parts] using hcp t hct
+      have hcb : Ty.Builts b := by simpa [hh', TyHead.parts] using hcp u hcu
       have hsab := applied_inj (items a sa hca hs) (items b sb hcb hs') hS
       subst hsab
       have hab := showsAll_inj t.head.parts ih (fun x hx => by rw [hh]; exact hx) hca hcb hs hs'
       subst hab
       rw [← fromNamed_head hh, ← fromNamed_head hh']
     · rw [he, he'] at hS hK
-      rw [key_applied (nameOk_named hh), key_applied (hT.nameOk hj)] at hK
-      exact absurd (String.toList_injective hK).symm (hT.named_ne hh hj)
+      rw [key_applied (nameOk_named hh), key_applied (j.nameOk)] at hK
+      exact absurd (String.toList_injective hK).symm (named_ne hh j)
     · rw [he, he'] at hS hK
       rw [key_applied (nameOk_named hh), tuple_eq, key_noParen (by decide) (by simp)] at hK
       exact absurd hK (nameOk_named hh).2.2.1
@@ -533,14 +526,14 @@ theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (
       exact absurd hK (nameOk_named hh).2.2.2
     · exact absurd hh' (Ty.built_param hcu)
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), key_applied (nameOk_named hh')] at hK
-      exact absurd (String.toList_injective hK) (hT.named_ne hh' hi)
+      rw [key_applied (i.nameOk), key_applied (nameOk_named hh')] at hK
+      exact absurd (String.toList_injective hK) (named_ne hh' i)
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), key_applied (hT.nameOk hj)] at hK
-      have hij := hT.name_inj hi hj (String.toList_injective hK)
+      rw [key_applied (i.nameOk), key_applied (j.nameOk)] at hK
+      have hij := TypeName.text_inj (String.toList_injective hK)
       subst hij
-      have hca : Ty.Builts T a := by simpa [hh, TyHead.parts] using hcp t hct
-      have hcb : Ty.Builts T b := by simpa [hh', TyHead.parts] using hcp u hcu
+      have hca : Ty.Builts a := by simpa [hh, TyHead.parts] using hcp t hct
+      have hcb : Ty.Builts b := by simpa [hh', TyHead.parts] using hcp u hcu
       have hsab := applied_inj (items a sa hca hs) (items b sb hcb hs') hS
       subst hsab
       have hab := showsAll_inj t.head.parts ih (fun x hx => by rw [hh]; exact hx) hca hcb hs hs'
@@ -553,22 +546,22 @@ theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (
         all_goals (rename_i x; cases x <;> simp [Ty.head] at hh')
       all_goals (rename_i x; cases x <;> simp [Ty.head] at hh)
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), tuple_eq, key_noParen (by decide) (by simp)] at hK
-      exact absurd hK (hT.nameOk hi).2.2.1
+      rw [key_applied (i.nameOk), tuple_eq, key_noParen (by decide) (by simp)] at hK
+      exact absurd hK (i.nameOk).2.2.1
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), fn_eq, key_noParen (by decide) (by simp)] at hK
-      exact absurd hK (hT.nameOk hi).2.2.2
+      rw [key_applied (i.nameOk), fn_eq, key_noParen (by decide) (by simp)] at hK
+      exact absurd hK (i.nameOk).2.2.2
     · exact absurd hh' (Ty.built_param hcu)
     · rw [he, he'] at hS hK
       rw [tuple_eq, key_noParen (by decide) (by simp), key_applied (nameOk_named hh')] at hK
       exact absurd hK.symm (nameOk_named hh').2.2.1
     · rw [he, he'] at hS hK
-      rw [tuple_eq, key_noParen (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
-      exact absurd hK.symm (hT.nameOk hj).2.2.1
+      rw [tuple_eq, key_noParen (by decide) (by simp), key_applied (j.nameOk)] at hK
+      exact absurd hK.symm (j.nameOk).2.2.1
     · rw [he, he'] at hS hK
       rw [tuple_eq, tuple_eq, List.append_cancel_left_eq] at hS
-      have hca : Ty.Builts T a := by simpa [hh, TyHead.parts] using hcp t hct
-      have hcb : Ty.Builts T b := by simpa [hh', TyHead.parts] using hcp u hcu
+      have hca : Ty.Builts a := by simpa [hh, TyHead.parts] using hcp t hct
+      have hcb : Ty.Builts b := by simpa [hh', TyHead.parts] using hcp u hcu
       have hsab := wrapped_inj (items a sa hca hs) (items b sb hcb hs') hS
       subst hsab
       have hab := showsAll_inj t.head.parts ih (fun x hx => by rw [hh]; exact hx) hca hcb hs hs'
@@ -587,19 +580,19 @@ theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (
       rw [fn_eq, key_noParen (by decide) (by simp), key_applied (nameOk_named hh')] at hK
       exact absurd hK.symm (nameOk_named hh').2.2.2
     · rw [he, he'] at hS hK
-      rw [fn_eq, key_noParen (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
-      exact absurd hK.symm (hT.nameOk hj).2.2.2
+      rw [fn_eq, key_noParen (by decide) (by simp), key_applied (j.nameOk)] at hK
+      exact absurd hK.symm (j.nameOk).2.2.2
     · rw [he, he'] at hS hK
       rw [fn_eq, tuple_eq, key_noParen (by decide) (by simp), key_noParen (by decide) (by simp)] at hK
       simp at hK
     · rw [he, he'] at hS hK
       rw [fn_eq, fn_eq, List.append_cancel_left_eq, List.cons.injEq] at hS
       obtain ⟨-, hS⟩ := hS
-      have hca : Ty.Builts T a := by
+      have hca : Ty.Builts a := by
         have := hcp t hct; rw [hh] at this; exact this.2
-      have hcb : Ty.Builts T b := by
+      have hcb : Ty.Builts b := by
         have := hcp u hcu; rw [hh'] at this; exact this.2
-      have hbal : ∀ (args : List Ty) (strs : List String), Ty.Builts T args → ShowsAll T args strs →
+      have hbal : ∀ (args : List Ty) (strs : List String), Ty.Builts args → ShowsAll args strs →
           Bal ([',', ' '].intercalate (strs.map String.toList)) := fun args strs hc hs =>
         bal_intercalate _ fun x hx => (items args strs hc hs x hx).1
       obtain ⟨hL, hR⟩ := close_inj (hbal a sa hca hs) (hbal b sb hcb hs') hS
@@ -608,8 +601,8 @@ theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (
       subst hsab
       have hab := showsAll_inj t.head.parts ih (fun x hx => by rw [hh]; exact List.mem_cons_of_mem _ hx) hca hcb hs hs'
       subst hab
-      have hcr : r.Built T := by have := hcp t hct; rw [hh] at this; exact this.1
-      have hcr' : r'.Built T := by have := hcp u hcu; rw [hh'] at this; exact this.1
+      have hcr : r.Built := by have := hcp t hct; rw [hh] at this; exact this.1
+      have hcr' : r'.Built := by have := hcp u hcu; rw [hh'] at this; exact this.1
       have hrr := ih r (by rw [hh]; exact List.mem_cons_self) r' sr hcr hcr' hsr
         (String.toList_injective hR ▸ hsr')
       subst hrr
@@ -625,8 +618,8 @@ theorem showTy_inj {T : TypeTable} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (
     · exact absurd hh (Ty.built_param hct)
     · exact absurd hh (Ty.built_param hct)
     · exact absurd hh (Ty.built_param hct)
-theorem opaqueTy_built {T : TypeTable} {name : String} {args : List Ty} {t : Ty}
-    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.Built T) : t.Built T := by
+theorem opaqueTy_built {name : String} {args : List Ty} {t : Ty}
+    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.Built) : t.Built := by
   unfold opaqueTy? at h
   obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
   have hmem := List.mem_of_find?_eq_some ho
@@ -639,13 +632,13 @@ theorem opaqueTy_built {T : TypeTable} {name : String} {args : List Ty} {t : Ty}
       exact ⟨by simpa using hk, Ty.builts_iff.2 ha⟩
     · cases hm
 
-theorem built_closed (T : TypeTable) : ToTyClosed T (Ty.Built T) where
+theorem built_closed (T : TypeTable) : ToTyClosed T Ty.Built where
   int := trivial
   str := trivial
   bool := trivial
   list _ h := h
   opaqueTy _ _ _ hu hw := opaqueTy_built hu hw
-  adt _ _ _ _ _ _ _ hw := Ty.builts_iff.2 hw
+  adt _ _ _ _ _ hw := Ty.builts_iff.2 hw
   fn _ _ hp hr := ⟨Ty.builts_iff.2 hp, hr⟩
   tuple _ h := Ty.builts_iff.2 h
 

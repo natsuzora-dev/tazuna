@@ -3,20 +3,8 @@ import Tazuna.Ir.TyFold
 
 namespace Tazuna.Ir
 
-def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile (· != '.')).reverse
-
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
-
-def Ty.textBy (name : Nat → Option String) (t : Ty) : Option String :=
-  match _h : t.head with
-  | .decl i args => return applied (← name i) (← args.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)
-  | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)
-  | .tuple ts => return s!"#({", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)})"
-  | .fn ps r => return s!"fn({", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)}) -> {← Ty.textBy name r}"
-  | .param k => pure s!"t{k}"
-termination_by sizeOf t
-decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 def PreludeTy.doc : PreludeTy → Option String
   | .applyContext => some "What `apply` sees: the data before the event, and the time of the step that applies it."

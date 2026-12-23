@@ -33,7 +33,7 @@ def valTree : (t : Ty) → t.den0 T → Option (Tree Key)
   | .bag t, xs => (xs.mapM (valTree t)).map .bag
   | .tuple ts, x => (encsBy ts x fun t _ y => valTree t y).map .seq
   | .adt i args, x =>
-    if i = PreludeTy.nil.index then (encNil _ (Adt.toAlts x)).bind litTree
+    if i = .prelude .nil then (encNil _ (Adt.toAlts x)).bind litTree
     else valAlts _ (Adt.toAlts x) fun _ y => encsBy _ y fun t _ z => valTree t z
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point _, n => some (.atom (.int n))
@@ -49,11 +49,11 @@ abbrev valTrees (ts : List Ty) (x : (Ty.semsWith Dsl.base T ts).1) : Option (Lis
 theorem valTree_tuple (ts : List Ty) (x : (Ty.tuple ts).den0 T) : valTree (.tuple ts) x = (valTrees ts x).map .seq := by
   rw [valTree]
 
-theorem valTree_nil (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
-    valTree (.adt PreludeTy.nil.index a) x = (encNil _ (Adt.toAlts x)).bind litTree := by
+theorem valTree_nil (a : List Ty) (x : (Ty.adt (.prelude .nil) a).den0 T) :
+    valTree (.adt (.prelude .nil) a) x = (encNil _ (Adt.toAlts x)).bind litTree := by
   rw [valTree, ite_eq_left rfl]
 
-theorem valTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (x : (Ty.adt i a).den0 T) :
+theorem valTree_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt i a).den0 T) :
     valTree (.adt i a) x = valAlts _ (Adt.toAlts x) (fun _ y => valTrees _ y) := by
   rw [valTree, ite_eq_right hi]
 
@@ -104,7 +104,7 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
     | .arr ws => (wireTreesBy ts ws fun t _ w => wireTree t w).map .seq
     | _ => none
   | .adt i args, w =>
-    if i = PreludeTy.nil.index then
+    if i = .prelude .nil then
       (if (decNil (T := T) (TypeDecl.altsAt T i args) w).isSome then litTree w else none)
     else (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T i args) fun v keys =>
       wireFieldsBy kvs ((TypeDecl.altsAt T i args).get v).tys keys fun t _ w => wireTree t w
@@ -134,12 +134,12 @@ theorem wireTree_tuple (ts : List Ty) (ws : List Wire) :
   rw [wireTree.eq_def]
 
 theorem wireTree_nil (a : List Ty) (w : Wire) :
-    wireTree (T := T) (.adt PreludeTy.nil.index a) w =
-      if (decNil (T := T) (TypeDecl.altsAt T PreludeTy.nil.index a) w).isSome then litTree w else none := by
+    wireTree (T := T) (.adt (.prelude .nil) a) w =
+      if (decNil (T := T) (TypeDecl.altsAt T (.prelude .nil) a) w).isSome then litTree w else none := by
   rw [wireTree.eq_def]
   exact ite_eq_left rfl
 
-theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wire) :
+theorem wireTree_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (w : Wire) :
     wireTree (T := T) (.adt i a) w =
       (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T i a) fun v keys =>
         wireFields (T := T) kvs ((TypeDecl.altsAt T i a).get v).tys keys := by

@@ -8,7 +8,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE G
 variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
 
-theorem adt_keeps (M : SolverModel) {i : Nat} {args : List Ty} {hs : L.sort (.adt i args) = .dt (L.dtOf (.adt i args))}
+theorem adt_keeps (M : SolverModel) {i : TypeName} {args : List Ty} {hs : L.sort (.adt i args) = .dt (L.dtOf (.adt i args))}
     (v : Fin (TypeDecl.altsAt T i args).length) {fs : ArgsIn t} :
     KeepsOk (variant T (.adt i args) v.val fs hs) fun X x => ∀ y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys,
       RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M fs.val) →
@@ -87,8 +87,8 @@ theorem pickCode_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int →
         ∀ y, ys.find? (winsAll wins key ys) = some y → RelV L a y (X.den M x.id))
       fun X hX sv ys => pickT_keeps (E := EBag L a) (P := winsAll wins key ys) (V := RelV L a)
         (fun hle sl h y ⟨z, e, hz⟩ => by obtain ⟨e', -⟩ := List.cons.inj e; exact e' ▸ hz) _ _ _ _ _ X hX sv ys) fun h4 x hx =>
-    .bind (adt_keeps M ⟨0, by simp⟩) fun h5 found hfound => .bind (adt_keeps M (T := T) (i := 3) (args := []) ⟨1, by simp⟩) fun h6 e1 he1 =>
-    .bind (adt_keeps M ⟨1, by simp⟩) fun h7 tie htie => .bind (adt_keeps M (T := T) (i := 3) (args := []) ⟨0, by simp⟩) fun h8 e0 he0 =>
+    .bind (adt_keeps M ⟨0, by simp⟩) fun h5 found hfound => .bind (adt_keeps M (T := T) (i := .prelude .pickError) (args := []) ⟨1, by simp⟩) fun h6 e1 he1 =>
+    .bind (adt_keeps M ⟨1, by simp⟩) fun h7 tie htie => .bind (adt_keeps M (T := T) (i := .prelude .pickError) (args := []) ⟨0, by simp⟩) fun h8 e0 he0 =>
     .bind (adt_keeps M ⟨1, by simp⟩) fun h9 em hem => .ofG <| .bind (lit_keeps true) fun h10 tr htr =>
     .bind (anySlotT_keeps _) fun h11 best hbest => .bind (anySlotT_keeps _) fun h12 some hsome =>
     .bind (ite_keeps _ _ _) fun h13 none hnone => .bind (ite_keeps _ _ _) fun h14 r hr => .bind (allSlotT_holds _ _) fun h15 c hc' X hX => ?_
@@ -133,10 +133,10 @@ theorem pickCode_keeps {lt : {u : TermTable} → TmIn u .int → TmIn u .int →
     cases ys with
     | nil =>
       simp only [List.any_nil, Bool.false_eq_true, ite_false, List.isEmpty_nil]
-      exact hem X (by le_chain) (Adt.ofAlts (D := Dsl.val T) (i := 3) (args := []) (Alts.inj ⟨0, by simp⟩ ()), ())
+      exact hem X (by le_chain) (Adt.ofAlts (D := Dsl.val T) (i := .prelude .pickError) (args := []) (Alts.inj ⟨0, by simp⟩ ()), ())
         ⟨_, _, rfl, he0 X (by le_chain) () rfl, rfl⟩
     | cons y ys =>
       simp only [List.any_cons, Bool.true_or, ite_true, List.isEmpty_cons]
-      exact htie X (by le_chain) (Adt.ofAlts (D := Dsl.val T) (i := 3) (args := []) (Alts.inj ⟨1, by simp⟩ ()), ())
+      exact htie X (by le_chain) (Adt.ofAlts (D := Dsl.val T) (i := .prelude .pickError) (args := []) (Alts.inj ⟨1, by simp⟩ ()), ())
         ⟨_, _, rfl, he1 X (by le_chain) () rfl, rfl⟩
 end Tazuna.Smt

@@ -16,27 +16,27 @@ structure StepEnv (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) where
   hE : L.find? (.dsl .request [v.event]) = some (dE, nE)
   dP : Nat
   nP : Nat
-  hPE : L.find? (pendingEntry T) = some (dP, nP)
+  hPE : L.find? pendingEntry = some (dP, nP)
   dT : Nat
   nT : Nat
   dtT : Nat
-  hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] = .ok (dT, nT, dtT)
+  hT : collD L lf.table pendingTable [.dsl .fresh [], pendingEntry] = .ok (dT, nT, dtT)
   dflt : Tm (L.sort (.dsl .request [v.event]))
-  pdflt : Tm (L.sort (pendingEntry T))
+  pdflt : Tm (L.sort pendingEntry)
   optMs : Found L (Ty.option (.point .ms))
   requests : RequestKeys L v.event
 
 def StepEnv.of (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} :
     BuildE t (In fun X (s : StepEnv L lf) => s.dflt.Valid X ∧ s.pdflt.Valid X) :=
-  match hE : L.find? (.dsl .request [v.event]), hPE : L.find? (pendingEntry T),
-    hT : collD L lf.table (pendingTable T) [.dsl .fresh [], pendingEntry T] with
+  match hE : L.find? (.dsl .request [v.event]), hPE : L.find? pendingEntry,
+    hT : collD L lf.table pendingTable [.dsl .fresh [], pendingEntry] with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT) =>
     bindE (orGap (lacks T (.dsl .request [v.event])) (G.requestDefault L T v.event)) fun _ dflt =>
-    bindE (orGap (lacks lf.table (pendingEntry T)) (G.defaultT L lf.table (pendingEntry T))) fun h pdflt =>
+    bindE (orGap (lacks lf.table pendingEntry) (G.defaultT L lf.table pendingEntry)) fun h pdflt =>
     look (Found.of L T (Ty.option (.point .ms))) fun optMs _ =>
     .pure (.ok ⟨⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt.tm, pdflt.tm, optMs, RequestKeys.of L v.event⟩, dflt.valid.le h, pdflt.valid⟩)
   | none, _, _ => .pure (.error (lacks T (.dsl .request [v.event])))
-  | _, none, _ => .pure (.error (lacks lf.table (pendingEntry T)))
+  | _, none, _ => .pure (.error (lacks lf.table pendingEntry))
   | _, _, .error r => .pure (.error r)
 
 instance {L : Layout} {d e : Ty} {m : MachineV T d e} : Stays fun X (me : MachineEnv L m) => me.Ok X :=
@@ -489,7 +489,7 @@ def noInstances (L : Layout) {v : ServiceV T} : (ms : List (MachineV T v.data v.
 /-- The initial state's terms; none where its data exceeds its slots or the layout lacks a type of it. -/
 def initState (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Option (Make (In (SymState.Of (L := L) lf (Step.State.init v)))) := do
   let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← emptyTable L lf.table (.dsl .fresh []) (pendingEntry T) (x := ⟨[], List.Pairwise.nil⟩) rfl
+  let p ← emptyTable L lf.table (.dsl .fresh []) pendingEntry (x := ⟨[], List.Pairwise.nil⟩) rfl
   let tables ← noInstances L v.machines
   pure fun _ => (r _).bind fun _ r => (p _).bind fun h1 p => (tables _).bind fun h2 ts => ((G.int 0).sure (P := fun z => ∀ M, z.den M = .int 0) (G.int_keeps 0 _ (.refl _))).bind fun h3 z =>
     .pure ⟨⟨r.1.tm, z.1.tm, z.1.tm, z.1.tm, p.val, ts.val⟩,

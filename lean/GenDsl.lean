@@ -5,6 +5,8 @@ import Tazuna.Smt.Solver
 
 open Tazuna Tazuna.Ir
 
+def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile (· != '.')).reverse
+
 def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
 
 def Tazuna.Ir.DslModule.doc : DslModule → String
@@ -58,9 +60,8 @@ def gleamTy (m : DslModule) (tvars : List String) (t : Ty) : Except String Strin
   | .dsl .closure [t] | .dsl .requestClosure [t] => gleamTy m tvars t
   | t => match _h : t.head with
     | .named n args => return applied (gleamName m n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
-    | .decl i args => do
-      let some d := prelude[i]? | throw s!"gen-dsl writes no Gleam name for type {i}, which is past the prelude"
-      return applied (gleamName m d.name) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
+    | .decl (.declared n) _ => throw s!"gen-dsl writes no Gleam name for the type {n.text}, which no built-in has"
+    | .decl (.prelude p) args => return applied (gleamName m p.name) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
     | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u) ++ ")"
     | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u) ++ ") -> " ++
         (← gleamTy m tvars r)
@@ -90,9 +91,9 @@ set_option linter.tazuna.silentDefault false in
 def gleamSection (m : DslModule) : Except String String := do
   let types := (opaqueTypes.filter (·.module == m)).map fun t =>
     docLines t.doc ++ s!"pub type {t.name}{typeParams t.params}\n"
-  let preludeTypes ← (PreludeTy.all.filter (·.decl.name.startsWith (m.name ++ "."))).mapM fun p => do
+  let preludeTypes ← (PreludeTy.all.filter (·.name.startsWith (m.name ++ "."))).mapM fun p => do
     let d := p.decl
-    let n := shortName d.name
+    let n := shortName p.name
     let variant (v : Alt Ty) : Except String String := do
       if v.fields.isEmpty then return s!"  {v.name}\n"
       let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy m d.params f.ty)

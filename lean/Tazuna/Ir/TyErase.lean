@@ -219,11 +219,11 @@ theorem paramsSurfOk_iff : {ps : List Ty} → paramsSurfOk ps = true ↔
   | .dsl _ (_ :: _ :: _) :: ps => by simp [paramsSurfOk, paramsSurfOk_iff]
 
 
-def adt? : Ty → Option (Nat × List Ty)
+def adt? : Ty → Option (TypeName × List Ty)
   | .adt i as => some (i, as)
   | _ => none
 
-theorem eq_of_adt? {t : Ty} {x : Nat × List Ty} (h : t.adt? = some x) : t = .adt x.1 x.2 := by
+theorem eq_of_adt? {t : Ty} {x : TypeName × List Ty} (h : t.adt? = some x) : t = .adt x.1 x.2 := by
   cases t <;> simp [adt?] at h; subst h; rfl
 
 def fn? : Ty → Option (List Ty × Ty)

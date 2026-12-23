@@ -90,7 +90,7 @@ abbrev Ty.semAltsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (vs : Li
   Ty.semAlg.foldAlts T vs D
 
 /-- A declared type means its variants at its arguments. -/
-theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (i : Nat) (args : List Ty) :
+theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (i : TypeName) (args : List Ty) :
     Ty.semWith D T (.adt i args) = Ty.semAltsWith D T (TypeDecl.altsAt T i args) :=
   congrFun (TyAlg.fold_adt T i args) D
 
@@ -101,14 +101,14 @@ theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : TypeTable) (a
     Ty.semAltsWith D T (a :: vs) = Carrier.sum (Ty.semsWith D T a.tys) (Ty.semAltsWith D T vs) := rfl
 
 section push
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl T.size)
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl T.has)
 
 /-- A type within `T` means the same carrier under `T.push d`: an extension of the table adds a declaration and
 changes none before it. -/
-theorem Ty.semWith_push {t : Ty} (h : t.within T.size = true) : Ty.semWith D (T.push d) t = Ty.semWith D T t :=
+theorem Ty.semWith_push {t : Ty} (h : t.within T.has = true) : Ty.semWith D (T.push d) t = Ty.semWith D T t :=
   congrFun (Ty.semAlg.fold_push d h) D
 
-theorem Ty.semAltsWith_push {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.size = true) :
+theorem Ty.semAltsWith_push {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true) :
     Ty.semAltsWith D (T.push d) vs = Ty.semAltsWith D T vs :=
   congrFun (Ty.semAlg.foldAlts_push d fun a ha f hf => h a ha f.ty (List.mem_map_of_mem hf)) D
 
@@ -119,16 +119,16 @@ theorem Carrier.beq_cast (S S' : Carrier) (e : S = S') (a b : S.1) :
     S'.2 (cast (congrArg Sigma.fst e) a) (cast (congrArg Sigma.fst e) b) = S.2 a b := by subst e; rfl
 
 /-- A value of a declared type as a value of its variants at its arguments (`Ty.semWith_adt`), and back. -/
-def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
+def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
     (x : (Ty.semWith D T (.adt i args)).1) : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)) x
 
-def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
+def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
     (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) : (Ty.semWith D T (.adt i args)).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)).symm y
 
 section
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : Nat} {args : List Ty}
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
 
 @[simp] theorem Adt.toAlts_ofAlts (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) :
     Adt.toAlts (Adt.ofAlts (D := D) y) = y := by simp [Adt.toAlts, Adt.ofAlts]
@@ -235,13 +235,16 @@ def EnvAgree (D D' : Dsl → List Ty → Carrier) : Env Sem → Env Bool → Pro
       ∀ k : Nat, (p[k]?.map Prod.snd).getD true = true → a[k]?.map (·.2 D) = a[k]?.map (·.2 D')
   | _, _ => False
 
-/-- The table's meanings read the same with `D` and `D'` on every declaration whose structure-free reading holds. -/
-def DeclsAgree (D D' : Dsl → List Ty → Carrier) (S : Decls Sem) (SP : Decls Bool) : Prop :=
-  S.length = SP.length ∧ ∀ (i : Nat) (f : List (Ty × Sem) → Sem) (h : List (Ty × Bool) → Bool),
-    S[i]? = some f → SP[i]? = some h → ∀ a p, EnvAgree D D' (some a) (some p) → h p = true → f a D = f a D'
+/-- A named type's meanings read the same with `D` and `D'` wherever its structure-free reading holds. -/
+def EntryAgree (D D' : Dsl → List Ty → Carrier) (f : Entry Sem) (h : Entry Bool) : Prop :=
+  ∀ a p, EnvAgree D D' (some a) (some p) → h p = true → f a D = f a D'
+
+/-- Every named type's do. -/
+def EntriesAgree (D D' : Dsl → List Ty → Carrier) (S : Entries Sem) (SP : Entries Bool) : Prop :=
+  ∀ n, EntryAgree D D' (S n) (SP n)
 
 variable {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a)
-  {S : Decls Sem} {SP : Decls Bool} (hS : DeclsAgree D D' S SP)
+  {S : Entries Sem} {SP : Entries Bool} (hS : EntriesAgree D D' S SP)
 include hD hS
 
 -- The list theorems use `hD` and `hS` only through `interp_agree`, which the linter does not see across the mutual block.
@@ -275,19 +278,7 @@ theorem interp_agree {e : Env Sem} {eP : Env Bool} (he : EnvAgree D D' e eP) : (
       cases ha : a[k]? with
       | none => rfl
       | some x => rw [ha] at hk; simpa using hk
-  | .adt i ts, h => by
-    simp only [interp] at h ⊢
-    have ha := interpArgs_agree he ts
-    cases hp : SP[i]? with
-    | none =>
-      have h1 : S[i]? = none := List.getElem?_eq_none (hS.1 ▸ List.getElem?_eq_none_iff.1 hp)
-      rw [h1]; rfl
-    | some fp =>
-      have hi : i < SP.length := (List.getElem?_eq_some_iff.1 hp).1
-      have hd := List.getElem?_eq_getElem (l := S) (i := i) (hS.1 ▸ hi)
-      rw [hp, Option.getD_some] at h
-      rw [hd, Option.getD_some]
-      exact hS.2 i _ fp hd hp _ _ ha h
+  | .adt n ts, h => hS n _ _ (interpArgs_agree he ts) h
 theorem interps_agree {e : Env Sem} {eP : Env Bool} (he : EnvAgree D D' e eP) : (ts : List Ty) →
     (Ty.structureFreeAlg.interps SP eP ts).all _root_.id = true →
     (Ty.semAlg.interps S e ts).map (· D) = (Ty.semAlg.interps S e ts).map (· D')
@@ -309,7 +300,7 @@ theorem interpArgs_agree {e : Env Sem} {eP : Env Bool} (he : EnvAgree D D' e eP)
 end
 
 omit hD hS in
-theorem interpVariants_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : DeclsAgree D D' S SP)
+theorem interpVariants_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : EntriesAgree D D' S SP)
     {a : List (Ty × Sem)} {p : List (Ty × Bool)} (he : EnvAgree D D' (some a) (some p)) :
     (vs : List (Alt Ty)) → ((Ty.structureFreeAlg.interpVariants SP (some p) vs).all fun v => v.all _root_.id) = true →
     (Ty.semAlg.interpVariants S (some a) vs).map (·.map (· D)) =
@@ -319,50 +310,52 @@ theorem interpVariants_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : DeclsA
     simp only [interpVariants, List.all_cons, Bool.and_eq_true, List.map_cons] at h ⊢
     rw [interps_agree hD hS he _ h.1, interpVariants_agree hD hS he vs h.2]
 
+omit hD hS in
+theorem entry_agree (hD : ∀ a, D .fresh a = D' .fresh a) (hS : EntriesAgree D D' S SP) (d : TypeDecl) :
+    EntryAgree D D' (Ty.semAlg.entry S d) (Ty.structureFreeAlg.entry SP d) :=
+  fun _ _ he hp => congrArg Carrier.alts (interpVariants_agree hD hS he _ hp)
+
+omit hD hS in
+theorem undeclared_agree : EntryAgree D D' Ty.semAlg.undeclared Ty.structureFreeAlg.undeclared := fun _ _ _ _ => rfl
+
+omit hD hS in
+theorem withPrelude_agree (hD : ∀ a, D .fresh a = D' .fresh a) {S : Decls Sem} {SP : Decls Bool}
+    (hS : ∀ n, EntryAgree D D' (S n) (SP n)) :
+    EntriesAgree D D' (Ty.semAlg.withPrelude S) (Ty.structureFreeAlg.withPrelude SP)
+  | .prelude p => entry_agree hD (fun
+    | .prelude q => entry_agree hD (fun _ => undeclared_agree) q.decl
+    | .declared _ => undeclared_agree) p.decl
+  | .declared n => hS n
+
 end TyAlg
 
 open TyAlg in
-theorem TyAlg.decls_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a) (T : TypeTable) :
-    DeclsAgree D D' (Ty.semAlg.decls T) (Ty.structureFreeAlg.decls T) := by
-  suffices ∀ (W : List TypeDecl) S SP, DeclsAgree D D' S SP →
-      DeclsAgree D D' (Ty.semAlg.declsFrom S W) (Ty.structureFreeAlg.declsFrom SP W) from
-    this (TypeDecl.wired T.toList) [] [] ⟨rfl, fun _ _ _ h => by simp at h⟩
-  intro W
-  induction W with
-  | nil => exact fun _ _ h => by simpa using h
+theorem TyAlg.entries_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a) (T : TypeTable) :
+    EntriesAgree D D' (Ty.semAlg.withPrelude (Ty.semAlg.declsOf T.declarations))
+      (Ty.structureFreeAlg.withPrelude (Ty.structureFreeAlg.declsOf T.declarations)) := by
+  suffices ∀ (ds : List Declaration) (S : Decls Sem) (SP : Decls Bool), (∀ n, EntryAgree D D' (S n) (SP n)) →
+      ∀ n, EntryAgree D D' (Ty.semAlg.declsFrom S ds n) (Ty.structureFreeAlg.declsFrom SP ds n) from
+    withPrelude_agree hD (this _ _ _ fun _ => undeclared_agree)
+  intro ds
+  induction ds with
+  | nil => exact fun _ _ h => h
   | cons d ds ih =>
-    intro S SP hS
-    rw [declsFrom_cons, declsFrom_cons]
-    apply ih
-    refine ⟨by simp [hS.1], ?_⟩
-    intro i f h hf hh a p he hp
-    by_cases hi : i < SP.length
-    · rw [List.getElem?_append_left (hS.1 ▸ hi)] at hf
-      rw [List.getElem?_append_left hi] at hh
-      exact hS.2 i f h hf hh a p he hp
-    · have hle : SP.length ≤ i := Nat.le_of_not_lt hi
-      rw [List.getElem?_append_right (hS.1 ▸ hle), hS.1] at hf
-      rw [List.getElem?_append_right hle] at hh
-      cases e : i - SP.length with
-      | succ n => rw [e] at hf; simp at hf
-      | zero =>
-        rw [e] at hf hh
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hf hh
-        subst hf hh
-        simp only [entry, interpAlts, Ty.structureFreeAlg] at hp ⊢
-        exact congrArg Carrier.alts (interpVariants_agree hD hS he _ hp)
+    refine fun S SP hS => ih _ _ fun n => ?_
+    simp only [extend]
+    split
+    · exact entry_agree hD (withPrelude_agree hD hS) d.decl
+    · exact hS n
 
 theorem Ty.semWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (t : Ty) (h : t.isStructureFree T = true) :
     Ty.semWith D T t = Ty.semWith Dsl.base T t :=
-  TyAlg.interp_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial t ((Ty.isStructureFree_eq_fold t).symm.trans h)
+  TyAlg.interp_agree hD (TyAlg.entries_agree hD T) (e := none) (eP := none) trivial t ((Ty.isStructureFree_eq_fold t).symm.trans h)
 
 theorem Ty.semsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) (ts : List Ty) (h : Ty.isStructureFrees T ts = true) :
     Ty.semsWith D T ts = Ty.semsWith Dsl.base T ts := by
   have h' : (Ty.structureFreeAlg.folds T ts).all _root_.id = true := (Ty.isStructureFree_eq_fold (.tuple ts)).symm.trans h
-  simp only [Ty.semsWith, TyAlg.folds]
-  rw [TyAlg.interps_agree hD (TyAlg.decls_agree hD T) (e := none) (eP := none) trivial ts h']
+  exact congrArg Carrier.prod (TyAlg.interps_agree hD (TyAlg.entries_agree hD T) (e := none) (eP := none) trivial ts h')
 
 theorem Ty.semAltsWith_isStructureFree {D : Dsl → List Ty → Carrier} {T : TypeTable}
     (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isStructureFreess T vs = true →

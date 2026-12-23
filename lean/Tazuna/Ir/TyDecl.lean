@@ -11,31 +11,31 @@ namespace Ty
 
 mutual
 /-- Whether every declared type `t` names is a declaration of `T` with as many arguments as it has parameters. -/
-def declOk (T : List TypeDecl) : Ty → Bool
-  | .adt i a => (T[i]?.any fun d => a.length == d.params.length) && declOks T a
+def declOk (T : TypeName → Option TypeDecl) : Ty → Bool
+  | .adt i a => ((T i).any fun d => a.length == d.params.length) && declOks T a
   | .list t | .bag t => declOk T t
   | .table k v => declOk T k && declOk T v
   | .tuple ts | .dsl _ ts => declOks T ts
   | .fn ps r => declOks T ps && declOk T r
   | .int | .str | .bool | .param _ | .point _ | .span | .id => true
-def declOks (T : List TypeDecl) : List Ty → Bool
+def declOks (T : TypeName → Option TypeDecl) : List Ty → Bool
   | [] => true
   | t :: ts => declOk T t && declOks T ts
 end
 
 section
-variable {T : List TypeDecl}
+variable {T : TypeName → Option TypeDecl}
 
 @[simp] theorem declOks_iff : {ts : List Ty} → declOks T ts = true ↔ ∀ t ∈ ts, declOk T t = true
   | [] => by simp [declOks]
   | t :: ts => by simp [declOks, declOks_iff]
 
-theorem declOk_adt {i : Nat} {a : List Ty} : declOk T (.adt i a) = true ↔
-    (∃ d, T[i]? = some d ∧ a.length = d.params.length) ∧ ∀ u ∈ a, declOk T u = true := by
+theorem declOk_adt {i : TypeName} {a : List Ty} : declOk T (.adt i a) = true ↔
+    (∃ d, T i = some d ∧ a.length = d.params.length) ∧ ∀ u ∈ a, declOk T u = true := by
   simp only [declOk, Bool.and_eq_true, declOks_iff, Option.any_eq_true, beq_iff_eq]
 
 mutual
-theorem declOk_mono {T' : List TypeDecl} (hT : T <+: T') : (t : Ty) → declOk T t = true → declOk T' t = true
+theorem declOk_mono {T' : TypeName → Option TypeDecl} (hT : ∀ n d, T n = some d → T' n = some d) : (t : Ty) → declOk T t = true → declOk T' t = true
   | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
   | .list t, h | .bag t, h => by simp only [declOk] at h ⊢; exact declOk_mono hT t h
   | .tuple ts, h | .dsl _ ts, h => by simp only [declOk] at h ⊢; exact declOks_mono hT ts h
@@ -47,10 +47,8 @@ theorem declOk_mono {T' : List TypeDecl} (hT : T <+: T') : (t : Ty) → declOk T
     exact ⟨declOk_mono hT k h.1, declOk_mono hT v h.2⟩
   | .adt i a, h => by
     obtain ⟨⟨d, hd, hl⟩, ha⟩ := declOk_adt.1 h
-    obtain ⟨t, rfl⟩ := hT
-    exact declOk_adt.2 ⟨⟨d, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hd).1, hd], hl⟩,
-      fun u hu => declOk_mono ⟨t, rfl⟩ u (ha u hu)⟩
-theorem declOks_mono {T' : List TypeDecl} (hT : T <+: T') : (ts : List Ty) → declOks T ts = true →
+    exact declOk_adt.2 ⟨⟨d, hT i d hd, hl⟩, fun u hu => declOk_mono hT u (ha u hu)⟩
+theorem declOks_mono {T' : TypeName → Option TypeDecl} (hT : ∀ n d, T n = some d → T' n = some d) : (ts : List Ty) → declOks T ts = true →
     declOks T' ts = true
   | [], _ => rfl
   | t :: ts, h => by
@@ -123,22 +121,27 @@ end Ty
 /-- A declaration read at no arguments has its own variants. -/
 theorem TypeDecl.alts_nil (d : TypeDecl) : d.alts [] = d.variants := Ty.instss_nil d.variants
 
-/-- A declared type within `n` has its fields within `n`: each declaration names only earlier ones
-(`TypeTable.ordered`). -/
-theorem TypeDecl.altsAt_within {T : TypeTable} {n i : Nat} {args : List Ty} (h : (Ty.adt i args).within n = true) :
-    ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.within n = true := by
-  simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq] at h
+/-- A type's declaration names only types of the table. -/
+theorem TypeTable.decl_within {T : TypeTable} : {n : TypeName} → {d : TypeDecl} → T.decl n = some d →
+    ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within T.has = true
+  | .prelude p, _, h => by
+    cases h
+    have : p.decl.within (fun _ => false) = true := by cases p <;> decide
+    exact TypeDecl.within_iff.1 (TypeDecl.within_mono (fun _ h => absurd h (by decide)) this)
+  | .declared _, _, h => fun _ hv _ hf => T.field_within h hv hf
+
+/-- A declared type at arguments within the table has its fields within the table. -/
+theorem TypeDecl.altsAt_within {T : TypeTable} {n : TypeName} {args : List Ty} (h : ∀ t ∈ args, t.within T.has = true) :
+    ∀ a ∈ TypeDecl.altsAt T n args, ∀ u ∈ a.tys, u.within T.has = true := by
   intro a hm u hu
-  rcases TypeDecl.altsAt_cases T i args with ⟨d, hd, ha⟩ | ⟨-, ha⟩
-  · rw [ha] at hm
-    obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
-    exact Ty.within_inst (Ty.withins_iff.1 h.2) _
-      (Ty.within_mono (Nat.le_of_lt h.1) _ (T.ordered i d hd v hv f hf))
-  · rw [ha] at hm; cases hm
+  rcases TypeDecl.altsAt_cases T n args with ⟨d, hd, ha⟩ | ⟨-, ha⟩ <;> rw [ha] at hm
+  · obtain ⟨v, hv, f, hf, rfl⟩ := Ty.mem_instss_tys a hm u hu
+    exact Ty.within_inst h _ (TypeTable.decl_within hd v hv f hf)
+  · cases hm
 
 mutual
 /-- A type that names each declared type at its arity names only declarations of the table. -/
-theorem Ty.within_of_declOk {T : List TypeDecl} : (t : Ty) → t.declOk T = true → t.within T.length = true
+theorem Ty.within_of_declOk {T : TypeTable} : (t : Ty) → t.declOk T.decl = true → t.within T.has = true
   | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
   | .list t, h | .bag t, h => by simp only [Ty.declOk, Ty.within] at h ⊢; exact Ty.within_of_declOk t h
   | .tuple ts, h | .dsl _ ts, h => by simp only [Ty.declOk, Ty.within] at h ⊢; exact Ty.withins_of_declOks ts h
@@ -150,10 +153,10 @@ theorem Ty.within_of_declOk {T : List TypeDecl} : (t : Ty) → t.declOk T = true
     exact ⟨Ty.within_of_declOk k h.1, Ty.within_of_declOk v h.2⟩
   | .adt i a, h => by
     obtain ⟨⟨d, hd, -⟩, ha⟩ := Ty.declOk_adt.1 h
-    simp only [Ty.within, Bool.and_eq_true, decide_eq_true_eq, Ty.withins_iff]
-    exact ⟨(List.getElem?_eq_some_iff.1 hd).1, fun u hu => Ty.within_of_declOk u (ha u hu)⟩
-theorem Ty.withins_of_declOks {T : List TypeDecl} : (ts : List Ty) → Ty.declOks T ts = true →
-    Ty.withins T.length ts = true
+    simp only [Ty.within, Bool.and_eq_true, Ty.withins_iff]
+    exact ⟨by rw [← TypeTable.decl_isSome, hd]; rfl, fun u hu => Ty.within_of_declOk u (ha u hu)⟩
+theorem Ty.withins_of_declOks {T : TypeTable} : (ts : List Ty) → Ty.declOks T.decl ts = true →
+    Ty.withins T.has ts = true
   | [], _ => rfl
   | t :: ts, h => by
     simp only [Ty.declOks, Ty.withins, Bool.and_eq_true] at h ⊢
@@ -164,10 +167,10 @@ end
 table, `Ty.Ok.within`), a kept request function keeps one, and a ground type names no parameter. -/
 structure Ty.Ok (T : TypeTable) (ground : Bool) (t : Ty) : Prop where
   requests : t.requestsOk = true
-  decl : t.declOk T.toList = true
+  decl : t.declOk T.decl = true
   below : ground = true → t.paramsBelow 0 = true
 
-theorem Ty.Ok.within {T : TypeTable} {g : Bool} {t : Ty} (h : Ty.Ok T g t) : t.within T.size = true :=
-  T.length_toList ▸ Ty.within_of_declOk t h.decl
+theorem Ty.Ok.within {T : TypeTable} {g : Bool} {t : Ty} (h : Ty.Ok T g t) : t.within T.has = true :=
+  Ty.within_of_declOk t h.decl
 
 end Tazuna.Ir

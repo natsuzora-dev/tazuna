@@ -74,7 +74,7 @@ def enc : (t : Ty) → t.den0 T → Option Wire
   | .bag t, xs => ((Ty.sortBy t xs).mapM (enc t)).map .arr
   | .tuple ts, x => (encsBy ts x fun t _ y => enc t y).map .arr
   | .adt i args, x =>
-    if i = PreludeTy.nil.index then encNil _ (Adt.toAlts x)
+    if i = .prelude .nil then encNil _ (Adt.toAlts x)
     else encAlts _ (Adt.toAlts x) fun _ y => encsBy _ y fun t _ z => enc t z
   | .table k v, x => ((Ty.sortKeys k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point _, n => some (.num n)
@@ -89,19 +89,19 @@ abbrev encs (ts : List Ty) (x : (Ty.semsWith Dsl.base T ts).1) : Option (List Wi
 theorem enc_tuple (ts : List Ty) (x : (Ty.tuple ts).den0 T) : enc name (.tuple ts) x = (encs name ts x).map .arr := by
   rw [enc]
 
-theorem enc_nil (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
-    enc name (.adt PreludeTy.nil.index a) x = encNil _ (Adt.toAlts x) := by
+theorem enc_nil (a : List Ty) (x : (Ty.adt (.prelude .nil) a).den0 T) :
+    enc name (.adt (.prelude .nil) a) x = encNil _ (Adt.toAlts x) := by
   rw [enc, ite_eq_left rfl]
 
-theorem enc_nil_null (a : List Ty) (x : (Ty.adt PreludeTy.nil.index a).den0 T) :
-    enc name (.adt PreludeTy.nil.index a) x = some .null := by
+theorem enc_nil_null (a : List Ty) (x : (Ty.adt (.prelude .nil) a).den0 T) :
+    enc name (.adt (.prelude .nil) a) x = some .null := by
   rw [enc_nil]
   generalize Adt.toAlts x = y
   revert y
-  rw [show PreludeTy.nil.index = 0 from rfl, TypeDecl.altsAt_nil]
+  rw [TypeDecl.altsAt_nil]
   intro y; match y with | .inl () => rfl
 
-theorem enc_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (x : (Ty.adt i a).den0 T) :
+theorem enc_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt i a).den0 T) :
     enc name (.adt i a) x = encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) := by
   rw [enc, ite_eq_right hi]
 
@@ -169,7 +169,7 @@ def dec : (t : Ty) → Wire → Option (t.den0 T)
     | .arr ws => decsBy ts ws fun t _ w => dec t w
     | _ => none
   | .adt i args, w =>
-    if i = PreludeTy.nil.index then (decNil _ w).map Adt.ofAlts
+    if i = .prelude .nil then (decNil _ w).map Adt.ofAlts
     else ((variantOf? w).bind fun (tag, kvs) =>
       decAlts kvs tag _ fun _ keys => decFieldsBy kvs _ keys fun t _ w => dec t w).map Adt.ofAlts
   | .table k v, w => match w with
@@ -209,11 +209,11 @@ theorem dec_table (k v : Ty) (ws : List Wire) : dec lookup (.table k v) (.arr ws
   rw [dec.eq_def]
 
 theorem dec_nil (a : List Ty) (w : Wire) :
-    dec lookup (.adt PreludeTy.nil.index a) w (T := T) = (decNil _ w).map Adt.ofAlts := by
+    dec lookup (.adt (.prelude .nil) a) w (T := T) = (decNil _ w).map Adt.ofAlts := by
   rw [dec.eq_def]
   exact ite_eq_left rfl
 
-theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wire) :
+theorem dec_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (w : Wire) :
     dec lookup (.adt i a) w (T := T) =
       ((variantOf? w).bind fun (tag, kvs) => decAlts kvs tag _ fun _ keys => decFields lookup kvs _ keys).map Adt.ofAlts := by
   rw [dec.eq_def]
@@ -221,6 +221,6 @@ theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (w : Wi
 
 end
 
-#guard enc (T := TypeTable.ofPrelude) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
+#guard enc (T := TypeTable.empty) (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
 
 end Tazuna.Trace

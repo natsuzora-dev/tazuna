@@ -474,29 +474,28 @@ def inferExpr (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy)
           match hacc : d.accessor label with
           | none =>
             if d.variants.any (·.fields.any (·.label == some label)) then
-              refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place: \
+              refuse .variantField pos s!"{label} is not a field every variant of {n} has at the same place: \
                 `.{label}` reads only such a field, and a `case` pattern reads any other"
-            else fail pos s!"{d.name} has no field labelled {label}"
+            else fail pos s!"{n} has no field labelled {label}"
           | some (kk, ft) =>
             have hl : targs.length = d.params.length := by
-              obtain ⟨i, -, hdi⟩ := TypeTable.index_of_lookup hfind
-              have hn : d.name = n := TypeTable.name_of_lookup hfind
-              have h1 := Elab.conArity_decl cx.table hdi
-              rw [hn, hw.1] at h1
+              obtain ⟨_, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hfind
+              have h1 := Elab.conArity_decl hdi
+              rw [hw.1] at h1
               exact Option.some.inj h1
-            have hfo : ft.within cx.T.size = true ∧ ft.paramsBelow d.params.length = true ∧
-                ft.declOk cx.T.toList = true ∧ ft.surfOk = true := by
+            have hfo : ft.paramsBelow d.params.length = true ∧ ft.declOk cx.T.decl = true ∧ ft.surfOk = true := by
               obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
-              exact ⟨cx.T.field_within (TypeTable.mem_of_lookup hfind) hv hf, TypeDecl.paramsBelow_iff.1 (cx.T.params _ (TypeTable.mem_of_lookup hfind)) v hv f hf,
-                (hdok v hv f hf).2.1, (hdok v hv f hf).2.2.1⟩
-            have ok : ft.within cx.T.size = true ∧ ft.paramsBelow targs.length = true := ⟨hfo.1, hl ▸ hfo.2.1⟩
-            pure ⟨s1, e1, ⟨.mk pos (.field rr.x label), ofTy cx.T targs ft ok.1 ok.2, fun s' e =>
+              obtain ⟨_, -, hdi⟩ := TypeTable.declNamed_eq_some.1 hfind
+              exact ⟨TypeDecl.paramsBelow_iff.1 (TypeTable.decl_params hdi) v hv f hf, (hdok v hv f hf).2.1,
+                (hdok v hv f hf).2.2.1⟩
+            have ok : ft.paramsBelow targs.length = true := hl ▸ hfo.1
+            pure ⟨s1, e1, ⟨.mk pos (.field rr.x label), ofTy targs ft ok, fun s' e =>
               ⟨n, targs.map (Sg s'.pairs), d, kk, ft, by
                 have h2 := holds_prune s1.sub rr.t s' e
                 rw [hp, show ITy.app (.con n) targs = con n targs from rfl, Sg_con] at h2
                 exact typing_at (rr.typed s' e) h2.symm, hfind, hacc, by simp [hl],
-                surfOf_ofTy cx.T targs s'.pairs ft ok.1 ok.2⟩,
-              wf_ofTy cx.table ((Unify.ITy.wfs_iff targs).1 hw.2) ft _ _ hfo.2.2.1 hfo.2.2.2, rr.xwf⟩⟩
+                surfOf_ofTy targs s'.pairs ft ok⟩,
+              wf_ofTy ((Unify.ITy.wfs_iff targs).1 hw.2) ft _ hfo.2.1 hfo.2.2, rr.xwf⟩⟩
       | _ => fail pos s!"field {label} of {shown s1 rr.t}"
     | .index tuple kk => do
       let ⟨s1, e1, rr⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s tuple
@@ -1004,7 +1003,7 @@ def function (cx : Cx W k) (params : List (String × SurfaceTy)) (ret : SurfaceT
   let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt body.pos o.val r.t (wf_ofRigid s2 (hsig ret List.mem_cons_self)) r.twf o.st
   let σ := s3.sub.pairs
   pure ⟨⟨r.x.map (Sg σ), scS σ r0.val.1, r0.val.2.1 σ, Sg σ r.t, r.typed s3.sub (o.ext.trans e3),
-    Typed.Expr.allTys_map (fun _ ht => wf_Sg cx.table s3.wf ht) r.x r.xwf, wf_Sg cx.table s3.wf r.twf⟩, fun h => by
+    Typed.Expr.allTys_map (fun _ ht => wf_Sg s3.wf ht) r.x r.xwf, wf_Sg s3.wf r.twf⟩, fun h => by
     show Sg σ r.t = ret
     rw [← hu s3.sub (Unify.Ext.refl _)]
     exact settled_ofRigid σ ret s2 h⟩
@@ -1022,6 +1021,6 @@ def constant (cx : Cx W k) (pos : RefIn W) (ann : SurfaceTy) (value : Surface.Ex
     fail pos "the constant's annotation leaves its type open"
   let σ := s3.sub.pairs
   pure ⟨r.x.map (Sg σ), [], trivial, Sg σ r.t, r.typed s3.sub e3,
-    Typed.Expr.allTys_map (fun _ ht => wf_Sg cx.table s3.wf ht) r.x r.xwf, wf_Sg cx.table s3.wf r.twf⟩
+    Typed.Expr.allTys_map (fun _ ht => wf_Sg s3.wf ht) r.x r.xwf, wf_Sg s3.wf r.twf⟩
 
 end Tazuna.Ir.Infer

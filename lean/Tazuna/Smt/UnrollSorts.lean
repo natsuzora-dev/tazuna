@@ -55,7 +55,7 @@ theorem unrollKinds_isStructureFree (hc : v.caller.isStructureFree T = true) {an
       rintro t rfl; exact MachineV.key_isStructureFree _
 
 theorem unrollKinds_within {ans : Bool} {p : Nat × (Nat → SymInput L v lf n)}
-    (hp : p ∈ unrollKinds v lf n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.within T.size = true := by
+    (hp : p ∈ unrollKinds v lf n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.within T.has = true := by
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]

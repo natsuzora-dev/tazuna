@@ -1304,8 +1304,8 @@ theorem depthChain_tys_all {Q : Ty → Prop} (h0 : Q .int)
   rw [hb]
   exact hr.tys_all h0 hq
 
-theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v senv d).val.val.tys, t.within T.size = true :=
-  depthChain_tys_all chk senv (Q := fun t => t.within T.size = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d
+theorem depthChain_within (d : Nat) : ∀ t ∈ (depthChain L P v senv d).val.val.tys, t.within T.has = true :=
+  depthChain_tys_all chk senv (Q := fun t => t.within T.has = true) rfl (fun _ _ hp c => unrollKinds_within hp c) d
 
 theorem cube_sorts (hL : SortedLayout L lf.table) (d : Nat) :
     SortsInhabited L lf.table (depthChain L P v senv d).val.val.tys :=

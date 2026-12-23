@@ -42,7 +42,7 @@ theorem leavesIn_single {t : Ty} (w : t.den0 T) :
   (leavesIn_tuple_cons _).trans ((congrArg _ (leavesIn_tuple_nil _)).trans (List.append_nil _))
 theorem leavesIn_point {u : TimeUnit} (w : (Ty.point u).den0 T) : leavesIn leaf (.point u) w = leaf (.point u) w := by
   simp only [leavesIn]
-theorem leavesIn_adt {i : Nat} {a : List Ty} (z : (Ty.adt i a).den0 T) :
+theorem leavesIn_adt {i : TypeName} {a : List Ty} (z : (Ty.adt i a).den0 T) :
     leavesIn leaf (.adt i a) z =
       (Dens.mapMem _ (Alts.view (Adt.toAlts z)).2 fun t _ y => leavesIn leaf t y).flatten := by
   simp only [leavesIn]
@@ -78,7 +78,7 @@ def tyKey : Ty → ErlangTerm
   | .list t => .tuple [.int 2, tyKey t]
   | .tuple ts => .tuple [.int 3, .list (tysKey ts)]
   | .fn ps r => .tuple [.int 4, .list (tysKey ps), tyKey r]
-  | .adt i a => .tuple [.int 5, .int i, .list (tysKey a)]
+  | .adt i a => .tuple [.int 5, .bin i.text, .list (tysKey a)]
   | .param k => .tuple [.int 6, .int k]
   | .bag t => .tuple [.int 7, tyKey t]
   | .table k v => .tuple [.int 8, tyKey k, tyKey v]

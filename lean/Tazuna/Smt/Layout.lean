@@ -327,7 +327,7 @@ structure SortedLayout (T : TypeTable) : Prop where
   owns : ∀ k ∈ L.owns, Ty.sorteds T k.fields = true ∧ (Ty.tuple k.fields).isStructureFree T = true
 
 /-- Restriction: a layout sorted under a pushed table is sorted under the table before. -/
-theorem SortedLayout.pull {T : TypeTable} {d : CheckedDecl T.size} (h : SortedLayout L (T.push d)) : SortedLayout L T where
+theorem SortedLayout.pull {T : TypeTable} {d : CheckedDecl T.has} (h : SortedLayout L (T.push d)) : SortedLayout L T where
   types p hp := Ty.sorted_pull d _ (h.types p hp)
   externals k hk := ⟨Ty.sorted_pull d (.tuple _) (h.externals k hk).1, Ty.isStructureFree_pull d _ (h.externals k hk).2⟩
   owns k hk := ⟨Ty.sorted_pull d (.tuple _) (h.owns k hk).1, Ty.isStructureFree_pull d _ (h.owns k hk).2⟩
@@ -453,7 +453,7 @@ def addTyssWith (T : TypeTable) (L : Layout) (vs : List (Alt Ty)) : Layout :=
 theorem addTyWith_tuple {T : TypeTable} {L : Layout} {ts : List Ty} :
     addTyWith slots dsl T L (.tuple ts) = (addTysWith slots dsl T L ts).push (.tuple ts) := by
   rw [addTyWith]; rfl
-theorem addTyWith_adt {T : TypeTable} {L : Layout} {i : Nat} {a : List Ty} :
+theorem addTyWith_adt {T : TypeTable} {L : Layout} {i : TypeName} {a : List Ty} :
     addTyWith slots dsl T L (.adt i a) = (addTyssWith slots dsl T L (TypeDecl.altsAt T i a)).push (.adt i a) := by
   rw [addTyWith]; rfl
 theorem addTyWith_fn {T : TypeTable} {L : Layout} {ps : List Ty} {r : Ty} :

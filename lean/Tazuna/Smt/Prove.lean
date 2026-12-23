@@ -1038,8 +1038,8 @@ theorem namesStateT_isSome (lf : LayoutFacts v) (coded : StateCoded L lf) {t : T
   simp [namesStateT, hf, hr]
 
 theorem pendingBelowT_isSome {lf : LayoutFacts v} (coded : StateCoded L lf) {t : TermTable}
-    (pending : TmIn t (L.sort (pendingTable T))) (nextId : TmIn t .int) : (pendingBelowT L pending nextId).isSome := by
-  obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable T) (by simp [stepTys]))
+    (pending : TmIn t (L.sort pendingTable)) (nextId : TmIn t .int) : (pendingBelowT L pending nextId).isSome := by
+  obtain ⟨x, hx⟩ := collD_of_has_table (coded.has pendingTable (by simp [stepTys]))
   simp only [pendingBelowT, Option.isSome_map]
   exact Option.isSome_iff_exists.2 ⟨x, collD_coll hx⟩
 

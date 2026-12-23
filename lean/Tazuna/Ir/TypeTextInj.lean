@@ -1,19 +1,17 @@
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.Canonical
 
-/-! Type text names a type: on a checked table, two types whose text is the same are the same type. A declared type's
-words are its qualified name, which the table holds once (`TableOk.names`), and its fingerprint, so equal text also
-means equal declarations across tables but for a hash collision. -/
+/-! Type text names a type: two types whose text is the same are the same type. A declared type's
+words are its name, which tells it, and its fingerprint, so equal text also means equal declarations across tables but
+for a hash collision. -/
 
 namespace Tazuna.Ir.TypeText
 
-open Ty (declOk declOks_iff declOk_adt)
-
 section
-variable {ks : Array DeclKey}
+variable {F : Fingerprints}
 
 theorem flatMap_attach_words (t : Ty) (a : List Ty) (h : ∀ u ∈ a, sizeOf u < sizeOf t) :
-    a.attach.flatMap (fun x => words ks x.1) = a.flatMap (words ks) := by
+    a.attach.flatMap (fun x => words F x.1) = a.flatMap (words F) := by
   induction a with
   | nil => rfl
   | cons x a ih =>
@@ -21,11 +19,11 @@ theorem flatMap_attach_words (t : Ty) (a : List Ty) (h : ∀ u ∈ a, sizeOf u <
     congr 1
     exact ih (fun u hu => h u (List.mem_cons_of_mem _ hu)) ▸ by simp
 
-theorem words_eq (t : Ty) : words ks t = match t.head with
-    | .named n a => "named" :: n :: (a.flatMap (words ks) ++ ["."])
-    | .decl i a => "adt" :: keyWords ks i ++ (a.flatMap (words ks) ++ ["."])
-    | .tuple a => "tuple" :: (a.flatMap (words ks) ++ ["."])
-    | .fn ps r => "fn" :: (ps.flatMap (words ks) ++ ["."]) ++ words ks r
+theorem words_eq (t : Ty) : words F t = match t.head with
+    | .named n a => "named" :: n :: (a.flatMap (words F) ++ ["."])
+    | .decl i a => "adt" :: nameWords F i ++ (a.flatMap (words F) ++ ["."])
+    | .tuple a => "tuple" :: (a.flatMap (words F) ++ ["."])
+    | .fn ps r => "fn" :: (ps.flatMap (words F) ++ ["."]) ++ words F r
     | .param k => ["param", toString k] := by
   rw [words]
   split <;> rename_i hh <;> simp only [hh] <;>
@@ -70,95 +68,38 @@ theorem render_inj {xs ys : List String} (hx : ∀ w ∈ xs, ' ' ∉ w.toList) (
   refine spaced_inj hx hy ?_
   simpa [List.flatMap, Function.comp_def] using hc
 
-theorem foldl_keys (T : List TypeDecl) : (acc : Array DeclKey) →
-    (T.foldl (fun ks d => ks.push (keyOf ks d)) acc).toList.map (·.name) = acc.toList.map (·.name) ++ T.map (·.name) ∧
-      ∀ k ∈ (T.foldl (fun ks d => ks.push (keyOf ks d)) acc).toList, k ∈ acc.toList ∨ ∃ b, k.fingerprint = Sha256.hex b := by
-  induction T with
-  | nil => intro acc; exact ⟨by simp, fun k hk => .inl (by simpa using hk)⟩
-  | cons d T ih =>
-    intro acc
-    obtain ⟨h1, h2⟩ := ih (acc.push (keyOf acc d))
-    refine ⟨by simpa [keyOf] using h1, fun k hk => ?_⟩
-    rcases h2 k hk with hk | hk
-    · simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hk
-      rcases hk with hk | rfl
-      · exact .inl hk
-      · exact .inr ⟨_, rfl⟩
-    · exact .inr hk
-
-theorem declKeys_name (T : TypeTable) (i : Nat) : (declKeys T.toList)[i]?.map (·.name) = T.decls[i]?.map (·.name) := by
-  have h := congrArg (·[i]?) (foldl_keys T.toList #[]).1
-  simpa [declKeys] using h
-
-theorem declKeys_fingerprint {T : TypeTable} {k : DeclKey} (hk : k ∈ (declKeys T.toList).toList) :
-    ' ' ∉ k.fingerprint.toList := by
-  rcases (foldl_keys T.toList #[]).2 k hk with hk | ⟨b, hb⟩
-  · simp at hk
-  · rw [hb]; exact Sha256.space_not_mem_hex b
-
-theorem keyWords_of {T : TypeTable} {i : Nat} (hi : i < T.size) :
-    ∃ k, (declKeys T.toList)[i]? = some k ∧ k.name = T.decls[i].name ∧ keyWords (declKeys T.toList) i = [k.name, k.fingerprint] ∧
-      k ∈ (declKeys T.toList).toList := by
-  have h := declKeys_name T i
-  rw [Array.getElem?_eq_getElem hi] at h
-  cases hk : (declKeys T.toList)[i]? with
-  | none => rw [hk] at h; cases h
-  | some k =>
-    rw [hk] at h
-    exact ⟨k, rfl, Option.some.inj h, by simp [keyWords, hk], Array.mem_toList_iff.2 (Array.mem_of_getElem? hk)⟩
-
 section
-variable {T : TypeTable} (hT : TableOk T)
+variable {F : Fingerprints}
 
-theorem declOk_parts {t : Ty} (h : declOk T.toList t = true) : ∀ u ∈ t.head.parts, declOk T.toList u = true := by
-  intro u hu
-  match t with
-  | .point .day | .point .ms | .int | .str | .bool | .span | .id | .param _ => simp [Ty.head, TyHead.parts] at hu
-  | .list a | .bag a => simp [Ty.head, TyHead.parts] at hu; subst hu; simpa [declOk] using h
-  | .table k v =>
-    simp [Ty.head, TyHead.parts] at hu
-    simp [declOk] at h
-    rcases hu with rfl | rfl
-    · exact h.1
-    · exact h.2
-  | .tuple ts | .dsl _ ts => simp only [Ty.head, TyHead.parts] at hu; simp only [declOk, declOks_iff] at h; exact h u hu
-  | .adt i a => simp only [Ty.head, TyHead.parts] at hu; exact (declOk_adt.1 h).2 u hu
-  | .fn ps r =>
-    simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
-    simp only [declOk, Bool.and_eq_true, declOks_iff] at h
-    rcases hu with rfl | hu
-    · exact h.2
-    · exact h.1 u hu
+theorem nameWords_eq (F : Fingerprints) : (n : TypeName) → ∃ w, nameWords F n = [n.text, w]
+  | .prelude _ => ⟨_, rfl⟩
+  | .declared _ => ⟨_, rfl⟩
 
-theorem words_first (ks : Array DeclKey) (t : Ty) : ∃ w rest, words ks t = w :: rest ∧ w ≠ "." := by
+theorem words_first (F : Fingerprints) (t : Ty) : ∃ w rest, words F t = w :: rest ∧ w ≠ "." := by
   rw [words_eq]
   split <;> exact ⟨_, _, rfl, by decide⟩
 
-theorem words_list (P : List Ty)
-    (ih : ∀ x ∈ P, ∀ y r r', declOk T.toList x = true → declOk T.toList y = true →
-      words (declKeys T.toList) x ++ r = words (declKeys T.toList) y ++ r' → x = y ∧ r = r') :
-    ∀ (a b : List Ty) (r r' : List String), (∀ x ∈ a, x ∈ P) → (∀ x ∈ a, declOk T.toList x = true) →
-      (∀ y ∈ b, declOk T.toList y = true) →
-      a.flatMap (words (declKeys T.toList)) ++ "." :: r = b.flatMap (words (declKeys T.toList)) ++ "." :: r' → a = b ∧ r = r'
-  | [], [], _, _, _, _, _, h => by simpa using h
-  | [], y :: b, _, _, _, _, _, h => by
-    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T.toList) y
+theorem words_list (P : List Ty) (ih : ∀ x ∈ P, ∀ y r r', words F x ++ r = words F y ++ r' → x = y ∧ r = r') :
+    ∀ (a b : List Ty) (r r' : List String), (∀ x ∈ a, x ∈ P) →
+      a.flatMap (words F) ++ "." :: r = b.flatMap (words F) ++ "." :: r' → a = b ∧ r = r'
+  | [], [], _, _, _, h => by simpa using h
+  | [], y :: b, _, _, _, h => by
+    obtain ⟨w, rest, hw, hne⟩ := words_first F y
     simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, hw, List.cons_append, List.append_assoc,
       List.cons.injEq] at h
     exact absurd h.1.symm hne
-  | x :: a, [], _, _, _, _, _, h => by
-    obtain ⟨w, rest, hw, hne⟩ := words_first (declKeys T.toList) x
+  | x :: a, [], _, _, _, h => by
+    obtain ⟨w, rest, hw, hne⟩ := words_first F x
     simp only [List.flatMap_nil, List.nil_append, List.flatMap_cons, hw, List.cons_append, List.append_assoc,
       List.cons.injEq] at h
     exact absurd h.1 hne
-  | x :: a, y :: b, r, r', hP, hx, hy, h => by
+  | x :: a, y :: b, r, r', hP, h => by
     simp only [List.flatMap_cons, List.append_assoc] at h
-    obtain ⟨rfl, h'⟩ := ih x (hP x List.mem_cons_self) y _ _ (hx x List.mem_cons_self) (hy y List.mem_cons_self) h
-    obtain ⟨rfl, rfl⟩ := words_list P ih a b r r' (fun z hz => hP z (List.mem_cons_of_mem _ hz))
-      (fun z hz => hx z (List.mem_cons_of_mem _ hz)) (fun z hz => hy z (List.mem_cons_of_mem _ hz)) h'
+    obtain ⟨rfl, h'⟩ := ih x (hP x List.mem_cons_self) y _ _ h
+    obtain ⟨rfl, rfl⟩ := words_list P ih a b r r' (fun z hz => hP z (List.mem_cons_of_mem _ hz)) h'
     exact ⟨rfl, rfl⟩
 
-theorem adt_of_head {t : Ty} {i : Nat} {a : List Ty} (h : t.head = .decl i a) : t = .adt i a := by
+theorem adt_of_head {t : Ty} {i : TypeName} {a : List Ty} (h : t.head = .decl i a) : t = .adt i a := by
   match t with
   | .adt _ _ => simp only [Ty.head, TyHead.decl.injEq] at h; obtain ⟨rfl, rfl⟩ := h; rfl
   | .int | .str | .bool | .list _ | .bag _ | .table _ _ | .point .day | .point .ms | .span | .id | .dsl .. | .tuple _
@@ -182,68 +123,64 @@ theorem param_of_head {t : Ty} {k : Nat} (h : t.head = .param k) : t = .param k 
   | .int | .str | .bool | .list _ | .bag _ | .table _ _ | .point .day | .point .ms | .span | .id | .dsl .. | .adt ..
   | .tuple _ | .fn .. => simp [Ty.head] at h
 
-include hT in
 /-- A type's words followed by more words fix the type and the rest. -/
-theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N → declOk T.toList t = true →
-    declOk T.toList u = true → words (declKeys T.toList) t ++ r = words (declKeys T.toList) u ++ r' → t = u ∧ r = r'
-  | 0, _, _, _, _, hN, _, _, _ => absurd hN (Nat.not_lt_zero _)
-  | N + 1, t, u, r, r', hN, ht, hu, h => by
-    have ih : ∀ x ∈ t.head.parts, ∀ y r r', declOk T.toList x = true → declOk T.toList y = true →
-        words (declKeys T.toList) x ++ r = words (declKeys T.toList) y ++ r' → x = y ∧ r = r' :=
-      fun x hx y r r' hx' hy' h => words_inj N x y r r' (by have := Ty.sizeOf_head t x hx; omega) hx' hy' h
-    have hpt := declOk_parts ht
-    have hpu := declOk_parts hu
+theorem words_inj : ∀ (N : Nat) (t u : Ty) (r r' : List String), sizeOf t < N →
+    words F t ++ r = words F u ++ r' → t = u ∧ r = r'
+  | 0, _, _, _, _, hN, _ => absurd hN (Nat.not_lt_zero _)
+  | N + 1, t, u, r, r', hN, h => by
+    have ih : ∀ x ∈ t.head.parts, ∀ y r r', words F x ++ r = words F y ++ r' → x = y ∧ r = r' :=
+      fun x hx y r r' h => words_inj N x y r r' (by have := Ty.sizeOf_head t x hx; omega) h
     rw [words_eq t, words_eq u] at h
     split at h <;> rename_i ht' <;> split at h <;> rename_i hu' <;>
       simp only [List.cons_append, List.append_assoc, List.cons.injEq] at h <;>
       (try exact absurd h.1 (by decide))
     · obtain ⟨-, rfl, h⟩ := h
-      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
-        (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
+      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx) h
       exact ⟨by rw [← fromNamed_head ht', ← fromNamed_head hu'], rfl⟩
-    · have e1 := adt_of_head ht'
+    · rename_i m _ _ n _
+      have e1 := adt_of_head ht'
       have e2 := adt_of_head hu'
       subst e1 e2
-      obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
-      obtain ⟨⟨e, he, -⟩, -⟩ := declOk_adt.1 hu
-      have hi := (List.getElem?_eq_some_iff.1 hd).1
-      have hj := (List.getElem?_eq_some_iff.1 he).1
-      obtain ⟨k, -, hkn, hkw, -⟩ := keyWords_of hi
-      obtain ⟨k', -, hkn', hkw', -⟩ := keyWords_of hj
-      rw [hkw, hkw'] at h
-      simp only [List.cons_append, List.cons.injEq] at h
+      obtain ⟨w, hw⟩ := nameWords_eq F m
+      obtain ⟨w', hw'⟩ := nameWords_eq F n
+      rw [hw, hw'] at h
+      simp only [List.cons_append, List.nil_append, List.cons.injEq] at h
       obtain ⟨-, hn, -, h⟩ := h
-      have hij := hT.name_inj hi hj (by rw [← hkn, ← hkn', hn])
-      subst hij
-      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
-        (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
+      obtain rfl := TypeName.text_inj hn
+      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx) h
       exact ⟨rfl, rfl⟩
     · obtain ⟨-, h⟩ := h
-      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx)
-        (fun x hx => hpt x (by rw [ht']; exact hx)) (fun x hx => hpu x (by rw [hu']; exact hx)) h
+      obtain ⟨rfl, rfl⟩ := words_list _ ih _ _ r r' (fun x hx => by rw [ht']; exact hx) h
       exact ⟨by rw [tuple_of_head ht', tuple_of_head hu'], rfl⟩
     · obtain ⟨-, h⟩ := h
       have e1 := fn_of_head ht'
       have e2 := fn_of_head hu'
       subst e1 e2
-      obtain ⟨rfl, h2⟩ := words_list _ ih _ _ _ _ (fun x hx => by rw [ht']; exact List.mem_cons_of_mem _ hx)
-        (fun x hx => hpt x (by rw [ht']; exact List.mem_cons_of_mem _ hx))
-        (fun x hx => hpu x (by rw [hu']; exact List.mem_cons_of_mem _ hx)) h
-      obtain ⟨rfl, rfl⟩ := ih _ (by rw [ht']; exact List.mem_cons_self) _ r r' (hpt _ (by rw [ht']; exact List.mem_cons_self))
-        (hpu _ (by rw [hu']; exact List.mem_cons_self)) (by simpa using h2)
+      obtain ⟨rfl, h2⟩ := words_list _ ih _ _ _ _ (fun x hx => by rw [ht']; exact List.mem_cons_of_mem _ hx) h
+      obtain ⟨rfl, rfl⟩ := ih _ (by rw [ht']; exact List.mem_cons_self) _ r r' (by simpa using h2)
       exact ⟨rfl, rfl⟩
     · obtain ⟨-, hk, rfl⟩ := h
       exact ⟨by rw [param_of_head ht', param_of_head hu', toString_inj hk], rfl⟩
 
-include hT in
-theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T.toList t = true →
-    ∀ w ∈ words (declKeys T.toList) t, ' ' ∉ w.toList
-  | 0, _, hN, _ => absurd hN (Nat.not_lt_zero _)
-  | N + 1, t, hN, ht => by
-    have ih : ∀ x ∈ t.head.parts, ∀ w ∈ words (declKeys T.toList) x, ' ' ∉ w.toList :=
-      fun x hx => words_space N x (by have := Ty.sizeOf_head t x hx; omega) (declOk_parts ht x hx)
+theorem TypeName.space_not_mem (n : TypeName) : ' ' ∉ n.text.toList := by
+  match n with
+  | .prelude p => cases p <;> decide
+  | .declared .pending => decide
+  | .declared (.spec n) =>
+    have hq := n.qualified
+    simp only [qualifiedName, Bool.and_eq_true, List.all_eq_true] at hq
+    intro hm
+    have := hq.2 _ hm
+    simp at this
+
+theorem words_space (hF : ∀ n, ' ' ∉ (F n).toList) : ∀ (N : Nat) (t : Ty), sizeOf t < N →
+    ∀ w ∈ words F t, ' ' ∉ w.toList
+  | 0, _, hN => absurd hN (Nat.not_lt_zero _)
+  | N + 1, t, hN => by
+    have ih : ∀ x ∈ t.head.parts, ∀ w ∈ words F x, ' ' ∉ w.toList :=
+      fun x hx => words_space hF N x (by have := Ty.sizeOf_head t x hx; omega)
     have hs : ∀ (a : List Ty), (∀ x ∈ a, x ∈ t.head.parts) → ∀ w,
-        (w ∈ a.flatMap (words (declKeys T.toList)) ∨ w = ".") → ' ' ∉ w.toList := fun a ha w hw => by
+        (w ∈ a.flatMap (words F) ∨ w = ".") → ' ' ∉ w.toList := fun a ha w hw => by
       rcases hw with hw | rfl
       · obtain ⟨x, hx, hw⟩ := List.mem_flatMap.1 hw
         exact ih x (ha x hx) w hw
@@ -256,29 +193,20 @@ theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T.toList t
       · have : ∀ n ∈ namedNames, ' ' ∉ n.toList := by decide
         exact this _ (named_mem hh)
       · exact hs _ (fun x hx => by rw [hh]; exact hx) w hw
-    · rename_i i a
-      have e1 := adt_of_head hh
-      subst e1
-      obtain ⟨⟨d, hd, -⟩, -⟩ := declOk_adt.1 ht
-      have hi : i < T.size := (List.getElem?_eq_some_iff.1 hd).1
-      obtain ⟨k, -, hkn, hkw, hkm⟩ := keyWords_of hi
-      rw [hkw] at hw
-      simp only [List.mem_cons, List.not_mem_nil, or_false, or_assoc] at hw
-      rcases hw with rfl | rfl | rfl | hw
+    · rename_i n a
+      rcases hw with rfl | hw | hw
       · decide
-      · rw [hkn]
-        rcases hT.named _ (List.getElem_mem hi) with hp | ⟨hq, -, -⟩
-        · have : ∀ d ∈ prelude, ' ' ∉ d.name.toList := by
-            intro d hd
-            simp only [prelude, List.mem_map] at hd
-            obtain ⟨p, -, rfl⟩ := hd
-            cases p <;> decide
-          exact this _ hp
-        · simp only [Elab.qualifiedName, Bool.and_eq_true, List.all_eq_true] at hq
-          intro hm
-          have := hq.2 _ hm
-          simp at this
-      · exact declKeys_fingerprint hkm
+      · cases n with
+        | prelude p =>
+          simp only [nameWords, List.mem_cons, List.not_mem_nil, or_false] at hw
+          rcases hw with rfl | rfl
+          · exact TypeName.space_not_mem (.prelude p)
+          · decide
+        | declared n =>
+          simp only [nameWords, List.mem_cons, List.not_mem_nil, or_false] at hw
+          rcases hw with rfl | rfl
+          · exact TypeName.space_not_mem (.declared n)
+          · exact hF n
       · exact hs _ (fun x hx => by rw [hh]; exact hx) w hw
     · rcases hw with rfl | hw
       · decide
@@ -297,12 +225,23 @@ theorem words_space : ∀ (N : Nat) (t : Ty), sizeOf t < N → declOk T.toList t
         have := Nat.isDigit_of_mem_toDigits (by decide) (by decide) hm
         simp at this
 
-include hT in
-/-- Type text names a type: on a checked table, two types whose text is the same are the same type. -/
-theorem ty_inj {t u : Ty} (ht : declOk T.toList t = true) (hu : declOk T.toList u = true)
-    (h : Canonical.ty (declKeys T.toList) t "" = Canonical.ty (declKeys T.toList) u "") : t = u := by
-  have hw := render_inj (words_space hT _ t (Nat.lt_succ_self _) ht) (words_space hT _ u (Nat.lt_succ_self _) hu) h
-  exact (words_inj hT _ t u [] [] (Nat.lt_succ_self _) ht hu (by simpa using hw)).1
+theorem fingerprintsFrom_space : (ds : List Declaration) → {F : Fingerprints} → (∀ n, ' ' ∉ (F n).toList) →
+    ∀ n, ' ' ∉ (fingerprintsFrom F ds n).toList
+  | [], _, h => h
+  | _ :: ds, _, h => fingerprintsFrom_space ds fun n => by
+    split
+    · exact Sha256.space_not_mem_hex _
+    · exact h n
+
+theorem fingerprint_space (T : TypeTable) (n : DeclaredName) : ' ' ∉ (T.fingerprint n).toList := by
+  rw [T.fingerprint_eq]; exact fingerprintsFrom_space _ (fun _ => by decide) n
+
+/-- Type text names a type: two types whose text is the same are the same type. -/
+theorem ty_inj {T : TypeTable} {t u : Ty} (h : Canonical.ty T.fingerprint t "" = Canonical.ty T.fingerprint u "") :
+    t = u := by
+  have hF := fingerprint_space T
+  have hw := render_inj (words_space hF _ t (Nat.lt_succ_self _)) (words_space hF _ u (Nat.lt_succ_self _)) h
+  exact (words_inj _ t u [] [] (Nat.lt_succ_self _) (by simpa using hw)).1
 
 end
 

@@ -60,7 +60,7 @@ end
 
 structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   settle : SettleOut L v lf
-  pending : Tm (L.sort (pendingTable T))
+  pending : Tm (L.sort pendingTable)
   events : List (Slot [L.sort v.event])
   news : List (PendingSlot L T)
   invariants : List (String × Tm .bool)
@@ -92,7 +92,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 the instances' checks and fittings and the written bounds. -/
 def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
-    (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
+    (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hfin := senv.ok.code.service
   (G.lit false).bind fun {t1} h1 f0 =>
@@ -178,14 +178,14 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
     Prop :=
   settleFits S v.cascadeLimit 0 a1 ∧
     ∀ a2, Step.settleFrom v.cascadeLimit 0 a1 = .ok a2 →
-      a2.state.pending.length ≤ S (pendingTable T) ∧ RuleV.appFits S v.invariants a2.state.data ∧
+      a2.state.pending.length ≤ S pendingTable ∧ RuleV.appFits S v.invariants a2.state.data ∧
       instChecksFit S a2.state.data a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.data ∧
       w.state a2.state = true
 
 open TermTable in
 theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
     {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
-    (now fresh : TmIn t .int) (pending : TmIn t (L.sort (pendingTable T))) (o : EventsIn L v lf t) :
+    (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
       (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →

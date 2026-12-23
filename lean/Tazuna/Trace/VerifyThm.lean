@@ -97,7 +97,7 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
     rw [dec_tuple, dec_tuple]
     exact decsBy_congr ts ws (fun t _ w hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .adt i a, w, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi; rw [dec_nil, dec_nil]
     rw [dec_adt f hi, dec_adt g hi]
     cases hv : variantOf? w with

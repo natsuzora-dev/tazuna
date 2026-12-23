@@ -376,7 +376,7 @@ theorem rel2_view {β : Type} {S : β → β → Prop} : {vs : List (Alt Ty)} �
 end Alts
 
 /-- `==` on a declared type is equality when it is so on each variant's fields. -/
-theorem Adt.beq_iff_eq {D : Dsl → List Ty → Carrier} {i : Nat} {args : List Ty}
+theorem Adt.beq_iff_eq {D : Dsl → List Ty → Carrier} {i : TypeName} {args : List Ty}
     (h : ∀ a ∈ TypeDecl.altsAt T i args, ∀ x y, (Ty.semsWith D T a.tys).2 x y = true ↔ x = y)
     (x y : (Ty.semWith D T (.adt i args)).1) : (Ty.semWith D T (.adt i args)).2 x y = true ↔ x = y := by
   rw [Adt.beq_toAlts, Alts.beq_iff_eq _ h]

@@ -2,31 +2,43 @@ import Tazuna.Ir.Ty
 
 namespace Tazuna.Ir
 
+/-- Whether `N` holds the name, a prelude type's being in every table. -/
+def TypeName.among (N : DeclaredName → Bool) : TypeName → Bool
+  | .prelude _ => true
+  | .declared n => N n
+
+@[simp] theorem TypeName.among_prelude {N : DeclaredName → Bool} {p : PreludeTy} : (TypeName.prelude p).among N = true := rfl
+@[simp] theorem TypeName.among_declared {N : DeclaredName → Bool} {n : DeclaredName} : (TypeName.declared n).among N = N n := rfl
+
+theorem TypeName.among_mono {N M : DeclaredName → Bool} (h : ∀ n, N n = true → M n = true) :
+    {n : TypeName} → n.among N = true → n.among M = true
+  | .prelude _, _ => rfl
+  | .declared n, hn => h n hn
+
 namespace Ty
 
 mutual
-/-- Whether every declared type `t` names has its index within `n`. With `n` the type table's length, a line can name
-each of them. -/
-def within (n : Nat) : Ty → Bool
-  | .adt i ts => decide (i < n) && withins n ts
+/-- Whether `N` holds each declared type `t` names. A prelude type is in every table. -/
+def within (n : DeclaredName → Bool) : Ty → Bool
+  | .adt i ts => i.among n && withins n ts
   | .list t | .bag t => within n t
   | .tuple ts | .dsl _ ts => withins n ts
   | .fn ps r => withins n ps && within n r
   | .table k v => within n k && within n v
   | .int | .str | .bool | .param _ | .point _ | .span | .id => true
-def withins (n : Nat) : List Ty → Bool
+def withins (n : DeclaredName → Bool) : List Ty → Bool
   | [] => true
   | t :: ts => within n t && withins n ts
 end
 
-variable {n : Nat}
+variable {n : DeclaredName → Bool}
 
 @[simp] theorem withins_iff : {ts : List Ty} → withins n ts = true ↔ ∀ t ∈ ts, within n t = true
   | [] => by simp [withins]
   | t :: ts => by simp [withins, withins_iff]
 
-@[simp] theorem within_adt {i : Nat} {ts : List Ty} :
-    within n (.adt i ts) = true ↔ i < n ∧ ∀ t ∈ ts, within n t = true := by
+@[simp] theorem within_adt {i : TypeName} {ts : List Ty} :
+    within n (.adt i ts) = true ↔ i.among n = true ∧ ∀ t ∈ ts, within n t = true := by
   simp [within]
 
 @[simp] theorem within_tuple {ts : List Ty} : within n (.tuple ts) = true ↔ ∀ t ∈ ts, within n t = true := by
@@ -82,7 +94,7 @@ theorem withins_inst {args : List Ty} (ha : ∀ a ∈ args, within n a = true) :
 end
 
 mutual
-theorem within_mono {m : Nat} (hm : n ≤ m) : (t : Ty) → within n t = true → within m t = true
+theorem within_mono {m : DeclaredName → Bool} (hm : ∀ k, n k = true → m k = true) : (t : Ty) → within n t = true → within m t = true
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .span, _ | .id, _ | .param _, _ => rfl
   | .list t, h | .bag t, h => by simp only [within] at h ⊢; exact within_mono hm t h
   | .tuple ts, h | .dsl _ ts, h => by simp only [within] at h ⊢; exact withins_mono hm ts h
@@ -90,17 +102,20 @@ theorem within_mono {m : Nat} (hm : n ≤ m) : (t : Ty) → within n t = true �
     simp only [within, Bool.and_eq_true] at h ⊢
     exact ⟨withins_mono hm ps h.1, within_mono hm r h.2⟩
   | .adt i ts, h => by
-    simp only [within, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
-    exact ⟨by omega, withins_mono hm ts h.2⟩
+    simp only [within, Bool.and_eq_true] at h ⊢
+    exact ⟨TypeName.among_mono hm h.1, withins_mono hm ts h.2⟩
   | .table k v, h => by
     simp only [within, Bool.and_eq_true] at h ⊢
     exact ⟨within_mono hm k h.1, within_mono hm v h.2⟩
-theorem withins_mono {m : Nat} (hm : n ≤ m) : (ts : List Ty) → withins n ts = true → withins m ts = true
+theorem withins_mono {m : DeclaredName → Bool} (hm : ∀ k, n k = true → m k = true) : (ts : List Ty) → withins n ts = true → withins m ts = true
   | [], _ => rfl
   | t :: ts, h => by
     simp only [withins, Bool.and_eq_true] at h ⊢
     exact ⟨within_mono hm t h.1, withins_mono hm ts h.2⟩
 end
+
+section
+variable {n : Nat}
 
 mutual
 def paramsBelow (n : Nat) : Ty → Bool
@@ -147,58 +162,50 @@ theorem paramsBelows_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a
     exact ⟨paramsBelow_inst ha t h.1, paramsBelows_inst ha ts h.2⟩
 end
 
+end
+
 end Ty
 
-theorem Ty.within_result_args {n : Nat} {a e : Ty} (h : (Ty.result a e).within n = true) :
-    a.within n = true ∧ e.within n = true := by
-  simp only [Ty.result, Ty.within_adt] at h
-  exact ⟨h.2 a (by simp), h.2 e (by simp)⟩
-
-abbrev PreludeIn (n : Nat) : Prop := prelude.length ≤ n
-
 section
-variable {n : Nat} (hn : PreludeIn n)
-include hn
+variable {n : DeclaredName → Bool}
 
-theorem PreludeIn.lt {i : Nat} (hi : i < prelude.length) : i < n := Nat.lt_of_lt_of_le hi hn
-
-theorem Ty.within_nil : Ty.nil.within n = true := by simp [Ty.nil, hn.lt (show 0 < prelude.length by decide)]
+theorem Ty.within_nil : Ty.nil.within n = true := by simp [Ty.nil]
 
 theorem Ty.within_result {a e : Ty} : (Ty.result a e).within n = true ↔ a.within n = true ∧ e.within n = true := by
-  simp [Ty.result, hn.lt (show 1 < prelude.length by decide)]
+  simp [Ty.result]
 theorem Ty.within_option {a : Ty} : (Ty.option a).within n = a.within n := by
-  simp [Ty.within, Ty.withins, Ty.option, hn.lt (show 2 < prelude.length by decide)]
+  simp [Ty.within, Ty.withins, Ty.option]
 theorem Ty.within_next {s : Ty} : (Ty.next s).within n = s.within n := by
-  simp [Ty.within, Ty.withins, Ty.next, hn.lt (show 5 < prelude.length by decide)]
+  simp [Ty.within, Ty.withins, Ty.next]
 theorem Ty.within_timer {s : Ty} : (Ty.timer s).within n = s.within n := by
-  simp [Ty.within, Ty.withins, Ty.timer, hn.lt (show 6 < prelude.length by decide)]
+  simp [Ty.within, Ty.withins, Ty.timer]
 theorem Ty.within_applyContext {d : Ty} : (Ty.applyContext d).within n = d.within n := by
-  simp [Ty.within, Ty.withins, Ty.applyContext, hn.lt (show 12 < prelude.length by decide)]
+  simp [Ty.within, Ty.withins, Ty.applyContext]
 theorem Ty.within_reactionContext {d : Ty} : (Ty.reactionContext d).within n = d.within n := by
-  simp [Ty.within, Ty.withins, Ty.reactionContext, hn.lt (show 8 < prelude.length by decide)]
+  simp [Ty.within, Ty.withins, Ty.reactionContext]
 theorem Ty.within_commandContext {d c i : Ty} : (Ty.commandContext d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.commandContext, hn.lt (show 4 < prelude.length by decide)]
+  simp [Ty.commandContext]
 theorem Ty.within_queryContext {d c i : Ty} : (Ty.queryContext d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.queryContext, hn.lt (show 9 < prelude.length by decide)]
+  simp [Ty.queryContext]
 theorem Ty.within_ownCommandContext {d i : Ty} : (Ty.ownCommandContext d i).within n = true ↔
     d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownCommandContext, hn.lt (show 11 < prelude.length by decide)]
+  simp [Ty.ownCommandContext]
 theorem Ty.within_ownQueryContext {d i : Ty} : (Ty.ownQueryContext d i).within n = true ↔
     d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownQueryContext, hn.lt (show 14 < prelude.length by decide)]
+  simp [Ty.ownQueryContext]
 theorem Ty.within_machineContext {d k s : Ty} : (Ty.machineContext d k s).within n = true ↔
     d.within n = true ∧ k.within n = true ∧ s.within n = true := by
-  simp [Ty.machineContext, hn.lt (show 7 < prelude.length by decide)]
+  simp [Ty.machineContext]
 theorem Ty.within_timerContext {d k s : Ty} : (Ty.timerContext d k s).within n = true ↔
     d.within n = true ∧ k.within n = true ∧ s.within n = true := by
-  simp [Ty.timerContext, hn.lt (show 13 < prelude.length by decide)]
+  simp [Ty.timerContext]
 theorem Ty.within_after {d c i : Ty} : (Ty.after d c i).within n = true ↔
     d.within n = true ∧ c.within n = true ∧ i.within n = true := by
-  simp [Ty.after, hn.lt (show 16 < prelude.length by decide)]
+  simp [Ty.after]
 theorem Ty.within_ownAfter {d i : Ty} : (Ty.ownAfter d i).within n = true ↔ d.within n = true ∧ i.within n = true := by
-  simp [Ty.ownAfter, hn.lt (show 15 < prelude.length by decide)]
+  simp [Ty.ownAfter]
 
 end
 
@@ -226,16 +233,89 @@ theorem instss_nil : (vs : List (Alt Ty)) → instss [] vs = vs
 
 end Ty
 
-/-- Whether the declaration's fields name only declarations before the `i`-th, where it sits in an ordered table. -/
-def TypeDecl.namesBelow (d : TypeDecl) (i : Nat) : Bool := d.variants.all fun v => v.fields.all (·.ty.within i)
+/-- Whether `N` holds each declared type the declaration's fields name. -/
+def TypeDecl.within (N : DeclaredName → Bool) (d : TypeDecl) : Bool := d.variants.all fun v => v.fields.all (·.ty.within N)
 
-/-- Each declaration's fields name only declarations before it, so the declarations' meanings build in table order. -/
-def TypeDecl.Ordered (T : List TypeDecl) : Prop :=
-  ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within i = true
+theorem TypeDecl.within_iff {N : DeclaredName → Bool} {d : TypeDecl} :
+    d.within N = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within N = true := by
+  simp [TypeDecl.within]
 
-theorem TypeDecl.namesBelow_iff {d : TypeDecl} {i : Nat} :
-    d.namesBelow i = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within i = true := by
-  simp [namesBelow]
+structure Declaration where
+  name : DeclaredName
+  decl : TypeDecl
+
+namespace Declaration
+
+/-- `N` with the name of `d`. -/
+def adding (N : DeclaredName → Bool) (d : Declaration) : DeclaredName → Bool := fun n => N n || d.name == n
+
+/-- After declarations with the names `N`, each of the list has a new name and its fields name only types before it, so no
+type contains itself and the declarations' meanings build one after another. -/
+def Ordered (N : DeclaredName → Bool) : List Declaration → Prop
+  | [] => True
+  | d :: ds => N d.name = false ∧ d.decl.within N = true ∧ Ordered (d.adding N) ds
+
+/-- Whether a declaration of the list has the name. -/
+def among (l : List Declaration) (n : DeclaredName) : Bool := l.any (·.name == n)
+
+theorem among_append {l : List Declaration} {d : Declaration} : among (l ++ [d]) = d.adding (among l) := by
+  funext n; simp [among, adding]
+
+theorem adding_among {N : DeclaredName → Bool} {d : Declaration} {ds : List Declaration} (n : DeclaredName) :
+    (N n || among (d :: ds) n) = (d.adding N n || among ds n) := by
+  simp [among, adding, Bool.or_assoc]
+
+theorem _root_.Tazuna.Ir.TypeDecl.within_mono {N M : DeclaredName → Bool} (h : ∀ n, N n = true → M n = true)
+    {d : TypeDecl} (hd : d.within N = true) : d.within M = true :=
+  TypeDecl.within_iff.2 fun v hv f hf => Ty.within_mono h _ (TypeDecl.within_iff.1 hd v hv f hf)
+
+theorem within_of_ordered' {N : DeclaredName → Bool} : {l : List Declaration} → Ordered N l →
+    ∀ d ∈ l, d.decl.within (fun n => N n || among l n) = true
+  | e :: l, h, d, hd => by
+    rcases List.mem_cons.1 hd with rfl | hd
+    · exact TypeDecl.within_mono (fun n hn => by simp [hn]) h.2.1
+    · exact TypeDecl.within_mono (fun n hn => by rw [adding_among]; exact hn) (within_of_ordered' h.2.2 d hd)
+
+/-- Each declaration's fields name only types of the list. -/
+theorem within_of_ordered {l : List Declaration} (h : Ordered (fun _ => false) l) :
+    ∀ d ∈ l, d.decl.within (among l) = true := fun d hd => by simpa using within_of_ordered' h d hd
+
+theorem ordered_append' {d : Declaration} : {N : DeclaredName → Bool} → {l : List Declaration} → Ordered N l →
+    (N d.name || among l d.name) = false → d.decl.within (fun n => N n || among l n) = true → Ordered N (l ++ [d])
+  | N, [], _, hf, hd => by simpa [Ordered, among] using And.intro hf hd
+  | N, e :: l, h, hf, hd => ⟨h.1, h.2.1, ordered_append' h.2.2 (by rwa [adding_among] at hf)
+      (TypeDecl.within_mono (fun n hn => by rwa [adding_among] at hn) hd)⟩
+
+theorem ordered_append {l : List Declaration} (h : Ordered (fun _ => false) l) {d : Declaration}
+    (hf : among l d.name = false) (hd : d.decl.within (among l) = true) : Ordered (fun _ => false) (l ++ [d]) :=
+  ordered_append' h (by simpa using hf) (by simpa using hd)
+
+/-- The declaration of the name `n` among `l`. -/
+def find (l : List Declaration) (n : DeclaredName) : Option TypeDecl := (l.find? (·.name == n)).map (·.decl)
+
+theorem find_append {l : List Declaration} {d : Declaration} (hf : among l d.name = false) (n : DeclaredName) :
+    find (l ++ [d]) n = if d.name == n then some d.decl else find l n := by
+  simp only [find, List.find?_append]
+  by_cases h : d.name = n
+  · subst h
+    have : l.find? (·.name == d.name) = none := by simpa [among] using hf
+    simp [this]
+  · simp [h]
+
+theorem find_of_mem' {N : DeclaredName → Bool} : {l : List Declaration} → Ordered N l → ∀ d ∈ l, N d.name = false ∧
+    find l d.name = some d.decl
+  | e :: l, h, d, hd => by
+    rcases List.mem_cons.1 hd with rfl | hd
+    · exact ⟨h.1, by simp [find]⟩
+    · obtain ⟨hn, hd⟩ := find_of_mem' h.2.2 d hd
+      simp only [adding, Bool.or_eq_false_iff] at hn
+      refine ⟨hn.1, ?_⟩
+      simp only [find, List.find?_cons, hn.2] at hd ⊢; exact hd
+
+theorem find_of_mem {l : List Declaration} (h : Ordered (fun _ => false) l) {d : Declaration} (hd : d ∈ l) :
+    find l d.name = some d.decl := (find_of_mem' h d hd).2
+
+end Declaration
 
 /-- Each field names only the declaration's own parameters. -/
 def TypeDecl.paramsBelow (d : TypeDecl) : Bool :=
@@ -244,16 +324,6 @@ def TypeDecl.paramsBelow (d : TypeDecl) : Bool :=
 theorem TypeDecl.paramsBelow_iff {d : TypeDecl} :
     d.paramsBelow = true ↔ ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.paramsBelow d.params.length = true := by
   simp [paramsBelow]
-
-/-- The table as types mean it: the prelude's declarations are wired in at their indices. A table starts with them
-(`TypeTable.preludeFirst`, `wired_of_prefix`); the meaning reads them from
-the constant so that a prelude type's carrier reduces by definition at any table: `Ty.ok x : (Ty.result a e).den T`
-is the term `.inl (x, ())` for every `T`. -/
-def TypeDecl.wired (T : List TypeDecl) : List TypeDecl := prelude ++ T.drop prelude.length
-
-theorem TypeDecl.wired_of_prefix {T : List TypeDecl} (h : prelude <+: T) : TypeDecl.wired T = T := by
-  obtain ⟨R, rfl⟩ := h
-  simp [wired]
 
 namespace Ty
 
@@ -293,7 +363,7 @@ theorem noParams_iff : {ts : List Ty} → noParams ts = true ↔ ∀ t ∈ ts, t
 end Ty
 
 /-- Whether no field of the declaration names a parameter: its variants are the same at every argument
-(`instss_noParam`), so a run reads them without instantiating. -/
+(`TypeDecl.instss_noParam`), so a run reads them without instantiating. -/
 def TypeDecl.noParam (d : TypeDecl) : Bool := d.variants.all fun v => v.fields.all (·.ty.noParam)
 
 theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
@@ -312,38 +382,6 @@ theorem TypeDecl.instss_noParam {vs : List (Alt Ty)} (args : List Ty)
         simp only [Ty.instFields, Ty.inst_noParam args t (hf ⟨l, t⟩ List.mem_cons_self),
           ihf fun g hg => hf g (List.mem_cons_of_mem _ hg)]
     simp only [Ty.instss, hfs, ih fun w hw => h w (List.mem_cons_of_mem _ hw)]
-
-theorem TypeDecl.length_le_wired {T : List TypeDecl} : T.length ≤ (TypeDecl.wired T).length := by
-  simp [wired]; omega
-
-/-- Pushing a declaration extends the table as types mean it: by the declaration, unless its index is the prelude's. -/
-theorem TypeDecl.wired_append_singleton (T : List TypeDecl) (d : TypeDecl) :
-    TypeDecl.wired (T ++ [d]) = TypeDecl.wired T ++ [d].drop (prelude.length - T.length) := by
-  rw [wired, wired, List.drop_append, List.append_assoc]
-
-theorem TypeDecl.wired_push (T : List TypeDecl) (d : TypeDecl) : ∃ R, TypeDecl.wired (T ++ [d]) = TypeDecl.wired T ++ R :=
-  ⟨_, wired_append_singleton T d⟩
-
-theorem TypeDecl.ordered_append {T : List TypeDecl} (hT : TypeDecl.Ordered T) {d : TypeDecl}
-    (h : d.namesBelow T.length = true) : TypeDecl.Ordered (T ++ [d]) := by
-  intro i e he
-  rcases Nat.lt_or_ge i T.length with hi | hi
-  · rw [List.getElem?_append_left hi] at he; exact hT i e he
-  · rw [List.getElem?_append_right hi] at he
-    obtain rfl : i = T.length := by
-      have := (List.getElem?_eq_some_iff.1 he).1; simp at this; omega
-    simp at he; subst he
-    exact namesBelow_iff.1 h
-
-/-- Whether each declaration names only the ones before it, as one check (`ordered_of_allBelow`). -/
-def TypeDecl.allBelow (l : List TypeDecl) : Bool := (List.range l.length).all fun i => l[i]?.all (·.namesBelow i)
-
-theorem TypeDecl.ordered_of_allBelow {l : List TypeDecl} (h : TypeDecl.allBelow l = true) : TypeDecl.Ordered l := by
-  intro i d hd v hv f hf
-  have hi := (List.getElem?_eq_some_iff.1 hd).1
-  have := List.all_eq_true.1 h i (List.mem_range.2 hi)
-  simp only [hd, Option.all_some] at this
-  exact namesBelow_iff.1 this v hv f hf
 
 theorem Ty.instss_names (args : List Ty) : (vs : List (Alt Ty)) → (Ty.instss args vs).map (·.name) = vs.map (·.name)
   | [] => rfl
@@ -374,14 +412,13 @@ def TypeDecl.Distinct (d : TypeDecl) : Prop :=
 
 instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; infer_instance
 
-/-- A declaration to sit at index `n` of a table, with what the table holds of each declaration (`TypeDecl.Distinct`,
-`TypeDecl.paramsBelow`, `TypeDecl.namesBelow`), checked once when it is made: what a table of `n` declarations is extended by
-(`TypeTable.push`). -/
-structure CheckedDecl (n : Nat) where
-  decl : TypeDecl
+/-- A declaration a table with the names `N` can be extended by, with what the table holds of each, checked once when it
+is made (`TypeTable.push`): its name is new, and its fields name only types the table has. -/
+structure CheckedDecl (N : DeclaredName → Bool) extends Declaration where
+  fresh : N name = false
   distinct : decl.Distinct
   params : decl.paramsBelow = true
-  below : decl.namesBelow n = true
+  within : decl.within N = true
 
 theorem Char.isUpper_of_isDigit {c : Char} (h : c.isDigit = true) : c.isUpper = false := by
   simp only [Char.isDigit, Char.isUpper, Bool.and_eq_true, decide_eq_true_eq] at *

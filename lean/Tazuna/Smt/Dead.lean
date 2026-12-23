@@ -181,9 +181,9 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
   have hed := v.event_isStructureFree
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
     intro i hi hns
-    obtain ⟨hUser, a, hev⟩ := eventDecl_some hi
+    obtain ⟨a, hev⟩ := eventDecl_some hi
     obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
-    have hst := Step.step_events hUser hq hcas s hs x hent
+    have hst := Step.step_events hq hcas s hs x hent
     cases he : (step v s x).events with
     | nil => rfl
     | cons ev _ =>
@@ -201,12 +201,12 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
       · rename_i i hi
         split at hm
         · rename_i ns _ _ _ hns hevt'
-          obtain ⟨hUser, a, hevt⟩ := eventDecl_some hi
+          obtain ⟨a, hevt⟩ := eventDecl_some hi
           rw [hevt] at hevt'
           cases hevt'
           obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
           exact ok_variant v.event hed ev hevt
-            ((Step.step_events hUser hq hcas s hs x hent).1 ev hev hed) hm hv
+            ((Step.step_events hq hcas s hs x hent).1 ev hev hed) hm hv
         · cases hm
       · cases hm
   | request e m =>
@@ -218,9 +218,8 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
     · split at hm
       · rename_i i hi
         have hns : inp.evs P i = some [] := by simpa using hm
-        obtain ⟨hUser, -, -⟩ := eventDecl_some hi
         obtain ⟨hq, hcas, hent, hclk⟩ := evs_entry hns hx
-        have hout := (Step.step_events hUser hq hcas s hs x hent).2 (by rw [hclk, hcl])
+        have hout := (Step.step_events hq hcas s hs x hent).2 (by rw [hclk, hcl])
         rcases hout with hout | hout
         · rw [hout] at ho; cases ho
         · exact hout (noEvents i hi hns)

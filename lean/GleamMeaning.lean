@@ -13,14 +13,13 @@ structure CaseList where
   name : String
   t : Ty
   structureFree : ∀ T, (Ty.list (.tuple [.str, t])).isStructureFree T = true
-  within : t.within prelude.length = true
 
-def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl, rfl⟩, ⟨"strings", .str, fun _ => rfl, rfl⟩, ⟨"bools", .bool, fun _ => rfl, rfl⟩]
+def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl⟩, ⟨"strings", .str, fun _ => rfl⟩, ⟨"bools", .bool, fun _ => rfl⟩]
 
 def lines {p : Surface.Program} (n : Load.Numbered p) (module : String) (l : CaseList) : Except String
     (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
-  let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
+  let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}").mapError fun es =>
     "\n".intercalate (es.map (·.message))
   let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (loaded.program.eval ()))
     | throw s!"{l.name}: a value has no JSON form"

@@ -27,9 +27,9 @@ inductive Body (W : NodeRef → Prop) (k : Nat) where
   | const (ty : SurfaceTy) (value : Typed.Expr (RefIn W) (Elab.Ref k) SurfaceTy)
 
 def Body.Typed {k : Nat} (T : TypeTable) (sigAt : Fin k → Option Sig) : Body W k → Prop
-  | .fn params ret b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t ∧
+  | .fn params ret b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO sigAt) sc b t ∧
     (ret.holeFree = true → t = ret)
-  | .const s v => ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T sigAt) sc v s
+  | .const s v => ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO sigAt) sc v s
 
 def Body.SigTy {k : Nat} : Body W k → SurfaceTy → Prop
   | .fn params ret _, ty => ty = .fn (params.map (·.2.2)) ret
@@ -176,17 +176,16 @@ structure Applied where
   global : Nat
   args : List Ty
 
-def LoadContext.OwnerOf (c : LoadContext W) (T : TypeTable) (key : Applied) (s : String) : Prop :=
-  ∃ (hi : key.global < c.n) (ha : ∀ a ∈ key.args, a.within T.size = true),
-    s = applied (c.globals.get key.global hi).name (key.args.attach.map fun ⟨a, h⟩ => showTy T a (ha a h))
+def LoadContext.OwnerOf (c : LoadContext W) (key : Applied) (s : String) : Prop :=
+  ∃ hi : key.global < c.n, s = applied (c.globals.get key.global hi).name (key.args.map showTy)
 
-theorem LoadContext.owner_inj (c : LoadContext W) {T : TypeTable} (hT : TableOk T) {k1 k2 : Applied}
-    {s : String} (h1 : c.OwnerOf T k1 s) (h2 : c.OwnerOf T k2 s) (hc1 : ∀ a ∈ k1.args, a.Built T)
-    (hc2 : ∀ a ∈ k2.args, a.Built T) : k1 = k2 := by
+theorem LoadContext.owner_inj (c : LoadContext W) {k1 k2 : Applied}
+    {s : String} (h1 : c.OwnerOf k1 s) (h2 : c.OwnerOf k2 s) (hc1 : ∀ a ∈ k1.args, a.Built)
+    (hc2 : ∀ a ∈ k2.args, a.Built) : k1 = k2 := by
   obtain ⟨i, a⟩ := k1
   obtain ⟨j, b⟩ := k2
-  obtain ⟨hi, ha, rfl⟩ := h1
-  obtain ⟨hj, hb, he⟩ := h2
+  obtain ⟨hi, rfl⟩ := h1
+  obtain ⟨hj, he⟩ := h2
   have hname : ∀ k (hk : k < c.n), NameOk (c.globals.get k hk).name := fun k hk =>
     qualified_nameOk (c.qualified _ (List.mem_of_getElem? (c.globals.get_name k hk)))
   have hK := congrArg (fun x => key x.toList) he
@@ -201,17 +200,16 @@ theorem LoadContext.owner_inj (c : LoadContext W) {T : TypeTable} (hT : TableOk 
     rw [List.getElem?_eq_getElem hj'] at e2
     exact (List.Nodup.getElem_inj c.names (hi := hi') (hj := hj')).1 ((Option.some.inj e1).trans (Option.some.inj e2).symm)
   subst hij
-  have item : ∀ (xs : List Ty) (f : ∀ x ∈ xs, x.within T.size = true), (∀ x ∈ xs, x.Built T) →
-      ∀ y ∈ (xs.attach.map fun ⟨x, h⟩ => showTy T x (f x h)).map String.toList, Bracket.Item y := by
-    intro xs f hc y hy
-    simp only [List.map_map, List.mem_map, List.mem_attach, true_and, Subtype.exists, Function.comp_apply] at hy
+  have item : ∀ (xs : List Ty), (∀ x ∈ xs, x.Built) → ∀ y ∈ (xs.map showTy).map String.toList, Bracket.Item y := by
+    intro xs hc y hy
+    simp only [List.map_map, List.mem_map, Function.comp_apply] at hy
     obtain ⟨x, hx, rfl⟩ := hy
-    exact showTy_item hT (sizeOf x + 1) x _ (by omega) (hc x hx)
-  have hs := applied_inj (item a ha hc1) (item b hb hc2) (congrArg String.toList he)
-  have hab := showsAll_inj (T := T) (a ++ b) (fun x _ y s hx hy ⟨hxw, hxs⟩ ⟨hyw, hys⟩ =>
-      showTy_inj hT (sizeOf x + 1) x y hxw hyw (by omega) hx hy (hxs.symm.trans hys))
-    (fun x hx => List.mem_append_left _ hx) (Ty.builts_iff.2 hc1) (Ty.builts_iff.2 hc2) (shows_attach a ha)
-    (hs ▸ shows_attach b hb)
+    exact showTy_item (sizeOf x + 1) x (by omega) (hc x hx)
+  have hs := applied_inj (item a hc1) (item b hc2) (congrArg String.toList he)
+  have hab := showsAll_inj (a ++ b) (fun x _ y s hx hy hxs hys =>
+      showTy_inj (sizeOf x + 1) x y (by omega) hx hy (hxs.symm.trans hys))
+    (fun x hx => List.mem_append_left _ hx) (Ty.builts_iff.2 hc1) (Ty.builts_iff.2 hc2) (shows_map a)
+    (hs ▸ shows_map b)
   rw [hab]
 
 def LoadContext.TypeAt (c : LoadContext W) (T : TypeTable) (n : Nat) (args : List Ty) (t : Ty) : Prop :=
@@ -235,8 +233,8 @@ structure LoadState (c : LoadContext W) (T : TypeTable) (g : Bool) {G0 : List Ty
   doneAt : ∀ e ∈ done, G.reverse[e.pos]? = some e.ty
   doneTy : ∀ e ∈ done, c.TypeAt T e.applied.global e.applied.args e.ty
   sitesNodup : g = true → defs.siteNames.Nodup
-  sitesOwned : g = true → ∀ s ∈ defs.siteNames, ∃ e ∈ done, c.OwnerOf T e.applied s.global
-  doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.applied.args, a.Built T
+  sitesOwned : g = true → ∀ s ∈ defs.siteNames, ∃ e ∈ done, c.OwnerOf e.applied s.global
+  doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.applied.args, a.Built
 
 def LoadState.glob {c : LoadContext W} {T : TypeTable} {g : Bool} {G0 : List Ty} {base : Defs T G0}
     (st : LoadState c T g base) (n : Nat) (args : List Ty) :
@@ -524,12 +522,12 @@ theorem LoadState.glob_none {c : LoadContext W} {T : TypeTable} {g : Bool} {G0 :
     simp [Ty_sames_self] at this
 
 def toTysBuilt {T : TypeTable} {g : Bool} {G : List Ty} (cx : ElabContext W T g G)
-    (hc : g = true → ∀ p ∈ cx.σ, p.2.Built T) : (ss : List SurfaceTy) → (∀ s ∈ ss, Conv cx s) →
-    {us : List Ty // (∀ u ∈ us, Ty.Ok T g u ∧ (g = true → u.Built T) ∧ u.keptFree = true) ∧
+    (hc : g = true → ∀ p ∈ cx.σ, p.2.Built) : (ss : List SurfaceTy) → (∀ s ∈ ss, Conv cx s) →
+    {us : List Ty // (∀ u ∈ us, Ty.Ok T g u ∧ (g = true → u.Built) ∧ u.keptFree = true) ∧
       ss.mapM (toTy T cx.σ) = .ok us}
   | [], _ => ⟨[], (fun _ h => by cases h), rfl⟩
   | s :: ss, hcs =>
-    let p : {u : Ty // (Ty.Ok T g u ∧ (g = true → u.Built T) ∧ u.keptFree = true) ∧ toTy T cx.σ s = .ok u} :=
+    let p : {u : Ty // (Ty.Ok T g u ∧ (g = true → u.Built) ∧ u.keptFree = true) ∧ toTy T cx.σ s = .ok u} :=
       match h : toTy T cx.σ s with
       | .ok u => ⟨u, ⟨toTy_closed (ok_closed T g) cx.σOk s h,
           fun hg => toTy_closed (built_closed T) (hc hg) s h, toTy_closed (keptFree_closed T) cx.σFree s h⟩, rfl⟩
@@ -543,8 +541,8 @@ def toTysBuilt {T : TypeTable} {g : Bool} {G : List Ty} (cx : ElabContext W T g 
 
 theorem paired_typed {k : Nat} {G : List Ty} {T : TypeTable} {σ : List (String × Ty)} {sigAt : Fin k → Option Sig}
     (x : (Elab.Ref k × Resolved G) × RefIn W × List SurfaceTy)
-    (h : Paired (fun j targs t => ∀ s, Typed.refO T sigAt (.global j) targs s → Fits T σ t s) x.1 x.2.2) :
-    ∀ s, Typed.refO T sigAt x.1.1 x.2.2 s → Resolved.Typed T σ x.1.2 x.2.2 s := by
+    (h : Paired (fun j targs t => ∀ s, Typed.refO sigAt (.global j) targs s → Fits T σ t s) x.1 x.2.2) :
+    ∀ s, Typed.refO sigAt x.1.1 x.2.2 s → Resolved.Typed T σ x.1.2 x.2.2 s := by
   obtain ⟨⟨r, r'⟩, pos, targs⟩ := x
   cases r <;> cases r' <;> simp only [Paired] at h
   · subst h; exact fun s hs => hs
@@ -561,7 +559,7 @@ theorem scFits_written {T : TypeTable} {σ : List (String × Ty)} : {ps : List (
 def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : TableOk T)
     (c : LoadContext W) (hcT : c.types = T) (i : Nat) (hi : i < c.n) (args : List Ty)
     (hargs : ∀ a ∈ args, Ty.Ok T gr a) (hfree : ∀ a ∈ args, a.keptFree = true)
-    (hcanon : gr = true → ∀ a ∈ args, a.Built T) (hlen : args.length = (c.globals.get i hi).sig.tvars.length)
+    (hcanon : gr = true → ∀ a ∈ args, a.Built) (hlen : args.length = (c.globals.get i hi).sig.tvars.length)
     (st : LoadState c T gr base) :
     Except (LoadError W) (Build (i + 1) st fun G => {v : AnyVar G // c.TypeAt T i args v.1}) := do
   match hglob : st.glob i args with
@@ -571,16 +569,16 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
   let σ := g.sig.tvars.zip args
   have hσ : ∀ p ∈ σ, Ty.Ok T gr p.2 := fun p hp => hargs p.2 (List.of_mem_zip hp).2
   have hσf : ∀ p ∈ σ, p.2.keptFree = true := fun p hp => hfree p.2 (List.of_mem_zip hp).2
-  have hσc : gr = true → ∀ p ∈ σ, p.2.Built T := fun hg p hp => hcanon hg p.2 (List.of_mem_zip hp).2
+  have hσc : gr = true → ∀ p ∈ σ, p.2.Built := fun hg p hp => hcanon hg p.2 (List.of_mem_zip hp).2
   have hconv : ∀ t, WfTy T (· ∈ g.sig.tvars) false t → ∃ u, toTy T σ t = .ok u := fun t ht =>
     toTy_ok (fun n hn => let ⟨u, _, h⟩ := Infer.lookup_zip_mem _ _ hn hlen.symm; ⟨u, h⟩) t ht
   let name := g.name
   let cxAt (s : LoadState c T gr base) : ElabContext W T gr s.G :=
     { σ, table := hT, σOk := hσ, σFree := hσf, globals := s.ok.globals }
   let P (j : Fin i) (targs : List SurfaceTy) (t : Ty) : Prop :=
-    ∀ s, Typed.refO T g.sigAt (.global j) targs s → Fits T σ t s
+    ∀ s, Typed.refO g.sigAt (.global j) targs s → Fits T σ t s
   let R (j : Fin i) (targs : List SurfaceTy) : Prop :=
-    (∀ t ∈ targs, ∃ u, toTy T σ t = .ok u) ∧ ∃ s, Typed.refO T g.sigAt (.global j) targs s
+    (∀ t ∈ targs, ∃ u, toTy T σ t = .ok u) ∧ ∃ s, Typed.refO g.sigAt (.global j) targs s
   let dem (j : Fin i) (targs : List SurfaceTy) (hR : R j targs) (_ : RefIn W) (s : LoadState c T gr base) :
       Except (LoadError W) (Build i s fun G => {v : AnyVar G // P j targs v.1}) := do
     let ⟨args', hargs', hmap⟩ := toTysBuilt (cxAt s) hσc targs hR.1
@@ -596,13 +594,13 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
       cases hsig
       obtain ⟨_, hty⟩ := hv
       exact Fits.of_toTy (toTy_instOf hmap _ hinst hty)⟩
-  let owner := applied name (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha).within)
-  have hown : c.OwnerOf T ⟨i, args⟩ owner := ⟨hi, fun a ha => (hargs a ha).within, rfl⟩
+  let owner := applied name (args.map showTy)
+  have hown : c.OwnerOf ⟨i, args⟩ owner := ⟨hi, rfl⟩
   have htyped : g.body.Typed T g.sigAt := hcT ▸ g.typed
   have hwf : g.body.Wf T g.sig.tvars := hcT ▸ g.wf
   have hsigTy := g.sigTy
   have refsR : ∀ {e : Typed.Expr (RefIn W) (Elab.Ref i) SurfaceTy} {sc : Typed.Sc} {t : SurfaceTy},
-      e.AllTys (WfTy T (· ∈ g.sig.tvars) false) → Typed.HasTy T (Typed.refO T g.sigAt) sc e t → RefsR R e.globals :=
+      e.AllTys (WfTy T (· ∈ g.sig.tvars) false) → Typed.HasTy T (Typed.refO g.sigAt) sc e t → RefsR R e.globals :=
     fun hw ht x hx j hj => ⟨fun u hu => hconv u (Typed.Expr.allTys_globals _ hw x hx u hu), by
       obtain ⟨s, h⟩ := Typed.HasTy.refs _ _ _ ht x hx
       rw [hj] at h
@@ -614,13 +612,13 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
     rw [← hb, Typed.Expr.allTys_mapRefs] at hw
     exact Typed.Expr.allTys_mono (fun t ht => hconv t ht) b hw
   have transport : ∀ {G : List Ty} (b : ZExpr W i G) (sc : Typed.Sc) (t : SurfaceTy), RefsOk P b.globals →
-      Typed.HasTy T (Typed.refO T g.sigAt) sc (b.mapRefs Prod.fst) t →
+      Typed.HasTy T (Typed.refO g.sigAt) sc (b.mapRefs Prod.fst) t →
       Typed.HasTy T (Resolved.Typed T σ) sc (b.mapRefs Prod.snd) t := fun b sc t hok h =>
     (Typed.HasTy.mapRefs _ _ sc b t).2 (Typed.HasTy.mono sc b t (fun x hx => paired_typed x (hok x hx))
       ((Typed.HasTy.mapRefs _ _ sc b t).1 h))
   let ⟨st', pre, fr, t, body, hbody, hty⟩ ← (match hgb : g.body with
     | .fn params ret b0 => do
-      have hty0 : ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc b0 t ∧
+      have hty0 : ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO g.sigAt) sc b0 t ∧
           (ret.holeFree = true → t = ret) := by
         rw [hgb] at htyped; exact htyped
       have hw0 : (∀ ty ∈ ret :: params.map (·.2.2), WfTy T (· ∈ g.sig.tvars) false ty) ∧
@@ -661,7 +659,7 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
           Out W T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
       pure ⟨st, pre, fr, e⟩
     | .const s v0 => do
-      have hty0 : ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc v0 s := by
+      have hty0 : ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO g.sigAt) sc v0 s := by
         rw [hgb] at htyped; exact htyped
       have hw0 : WfTy T (· ∈ g.sig.tvars) false s ∧ v0.AllTys (WfTy T (· ∈ g.sig.tvars) false) := by
         rw [hgb] at hwf; exact hwf
@@ -689,11 +687,11 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
   let body := nameSites owner body0
   have hbody : body.All (Ty.Ok T gr) := ExprAt.all_relabelFrom _ 0 body0 hbody
   have hnames := nameSites_names owner body0
-  let raw := Content.ofExpr (·.toSiteName) c.types.keys body
+  let raw := Content.ofExpr (·.toSiteName) c.types.fingerprint body
   let older (r : AnyVar st'.G) : Content.ContentTerm Empty := r.2.entry st'.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
   let f := fun (s : NamedSite W) hs =>
-    let i := (infos.lookup s.toSiteName).get (hinfos _ (Content.closeSites_ofExpr (·.toSiteName) c.types.keys body s hs))
+    let i := (infos.lookup s.toSiteName).get (hinfos _ (Content.closeSites_ofExpr (·.toSiteName) c.types.fingerprint body s hs))
     { s.toSiteName with digest := i.digest, label := i.label, ref := s.ref.ref }
   have hbody := ExprAt.all_mapSitesIn _ body f hbody
   have hsl : (body.mapSitesIn (·.ref) f).siteList.map SiteId.toSiteName = body.siteList.map (·.toSiteName) :=
@@ -721,7 +719,7 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
         subst hxy
         obtain ⟨e, he, hoe⟩ := st'.sitesOwned hg x hx
         rw [hnames.2 x hy] at hoe
-        exact hnew e he (c.owner_inj hT hoe hown (st'.doneBuilt hg e he) (hcanon hg)),
+        exact hnew e he (c.owner_inj hoe hown (st'.doneBuilt hg e he) (hcanon hg)),
       sitesOwned := fun hg x hx => by
         simp only [Defs.siteNames, List.mem_append] at hx
         rcases hx with hx | hx
@@ -885,12 +883,12 @@ theorem nodup_none {α : Type} [BEq α] [LawfulBEq α] : {xs : List α} → Elab
 
 section Build
 variable (T : TypeTable) (σ : List (String × Ty)) (m : Nat)
-  (hσ : ∀ q ∈ σ, q.2.Written T.size m ∧ q.2.requestsOk = true ∧ q.2.declOk T.toList = true ∧
+  (hσ : ∀ q ∈ σ, q.2.Written T.has m ∧ q.2.requestsOk = true ∧ q.2.declOk T.decl = true ∧
     q.2.surfOk = true ∧ q.2.keptFree = true)
   (err : String → LoadError W)
 
 abbrev FieldOk (f : Field Ty) : Prop :=
-  f.ty.Written T.size m ∧ f.ty.requestsOk = true ∧ f.ty.declOk T.toList = true ∧
+  f.ty.Written T.has m ∧ f.ty.requestsOk = true ∧ f.ty.declOk T.decl = true ∧
     f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
@@ -986,16 +984,21 @@ where
     exact offPath_lt (List.mem_map.2 ⟨t, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf⟩)
       (by simpa using hp)
 
+/-- A type the spec declares, under its name. -/
+structure NamedType (W : NodeRef → Prop) where
+  type : Surface.TypeDef (RefIn W)
+  name : SpecTypeName
+  text : name.text = type.name
+
 /-- The declarations `rest` writes pushed onto the table `T` in order, each read against the table before it, so each
 field type names only declarations already in the table, each at its arity (`Ty.declOk`). A definition naming one not
 yet pushed fails as naming an unknown type. `user` lists the declarations pushed so far. -/
 def appendTypes (err : Surface.TypeDef (RefIn W) → String → LoadError W) :
-    (T : TypeTable) → (user : List (TypeDecl × RefIn W)) → TableOk T → (rest : List (Surface.TypeDef (RefIn W))) →
-    (∀ t ∈ rest, qualifiedName t.name = true ∧ ownedByTazuna t.name = false ∧ builtinName t.name = false) →
-    (T.toList.map (·.name) ++ rest.map (·.name)).Nodup →
-    Except (LoadError W) {r : TypeTable × List (TypeDecl × RefIn W) // TableOk r.1}
+    (T : TypeTable) → (user : List (Declaration × RefIn W)) → TableOk T → (rest : List (NamedType W)) →
+    (∀ t ∈ rest, T.has (.spec t.name) = false) → (rest.map (·.type.name)).Nodup →
+    Except (LoadError W) {r : TypeTable × List (Declaration × RefIn W) // TableOk r.1}
   | T, user, hT, [], _, _ => pure ⟨(T, user), hT⟩
-  | T, user, hT, t :: rest, hnamed, hnd => do
+  | T, user, hT, ⟨t, name, text⟩ :: rest, hfresh, hnd => do
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     let ⟨hn⟩ ← match h : nodup (t.variants.map (·.1)) with
       | some v => throw (err t s!"variant {v} is declared twice")
@@ -1004,48 +1007,47 @@ def appendTypes (err : Surface.TypeDef (RefIn W) → String → LoadError W) :
       | some a => throw (err t s!"two variants have the Erlang atom {a}")
       | none => pure (PLift.up (nodup_none h))
     let σ := t.params.zipIdx.map fun (p, k) => (p, Ty.param k)
-    have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.size t.params.length ∧ q.2.requestsOk = true ∧
-        q.2.declOk T.toList = true ∧ q.2.surfOk = true ∧ q.2.keptFree = true :=
+    have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.has t.params.length ∧ q.2.requestsOk = true ∧
+        q.2.declOk T.decl = true ∧ q.2.surfOk = true ∧ q.2.keptFree = true :=
       fun q hq => by
         obtain ⟨⟨p, k⟩, hk, rfl⟩ := List.mem_map.1 hq
         exact ⟨⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩, rfl, rfl, rfl, rfl⟩
     let ⟨vs, hshape, hvs⟩ ← buildVariants T σ t.params.length hσ (err t) t.variants
-    let d : TypeDecl := { name := t.name, params := t.params, variants := vs }
     have hnames : vs.map (·.name) = t.variants.map (·.1) := by
       have := congrArg (List.map Prod.fst) hshape; simpa [List.map_map, Function.comp_def] using this
-    have hdist : d.Distinct := by
-      refine ⟨by simpa [d, hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
-      have := congrArg (List.map (atomName ·)) hnames
-      simp only [List.map_map, Function.comp_def] at this
-      simpa [d, this] using ha
-    have hp : d.paramsBelow = true := TypeDecl.paramsBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.2
-    have hb : d.namesBelow T.size = true := TypeDecl.namesBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.1
-    have hlist : (T.push ⟨d, hdist, hp, hb⟩).toList = T.toList ++ [d] := TypeTable.toList_push
-    have hpre : T.toList <+: T.toList ++ [d] := List.prefix_append _ _
-    have hmem : ∀ d' ∈ T.toList ++ [d], d' ∈ T.toList ∨ d' = d := fun d' hd' =>
-      (List.mem_append.1 hd').imp id List.mem_singleton.1
-    have hnd' : ((T.toList ++ [d]).map (·.name) ++ rest.map (·.name)).Nodup := by
-      simpa [d, List.map_append, List.append_assoc] using hnd
-    have hT' : TableOk (T.push ⟨d, hdist, hp, hb⟩) := by
-      refine ⟨?_, ?_, ?_⟩ <;> rw [hlist]
-      · intro d' hd' v hv f hf
-        rcases hmem d' hd' with hd' | rfl
-        · obtain ⟨h3, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
-          exact ⟨h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
-        · obtain ⟨-, h3, h5, h6, h7⟩ := (hvs v hv).1 f hf
-          exact ⟨h3, Ty.declOk_mono hpre _ h5, h6, h7⟩
-      · exact (List.nodup_append.1 hnd').1
-      · intro d' hd'
-        rcases hmem d' hd' with hd' | rfl
-        · exact hT.named d' hd'
-        · exact .inr (hnamed t List.mem_cons_self)
-    appendTypes err (T.push ⟨d, hdist, hp, hb⟩) (user ++ [(d, t.pos)]) hT' rest
-      (fun t' ht' => hnamed t' (List.mem_cons_of_mem _ ht')) (by rw [hlist]; exact hnd')
+    let d : CheckedDecl T.has :=
+      { name := .spec name
+        decl := { params := t.params, variants := vs }
+        fresh := hfresh _ List.mem_cons_self
+        distinct := by
+          refine ⟨by simpa [hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
+          have := congrArg (List.map (atomName ·)) hnames
+          simp only [List.map_map, Function.comp_def] at this
+          simpa [this] using ha
+        params := TypeDecl.paramsBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.2
+        within := TypeDecl.within_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1.1 }
+    have hT' : TableOk (T.push d) := ⟨fun d' hd' v hv f hf => by
+      have mono := Ty.declOk_mono fun n e => TypeTable.decl_push (d := d) (n := n) (e := e)
+      rcases List.mem_append.1 hd' with hd' | hd'
+      · obtain ⟨h3, h5, h6, h7⟩ := hT.declared d' hd' v hv f hf
+        exact ⟨h3, mono _ h5, h6, h7⟩
+      · obtain rfl := List.mem_singleton.1 hd'
+        obtain ⟨-, h3, h5, h6, h7⟩ := (hvs v hv).1 f hf
+        exact ⟨h3, mono _ h5, h6, h7⟩, by rw [TypeTable.has_push]; simp [Declaration.adding, hT.noPending, d]⟩
+    have hnd' := List.nodup_cons.1 hnd
+    appendTypes err (T.push d) (user ++ [(d.toDeclaration, t.pos)]) hT' rest (fun t' ht' => by
+      rw [TypeTable.has_push]
+      simp only [Declaration.adding, hfresh t' (List.mem_cons_of_mem _ ht'), Bool.false_or, beq_eq_false_iff_ne]
+      intro he
+      refine hnd'.1 (List.mem_map.2 ⟨t', ht', ?_⟩)
+      show t'.type.name = t.name
+      rw [← t'.text, ← text]
+      exact (congrArg DeclaredName.text he).symm) hnd'.2
 
 def userTypes (types : List (Surface.TypeDef (RefIn W))) : Except (LoadError W)
-    {r : TypeTable × List (TypeDecl × RefIn W) // TableOk r.1} := do
+    {r : TypeTable × List (Declaration × RefIn W) // TableOk r.1} := do
   let err (t : Surface.TypeDef (RefIn W)) (msg : String) : LoadError W := .bugAt t.pos s!"{t.name}: {msg}"
-  let ⟨hnew⟩ ← match h : types.find? (fun t => (prelude.map (·.name)).contains t.name) with
+  let ⟨hnew⟩ ← match h : types.find? (isPreludeName ·.name) with
     | some t => throw (err t "this type is built in")
     | none => pure (PLift.up (List.find?_eq_none.1 h))
   let ⟨order, hord⟩ ← typeOrder err types
@@ -1055,21 +1057,16 @@ def userTypes (types : List (Surface.TypeDef (RefIn W))) : Except (LoadError W)
   let ⟨hqual⟩ ← match h : types.find? (!qualifiedName ·.name) with
     | some t => throw (err t "the name is not a qualified Gleam name")
     | none => pure (PLift.up (List.find?_eq_none.1 h))
-  have hnamed : ∀ t ∈ order.map Subtype.val, qualifiedName t.name = true ∧ ownedByTazuna t.name = false ∧
-      builtinName t.name = false := fun t ht => by
-    obtain ⟨⟨t, htm⟩, -, rfl⟩ := List.mem_map.1 ht
-    have h1 := hlean t htm
-    have h2 := hqual t htm
-    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_true'] at h1 h2
-    exact ⟨by simpa using h2, h1.2, h1.1⟩
-  have hstart : (TypeTable.ofPrelude.toList.map TypeDecl.name ++ (order.map Subtype.val).map
-      (fun t : Surface.TypeDef (RefIn W) => t.name)).Nodup := by
-    rw [TypeTable.ofPrelude, TypeTable.toList_ofList, List.map_map]
-    refine List.nodup_append.2 ⟨by decide, hord, fun a ha b hb hab => ?_⟩
-    obtain ⟨x, -, rfl⟩ := List.mem_map.1 hb
-    have hx : x.1.name ∈ prelude.map (·.name) := by subst hab; exact ha
-    exact hnew x.1 x.2 (List.contains_iff_mem.2 hx)
-  appendTypes err TypeTable.ofPrelude [] prelude_table (order.map Subtype.val) hnamed hstart
+  let named (t : Member types) : NamedType W :=
+    { type := t.1
+      name :=
+        { text := t.1.name
+          qualified := by simpa using hqual t.1 t.2
+          notOwned := by have := hlean t.1 t.2; simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at this; exact this.2
+          notPrelude := by simpa using hnew t.1 t.2 }
+      text := rfl }
+  appendTypes err TypeTable.empty [] emptyTable_ok (order.map named) (fun _ _ => rfl)
+    (by rw [List.map_map]; exact hord)
 
 def writtenOf (p : Definitions W) :
     Except (LoadError W) {all : List (Written W) // (all.map (·.name)).Nodup ∧ ∀ g ∈ all, qualifiedName g.name = true} := do
@@ -1433,7 +1430,7 @@ structure Prepared (W : NodeRef → Prop) where
   table : TableOk T
   c : LoadContext W
   types : c.types = T
-  declared : List (TypeDecl × RefIn W)
+  declared : List (Declaration × RefIn W)
 
 def one {α : Type} (e : Except (LoadError W) α) : Except (List (LoadError W)) α := e.mapError ([·])
 
@@ -1481,8 +1478,7 @@ def prepare (p : Definitions W) (root : String) : Except (List (LoadError W)) (P
   return ⟨T, hT, c, rfl, user⟩
 
 def elabRoot (pr : Prepared W) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadState pr.c pr.T true base) (name : String)
-    (rootTy : Ty)
-    (hroot : rootTy.within prelude.length = true) : Except (LoadError W)
+    (rootTy : Ty) : Except (LoadError W)
     ((st' : LoadState pr.c pr.T true base) × Var st'.G rootTy × RefIn W) := do
   let some i := pr.c.globals.find name | throw (.bug s!"root {name} is not defined")
   let root := pr.c.globals.get i i.isLt
@@ -1494,8 +1490,8 @@ def elabRoot (pr : Prepared W) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadSt
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v, root.pos⟩
   | none =>
-    let got := showTy pr.T t (st.ok.globals t v.mem).within
-    let want := showTy pr.T rootTy (Ty.within_mono pr.T.preludeIn rootTy hroot)
+    let got := showTy t
+    let want := showTy rootTy
     throw (.bugAt root.pos s!"root {root.name} has type {got}; it must be {want}")
 
 /-- A root and all it reaches, elaborated from the empty state. -/
@@ -1512,12 +1508,11 @@ def LoadedRoot.program {rootTy : Ty} (l : LoadedRoot W rootTy) : Program l.pr.T 
 theorem LoadedRoot.placed {rootTy : Ty} (l : LoadedRoot W rootTy) : l.program.Placed W :=
   ⟨l.st.placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
 
-def loadRoot (rootTy : Ty) {p : Surface.Program} (n : Numbered p) (root : String)
-    (hroot : rootTy.within prelude.length = true := by decide) :
+def loadRoot (rootTy : Ty) {p : Surface.Program} (n : Numbered p) (root : String) :
     Except (List PlacedError) (LoadedRoot n.places.Writes rootTy) :=
   Except.mapError (placedErrors n.places) do
     let pr ← prepare n.definitions root
-    let ⟨st, v, _⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
+    let ⟨st, v, _⟩ ← one <| elabRoot pr LoadState.empty root rootTy
     return (⟨pr, st, v⟩ : LoadedRoot _ rootTy)
 
 structure SpecLoad where
@@ -1559,7 +1554,7 @@ def SpecLoad.model (s : SpecLoad) (name : String) :
       doneTy := s.loaded.st.doneTy, sitesNodup := s.loaded.st.sitesNodup, sitesOwned := s.loaded.st.sitesOwned,
       doneBuilt := s.loaded.st.doneBuilt, ok := s.loaded.st.ok, placed := s.loaded.st.placed }
   let ⟨st, m, pl⟩ ← (one <| elabRoot s.loaded.pr st0
-    (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)).mapError (placedErrors s.places)
+    (s.module ++ "." ++ name) (.fn [] (.dsl .model []))).mapError (placedErrors s.places)
   return ⟨withModel s.loaded.program st.pre (st.ok) (st.sitesNodup rfl) st.names m pl.ref,
     ⟨st.placed, pl.holds, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, s.loaded.placed.declared⟩
 

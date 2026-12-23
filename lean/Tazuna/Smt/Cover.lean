@@ -43,7 +43,7 @@ noncomputable def coverModel (L : Layout) (T : TypeTable) (ws : List Val) : Solv
     params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
 
 theorem LayoutFacts.inTypeSort_push {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {t : Ty}
-    (hw : t.within T.size = true) {w : Val} (h : InTypeSort (T := T) L t w) : InTypeSort (T := lf.table) L t w :=
+    (hw : t.within T.has = true) {w : Val} (h : InTypeSort (T := T) L t w) : InTypeSort (T := lf.table) L t w :=
   lf.ofPush (Smt.inTypeSort_push lf.decl hw h)
 
 theorem selectorSorted_coverModel (L : Layout) (T : TypeTable) (ws : List Val) {dts : List Datatype}
@@ -62,7 +62,7 @@ theorem sorted_of_embed {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = som
   decode_sorted _ _ _ (decode_embed _ _ _ h)
 
 theorem LayoutFacts.entry_isStructureFree (lf : LayoutFacts v) :
-    (pendingEntry T).isStructureFree lf.table = true := by
+    pendingEntry.isStructureFree lf.table = true := by
   rw [pendingEntry, Ty.isStructureFree_adt, lf.altsAt, lf.isStructureFreess_push lf.fields_within]
   exact lf.structureFree_spec
 
@@ -201,7 +201,7 @@ theorem within_front {v : ServiceV T} {lf : LayoutFacts v} {s : State v} (h : Wi
 theorem stateTys_isStructureFree {v : ServiceV T} (lf : LayoutFacts v) :
     ∀ t ∈ stateTys v, t.isStructureFree lf.table = true := by
   intro t ht
-  have hw : t ∈ stateTys v → t ≠ pendingTable T → t.within T.size = true := fun ht hne => by
+  have hw : t ∈ stateTys v → t ≠ pendingTable → t.within T.has = true := fun ht hne => by
     simp only [stateTys, List.mem_append, List.mem_map] at ht
     rcases ht with ⟨f, -, rfl⟩ | ⟨m, hm, rfl⟩
     · cases f
@@ -211,7 +211,7 @@ theorem stateTys_isStructureFree {v : ServiceV T} (lf : LayoutFacts v) :
       · rfl
       · exact absurd rfl hne
     · exact lf.table_within (List.mem_map_of_mem hm)
-  by_cases hp : t = pendingTable T
+  by_cases hp : t = pendingTable
   · subst hp; simp [pendingTable, lf.entry_isStructureFree]
   · refine lf.isStructureFree_push (hw ht hp) ?_
     simp only [stateTys, List.mem_append, List.mem_map] at ht
@@ -242,7 +242,7 @@ theorem stepInputs_isStructureFree {v : ServiceV T} {lf : LayoutFacts v} {n b : 
 
 /-- Every type a step input names is within `T`. -/
 theorem stepInputs_within {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp : SymInput L v lf n}
-    (h : inp ∈ stepInputs (L := L) v lf n b) : ∀ t ∈ inp.tys, t.within T.size = true := by
+    (h : inp ∈ stepInputs (L := L) v lf n b) : ∀ t ∈ inp.tys, t.within T.has = true := by
   rw [mem_stepInputs] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;>
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
@@ -272,8 +272,8 @@ theorem embedV_table {T' : TypeTable} {k w : Ty} (x : (Ty.table k w).den T') :
 
 theorem pendingHit_slot {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {sv : List (Bool × List Val)} {i : Nat} (hi : i < sv.length)
     {to : Nat} {zv : Val} (hsv : sv[i] = (true, [.int (Int.ofNat to), zv])) {k : Nat} (hk : zv.is senv.dP k = true) :
-    pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k i
-      (slotsVal (L.dtOf (pendingTable T)) senv.dtT sv) (.int (Int.ofNat to)) = true := by
+    pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k i
+      (slotsVal (L.dtOf pendingTable) senv.dtT sv) (.int (Int.ofNat to)) = true := by
   simp only [pendingHit, pendingSlotV, sel_slotsVal _ _ hi, hsv]
   simp [hk, Val.toBool]
   show Val.beq (.int _) (.int _) = true
@@ -283,7 +283,7 @@ theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : N
     (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf) {p : Step.Pending T v.event}
     (hf : s.pending.find? (·.id == to) = some p) :
     ∃ (k : Fin lf.shapes.length) (j : Fin senv.nT), (∃ fx : Ty.dens T lf.shapes[k].fields, p = lf.shapes[k].pending to fx) ∧
-      pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true := by
+      pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   have hp := List.mem_of_find?_eq_some hf
   have hpid : p.id = to := by simpa using List.find?_some hf
@@ -320,7 +320,7 @@ theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv
     (hl : pv.1 = e :: rest) {w : Val} (hw : embedPending L pv = some w) :
     ∃ (k : Fin lf.shapes.length) (j : Fin senv.nT), j.1 = 0 ∧
       (∃ fx : Ty.dens T lf.shapes[k].fields, pendingOf lf.shapes e.1 (lf.entry e.2) = lf.shapes[k].pending e.1 fx) ∧
-      pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j w (.int (Int.ofNat e.1)) = true := by
+      pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat e.1)) = true := by
   have hco := collD_coll senv.hT
   unfold embedPending at hw
   erw [embedV_table] at hw
@@ -508,7 +508,7 @@ theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v
     (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
-    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.size = true) :
+    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
     (∃ inp ∈ stepInputs (L := L) v lf senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       inp.OfKind s x ∧ CoveredWith L P v chk senv coded etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -658,7 +658,7 @@ theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v
           have hfirst : ∃ (k : Fin lf.shapes.length) (j : Fin senv.nT),
               (s.front (.response to ⟨t, value⟩) = s → j.1 = 0) ∧
               (∃ fx : Ty.dens T lf.shapes[k].fields, p = lf.shapes[k].pending to fx) ∧
-              pendingHit M (L.dtOf (pendingTable T)) senv.dtT senv.dP k j pw (.int (Int.ofNat to)) = true := by
+              pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j pw (.int (Int.ofNat to)) = true := by
             by_cases hfr : s.front (.response to ⟨t, value⟩) = s
             · have hps : s.pending = p :: s.pending.filter (·.id != to) := by
                 have := congrArg State.pending hfr
@@ -740,7 +740,7 @@ theorem covered_front_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv
     {s : State v} (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
-    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.size = true) :
+    (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
     (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       CoveredWith L P v chk senv coded etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧

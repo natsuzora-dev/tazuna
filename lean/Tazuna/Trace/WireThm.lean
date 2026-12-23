@@ -204,7 +204,7 @@ theorem dec_enc : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w :
       (fun t m x w hw => dec_enc t (Ty.comparables_iff.1 ho t m) x w hw) x ws hws
     exact ⟨y, by rw [dec_tuple]; exact hy, erl_tuple_congr he⟩
   | .adt i args, ho, x, w, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [enc_nil] at h
       refine ⟨x, ?_, rfl⟩
@@ -310,7 +310,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0 T) →
     rw [Ty.encodes_tuple, List.all_eq_true] at he
     exact encsBy_isSome name (fun t m y hy => enc_isSome t (he t m) y hy) x fun a b hi => h a b (by rw [idsOf]; exact hi)
   | .adt i args, he, x, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [enc_nil_null]; rfl
     simp only [Ty.encodes_adt, List.all_eq_true] at he
@@ -363,7 +363,7 @@ theorem enc_canonical : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name 
     obtain ⟨ws, hws, rfl⟩ := h
     exact (canonicalAll_iff ws).2 (encsBy_canonical (fun t _ y w hw => enc_canonical t y w hw) x ws hws)
   | .adt i a, x, w, h => by
-    by_cases hi : i = PreludeTy.nil.index
+    by_cases hi : i = .prelude .nil
     · subst hi
       rw [enc_nil_null] at h
       cases h; trivial

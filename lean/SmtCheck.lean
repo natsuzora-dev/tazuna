@@ -18,7 +18,7 @@ def Tazuna.Smt.Solver.runScript (s : Solver) (script : AnyScript) : IO Answer :=
 def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := do s.runScript (← IO.ofExcept script.toScript)
 
 def optI : Ty := Ty.option .int
-def shape : Ty := .adt prelude.length []
+abbrev shape : Ty := .adt (.declared shapeName) []
 
 /-- A value holding it twice is one z3 prints with a `let` unless its header says otherwise. -/
 def ten : Ty := .tuple [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int]
@@ -36,8 +36,8 @@ def guarded (o : E optI) : E .int :=
         (.cons (.ctor ⟨1, by decide⟩ .nil) (.int 0) .nil)))
     ⟨10, rfl⟩ default
 
-def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil) default
-def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil)) default
+def circle : E shape := ctorOf altsAt_shape ⟨1, by decide⟩ (.cons (.int 7) .nil)
+def square : E shape := ctorOf altsAt_shape ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil))
 
 def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil))) default) .nil)
@@ -127,17 +127,18 @@ def tableOfCase (o : E optI) : E (.table .int .str) :=
         (.cons (.ctor ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil) default) .nil))
       ⟨10, rfl⟩ default) .nil)
 
-def recT : Ty := .adt (prelude.length + 2) []
-def recOf (t : E (.table .int .str)) (n : Int) : E recT := .ctor ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil)) default
+def recT : Ty := .adt (.declared recName) []
+theorem comparable_rec : recT.comparable T = true := by simp [recT, altsAt_rec, Alt.tys]
+def recOf (t : E (.table .int .str)) (n : Int) : E recT := ctorOf altsAt_rec ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil))
 def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor ⟨0, by decide⟩ (.cons b .nil) default
 def noBag : E (Ty.option (.bag .int)) := .ctor ⟨1, by decide⟩ .nil default
 
 def eqCases : List (String × (t : Ty) × E t) :=
-  [ ("== on records ignores table order", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
+  [ ("== on records ignores table order", ⟨Ty.bool, .bin (.eq comparable_rec) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
       (recOf (tableOf [(2, str! "b"), (1, str! "a")]) 3) default⟩),
-    ("== on records compares table values", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
+    ("== on records compares table values", ⟨Ty.bool, .bin (.eq comparable_rec) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
       (recOf (tableOf [(2, str! "c"), (1, str! "a")]) 3) default⟩),
-    ("== on records compares other fields", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a")]) 3)
+    ("== on records compares other fields", ⟨Ty.bool, .bin (.eq comparable_rec) (recOf (tableOf [(1, str! "a")]) 3)
       (recOf (tableOf [(1, str! "a")]) 4) default⟩),
     ("== on Options of bags ignores order", ⟨Ty.bool, .bin (.eq rfl) (someBag b3) (someBag (bagOf [2, 1, 2])) default⟩),
     ("!= on Options of bags across variants", ⟨Ty.bool, .bin (.ne rfl) (someBag b3) noBag default⟩),
@@ -175,17 +176,18 @@ def cases : List (String × (t : Ty) × E t) :=
     ("guard taken", ⟨.int, guarded some5⟩),
     ("guard not taken", ⟨.int, guarded (.ctor ⟨0, by decide⟩ (.cons (.int 2) .nil) default)⟩),
     ("no clause binds", ⟨.int, guarded none'⟩),
-    ("shared field of another variant", ⟨.int, .field "id" 0 (by decide) circle default⟩),
+    ("shared field of another variant", ⟨.int, .field "id" 0 (by rw [altsAt_shape]; decide) circle default⟩),
     ("tuple index", ⟨.str, .index (.tuple (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) ⟨1, by decide⟩ default⟩),
     ("tuple value", ⟨.tuple [.int, Ty.bool], .tuple (.cons (.int 1) (.cons tru .nil)) default⟩),
     ("a value that repeats a large part", ⟨.tuple [ten, ten], .tuple (.cons tenE (.cons tenE .nil)) default⟩),
-    ("record update", ⟨.adt (prelude.length + 1) [],
-      .update rfl (.ctor ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) (.keep (.set (.str (str! "b")) .nil)) default⟩),
+    ("record update", ⟨.adt (.declared pairName) [],
+      .update altsAt_pair (ctorOf altsAt_pair ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil)))
+        (.keep (.set (.str (str! "b")) .nil)) default⟩),
     ("lambda call", ⟨.int, .call (.lam (.bin .add (.var .here) (.var (.there .here)) default)) (.cons (.int 2) (.cons (.int 40) .nil))⟩),
     ("case on a record", ⟨.str, .case square
-      (.cons (.ctor ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
-        (.cons (.ctor ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
-      ⟨10, rfl⟩ default⟩),
+      (.cons (patOf altsAt_shape ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
+        (.cons (patOf altsAt_shape ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
+      ⟨10, by simp [shape_patOf, Shape.covers, altsAt_shape, Pats.shapes, Pat.shape]; rfl⟩ default⟩),
     ("length counts code points", ⟨.int, .call (.prim .length [] rfl default) (.cons (.str (str! "e\u0301😀a")) .nil)⟩),
     ("require rejects", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
       (.cons (.bin .lt (.int 2) (.int 1) default) (.cons (.str (str! "no"))

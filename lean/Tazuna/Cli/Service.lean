@@ -106,54 +106,13 @@ def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
-/-- A declared type's name in a line: its short name, followed by the shortest prefix of its fingerprint that tells it
-apart where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the
-declarations' keys `ks`. -/
-def typeName (ks : Array DeclKey) (scope : List Nat) (i : Nat) : Option String := do
-  let k ← ks[i]?
-  let namesakes := (← scope.mapM (ks[·]?)).filter (shortName ·.name == shortName k.name)
-  let others := (namesakes.map (·.fingerprint)).filter (· != k.fingerprint)
-  return if others.isEmpty then shortName k.name else s!"{shortName k.name}~{abbrevDigest k.fingerprint others}"
-
-def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
-  L.types.filterMap fun (t, _) => match t with
-    | .adt i .. => some i
-    | _ => none
-
-section
-private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", [], [⟨ctor, [⟨none, .int⟩]⟩]⟩
-private def events (b : String) : List TypeDecl := [eventOf "a" "Added", eventOf "b" b]
-private def named (b : String) (scope : List Nat) (i : Nat) : Option String :=
-  typeName (TypeText.declKeys (events b)) scope i
-
-#guard named "Removed" [0] 0 == some "Event"
-#guard ((named "Removed" [0, 1] 0).map (·.startsWith "Event~")) == some true
-#guard named "Removed" [0, 1] 0 != named "Removed" [0, 1] 1
-#guard named "Added" [0, 1] 0 != named "Added" [0, 1] 1
-#guard named "Added" [0, 2] 0 == none
-end
-
-def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
-  | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of one, where the solver needs the code to fix it"
-  | .equality t => return s!"`==` on {← t.textBy name}, which holds functions or a type variable"
-  | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
-  | .requestClosure => pure "a function that returns requests is built as a value, which the solver has no value for"
-  | .unsortable t => return s!"a value of {← t.textBy name} holds a structure value or a type variable, which the solver has no value for"
-  | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
-
-theorem _root_.Tazuna.Smt.Unencodable.text_isSome {name : Nat → Option String} {n : Nat}
-    (hname : ∀ i, i < n → (name i).isSome = true) {l : Unencodable} (h : l.within n = true) : (l.text name).isSome = true := by
-  have ht : ∀ t : Ty, t.within n = true → (t.textBy name).isSome = true := fun t ht =>
-    Ty.textBy_isSome hname (sizeOf t + 1) t (Nat.lt_succ_self _) ht
-  cases l <;> simp only [Unencodable.within] at h
-  all_goals first
-    | rfl
-    | (obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (ht _ h); simp [Unencodable.text, hx])
-
-theorem typeName_isSome {ks : Array DeclKey} {scope : List Nat} (hs : ∀ j ∈ scope, j < ks.size) {i : Nat}
-    (hi : i < ks.size) : (typeName ks scope i).isSome = true := by
-  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (mapM_isSome_of (f := (ks[·]?)) scope fun j hj => by simp [hs j hj])
-  simp [typeName, hi, hds]
+def _root_.Tazuna.Smt.Unencodable.text : Unencodable → String
+  | .function t => s!"a function of type {Elab.showTy t} is picked by a value or read out of one, where the solver needs the code to fix it"
+  | .equality t => s!"`==` on {Elab.showTy t}, which holds functions or a type variable"
+  | .builtin n => s!"the built-in {n} builds a structure value, which the solver has no value for"
+  | .requestClosure => "a function that returns requests is built as a value, which the solver has no value for"
+  | .unsortable t => s!"a value of {Elab.showTy t} holds a structure value or a type variable, which the solver has no value for"
+  | .slots t => s!"a value of {Elab.showTy t} the spec writes holds more items than the scope's bounds give"
 
 def foundTrace {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked P W v) (xs : List (Input v)) : Except String TraceFile :=

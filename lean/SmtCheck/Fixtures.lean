@@ -10,18 +10,52 @@ import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Search
 
-/-- The declarations the solver cases name beyond the prelude: a type of two variants, and two records. -/
-def caseDecls : List Tazuna.Ir.TypeDecl :=
-  [{ name := "fixtures.Shape", params := [],
-     variants := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩] },
-   { name := "fixtures.Pair", params := [], variants := [⟨"Pair", [⟨some "n", .int⟩, ⟨some "s", .str⟩]⟩] },
-   { name := "fixtures.Rec", params := [], variants := [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩] }]
-
-/-- The fixtures' declaration table: the prelude, then `caseDecls`. -/
-abbrev T : Tazuna.Ir.TypeTable :=
-  Tazuna.Ir.TypeTable.ofList (Tazuna.Ir.prelude ++ caseDecls) (Tazuna.Ir.TypeDecl.ordered_of_allBelow (by decide)) (List.prefix_append _ _) (by decide) (by decide)
-
 open Tazuna Tazuna.Ir Tazuna.Smt
+
+/-! The declarations the solver cases name beyond the prelude: a type of two variants, and two records. -/
+
+def shapeName : DeclaredName := .spec ⟨"fixtures.Shape", by decide, by decide, by decide⟩
+def pairName : DeclaredName := .spec ⟨"fixtures.Pair", by decide, by decide, by decide⟩
+def recName : DeclaredName := .spec ⟨"fixtures.Rec", by decide, by decide, by decide⟩
+
+abbrev shapeAlts : List (Alt Ty) := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]
+abbrev pairAlts : List (Alt Ty) := [⟨"Pair", [⟨some "n", .int⟩, ⟨some "s", .str⟩]⟩]
+abbrev recAlts : List (Alt Ty) := [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩]
+
+def shapeDecl : CheckedDecl TypeTable.empty.has :=
+  { name := shapeName, decl := { params := [], variants := shapeAlts },
+    fresh := by decide, distinct := by decide, params := by decide, within := by decide }
+def pairDecl : CheckedDecl (TypeTable.empty.push shapeDecl).has :=
+  { name := pairName, decl := { params := [], variants := pairAlts },
+    fresh := by decide, distinct := by decide, params := by decide, within := by decide }
+def recDecl : CheckedDecl ((TypeTable.empty.push shapeDecl).push pairDecl).has :=
+  { name := recName, decl := { params := [], variants := recAlts },
+    fresh := by decide, distinct := by decide, params := by decide, within := by decide }
+
+/-- The fixtures' declaration table. -/
+def T : TypeTable := ((TypeTable.empty.push shapeDecl).push pairDecl).push recDecl
+
+theorem altsAt_shape : TypeDecl.altsAt T (.declared shapeName) [] = shapeAlts :=
+  (TypeDecl.altsAt_push recDecl (by decide) _).trans
+    ((TypeDecl.altsAt_push pairDecl (by decide) _).trans (TypeDecl.altsAt_push_self shapeDecl _))
+theorem altsAt_pair : TypeDecl.altsAt T (.declared pairName) [] = pairAlts :=
+  (TypeDecl.altsAt_push recDecl (by decide) _).trans (TypeDecl.altsAt_push_self pairDecl _)
+theorem altsAt_rec : TypeDecl.altsAt T (.declared recName) [] = recAlts := TypeDecl.altsAt_push_self recDecl _
+
+/-- A constructor of a type whose variants are `alts`: the table is a map, so they are known by proof, not by unfolding. -/
+def ctorOf {Γ : List Ty} {n : TypeName} {args : List Ty} {alts : List (Alt Ty)} (h : TypeDecl.altsAt T n args = alts)
+    (v : Fin alts.length) (es : Exprs T [] Γ (alts.get v).tys) : Expr T [] Γ (.adt n args) :=
+  match alts, h with
+  | _, rfl => .ctor v es default
+
+def patOf {Δ : List Ty} {n : TypeName} {args : List Ty} {alts : List (Alt Ty)} (h : TypeDecl.altsAt T n args = alts)
+    (v : Fin alts.length) (ps : Pats T (alts.get v).tys Δ) : Pat T (.adt n args) Δ :=
+  match alts, h with
+  | _, rfl => .ctor v ps
+
+theorem shape_patOf {Δ : List Ty} {n : TypeName} {args : List Ty} {alts : List (Alt Ty)} (h : TypeDecl.altsAt T n args = alts)
+    (v : Fin alts.length) (ps : Pats T (alts.get v).tys Δ) : (patOf h v ps).shape = .ctor v ps.shapes := by
+  subst h; rfl
 
 -- Here, not where the types are: a derived Repr of a nested type is a partial def, which the engine may not link.
 deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap, EncodeGaps
@@ -64,11 +98,12 @@ theorem allTys_iff {T : TypeTable} {q : Ty → Bool} {Sub : Ty → Type} {N : Ty
     fun ⟨hd, he, hc, hm, hds, hs⟩ => ⟨⟨⟨⟨⟨hd, he⟩, hc⟩, hm⟩, fun d hd => declaredTys_iff.1 (hds d hd)⟩, hs⟩⟩
 /-- The layout facts of a fixture service, its within facts checked here. -/
 def lfOf {T : TypeTable} (v : ServiceV T) : Except String (LayoutFacts v) :=
-  if h : allTys (·.within T.size) (·.toSubscriptionDecl) v.toServiceOf = true then
-    if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.size = true) ∧
-        (responseTy sh.result sh.rejection).within T.size = true then
+  if h : allTys (·.within T.has) (·.toSubscriptionDecl) v.toServiceOf = true then
+    if hs : ∀ sh ∈ shapes v, (∀ t ∈ sh.fields, t.within T.has = true) ∧
+        (responseTy sh.result sh.rejection).within T.has = true then
       if hg : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true then
-        .ok (LayoutFacts.build (allTys_iff.1 h) hs hg)
+        if hf : T.has .pending = false then .ok (LayoutFacts.build hf (allTys_iff.1 h) hs hg)
+        else .error s!"{v.name}: the table already holds the layout's own type"
       else .error s!"{v.name}: a pending shape's field is not ground"
     else .error s!"{v.name}: a pending shape's type is not within the table"
   else .error s!"{v.name}: a service type is not within the table"

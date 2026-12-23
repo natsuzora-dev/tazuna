@@ -17,7 +17,7 @@ end Tazuna.Ir
 namespace Tazuna.Ir.StepExamples
 
 /-- The examples' declaration table: the prelude alone. -/
-abbrev T : TypeTable := TypeTable.ofPrelude
+abbrev T : TypeTable := TypeTable.empty
 
 local instance : Coe String HandleName := ⟨fun s => ⟨"examples", s⟩⟩
 
@@ -97,7 +97,7 @@ private def addValidates : Expr T [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt
 private def addDecide : Expr T [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl default)
     (.cons (.bin .lt (.int 0) (payloadE (.var .here)) default) (.cons (.str (str! "positive"))
-      (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
+      (.cons (.lam (.ctor (i := .prelude .result) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (payloadE (.var .here)) .nil) default) .nil) default)) .nil))))
 private def addEnsures : Expr T [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
   .lam (.bin .le (dataE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
@@ -111,7 +111,7 @@ def add : CommandV T .int .int .int :=
 private def growDecide : Expr T [] [] (Ty.fn [Ty.ownCommandContext .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl default)
     (.cons (.bin .lt (.int 0) (ownPayloadE (.var .here)) default) (.cons (.str (str! "positive"))
-      (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
+      (.cons (.lam (.ctor (i := .prelude .result) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (ownPayloadE (.var .here)) .nil) default) .nil) default)) .nil))))
 private def growEnsures : Expr T [] [] (Ty.fn [Ty.ownAfter .int .int] Ty.bool) :=
   .lam (.bin .le (ownDataE (.field (ft := Ty.ownCommandContext .int .int) "ctx" 0 (by simp) (.var .here) default))

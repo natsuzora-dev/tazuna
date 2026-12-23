@@ -246,7 +246,7 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P
   (HandlerDef.callIn hok.code.service.apply (by le_chain) ⟨(cT.tm, ev.tm, ()), cT.valid, ev.valid.le h1, trivial⟩).bind fun h2 rca =>
   (encodeMachines v.machines senv.machines hok.machines (by le_chain) (R.tables.lift (by le_chain)) rca.1 (now.lift (by le_chain)) (ev.lift (by le_chain))).bind
     fun h3 oc =>
-  let dflt : TmIn _ (L.sort (pendingEntry T)) := ⟨senv.pdflt.id, hok.pdflt.le (by le_chain)⟩
+  let dflt : TmIn _ (L.sort pendingEntry) := ⟨senv.pdflt.id, hok.pdflt.le (by le_chain)⟩
   (encodeStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (oc.1.val.map (·.starts)) oc.1.valid.starts dflt
     (R.nextId.lift (by le_chain)) (R.queued.lift (by le_chain))).bind fun h4 sr =>
   (encodeReactions L lf senv.owners senv.toStepEnv v.reactions senv.code.reactions hok.code.reactions senv.reactions

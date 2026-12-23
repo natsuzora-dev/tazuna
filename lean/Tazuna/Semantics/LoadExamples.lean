@@ -124,16 +124,16 @@ def table : Json := constant "m.table" (tupT [subT, I]) (tuple 30 15 [subRef 30 
 def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
-def loaded (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) :
+def loaded (rootTy : Ty) (j : Json) :
     Except (List Elab.PlacedError) ((T : TypeTable) × Program T rootTy) := do
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
     | .error e => throw [.bug e]
   let n ← (Load.number (← (Load.read w).mapError ([·]))).mapError ([·])
-  return ⟨_, (← Load.loadRoot rootTy n "m.main" hroot).program⟩
+  return ⟨_, (← Load.loadRoot rootTy n "m.main").program⟩
 
-def verdict (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) : String :=
-  match loaded rootTy j hroot with
+def verdict (rootTy : Ty) (j : Json) : String :=
+  match loaded rootTy j with
   | .ok _ => "accepted"
   | .error es => "\n".intercalate <| es.map fun e =>
     let place := match e.place with | some p => s!"{p.file}:{p.line}:{p.col}: " | none => ""
@@ -141,9 +141,8 @@ def verdict (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = tru
 
 def rootStr : Ty := .fn [] .str
 
-def evalMain (ret : Ty) (retJ body : Json) (hret : ret.within prelude.length = true := by decide) : Option ((T : TypeTable) × ret.den T) :=
-  match loaded (.fn [] ret) (program [box, shape] (wellTypedFns ++ [function "m.main" [] retJ body 40]) [table])
-    (by simpa using hret) with
+def evalMain (ret : Ty) (retJ body : Json) : Option ((T : TypeTable) × ret.den T) :=
+  match loaded (.fn [] ret) (program [box, shape] (wellTypedFns ++ [function "m.main" [] retJ body 40]) [table]) with
   | .ok ⟨T, p⟩ => some ⟨T, p.eval ()⟩
   | .error _ => none
 

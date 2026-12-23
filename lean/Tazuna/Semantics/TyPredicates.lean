@@ -34,7 +34,7 @@ def Ty.sorteds (T : TypeTable) (ts : List Ty) : Bool := Ty.sorted T (.tuple ts)
 def Ty.keysKeyables (T : TypeTable) (ts : List Ty) : Bool := Ty.keysKeyable T (.tuple ts)
 
 section
-variable {ts : List Ty} {i : Nat} {args : List Ty} {t k v r : Ty} {ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
+variable {ts : List Ty} {i : TypeName} {args : List Ty} {t k v r : Ty} {ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
 
 @[simp] theorem Ty.isPlain_int : Ty.isPlain T .int = true := rfl
 @[simp] theorem Ty.isPlain_str : Ty.isPlain T .str = true := rfl
@@ -176,12 +176,12 @@ end
 pushed declaration's index is not one such a type names). Restriction: a predicate that asks something of every
 variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
 section push
-variable (d : CheckedDecl T.size)
+variable (d : CheckedDecl T.has)
 
-theorem Ty.sorted_push {t : Ty} (h : t.within T.size = true) : Ty.sorted (T.push d) t = Ty.sorted T t :=
+theorem Ty.sorted_push {t : Ty} (h : t.within T.has = true) : Ty.sorted (T.push d) t = Ty.sorted T t :=
   TyAlg.foldBy_push d _ _ h
 
-theorem Ty.keysKeyable_push {t : Ty} (h : t.within T.size = true) : Ty.keysKeyable (T.push d) t = Ty.keysKeyable T t :=
+theorem Ty.keysKeyable_push {t : Ty} (h : t.within T.has = true) : Ty.keysKeyable (T.push d) t = Ty.keysKeyable T t :=
   congrArg Prod.snd (TyAlg.foldBy_push d _ _ h)
 
 theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T.push d) t = true → Ty.sorted T t = true
@@ -221,12 +221,12 @@ theorem Ty.isStructureFree_pull : (t : Ty) → Ty.isStructureFree (T.push d) t =
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ => rfl
 termination_by t => t.size T
 
-theorem Ty.isStructureFree_push {t : Ty} (hw : t.within T.size = true) (h : Ty.isStructureFree T t = true) :
+theorem Ty.isStructureFree_push {t : Ty} (hw : t.within T.has = true) (h : Ty.isStructureFree T t = true) :
     Ty.isStructureFree (T.push d) t = true :=
   (TyAlg.foldBy_push d _ _ hw).trans h
 
 /-- A key's fields within the table before a push are sorted and structure-free after it when they are before it. -/
-theorem Ty.keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.size = true)
+theorem Ty.keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true)
     (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
     Ty.sorteds (T.push d) fs = true ∧ (Ty.tuple fs).isStructureFree (T.push d) = true :=
   ⟨(Ty.sorted_push d (Ty.within_tuple.2 hw)).trans h.1, Ty.isStructureFree_push d (Ty.within_tuple.2 hw) h.2⟩
@@ -303,7 +303,7 @@ theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable T 
   by_cases hk : ∃ e, k = .request ∧ ts = [e]
   · obtain ⟨e, rfl, rfl⟩ := hk; simp
   · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩]; cases k <;> rfl
-theorem Ty.embeddable_adt {i : Nat} {args : List Ty} : (Ty.adt i args).embeddable T = true ↔
+theorem Ty.embeddable_adt {i : TypeName} {args : List Ty} : (Ty.adt i args).embeddable T = true ↔
     ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, t.embeddable T = true := by
   simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_adt, List.all_eq_true, Ty.isStructureFree_adt_iff]
   exact ⟨fun h a ha t ht => ⟨h.1 a ha t ht, h.2 a ha t ht⟩,
@@ -314,7 +314,7 @@ theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true �
     Ty.isStructureFrees_iff]
   exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
 
-theorem Ty.embeddable_push (d : CheckedDecl T.size) {t : Ty} (h : t.within T.size = true) :
+theorem Ty.embeddable_push (d : CheckedDecl T.has) {t : Ty} (h : t.within T.has = true) :
     Ty.embeddable (T.push d) t = Ty.embeddable T t := by
   rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
     Ty.structureFreeAlg.fold_push d h]
