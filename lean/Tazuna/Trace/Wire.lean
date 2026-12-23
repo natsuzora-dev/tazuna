@@ -101,8 +101,8 @@ theorem enc_nil_null (a : List Ty) (x : (Ty.adt (.prelude .nil) a).den0 T) :
   rw [TypeDecl.altsAt_nil]
   intro y; match y with | .inl () => rfl
 
-theorem enc_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt i a).den0 T) :
-    enc name (.adt i a) x = encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) := by
+theorem enc_adt {n : TypeName} (hi : n ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt n a).den0 T) :
+    enc name (.adt n a) x = encAlts _ (Adt.toAlts x) (fun _ y => encs name _ y) := by
   rw [enc, ite_eq_right hi]
 
 end
@@ -213,8 +213,8 @@ theorem dec_nil (a : List Ty) (w : Wire) :
   rw [dec.eq_def]
   exact ite_eq_left rfl
 
-theorem dec_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (w : Wire) :
-    dec lookup (.adt i a) w (T := T) =
+theorem dec_adt {n : TypeName} (hi : n ≠ .prelude .nil) (a : List Ty) (w : Wire) :
+    dec lookup (.adt n a) w (T := T) =
       ((variantOf? w).bind fun (tag, kvs) => decAlts kvs tag _ fun _ keys => decFields lookup kvs _ keys).map Adt.ofAlts := by
   rw [dec.eq_def]
   exact ite_eq_right hi

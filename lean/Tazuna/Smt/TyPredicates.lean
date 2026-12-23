@@ -39,9 +39,9 @@ theorem Ty.eqables_iff : Ty.eqables T ts = true ↔ ∀ t ∈ ts, Ty.eqable T t 
   induction ts with
   | nil => simp
   | cons t ts ih => simp [ih]
-@[simp] theorem Ty.eqable_adt {i : TypeName} {args : List Ty} :
-    Ty.eqable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.eqable T) := by
-  simp only [Ty.eqable]; rw [TyAlg.foldBy_adt T.eqable i args]; simp [Ty.eqableAlg, Function.comp_def, Ty.eqable]
+@[simp] theorem Ty.eqable_adt {m : TypeName} {args : List Ty} :
+    Ty.eqable T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.eqable T) := by
+  simp only [Ty.eqable]; rw [TyAlg.foldBy_adt T.eqable m args]; simp [Ty.eqableAlg, Function.comp_def, Ty.eqable]
 end
 
 theorem sortable_of_sorted : (t : Ty) → t.sorted T = true → t.sortable T = true

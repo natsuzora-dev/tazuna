@@ -16,18 +16,18 @@ structure TableOk (T : TypeTable) : Prop where
   noPending : T.has .pending = false
 
 /-- The prelude's declarations, in every table. -/
-def PreludeTy.only : TypeName → Option TypeDecl
+def preludeDecl : TypeName → Option TypeDecl
   | .prelude p => some p.decl
   | .declared _ => none
 
-theorem TypeTable.decl_of_only (T : TypeTable) : ∀ n d, PreludeTy.only n = some d → T.decl n = some d
+theorem TypeTable.decl_of_prelude (T : TypeTable) : ∀ n d, preludeDecl n = some d → T.decl n = some d
   | .prelude _, _, h => h
 
 theorem PreludeTy.fieldsOk (T : TypeTable) (p : PreludeTy) : p.decl.FieldsOk T := by
   have h : p.decl.variants.all (fun v => v.fields.all fun f =>
-      f.ty.requestsOk && (f.ty.declOk PreludeTy.only && (f.ty.surfOk && f.ty.keptFree))) = true := by cases p <;> decide
+      f.ty.requestsOk && (f.ty.declOk preludeDecl && (f.ty.surfOk && f.ty.keptFree))) = true := by cases p <;> decide
   simp only [List.all_eq_true, Bool.and_eq_true] at h
-  exact fun v hv f hf => have ⟨h1, h2, h3, h4⟩ := h v hv f hf; ⟨h1, Ty.declOk_mono T.decl_of_only _ h2, h3, h4⟩
+  exact fun v hv f hf => have ⟨h1, h2, h3, h4⟩ := h v hv f hf; ⟨h1, Ty.declOk_mono T.decl_of_prelude _ h2, h3, h4⟩
 
 theorem TableOk.fields {T : TypeTable} (hT : TableOk T) : {n : TypeName} → {d : TypeDecl} → T.decl n = some d →
     d.FieldsOk T
@@ -37,7 +37,7 @@ theorem TableOk.fields {T : TypeTable} (hT : TableOk T) : {n : TypeName} → {d 
 theorem emptyTable_ok : TableOk TypeTable.empty := ⟨nofun, rfl⟩
 
 theorem Prim.ty_ok (p : Prim) : p.ty.paramsBelow p.sig.tvars.length = true ∧
-    p.ty.requestsOk = true ∧ p.ty.declOk PreludeTy.only = true := by
+    p.ty.requestsOk = true ∧ p.ty.declOk preludeDecl = true := by
   cases p <;> decide
 
 theorem TypeDecl.accessor_mem {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :

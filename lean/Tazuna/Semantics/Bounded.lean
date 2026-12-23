@@ -45,8 +45,8 @@ abbrev Ty.maxItemsOkAlts (n : Option Nat) (vs : List (Alt Ty)) (x : (Ty.semAltsW
 theorem Ty.maxItemsOk_tuple (n : Option Nat) (ts : List Ty) (x : (Ty.tuple ts).den0 T) :
     Ty.maxItemsOk n (.tuple ts) x = Ty.maxItemsOks n ts x := by simp only [Ty.maxItemsOk]
 
-theorem Ty.maxItemsOk_adt (n : Option Nat) (i : TypeName) (args : List Ty) (x : (Ty.adt i args).den0 T) :
-    Ty.maxItemsOk n (.adt i args) x = Ty.maxItemsOkAlts n _ (Adt.toAlts x) := by simp only [Ty.maxItemsOk]
+theorem Ty.maxItemsOk_adt (n : Option Nat) (m : TypeName) (args : List Ty) (x : (Ty.adt m args).den0 T) :
+    Ty.maxItemsOk n (.adt m args) x = Ty.maxItemsOkAlts n _ (Adt.toAlts x) := by simp only [Ty.maxItemsOk]
 
 /-- A named collection within its bound `m`, and the collections inside its items within `n`. -/
 def Ty.named (n : Option Nat) (m : Nat) : (t : Ty) → t.den0 T → Bool

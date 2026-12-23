@@ -64,28 +64,28 @@ theorem Sent_table {k v : Ty} {x : (Ty.table k v).den T} :
     Sent H S (.table k v) x ↔ ∀ e ∈ Ty.entries x, Sent H S k e.1 ∧ Sent H S v e.2 := by simp only [Sent]
 theorem Sent_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : Sent H S (.tuple ts) x ↔ Sents H S ts x := by
   simp only [Sent, Sents]
-theorem Sent_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
-    Sent H S (.adt i args) x ↔ SentAlts H S _ (Adt.toAlts x) := by simp only [Sent, SentAlts, Sents]
+theorem Sent_adt {n : TypeName} {args : List Ty} {x : (Ty.adt n args).den T} :
+    Sent H S (.adt n args) x ↔ SentAlts H S _ (Adt.toAlts x) := by simp only [Sent, SentAlts, Sents]
 theorem Sent_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     Sent H S (.fn ps r) f ↔ ∀ xs, Sents H S ps xs → Sent H S r (f xs) := by simp only [Sent, Sents]
 theorem Sent_requestClosure {ps : List Ty} {r : Ty} {f : (Ty.dsl .requestClosure [.fn ps r]).den T} :
     Sent H S (.dsl .requestClosure [.fn ps r]) f ↔
       ∀ xs, Sents H S ps xs → Sent H S r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs) := by
   simp only [Sent, Sents]
-theorem Sent_command {r e c i j : Ty} {x : (Ty.dsl .command [r, e, c, i, j]).den T} :
-    Sent H S (.dsl .command [r, e, c, i, j]) x ↔ .command (x : CommandOf T r e c i j).1.handle r e c i j ∈ H := by
+theorem Sent_command {r e c n j : Ty} {x : (Ty.dsl .command [r, e, c, n, j]).den T} :
+    Sent H S (.dsl .command [r, e, c, n, j]) x ↔ .command (x : CommandOf T r e c n j).1.handle r e c n j ∈ H := by
   simp only [Sent]
-theorem Sent_query {r c i o : Ty} {x : (Ty.dsl .query [r, c, i, o]).den T} :
-    Sent H S (.dsl .query [r, c, i, o]) x ↔ .query (x : QueryOf T r c i o).1.handle r c i o ∈ H := by simp only [Sent]
-theorem Sent_ownCommand {r e i j : Ty} {x : (Ty.dsl .ownCommand [r, e, i, j]).den T} :
-    Sent H S (.dsl .ownCommand [r, e, i, j]) x ↔ .ownCommand (x : OwnCommandOf T r e i j).1.handle r e i j ∈ H := by
+theorem Sent_query {r c n o : Ty} {x : (Ty.dsl .query [r, c, n, o]).den T} :
+    Sent H S (.dsl .query [r, c, n, o]) x ↔ .query (x : QueryOf T r c n o).1.handle r c n o ∈ H := by simp only [Sent]
+theorem Sent_ownCommand {r e n j : Ty} {x : (Ty.dsl .ownCommand [r, e, n, j]).den T} :
+    Sent H S (.dsl .ownCommand [r, e, n, j]) x ↔ .ownCommand (x : OwnCommandOf T r e n j).1.handle r e n j ∈ H := by
   simp only [Sent]
-theorem Sent_ownQuery {r i o : Ty} {x : (Ty.dsl .ownQuery [r, i, o]).den T} :
-    Sent H S (.dsl .ownQuery [r, i, o]) x ↔ .ownQuery (x : OwnQueryOf T r i o).1.handle r i o ∈ H := by simp only [Sent]
-theorem Sent_externalCommand {i o j : Ty} {x : (Ty.dsl .externalCommand [i, o, j]).den T} :
-    Sent H S (.dsl .externalCommand [i, o, j]) x ↔ .externalCommand (x : HandleName) i o j ∈ H := by simp only [Sent]
-theorem Sent_externalQuery {i o : Ty} {x : (Ty.dsl .externalQuery [i, o]).den T} :
-    Sent H S (.dsl .externalQuery [i, o]) x ↔ .externalQuery (x : HandleName × Fun T (Ty.fn [i, o] .bool)).1 i o ∈ H := by
+theorem Sent_ownQuery {r n o : Ty} {x : (Ty.dsl .ownQuery [r, n, o]).den T} :
+    Sent H S (.dsl .ownQuery [r, n, o]) x ↔ .ownQuery (x : OwnQueryOf T r n o).1.handle r n o ∈ H := by simp only [Sent]
+theorem Sent_externalCommand {n o j : Ty} {x : (Ty.dsl .externalCommand [n, o, j]).den T} :
+    Sent H S (.dsl .externalCommand [n, o, j]) x ↔ .externalCommand (x : HandleName) n o j ∈ H := by simp only [Sent]
+theorem Sent_externalQuery {n o : Ty} {x : (Ty.dsl .externalQuery [n, o]).den T} :
+    Sent H S (.dsl .externalQuery [n, o]) x ↔ .externalQuery (x : HandleName × Fun T (Ty.fn [n, o] .bool)).1 n o ∈ H := by
   simp only [Sent]
 theorem Sent_request {e : Ty} {x : (Ty.dsl .request [e]).den T} :
     Sent H S (.dsl .request [e]) x ↔ RequestV.Sent H S (x : RequestV T e) := by
@@ -186,8 +186,8 @@ theorem Alts.sent_cast {vs ws : List (Alt Ty)} (e : vs = ws) {x : Ty.alts T vs} 
     SentAlts H S ws (cast (congrArg (Ty.alts T) e) x) := by
   subst e; exact h
 
-theorem Sent_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : SentAlts H S _ x) :
-    Sent H S (.adt i args) (Adt.ofAlts x) :=
+theorem Sent_ofAlts {n : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T n args)} (h : SentAlts H S _ x) :
+    Sent H S (.adt n args) (Adt.ofAlts x) :=
   Sent_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 
 mutual

@@ -90,9 +90,9 @@ abbrev Ty.semAltsWith (D : Dsl → List Ty → Carrier) (T : TypeTable) (vs : Li
   Ty.semAlg.foldAlts T vs D
 
 /-- A declared type means its variants at its arguments. -/
-theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (i : TypeName) (args : List Ty) :
-    Ty.semWith D T (.adt i args) = Ty.semAltsWith D T (TypeDecl.altsAt T i args) :=
-  congrFun (TyAlg.fold_adt T i args) D
+theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (n : TypeName) (args : List Ty) :
+    Ty.semWith D T (.adt n args) = Ty.semAltsWith D T (TypeDecl.altsAt T n args) :=
+  congrFun (TyAlg.fold_adt T n args) D
 
 @[simp] theorem Ty.semAltsWith_nil (D : Dsl → List Ty → Carrier) (T : TypeTable) :
     Ty.semAltsWith D T [] = ⟨Empty, fun _ _ => false⟩ := rfl
@@ -119,27 +119,27 @@ theorem Carrier.beq_cast (S S' : Carrier) (e : S = S') (a b : S.1) :
     S'.2 (cast (congrArg Sigma.fst e) a) (cast (congrArg Sigma.fst e) b) = S.2 a b := by subst e; rfl
 
 /-- A value of a declared type as a value of its variants at its arguments (`Ty.semWith_adt`), and back. -/
-def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
-    (x : (Ty.semWith D T (.adt i args)).1) : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1 :=
-  cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)) x
+def Adt.toAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {n : TypeName} {args : List Ty}
+    (x : (Ty.semWith D T (.adt n args)).1) : (Ty.semAltsWith D T (TypeDecl.altsAt T n args)).1 :=
+  cast (congrArg Sigma.fst (Ty.semWith_adt D T n args)) x
 
-def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
-    (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) : (Ty.semWith D T (.adt i args)).1 :=
-  cast (congrArg Sigma.fst (Ty.semWith_adt D T i args)).symm y
+def Adt.ofAlts {D : Dsl → List Ty → Carrier} {T : TypeTable} {n : TypeName} {args : List Ty}
+    (y : (Ty.semAltsWith D T (TypeDecl.altsAt T n args)).1) : (Ty.semWith D T (.adt n args)).1 :=
+  cast (congrArg Sigma.fst (Ty.semWith_adt D T n args)).symm y
 
 section
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} {i : TypeName} {args : List Ty}
+variable {D : Dsl → List Ty → Carrier} {T : TypeTable} {n : TypeName} {args : List Ty}
 
-@[simp] theorem Adt.toAlts_ofAlts (y : (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).1) :
+@[simp] theorem Adt.toAlts_ofAlts (y : (Ty.semAltsWith D T (TypeDecl.altsAt T n args)).1) :
     Adt.toAlts (Adt.ofAlts (D := D) y) = y := by simp [Adt.toAlts, Adt.ofAlts]
 
-@[simp] theorem Adt.ofAlts_toAlts (x : (Ty.semWith D T (.adt i args)).1) : Adt.ofAlts (Adt.toAlts x) = x := by
+@[simp] theorem Adt.ofAlts_toAlts (x : (Ty.semWith D T (.adt n args)).1) : Adt.ofAlts (Adt.toAlts x) = x := by
   simp [Adt.toAlts, Adt.ofAlts]
 
 /-- `==` on a declared type is `==` on its variants. -/
-theorem Adt.beq_toAlts (x y : (Ty.semWith D T (.adt i args)).1) :
-    (Ty.semWith D T (.adt i args)).2 x y = (Ty.semAltsWith D T (TypeDecl.altsAt T i args)).2 (Adt.toAlts x) (Adt.toAlts y) :=
-  (Carrier.beq_cast _ _ (Ty.semWith_adt D T i args) x y).symm
+theorem Adt.beq_toAlts (x y : (Ty.semWith D T (.adt n args)).1) :
+    (Ty.semWith D T (.adt n args)).2 x y = (Ty.semAltsWith D T (TypeDecl.altsAt T n args)).2 (Adt.toAlts x) (Adt.toAlts y) :=
+  (Carrier.beq_cast _ _ (Ty.semWith_adt D T n args) x y).symm
 
 end
 

@@ -78,7 +78,7 @@ def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .query _ _ _ _ a => [.tuple a.Γ]
 
 mutual
-/-- A hash of a type for `Layout.index`: an adt by its index and arguments alone, so equal types hash alike and the
+/-- A hash of a type for `Layout.index`: a declared type by its name and arguments alone, so equal types hash alike and the
 lookup's one compare settles the rest. -/
 def tyHash : Ty → UInt64
   | .int => 1
@@ -453,8 +453,8 @@ def addTyssWith (T : TypeTable) (L : Layout) (vs : List (Alt Ty)) : Layout :=
 theorem addTyWith_tuple {T : TypeTable} {L : Layout} {ts : List Ty} :
     addTyWith slots dsl T L (.tuple ts) = (addTysWith slots dsl T L ts).push (.tuple ts) := by
   rw [addTyWith]; rfl
-theorem addTyWith_adt {T : TypeTable} {L : Layout} {i : TypeName} {a : List Ty} :
-    addTyWith slots dsl T L (.adt i a) = (addTyssWith slots dsl T L (TypeDecl.altsAt T i a)).push (.adt i a) := by
+theorem addTyWith_adt {T : TypeTable} {L : Layout} {n : TypeName} {a : List Ty} :
+    addTyWith slots dsl T L (.adt n a) = (addTyssWith slots dsl T L (TypeDecl.altsAt T n a)).push (.adt n a) := by
   rw [addTyWith]; rfl
 theorem addTyWith_fn {T : TypeTable} {L : Layout} {ps : List Ty} {r : Ty} :
     addTyWith slots dsl T L (.fn ps r) = addTyWith slots dsl T (addTysWith slots dsl T L ps) r := by

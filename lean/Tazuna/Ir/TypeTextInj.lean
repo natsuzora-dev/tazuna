@@ -99,7 +99,7 @@ theorem words_list (P : List Ty) (ih : ∀ x ∈ P, ∀ y r r', words F x ++ r =
     obtain ⟨rfl, rfl⟩ := words_list P ih a b r r' (fun z hz => hP z (List.mem_cons_of_mem _ hz)) h'
     exact ⟨rfl, rfl⟩
 
-theorem adt_of_head {t : Ty} {i : TypeName} {a : List Ty} (h : t.head = .decl i a) : t = .adt i a := by
+theorem adt_of_head {t : Ty} {n : TypeName} {a : List Ty} (h : t.head = .decl n a) : t = .adt n a := by
   match t with
   | .adt _ _ => simp only [Ty.head, TyHead.decl.injEq] at h; obtain ⟨rfl, rfl⟩ := h; rfl
   | .int | .str | .bool | .list _ | .bag _ | .table _ _ | .point .day | .point .ms | .span | .id | .dsl .. | .tuple _

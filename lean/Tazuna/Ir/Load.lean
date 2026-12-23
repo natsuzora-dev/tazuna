@@ -206,10 +206,8 @@ theorem LoadContext.owner_inj (c : LoadContext W) {k1 k2 : Applied}
     obtain ⟨x, hx, rfl⟩ := hy
     exact showTy_item (sizeOf x + 1) x (by omega) (hc x hx)
   have hs := applied_inj (item a hc1) (item b hc2) (congrArg String.toList he)
-  have hab := showsAll_inj (a ++ b) (fun x _ y s hx hy hxs hys =>
-      showTy_inj (sizeOf x + 1) x y (by omega) hx hy (hxs.symm.trans hys))
-    (fun x hx => List.mem_append_left _ hx) (Ty.builts_iff.2 hc1) (Ty.builts_iff.2 hc2) (shows_map a)
-    (hs ▸ shows_map b)
+  have hab : a = b := showTys_inj (fun x _ y => showTy_inj (sizeOf x + 1) x y (by omega)) (Ty.builts_iff.2 hc1)
+    (Ty.builts_iff.2 hc2) hs
   rw [hab]
 
 def LoadContext.TypeAt (c : LoadContext W) (T : TypeTable) (n : Nat) (args : List Ty) (t : Ty) : Prop :=

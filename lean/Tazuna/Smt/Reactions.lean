@@ -61,7 +61,7 @@ variable {L : Layout} {M : SolverModel} {d e : Ty}
 theorem up_rctx (hrd : d.isStructureFree T = true) (h : (Ty.reactionContext d).isStructureFree T = true) (dat : d.den0 T)
     (now : Int) :
     Ty.up (T := T) _ h (.inl (dat, now, ()) : (Ty.reactionContext d).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .reactionContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .reactionContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inl _ _ _ (by simp [hrd, Ty.instFields, Ty.inst]) _).trans ?_
@@ -73,7 +73,7 @@ theorem up_rctx (hrd : d.isStructureFree T = true) (h : (Ty.reactionContext d).i
 theorem up_actx (hrd : d.isStructureFree T = true) (h : (Ty.applyContext d).isStructureFree T = true) (dat : d.den0 T)
     (now : Int) :
     Ty.up (T := T) _ h (.inl (dat, now, ()) : (Ty.applyContext d).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .applyContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .applyContext) (args := [d]) (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inl _ _ _ (by simp [hrd, Ty.instFields, Ty.inst]) _).trans ?_
@@ -157,7 +157,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     have hfX : X.Holds M rc.fits ↔ X0.Holds M rc.fits :=
       TermTable.Holds.le (by le_chain) hrc.built.fits.1
     have IH := hr X x6 M dat tnow ev hcx hev
-    have hl' := fun hf => hl X x1 M hf (.inl (dat, tnow, ()), ev, ()) 
+    have hl' := fun hf => hl X x1 M hf (.inl (dat, tnow, ()), ev, ())
       ⟨_, _, rfl, relV_up _ _ _ _ hcx, _, _, rfl, relV_up _ _ _ _ hev, rfl⟩
     have hcH : X.Holds M c'.tm ↔ X.Holds M rc.fits ∧ X.Holds M l.2.tm ∧ X.Holds M r.2.tm := by
       rw [hc' X x8 M]; exact and_congr_right fun _ => hc X x7 M

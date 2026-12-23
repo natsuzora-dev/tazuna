@@ -417,7 +417,7 @@ theorem envCodes_sound {caps : List (Ty × Nat)}
     {X : TermTable} → SoundG W (fun σ => CodesOk W L P ds H Γ σ.1.val) (envCodes (L := L) Γ hd hf ρ (t := X))
   | [], _, _, (), _, _, _ => soundG_pure trivial
   | t :: Γ, hd, hf, (x, xs), ha, hs, _ => by
-    refine soundG_bind (soundG_orGap_of fun hy => lacks_named (Bool.eq_false_iff.2 fun hst => ?_)) fun _ _ _ =>
+    refine soundG_bind (soundG_orGap_of fun hy => lacks_placed (Bool.eq_false_iff.2 fun hst => ?_)) fun _ _ _ =>
       soundG_bind (envCodes_sound hc Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
         fun p hp => hs p (by simp [Dens.mapMem_cons, hp])) fun _ _ hcs => soundG_pure
         ⟨codeOk_term (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (ha t (by simp)) _, hcs⟩

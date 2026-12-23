@@ -8,15 +8,15 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-theorem Ty.holdsFn_adt_false {i : TypeName} {args : List Ty} :
-    Ty.holdsFn T (.adt i args) = false ↔ ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
+theorem Ty.holdsFn_adt_false {n : TypeName} {args : List Ty} :
+    Ty.holdsFn T (.adt n args) = false ↔ ∀ a ∈ TypeDecl.altsAt T n args, ∀ t ∈ a.tys, Ty.holdsFn T t = false := by
   simp
 
 /-- In a checked table a field of a declared type applied at its arity to ground arguments is ground and names
 declarations at their arity. -/
-theorem TableOk.alts_ground (hT : TableOk T) {i : TypeName} {args : List Ty} (hd : Ty.declOk T.decl (.adt i args) = true)
-    (hp : Ty.paramsBelow 0 (.adt i args) = true) :
-    ∀ a ∈ TypeDecl.altsAt T i args, ∀ u ∈ a.tys, u.paramsBelow 0 = true ∧ u.declOk T.decl = true := by
+theorem TableOk.alts_ground (hT : TableOk T) {n : TypeName} {args : List Ty} (hd : Ty.declOk T.decl (.adt n args) = true)
+    (hp : Ty.paramsBelow 0 (.adt n args) = true) :
+    ∀ a ∈ TypeDecl.altsAt T n args, ∀ u ∈ a.tys, u.paramsBelow 0 = true ∧ u.declOk T.decl = true := by
   obtain ⟨⟨d, hdi, hl⟩, ha⟩ := Ty.declOk_adt.1 hd
   have hp' : ∀ a ∈ args, Ty.paramsBelow 0 a = true := Ty.paramsBelows_iff.1 (by simpa [Ty.paramsBelow] using hp)
   rw [TypeDecl.altsAt_of_decl hdi]

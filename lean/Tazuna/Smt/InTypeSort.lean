@@ -118,9 +118,9 @@ theorem intoSortAltsMem_inSorts : (vs : List (Alt Ty)) → (f : (a : Alt Ty) →
 
 /-- The datatype a layout gives a declared type: one constructor coding no value when the type has no variants, else
 one per variant with its field sorts. -/
-theorem datatype_adt {i : TypeName} {a : List Ty} {n : Nat} {D : Datatype} (h : L.datatype? T (.adt i a, n) = some D) :
-    (TypeDecl.altsAt T i a = [] ∧ D = ⟨[[]]⟩) ∨
-      ∃ fss, TypeDecl.altsAt T i a ≠ [] ∧ (TypeDecl.altsAt T i a).mapM (·.tys.mapM L.sort?) = some fss ∧ D = ⟨fss⟩ := by
+theorem datatype_adt {m : TypeName} {a : List Ty} {n : Nat} {D : Datatype} (h : L.datatype? T (.adt m a, n) = some D) :
+    (TypeDecl.altsAt T m a = [] ∧ D = ⟨[[]]⟩) ∨
+      ∃ fss, TypeDecl.altsAt T m a ≠ [] ∧ (TypeDecl.altsAt T m a).mapM (·.tys.mapM L.sort?) = some fss ∧ D = ⟨fss⟩ := by
   simp only [Layout.datatype?] at h
   split at h
   · rename_i he; exact .inl ⟨he, (Option.some.inj h).symm⟩

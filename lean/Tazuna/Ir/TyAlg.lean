@@ -1,4 +1,4 @@
-import Tazuna.Ir.TyWithin
+import Tazuna.Ir.Declaration
 import Std.Data.HashMap
 
 /-! A type's meaning in an algebra: one recursion on the type, where a declared type reads its declaration's meaning
@@ -180,7 +180,7 @@ theorem interpVariants_inst (S : Entries α) (args : List Ty) : (vs : List (Alt 
     simp only [interpVariants, Ty.instss, Alt.tys, hf, interps_inst S args, interpVariants_inst S args vs]
 
 section
-variable {S S' : Entries α} {N : DeclaredName → Bool} (h : ∀ n : TypeName, n.among N = true → S n = S' n)
+variable {S S' : Entries α} {N : DeclaredName → Bool} (h : ∀ n : TypeName, n.within N = true → S n = S' n)
 include h
 
 -- The list theorems use `h` only through `interp_congr`, which the linter does not see across the mutual block.
@@ -231,7 +231,7 @@ theorem prelude_eq (S : Decls α) (p : PreludeTy) : A.prelude p = A.entry (A.wit
   cases p <;> rfl
 
 theorem withPrelude_congr {S S' : Decls α} {N : DeclaredName → Bool} (h : ∀ n, N n = true → S n = S' n) :
-    ∀ n : TypeName, n.among N = true → A.withPrelude S n = A.withPrelude S' n
+    ∀ n : TypeName, n.within N = true → A.withPrelude S n = A.withPrelude S' n
   | .prelude _, _ => rfl
   | .declared n, hn => h n hn
 
@@ -321,8 +321,8 @@ theorem interpVariants_noParam (env env' : Env α) {d : TypeDecl} (h : d.noParam
 end
 
 /-- A declaration after `l` changes the meaning of no name of `l`. -/
-theorem declsOf_push {l : List Declaration} {d : Declaration} (hf : Declaration.among l d.name = false) :
-    ∀ n, Declaration.among l n = true → A.declsOf (l ++ [d]) n = A.declsOf l n := fun n hn => by
+theorem declsOf_push {l : List Declaration} {d : Declaration} (hf : Declaration.names l d.name = false) :
+    ∀ n, Declaration.names l n = true → A.declsOf (l ++ [d]) n = A.declsOf l n := fun n hn => by
   rw [declsOf, declsFrom_append]
   exact ite_eq_right fun e => by rw [e, hf] at hn; cases hn
 

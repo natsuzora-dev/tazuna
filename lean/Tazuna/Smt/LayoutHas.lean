@@ -73,8 +73,8 @@ section HasStep
 variable {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
 theorem HasWith_tuple {ts : List Ty} :
     HasWith L D T (.tuple ts) ↔ HasWiths L D T ts ∧ (L.find? (.tuple ts)).isSome := by simp only [HasWith]
-theorem HasWith_adt {i : TypeName} {a : List Ty} :
-    HasWith L D T (.adt i a) ↔ HasWithss L D T (TypeDecl.altsAt T i a) ∧ (L.find? (.adt i a)).isSome := by
+theorem HasWith_adt {n : TypeName} {a : List Ty} :
+    HasWith L D T (.adt n a) ↔ HasWithss L D T (TypeDecl.altsAt T n a) ∧ (L.find? (.adt n a)).isSome := by
   simp only [HasWith]
 theorem HasWith_id : HasWith L D T .id ↔ (L.find? .id).isSome := by simp only [HasWith]
 theorem HasWith_list {t : Ty} : HasWith L D T (.list t) ↔
@@ -148,7 +148,7 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
   | .int, _ | .str, _ | .point _, _ | .param _, _ | .span, _ | .bool, _ => by simp only [HasWith]
 termination_by t => t.size T
 
-/-- Restriction: `HasWith` of any type after a push holds before it (the pushed index has no variants before it). -/
+/-- Restriction: `HasWith` of any type after a push holds before it (the pushed name has no variants before it). -/
 theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.has) :
     (t : Ty) → HasWith L D (T.push d) t → HasWith L D T t
   | .tuple ts, h => by

@@ -235,9 +235,9 @@ def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .fn .. | .param _ => false
 termination_by t => t.size T
 
-theorem fitsAll_adt {L : Layout} {n : Option Nat} {i : TypeName} {a : List Ty} :
-    fitsAll L T n (.adt i a) = ((L.find? (.adt i a)).isSome &&
-      (TypeDecl.altsAt T i a).all fun b => b.tys.all (fitsAll L T n)) := by
+theorem fitsAll_adt {L : Layout} {n : Option Nat} {m : TypeName} {a : List Ty} :
+    fitsAll L T n (.adt m a) = ((L.find? (.adt m a)).isSome &&
+      (TypeDecl.altsAt T m a).all fun b => b.tys.all (fitsAll L T n)) := by
   rw [fitsAll]; simp
 
 theorem fitsAll_tuple {L : Layout} {n : Option Nat} {ts : List Ty} :

@@ -115,7 +115,7 @@ theorem surfOfs_ofTys (args : List ITy) (σ : List (Nat × ITy)) : (ts : List Ty
     simp [surfOfs?, ofTys, h1, h2]
 end
 
-theorem length_ofTys (args : List ITy) : (ts : List Ty) → 
+theorem length_ofTys (args : List ITy) : (ts : List Ty) →
     (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (ofTys args ts hp).length = ts.length
   | [], _ => rfl
   | _ :: ts, _ => by simp [ofTys, length_ofTys args ts]
@@ -126,7 +126,7 @@ theorem wf_con {T : TypeTable} {rg : List String} {n : String} {ts : List ITy}
 
 mutual
 theorem wf_ofTy {T : TypeTable} {rg : List String} {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → 
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) →
     (hp : t.paramsBelow args.length = true) → t.declOk T.decl = true → t.surfOk = true →
     (ofTy args t hp).Wf (Wp T rg)
   | .int, _, _, _ => wf_con (by simp [Elab.conArity]) (by simp)
@@ -186,7 +186,7 @@ theorem wf_ofTy {T : TypeTable} {rg : List String} {args : List ITy}
 termination_by t => sizeOf t
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
 theorem wf_ofTys {T : TypeTable} {rg : List String} {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) → 
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ts : List Ty) →
     (hp : ∀ t ∈ ts, t.paramsBelow args.length = true) → (∀ t ∈ ts, t.declOk T.decl = true) →
     (∀ t ∈ ts, t.surfOk = true) → ∀ u ∈ ofTys args ts hp, u.Wf (Wp T rg)
   | [], _, _, _ => fun _ h => nomatch h
@@ -199,7 +199,7 @@ theorem wf_ofTys {T : TypeTable} {rg : List String} {args : List ITy}
 termination_by ts => sizeOf ts
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega)
 theorem wf_ofTysP {T : TypeTable} {rg : List String} {args : List ITy}
-    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) → 
+    (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (ps : List Ty) →
     (hp : ∀ t ∈ ps, t.paramsBelow args.length = true) → (∀ t ∈ ps, t.declOk T.decl = true) →
     Ty.paramsSurfOk ps = true → ∀ u ∈ ofTys args ps hp, u.Wf (Wp T rg)
   | [], _, _, _ => fun _ h => nomatch h
@@ -283,7 +283,7 @@ def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St
     pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy f.val.1 p.ty hp,
       fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy f.val.1 s'.pairs p.ty hp⟩,
       wf_ofTy (wfs_freshMany _ s) p.ty hp
-        (Ty.declOk_mono cx.T.decl_of_only p.ty (Prim.ty_ok p).2.2) (Prim.ty_surfOk p),
+        (Ty.declOk_mono cx.T.decl_of_prelude p.ty (Prim.ty_ok p).2.2) (Prim.ty_surfOk p),
         wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩

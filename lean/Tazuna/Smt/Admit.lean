@@ -123,7 +123,7 @@ theorem up_ctx {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T = true) (
     (hc : c.isStructureFree T = true) (h : (Ty.commandContext d c i).isStructureFree T = true) (s : State v) (data : d.den0 T)
     (caller : c.den0 T) (payload : i.den0 T) :
     Ty.up (T := T) _ h (Step.ctx s data caller payload) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .commandContext) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .commandContext) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) d hd data, Ty.up _ hc caller, Ty.up i hi payload, s.now, s.fresh, ())) := by
   unfold Step.ctx
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -142,7 +142,7 @@ theorem up_queryContext {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T 
     (hc : c.isStructureFree T = true) (h : (Ty.queryContext d c i).isStructureFree T = true) (s : State v) (data : d.den0 T)
     (caller : c.den0 T) (payload : i.den0 T) :
     Ty.up (T := T) _ h (Step.queryContext s data caller payload) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .queryContext) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .queryContext) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) d hd data, Ty.up _ hc caller, Ty.up i hi payload, s.now, ())) := by
   unfold Step.queryContext
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -159,7 +159,7 @@ theorem up_queryContext {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T 
 theorem up_ownCtx {v : ServiceV T} {d i : Ty} (hd : d.isStructureFree T = true) (hi : i.isStructureFree T = true)
     (h : (Ty.ownCommandContext d i).isStructureFree T = true) (s : State v) (data : d.den0 T) (payload : i.den0 T) :
     Ty.up (T := T) _ h (Step.ownCtx s data payload) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .ownCommandContext) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .ownCommandContext) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) d hd data, Ty.up i hi payload, s.now, s.fresh, ())) := by
   unfold Step.ownCtx
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -176,7 +176,7 @@ theorem up_ownCtx {v : ServiceV T} {d i : Ty} (hd : d.isStructureFree T = true) 
 theorem up_after {d i c : Ty} (hctx : (Ty.commandContext d c i).isStructureFree T = true) (hd : d.isStructureFree T = true)
     (h : (Ty.after d c i).isStructureFree T = true) (cx : (Ty.commandContext d c i).den0 T) (data : d.den0 T) :
     Ty.up (T := T) _ h (Step.afterCtx (s := .outside c) cx data) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .after) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .after) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) _ hctx cx, Ty.up _ hd data, ())) := by
   unfold Step.afterCtx
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -191,7 +191,7 @@ theorem up_after {d i c : Ty} (hctx : (Ty.commandContext d c i).isStructureFree 
 theorem up_ownAfter {d i : Ty} (hctx : (Ty.ownCommandContext d i).isStructureFree T = true) (hd : d.isStructureFree T = true)
     (h : (Ty.ownAfter d i).isStructureFree T = true) (cx : (Ty.ownCommandContext d i).den0 T) (data : d.den0 T) :
     Ty.up (T := T) _ h (Step.afterCtx (s := .own) cx data) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .ownAfter) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .ownAfter) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) _ hctx cx, Ty.up _ hd data, ())) := by
   unfold Step.afterCtx
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -206,7 +206,7 @@ theorem up_ownAfter {d i : Ty} (hctx : (Ty.ownCommandContext d i).isStructureFre
 theorem up_ownQueryContext {v : ServiceV T} {d i : Ty} (hd : d.isStructureFree T = true) (hi : i.isStructureFree T = true)
     (h : (Ty.ownQueryContext d i).isStructureFree T = true) (s : State v) (data : d.den0 T) (payload : i.den0 T) :
     Ty.up (T := T) _ h (Step.ownQueryContext s data payload) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .ownQueryContext) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .ownQueryContext) (args := [d, i]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) d hd data, Ty.up i hi payload, s.now, ())) := by
   unfold Step.ownQueryContext
   refine (Ty.up_adt _ _ _ _).trans ?_
@@ -257,11 +257,11 @@ def callerTerms {c : Ty} (hc : c.isStructureFree T = true) : (callers : List (c.
 def callersOf {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) {t : TermTable} :
     BuildE t (In (CallersOk (L := L) hc callers)) := orGap (.unencodable (.slots c)) (callerTerms L hc callers)
 
-theorem found_ctor_keeps {i : TypeName} {args : List Ty} (F : Found L (.adt i args))
-    (v : Fin (TypeDecl.altsAt T i args).length) {t : TermTable} (as : ArgsIn t) :
-    (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T i args).get v).tys),
-      RelVs L ((TypeDecl.altsAt T i args).get v).tys y (X.dens M as.val) →
-      RelV L (.adt i args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.termT c).id) := fun X hX M y hy =>
+theorem found_ctor_keeps {n : TypeName} {args : List Ty} (F : Found L (.adt n args))
+    (v : Fin (TypeDecl.altsAt T n args).length) {t : TermTable} (as : ArgsIn t) :
+    (G.ctor F.d v.val as).Keeps fun X c => ∀ M (y : Ty.dens T ((TypeDecl.altsAt T n args).get v).tys),
+      RelVs L ((TypeDecl.altsAt T n args).get v).tys y (X.dens M as.val) →
+      RelV L (.adt n args) (Adt.ofAlts (Alts.inj v y)) (X.den M (F.termT c).id) := fun X hX M y hy =>
   (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
     have hle := (G.ctor F.d v.val as).le.trans hX
     rw [Adt.toAlts_ofAlts]

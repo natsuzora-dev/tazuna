@@ -34,7 +34,7 @@ def Ty.sorteds (T : TypeTable) (ts : List Ty) : Bool := Ty.sorted T (.tuple ts)
 def Ty.keysKeyables (T : TypeTable) (ts : List Ty) : Bool := Ty.keysKeyable T (.tuple ts)
 
 section
-variable {ts : List Ty} {i : TypeName} {args : List Ty} {t k v r : Ty} {ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
+variable {ts : List Ty} {m : TypeName} {args : List Ty} {t k v r : Ty} {ps : List Ty} {n : Nat} {u : TimeUnit} {d : Dsl}
 
 @[simp] theorem Ty.isPlain_int : Ty.isPlain T .int = true := rfl
 @[simp] theorem Ty.isPlain_str : Ty.isPlain T .str = true := rfl
@@ -131,24 +131,24 @@ theorem Ty.isPlains_iff : Ty.isPlains T ts = true ↔ ∀ t ∈ ts, Ty.isPlain T
   | nil => simp
   | cons t ts ih => simp [ih]
 @[simp] theorem Ty.isPlain_adt :
-    Ty.isPlain T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isPlain T) := by
-  simp only [Ty.isPlain]; rw [TyAlg.foldBy_adt T.plain i args]; simp [Ty.plainAlg, Function.comp_def, Ty.isPlain]
+    Ty.isPlain T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.isPlain T) := by
+  simp only [Ty.isPlain]; rw [TyAlg.foldBy_adt T.plain m args]; simp [Ty.plainAlg, Function.comp_def, Ty.isPlain]
 @[simp] theorem Ty.encodes_tuple : Ty.encodes T (.tuple ts) = ts.all (Ty.encodes T) := by
   simp only [Ty.encodes]; rw [TyAlg.foldBy_tuple T.encodes ts]; simp [Ty.encodesAlg, Function.comp_def]; rfl
 @[simp] theorem Ty.encodes_adt :
-    Ty.encodes T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.encodes T) := by
-  simp only [Ty.encodes]; rw [TyAlg.foldBy_adt T.encodes i args]; simp [Ty.encodesAlg, Function.comp_def, Ty.encodes]
+    Ty.encodes T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.encodes T) := by
+  simp only [Ty.encodes]; rw [TyAlg.foldBy_adt T.encodes m args]; simp [Ty.encodesAlg, Function.comp_def, Ty.encodes]
 @[simp] theorem Ty.orderable_tuple : Ty.orderable T (.tuple ts) = ts.all (Ty.orderable T) := by
   simp only [Ty.orderable]; rw [TyAlg.foldBy_tuple T.orderable ts]; simp [Ty.orderableAlg, Function.comp_def]; rfl
-theorem Ty.orderable_adt : Ty.orderable T (.adt i args) =
-    if (TypeDecl.altsAt T i args).length = 1 then (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.orderable T)
-    else (TypeDecl.altsAt T i args).all (·.fields.isEmpty) := by
-  simp only [Ty.orderable]; rw [TyAlg.foldBy_adt T.orderable i args]; simp [Ty.orderableAlg, Function.comp_def, Ty.orderable]
+theorem Ty.orderable_adt : Ty.orderable T (.adt m args) =
+    if (TypeDecl.altsAt T m args).length = 1 then (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.orderable T)
+    else (TypeDecl.altsAt T m args).all (·.fields.isEmpty) := by
+  simp only [Ty.orderable]; rw [TyAlg.foldBy_adt T.orderable m args]; simp [Ty.orderableAlg, Function.comp_def, Ty.orderable]
 @[simp] theorem Ty.isKeyable_tuple : Ty.isKeyable T (.tuple ts) = ts.all (Ty.isKeyable T) := by
   simp only [Ty.isKeyable]; rw [TyAlg.foldBy_tuple T.keyable ts]; simp [Ty.keyableAlg, Function.comp_def]; rfl
 @[simp] theorem Ty.isKeyable_adt :
-    Ty.isKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.isKeyable T) := by
-  simp only [Ty.isKeyable]; rw [TyAlg.foldBy_adt T.keyable i args]; simp [Ty.keyableAlg, Function.comp_def, Ty.isKeyable]
+    Ty.isKeyable T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.isKeyable T) := by
+  simp only [Ty.isKeyable]; rw [TyAlg.foldBy_adt T.keyable m args]; simp [Ty.keyableAlg, Function.comp_def, Ty.isKeyable]
 @[simp] theorem Ty.keysKeyable_tuple : Ty.keysKeyable T (.tuple ts) = Ty.keysKeyables T ts := rfl
 @[simp] theorem Ty.keysKeyables_nil : Ty.keysKeyables T [] = true := rfl
 @[simp] theorem Ty.keysKeyables_cons : Ty.keysKeyables T (t :: ts) = (Ty.keysKeyable T t && Ty.keysKeyables T ts) := rfl
@@ -157,8 +157,8 @@ theorem Ty.keysKeyables_iff : Ty.keysKeyables T ts = true ↔ ∀ t ∈ ts, Ty.k
   | nil => simp
   | cons t ts ih => simp [ih]
 @[simp] theorem Ty.keysKeyable_adt :
-    Ty.keysKeyable T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.keysKeyable T) := by
-  simp only [Ty.keysKeyable]; rw [TyAlg.foldBy_adt T.keyable i args]; simp [Ty.keyableAlg, Function.comp_def, Ty.keysKeyable]
+    Ty.keysKeyable T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.keysKeyable T) := by
+  simp only [Ty.keysKeyable]; rw [TyAlg.foldBy_adt T.keyable m args]; simp [Ty.keyableAlg, Function.comp_def, Ty.keysKeyable]
 @[simp] theorem Ty.sorted_tuple : Ty.sorted T (.tuple ts) = Ty.sorteds T ts := rfl
 @[simp] theorem Ty.sorteds_nil : Ty.sorteds T [] = true := rfl
 @[simp] theorem Ty.sorteds_cons : Ty.sorteds T (t :: ts) = (Ty.sorted T t && Ty.sorteds T ts) := rfl
@@ -167,13 +167,13 @@ theorem Ty.sorteds_iff : Ty.sorteds T ts = true ↔ ∀ t ∈ ts, Ty.sorted T t 
   | nil => simp
   | cons t ts ih => simp [ih]
 @[simp] theorem Ty.sorted_adt :
-    Ty.sorted T (.adt i args) = (TypeDecl.altsAt T i args).all fun a => a.tys.all (Ty.sorted T) := by
-  simp only [Ty.sorted]; rw [TyAlg.foldBy_adt T.sorted i args]; simp [Ty.sortedAlg, Function.comp_def, Ty.sorted]
+    Ty.sorted T (.adt m args) = (TypeDecl.altsAt T m args).all fun a => a.tys.all (Ty.sorted T) := by
+  simp only [Ty.sorted]; rw [TyAlg.foldBy_adt T.sorted m args]; simp [Ty.sortedAlg, Function.comp_def, Ty.sorted]
 
 end
 
 /-! Weakening: pushing a declaration keeps each predicate of a type within the table before it (`altsAt_push`; the
-pushed declaration's index is not one such a type names). Restriction: a predicate that asks something of every
+pushed declaration's name is not one such a type mentions). Restriction: a predicate that asks something of every
 variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
 section push
 variable (d : CheckedDecl T.has)
@@ -303,8 +303,8 @@ theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable T 
   by_cases hk : ∃ e, k = .request ∧ ts = [e]
   · obtain ⟨e, rfl, rfl⟩ := hk; simp
   · rw [Ty.sorted_dsl fun e he ha => hk ⟨e, he, ha⟩]; cases k <;> rfl
-theorem Ty.embeddable_adt {i : TypeName} {args : List Ty} : (Ty.adt i args).embeddable T = true ↔
-    ∀ a ∈ TypeDecl.altsAt T i args, ∀ t ∈ a.tys, t.embeddable T = true := by
+theorem Ty.embeddable_adt {n : TypeName} {args : List Ty} : (Ty.adt n args).embeddable T = true ↔
+    ∀ a ∈ TypeDecl.altsAt T n args, ∀ t ∈ a.tys, t.embeddable T = true := by
   simp only [Ty.embeddable, Bool.and_eq_true, Ty.sorted_adt, List.all_eq_true, Ty.isStructureFree_adt_iff]
   exact ⟨fun h a ha t ht => ⟨h.1 a ha t ht, h.2 a ha t ht⟩,
     fun h => ⟨fun a ha t ht => (h a ha t ht).1, fun a ha t ht => (h a ha t ht).2⟩⟩

@@ -1,5 +1,5 @@
 import Tazuna.Ir.TyHead
-import Tazuna.Ir.TyWithin
+import Tazuna.Ir.Declaration
 import Tazuna.Sha256
 
 /-! Type text, as content digests and order keys read a type: a declared type by its name and its declaration's

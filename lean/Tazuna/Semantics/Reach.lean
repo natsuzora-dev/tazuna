@@ -255,8 +255,8 @@ theorem Reach_table {k v : Ty} {x : (Ty.table k v).den T} :
     Reach P W (.table k v) x ↔ ∀ e ∈ Ty.entries x, Reach P W k e.1 ∧ Reach P W v e.2 := by simp only [Reach]
 theorem Reach_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : Reach P W (.tuple ts) x ↔ Reaches P W ts x := by
   simp only [Reach, Reaches]
-theorem Reach_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
-    Reach P W (.adt i args) x ↔ ReachAlts P W _ (Adt.toAlts x) := by simp only [Reach, ReachAlts, Reaches]
+theorem Reach_adt {n : TypeName} {args : List Ty} {x : (Ty.adt n args).den T} :
+    Reach P W (.adt n args) x ↔ ReachAlts P W _ (Adt.toAlts x) := by simp only [Reach, ReachAlts, Reaches]
 theorem Reach_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     Reach P W (.fn ps r) f ↔ ∀ xs, Reaches P W ps xs → Reach P W r (f xs) := by simp only [Reach, Reaches]
 theorem Reach_dsl {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T} : Reach P W (.dsl k a) x ↔ DslReach P W k a x := by
@@ -349,8 +349,8 @@ theorem Alts.reach_cast {vs ws : List (Alt Ty)} (e : vs = ws) {x : Ty.alts T vs}
     ReachAlts P W ws (cast (congrArg (Ty.alts T) e) x) := by
   subst e; exact h
 
-theorem Reach_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : ReachAlts P W _ x) :
-    Reach P W (.adt i args) (Adt.ofAlts x) :=
+theorem Reach_ofAlts {n : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T n args)} (h : ReachAlts P W _ x) :
+    Reach P W (.adt n args) (Adt.ofAlts x) :=
   Reach_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 
 mutual

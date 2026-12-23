@@ -144,7 +144,7 @@ def _root_.Tazuna.Ir.DefsUses.kindsOf {G : List Ty} {D : Defs T G} (U : DefsUses
         let hs := U.handlesAt r.1.2.source (h r.1 r.2)
         (U.rootSends r.1 (h r.1 r.2)).flatMap (SendSite.keys es ss hs)) }
 
-theorem _root_.Tazuna.Ir.DefsUses.kindsOf_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) 
+theorem _root_.Tazuna.Ir.DefsUses.kindsOf_eq {G : List Ty} {D : Defs T G} (U : DefsUses D)
     {v : ServiceV T} (lf : LayoutFacts v) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) :
     U.kindsOf lf h = Layout.kindsOf lf := by
   unfold DefsUses.kindsOf Layout.kindsOf
@@ -212,7 +212,7 @@ def Layout.ofServiceWith (K : Layout) {v : ServiceV T} (lf : LayoutFacts v)
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
   Layout.ofServiceWith (Layout.kindsOf lf) lf b
 
-theorem _root_.Tazuna.Ir.DefsUses.ofService_eq {G : List Ty} {D : Defs T G} (U : DefsUses D) 
+theorem _root_.Tazuna.Ir.DefsUses.ofService_eq {G : List Ty} {D : Defs T G} (U : DefsUses D)
     {v : ServiceV T} (lf : LayoutFacts v) (h : ∀ r ∈ rootFuns v, r.2.source.defs.IsPrefix D) (b : BoundsV T Nat v.data) :
     Layout.ofServiceWith (U.kindsOf lf h) lf b = Layout.ofService lf b := by
   rw [U.kindsOf_eq]

@@ -77,9 +77,9 @@ abbrev RelWithAlts (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : L
 section
 variable {D : Dsl → List Ty → Carrier} {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop}
 
-theorem RelWith_adt {i : TypeName} {a : List Ty} {x : (Ty.semWith D T (.adt i a)).1} {v : Val} :
-    RelWith L D dsl (.adt i a) x v ↔
-      ∃ d n, L.find? (.adt i a) = some (d, n) ∧ RelWithAlts L D dsl d 0 _ (Adt.toAlts x) v := by
+theorem RelWith_adt {m : TypeName} {a : List Ty} {x : (Ty.semWith D T (.adt m a)).1} {v : Val} :
+    RelWith L D dsl (.adt m a) x v ↔
+      ∃ d n, L.find? (.adt m a) = some (d, n) ∧ RelWithAlts L D dsl d 0 _ (Adt.toAlts x) v := by
   rw [RelWith]
 theorem RelWith_tuple {ts : List Ty} {x : (Ty.semWith D T (.tuple ts)).1} {v : Val} :
     RelWith L D dsl (.tuple ts) x v ↔
@@ -418,8 +418,8 @@ theorem Ty.pullAlts_inr (a : Alt Ty) (vs : List (Alt Ty)) (h : ∀ b ∈ a :: vs
     (Ty.within_tuple.2 (h a List.mem_cons_self)))).symm _ _ y
 
 /-- A declared type's value pulled to `T.push d` is its variants' value pulled, read at the same variants. -/
-theorem Ty.pullV_adt {i : TypeName} {args : List Ty} (h : (Ty.adt i args).within T.has = true)
-    (y : (Ty.semWith D T (.adt i args)).1) :
+theorem Ty.pullV_adt {n : TypeName} {args : List Ty} (h : (Ty.adt n args).within T.has = true)
+    (y : (Ty.semWith D T (.adt n args)).1) :
     Adt.toAlts (Ty.pullV d h y) =
       cast (congrArg (fun vs => (Ty.semAltsWith D (T.push d) vs).1)
         (TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 args).symm)

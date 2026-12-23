@@ -193,14 +193,14 @@ structure ReportedGap (W : NodeRef → Prop) where
   lacks : Unencodable
   ref : Option (RefIn W)
 
-def EncodeGap.reported : (r : EncodeGap) → r.Named W → ReportedGap W
+def EncodeGap.reported : (r : EncodeGap) → r.Placed W → ReportedGap W
   | .unencodable l none, _ => ⟨l, none⟩
   | .unencodable l (some ref), h => ⟨l, some ⟨ref, h ref rfl⟩⟩
   | .layout _, h => h.elim
 
 theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail L T t) (hk : t.keysKeyable T = true)
     (hn : ¬ TyCoded L T t) :
-    (lacksType T t).Named W := by
+    (lacksType T t).Placed W := by
   unfold lacksType
   split
   · exact nofun

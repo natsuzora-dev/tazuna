@@ -84,8 +84,8 @@ theorem TysIn_table {k v : Ty} {x : (Ty.table k v).den T} :
     TysIn Q (.table k v) x ↔ ∀ e ∈ Ty.entries x, TysIn Q k e.1 ∧ TysIn Q v e.2 := by simp only [TysIn]
 theorem TysIn_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : TysIn Q (.tuple ts) x ↔ TysIns Q ts x := by
   simp only [TysIn, TysIns]
-theorem TysIn_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
-    TysIn Q (.adt i args) x ↔ TysInAlts Q _ (Adt.toAlts x) := by simp only [TysIn, TysInAlts, TysIns]
+theorem TysIn_adt {n : TypeName} {args : List Ty} {x : (Ty.adt n args).den T} :
+    TysIn Q (.adt n args) x ↔ TysInAlts Q _ (Adt.toAlts x) := by simp only [TysIn, TysInAlts, TysIns]
 theorem TysIn_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     TysIn Q (.fn ps r) f ↔ ∀ xs, TysIns Q ps xs → TysIn Q r (f xs) := by simp only [TysIn, TysIns]
 theorem TysIn_dsl {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T} : TysIn Q (.dsl k a) x ↔ DslTysWithin Q k a x := by
@@ -126,8 +126,8 @@ theorem tysIn_dsls {k : Dsl} {a : List Ty} {xs : (Ty.list (.dsl k a)).den T} (h 
     ∀ x ∈ Ty.listItems xs, DslTysWithin Q k a x :=
   fun x hx => TysIn_dsl.1 (TysIn_list.1 h x hx)
 
-theorem TysIn_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : TysInAlts Q _ x) :
-    TysIn Q (.adt i args) (Adt.ofAlts x) :=
+theorem TysIn_ofAlts {n : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T n args)} (h : TysInAlts Q _ x) :
+    TysIn Q (.adt n args) (Adt.ofAlts x) :=
   TysIn_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 
 end

@@ -23,13 +23,13 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → 
 
 theorem up_nil (h : Ty.nil.isStructureFree T = true) :
     Ty.up (T := T) Ty.nil h (.inl () : Ty.nil.den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .nil) (args := []) (Alts.inj (T := T) ⟨0, by simp⟩ ()) := by
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .nil) (args := []) (Alts.inj (T := T) ⟨0, by simp⟩ ()) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
 
 theorem up_okNil {j : Ty} (h : (Ty.result Ty.nil j).isStructureFree T = true) :
     Ty.up (T := T) _ h (Step.okNil : (Ty.result Ty.nil j).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .result) (args := [Ty.nil, j])
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .result) (args := [Ty.nil, j])
         (Alts.inj (T := T) ⟨0, by simp⟩ (Ty.up Ty.nil (by simp [Ty.nil, Alt.tys]) (.inl ()), ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
@@ -39,7 +39,7 @@ theorem up_okNil {j : Ty} (h : (Ty.result Ty.nil j).isStructureFree T = true) :
 
 theorem up_err {j : Ty} (h : (Ty.result Ty.nil j).isStructureFree T = true) (hj : j.isStructureFree T = true) (y : j.den0 T) :
     Ty.up (T := T) _ h (.inr (.inl (y, ())) : (Ty.result Ty.nil j).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .result) (args := [Ty.nil, j]) (Alts.inj (T := T) ⟨1, by simp⟩ (Ty.up j hj y, ())) := by
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .result) (args := [Ty.nil, j]) (Alts.inj (T := T) ⟨1, by simp⟩ (Ty.up j hj y, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1
   refine (Ty.upAlts_inr ⟨"Ok", [⟨none, Ty.nil⟩]⟩ [⟨"Error", [⟨none, j⟩]⟩] _ (by simp [hj]) _).trans ?_

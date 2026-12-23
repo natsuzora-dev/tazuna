@@ -25,14 +25,14 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
     rw [lf.isStructureFreess_push lf.fields_within]; exact hsf
   have e : pendingEntry.den lf.table = (Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes)).1 :=
     congrArg Sigma.fst (lf.sem_eq.trans (Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hsf))
-  have hy : Adt.toAlts (i := .declared .pending) (args := []) y =
+  have hy : Adt.toAlts (n := .declared .pending) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val lf.table) lf.table vs).1) lf.altsAt.symm)
         (Ty.upAlts (T := lf.table) _ hsf' (Ty.pullAlts lf.decl hw (cast e y))) := by
     simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts, cast_cast]
     rfl
   have hent : lf.entry y = Ty.upAlts (T := T) _ hsf (cast e y) := by
     simp only [LayoutFacts.entry, Ty.upAlts, cast_cast]
-  refine (RelWith_adt (i := .declared .pending) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
+  refine (RelWith_adt (m := .declared .pending) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
     and_congr_right fun _ => ?_)
   rw [hy, hent]
   refine (altsRelMem_cast dd 0 lf.altsAt.symm _ w).trans ?_

@@ -585,8 +585,8 @@ theorem Dens.field_rel : {ts : List Ty} → {t : Ty} → {x y : Ty.dens T ts} �
 abbrev Ty.relAltsV (R : ValRen) (vs : List (Alt Ty)) : Ty.alts T vs → Ty.alts T vs → Prop :=
   Alts.Rel2 (fun v x y => Ty.relsV R (vs.get v).tys x y)
 
-theorem Ty.relV_ofAlts {i : TypeName} {args : List Ty} {x y : Ty.alts T (TypeDecl.altsAt T i args)}
-    (h : Ty.relAltsV R _ x y) : Ty.relV R (.adt i args) (Adt.ofAlts x) (Adt.ofAlts y) :=
+theorem Ty.relV_ofAlts {n : TypeName} {args : List Ty} {x y : Ty.alts T (TypeDecl.altsAt T n args)}
+    (h : Ty.relAltsV R _ x y) : Ty.relV R (.adt n args) (Adt.ofAlts x) (Adt.ofAlts y) :=
   Ty.relWith_adt.2 (by rw [Adt.toAlts_ofAlts, Adt.toAlts_ofAlts]; exact h)
 
 theorem Alts.rel_cast {vs ws : List (Alt Ty)} (e : vs = ws) {x y : Ty.alts T vs} (h : Ty.relAltsV R vs x y) :

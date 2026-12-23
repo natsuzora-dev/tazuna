@@ -717,9 +717,9 @@ theorem Ty.upAlts_inr (a : Alt Ty) (vs : List (Alt Ty)) (h : Ty.isStructureFrees
   exact cast_sumR (congrArg Sigma.fst (Ty.semsWith_isStructureFree Dsl.val_fresh a.tys ha)).symm _ _ y
 
 /-- A declared type's value, read with `Dsl.val`, is its variants' value read so. -/
-theorem Ty.up_adt (i : TypeName) (args : List Ty) (h : (Ty.adt i args).isStructureFree T = true)
-    (x : (Ty.adt i args).den0 T) :
-    Ty.up (.adt i args) h x = Adt.ofAlts (Ty.upAlts (TypeDecl.altsAt T i args) (by simpa using h) (Adt.toAlts x)) := by
+theorem Ty.up_adt (n : TypeName) (args : List Ty) (h : (Ty.adt n args).isStructureFree T = true)
+    (x : (Ty.adt n args).den0 T) :
+    Ty.up (.adt n args) h x = Adt.ofAlts (Ty.upAlts (TypeDecl.altsAt T n args) (by simpa using h) (Adt.toAlts x)) := by
   simp only [Ty.up, Ty.upAlts, Adt.ofAlts, Adt.toAlts, cast_cast]
 
 theorem Ty.up_nil (h : (Ty.tuple []).isStructureFree T = true) (x : (Ty.tuple []).den0 T) : Ty.up (T := T) (.tuple []) h x = () := rfl

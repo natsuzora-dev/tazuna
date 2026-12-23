@@ -43,8 +43,8 @@ theorem IdsIn_table {k v : Ty} {x : (Ty.table k v).den T} :
     IdsIn I (.table k v) x ↔ ∀ e ∈ Ty.entries x, IdsIn I k e.1 ∧ IdsIn I v e.2 := by simp only [IdsIn]
 theorem IdsIn_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : IdsIn I (.tuple ts) x ↔ IdsIns I ts x := by
   simp only [IdsIn, IdsIns]
-theorem IdsIn_adt {i : TypeName} {args : List Ty} {x : (Ty.adt i args).den T} :
-    IdsIn I (.adt i args) x ↔ IdsInAlts I _ (Adt.toAlts x) := by simp only [IdsIn, IdsInAlts, IdsIns]
+theorem IdsIn_adt {n : TypeName} {args : List Ty} {x : (Ty.adt n args).den T} :
+    IdsIn I (.adt n args) x ↔ IdsInAlts I _ (Adt.toAlts x) := by simp only [IdsIn, IdsInAlts, IdsIns]
 theorem IdsIn_fn {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den T} :
     IdsIn I (.fn ps r) f ↔ ∀ xs, IdsIns I ps xs → IdsIn I r (f xs) := by simp only [IdsIn, IdsIns]
 theorem IdsIn_dsl {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T} : IdsIn I (.dsl k a) x ↔ k ≠ .fresh := by
@@ -105,8 +105,8 @@ theorem Alts.ids_cast {vs ws : List (Alt Ty)} (e : vs = ws) {x : Ty.alts T vs} (
     IdsInAlts I ws (cast (congrArg (Ty.alts T) e) x) := by
   subst e; exact h
 
-theorem IdsIn_ofAlts {i : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T i args)} (h : IdsInAlts I _ x) :
-    IdsIn I (.adt i args) (Adt.ofAlts x) :=
+theorem IdsIn_ofAlts {n : TypeName} {args : List Ty} {x : Ty.alts T (TypeDecl.altsAt T n args)} (h : IdsInAlts I _ x) :
+    IdsIn I (.adt n args) (Adt.ofAlts x) :=
   IdsIn_adt.2 (by rw [Adt.toAlts_ofAlts]; exact h)
 
 mutual

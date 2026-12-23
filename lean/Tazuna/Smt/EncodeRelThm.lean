@@ -48,12 +48,12 @@ theorem relAlts_proj (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact hi
 
-theorem adtView_den {i : TypeName} {args : List Ty} (v : Fin (TypeDecl.altsAt T i args).length) (F : Found L (.adt i args))
-    {X : TermTable} (s : Tm (L.sort (.adt i args))) (x : (Ty.adt i args).den T)
-    (hx : RelV L (.adt i args) x (X.den M s.id)) :
+theorem adtView_den {m : TypeName} {args : List Ty} (v : Fin (TypeDecl.altsAt T m args).length) (F : Found L (.adt m args))
+    {X : TermTable} (s : Tm (L.sort (.adt m args))) (x : (Ty.adt m args).den T)
+    (hx : RelV L (.adt m args) x (X.den M s.id)) :
     (X.den M s.id).is F.d v = (Alts.proj (Adt.toAlts x) v).isSome ∧
       ∀ y, Alts.proj (Adt.toAlts x) v = some y → ∃ vals, X.den M s.id = .ctor F.d v vals ∧
-        RelVs L ((TypeDecl.altsAt T i args).get v).tys y vals := by
+        RelVs L ((TypeDecl.altsAt T m args).get v).tys y vals := by
   obtain ⟨d, n, hf, hr⟩ := (RelWith_adt L).1 hx
   obtain ⟨d', n', hF⟩ := F
   obtain ⟨rfl, rfl⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hF

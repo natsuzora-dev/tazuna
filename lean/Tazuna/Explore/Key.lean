@@ -42,8 +42,8 @@ theorem leavesIn_single {t : Ty} (w : t.den0 T) :
   (leavesIn_tuple_cons _).trans ((congrArg _ (leavesIn_tuple_nil _)).trans (List.append_nil _))
 theorem leavesIn_point {u : TimeUnit} (w : (Ty.point u).den0 T) : leavesIn leaf (.point u) w = leaf (.point u) w := by
   simp only [leavesIn]
-theorem leavesIn_adt {i : TypeName} {a : List Ty} (z : (Ty.adt i a).den0 T) :
-    leavesIn leaf (.adt i a) z =
+theorem leavesIn_adt {n : TypeName} {a : List Ty} (z : (Ty.adt n a).den0 T) :
+    leavesIn leaf (.adt n a) z =
       (Dens.mapMem _ (Alts.view (Adt.toAlts z)).2 fun t _ y => leavesIn leaf t y).flatten := by
   simp only [leavesIn]
 theorem leavesIn_bag {t : Ty} (xs : (Ty.bag t).den0 T) : leavesIn leaf (.bag t) xs = xs.flatMap (leavesIn leaf t) := by

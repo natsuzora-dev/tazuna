@@ -298,8 +298,8 @@ theorem Fits.tuple {t : Ty} {ss : List SurfaceTy} (h : Fits T σ t (.tuple ss)) 
   | error => rw [hus] at h; cases h
   | ok us => rw [hus] at h; cases h; exact ⟨us, rfl, fitss_of hus⟩
 
-theorem Fits.decl {i : TypeName} {d : TypeDecl} (hd : T.decl i = some d) {t : Ty} {ss : List SurfaceTy}
-    (h : Fits T σ t (.con i.text ss)) : ∃ us, t = .adt i us ∧ ss.mapM (toTy T σ) = .ok us := by
+theorem Fits.decl {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) {t : Ty} {ss : List SurfaceTy}
+    (h : Fits T σ t (.con n.text ss)) : ∃ us, t = .adt n us ∧ ss.mapM (toTy T σ) = .ok us := by
   obtain ⟨us, hus, -, rfl⟩ := (toTy_decl hd ss).1 h
   exact ⟨us, rfl, hus⟩
 

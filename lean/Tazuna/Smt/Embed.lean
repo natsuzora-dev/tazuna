@@ -40,8 +40,8 @@ theorem FitsV_table {k w : Ty} {x : (Ty.table k w).den T} :
   simp only [FitsV]
 theorem FitsV_tuple {ts : List Ty} {x : (Ty.tuple ts).den T} : FitsV L (.tuple ts) x ↔ FitsVs L ts x := by
   simp only [FitsVs, FitsV]
-theorem FitsV_adt {i : TypeName} {a : List Ty} {x : (Ty.adt i a).den T} :
-    FitsV L (.adt i a) x ↔ Alts.All (fun _ y => FitsVs L _ y) (Adt.toAlts x) := by simp only [FitsVs, FitsV]
+theorem FitsV_adt {n : TypeName} {a : List Ty} {x : (Ty.adt n a).den T} :
+    FitsV L (.adt n a) x ↔ Alts.All (fun _ y => FitsVs L _ y) (Adt.toAlts x) := by simp only [FitsVs, FitsV]
 end FitsStep
 
 theorem fillSlots_isSome (n : Nat) (item : List Val) (zs : List (List Val)) : (fillSlots n item zs).isSome ↔ zs.length ≤ n := by

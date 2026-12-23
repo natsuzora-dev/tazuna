@@ -34,7 +34,7 @@ variable {L : Layout} {M : SolverModel} {d e : Ty}
 theorem up_mctx (m : MachineV T d e) (h : (Ty.machineContext d m.key m.state).isStructureFree T = true) (k : m.key.den0 T)
     (st : m.state.den0 T) (dat : d.den0 T) (now : Int) :
     Ty.up (T := T) _ h (.inl (dat, k, st, now, ()) : (Ty.machineContext d m.key m.state).den0 T) =
-      Adt.ofAlts (D := Dsl.val T) (i := .prelude .machineContext) (args := [d, m.key, m.state]) (Alts.inj (T := T) ⟨0, by simp⟩
+      Adt.ofAlts (D := Dsl.val T) (n := .prelude .machineContext) (args := [d, m.key, m.state]) (Alts.inj (T := T) ⟨0, by simp⟩
         (Ty.up (T := T) _ m.data_isStructureFree dat, Ty.up _ m.key_isStructureFree k, Ty.up _ m.state_isStructureFree st, now, ())) := by
   refine (Ty.up_adt _ _ _ _).trans ?_
   congr 1

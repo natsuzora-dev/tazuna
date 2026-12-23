@@ -7,16 +7,15 @@ variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir BuildE
 
-
-/-- The gap is of a construct with no terms (no layout gap), and a line can name its construct. -/
-def EncodeGap.Named (W : NodeRef → Prop) : EncodeGap → Prop
+/-- The gap is of a construct with no terms (no layout gap), and each place it names is one of the spec's. -/
+def EncodeGap.Placed (W : NodeRef → Prop) : EncodeGap → Prop
   | .unencodable _ pl => ∀ ref ∈ pl, W ref
   | .layout _ => False
 
 
-def EncodeGaps.Reportable (W : NodeRef → Prop) (g : EncodeGaps) : Prop := ∀ r ∈ g.toList, r.Named W
+def EncodeGaps.Reportable (W : NodeRef → Prop) (g : EncodeGaps) : Prop := ∀ r ∈ g.toList, r.Placed W
 
-theorem reportable_one {r : EncodeGap} (h : r.Named W) : (r : EncodeGaps).Reportable W := by
+theorem reportable_one {r : EncodeGap} (h : r.Placed W) : (r : EncodeGaps).Reportable W := by
   intro r' hr; simp only [EncodeGaps.toList, List.mem_singleton] at hr; subst hr; exact h
 
 /-- The encoding has terms where `p` holds of them, or each gap it meets is reportable. -/
@@ -58,7 +57,7 @@ theorem sound_placed {x : Except EncodeGaps α} {pl : NodeRef} (hpl : W pl) (hx 
   | error g =>
     intro r hr
     simp only [EncodeGaps.at, EncodeGaps.toList, List.mem_cons, List.mem_map] at hr
-    have key : ∀ r', r' ∈ g.toList → (r'.at pl).Named W := fun r' hr' => by
+    have key : ∀ r', r' ∈ g.toList → (r'.at pl).Placed W := fun r' hr' => by
       have h := hx r' hr'
       cases r' with
       | unencodable l o =>
@@ -70,7 +69,7 @@ theorem sound_placed {x : Except EncodeGaps α} {pl : NodeRef} (hpl : W pl) (hx 
     · exact key _ (List.mem_cons_self ..)
     · exact key _ (List.mem_cons_of_mem _ hr')
 
-theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.Named W) :
+theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.Placed W) :
     Sound W (fun a => o = some a) (need r o) := by
   cases o with
   | none => exact reportable_one (h rfl)
@@ -103,7 +102,7 @@ theorem soundG_ofG {x : Build t F} (h : p x.val) : SoundG W p (ofG x) := h
 
 theorem soundG_pure {a : F t} (h : p a) : SoundG W p (.pure (.ok a) : BuildE t F) := h
 
-theorem soundG_gap {r : EncodeGap} (h : r.Named W) : SoundG W p (.pure (.error r) : BuildE t F) :=
+theorem soundG_gap {r : EncodeGap} (h : r.Placed W) : SoundG W p (.pure (.error r) : BuildE t F) :=
   reportable_one h
 
 theorem soundG_mono {x : BuildE t F} {p' : {u : TermTable} → F u → Prop} (hx : SoundG W p x)
@@ -117,7 +116,7 @@ theorem soundG_look {α : Type} {P : α → Prop} {x : Except EncodeGaps α} {k 
   | ok a => exact hk a rfl hx
   | error e => exact hx
 
-theorem soundG_needs {P : Prop} [Decidable P] {r : EncodeGap} {k : P → BuildE t F} (hr : r.Named W)
+theorem soundG_needs {P : Prop} [Decidable P] {r : EncodeGap} {k : P → BuildE t F} (hr : r.Placed W)
     (hk : ∀ h, SoundG W p (k h)) : SoundG W p (needs P r k) := by
   unfold needs; split
   · exact hk _
@@ -131,7 +130,7 @@ theorem soundG_orGap {r : EncodeGap} {o : Option (Make F)} (h : o.isSome) : Gaps
   | none => cases h
   | some b => exact trivial
 
-theorem soundG_orGap_of {r : EncodeGap} {o : Option (Make F)} (h : o = none → r.Named W) :
+theorem soundG_orGap_of {r : EncodeGap} {o : Option (Make F)} (h : o = none → r.Placed W) :
     GapsOk W (orGap r o : BuildE t F) := by
   cases o with
   | none => exact soundG_gap (h rfl)
@@ -255,13 +254,13 @@ theorem sorted_of_find (hL : SortedLayout L T) {t : Ty} {x : Nat × Nat} (h : L.
   subst hu
   exact hL.types _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem lacks_named {t : Ty} (hs : t.sorted T = false) : (lacks T t).Named W := by
+theorem lacks_placed {t : Ty} (hs : t.sorted T = false) : (lacks T t).Placed W := by
   simp only [lacks, hs]
   exact nofun
 
 theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail L T t) (hf : L.Has T t → o.isSome = true) :
     Sound W (fun a => o = some a) (need (lacks T t) o) :=
-  sound_need fun ho => lacks_named (Bool.eq_false_iff.2 fun hs => by have := hf (ha hs); simp [ho] at this)
+  sound_need fun ho => lacks_placed (Bool.eq_false_iff.2 fun hs => by have := hf (ha hs); simp [ho] at this)
 
 theorem has_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail L T t) {x : Nat × Nat} (h : L.find? t = some x) : L.Has T t :=
   ha (sorted_of_find hL h)
@@ -552,7 +551,7 @@ theorem tupleD_sound (hL : SortedLayout L T) {ts : List Ty} (ha : Avail L T (.tu
   unfold tupleD; split
   · rename_i d n h; exact ⟨⟨n, h⟩, got_of_find hL ha h⟩
   · rename_i h
-    exact reportable_one (lacks_named (Bool.eq_false_iff.2 fun hs => by
+    exact reportable_one (lacks_placed (Bool.eq_false_iff.2 fun hs => by
       have := (Layout.HasWith_tuple.1 (ha hs)).2; simp [h] at this))
 
 theorem variant_sound (hL : SortedLayout L T) {a : Ty} (ha : Avail L T a)
@@ -560,7 +559,7 @@ theorem variant_sound (hL : SortedLayout L T) {a : Ty} (ha : Avail L T a)
     {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} : GapsOk W (variant T a k fs hs) :=
   soundG_look (foundOf_sound hL ha hf) fun _ _ _ => soundG_ofG trivial
 
-theorem has_adt {i : TypeName} {a : List Ty} (h : L.Has T (.adt i a)) : (L.find? (.adt i a)).isSome = true := (Layout.HasWith_adt.1 h).2
+theorem has_adt {n : TypeName} {a : List Ty} (h : L.Has T (.adt n a)) : (L.find? (.adt n a)).isSome = true := (Layout.HasWith_adt.1 h).2
 theorem has_tuple {ts : List Ty} (h : L.Has T (.tuple ts)) : (L.find? (.tuple ts)).isSome = true := (Layout.HasWith_tuple.1 h).2
 
 theorem has_bag_coll {a : Ty} (h : L.Has T (.bag a)) :
@@ -585,7 +584,7 @@ theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avai
     have h := (Layout.coll?_eq.1 hc).1
     exact ⟨h, got_of_find hL ha h⟩
   | none =>
-    exact reportable_one (lacks_named (Bool.eq_false_iff.2 fun hs => by
+    exact reportable_one (lacks_placed (Bool.eq_false_iff.2 fun hs => by
       have := Layout.coll?_isSome.2 (hf (ha hs))
       rw [hc] at this; cases this))
 
@@ -613,8 +612,8 @@ theorem got_mems {ts : List Ty} (h : Layout.HasWiths L (Layout.HasDsl L T) T ts)
 theorem got_tuple {ts : List Ty} (h : Got L T (.tuple ts)) : ∀ t ∈ ts, Got L T t :=
   got_mems (Layout.HasWith_tuple.1 h.1).1 (by simpa [Ty.sorteds_iff] using h.2)
 
-theorem got_adt {i : TypeName} {a : List Ty} (h : Got L T (.adt i a)) :
-    ∀ v ∈ TypeDecl.altsAt T i a, ∀ t ∈ v.tys, Got L T t := by
+theorem got_adt {n : TypeName} {a : List Ty} (h : Got L T (.adt n a)) :
+    ∀ v ∈ TypeDecl.altsAt T n a, ∀ t ∈ v.tys, Got L T t := by
   obtain ⟨hh, hs⟩ := h
   have hv := (Layout.HasWith_adt.1 hh).1
   simp only [Ty.sorted_adt, List.all_eq_true] at hs
@@ -857,7 +856,7 @@ theorem tupleD_of_find {ts : List Ty} (h : (L.find? (.tuple ts)).isSome = true) 
 
 theorem lacksKind_named {name : String} {fields : List Ty}
     (h : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → False) :
-    (lacksKind T name fields).Named W := by
+    (lacksKind T name fields).Placed W := by
   unfold lacksKind
   split
   · exact nofun
@@ -870,12 +869,12 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
-theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).Named W) :
+theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).Placed W) :
     Sound W (fun a => o = some a) (needLazy r o) := by rw [needLazy_eq]; exact sound_need h
 
 theorem findIdx_lacksKind {α : Type} [BEq α] [ReflBEq α] {key : α} {xs : List α} {name : String} {fields : List Ty}
     (hk : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → key ∈ xs) (hn : xs.findIdx? (· == key) = none) :
-    (lacksKind T name fields).Named W :=
+    (lacksKind T name fields).Placed W :=
   lacksKind_named fun h1 h2 => by
     have : (xs.findIdx? (· == key)).isSome = true := by
       simpa [List.findIdx?_isSome, List.any_eq_true] using ⟨key, hk h1 h2, BEq.rfl⟩

@@ -79,8 +79,8 @@ local macro "avail_fields" : tactic => `(tactic| (simp [Alt.tys] <;> and_intros 
   first | assumption | simp [Layout.HasWith, Layout.HasDsl]))
 
 /-- A declared type is available when it has a datatype and each field type is available. -/
-theorem avail_adt {i : TypeName} {a : List Ty} (hf : ∀ v ∈ TypeDecl.altsAt T i a, ∀ t ∈ v.tys, Avail L T t)
-    (C : Found L (.adt i a)) : Avail L T (.adt i a) := fun hs => by
+theorem avail_adt {n : TypeName} {a : List Ty} (hf : ∀ v ∈ TypeDecl.altsAt T n a, ∀ t ∈ v.tys, Avail L T t)
+    (C : Found L (.adt n a)) : Avail L T (.adt n a) := fun hs => by
   simp only [Ty.sorted_adt, List.all_eq_true] at hs
   exact Layout.HasWith_adt.2 ⟨fun v hv t ht => hf v hv t ht (hs v hv t ht), Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
@@ -120,7 +120,7 @@ structure MachineCodes (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)
   entry : ∀ {t : TermTable}, SoundG W (fun o => CodeOk W L P ds H _ o.1.val) (m.entry.body (L := L) (t := t))
   invariants : ∀ {t : TermTable}, GapsOk W (RuleV.codes L rfl m.invariants (t := t))
 
-theorem has_find {i : TypeName} {a : List Ty} (h : L.Has T (.adt i a)) : (L.find? (.adt i a)).isSome = true :=
+theorem has_find {n : TypeName} {a : List Ty} (h : L.Has T (.adt n a)) : (L.find? (.adt n a)).isSome = true :=
   (Layout.HasWith_adt.1 h).2
 
 theorem has_find_tuple {ts : List Ty} (h : L.Has T (.tuple ts)) : (L.find? (.tuple ts)).isSome = true :=

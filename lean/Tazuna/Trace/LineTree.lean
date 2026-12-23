@@ -53,8 +53,8 @@ theorem valTree_nil (a : List Ty) (x : (Ty.adt (.prelude .nil) a).den0 T) :
     valTree (.adt (.prelude .nil) a) x = (encNil _ (Adt.toAlts x)).bind litTree := by
   rw [valTree, ite_eq_left rfl]
 
-theorem valTree_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt i a).den0 T) :
-    valTree (.adt i a) x = valAlts _ (Adt.toAlts x) (fun _ y => valTrees _ y) := by
+theorem valTree_adt {n : TypeName} (hi : n ≠ .prelude .nil) (a : List Ty) (x : (Ty.adt n a).den0 T) :
+    valTree (.adt n a) x = valAlts _ (Adt.toAlts x) (fun _ y => valTrees _ y) := by
   rw [valTree, ite_eq_right hi]
 
 /-- The trees of wire values read as the types `ts` in turn, each by `f`. -/
@@ -139,10 +139,10 @@ theorem wireTree_nil (a : List Ty) (w : Wire) :
   rw [wireTree.eq_def]
   exact ite_eq_left rfl
 
-theorem wireTree_adt {i : TypeName} (hi : i ≠ .prelude .nil) (a : List Ty) (w : Wire) :
-    wireTree (T := T) (.adt i a) w =
-      (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T i a) fun v keys =>
-        wireFields (T := T) kvs ((TypeDecl.altsAt T i a).get v).tys keys := by
+theorem wireTree_adt {n : TypeName} (hi : n ≠ .prelude .nil) (a : List Ty) (w : Wire) :
+    wireTree (T := T) (.adt n a) w =
+      (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag (TypeDecl.altsAt T n a) fun v keys =>
+        wireFields (T := T) kvs ((TypeDecl.altsAt T n a).get v).tys keys := by
   rw [wireTree.eq_def]
   exact ite_eq_right hi
 

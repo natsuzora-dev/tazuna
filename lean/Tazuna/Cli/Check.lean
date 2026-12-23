@@ -143,7 +143,7 @@ abbrev BuiltService (c : CheckedSpec T W) (bounds : ∀ v ∈ c.spec.services, B
 /-- check's line for each gap of `gs`, gaps of the service `v`: the construct's kind and the gap's text, at the place of
 the construct the encoding meets it in, or at the service's for a gap in a step's own types, which no code writes. -/
 def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String) {v : ServiceV T}
-    (hv : v ∈ c.spec.services) (boundsAt : RefIn W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Named W) : List AnyLine :=
+    (hv : v ∈ c.spec.services) (boundsAt : RefIn W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Placed W) : List AnyLine :=
   gs.pmap (fun r hr =>
     let gap := r.reported hr
     let ref := match gap.ref with

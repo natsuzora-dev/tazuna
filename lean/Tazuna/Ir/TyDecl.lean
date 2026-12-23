@@ -30,8 +30,8 @@ variable {T : TypeName → Option TypeDecl}
   | [] => by simp [declOks]
   | t :: ts => by simp [declOks, declOks_iff]
 
-theorem declOk_adt {i : TypeName} {a : List Ty} : declOk T (.adt i a) = true ↔
-    (∃ d, T i = some d ∧ a.length = d.params.length) ∧ ∀ u ∈ a, declOk T u = true := by
+theorem declOk_adt {n : TypeName} {a : List Ty} : declOk T (.adt n a) = true ↔
+    (∃ d, T n = some d ∧ a.length = d.params.length) ∧ ∀ u ∈ a, declOk T u = true := by
   simp only [declOk, Bool.and_eq_true, declOks_iff, Option.any_eq_true, beq_iff_eq]
 
 mutual

@@ -107,7 +107,7 @@ theorem require_ok : PrimOk T M L .require := by
   intro pl args hp t s h X; cases h
   refine rel_closed rfl ?_
   refine fun xs (c, e, n, _) ⟨hc, he, hn, _⟩ => .bind (CodeIn.app_keeps (f := xs.tl.tl.hd) hn .nil () trivial) fun h1 v hv =>
-    termOf_keeps (T := T) (M := M) fun r _ hr => .bind (adt_keeps M (i := .prelude .result) (args := [argOf args 0, argOf args 1]) ⟨1, by simp⟩) fun h2 err herr =>
+    termOf_keeps (T := T) (M := M) fun r _ hr => .bind (adt_keeps M (n := .prelude .result) (args := [argOf args 0, argOf args 1]) ⟨1, by simp⟩) fun h2 err herr =>
     .ofG <| .mono (choose_keeps (T := T) (M := M) (Ty.toBool c)) fun X hX h => ?_
   have hX := (Build.le _).trans hX
   obtain ⟨hex, hrel⟩ := h (Rel.bool (c := xs.hd) hc (h1.trans (h2.trans hX)))
