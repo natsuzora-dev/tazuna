@@ -67,24 +67,24 @@ def machineEnvs {L : Layout T} {d e : Ty} (hd : d.termCoded = true) (he : e.term
 inductive OwnShape (v : ServiceV T) : OwnKind T v.event → Type where
   | command (n : HandleName) (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands)
       (site : SiteOf T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (h : x.payload.comparable T = true) :
-      OwnShape v (.command n x.payload x.rejection site h)
+      OwnShape v ⟨n, x.payload, .command x.rejection, site, h⟩
   | query (n : HandleName) (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries)
       (site : SiteOf T (Ty.fn [x.result] (.list v.event))) (h : x.payload.comparable T = true) :
-      OwnShape v (.query n x.payload x.result site h)
+      OwnShape v ⟨n, x.payload, .query x.result, site, h⟩
 
 def OwnShape.ofCommand {v : ServiceV T} (n : HandleName) (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) :
     {i j : Ty} → i = x.payload → j = x.rejection → (s : SiteOf T (Ty.fn [Ty.result Ty.nil j] (.list v.event))) →
-    (h : i.comparable T = true) → OwnShape v (.command n i j s h)
+    (h : i.comparable T = true) → OwnShape v ⟨n, i, .command j, s, h⟩
   | _, _, rfl, rfl, s, h => .command n x hx s h
 
 def OwnShape.ofQuery {v : ServiceV T} (n : HandleName) (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) :
     {i o : Ty} → i = x.payload → o = x.result → (s : SiteOf T (Ty.fn [o] (.list v.event))) →
-    (h : i.comparable T = true) → OwnShape v (.query n i o s h)
+    (h : i.comparable T = true) → OwnShape v ⟨n, i, .query o, s, h⟩
   | _, _, rfl, rfl, s, h => .query n x hx s h
 
 def ownShape (v : ServiceV T) : (k : OwnKind T v.event) → Option (OwnShape v k)
-  | .command n i j s h => (Step.ownCommand (v := v) n i j).map fun ⟨x, hx, hi, hj⟩ => .ofCommand n x hx hi hj s h
-  | .query n i o s h => (Step.ownQuery (v := v) n i o).map fun ⟨x, hx, hi, ho⟩ => .ofQuery n x hx hi ho s h
+  | ⟨n, i, .command j, s, h⟩ => (Step.ownCommand (v := v) n i j).map fun ⟨x, hx, hi, hj⟩ => .ofCommand n x hx hi hj s h
+  | ⟨n, i, .query o, s, h⟩ => (Step.ownQuery (v := v) n i o).map fun ⟨x, hx, hi, ho⟩ => .ofQuery n x hx hi ho s h
 
 /-- The shape's command or query is the first of the service's that its handle and types name, which is the one a step runs. -/
 def OwnShape.Found {v : ServiceV T} {k : OwnKind T v.event} : OwnShape v k → Prop
@@ -92,7 +92,7 @@ def OwnShape.Found {v : ServiceV T} {k : OwnKind T v.event} : OwnShape v k → P
   | .query n x hx _ _ => Step.ownQuery (v := v) n x.payload x.result = some ⟨x, hx, rfl, rfl⟩
 
 theorem ownShape_found {v : ServiceV T} {k : OwnKind T v.event} {sh : OwnShape v k} (h : ownShape v k = some sh) : sh.Found := by
-  cases k <;> obtain ⟨⟨x, hx, hi, hj⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 h <;> subst hi hj <;> exact hf
+  obtain ⟨_, _, _ | _, _, _⟩ := k <;> obtain ⟨⟨x, hx, hi, hj⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 h <;> subst hi hj <;> exact hf
 
 /-- The codes of an own kind's handlers: its command's or its query's. -/
 abbrev OwnShape.Code (L : Layout T) {v : ServiceV T} {k : OwnKind T v.event} : OwnShape v k → Type
@@ -161,7 +161,7 @@ def OwnEntry.of {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T) (tys : T
   match h : ownShape v k with
   | some sh => (Report.one (sh.code gs tys)).both (fun h => .one (sh.respond (gs.lift h) tys)) |>.map
       (fun (c, r) => ⟨sh, h, c, r⟩) fun h => ⟨h.1, h.2⟩
-  | none => .pure (.error [(EncodeGap.layout (.externalKind k.handle.name) : EncodeGaps)])
+  | none => .pure (.error [(EncodeGap.layout (.requestKind k.handle.name) : EncodeGaps)])
 
 end
 
@@ -170,44 +170,44 @@ theorem responseTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty)
   | none => h
 
 /-- A pending request's response handlers, each defined once: its `on_response` and its `ensures`. -/
-structure ResponseDefs (L : Layout T) {e : Ty} (sh : PendingShape T e) where
+structure ResponseDefs (L : Layout T) {ds : List (String × ExternalDeclaredV T)} {e : Ty} (sh : PendingShape T ds e) where
   hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true
   onResponse : SiteDef T L sh.responseΓ [responseTy sh.result sh.rejection] (.list e)
   ensures : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)
 
 section
-variable {L : Layout T}
+variable {L : Layout T} {ds : List (String × ExternalDeclaredV T)}
 open TermTable
 
 /-- What a request's `ensures` defined in `X` means: none where the request has none, else its site's function. -/
-def EnsuresOk (X : TermTable) {e : Ty} (sh : ExternalShape T e)
-    (d : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)) : Prop :=
-  (sh.ensures.get? = none ∧ d = none) ∨
-    ∃ Γ es dΓ, sh.ensures.get? = some ⟨Γ, es⟩ ∧ d = some ⟨Γ, dΓ⟩ ∧ SiteDef.Ok X es dΓ
+def EnsuresOk (X : TermTable) {e : Ty} (k : ExternalKind T e)
+    (d : Option ((Γ : List Ty) × SiteDef T L Γ [k.payload, responseTy k.result k.rejection] .bool)) : Prop :=
+  (k.ensures.get? = none ∧ d = none) ∨
+    ∃ Γ es dΓ, k.ensures.get? = some ⟨Γ, es⟩ ∧ d = some ⟨Γ, dΓ⟩ ∧ SiteDef.Ok X es dΓ
 
 /-- A request's `ensures` defined once, if it has one. -/
-def _root_.Tazuna.Ir.ExternalShape.ensuresDefine {t : TermTable} (gs : GlobalTable L t) {e : Ty} (sh : ExternalShape T e)
-    (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) : BuildE t (In fun X d => EnsuresOk (L := L) X sh d) :=
-  match h : sh.ensures.get? with
+def _root_.Tazuna.Ir.ExternalKind.ensuresDefine {t : TermTable} (gs : GlobalTable L t) {e : Ty} (k : ExternalKind T e)
+    (hk : k.payload.termCoded = true ∧ k.result.termCoded = true) : BuildE t (In fun X d => EnsuresOk (L := L) X k d) :=
+  match h : k.ensures.get? with
   | none => .pure (.ok ⟨none, .inl ⟨h, rfl⟩⟩)
-  | some ⟨Γ, es⟩ => bindE (es.define gs (by simp [hsh.1, responseTy_termCoded hsh.2]) rfl) fun _ d =>
+  | some ⟨Γ, es⟩ => bindE (es.define gs (by simp [hk.1, responseTy_termCoded hk.2]) rfl) fun _ d =>
     .pure (.ok ⟨some ⟨Γ, d.val⟩, .inr ⟨Γ, es, d.val, h, rfl, d.valid⟩⟩)
 
 /-- What a pending request's response handlers defined in `X` mean: each its site's function. -/
-structure ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T e} (rd : ResponseDefs L sh) : Prop where
-  onResponse : SiteDef.Ok X sh.onResponse rd.onResponse
-  ensures : EnsuresOk X sh.toExternalShape rd.ensures
+structure ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T ds e} (rd : ResponseDefs L sh) : Prop where
+  onResponse : SiteDef.Ok X sh.onResponse.2 rd.onResponse
+  ensures : EnsuresOk X sh.toExternalKind rd.ensures
 
-instance {e : Ty} {sh : ExternalShape T e} : Stays fun X d => EnsuresOk (L := L) X sh d :=
+instance {e : Ty} {k : ExternalKind T e} : Stays fun X d => EnsuresOk (L := L) X k d :=
   ⟨fun h hle => h.imp id fun ⟨Γ, es, d, h1, h2, h3⟩ => ⟨Γ, es, d, h1, h2, h3.le hle⟩⟩
 
-instance {e : Ty} {sh : PendingShape T e} : Stays fun X (rd : ResponseDefs L sh) => rd.Ok X :=
+instance {e : Ty} {sh : PendingShape T ds e} : Stays fun X (rd : ResponseDefs L sh) => rd.Ok X :=
   ⟨fun h hle => ⟨h.onResponse.le hle, Stays.le (V := fun X d => EnsuresOk X _ d) h.ensures hle⟩⟩
 
-def ResponseDefs.of {t : TermTable} (gs : GlobalTable L t) {e : Ty} (sh : PendingShape T e)
+def ResponseDefs.of {t : TermTable} (gs : GlobalTable L t) {e : Ty} (sh : PendingShape T ds e)
     (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) :
     Report t (In fun X (rd : ResponseDefs L sh) => rd.Ok X) :=
-  (Report.one (sh.onResponse.define gs (by simp [responseTy_termCoded hsh.2]) rfl)).both (fun h => .one (sh.ensuresDefine (gs.lift h) hsh))
+  (Report.one (sh.onResponse.2.define gs (by simp [responseTy_termCoded hsh.2]) rfl)).both (fun h => .one (sh.ensuresDefine (gs.lift h) hsh))
   |>.map (fun (o, n) => ⟨hsh, o, n⟩) fun h => ⟨h.1, h.2⟩
 
 end
@@ -266,7 +266,7 @@ theorem InputsCoded.query (i : Fin v.queries.length) : TyCoded L T (v.queries.ge
 theorem InputsCoded.response (k : Fin (shapes v).length) :
     TyCoded L T (responseTy (lf.shape k).result (lf.shape k).rejection) :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
-    List.mem_map_of_mem (f := fun sh : PendingShape T v.event => responseTy sh.result sh.rejection) (List.getElem_mem _))
+    List.mem_map_of_mem (f := fun sh : PendingShape T v.declared v.event => responseTy sh.result sh.rejection) (List.getElem_mem _))
 theorem InputsCoded.event (i : Fin v.subscriptions.length) : TyCoded L T (v.subscriptions.get i).event :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
     List.mem_map_of_mem (List.get_mem _ _))
@@ -543,7 +543,6 @@ structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exte
   ensuresΓs : ∀ sh ∈ lf.shapes, Found L (.tuple sh.ensuresΓ)
   datatypes : List Datatype
   hdatatypes : L.datatypes? lf.table = some datatypes
-  owners : Owners L v.event v.declared
   ownEntries : PerItem (fun k => OwnEntry L v k.2) (L.ownsOf v.event)
   responses : PerItem (ResponseDefs L) lf.shapes
   code : HandlerCodes L v
@@ -588,7 +587,6 @@ def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : Layo
   .look (Found.all L id ((L.ownsOf v.event).flatMap (·.2.stepTys))) fun os =>
   .look (Found.all L (fun sh => .tuple sh.responseΓ) lf.shapes) fun as =>
   .look (Found.all L (fun sh => .tuple sh.ensuresΓ) lf.shapes) fun ns =>
-  .look (Owners.of L v.event v.declared) fun ow =>
   match hd : L.datatypes? lf.table with
   | some dts =>
     (T.globalTable L).bind fun h0 gs =>
@@ -602,7 +600,7 @@ def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : Layo
         fun _ => callerEqOf L v)
     |>.andThen fun h r => .pure (match r with
       | ⟨(((((hc, ms), oes), rds), ic, s0), (ac, rx), ce), hr⟩ =>
-        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ow, oes, rds, hc, ic.down, s0, ac, rx, ce⟩,
+        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, oes, rds, hc, ic.down, s0, ac, rx, ce⟩,
           s.valid.1.le (h0.trans h), s.valid.2.le (h0.trans h), hr.1.1.1.1.1, hr.1.1.1.1.2, hr.1.1.1.2, hr.1.1.2, hr.1.2.2, hr.2.2⟩)
   | none => .pure (.error [(EncodeGap.layout (.type v.data) : EncodeGaps)])
 

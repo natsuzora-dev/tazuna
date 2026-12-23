@@ -55,7 +55,7 @@ noncomputable def OwnStepOut.fault? {L : Layout T} {v : ServiceV T} {lf : Layout
 def ownLive {e : Ty} (live : Option (List SiteName)) (k : OwnKind T e) : Bool := live.all fun l => l.contains k.site.site.name
 
 theorem OwnKind.site_request {e : Ty} (k : OwnKind T e) (y : (Ty.tuple k.fields).den0 T) : (k.request y).site = k.site.site.name := by
-  cases k <;> rfl
+  obtain ⟨_, _, _ | _, _, _⟩ := k <;> rfl
 
 section
 variable {v : ServiceV T}
@@ -170,18 +170,18 @@ structure Agrees (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV 
   fresh : X.den M a.fresh.id = X.den M b.fresh.id
   reads : ∀ s, b.done.Reads X M L s → a.done.Reads X M L s
   counts : ∀ n q, b.done.Counts X M n q → a.done.Counts X M n q
-  news : ∀ ds reqs n0, NewsRel X M L lf ds b.done.news reqs n0 → NewsRel X M L lf ds a.done.news reqs n0
+  news : ∀ reqs n0, NewsRel X M L lf b.done.news reqs n0 → NewsRel X M L lf a.done.news reqs n0
   owns : ∀ (os : List (OwnRequestV T v.event)) q0, OwnRel X M L b.done.owns os q0 → OwnRel X M L a.done.owns os q0
   events : ∀ evs : List (v.event.den0 T), EventsRel X M L b.done.events evs → EventsRel X M L a.done.events evs
 
 theorem Agrees.refl {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     (a : StepTerms L v lf) : Agrees X M L a a :=
-  ⟨rfl, rfl, fun _ h => h, fun _ _ h => h, fun _ _ _ h => h, fun _ _ h => h, fun _ h => h⟩
+  ⟨rfl, rfl, fun _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ _ h => h, fun _ h => h⟩
 
 theorem Agrees.trans {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {a b c : StepTerms L v lf} (h : Agrees X M L a b) (h' : Agrees X M L b c) : Agrees X M L a c :=
   ⟨h.fault.trans h'.fault, h.fresh.trans h'.fresh, fun _ x => h.reads _ (h'.reads _ x),
-    fun _ _ x => h.counts _ _ (h'.counts _ _ x), fun _ _ _ x => h.news _ _ _ (h'.news _ _ _ x),
+    fun _ _ x => h.counts _ _ (h'.counts _ _ x), fun _ _ x => h.news _ _ (h'.news _ _ x),
     fun _ _ x => h.owns _ _ (h'.owns _ _ x), fun _ x => h.events _ (h'.events _ x)⟩
 
 theorem AccRel.congr {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
@@ -189,7 +189,7 @@ theorem AccRel.congr {X : TermTable} {M : SolverModel} {L : Layout T} {v : Servi
     (h : AccRel X M L lf acc b.done b.fresh q0 r) : AccRel X M L lf acc a.done a.fresh q0 r := by
   obtain ⟨w, h⟩ := h
   have hR := hab.reads { acc.state with data := w.data, machines := w.machines } ⟨h.data, h.machines⟩
-  exact ⟨w, h.run, hR.data, hR.machines, hab.fresh ▸ h.fresh, hab.counts _ _ h.counts, hab.news _ _ _ h.news,
+  exact ⟨w, h.run, hR.data, hR.machines, hab.fresh ▸ h.fresh, hab.counts _ _ h.counts, hab.news _ _ h.news,
     hab.owns _ _ h.owns, hab.events _ h.events⟩
 
 theorem Agrees.at {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
@@ -200,17 +200,17 @@ theorem Agrees.at {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV
 /-- Outputs that add no requests, owns or events. -/
 def StepTerms.Quiet (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} {lf : LayoutFacts v}
     (t : StepTerms L v lf) : Prop :=
-  (∀ ds n0, NewsRel X M L lf ds t.done.news [] n0) ∧
+  (∀ n0, NewsRel X M L lf t.done.news [] n0) ∧
     (∀ q0, OwnRel X M L t.done.owns ([] : List (OwnRequestV T v.event)) q0) ∧
     EventsRel X M L t.done.events ([] : List (v.event.den0 T))
 
 theorem newsRel_nil {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
-    {ds : List (String × (ExternalDeclaredV T))} {n0 : Nat} : NewsRel X M L lf ds [] [] n0 :=
+    {n0 : Nat} : NewsRel X M L lf [] [] n0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 
 theorem quiet_quiet {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {fault : Tm .bool}
     {R : Running L v} {fresh : Tm .int} : StepTerms.Quiet X M L (lf := lf) ⟨fault, ⟨R, [], [], []⟩, fresh⟩ :=
-  ⟨fun _ _ => newsRel_nil, ownRel_nil, eventsRel_nil⟩
+  ⟨fun _ => newsRel_nil, ownRel_nil, eventsRel_nil⟩
 
 section
 open TermTable
@@ -273,19 +273,19 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   dsimp only [Build.pure, TmIn.lift_id, TmIn.lift_tm, In.lift, id] at *
   refine ⟨fun hc hb => ?_, fun hc => ?_⟩ <;>
     simp only [hc, toBool_bool, ite_true, Bool.false_eq_true, ite_false] at hf hd ht hn hq hr
-  · refine ⟨hf, hr, fun s h => ⟨hd.symm ▸ h.data, ht _ h.machines⟩, fun _ _ h => ⟨hn.trans h.nextId, hq.trans h.queued⟩, fun ds reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩
-    · have := newsRel_append (newsRel_gate hc hw h) (hb.1 ds (n0 + reqs.length))
+  · refine ⟨hf, hr, fun s h => ⟨hd.symm ▸ h.data, ht _ h.machines⟩, fun _ _ h => ⟨hn.trans h.nextId, hq.trans h.queued⟩, fun reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩
+    · have := newsRel_append (newsRel_gate hc hw h) (hb.1 (n0 + reqs.length))
       rwa [List.append_nil] at this
     · have := ownRel_append (ownRel_gate hc ho h) (hb.2.1 (q0 + os.length))
       rwa [List.append_nil] at this
     · have := eventsRel_append (eventsRel_gate hc he h) hb.2.2
       rwa [List.append_nil] at this
-  · refine ⟨⟨hf, hr, fun s h => ⟨hd.symm ▸ h.data, ht _ h.machines⟩, fun _ _ h => ⟨hn.trans h.nextId, hq.trans h.queued⟩, fun ds reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩,
-      fun hb => ⟨fun ds n0 => ?_, fun q0 => ?_, ?_⟩⟩
+  · refine ⟨⟨hf, hr, fun s h => ⟨hd.symm ▸ h.data, ht _ h.machines⟩, fun _ _ h => ⟨hn.trans h.nextId, hq.trans h.queued⟩, fun reqs n0 h => ?_, fun os q0 h => ?_, fun evs h => ?_⟩,
+      fun hb => ⟨fun n0 => ?_, fun q0 => ?_, ?_⟩⟩
     · simpa using newsRel_append (newsRel_gate_false hc hw n0) (by simpa using h)
     · simpa using ownRel_append (ownRel_gate_false hc ho q0) (by simpa using h)
     · simpa using eventsRel_append (eventsRel_gate_false hc he) h
-    · simpa using newsRel_append (newsRel_gate_false hc hw n0) (by simpa using hb.1 ds n0)
+    · simpa using newsRel_append (newsRel_gate_false hc hw n0) (by simpa using hb.1 n0)
     · simpa using ownRel_append (ownRel_gate_false hc ho q0) (by simpa using hb.2.1 q0)
     · simpa using eventsRel_append (eventsRel_gate_false hc he) hb.2.2
 
@@ -358,7 +358,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   let ⟨i, kind⟩ := k
   match kind, senv.owns hk, senv.owns_ok hk, hk with
   | _, ⟨.command _ x hx site _, _, _, _⟩, hok, hk =>
-    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])
+    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys])
     (G.sel (s := .dt D.d) senv.dE i 1 req).bind fun {t1} h1 tup =>
     (tupleCodes (L := L) site.1 site.2.site.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE i 0 (req.lift (by le_chain))).bind
@@ -380,7 +380,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, hoX,
       fl.valid.le (by le_chain), hoX.done, f1.valid⟩, oc.2.lift (by le_chain))
   | _, ⟨.query _ x hx site _, _, _, _⟩, hok, hk =>
-    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])
+    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys])
     (G.sel (s := .dt D.d) senv.dE i 1 req).bind fun {t1} h1 tup =>
     (tupleCodes (L := L) site.1 site.2.site.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE i 0 (req.lift (by le_chain))).bind
@@ -461,7 +461,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
-    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])).h
+    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys])).h
     have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.2.site.hΓ oenv) htup3 rfl
       (relStructureFrees_up _ site.2.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
@@ -527,7 +527,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
-    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])).h
+    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys])).h
     have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.2.site.hΓ oenv) htup3 rfl
       (relStructureFrees_up _ site.2.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by

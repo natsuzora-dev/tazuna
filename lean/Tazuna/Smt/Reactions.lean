@@ -18,8 +18,8 @@ def applyContextT (F : Found L (Ty.applyContext d)) {t : TermTable} (data : TmIn
   (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
 /-- What the reactions send, called on the context `cx` and the event `ev`, and their fitting condition. -/
-def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
-    (os : Owners L v.event ds) (senv : StepEnv L lf) (E : ReactionsEnv L d v.event)
+def reactionSlots {v : ServiceV T} (lf : LayoutFacts v)
+    (senv : StepEnv L lf) (E : ReactionsEnv L d v.event)
     {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → X0.Le t →
     TmIn t (L.sort (Ty.reactionContext d)) → TmIn t (L.sort v.event) → TmIn t (L.sort pendingEntry) →
@@ -31,18 +31,18 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (E
     (G.knownSlots (L.dtOf (.list (.dsl .request [v.event]))) E.requests.dt E.requests.n [L.sort (.dsl .request [v.event])]
       l.1).bind fun h2 LS =>
     (splitItems senv.requests LS).bind fun h3 SP =>
-    (externalSlots L senv E.unit.d (shapeIdxs lf.shapes os ⟨[], .reaction x.name⟩) (dflt.lift (by le_chain)) .nil SP.1.val SP.1.valid
+    (externalSlots L senv E.unit.d (shapeIdxs L lf.shapes (.reaction x.name)) (dflt.lift (by le_chain)) .nil SP.1.val SP.1.valid
       (n.lift (by le_chain))).bind fun h4 N =>
     (ownSlots SP.2.val (SP.2.valid.le h4) (q.lift (by le_chain))).bind fun h5 O =>
-    (reactionSlots lf os senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (by le_chain) (cx.lift (by le_chain))
+    (reactionSlots lf senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (by le_chain) (cx.lift (by le_chain))
       (ev.lift (by le_chain)) (dflt.lift (by le_chain)) (N.2.lift h5) O.2).bind fun h6 r =>
     (G.andT (l.2.lift (by le_chain)) r.2).bind fun h7 c =>
     (G.andT ⟨rc.fits.id, hrc.built.fits.le (by le_chain)⟩ c).bind fun h8 c' =>
     .pure ((SendsIn.append ⟨N.1.lift h5, N.2.lift h5, O.1, O.2⟩ h6 r.1).lift (by le_chain), c')
 
 /-- `reactionSlots` from the step's data, time and event. -/
-def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
-    (os : Owners L v.event ds) (senv : StepEnv L lf) {X0 : TermTable} :
+def encodeReactions {v : ServiceV T} (lf : LayoutFacts v)
+    (senv : StepEnv L lf) {X0 : TermTable} :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (xs ≠ [] → ReactionsEnv L d v.event) →
     {t : TermTable} → X0.Le t → TmIn t (L.sort d) → TmIn t .int → TmIn t (L.sort v.event) →
@@ -51,7 +51,7 @@ def encodeReactions {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × 
   | x :: xs, rcs, hcs, R, _, h0, data, now, ev, dflt, n, q =>
     let E := R (List.cons_ne_nil x xs)
     (reactionContextT L E.context data now).bind fun h1 cx =>
-    reactionSlots L lf os senv E (x :: xs) rcs hcs (by le_chain) cx (ev.lift h1) (dflt.lift h1) (n.lift h1) (q.lift h1)
+    reactionSlots L lf senv E (x :: xs) rcs hcs (by le_chain) cx (ev.lift h1) (dflt.lift h1) (n.lift h1) (q.lift h1)
 
 end
 
@@ -107,31 +107,30 @@ theorem applyContextT_keeps (hrd : d.isStructureFree T = true) (h : (Ty.applyCon
 /-- What the reactions' slots and their condition claim, called on the data `dat`, the time and the event: the
 condition is exact for every reaction fitting there and, where it holds, the reactions' requests are sent. -/
 def ReactionsAt (X : TermTable) (M : SolverModel) {v : ServiceV T} (lf : LayoutFacts v)
-    (ds : List (String × (ExternalDeclaredV T))) (xs : List (ReactionV T d v.event)) {t u : TermTable} (n q : TmIn t .int)
+    (xs : List (ReactionV T d v.event)) {t u : TermTable} (n q : TmIn t .int)
     (r : SendsIn L v.event u × TmIn u .bool) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) : Prop :=
   (X.Holds M r.2.tm ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
-  ((∀ x ∈ xs, ∀ req, req.Reach (x.react.row (T.code.reached sitesC)) → ShapedFrom lf.shapes ds (.reaction x.name) req) →
+  ((∀ x ∈ xs, ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom lf.shapes (.reaction x.name) req) →
     ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → X.Holds M r.2.tm →
-      SentAt X M lf ds r.1 (reactionRequests xs ev dat tnow) n0 q0)
+      SentAt X M lf r.1 (reactionRequests xs ev dat tnow) n0 q0)
 
 theorem ReactionsAt.nil {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v}
-    {ds : List (String × (ExternalDeclaredV T))} {t u : TermTable} {n q : TmIn t .int} {h : t.Le u} {c : TmIn u .bool}
+    {t u : TermTable} {n q : TmIn t .int} {h : t.Le u} {c : TmIn u .bool}
     (hc : X.den M c.id = .bool true) {dat : d.den0 T} {tnow : Int} {ev : v.event.den0 T} :
-    ReactionsAt (L := L) X M lf ds [] n q (.none (n.lift h) (q.lift h), c) dat tnow ev :=
+    ReactionsAt (L := L) X M lf [] n q (.none (n.lift h) (q.lift h), c) dat tnow ev :=
   ⟨by simp [TermTable.Holds, show X.den M c.tm.id = .bool true from hc, Val.toBool], fun _ _ _ hn hq _ => .none hn hq⟩
 
 theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
-    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) (E : ReactionsEnv L d v.event) {X0 : TermTable}
     (hctx : (Ty.reactionContext d).isStructureFree T = true) (hed : v.event.isStructureFree T = true) :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → {t : TermTable} → (h0 : X0.Le t) →
     (cx : TmIn t (L.sort (Ty.reactionContext d))) → (evT : TmIn t (L.sort v.event)) →
     (dflt : TmIn t (L.sort pendingEntry)) → (n q : TmIn t .int) →
-    (reactionSlots L lf os senv E xs rcs hcs h0 cx evT dflt n q).Keeps fun X r =>
+    (reactionSlots L lf senv E xs rcs hcs h0 cx evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L _ (Ty.up _ hctx (.inl (dat, tnow, ()))) (X.den M cx.id) →
-        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf ds xs n q r dat tnow ev
+        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf xs n q r dat tnow ev
   | [], .nil, _, _, _, _, _, _, _, _ => .bind (G.lit_keeps _) fun _ _ hc X hX M _ _ _ _ _ => .nil (hc X hX M)
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, evT, dflt, n, q => by
     rw [reactionSlots]
@@ -141,7 +140,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
     refine .bind (splitItems_keeps (T := T) senv.requests senv.hE _) fun h3 SP hSP => ?_
     refine .bind (externalSlots_keeps senv (.reaction x.name) rfl _ _ _ _ _ _) fun h4 N hN => ?_
     refine .bind (ownSlots_keeps (T := T) _ _ _) fun h5 O hO => ?_
-    refine .bind (reactionSlots_keeps os senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
+    refine .bind (reactionSlots_keeps senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
     refine .bind (G.andT_holds _ _) fun h7 c hc => .bind (G.andT_holds _ _) fun h8 c' hc' X hX => ?_
     intro M dat tnow ev hcx hev
     have x8 := (Build.le _).trans hX
@@ -170,8 +169,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
         exact ⟨p0, (hl' (hf0.2 p0)).1.2 p1, p2⟩
     obtain ⟨hc0, hc1, hc2⟩ := hcH.1 hc
     obtain ⟨sv, hSd, hh⟩ := hLS X x2 M (x.requestsAt ev dat tnow) ((hl' (hfX.1 hc0)).2 hc1)
-    have hat1 : ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom lf.shapes ds (.reaction x.name) req := fun req he =>
-      hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev dat tnow req he)
+    have hat1 := hshaped x (by simp)
     obtain ⟨sv1, hd1, hh1⟩ := hSP X x3 M sv _ hSd hh false
     obtain ⟨sv2, hd2, hh2⟩ := hSP X x3 M sv _ hSd hh true
     obtain ⟨hn1, hnews1⟩ := hN X x4 M (.reaction x.name) sv1 _ n0 hd1 hh1
@@ -184,17 +182,16 @@ theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
       IH.2 (fun y hy => hshaped y (by simp [hy])) n1 q1 hn1 hq1 hc2
 
 theorem encodeReactions_keeps {v : ServiceV T} {lf : LayoutFacts v}
-    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) {X0 : TermTable} (hrd : d.isStructureFree T = true)
     (hed : v.event.isStructureFree T = true) :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
     (hcs : ∀ p ∈ rcs.toSigma, HandlerDef.Ok X0 p.1.react.toClosure p.2) → (R : xs ≠ [] → ReactionsEnv L d v.event) →
     {t : TermTable} → (h0 : X0.Le t) → (data : TmIn t (L.sort d)) → (now : TmIn t .int) → (evT : TmIn t (L.sort v.event)) →
     (dflt : TmIn t (L.sort pendingEntry)) → (n q : TmIn t .int) →
-    (encodeReactions L lf os senv xs rcs hcs R h0 data now evT dflt n q).Keeps fun X r =>
+    (encodeReactions L lf senv xs rcs hcs R h0 data now evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L d (Ty.up _ hrd dat) (X.den M data.id) → X.den M now.id = .int tnow →
-        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf ds xs n q r dat tnow ev
+        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf xs n q r dat tnow ev
   | [], .nil, _, _, _, _, _, _, _, _, _, _ => by
     rw [encodeReactions]
     exact .bind (G.lit_keeps _) fun _ _ hc X hX M _ _ _ _ _ _ => .nil (hc X hX M)
@@ -204,7 +201,7 @@ theorem encodeReactions_keeps {v : ServiceV T} {lf : LayoutFacts v}
       simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hps; exact hps.1
     rw [encodeReactions]
     refine .bind (reactionContextT_keeps hrd hctx _ _ _) fun h1 cx hcx => fun X hX M dat tnow ev hd hn he => ?_
-    exact reactionSlots_keeps os senv _ hctx hed (x :: xs) rcs hcs _ _ _ _ _ _ X hX M dat tnow ev
+    exact reactionSlots_keeps senv _ hctx hed (x :: xs) rcs hcs _ _ _ _ _ _ X hX M dat tnow ev
       (hcx X ((Build.le _).trans hX) M dat tnow hd hn) he
 
 end

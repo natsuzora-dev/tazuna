@@ -15,7 +15,7 @@ theorem sel_slotsVal (d dt : Nat) {sv : List (Bool × List Val)} {j : Nat} (hj :
   rw [slotsVal, SolverModel.sel_self _ (by simpa using hj)]
   simp
 
-theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T e)) → (k0 : Nat) →
+theorem relAlts_pending {ds : List (String × ExternalDeclaredV T)} {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T ds e)) → (k0 : Nat) →
     (x : Ty.alts T (pendingAlts k0 shs)) → (w : Val) → RelAlts L d k0 (pendingAlts k0 shs) x w →
     ∃ j sh fx vals, shs[j]? = some sh ∧ w = .ctor d (k0 + j) vals ∧ RelVs L sh.fields fx vals ∧
       pendingOf shs id x = sh.pending id fx
@@ -73,10 +73,10 @@ variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
 
 /-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
 and the condition its run fits the bounds under. A request without one holds. -/
-def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true) {X0 : TermTable}
-    (ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool))
-    (hed : ∀ d, ed = some d → d.2.Built X0) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) {t : TermTable}
-    (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy sh.result sh.rejection) t) :
+def ensuresTerm {e : Ty} (r : ExternalKind T e) (hi : r.payload.termCoded = true) {X0 : TermTable}
+    (ed : Option ((Γ : List Ty) × SiteDef T L Γ [r.payload, responseTy r.result r.rejection] .bool))
+    (hed : ∀ d, ed = some d → d.2.Built X0) (E : Found L (.tuple r.ensuresΓ)) (de k : Nat) {t : TermTable}
+    (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy r.result r.rejection) t) :
     Build t fun u => TmIn u .bool × TmIn u .bool :=
   match ed, hed with
   | none, _ => (G.lit true).bind fun _ b => .pure (b, b)
@@ -122,30 +122,30 @@ section
 variable {L : Layout T}
 open TermTable
 
-theorem EnsuresOk.built {e : Ty} {sh : ExternalShape T e} {X : TermTable}
-    {ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)}
-    (h : EnsuresOk X sh ed) : ∀ d, ed = some d → d.2.Built X := fun d hd => by
+theorem EnsuresOk.built {e : Ty} {r : ExternalKind T e} {X : TermTable}
+    {ed : Option ((Γ : List Ty) × SiteDef T L Γ [r.payload, responseTy r.result r.rejection] .bool)}
+    (h : EnsuresOk X r ed) : ∀ d, ed = some d → d.2.Built X := fun d hd => by
   rcases h with ⟨-, h⟩ | ⟨Γ, _, dΓ, -, h, hok⟩
   · rw [h] at hd; cases hd
   · rw [h] at hd; cases hd; exact hok.built
 
 /-- A request's `ensures` at an entry holding the payload and the captured environment: the condition is exact for
 the check fitting, and where it holds the term is whether the check holds. -/
-theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = true)
-    {ed : Option ((Γ : List Ty) × SiteDef T L Γ [sh.payload, responseTy sh.result sh.rejection] .bool)}
-    {X0 : TermTable} (hed : EnsuresOk X0 sh.toExternalShape ed) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat)
-    {t : TermTable} (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy sh.result sh.rejection) t)
-    (hd1 : sh.payload.isStructureFree T = true) (hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true)
-    (hans : (responseTy sh.result sh.rejection).isStructureFree T = true) :
-    (ensuresTerm L sh hi ed hed.built E de k h0 entry vc).Keeps fun X r =>
-      ∀ M (x : sh.payload.den0 T) (env : (Ty.tuple sh.ensuresΓ).den0 T)
-        (a : (responseTy sh.result sh.rejection).den0 T) (v0 v1 v2 v3 : Val),
+theorem ensuresTerm_keeps {e : Ty} (r : ExternalKind T e) (hi : r.payload.termCoded = true)
+    {ed : Option ((Γ : List Ty) × SiteDef T L Γ [r.payload, responseTy r.result r.rejection] .bool)}
+    {X0 : TermTable} (hed : EnsuresOk X0 r ed) (E : Found L (.tuple r.ensuresΓ)) (de k : Nat)
+    {t : TermTable} (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy r.result r.rejection) t)
+    (hd1 : r.payload.isStructureFree T = true) (hd2 : (Ty.tuple r.ensuresΓ).isStructureFree T = true)
+    (hans : (responseTy r.result r.rejection).isStructureFree T = true) :
+    (ensuresTerm L r hi ed hed.built E de k h0 entry vc).Keeps fun X o =>
+      ∀ M (x : r.payload.den0 T) (env : (Ty.tuple r.ensuresΓ).den0 T)
+        (a : (responseTy r.result r.rejection).den0 T) (v0 v1 v2 v3 : Val),
         X.den M entry.id = .ctor de k [v0, v1, v2, v3] →
-        RelV (T := T) L sh.payload (Ty.up _ hd1 x) v1 → RelV (T := T) L (.tuple sh.ensuresΓ) (Ty.up _ hd2 env) v2 →
+        RelV (T := T) L r.payload (Ty.up _ hd1 x) v1 → RelV (T := T) L (.tuple r.ensuresΓ) (Ty.up _ hd2 env) v2 →
         Smt.Rel (T := T) M L t _ (Ty.up _ hans a) vc.val →
-        (X.Holds M r.2.tm ↔ ensuresFits L.count (sh.ensures.fn env).get? x a) ∧
-        (X.Holds M r.2.tm → (X.den M r.1.id).toBool = ensuresHolds (sh.ensures.fn env).get? x a) := by
-  obtain ⟨⟨⟨_, si, so, sj, ens, _, _, _⟩, _⟩, _, _, _⟩ := sh
+        (X.Holds M o.2.tm ↔ ensuresFits L.count (r.ensures.fn env).get? x a) ∧
+        (X.Holds M o.2.tm → (X.den M o.1.id).toBool = ensuresHolds (r.ensures.fn env).get? x a) := by
+  obtain ⟨_, si, so, sj, ens, _, _⟩ := r
   cases ens with
   | command =>
     obtain rfl : ed = none := by
@@ -227,7 +227,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
   have hans := (lf.shape k).response_isStructureFree
   have hd : (lf.shape k).payload.isStructureFree T = true ∧ (Ty.tuple (lf.shape k).ensuresΓ).isStructureFree T = true := by
-    have h := (lf.shape k).toExternalKind.hfields
+    have h := (lf.shape k).toExternalKind.fields_isStructureFree
     simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
       Bool.and_true] at h
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
@@ -244,11 +244,11 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
-  (tupleCodes (lf.shape k).responseΓ (lf.shape k).onResponse.site.coded b3 0).bind fun {t8} h8 σa =>
+  (tupleCodes (lf.shape k).responseΓ (lf.shape k).onResponse.2.site.coded b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy (lf.shape k).result (lf.shape k).rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
-  (ensuresTerm L (lf.shape k) hsh.1 _ hrd.ensures.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
+  (ensuresTerm L (lf.shape k).toExternalKind hsh.1 _ hrd.ensures.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
@@ -322,7 +322,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
         (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
         RelV (T := T) L _ (Ty.up _ (lf.shape k).response_isStructureFree value) (X.den M answer.id) →
         (∀ env : (Ty.tuple (lf.shape k).responseΓ).den0 T,
-          J (Step.applyEvents { state := s.filterPending (·.id != to) } (((lf.shape k).onResponse.fn env).fn (value, ())))) →
+          J (Step.applyEvents { state := s.filterPending (·.id != to) } (((lf.shape k).onResponse.2.fn env).fn (value, ())))) →
         (X.Holds M r.2.tm ↔ (X.Holds M r.1.val.hit →
           ∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written s p to ⟨_, value⟩)) ∧
         (X.Holds M r.2.tm → X.Holds M r.1.val.hit →
@@ -339,8 +339,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
   have hans := sh.response_isStructureFree
   have hev0 : v.event.isStructureFree T = true := by
-    have := sh.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2
-  have hStructureFree := sh.toExternalKind.hfields
+    have := sh.onResponse.2.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2
+  have hStructureFree := sh.toExternalKind.fields_isStructureFree
   simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
     Bool.and_true] at hStructureFree
   obtain ⟨hd1, hd2, hd3⟩ := hStructureFree
@@ -355,8 +355,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   refine Build.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
   refine Build.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
   refine Build.Keeps.bind (tupleCodes_keeps (T := T) _ _ b3 0) fun {t8} h8 σa hσa => ?_
-  refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
-  refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.ensures (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
+  refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse.2) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
+  refine Build.Keeps.bind (ensuresTerm_keeps sh.toExternalKind hsh.1 hrd.ensures (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
     fun {t10} h10 en hen => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t12} h12 eo heo => ?_
@@ -476,8 +476,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   obtain ⟨v0, vs0, rfl, -, v1, vs1, rfl, hv1, v2, vs2, rfl, hv2, v3, vs3, rfl, hv3, rfl⟩ := hfx
   have hentX : X.den M (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ sl.entry).id = .ctor senv.dP (k : Nat) [v0, v1, v2, v3] := by
     erw [hte, hzv']; simp
-  have hd0 : (Ty.tuple sh.ks).isStructureFree T = true := sh.hks
-  have hdown : Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ()) =
+  have hd0 : (Ty.tuple sh.requester.fields).isStructureFree T = true := sh.requester.fields_isStructureFree
+  have hdown : Ty.down (.tuple sh.fields) sh.fields_isStructureFree (f0, f1, f2, f3, ()) =
       (Ty.down _ hd0 f0, Ty.down _ hd1 f1, Ty.down _ hd2 f2, Ty.down _ hd3 f3, ()) := by
     simp only [PendingShape.fields, ExternalKind.fields]
     have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isStructureFree T = true := by
@@ -488,10 +488,10 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
       simp [hd3]
     erw [down_tuple _ _ _ hd0 e1, down_tuple _ _ _ hd1 e2, down_tuple _ _ _ hd2 e3, down_tuple _ _ _ hd3 rfl]
     rfl
-  have hY1 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
-  have hY2 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by
+  have hY1 : (Ty.down (.tuple sh.fields) sh.fields_isStructureFree (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
+  have hY2 : (Ty.down (.tuple sh.fields) sh.fields_isStructureFree (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by
     rw [hdown]
-  have hY3 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by
+  have hY3 : (Ty.down (.tuple sh.fields) sh.fields_isStructureFree (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by
     rw [hdown]
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := (RelWith_tuple L).1 hv3
   obtain rfl := find_det hfa (senv.responseΓs sh hm).h
@@ -505,8 +505,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have hvcR8 : Smt.Rel M L t8 _ (Ty.up _ hans value)
       (CodeIn.ofTerm (L := L) (responseTy_termCoded hsh.2 _) (answer.lift x08)).val :=
     (rel_ofTerm (.refl _)).2 (by erw [← den_le l8X M (answer.valid.le x08).1]; exact hval)
-  have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
-    show sh.onResponse.fn _ = _; rw [hY3]
+  have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.2.fn (Ty.down _ hd3 f3) := by
+    show sh.onResponse.2.fn _ = _; rw [hY3]
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -555,9 +555,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
     have e45 : X.Holds M c1.tm → X.Holds M c2.tm → X.Holds M c3.tm →
         (X.Holds M i1.tm ↔
         (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true →
-          eventsFit L.count s' ((sh.onResponse.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
+          eventsFit L.count s' ((sh.onResponse.2.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
             finishFits L.count L.written (Step.applyEvents { state := s' }
-              ((sh.onResponse.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
+              ((sh.onResponse.2.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
       obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
       rw [hi1H, hb hc3]

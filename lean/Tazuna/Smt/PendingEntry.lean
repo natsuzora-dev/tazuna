@@ -46,45 +46,37 @@ theorem LayoutFacts.relV_entry {L : Layout T} {v : ServiceV T} (lf : LayoutFacts
 theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
 
-theorem eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
-  obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
-
 section
-variable {e : Ty} {L : Layout T}
+variable {ds : List (String × ExternalDeclaredV T)} {e : Ty} {L : Layout T}
 
-/-- The shape is of a request of the kind `k`, to the external `x`, that `snd` makes. -/
-def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape T e) (snd : (ks : List Ty) × RequesterShape ks) (k : ExternalKind T e)
-    (x : String) : Bool :=
-  decide ((⟨sh.ks, sh.requester⟩ : (ks : List Ty) × RequesterShape ks) = snd ∧ sh.toExternalShape = ⟨k, x⟩)
-
-abbrev _root_.Tazuna.Ir.ExternalKind.owner (k : ExternalKind T e) : List (String × (ExternalDeclaredV T)) → Option String :=
-  Step.requestOwner k.handle k.payload k.result k.rejection
+/-- The shape is of a request of the kind `k` that `r` makes. -/
+def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape T ds e) (r : RequesterShape T) (k : ExternalKind T e) : Bool :=
+  decide (sh.requester = r ∧ sh.toExternalKind = k)
 
 theorem machineKey_rel {d e : Ty} (m : MachineV T d e) (k : m.key.den0 T) {zk : Val}
     (hzk : RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
     RelStructureFree L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   (RelWith_tuple L).2 ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩
 
-theorem fits_pending {sh : PendingShape T e} {ks : List Ty} {sd : RequesterShape ks} {k : ExternalKind T e} {x : String}
-    (hfit : sh.fits ⟨ks, sd⟩ k x = true) {y : (Ty.tuple k.fields).den0 T} {vals : List Val}
-    (hy : RelStructureFrees L k.fields y vals) (kv : (Ty.tuple ks).den0 T) {zkv : Val}
-    (hK : RelStructureFree L (.tuple ks) kv zkv) (id : Nat) :
+theorem fits_pending {sh : PendingShape T ds e} {r : RequesterShape T} {k : ExternalKind T e} {x : String}
+    (hfit : sh.fits r k = true) (hown : k.owner ds = some x) {y : (Ty.tuple k.fields).den0 T} {vals : List Val}
+    (hy : RelStructureFrees L k.fields y vals) (kv : (Ty.tuple r.fields).den0 T) {zkv : Val}
+    (hK : RelStructureFree L (.tuple r.fields) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens T sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
-      sh.pending id fx = ⟨id, sd.requester kv, x, k.request y⟩ := by
-  obtain ⟨sh, ks0, snd, hks⟩ := sh
-  obtain ⟨h1, h2⟩ := of_decide_eq_true hfit
-  cases h1
-  subst h2
-  refine ⟨Ty.up (.tuple _) (PendingShape.hStructureFree _) (kv, y), relStructureFrees_up _ _ _ _ ⟨_, _, rfl, hK, hy⟩, ?_⟩
+      sh.pending id fx = ⟨id, r.requester kv, x, k.request y⟩ := by
+  obtain ⟨⟨k, x', hx'⟩, q⟩ := sh
+  obtain ⟨rfl, rfl⟩ := of_decide_eq_true hfit
+  obtain rfl : x' = x := Option.some.inj (hx'.symm.trans hown)
+  refine ⟨Ty.up (.tuple _) (PendingShape.fields_isStructureFree _) (kv, y), relStructureFrees_up _ _ _ _ ⟨_, _, rfl, hK, hy⟩, ?_⟩
   simp only [PendingShape.pending]
   erw [Ty.down_up]
 
 end
 
 section
-variable {e : Ty} {L : Layout T}
+variable {ds : List (String × ExternalDeclaredV T)} {e : Ty} {L : Layout T}
 
-theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T e)) → (k j : Nat) → {sh : PendingShape T e} →
+theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T ds e)) → (k j : Nat) → {sh : PendingShape T ds e} →
     (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →
     RelAlts L d k (pendingAlts k shs) (pendingInj shs j h fx) (.ctor d (k + j) vals)
   | s :: _, k, 0, sh, h, fx, vals, hr => by
@@ -97,27 +89,12 @@ theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T e)) → (k j 
     exact this
 
 variable (L) in
-/-- The owner among `ds` of each external kind the layout codes for events `e`. -/
-abbrev Owners (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Type :=
-  ∀ k ∈ L.externalsOf e, {x : String // k.owner ds = some x}
-
-variable (L) in
-def Owners.of (e : Ty) (ds : List (String × (ExternalDeclaredV T))) : Except EncodeGaps (Owners L e ds) :=
-  needAll (fun k => .layout (.externalKind k.name)) (fun k => k.owner ds) (L.externalsOf e)
-
 /-- At each request kind of the layout, the external kind there and the first of the shapes `shs` that a request of it
-made by `snd` has. -/
-def shapeIdxs (shs : List (PendingShape T e)) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L e ds)
-    (snd : (ks : List Ty) × RequesterShape ks) : List (Option (ExternalKind T e × Nat)) :=
-  (L.requestsOf e).attach.map fun
-    | ⟨.external k, hk⟩ => (shs.findIdx? (·.fits snd k (os k (Layout.mem_externalsOf.2 hk)).1)).map (k, ·)
-    | ⟨.own _, _⟩ => none
-
-theorem shapeIdxs_getElem? {shs : List (PendingShape T e)} {ds : List (String × (ExternalDeclaredV T))} (os : Owners L e ds)
-    (snd : (ks : List Ty) × RequesterShape ks) {i : Nat} {k : ExternalKind T e} (hki : (L.requestsOf e)[i]? = some (.external k)) :
-    ∃ hk, (shapeIdxs shs os snd)[i]? = some ((shs.findIdx? (·.fits snd k (os k hk).1)).map (k, ·)) := by
-  refine ⟨Layout.mem_externalsOf.2 (List.mem_of_getElem? hki), ?_⟩
-  simp only [shapeIdxs, List.getElem?_map, List.getElem?_attach, hki, Option.pmap_some, Option.map_some]
+made by `r` has. -/
+def shapeIdxs (shs : List (PendingShape T ds e)) (r : RequesterShape T) : List (Option (ExternalKind T e × Nat)) :=
+  (L.requestsOf e).map fun
+    | .external k => (shs.findIdx? (·.fits r k)).map (k, ·)
+    | .own _ => none
 
 variable (L) in
 def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.dt dE)) (k : ExternalKind T e) (i j : Nat) :
@@ -148,50 +125,41 @@ def entryT {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (keyT : Arg
     (js : List (Option (ExternalKind T e × Nat))) : Build t (TmIn · (.dt dP)) :=
   byConstructor dE (fun as req a i => entryAt L dE dP dk as req a.1 i a.2) dflt keyT req 0 js
 
-def ShapedFrom (shs : List (PendingShape T e)) (ds : List (String × (ExternalDeclaredV T))) (snd : Requester T) (req : RequestV T e) :
+def ShapedFrom (shs : List (PendingShape T ds e)) (snd : Requester T) (req : RequestV T e) :
     Prop :=
-  ∀ xr x, req = .external xr → xr.ownerIn ds = some x → ∀ id, AtShapes shs ⟨id, snd, x, xr⟩
+  ∀ xr, req = .external xr → ∃ x, xr.ownerIn ds = some x ∧ ∀ id, AtShapes shs ⟨id, snd, x, xr⟩
 
-theorem requesterShape_eq : {ks ks' : List Ty} → {a : RequesterShape ks} → {b : RequesterShape ks'} →
-    {ka : (Ty.tuple ks).den0 T} → {kb : (Ty.tuple ks').den0 T} → a.requester ka = b.requester kb →
-    (⟨ks, a⟩ : (ks : List Ty) × RequesterShape ks) = ⟨ks', b⟩
-  | _, _, .machine n k, .machine n' k', (_, ()), (_, ()), h => by
+theorem requesterShape_eq : {a b : RequesterShape T} → {ka : (Ty.tuple a.fields).den0 T} → {kb : (Ty.tuple b.fields).den0 T} →
+    a.requester ka = b.requester kb → a = b
+  | .machine n k _, .machine n' k' _, (_, ()), (_, ()), h => by
     simp only [RequesterShape.requester, Requester.machine.injEq] at h
     obtain ⟨rfl, h⟩ := h
     cases h
     rfl
-  | _, _, .reaction n, .reaction n', (), (), h => by
+  | .reaction n, .reaction n', (), (), h => by
     simp only [RequesterShape.requester, Requester.reaction.injEq] at h
     rw [h]
-  | _, _, .machine _ _, .reaction _, (_, ()), (), h | _, _, .reaction _, .machine _ _, (), (_, ()), h => by
+  | .machine .., .reaction _, (_, ()), (), h | .reaction _, .machine .., (), (_, ()), h => by
     simp [RequesterShape.requester] at h
 
-theorem fits_of_atShapes {shs : List (PendingShape T e)} {ks : List Ty} {sd : RequesterShape ks}
-    {kv : (Ty.tuple ks).den0 T} {x : String} {k : ExternalKind T e} {y : (Ty.tuple k.fields).den0 T} {id : Nat}
-    (hat : AtShapes shs ⟨id, sd.requester kv, x, k.request y⟩) :
-    (shs.findIdx? (·.fits ⟨ks, sd⟩ k x)).isSome = true := by
+theorem fits_of_atShapes {shs : List (PendingShape T ds e)} {r : RequesterShape T}
+    {kv : (Ty.tuple r.fields).den0 T} {x : String} {k : ExternalKind T e} {y : (Ty.tuple k.fields).den0 T} {id : Nat}
+    (hat : AtShapes shs ⟨id, r.requester kv, x, k.request y⟩) :
+    (shs.findIdx? (·.fits r k)).isSome = true := by
   obtain ⟨z, hz⟩ := hat
   obtain ⟨sh, hsh, fx, hp⟩ := pendingOf_mem shs id z
   rw [hp] at hz
   rw [List.findIdx?_isSome, List.any_eq_true]
-  refine ⟨sh, hsh, decide_eq_true ?_⟩
   simp only [PendingShape.pending, Step.Pending.mk.injEq] at hz
-  obtain ⟨-, hsnd, hx, hr⟩ := hz
-  refine ⟨requesterShape_eq hsnd, ?_⟩
-  obtain ⟨⟨k', x'⟩, ks0, snd, hks⟩ := sh
-  exact congr (congrArg ExternalShape.mk (ExternalKind.eq_of_request hr)) hx
+  exact ⟨sh, hsh, decide_eq_true ⟨requesterShape_eq hz.2.1, ExternalKind.eq_of_request hz.2.2.2⟩⟩
 
-def ShapesHold {v : ServiceV T} (shs : List (PendingShape T v.event)) (ds : List (String × (ExternalDeclaredV T))) : Prop :=
-  ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
-
-theorem shapesHold_shapes {v : ServiceV T} : ShapesHold (shapes v) v.declared := by
-  intro ⟨snd, req⟩ hf xr x h hx id
-  dsimp only at h hf
-  subst h
-  exact atShapes_start hf hx id
-
-theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) : ShapesHold lf.shapes v.declared :=
-  lf.shapes_eq ▸ shapesHold_shapes
+theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) (x : Requester T × RequestV T v.event)
+    (hx : FromRequester v x) (hok : ReqOk v x.2) : ShapedFrom lf.shapes x.1 x.2 := by
+  intro xr h
+  obtain ⟨snd, req⟩ := x
+  cases h
+  obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 hok
+  exact ⟨o, ho, fun id => lf.shapes_eq ▸ atShapes_start hx ho id⟩
 
 theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
     (hv : v.Reach P W) :
@@ -279,34 +247,31 @@ theorem entryT_keeps {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (
 /-- An external request's pending entry, as `entryT_keeps` gives its value `w`: related to the entry of the shape the
 request was made in, whose pending is the request's. -/
 theorem entry_rel {X : TermTable} {M : SolverModel} {v : ServiceV T}
-    (lf : LayoutFacts v) {ks : List Ty} (sd : RequesterShape ks)
-    {ds : List (String × (ExternalDeclaredV T))} {os : Owners L v.event ds} {js : List (Option (ExternalKind T v.event × Nat))}
-    (hjs : shapeIdxs lf.shapes os ⟨ks, sd⟩ = js)
+    (lf : LayoutFacts v) (r : RequesterShape T) {js : List (Option (ExternalKind T v.event × Nat))}
+    (hjs : shapeIdxs L lf.shapes r = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [v.event]) = some (dE, nE))
     (hPE : L.find? pendingEntry = some (dP, nP))
-    (kv : (Ty.tuple ks).den0 T) {keyT : List (Σ s, Tm s)}
-    (hK : RelStructureFree L (.tuple ks) kv (.ctor dk 0 (X.dens M keyT)))
-    {req : RequestV T v.event} (hat : ShapedFrom lf.shapes ds (sd.requester kv) req)
+    (kv : (Ty.tuple r.fields).den0 T) {keyT : List (Σ s, Tm s)}
+    (hK : RelStructureFree L (.tuple r.fields) kv (.ctor dk 0 (X.dens M keyT)))
+    {req : RequestV T v.event} (hat : ShapedFrom lf.shapes (r.requester kv) req)
     (hreq : req.isExternal = true) {reqT : Tm (.dt dE)}
     (heff : RelV L (.dsl .request [v.event]) req (X.den M reqT.id)) (id : Nat) {w : Val}
     (hw : ∀ vals i a, X.den M reqT.id = .ctor dE (0 + i) vals → js[i]? = some (some a) →
       w = entryVal X M dE dP dk keyT reqT (0 + i) a.2) :
-    ∃ xr x, req = .external xr ∧ xr.ownerIn ds = some x ∧ ∃ y,
+    ∃ xr x, req = .external xr ∧ xr.ownerIn v.declared = some x ∧ ∃ y,
       RelV L.toLayoutTypes.bare pendingEntry y w ∧
-        pendingOf lf.shapes id (lf.entry y) = ⟨id, sd.requester kv, x, xr⟩ := by
+        pendingOf lf.shapes id (lf.entry y) = ⟨id, r.requester kv, x, xr⟩ := by
   obtain ⟨d, n, i, k, vals, hd, hki, hz, x, rfl, hx⟩ : RequestRel L req (X.den M reqT.id) := (RelWith_dsl L).1 heff
   cases k with
   | own => cases hreq
   | external k =>
     obtain rfl : dE = d := find_det hE hd
-    obtain ⟨hk, hj⟩ := shapeIdxs_getElem? (shs := lf.shapes) os ⟨ks, sd⟩ hki
-    rw [hjs] at hj
-    have hown : (k.request x).ownerIn ds = some (os k hk).1 := (os k hk).2
-    obtain ⟨j, hfind⟩ := Option.isSome_iff_exists.1 (fits_of_atShapes (hat _ _ rfl hown 0))
-    rw [hfind] at hj
+    obtain ⟨o, hown, hat⟩ := hat _ rfl
+    obtain ⟨j, hfind⟩ := Option.isSome_iff_exists.1 (fits_of_atShapes (hat 0))
+    have hj : js[i]? = some (some (k, j)) := by simp [← hjs, shapeIdxs, hki, hfind]
     obtain ⟨hlt, hfit, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hfind
     have hsh : lf.shapes[j]? = some lf.shapes[j] := List.getElem?_eq_getElem hlt
-    obtain ⟨fx, hrel, hpend⟩ := fits_pending hfit hx kv hK id
+    obtain ⟨fx, hrel, hpend⟩ := fits_pending hfit hown hx kv hK id
     refine ⟨_, _, rfl, hown, lf.unentry (pendingInj lf.shapes j hsh fx), ?_, ?_⟩
     · obtain ⟨vi, _, rfl, -, ve, _, rfl, -, va, _, rfl, -, rfl⟩ := hx
       rw [hw _ i (k, j) (by rw [hz, Nat.zero_add]) hj]

@@ -228,12 +228,12 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P W) {kd : StepKind v} {t : 
   exact fn_events _ hps (value, ()) (Ok_list.1 (Ok_fn.1 hf' _ (oks_free _ (by simp [ht]) _)))
 
 theorem liveJ_response [Runnable v] (hv : v.Reach P W) {k : Fin (shapes v).length}
-    (hin : (lf.shape k).onResponse.any ∈ P) (s : State v)
+    (hin : (lf.shape k).onResponse.2.any ∈ P) (s : State v)
     (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T)
     (env : (Ty.tuple (lf.shape k).responseΓ).den0 T) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } (((lf.shape k).onResponse.fn env).fn (value, ())) = a) :
+    (h : Step.applyEvents { state := s } (((lf.shape k).onResponse.2.fn env).fn (value, ())) = a) :
     (StepKind.response k).LiveJ lf P a :=
-  liveJ_onResponse hv (fun _ _ h => by simpa [StepKind.evs] using h) ((lf.shape k).onResponse.fn env) hin s value h
+  liveJ_onResponse hv (fun _ _ h => by simpa [StepKind.evs] using h) ((lf.shape k).onResponse.2.fn env) hin s value h
 
 end
 

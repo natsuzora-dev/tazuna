@@ -384,7 +384,7 @@ theorem finished_events {lf : LayoutFacts v} {fo : FinishOut L v lf} {s0 : State
 
 theorem finished_out {lf : LayoutFacts v} {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v}
     {r : Stepped v} (hf : Finished X M L lf fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
-    ∃ ps reqs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel X M L lf v.declared fo.news reqs a.state.nextId ∧
+    ∃ ps reqs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel X M L lf fo.news reqs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -637,7 +637,7 @@ theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : T
 theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t : TermTable}
     (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) :
     (requestHitT L lf news hN e n).Keeps fun X c => ∀ M reqs n0 (ps : List (Step.Pending T v.event)),
-      NewsRel X M L lf v.declared news reqs n0 → Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps →
+      NewsRel X M L lf news reqs n0 → Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps →
       ∀ p ∈ ps, p.external = e → p.request.name = n → X.Holds M c.tm := by
   refine (G.anyMap_holds (Q := fun X M (s : PendingSlot L T) =>
       X.Holds M s.flag ∧ ∃ j sh dP nP vals, lf.shapes[j]? = some sh ∧ sh.external = e ∧ sh.name = n ∧

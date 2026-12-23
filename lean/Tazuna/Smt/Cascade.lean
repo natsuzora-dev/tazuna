@@ -97,7 +97,7 @@ theorem settle_fault_skip {lf : LayoutFacts v} {act : Tm .bool} {o : OwnStepOut 
 theorem AccRel.stay {lf : LayoutFacts v} {a : Step.Acc v} {t : StepTerms L v lf} {now : Tm .int} {q0 : Nat}
     (h : t.done.At X M L now t.fresh a.state q0) (hq : t.Quiet X M L) : AccRel X M L lf a t.done t.fresh q0 (.ok a) := by
   refine ⟨⟨a.state.data, a.state.machines, a.state.fresh, [], [], []⟩, fun ps hps => ?_, h.reads.data, h.reads.machines, h.fresh,
-    h.counts, hq.1 _ _, hq.2.1 _, hq.2.2⟩
+    h.counts, hq.1 _, hq.2.1 _, hq.2.2⟩
   cases ps with
   | nil => simp
   | cons => exact hps.elim

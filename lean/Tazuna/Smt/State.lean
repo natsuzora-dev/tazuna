@@ -17,7 +17,7 @@ table, so the layout table reads each of them as the spec's table does, and that
 pending declaration has no parameters. -/
 structure LayoutFacts (v : ServiceV T) where
   uses : ProgramUses T
-  shapes : List (PendingShape T v.event)
+  shapes : List (PendingShape T v.declared v.event)
   shapes_eq : shapes = Ir.shapes v
   tys : ServiceOf.TysWithin (·.within T.has = true) (·.toSubscriptionDecl) v.toServiceOf
   shapesWithin : ∀ sh ∈ shapes, (∀ t ∈ sh.fields, t.within T.has = true) ∧
@@ -49,10 +49,10 @@ theorem length_shapes {v : ServiceV T} (lf : LayoutFacts v) : lf.shapes.length =
 abbrev shapeAt {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : Fin lf.shapes.length :=
   k.cast lf.length_shapes.symm
 
-abbrev shape {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : PendingShape T v.event :=
+abbrev shape {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : PendingShape T v.declared v.event :=
   lf.shapes.get (lf.shapeAt k)
 
-theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.event} (h : sh ∈ lf.shapes) :
+theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.declared v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=
   lf.shapes_eq ▸ h
 variable {v : ServiceV T} (lf : LayoutFacts v)
@@ -133,12 +133,12 @@ theorem fields_within : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ f ∈ a.fields, f
   exact (lf.shapesWithin sh hsh).1 t ht
 
 theorem structureFree_spec : Ty.isStructureFreess T (pendingAlts 0 lf.shapes) = true := by
-  suffices ∀ (k : Nat) (shs : List (PendingShape T v.event)), Ty.isStructureFreess T (pendingAlts k shs) = true from
+  suffices ∀ (k : Nat) (shs : List (PendingShape T v.declared v.event)), Ty.isStructureFreess T (pendingAlts k shs) = true from
     this 0 _
   intro k shs; induction shs generalizing k with
   | nil => rfl
   | cons sh shs ih =>
-    have h := sh.hStructureFree
+    have h := sh.fields_isStructureFree
     simp only [Ty.isStructureFree_tuple] at h
     simp [ih, pendingAlts, Fields.positional, Function.comp_def, h, Alt.tys]
 

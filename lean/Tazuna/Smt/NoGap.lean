@@ -827,15 +827,16 @@ theorem sitesOf_mono {S S' : List (AnySite T)} (h : ∀ s ∈ S, s ∈ S') {t : 
 
 structure Covers (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) : Prop where
   sorted : SortedLayout L T
-  requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds T sh.fields = true → ⟨e, .external sh.toExternalKind⟩ ∈ L.requests
+  requests : ∀ e (k : ExternalKind T e), (k.owner ds).isSome = true → k.InSites P → Ty.sorteds T k.fields = true →
+    ⟨e, .external k⟩ ∈ L.requests
 
 def _root_.Tazuna.Ir.SendSite.CoversEntry (L : Layout T) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : Prop :=
   (∀ n r e i j, HandleSite.ownCommand n r e i j ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), ∀ hi, Ty.sorteds T [i, .tuple s.1] = true →
-      ⟨e, .own (.command n i j s hi)⟩ ∈ L.requests) ∧
+      ⟨e, .own ⟨n, i, .command j, s, hi⟩⟩ ∈ L.requests) ∧
   (∀ n r e i o, HandleSite.ownQuery n r i o ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), ∀ hi, Ty.sorteds T [i, .tuple s.1] = true →
-      ⟨e, .own (.query n i o s hi)⟩ ∈ L.requests)
+      ⟨e, .own ⟨n, i, .query o, s, hi⟩⟩ ∈ L.requests)
 
 theorem sitesIn_mono {w : SendSite T} {P P' : List (AnySite T)} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
   intro s hs
@@ -911,49 +912,12 @@ theorem ownT_sound (hL : SortedLayout L T) {e : Ty} (k : OwnKind T e) (payload :
 
 end
 
-section
-variable {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
-
-theorem declared_command {n : HandleName} {i o j : Ty} (hd : Declares ds (.externalCommand n i o j)) :
-    ∃ x pl, (x, DeclaredV.externalCommand n i o j pl) ∈ ds := by
+theorem owner_of_declares {ds : List (String × ExternalDeclaredV T)} {h : HandleSite} (hd : Declares ds h) {e : Ty}
+    {k : ExternalKind T e} (hk : (fun d : ExternalDeclaredV T => h.declaredBy h.handle d) = fun d => Step.requestDeclaredBy k.handle k.payload k.result k.rejection ("", d)) :
+    (k.owner ds).isSome = true := by
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
-  simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
-  obtain ⟨hk, hn, he⟩ := hp
-  cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
-  simp only [DeclaredV.handle] at hn; subst hn
-  simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
-  exact ⟨x, _, hxd⟩
-
-theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQuery n i o)) :
-    ∃ x f pl, (x, DeclaredV.externalQuery n i o f pl) ∈ ds := by
-  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
-  simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
-  obtain ⟨hk, hn, he⟩ := hp
-  cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
-  rename_i n0 i' o' f pl
-  simp only [DeclaredV.handle] at hn; subst hn
-  simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
-  exact ⟨x, f, pl, hxd⟩
-
-theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {s : SiteOf T (.fn [Ty.result o j] (.list e))}
-    (hd : Declares ds (.externalCommand n i o j)) (hs : s ∈ sitesOf P (.fn [Ty.result o j] (.list e)))
-    (hi : i.isStructureFree T = true) :
-    ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = ⟨n, i, o, some j, .command, s.1, s.2, hi⟩ := by
-  obtain ⟨x, _, hx⟩ := declared_command hd
-  exact ⟨⟨⟨n, i, o, some j, .command, s.1, s.2, hi⟩, x⟩,
-    List.mem_flatMap.2 ⟨_, hx, List.mem_filterMap.2 ⟨s, hs, by simp [hi]⟩⟩, rfl⟩
-
-theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {g : SiteOf T (.fn [i, o] .bool)}
-    {s : SiteOf T (.fn [o] (.list e))} (hd : Declares ds (.externalQuery n i o)) (hg : g ∈ sitesOf P (.fn [i, o] .bool))
-    (hs : s ∈ sitesOf P (.fn [o] (.list e))) (hi : i.isStructureFree T = true) :
-    ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = ⟨n, i, o, none, .query g, s.1, s.2, hi⟩ := by
-  obtain ⟨x, f, _, hx⟩ := declared_query hd
-  exact ⟨⟨⟨n, i, o, none, .query g, s.1, s.2, hi⟩, x⟩,
-    List.mem_flatMap.2 ⟨_, hx, List.mem_flatMap.2 ⟨g, hg, List.mem_filterMap.2 ⟨s, hs, by simp [hi]⟩⟩⟩, rfl⟩
-
-end
+  simp only [ExternalKind.owner, Step.requestOwner, Option.isSome_map, List.find?_isSome]
+  exact ⟨_, hxd, (congrFun hk d).symm.trans hp⟩
 
 section
 variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
@@ -1000,12 +964,6 @@ theorem avail_bag_item {a : Ty} (h : Avail L T (.bag a)) : Avail L T a :=
 
 theorem avail_table_value {k v : Ty} (h : Avail L T (.table k v)) (hk : Got L T k) : Avail L T v :=
   fun hs => (LayoutTypes.HasWith_table.1 (h (by simp [hk.sorted, hs]))).2.1
-
-theorem external_mem (hC : Covers L P ds) {e : Ty} {k : ExternalKind T e}
-    (h : ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = k) (hs : Ty.sorteds T k.fields = true) :
-    ⟨e, .external k⟩ ∈ L.requests := by
-  obtain ⟨sh, hsh, rfl⟩ := h
-  exact hC.requests _ sh hsh hs
 
 theorem requestCommand_sound (hC : Covers L P ds) {w : SendSite T} {args : List Ty}
     (lit : Prim.requestCommand.Lit)
@@ -1117,10 +1075,10 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
     | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG (hp _ rfl).1
   | .requestExternalCommand, args, _ =>
     exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
-      external_mem hC (requestExternalCommand_shape hx.1 hx.2.2.1 _) hs) fun _ _ _ => soundG_ofG trivial
+      hC.requests _ _ (owner_of_declares hx.1 rfl) ⟨mem_sitesOf.1 hx.2.2.1, nofun⟩ hs) fun _ _ _ => soundG_ofG trivial
   | .requestExternalQuery, args, _ =>
     exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
-      external_mem hC (requestExternalQuery_shape hx.1.1 hx.1.2 hx.2.2.1 _) hs) fun _ _ _ => soundG_ofG trivial
+      hC.requests _ _ (owner_of_declares hx.1.1 rfl) ⟨mem_sitesOf.1 hx.2.2.1, fun _ h => by cases h; exact mem_sitesOf.1 hx.1.2⟩ hs) fun _ _ _ => soundG_ofG trivial
   | .requestCommand, args, h =>
     exact fun _ hu xs hx hr => requestCommand_sound hC lit h (hany rfl) rfl hu hx.1 hx.2.2.1 hr
   | .requestQuery, args, h =>

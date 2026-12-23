@@ -7,9 +7,9 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout T) {e : Ty}
+variable (L : Layout T) {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
 
-def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T e) → Nat → Build t (PairsIn L)
+def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T ds e) → Nat → Build t (PairsIn L)
   | [], _ => .pure .nil
   | sh :: shs, k =>
     (idsT L T sh.payload ((Read.of entry).field k 1)).bind fun h1 ps =>
@@ -26,7 +26,7 @@ def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {e : Ty}
+variable {M : SolverModel} {L : Layout T} {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
 
 theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : β → List γ} {c : γ}
     (hu : ∀ a b b', R a b → R a b' → (c ∈ g b ↔ c ∈ g b')) : {as : List α} → {bs : List β} → Forall2 R as bs →
@@ -67,20 +67,20 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
   have h1 : x.2.1 = Ty.up b hb (Ty.down _ h x).2.1 := h0.symm.trans (e1.trans e2)
   exact (Ty.down_up b hb _).symm.trans (congrArg (Ty.down b hb) h1.symm)
 
-theorem pending_ids {sh : PendingShape T e} (id : Nat) (fx : Ty.dens T sh.fields) (i : IdV) :
+theorem pending_ids {sh : PendingShape T ds e} (id : Nat) (fx : Ty.dens T sh.fields) (i : IdV) :
     i ∈ Ir.idsOf (sh.pending id fx).request.payload (sh.pending id fx).request.value ↔ i ∈ idsV sh.payload fx.2.1 := by
-  have hr : (Ty.tuple sh.toExternalKind.fields).isStructureFree T = true := sh.hfields
+  have hr : (Ty.tuple sh.toExternalKind.fields).isStructureFree T = true := sh.toExternalKind.fields_isStructureFree
   have hin : sh.payload.isStructureFree T = true := by
     simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hr; exact hr.1
-  show i ∈ Ir.idsOf sh.payload (Ty.down (.tuple (.tuple sh.ks :: sh.payload :: [.tuple sh.ensuresΓ,
-    .tuple sh.responseΓ])) sh.hStructureFree fx).2.1 ↔ _
-  rw [down_snd_fst sh.hStructureFree hin fx]
+  show i ∈ Ir.idsOf sh.payload (Ty.down (.tuple (.tuple sh.requester.fields :: sh.payload :: [.tuple sh.ensuresΓ,
+    .tuple sh.responseΓ])) sh.fields_isStructureFree fx).2.1 ↔ _
+  rw [down_snd_fst sh.fields_isStructureFree hin fx]
   exact idsOf_down hin _ i
 
 end
 
 section
-variable {L : Layout T} {e : Ty}
+variable {L : Layout T} {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
 open TermTable
 
 theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
@@ -90,7 +90,7 @@ theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
   refine (G.andT_holds _ _).mono fun X hX hc M => ?_
   rw [hc M, TmIn.tm_mk, hal X ((G.andT _ _).le.trans hX) M]; rfl
 
-theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T e)) → (k0 : Nat) → {t : TermTable} → (entry : TmIn t (.dt d)) →
+theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T ds e)) → (k0 : Nat) → {t : TermTable} → (entry : TmIn t (.dt d)) →
     (entryIds L d entry shs k0).Keeps fun X ps => ∀ M,
       (∀ j vals, X.den M entry.id = .ctor d j vals → j < k0 → IdsExact (T := T) X M L ps.val []) ∧
       ∀ (id : Nat) (x : Ty.alts T (pendingAlts k0 shs)),
@@ -138,8 +138,8 @@ theorem eventIds_keeps {v : ServiceV T} {t : TermTable} (S : SlotsIn t [L.sort v
 
 theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {news : List (PendingSlot L T)}
     (hn : AllIn (SlotOf PendingSlot.slot) t news) :
-    (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M ds reqs n0 written,
-      NewsRel X M L lf ds news reqs n0 → Forall2 (Step.Writes ds) (reqs.zipIdx n0) written →
+    (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M reqs n0 written,
+      NewsRel X M L lf news reqs n0 → Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) written →
       IdsExact (T := T) X M L ps.val (linesIds written) := by
   let f := fun z : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table =>
     Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
@@ -166,15 +166,15 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
     obtain ⟨rfl, -⟩ : dP = dP' ∧ nP = nP' := by simpa using hf.symm.trans hf'
     rw [← e, ← hz.2] at hra
     exact (h M).2 z.1 (lf.entry z.2) hra
-  refine hex.mono fun X _ h M ds reqs n0 written hnr hw => ?_
+  refine hex.mono fun X _ h M reqs n0 written hnr hw => ?_
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hnr
   refine (h M sv zs hS hh).congr fun i => ?_
-  have hu : ∀ (x : (Requester T × RequestV T v.event) × Nat) (p p' : Step.Pending T v.event), Step.Writes ds x p →
-      Step.Writes ds x p' → (i ∈ Ir.idsOf p.request.payload p.request.value ↔ i ∈ Ir.idsOf p'.request.payload p'.request.value) :=
+  have hu : ∀ (x : (Requester T × RequestV T v.event) × Nat) (p p' : Step.Pending T v.event), Step.Writes v.declared x p →
+      Step.Writes v.declared x p' → (i ∈ Ir.idsOf p.request.payload p.request.value ↔ i ∈ Ir.idsOf p'.request.payload p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
-  rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf lf.shapes z.1 (lf.entry z.2)))
+  rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes v.declared x (pendingOf lf.shapes z.1 (lf.entry z.2)))
       (fun x z z' h h' => hu x _ _ h h') (forall2_imp (fun _ _ h => h.2) hq),
-    mem_flatMap_of_forall2 (R := Step.Writes ds) (fun x p p' h h' => hu x p p' h h') hw]
+    mem_flatMap_of_forall2 (R := Step.Writes v.declared) (fun x p p' h h' => hu x p p' h h') hw]
   have hq' := forall2_imp (fun _ _ h => h.2) hq
   constructor
   · rintro ⟨x, hx, z, hz, hi⟩
@@ -228,7 +228,7 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
     · obtain ⟨e, hE⟩ := hF
       obtain ⟨reqs, hn, hw⟩ := hE.news
       rw [hE.result]
-      refine ((hps X (by le_chain) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ _ hn hw)).congr fun i => ?_
+      refine ((hps X (by le_chain) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ hn hw)).congr fun i => ?_
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 /-- The ids the step's output shows. Every guard is built only where there are ids to show under it. -/

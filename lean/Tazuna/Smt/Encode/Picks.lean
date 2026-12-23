@@ -38,7 +38,7 @@ theorem externalT_keeps {e : Ty} {k : ExternalKind T e} {it : TmIn t (L.sort k.p
 
 theorem ownT_keeps {e : Ty} {k : OwnKind T e} {it : TmIn t (L.sort k.payload)} {ans : ArgsIn t} :
     KeepsOk (ownT (L := L) k it ans) fun X r => ∀ x : (Ty.tuple k.fields).den0 T, RelStructureFree L k.payload x.1 (X.den M it.id) ∧
-      RelStructureFrees L k.site.Γ x.2.1 (X.dens M ans.val) → RequestRel L (.own (k.request x)) (X.den M r.id) :=
+      RelStructureFrees L k.onResponse.1 x.2.1 (X.dens M ans.val) → RequestRel L (.own (k.request x)) (X.den M r.id) :=
   requestT_keeps (k := .own k) (.bind captured_keeps fun h1 a ha =>
     .ok fun X hX x ⟨hx, hx1⟩ => ⟨_, _, rfl, hx, _, _, rfl, ha X (by le_chain) x.2.1 hx1, rfl⟩)
 

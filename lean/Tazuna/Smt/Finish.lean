@@ -159,7 +159,7 @@ structure Ended {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout T
   nextId : X.den M fo.settle.terms.done.nextId.id = .int ((a.state.nextId + e.written.length : Nat) : Int)
   pending : PendingRel L lf (X.den M fo.pending.id) (a.state.pending ++ e.written)
   events : EventsRel X M L fo.events e.events
-  news : ∃ reqs, NewsRel X M L lf v.declared fo.news reqs a.state.nextId ∧
+  news : ∃ reqs, NewsRel X M L lf fo.news reqs a.state.nextId ∧
     Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   fits : instFitsAt L.count v.machines e.data
   bounded : (L.written.data v.data e.data && L.written.instances v.machines e.machines) = true
@@ -197,7 +197,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
   unfold encodeFinish
   refine Build.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
   refine Build.Keeps.bind (encodeSettle_keeps chk senv hJ _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
-  refine Build.Keeps.bind (encodePending_keeps (ds := v.declared) _ _ _) fun {t3} h3 pp hpp => ?_
+  refine Build.Keeps.bind (encodePending_keeps _ _ _) fun {t3} h3 pp hpp => ?_
   refine Build.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun {t4} h4 ri hri => ?_
   refine Build.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun {t5} h5 rk hrk => ?_
   refine Build.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_

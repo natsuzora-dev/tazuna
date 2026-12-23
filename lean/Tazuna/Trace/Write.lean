@@ -17,41 +17,15 @@ theorem wire_encodes {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Che
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).1
 
-theorem pendingOf_mem {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) → (x : Ty.alts T (pendingAlts k shs)) →
-    ∃ sh ∈ shs, ∃ y, pendingOf shs id x = sh.pending id y
-  | _, sh :: _, _, .inl x => ⟨sh, List.mem_cons_self, x, rfl⟩
-  | _, _ :: shs, id, .inr y => by
-    obtain ⟨sh, hsh, z, hz⟩ := pendingOf_mem shs id y
-    exact ⟨sh, List.mem_cons_of_mem _ hsh, z, hz⟩
-
 theorem atShapes_declared {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
     d.name = p.request.name ∧ d.types = p.request.payload :: p.request.result :: p.request.rejection.toList := by
   obtain ⟨x, hx⟩ := h
-  obtain ⟨sh, hsh, y, hy⟩ := pendingOf_mem _ _ x
+  obtain ⟨sh, -, y, hy⟩ := pendingOf_mem _ _ x
   rw [hx] at hy
   rw [hy]
-  simp only [PendingShape.pending]
-  replace hsh := allShapes_of_mem hsh
-  simp only [allShapes, List.mem_flatMap] at hsh
-  obtain ⟨⟨ks, snd, sites⟩, -, hsh⟩ := hsh
-  split at hsh
-  · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hsh
-    simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hr
-    obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
-    cases d with
-    | externalCommand n i o' j =>
-      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
-      split at hr
-      · cases hr; exact ⟨_, hd, rfl, rfl⟩
-      · cases hr
-    | externalQuery n i o' f =>
-      obtain ⟨_, -, hr⟩ := List.mem_flatMap.1 hr
-      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
-      split at hr
-      · cases hr; exact ⟨_, hd, rfl, rfl⟩
-      · cases hr
-    | command | query | ownCommand | ownQuery | topic => simp at hr
-  · simp at hsh
+  obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned
+  obtain ⟨-, hn, ht⟩ := HandleKey.same_iff.1 hby
+  exact ⟨d, hd, congrArg HandleName.name hn, ht⟩
 
 theorem atShapes_tys {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) :
     p.request.payload ∈ v.wireTys ∧ p.request.result ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by

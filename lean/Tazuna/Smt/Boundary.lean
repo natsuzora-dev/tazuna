@@ -99,7 +99,7 @@ theorem valueTys_keysKeyable {v : ServiceV T} {lf : LayoutFacts v} (hK : ∀ t �
   | response k =>
     simp [StepKind.valueTys, StepKind.values] at ht
     subst ht
-    obtain ⟨-, ho, hj⟩ := shapes_wire (lf.mem_shapes (List.getElem_mem (lf.shapeAt k).2))
+    obtain ⟨-, ho, hj⟩ := shapes_wire (lf.shape k)
     change (lf.shape k).result ∈ _ at ho
     change ∀ j ∈ (lf.shape k).rejection, _ at hj
     change (responseTy (lf.shape k).result (lf.shape k).rejection).keysKeyable T = true

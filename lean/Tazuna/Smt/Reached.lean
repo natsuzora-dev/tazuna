@@ -200,20 +200,13 @@ theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he
       · subst h; exact hs
     · subst h; exact hs
 
-theorem pendingOf_shape {e : Ty} : {k : Nat} → (shs : List (PendingShape T e)) → (id : Nat) →
-    (y : Ty.alts T (pendingAlts k shs)) → ∃ sh ∈ shs,
-      (pendingOf shs id y).request.result = sh.result ∧ (pendingOf shs id y).request.rejection = sh.rejection
-  | _, sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
-  | _, _ :: shs, id, .inr y =>
-    let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
-    ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
-
 theorem pending_shape {v : ServiceV T} {lf : LayoutFacts v} {s : State v} (hW : Within L lf s) {p : Step.Pending T v.event}
     (hp : p ∈ s.pending) : ∃ sh ∈ lf.shapes, p.request.result = sh.result ∧ p.request.rejection = sh.rejection := by
   obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
   rw [← hpv] at hp
   obtain ⟨⟨id, y⟩, -, rfl⟩ := List.mem_map.1 hp
-  exact pendingOf_shape lf.shapes id (lf.entry y)
+  obtain ⟨sh, hsh, fx, h⟩ := pendingOf_mem lf.shapes id (lf.entry y)
+  exact ⟨sh, hsh, by dsimp only; rw [h]; exact ⟨rfl, rfl⟩⟩
 
 end
 

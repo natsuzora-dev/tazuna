@@ -40,15 +40,15 @@ structure PendingKeyable (P : List (AnySite T)) {e : Ty} (p : Pending T e) : Pro
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable T = true
   onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable T = true
 
-theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0 T} : {ks : List Ty} → (sd : RequesterShape ks) →
-    (y : (Ty.tuple ks).den0 T) → (Ty.tuple ks).comparable T = true → sd.requester y = .machine n ⟨t, k⟩ →
+theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0 T} : (r : RequesterShape T) →
+    (y : (Ty.tuple r.fields).den0 T) → (Ty.tuple r.fields).comparable T = true → r.requester y = .machine n ⟨t, k⟩ →
     t.comparable T = true
-  | _, .machine _ key, (_, ()), hc, h => by
+  | .machine _ key _, (_, ()), hc, h => by
     simp only [RequesterShape.requester, Requester.machine.injEq] at h
     obtain ⟨-, h⟩ := h
     cases h
-    simpa using hc
-  | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
+    simpa [RequesterShape.fields] using hc
+  | .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
 theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (SiteOf T) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0 T) → (Ty.tuple k.capturedΓ).comparable T = true →
@@ -68,7 +68,7 @@ theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked 
   obtain ⟨hon, hens⟩ := hreach
   have hc : ∀ t ∈ sh.fields, t.comparable T = true := fun t ht =>
     Ir.comparable_of_embeddable _ (hemb t (List.mem_flatMap.2 ⟨sh, hsh, ht⟩)).1
-  have hks := hc (.tuple sh.ks) (by simp [PendingShape.fields])
+  have hks := hc (.tuple sh.requester.fields) (by simp [PendingShape.fields])
   have hin := hc sh.payload (by simp [PendingShape.fields, ExternalKind.fields])
   have hens' := hc (.tuple sh.ensuresΓ) (by simp [PendingShape.fields, ExternalKind.fields])
   have hans := hc (.tuple sh.responseΓ) (by simp [PendingShape.fields, ExternalKind.fields])

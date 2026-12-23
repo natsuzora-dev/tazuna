@@ -49,11 +49,11 @@ theorem eventsRel_gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) {S
     (hg : Gated X f S S') : EventsRel X M L S' ([] : List (v.event.den0 T)) :=
   ⟨_, gate_false hf hg, by rw [Holds2, occupied_false]; trivial⟩
 
-theorem newsRel_writes {lf : LayoutFacts v} {ds : List (String × (ExternalDeclaredV T))} {news : List (PendingSlot L T)}
-    {reqs : List (Requester T × RequestV T v.event)} {n0 : Nat} (h : NewsRel X M L lf ds news reqs n0) :
-    ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps := by
+theorem newsRel_writes {lf : LayoutFacts v} {news : List (PendingSlot L T)}
+    {reqs : List (Requester T × RequestV T v.event)} {n0 : Nat} (h : NewsRel X M L lf news reqs n0) :
+    ∃ ps, Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps := by
   obtain ⟨sv, zs, -, -, -, xs, hp, hq⟩ := h
-  have h1 : Forall2 (Step.Writes ds) xs (zs.map fun z => pendingOf lf.shapes z.1 (lf.entry z.2)) :=
+  have h1 : Forall2 (Step.Writes v.declared) xs (zs.map fun z => pendingOf lf.shapes z.1 (lf.entry z.2)) :=
     forall2_map_right _ (fun _ _ hw => hw.2) hq
   obtain ⟨ps, -, h2⟩ := forall2_perm hp (forall2_flip h1)
   exact ⟨ps, forall2_flip h2⟩
@@ -82,7 +82,7 @@ structure AccMeans (X : TermTable) (M : SolverModel) (L : Layout T) (lf : Layout
   machines : MachinesRel X M L v.machines o.tables w.machines
   fresh : X.den M fresh.id = .int (w.fresh : Int)
   counts : o.Counts X M (a.state.nextId + w.requests.length) (q0 + w.own.length)
-  news : NewsRel X M L lf v.declared o.news w.requests a.state.nextId
+  news : NewsRel X M L lf o.news w.requests a.state.nextId
   owns : OwnRel X M L o.owns (w.own.map (·.1)) q0
   events : EventsRel X M L o.events w.events
 

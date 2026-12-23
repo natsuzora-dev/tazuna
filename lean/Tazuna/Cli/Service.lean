@@ -54,9 +54,9 @@ theorem CheckedService.callerStructureFree {c : CheckedSpec T W} (s : CheckedSer
   (c.checked s.v s.mem).callerStructureFree
 
 section
-def requesterText : {ks : List Ty} → RequesterShape ks → String
-  | _, .machine m _ => m
-  | _, .reaction r => r
+def requesterText : RequesterShape T → String
+  | .machine m .. => m
+  | .reaction r => r
 
 end
 
@@ -66,11 +66,11 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
+def responseStep {ds : List (String × ExternalDeclaredV T)} {e : Ty} (shs : List (PendingShape T ds e)) (k : Fin shs.length) :
     InputStep :=
-  let base (sh : PendingShape T e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.site).label)
-  let dig (sh : PendingShape T e) : String := (T.info sh.onResponse.site).digest
+  let base (sh : PendingShape T ds e) : String × String × String × String :=
+    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.2.site).label)
+  let dig (sh : PendingShape T ds e) : String := (T.info sh.onResponse.2.site).digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))

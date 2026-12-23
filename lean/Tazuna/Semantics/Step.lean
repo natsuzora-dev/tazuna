@@ -266,11 +266,11 @@ def invariants (s : State v) : List InvariantRule :=
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
-def requestDeclaredBy (name : HandleName) (payload result : Ty) (rejection : Option Ty) (xd : String × (ExternalDeclaredV T)) :
+def requestDeclaredBy {T : Signatures} (name : HandleName) (payload result : Ty) (rejection : Option Ty) (xd : String × (ExternalDeclaredV T)) :
     Bool :=
   xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [payload, result] ++ rejection.toList⟩
 
-def requestOwner (name : HandleName) (payload result : Ty) (rejection : Option Ty) (ds : List (String × (ExternalDeclaredV T))) :
+def requestOwner {T : Signatures} (name : HandleName) (payload result : Ty) (rejection : Option Ty) (ds : List (String × (ExternalDeclaredV T))) :
     Option String :=
   (ds.find? (requestDeclaredBy name payload result rejection)).map (·.1)
 

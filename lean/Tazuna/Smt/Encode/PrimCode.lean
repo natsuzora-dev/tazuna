@@ -107,20 +107,20 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
   | .rule, _, _, _ => .ok <| closed fun _ => one (G.lit true)
   | .requestExternalCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let f : ClosureCode T (.fn [Ty.result (argOf args 2) (argOf args 3)] (.list (argOf args 0))) := xs.tl.tl.hd.val
-    bindE (externalT ⟨xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, f.site.1, f.site.2, plainArg h rfl 1⟩ x .nil
+    bindE (externalT ⟨xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, f.site, plainArg h rfl 1⟩ x .nil
       ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | .requestExternalQuery, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let g : ClosureCode T (.fn [argOf args 1, argOf args 2] .bool) := xs.hd.val.2
     let f : ClosureCode T (.fn [argOf args 2] (.list (argOf args 0))) := xs.tl.tl.hd.val
-    bindE (externalT ⟨xs.hd.val.1, argOf args 1, argOf args 2, none, .query g.site, f.site.1, f.site.2, plainArg h rfl 1⟩ x
+    bindE (externalT ⟨xs.hd.val.1, argOf args 1, argOf args 2, none, .query g.site, f.site, plainArg h rfl 1⟩ x
       ⟨g.env, xs.hd.valid⟩ ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | .requestCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let f : ClosureCode T (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) := xs.tl.tl.hd.val
-    bindE (ownT (.command xs.hd.val (argOf args 2) (argOf args 3) f.site (Prim.comparableOf h rfl)) x
+    bindE (ownT ⟨xs.hd.val, argOf args 2, .command (argOf args 3), f.site, Prim.comparableOf h rfl⟩ x
       ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | .requestQuery, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let f : ClosureCode T (.fn [argOf args 3] (.list (argOf args 1))) := xs.tl.tl.hd.val
-    bindE (ownT (.query xs.hd.val (argOf args 2) (argOf args 3) f.site (Prim.comparableOf h rfl)) x
+    bindE (ownT ⟨xs.hd.val, argOf args 2, .query (argOf args 3), f.site, Prim.comparableOf h rfl⟩ x
       ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | p@.spec, _, _, _ | p@.service, _, _, _ | p@.anyService, _, _, _ | p@.machine, _, _, _ | p@.timers, _, _, _
   | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.unbounded, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _

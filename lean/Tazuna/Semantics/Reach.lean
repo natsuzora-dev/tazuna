@@ -717,30 +717,15 @@ theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV T d e)
 
 end
 
-theorem Fun.eq_siteFn {Γ : List Ty} {t : Ty} (f : Fun T t) (s : StructureFreeSite T Γ t) (h : f.site.name = s.site.name) :
-    ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
-  have he := AnySite.eq_of_name (a := f.asSite) (b := s.any) h
-  obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
-  simp only [Closure.asSite, SomeSite.mk.injEq, true_and] at he
-  obtain ⟨rfl, he⟩ := he
-  simp only [heq_eq_eq] at he
-  subst he
-  exact ⟨rfl, rfl⟩
-
-theorem allShapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop}
-    (hv : v.Reach P W)
-    {sh : PendingShape T v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
-  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
+theorem shapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
+    {sh : PendingShape T v.declared v.event} (h : sh ∈ shapes v) : sh.InSites P := by
+  obtain ⟨S, hS, hin⟩ := mem_shapes.1 h
   have hSP : ∀ s ∈ S, s ∈ P := by
+    generalize sh.requester = r at hS
     simp only [requesterShapes, List.mem_append, List.mem_map] at hS
     rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
     · exact (hv.machines m hm).entry.used
     · exact (hv.reactions x hx).react.used
   exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
-
-theorem mem_shapes {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ allShapes v) : sh ∈ shapes v := by
-  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape T v.event => a == b)
-    (fun _ => beq_self_eq_true _) (fun _ _ e => beq_iff_eq.2 (beq_iff_eq.1 e).symm) h
-  rwa [beq_iff_eq.1 hk]
 
 end Tazuna.Ir

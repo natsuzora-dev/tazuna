@@ -14,7 +14,7 @@ theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (SiteOf T) i o j
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 
-theorem shape_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) {sh : PendingShape T v.event}
+theorem shape_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) {sh : PendingShape T v.declared v.event}
     (h : sh ∈ shapes v) (id : Nat)
     (fx : Ty.dens T sh.fields) : (RequestV.external (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
@@ -24,7 +24,7 @@ theorem shape_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach 
   exact hin.2 s hs
 
 theorem pendingOf_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) : {k : Nat} →
-    (shs : List (PendingShape T v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
+    (shs : List (PendingShape T v.declared v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
     (id : Nat) → (x : Ty.alts T (pendingAlts k shs)) → (RequestV.external (pendingOf shs id x).request).Reach P
   | _, sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _, _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
@@ -42,7 +42,7 @@ theorem decode_inv {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P
     exact pendingOf_reach hv _ (fun _ h => lf.mem_shapes h) id _
   · replace hp := htbl.mem_iff.2 hp
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
-    have key : ∀ shs : List (PendingShape T v.event), shs = shapes v → ∀ y : Ty.alts T (pendingAlts 0 shs),
+    have key : ∀ shs : List (PendingShape T v.declared v.event), shs = shapes v → ∀ y : Ty.alts T (pendingAlts 0 shs),
         AtShapes (shapes v) (pendingOf shs id y) := by
       rintro _ rfl y; exact ⟨y, congrArg (fun n => pendingOf (shapes v) n y) (pendingOf_id (shapes v) id y)⟩
     exact key _ lf.shapes_eq _

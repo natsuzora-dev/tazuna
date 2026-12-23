@@ -17,11 +17,11 @@ def _root_.Tazuna.Ir.AnySite.tys (s : AnySite T) : List Ty := s.1 ++ (T.code.sit
 def handleKinds (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List ((e : Ty) × OwnKind T e) :=
   match h with
   | .ownCommand n _ e i j =>
-    if h : i.comparable T = true then (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => ⟨e, .command n i j s h⟩
+    if h : i.comparable T = true then (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => ⟨e, ⟨n, i, .command j, s, h⟩⟩
     else []
   | .ownQuery n _ i o =>
     if h : i.comparable T = true then
-      es.flatMap fun e => (sitesOf P (Ty.fn [o] (.list e))).map fun s => ⟨e, .query n i o s h⟩
+      es.flatMap fun e => (sitesOf P (Ty.fn [o] (.list e))).map fun s => ⟨e, ⟨n, i, .query o, s, h⟩⟩
     else []
   | _ => []
 
@@ -92,11 +92,13 @@ def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
 def _root_.Tazuna.Ir.ExternalKind.order {e : Ty} (k : ExternalKind T e) : String :=
   s!"{k.handle.order} " ++ Canonical.ty lf.table e (Canonical.ty lf.table k.payload
     (Canonical.ty lf.table k.result (Canonical.tys lf.table k.rejection.toList ""))) ++
-    k.ensures.order lf ++ " " ++ SiteOf.order lf ⟨_, k.onResponse⟩
+    k.ensures.order lf ++ " " ++ SiteOf.order lf k.onResponse
 
-def _root_.Tazuna.Ir.OwnKind.order {e : Ty} : OwnKind T e → String
-  | .command n i j s _ => s!"command {n.order} " ++ Canonical.tys lf.table [e, i, j] "" ++ SiteOf.order lf s
-  | .query n i o s _ => s!"query {n.order} " ++ Canonical.tys lf.table [e, i, o] "" ++ SiteOf.order lf s
+def _root_.Tazuna.Ir.OwnKind.order {e : Ty} (k : OwnKind T e) : String :=
+  let (word, t) := match k.runs with
+    | .command j => ("command", j)
+    | .query o => ("query", o)
+  s!"{word} {k.handle.order} " ++ Canonical.tys lf.table [e, k.payload, t] "" ++ SiteOf.order lf k.onResponse
 
 end
 
@@ -105,7 +107,7 @@ whose fields have sorts under the layout's table, in the order of their order ke
 abbrev Layout.externalKinds {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty) (S : List (AnySite T)) :
     List ((e : Ty) × ExternalKind T e) :=
   byName (fun k => k.2.order lf) (dedupBy (· == ·) ((es.flatMap fun e =>
-    (externalShapesAt v.declared e S).map fun sh => ⟨e, sh.toExternalKind⟩).filter fun k => Ty.sorteds lf.table k.2.fields))
+    (externalKindsAt v.declared e S).map fun k => ⟨e, k⟩).filter fun k => Ty.sorteds lf.table k.2.fields))
 
 /-- The own kinds of `ks` whose fields have sorts under the layout's table, in the order of their order keys. -/
 abbrev Layout.ownKinds {v : ServiceV T} (lf : LayoutFacts v) (ks : List ((e : Ty) × OwnKind T e)) : List ((e : Ty) × OwnKind T e) :=

@@ -313,8 +313,8 @@ def ownCount (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t
   if K.owns.isEmpty then G.int 0 else (startCounts L K true me ws).bind fun _ cs => G.sumT cs
 
 /-- What the fired instances' starts send, all numbered from `nid` and placed from `q`: at most one of them sends. -/
-def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (ExternalDeclaredV T))}
-    (os : Owners L v.event ds) (senv : StepEnv L lf) :
+def roundStarts {v : ServiceV T} (lf : LayoutFacts v)
+    (senv : StepEnv L lf) :
     (ms : List (MachineV T d v.event)) → PerMachine (MachineEnv L) ms →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
     (∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → TmIn t (L.sort pendingEntry) → (nid q : TmIn t .int) →
@@ -322,7 +322,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
   | [], .nil, .nil, _, _, _, _, _ => (G.int 0).bind fun _ z => .pure ⟨⟨[], AllIn.nil⟩, z, ⟨[], AllIn.nil⟩, z⟩
   | m :: ms, .cons me mes, .cons st sts, _, h, dflt, nid, q =>
     let ws : StartsIn L m _ := ⟨st, h ⟨m, st⟩ (by simp)⟩
-    (startNews L senv me (shapeIdxs lf.shapes os ⟨[m.key], .machine m.name m.key⟩) dflt ws
+    (startNews L senv me (shapeIdxs L lf.shapes (.machine m.name m.key m.key_isStructureFree)) dflt ws
       fun h _ => .pure (nid.lift h)).bind fun h1 ps =>
     (startOwns L senv.requests me (ws.lift h1) fun h _ => .pure (q.lift (by le_chain))).bind fun h2 os' =>
     (startCounts L senv.requests false me (ws.lift (by le_chain))).bind fun h3 cR =>
@@ -330,7 +330,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v) {ds : List (String × (Ext
     (ownCount L senv.requests me (ws.lift (by le_chain))).bind fun h5 oc =>
     (G.add (nid.lift (by le_chain)) (rc.lift h5)).bind fun h6 n1 =>
     (G.add (q.lift (by le_chain)) (oc.lift h6)).bind fun h7 q1 =>
-    (roundStarts lf os senv ms mes sts (fun p hp => (h p (by simp [hp])).le (by le_chain)) (dflt.lift (by le_chain)) (n1.lift h7) q1).bind
+    (roundStarts lf senv ms mes sts (fun p hp => (h p (by simp [hp])).le (by le_chain)) (dflt.lift (by le_chain)) (n1.lift h7) q1).bind
       fun h8 R =>
     (G.add (rc.lift (by le_chain)) R.newsCount).bind fun h9 k =>
     (G.add (oc.lift (by le_chain)) (R.ownsCount.lift h9)).bind fun h10 ko =>
@@ -344,10 +344,10 @@ variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : Solve
 open TermTable
 
 /-- What the round sent for `reqs`, numbered from `n0` and `q0`, and how many. -/
-def RoundAt (X : TermTable) (M : SolverModel) (lf : LayoutFacts v) (ds : List (String × (ExternalDeclaredV T)))
+def RoundAt (X : TermTable) (M : SolverModel) (lf : LayoutFacts v)
     {t : TermTable} (r : RoundIn L v.event t) (reqs : List (Requester T × RequestV T v.event)) (n0 q0 : Nat) : Prop :=
   X.den M r.newsCount.id = .int (Step.externalRequests reqs).length ∧
-    NewsRel X M L lf ds r.news.val (Step.externalRequests reqs) n0 ∧
+    NewsRel X M L lf r.news.val (Step.externalRequests reqs) n0 ∧
     X.den M r.ownsCount.id = .int (Step.queuedOf reqs).length ∧ OwnRel X M L r.owns.val (Step.queuedOf reqs) q0
 
 theorem ownCount_keeps {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
@@ -370,16 +370,15 @@ theorem once_perm {α β : Type} (H : α → List β) {E items : List α} (hEp :
 
 /-- A round of timer firings sends what the fired instances send. -/
 theorem roundStarts_keeps {lf : LayoutFacts v}
-    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
     (h : ∀ p ∈ sts.toSigma, AllIn (SlotOf StartSlot.slot) t p.2) → (dflt : TmIn t (L.sort pendingEntry)) →
-    (nid q : TmIn t .int) → (roundStarts L lf os senv ms mes sts h dflt nid q).Keeps fun X r =>
+    (nid q : TmIn t .int) → (roundStarts L lf senv ms mes sts h dflt nid q).Keeps fun X r =>
       ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
         StartsRel X M L true ms sts reqss →
-        (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes ds x.1 x.2) →
-        ∀ n0 q0 : Nat, X.den M nid.id = .int n0 → X.den M q.id = .int q0 → RoundAt X M lf ds r reqss.toList.flatten n0 q0
+        (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes x.1 x.2) →
+        ∀ n0 q0 : Nat, X.den M nid.id = .int n0 → X.den M q.id = .int q0 → RoundAt X M lf r reqss.toList.flatten n0 q0
   | [], .nil, .nil, _, _, _, _, _ => by
     rw [roundStarts]
     refine .bind (G.int_keeps 0) fun _ z hz X hX M reqss _ _ n0 q0 _ _ => ?_
@@ -394,7 +393,7 @@ theorem roundStarts_keeps {lf : LayoutFacts v}
     refine .bind (startCounts_keeps senv.requests senv.hE false me _) fun h3 cR hcR => .bind (G.sumT_keeps _) fun h4 rc hrc => ?_
     refine .bind (ownCount_keeps senv.requests senv.hE me _) fun h5 oc hoc => ?_
     refine .bind (G.add_keeps _ _) fun h6 n1 hn1 => .bind (G.add_keeps _ _) fun h7 q1 hq1 => ?_
-    refine .bind (roundStarts_keeps os senv ms mes sts _ _ _ _) fun h8 R hR => ?_
+    refine .bind (roundStarts_keeps senv ms mes sts _ _ _ _) fun h8 R hR => ?_
     refine .bind (G.add_keeps _ _) fun h9 k hk => .bind (G.add_keeps _ _) fun h10 ko hko X hX => ?_
     intro M reqss hst hshaped n0 q0 hn0 hq0
     have x10 := (Build.le _).trans hX
@@ -410,7 +409,7 @@ theorem roundStarts_keeps {lf : LayoutFacts v}
     | cons reqs reqss =>
     obtain ⟨⟨α, κ, F, E, items, sv, hS, hE, hEp, -, hone, rfl⟩, hrest⟩ := hst
     rw [PerMachine.toList_cons, List.flatten_cons] at hshaped ⊢
-    have hsent : ∀ a ∈ E, ∀ x ∈ F a, ShapedFrom lf.shapes ds (.machine m.name ⟨m.key, κ a⟩) x := by
+    have hsent : ∀ a ∈ E, ∀ x ∈ F a, ShapedFrom lf.shapes (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
       have hmem : (Requester.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
         List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
@@ -444,7 +443,7 @@ theorem fired_done {lf : LayoutFacts v} (s : State v) (time : Int) {X : TermTabl
     {R : Running L v} {news : List (PendingSlot L T)} {owns : List (OwnSlot L v.event)} {fresh : Tm .int}
     (hR : R.Reads X M L s') (hfresh : X.den M fresh.id = .int (Int.ofNat s.fresh))
     (hc : R.Counts X M (s.nextId + (Step.externalRequests reqs).length) (0 + (Step.queuedOf reqs).length))
-    (hnews : NewsRel X M L lf v.declared news (Step.externalRequests reqs) s.nextId)
+    (hnews : NewsRel X M L lf news (Step.externalRequests reqs) s.nextId)
     (hown : OwnRel X M L owns (Step.queuedOf reqs) 0) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     AccRel X M L lf { state := { s with now := time } } ⟨R, news, owns, []⟩
       fresh 0 (.ok (Step.start { state := s' } reqs hok)) := by
@@ -726,7 +725,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
   (encodeFires v.machines senv.machines senv.ok.machines (by le_chain) (r0.1.lift h2) (tm0.lift (by le_chain))
     (S.data.lift (by le_chain)) (time.lift (by le_chain))).bind fun h3 rf =>
   (G.int 0).bind fun h4 z =>
-  (roundStarts L lf senv.owners senv.toStepEnv v.machines senv.machines (rf.1.val.map (·.starts))
+  (roundStarts L lf senv.toStepEnv v.machines senv.machines (rf.1.val.map (·.starts))
     (fun p hp => by
       rw [PerMachine.toSigma_map] at hp
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
@@ -787,7 +786,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   refine Build.Keeps.bind (lateAll_keeps _ senv.machines S.val.machines _ _) fun {t2} h2 lt hlt => ?_
   refine Build.Keeps.bind (encodeFires_keeps _ _ _ (fun m hm => chk.keyComparable m hm) _ _ _ _ _) fun {t3} h3 rf hrf => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t4} h4 z hz => ?_
-  refine Build.Keeps.bind (roundStarts_keeps _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
+  refine Build.Keeps.bind (roundStarts_keeps _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
   refine Build.Keeps.bind (foundT_keeps _ _ _) fun {t6} h6 fd hfd => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t8} h8 fr hfr => ?_
@@ -846,7 +845,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
         rw [hfire, hsel]; rfl
       obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 tr hf
       obtain ⟨hcnt, hnews, hcntO, hown⟩ := hRSs M reqss hst'
-        (fun x hx => hshp x (hfrom x (hfl ▸ hx))) s.nextId 0 hR.nextId hz0
+        (fun x hx => hshp x (hfrom x (hfl ▸ hx)) (Runnable.fire _ _ _ hf x (hfl ▸ hx))) s.nextId 0 hR.nextId hz0
       rw [hfl] at hcnt hnews hcntO hown
       have hn' : X.den M nid.id = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int) := by
         rw [hnid X x7 M, TmIn.lift_id]; erw [hR.nextId, hcnt]; simp [Val.toInt]

@@ -119,11 +119,9 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, step_written hv hs x ev hev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
     obtain ⟨y, hy⟩ := (step_inv hv s hs x).shaped p hp
-    obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y
-    rw [hy] at hx hn
-    have hl : BehaviorTarget.request sh.external sh.name = .request p.line.external p.line.name := by
-      simp [Step.Pending.line, hx, hn]
-    rw [← hl]
+    obtain ⟨sh, hsh, fx, h⟩ := pendingOf_mem (shapes v) p.id y
+    rw [hy] at h
+    rw [h]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
 theorem targets_cover {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]

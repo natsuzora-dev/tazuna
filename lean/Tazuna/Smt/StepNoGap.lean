@@ -110,8 +110,9 @@ theorem has_find_tuple {ts : List Ty} (h : L.Has T (.tuple ts)) : (L.find? (.tup
   (LayoutTypes.HasWith_tuple.1 h).2
 
 theorem found_stepTy {e t : Ty} {k : OwnKind T e} (ht : t ∈ k.stepTys) (h : L.Has T t) : (L.find? t).isSome = true := by
-  cases k <;> simp only [OwnKind.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
-  · rcases ht with rfl | rfl | rfl
+  obtain ⟨_, _, _ | _, _, _⟩ := k <;>
+    simp only [OwnKind.stepTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, false_or] at ht
+  · rcases ht with (rfl | rfl) | rfl
     · exact has_find h
     · exact has_find h
     · exact has_find_tuple h
@@ -271,18 +272,18 @@ theorem define_sound {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn
 
 structure ResponseOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
-    {e : Ty} (sh : PendingShape T e) : Prop where
+    {e : Ty} (sh : PendingShape T ds e) : Prop where
   responseΓ : Got L T (.tuple sh.responseΓ)
   ensuresΓ : Got L T (.tuple sh.ensuresΓ)
   payload : Avail L T sh.payload
   response : Avail L T (responseTy sh.result sh.rejection)
-  onResponse : SiteCodeOk W L P ds H sh.onResponse.any
+  onResponse : SiteCodeOk W L P ds H sh.onResponse.2.any
   ensures : ∀ s ∈ sh.ensures.get?, SiteCodeOk W L P ds H s.2.any
 
-theorem ensuresDefine_sound {e : Ty} {sh : PendingShape T e} (ha : ResponseOk W L P ds H sh)
+theorem ensuresDefine_sound {e : Ty} {sh : PendingShape T ds e} (ha : ResponseOk W L P ds H sh)
     (hsh : sh.payload.termCoded = true ∧ sh.result.termCoded = true) {t : TermTable} {gs : GlobalTable L t} :
     GapsOk W (sh.ensuresDefine gs hsh) := by
-  unfold ExternalShape.ensuresDefine
+  unfold ExternalKind.ensuresDefine
   split
   · exact soundG_pure trivial
   · rename_i Γ es hes
@@ -340,60 +341,15 @@ theorem count_ofService {lf : LayoutFacts v} {t : Ty} {x : Nat × Nat} (h : (Lay
 
 end
 
-theorem externalKind_owner {v : ServiceV T} {P : List (AnySite T)} {rs : ExternalShape T v.event}
-    (hrs : rs ∈ externalShapesAt v.declared v.event P) : ∃ x, rs.toExternalKind.owner v.declared = some x := by
-  rw [← Option.isSome_iff_exists]
-  simp only [externalShapesAt, List.mem_flatMap] at hrs
-  obtain ⟨⟨x0, d0⟩, hd0, hrs⟩ := hrs
-  cases d0 with
-  | externalCommand n i o j =>
-    obtain ⟨⟨aΓ, a⟩, -, hrs⟩ := List.mem_filterMap.1 hrs
-    split at hrs <;> cases hrs
-    simp only [ExternalKind.owner, Step.requestOwner, Option.isSome_map, List.find?_isSome]
-    exact ⟨_, hd0, by simp [Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind, DeclaredV.handle, DeclaredV.types]⟩
-  | externalQuery n i o f =>
-    obtain ⟨s1, -, hrs⟩ := List.mem_flatMap.1 hrs
-    obtain ⟨⟨aΓ, a⟩, -, hrs⟩ := List.mem_filterMap.1 hrs
-    split at hrs <;> cases hrs
-    simp only [ExternalKind.owner, Step.requestOwner, Option.isSome_map, List.find?_isSome]
-    exact ⟨_, hd0, by simp [Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind, DeclaredV.handle, DeclaredV.types]⟩
-  | command _ | query _ | ownCommand _ | ownQuery _ | topic _ _ => simp at hrs
-
-theorem ownersOk_ofService (v : ServiceV T) {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} :
-    ∀ k ∈ (Layout.ofService lf bnd).externalsOf v.event, (k.owner v.declared).isSome = true := by
-  intro k hk
-  obtain ⟨⟨-, rs, hrs, rfl⟩, -⟩ :=
-    Layout.external_mem_kindsOf.1 (Layout.mem_requestsOf.1 (Layout.mem_externalsOf.1 hk))
-  exact Option.isSome_iff_exists.2 (externalKind_owner hrs)
-
-theorem shapes_wire {v : ServiceV T} {sh : PendingShape T v.event} (h : sh ∈ shapes v) :
+theorem shapes_wire {v : ServiceV T} (sh : PendingShape T v.declared v.event) :
     sh.payload ∈ v.wireTys ∧ sh.result ∈ v.wireTys ∧ ∀ j ∈ sh.rejection, j ∈ v.wireTys := by
-  replace h := allShapes_of_mem h
-  simp only [allShapes, List.mem_flatMap] at h
-  obtain ⟨⟨ks, snd, sites⟩, -, h⟩ := h
-  split at h
-  · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 h
-    simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hr
-    obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
-    have hw : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
-      simp only [ServiceIn.wireTys]
-      refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(o, d), hd, ?_⟩))
-      cases d <;> simp_all [DeclaredV.types]
-    cases d with
-    | externalCommand n i o' j =>
-      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
-      split at hr
-      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types]),
-          fun _ hj => hw _ (by cases hj; simp [DeclaredV.types])⟩
-      · cases hr
-    | externalQuery n i o' f =>
-      obtain ⟨_, -, hr⟩ := List.mem_flatMap.1 hr
-      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
-      split at hr
-      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types]), nofun⟩
-      · cases hr
-    | command | query | ownCommand | ownQuery | topic => simp at hr
-  · simp at h
+  obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned
+  obtain ⟨hk, -, ht⟩ := HandleKey.same_iff.1 hby
+  have hw : ∀ t ∈ [sh.payload, sh.result] ++ sh.rejection.toList, t ∈ v.wireTys := fun t h => by
+    replace h : t ∈ d.key.types := (congrArg (t ∈ ·) ht).mpr h
+    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hd, ?_⟩))
+    cases d <;> first | exact h | (simp only [DeclaredV.key, DeclaredV.kind] at hk; split at hk <;> cases hk)
+  exact ⟨hw _ (by simp), hw _ (by simp), fun j hj => hw _ (by simp [Option.mem_def.1 hj])⟩
 
 theorem sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by simp
@@ -428,7 +384,7 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List (AnySite T)} {W : NodeRef →
     fun m hm => Ty.termCoded_of_comparable (hk.machinesComparable m hm).1,
     fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
     fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
-    fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2.1⟩⟩
+    fun sub hsub => hw _ ?_, fun sh _ => ⟨hw _ (shapes_wire sh).1, hw _ (shapes_wire sh).2.1⟩⟩
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, by simp⟩)))
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
@@ -462,30 +418,19 @@ theorem ownShape_some {k : OwnKind T v.event} (hk : ⟨v.event, .own k⟩ ∈ (L
     ∃ sh, ownShape v k = some sh := by
   obtain ⟨-, hx⟩ := own_kind hv hk
   rw [← Option.isSome_iff_exists]
-  cases k <;> simp only [ownShape, Option.isSome_map]
+  obtain ⟨_, _, _ | _, _, _⟩ := k <;> simp only [ownShape, Option.isSome_map]
   · exact ownCommand_isSome hx
   · exact ownQuery_isSome hx
 
-theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
+theorem shape_within {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shapes v) :
     (∀ t ∈ sh.fields, t.within T.has = true) ∧ (responseTy sh.result sh.rejection).within T.has = true := by
-  have hw := c.within v hv
-  have hin := shapes_inSites (c.checked v hv).reach hsh
-  obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hinp⟩ := shapes_from (allShapes_of_mem hsh)
-  refine ⟨fun t ht => ?_, ?_⟩
-  · simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
-    rcases ht with rfl | rfl | rfl | rfl
-    · rw [hks]
-      simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-      rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-      · simp [(hw.decl.machines m hm).1]
-      · simp
-    · exact (hw.declared xd hxd).wire _ hinp
-    · rcases sh.ensures.capturedΓ_cases with he | ⟨s, hs, he⟩
-      · simp [ExternalKind.ensuresΓ, he]
-      · simp only [ExternalKind.ensuresΓ]; rw [he]; exact s.2.site.captures.within
-    · exact sh.onResponse.site.captures.within
-  · have := site_within c sh.onResponse.site
-    exact (Ty.within_fn.1 this).1 _ (by simp)
+  refine ⟨fun t ht => (List.mem_cons.1 ht).elim (fun h => ?_) (externalKind_within c hv (by simp [sh.owned]) t),
+    (Ty.within_fn.1 (site_within c sh.onResponse.2.site)).1 _ (by simp)⟩
+  subst h
+  simp only [Ty.within_tuple]
+  intro t ht
+  obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+  exact ((c.within v hv).decl.machines m hm).1
 
 theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
   shapes_ground (c.ok v hv) (fun x _ => (c.loaded.ok.2 x.site).1.below rfl) (c.checked v hv).reach
@@ -532,9 +477,10 @@ theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.has 
     · cases ht
     obtain ⟨-, hx⟩ := own_kind hv hk
     have hΓ : (Ty.tuple k.site.Γ).within T.has = true := k.site.site.captures.within
-    cases k <;> simp only [RequestKind.stepTys, OwnKind.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
-    · obtain ⟨x, hx, -, -, rfl⟩ := hx
-      rcases ht with rfl | rfl | rfl
+    obtain ⟨_, _, _ | _, _, _⟩ := k <;>
+      simp only [RequestKind.stepTys, OwnKind.stepTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, false_or] at ht
+    · obtain ⟨x, hx, -, -, rfl⟩ : ∃ x ∈ v.ownCommands, x.handle = _ ∧ x.payload = _ ∧ x.rejection = _ := hx
+      rcases ht with (rfl | rfl) | rfl
       · exact Ty.within_nil
       · exact Ty.within_result.2 ⟨Ty.within_nil, (hw.ownCommand hx).2⟩
       · exact hΓ
@@ -715,13 +661,14 @@ theorem ownTys_ofService {k : OwnKind T v.event} (hk : ⟨v.event, .own k⟩ ∈
   obtain ⟨-, hx⟩ := own_kind hv hk
   intro t ht
   refine got ht ?_
-  cases k <;> simp only [OwnKind.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
+  obtain ⟨_, _, _ | _, _, _⟩ := k <;>
+    simp only [OwnKind.stepTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, false_or] at ht
   · obtain ⟨x, hx, -, -, rfl⟩ := hx
     have hrj : x.rejection.sorted T = true := by
       have := (ownCommandTys_ofService (bnd := bnd) (lf := lf) hv hx).2.1.2
       simp [Ty.result, Alt.tys] at this
       exact this.2
-    rcases ht with rfl | rfl | rfl
+    rcases ht with (rfl | rfl) | rfl
     · simp [Ty.nil, Alt.tys]
     · simp [Ty.nil, Ty.result, Alt.tys, hrj]
     · exact hΓ
@@ -738,14 +685,15 @@ theorem ownOk_ofService {k : Nat × OwnKind T v.event} (hk : k ∈ (Layout.ofSer
   generalize k.2 = kd at sh hg hs
   cases sh with
   | command n x hx site =>
-    exact ⟨ownCommandOk_ofService hv hx, hg _ (by simp [OwnKind.stepTys, OwnKind.site]), StructureFreeSite.code_ofService c hv _ hs⟩
+    exact ⟨ownCommandOk_ofService hv hx, hg _ (by simp [OwnKind.stepTys]), StructureFreeSite.code_ofService c hv _ hs⟩
   | query n x hx site =>
-    exact ⟨ownQueryOk_ofService hv hx, hg _ (by simp [OwnKind.stepTys, OwnKind.site]), StructureFreeSite.code_ofService c hv _ hs⟩
+    exact ⟨ownQueryOk_ofService hv hx, hg _ (by simp [OwnKind.stepTys]), StructureFreeSite.code_ofService c hv _ hs⟩
 
 omit hv in
-theorem shapes_root {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
+theorem shapes_root {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shapes v) :
     ∃ r ∈ rootFuns v, sh.InSites (r.2.row (T.code.reached sitesC)) := by
-  obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from (allShapes_of_mem hsh)
+  obtain ⟨S, hS, hin⟩ := mem_shapes.1 hsh
+  generalize sh.requester = r at hS
   simp only [requesterShapes, List.mem_append, List.mem_map] at hS
   rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
   · exact ⟨_, (root_machine hm).2.2.2.2, hin⟩
@@ -761,7 +709,7 @@ theorem table_ofService (lf : LayoutFacts v) : Got (Layout.ofService lf bnd) lf.
 theorem entry_ofService (lf : LayoutFacts v) : Got (Layout.ofService lf bnd) lf.table pendingEntry :=
   (got_table (table_ofService hv lf)).2.1
 
-theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} (hsh : sh ∈ lf.shapes) :
+theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.declared v.event} (hsh : sh ∈ lf.shapes) :
     ResponseOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) sh := by
   obtain ⟨a, ha, hat⟩ := exists_pendingAlts (k := 0) hsh
   have hf : ∀ t ∈ sh.fields, Got (Layout.ofService lf bnd) T t := fun t ht =>
@@ -873,8 +821,6 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
   obtain ⟨ns, hns⟩ := Found.all_of (L := Layout.ofService lf bnd) (t := fun sh => .tuple sh.ensuresΓ) (xs := lf.shapes)
     fun _ hsh => has_find_tuple (responseOk_ofService hv lf hsh).ensuresΓ.1
   obtain ⟨dts, hdts⟩ := datatypes_ofService c hv lf (bnd := bnd)
-  obtain ⟨ow, how⟩ : ∃ ow, Owners.of (Layout.ofService lf bnd) v.event v.declared = .ok ow :=
-    needAll_of (ownersOk_ofService v (bnd := bnd))
   have hL' := lf.sortedLayout_pull hL
   have hms : ∀ (ms : List (MachineV T v.data v.event)) (_ : ∀ m ∈ ms, m ∈ v.machines) hk {t : TermTable}
       (gs : GlobalTable (Layout.ofService lf bnd) t),
@@ -995,7 +941,6 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
     refine allReported_look (p := fun _ => True) (by rw [hos]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [has]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hns]; trivial) fun _ _ => ?_
-    refine allReported_look (p := fun _ => True) (by rw [how]; trivial) fun _ _ => ?_
     split
     · refine allReported_build fun _ _ => ?_
       exact allReported_andThen (allReported_both (allReported_both (allReported_both (allReported_both (allReported_both

@@ -22,7 +22,7 @@ inductive Unencodable where
 
 inductive LayoutGap where
   | type (t : Ty)
-  | externalKind (name : String)
+  | requestKind (name : String)
   | instanceSlots (t : Ty)
 
 inductive EncodeGap where
@@ -101,17 +101,6 @@ theorem Layout.mem_requestsOf {L : Layout T} {e : Ty} {k : RequestKind T e} : k 
   · exact fun h => ⟨_, h, by simp [Ty_same_rfl]⟩
 
 def Layout.requestFields (L : Layout T) (e : Ty) : List (List Ty) := (L.requestsOf e).map (·.fields)
-
-/-- The external kinds of the event type `e`. -/
-def Layout.externalsOf (L : Layout T) (e : Ty) : List (ExternalKind T e) :=
-  (L.requestsOf e).filterMap fun
-    | .external k => some k
-    | .own _ => none
-
-theorem Layout.mem_externalsOf {L : Layout T} {e : Ty} {k : ExternalKind T e} :
-    k ∈ L.externalsOf e ↔ .external k ∈ L.requestsOf e := by
-  simp only [externalsOf, List.mem_filterMap]
-  exact ⟨fun ⟨x, hx, he⟩ => by cases x <;> cases he; exact hx, fun h => ⟨_, h, rfl⟩⟩
 
 /-- The own kinds of the event type `e`, each with its place, which is its constructor. -/
 def Layout.ownsOf (L : Layout T) (e : Ty) : List (Nat × OwnKind T e) :=
@@ -322,7 +311,7 @@ end
 def lacks (T : TypeTable) (t : Ty) : EncodeGap := if t.sorted T then .layout (.type t) else .unencodable (.unsortable t)
 
 def lacksKind (T : TypeTable) (name : String) (fields : List Ty) : EncodeGap :=
-  if Ty.sorteds T fields then .layout (.externalKind name) else .unencodable (.unsortable (.tuple fields))
+  if Ty.sorteds T fields then .layout (.requestKind name) else .unencodable (.unsortable (.tuple fields))
 
 /-- Every type of the layout has a sort under the table `T'`, and so have the fields of its requests, which are
 structure-free under it. -/
@@ -380,25 +369,6 @@ theorem Found.of_eq {L : LayoutTypes} {t : Ty} {d n : Nat} (h : L.find? t = some
 
 
 def collD (T : TypeTable) (c : Ty) (item : List Ty) : Except EncodeGaps (Nat × Nat × Nat) := need (lacks T c) (L.coll? c item)
-
-variable {L} in
-/-- `f`'s value at every element of `xs`, with its proof, or the gap `g` names at the first element without one. -/
-def needAll {α : Type} {β : α → Type} (g : α → EncodeGap) (f : (x : α) → Option (β x)) (xs : List α) :
-    Except EncodeGaps (∀ x ∈ xs, {b : β x // f x = some b}) :=
-  match h : xs.find? fun x => (f x).isNone with
-  | some x => .error (g x)
-  | none => .ok fun x hx =>
-    ⟨(f x).get (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx)), (Option.some_get _).symm⟩
-
-theorem needAll_of {α : Type} {β : α → Type} {g : α → EncodeGap} {f : (x : α) → Option (β x)} {xs : List α}
-    (h : ∀ x ∈ xs, (f x).isSome = true) : ∃ r, needAll g f xs = .ok r := by
-  unfold needAll
-  split
-  · rename_i x hx
-    have hs := h x (List.mem_of_find?_eq_some hx)
-    have := List.find?_some hx
-    simp_all
-  · exact ⟨_, rfl⟩
 
 end
 

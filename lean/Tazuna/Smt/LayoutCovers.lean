@@ -100,26 +100,6 @@ end LayoutTypes
 theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
-theorem externalShapesAt_site {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {P : List (AnySite T)} {sh : ExternalShape T e}
-    (h : sh ∈ externalShapesAt ds e P) : sh.onResponse.any ∈ P := by
-  simp only [externalShapesAt, List.mem_flatMap] at h
-  obtain ⟨⟨x, d⟩, -, hd⟩ := h
-  cases d with
-  | externalCommand n i o j =>
-    simp only [List.mem_filterMap] at hd
-    obtain ⟨⟨aΓ, a⟩, ha, hs⟩ := hd
-    split at hs
-    · cases hs; exact mem_sitesOf.1 ha
-    · cases hs
-  | externalQuery n i o f =>
-    dsimp only at hd
-    obtain ⟨_, -, hd⟩ := List.mem_flatMap.1 hd
-    obtain ⟨⟨aΓ, a⟩, ha, hs⟩ := List.mem_filterMap.1 hd
-    split at hs
-    · cases hs; exact mem_sitesOf.1 ha
-    · cases hs
-  | command | query | ownCommand | ownQuery | topic => simp at hd
-
 theorem mem_eventTys {v : ServiceV T} {Γ : List Ty} {u e : Ty} {s : StructureFreeSite T Γ (.fn [u] (.list e))}
     {S : List (AnySite T)} (h : s.any ∈ S) : e ∈ eventTys v S := by
   rw [mem_dedupBy ty_same_iff]
@@ -128,7 +108,7 @@ theorem mem_eventTys {v : ServiceV T} {Γ : List Ty} {u e : Ty} {s : StructureFr
 theorem Layout.external_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k : ExternalKind T e} :
     ⟨e, .external k⟩ ∈ (Layout.kindsOf lf).requests ↔
       (e ∈ eventTys v (reachSites lf.uses v) ∧
-        ∃ sh ∈ externalShapesAt v.declared e (reachSites lf.uses v), sh.toExternalKind = k) ∧
+        (k.owner v.declared).isSome = true ∧ k.InSites (reachSites lf.uses v)) ∧
       Ty.sorteds lf.table k.fields = true := by
   have h : ⟨e, .external k⟩ ∈ (Layout.kindsOf lf).requests ↔
       ⟨e, k⟩ ∈ Layout.externalKinds lf (eventTys v (reachSites lf.uses v)) (reachSites lf.uses v) := by
@@ -138,11 +118,11 @@ theorem Layout.external_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : T
       exact hx
     · exact fun h => .inl ⟨_, h, rfl⟩
   rw [h, mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, List.mem_flatMap]
-  refine and_congr_left fun _ => ⟨?_, fun ⟨he, sh, hsh, hk⟩ => ⟨e, he, List.mem_map.2 ⟨sh, hsh, by rw [hk]⟩⟩⟩
+  refine and_congr_left fun _ => ⟨?_, fun ⟨he, hk⟩ => ⟨e, he, List.mem_map.2 ⟨k, mem_externalKindsAt.2 hk, rfl⟩⟩⟩
   rintro ⟨e', he, hk⟩
-  obtain ⟨sh, hsh, hk⟩ := List.mem_map.1 hk
+  obtain ⟨k', hk', hk⟩ := List.mem_map.1 hk
   cases hk
-  exact ⟨he, sh, hsh, rfl⟩
+  exact ⟨he, mem_externalKindsAt.1 hk'⟩
 
 theorem Layout.own_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k : OwnKind T e} :
     ⟨e, .own k⟩ ∈ (Layout.kindsOf lf).requests ↔
@@ -161,14 +141,16 @@ theorem Layout.own_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k
   simp only [List.mem_flatMap, SendSite.kinds]
 
 /-- The handle is one that the kind's requests are made of. -/
-def _root_.Tazuna.Ir.OwnKind.NamedBy {e : Ty} (h : HandleSite) : OwnKind T e → Prop
-  | .command n i j _ _ => ∃ r, h = .ownCommand n r e i j
-  | .query n i o _ _ => ∃ r, h = .ownQuery n r i o
+def _root_.Tazuna.Ir.OwnKind.NamedBy {e : Ty} (h : HandleSite) (k : OwnKind T e) : Prop :=
+  match k.runs with
+  | .command j => ∃ r, h = .ownCommand k.handle r e k.payload j
+  | .query o => ∃ r, h = .ownQuery k.handle r k.payload o
 
 /-- The service has the kind's command or query. -/
-def _root_.Tazuna.Ir.OwnKind.Listed (v : ServiceV T) {e : Ty} : OwnKind T e → Prop
-  | .command n i j _ _ => ∃ x ∈ v.ownCommands, x.handle = n ∧ x.payload = i ∧ x.rejection = j
-  | .query n i o _ _ => ∃ q ∈ v.ownQueries, q.handle = n ∧ q.payload = i ∧ q.result = o
+def _root_.Tazuna.Ir.OwnKind.Listed (v : ServiceV T) {e : Ty} (k : OwnKind T e) : Prop :=
+  match k.runs with
+  | .command j => ∃ x ∈ v.ownCommands, x.handle = k.handle ∧ x.payload = k.payload ∧ x.rejection = j
+  | .query o => ∃ q ∈ v.ownQueries, q.handle = k.handle ∧ q.payload = k.payload ∧ q.result = o
 
 theorem of_mem_handleKinds {es : List Ty} {P : List (AnySite T)} {h : HandleSite} {e : Ty} {k : OwnKind T e}
     (hk : ⟨e, k⟩ ∈ handleKinds es P h) : k.NamedBy h ∧ k.site ∈ P := by
@@ -192,50 +174,20 @@ theorem kindsOf_sorted {v : ServiceV T} (lf : LayoutFacts v) :
   | ⟨_, .external _⟩, hk => (Layout.external_mem_kindsOf.1 hk).2
   | ⟨_, .own _⟩, hk => (Layout.own_mem_kindsOf.1 hk).2
 
-theorem externalShapesAt_mono {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {S S' : List (AnySite T)} (h : ∀ s ∈ S, s ∈ S')
-    {sh : ExternalShape T e} (hsh : sh ∈ externalShapesAt ds e S) : sh ∈ externalShapesAt ds e S' := by
-  simp only [externalShapesAt, List.mem_flatMap] at hsh ⊢
-  obtain ⟨⟨x, d⟩, hxd, hsh⟩ := hsh
-  refine ⟨(x, d), hxd, ?_⟩
-  cases d with
-  | externalCommand =>
-    simp only [List.mem_filterMap] at hsh ⊢
-    obtain ⟨a, ha, he⟩ := hsh
-    exact ⟨a, sitesOf_mono h ha, he⟩
-  | externalQuery =>
-    obtain ⟨es, hes, hsh⟩ := List.mem_flatMap.1 hsh
-    obtain ⟨a, ha, he⟩ := List.mem_filterMap.1 hsh
-    exact List.mem_flatMap.2 ⟨es, sitesOf_mono h hes, List.mem_filterMap.2 ⟨a, sitesOf_mono h ha, he⟩⟩
-  | command | query | ownCommand | ownQuery | topic => simp at hsh
-
 /-- An external kind's fields are within the spec's table: the declared payload and the sites' captured types. -/
-theorem externalShapesAt_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {S : List (AnySite T)}
-    {e : Ty} {sh : ExternalShape T e} (hsh : sh ∈ externalShapesAt v.declared e S) :
-    ∀ t ∈ sh.fields, t.within T.has = true := by
-  have hw := c.within v hv
-  have hp : sh.payload.within T.has = true := by
-    simp only [externalShapesAt, List.mem_flatMap] at hsh
-    obtain ⟨⟨x, d⟩, hd, hsh⟩ := hsh
-    have hdw := hw.declared _ hd
-    cases d with
-    | externalCommand n i o j =>
-      obtain ⟨⟨aΓ, a⟩, -, hs⟩ := List.mem_filterMap.1 hsh
-      split at hs <;> cases hs
-      exact hdw.1
-    | externalQuery n i o f =>
-      obtain ⟨s, -, hsh⟩ := List.mem_flatMap.1 hsh
-      obtain ⟨⟨aΓ, a⟩, -, hs⟩ := List.mem_filterMap.1 hsh
-      split at hs <;> cases hs
-      exact hdw.1
-    | command | query | ownCommand | ownQuery | topic => simp at hsh
+theorem externalKind_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {e : Ty} {k : ExternalKind T e}
+    (hk : (k.owner v.declared).isSome = true) : ∀ t ∈ k.fields, t.within T.has = true := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hk
+  let sh : ExternalShape T v.declared e := ⟨k, x, hx⟩
+  obtain ⟨d, hd, ht⟩ := sh.declared
   intro t ht
   simp only [ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with rfl | rfl | rfl
-  · exact hp
-  · rcases sh.ensures.capturedΓ_cases with he | ⟨s, -, he⟩ <;> simp only [ExternalKind.ensuresΓ] <;> rw [he]
+  · exact ((c.within v hv).declared _ hd).wire _ (by simp [*, sh])
+  · rcases k.ensures.capturedΓ_cases with he | ⟨s, -, he⟩ <;> simp only [ExternalKind.ensuresΓ] <;> rw [he]
     · simp
     · exact s.2.site.captures.within
-  · exact sh.onResponse.site.captures.within
+  · exact k.onResponse.2.site.captures.within
 
 /-- What a service's function sends to the service itself is one of the service's own commands or queries. -/
 theorem sent_own (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
@@ -243,7 +195,7 @@ theorem sent_own (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.servi
     (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) {e : Ty} : {k : OwnKind T e} → k.NamedBy h → k.Listed v := by
   rw [U.eq] at hw hh
   have hl := (c.checked v hv).sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
-  rintro (_ | _) ⟨_, rfl⟩ <;> simp only [ServiceIn.lists] at hl <;> obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
+  rintro ⟨_, _, _ | _, _, _⟩ ⟨_, rfl⟩ <;> simp only [ServiceIn.lists] at hl <;> obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
   · exact ⟨x, hx, HandleSite.names_ownCommand.1 hp⟩
   · exact ⟨x, hx, HandleSite.names_ownQuery.1 hp⟩
 
@@ -253,7 +205,7 @@ theorem sent_own_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spe
     ∀ t ∈ k.fields, t.within T.has = true := by
   have hx := sent_own c hv hr hw hh hk
   have hp : k.payload.within T.has = true := by
-    cases k <;> obtain ⟨x, hx, -, rfl, -⟩ := hx
+    obtain ⟨_, _, _ | _, _, _⟩ := k <;> obtain ⟨x, hx, -, rfl, -⟩ := hx
     · exact ((c.within v hv).ownCommand hx).1
     · exact ((c.within v hv).ownQuery hx).1
   intro t ht
@@ -266,8 +218,7 @@ theorem sent_own_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spe
 theorem kindsOf_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) :
     ∀ k ∈ (Layout.kindsOf lf).requests, ∀ t ∈ k.2.fields, t.within T.has = true
   | ⟨_, .external _⟩, hk => by
-    obtain ⟨⟨-, sh, hsh, rfl⟩, -⟩ := Layout.external_mem_kindsOf.1 hk
-    exact externalShapesAt_within c hv hsh
+    exact externalKind_within c hv (Layout.external_mem_kindsOf.1 hk).1.2.1
   | ⟨_, .own _⟩, hk => by
     obtain ⟨⟨r, hr, w, hw, h, hh, hk⟩, -⟩ := Layout.own_mem_kindsOf.1 hk
     exact sent_own_within c hv hr hw hh (of_mem_handleKinds hk).1
@@ -281,7 +232,7 @@ theorem sorted_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.sp
       exact kindsOf_sorted lf _ (Layout.mem_requestsOf.1 hk))
     _ fun t ht => (List.mem_filter.1 ht).2
   requests k hk := by
-    have hs := k.2.hfields
+    have hs := k.2.fields_isStructureFree
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at hs ⊢
     exact ⟨kindsOf_sorted lf k hk, fun t ht => lf.isStructureFree_push (kindsOf_within c hv lf k hk t ht) (hs t ht)⟩
 
@@ -318,9 +269,9 @@ theorem covers_uses (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
     (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v) :
     Covers (Layout.ofService lf bnd) S v.declared where
   sorted := lf.sortedLayout_pull (sorted_ofService c hv lf)
-  requests _ sh hsh hs :=
-    have hsh' := externalShapesAt_mono hP hsh
-    Layout.external_mem_kindsOf.2 ⟨⟨mem_eventTys (externalShapesAt_site hsh'), sh, hsh', rfl⟩, lf.sorteds_push (externalShapesAt_within c hv hsh) hs⟩
+  requests _ _ hk hin hs :=
+    have hin' := ⟨hP _ hin.1, fun s h => hP _ (hin.2 s h)⟩
+    Layout.external_mem_kindsOf.2 ⟨⟨mem_eventTys hin'.1, hk, hin'⟩, lf.sorteds_push (externalKind_within c hv hk) hs⟩
 
 theorem sends_covered (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} (hv : v ∈ c.spec.services)
     {bnd : BoundsV T Nat v.data}

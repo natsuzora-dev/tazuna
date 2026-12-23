@@ -239,10 +239,6 @@ theorem wireTys_keysKeyable (h : UnresolvedSpec.illegal s handles sent = []) :
       (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => (⟨m.key, m.ref, .key, m.name⟩ : TypeAt)) hm)))
 end
 
-theorem shapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
-    {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh.InSites P :=
-  allShapes_inSites hv (allShapes_of_mem h)
-
 theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {W : NodeRef → Prop}
     {sent : UnresolvedService T → List HandleSite} (h : UnresolvedSpec.illegal s handles sent = []) {v : UnresolvedService T}
@@ -262,24 +258,23 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef
   intro t ht
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
   refine Ty.keysKeyables_iff.1 (?_ : Ty.keysKeyables T sh.fields = true) t ht
-  obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
+  obtain ⟨d, hxd, hd⟩ := sh.declared
+  have hi : sh.payload ∈ d.wireTypes := by simp [hd]
   have hin := shapes_inSites hreach hsh
-  have hk : (Ty.tuple sh.ks).keysKeyable T = true := by
-    rw [hks]
-    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · have hm := none_of_ite (hkeys m hm)
-      simp [keysKeyable_of_isKeyable _ (Ty.isKeyable_of_orderable _ hm)]
-    · simp
+  have hk : (Ty.tuple sh.requester.fields).keysKeyable T = true := by
+    simp only [Ty.keysKeyable_tuple, Ty.keysKeyables_iff]
+    intro t ht
+    obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+    exact keysKeyable_of_isKeyable _ (Ty.isKeyable_of_orderable _ (none_of_ite (hkeys m hm)))
   have hens : (Ty.tuple sh.ensuresΓ).keysKeyable T = true := by
     show (Ty.tuple sh.ensures.capturedΓ).keysKeyable T = true
     rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
     · rw [he]; simp
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
-  have hans := hcap ⟨sh.responseΓ, _, sh.onResponse⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
+  have hans := hcap ⟨sh.responseΓ, _, sh.onResponse.2⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
   simp only [PendingShape.fields, ExternalKind.fields, Ty.keysKeyables_cons, Ty.keysKeyables_nil, Bool.and_true,
     Bool.and_eq_true]
-  exact ⟨hk, hdecl xd hxd _ hi, hens, hans⟩
+  exact ⟨hk, hdecl (sh.external, d) hxd _ hi, hens, hans⟩
 
 theorem line_ok {T : Program} {O N : Type} {v : ServiceIn T O N} (hw : v.TysWithin (Ty.Ok T true)) {what : String} {t : Ty}
     (h : (what, t) ∈ v.lineTypes) : Ty.Ok T true t := by
@@ -335,15 +330,15 @@ theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} 
     (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true) (hreach : v.Reach P W) :
     ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true := by
   intro sh hsh t ht
-  obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
+  obtain ⟨d, hxd, hd⟩ := sh.declared
+  have hi : sh.payload ∈ d.wireTypes := by simp [hd]
   have hin := shapes_inSites hreach hsh
   simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with rfl | rfl | rfl | rfl
-  · rw [hks]
-    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · simp [Ty.paramsBelow, Ty.paramsBelows, (hw.decl.machines m hm).1.below rfl]
-    · rfl
+  · simp only [Ty.paramsBelow, Ty.paramsBelows_iff]
+    intro t ht
+    obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+    exact (hw.decl.machines m hm).1.below rfl
   · exact (DeclaredV.TysWithin.wire (hw.declared _ hxd) _ hi).below rfl
   · show (Ty.tuple sh.ensures.capturedΓ).paramsBelow 0 = true
     rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
@@ -360,23 +355,26 @@ theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : Li
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
   have hfield : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.holdsFn T = false ∧ t.declOk T.decl = true := by
     intro sh hsh t ht
-    obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
+    obtain ⟨d, hxd, hd⟩ := sh.declared
+    have hi : sh.payload ∈ d.wireTypes := by simp [hd]
     have hin := shapes_inSites hreach hsh
     have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
       fun x hx => ⟨x.site.hF, (hsites x hx).2⟩
     simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
-    · rw [hks]
-      simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-      rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-      · have hm' := none_of_ite (hkeys m hm)
-        have hd := Ty.isStructureFree_of_isPlain _ (isPlain_of_orderable _ hm')
-        simp [Ty.declOk, Ty.declOks, hd.2, (hw.decl.machines m hm).1.decl]
-      · exact ⟨rfl, rfl⟩
+    · refine ⟨(Ty.isStructureFree_of_isPlain (.tuple _) (?_ : Ty.isPlains T _ = true)).2, ?_⟩
+      · refine Ty.isPlains_iff.2 fun t ht => ?_
+        obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+        exact isPlain_of_orderable _ (none_of_ite (hkeys m hm))
+      · simp only [Ty.declOk, Ty.declOks_iff]
+        intro t ht
+        obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+        exact (hw.decl.machines m hm).1.decl
     · obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 ((s.declared v hv).mem_iff.1 hxd)
-      obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hm
+      obtain ⟨d', hd', he⟩ := List.mem_map.1 hm
+      cases congrArg Prod.snd he
       have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
-        (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) d hd
+        (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd'
       simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hext
       exact ⟨(Ty.isStructureFree_of_isPlain _ (hext _ hi)).2, (DeclaredV.TysWithin.wire (hw.declared _ hxd) _ hi).decl⟩
     · show (Ty.tuple sh.ensures.capturedΓ).holdsFn T = false ∧ (Ty.tuple sh.ensures.capturedΓ).declOk T.decl = true
@@ -386,7 +384,7 @@ theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : Li
     · exact hsite _ hin.1
   intro t ht
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
-  have hs := Ty.isStructureFrees_iff.1 (by simpa using sh.hStructureFree) t ht
+  have hs := Ty.isStructureFrees_iff.1 (by simpa using sh.fields_isStructureFree) t ht
   obtain ⟨hf, hd⟩ := hfield sh hsh t ht
   exact Ty.embeddable_of_ground hT hs hf (shapes_ground hw (fun x hx => (hsites x hx).1) hreach sh hsh t ht) hd
 

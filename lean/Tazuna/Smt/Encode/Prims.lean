@@ -231,6 +231,6 @@ def externalT {e : Ty} (k : ExternalKind T e) (payload : TmIn t (L.sort k.payloa
 /-- A request to the service itself at a payload and at what its `on_response` captured. -/
 def ownT {e : Ty} (k : OwnKind T e) (payload : TmIn t (L.sort k.payload))
     (response : ArgsIn t) : BuildE t (TmIn · (L.sort (.dsl .request [e]))) :=
-  requestT (.own k) <| bindE (variant (L := L) T (.tuple k.site.Γ) 0 response) fun h1 a => .pure (.ok (.cons (payload.lift h1) (.one a)))
+  requestT (.own k) <| bindE (variant (L := L) T (.tuple k.onResponse.1) 0 response) fun h1 a => .pure (.ok (.cons (payload.lift h1) (.one a)))
 
 end Tazuna.Smt
