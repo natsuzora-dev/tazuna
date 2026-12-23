@@ -369,7 +369,7 @@ theorem inputKind_of {s : State v} {x : Input v} {K : InputKind} {k : StepKind v
     obtain ⟨_, _, _, rfl, hf⟩ := h
     simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk; rfl
   | event i | clock => obtain ⟨_, rfl⟩ := h; cases hk; rfl
-  | timer j => obtain ⟨_, rfl, hj⟩ := h; cases hk; simp [StepKind.inputKind, InputKind.unsplit, hj]
+  | timer j => obtain ⟨_, rfl, hj⟩ := h; cases hk; subst hj; rfl
 
 /-- Every input kind but a query's has a prove step that takes its inputs, where the layout holds a pending request
 (`0 < n`) for a response's: prove asks no question of a query, whose step changes no state. -/

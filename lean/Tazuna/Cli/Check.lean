@@ -71,16 +71,20 @@ theorem placed_canon {W : Ir.NodeRef → Prop} {s : Ir.UnresolvedSpec T} (h : s.
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hx)
     exact ⟨fun d hd => (h.externals y hy).declarations d (Ir.mem_byNameThen.1 hd), (h.externals y hy).ref⟩
 
+/-- A spec related to itself is made of services related to themselves. -/
+theorem self_of_rel {R : Ir.ValRen} {s : Ir.UnresolvedSpec T}
+    (h : Ir.Forall2 (Ir.ServiceDecl.Rel R) (s.services.map (·.decl)) (s.services.map (·.decl))) : ∀ v ∈ s.services, v.Self R :=
+  fun v hv =>
+    have h := (Ir.ServiceOf.rel_iff R).1 (Ir.forall2_self h v.decl (List.mem_map_of_mem hv))
+    { h with subscriptions := Ir.forall2_map_iff.1 h.subscriptions }
+
 theorem self_canon {s : Ir.UnresolvedSpec T} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
   intro R v hv
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h R w hw
-  exact ⟨h.initial, h.apply, fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
-    fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx),
-    fun x hx => h.ownCommands x (Ir.ServiceOf.mem_ownCommands_canon.1 hx),
-    fun x hx => h.ownQueries x (Ir.ServiceOf.mem_ownQueries_canon.1 hx), fun m hm => h.machines m hm,
-    fun x hx => h.reactions x hx, fun x hx => h.deadlines x (Ir.mem_byName.1 hx), h.invariants⟩
-
+  exact ⟨rfl, h.initial, h.apply, Ir.forall2_refl_of fun x hx => Ir.forall2_self h.declarations x (Ir.mem_byNameThen.1 hx),
+    Ir.forall2_refl_of fun x hx => Ir.forall2_self h.subscriptions x (Ir.mem_byNameThen.1 hx), h.machines, h.reactions, h.invariants,
+    Ir.forall2_refl_of fun x hx => Ir.forall2_self h.deadlines x (Ir.mem_byName.1 hx), rfl⟩
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
@@ -225,8 +229,8 @@ private def specOf : Except Refusal { c : Ir.CheckedSpec s.program s.places.Writ
   checkedOf s.places s.rooted.loaded s.rooted.placed s.rooted.root s.spec
     (placed_canon (Ir.Reach_dsl.1 (Ir.Reach_fn.1 (Ir.Program.reach_look _ _ s.rooted.placed.code s.rooted.root
       fun x _ => Ir.AnySite.mem_sites x) () trivial)))
-    (self_canon fun R => Ir.Ty.relWith_dsl.1
-      (Ir.Ty.relWith_fn.1 (Ir.Program.look_rel (R := R) s.program s.rooted.root) () () trivial) rfl)
+    (self_canon fun R => self_of_rel (Ir.Ty.relWith_dsl.1
+      (Ir.Ty.relWith_fn.1 ((Ir.Program.Rel.refl s.program).look (R := R) s.rooted.root s.rooted.root rfl) () () trivial)))
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.TysIn_dsl.1
       (Ir.TysIn_fn.1 (Ir.Program.look_tysIn (Ir.Code.primArgs_of s.rooted.loaded.ok) s.rooted.root) () trivial)))
 

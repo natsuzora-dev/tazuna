@@ -55,7 +55,7 @@ theorem Ty.self_of_below (hP : P.Fixes n) : (t : Ty) → t.comparable T = true �
   | .adt _ _, hw, _, _, h => by
     have ho := Ty.comparable_adt_iff.1 hw
     exact Ty.relWith_adt.2 (Alts.rel2_self_of
-      (r := fun _ x y => Ty.relsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) _ x y)
+      (r := fun _ x y => Ty.relsWith (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) _ x y)
       (fun _ _ _ h => Dens.rel2_self_of (r := fun t _ x y => Ty.rel0 (PartialBijection.below n) t x y)
         (fun t m _ _ h => Ty.self_of_below hP t (ho _ (List.get_mem _ _) t m) h) h) (Ty.relWith_adt.1 h))
   | .id, _, _, _, h => Ty.relWith_id.2 (IdV.self_of_below (Ty.relWith_id.1 h) hP)
@@ -121,7 +121,7 @@ theorem machineStep_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den
     mem_of_mem_dedupBy _ _ ((List.mergeSort_perm _ _).mem_iff.1 hk)
   have hb : Multi (Ty.rel0 (PartialBijection.below n) m.key) (show List (m.key.den0 T) from m.instances.fn (data, ()))
       (m.instances.fn (data, ())) :=
-    Ty.relWith_bag.1 ((hm.self _).instances.app (data, ()) (data, ()) ⟨hdata _ (PartialBijection.below_fixes n), trivial⟩)
+    Ty.relWith_bag.1 ((hm.self _).instances.app (.refl T) (data, ()) (data, ()) ⟨hdata _ (PartialBijection.below_fixes n), trivial⟩)
   obtain ⟨k', -, hkk⟩ := hb.mem_left hk0
   have hks : Ty.rel0 P m.key k k := Ty.self_of_below hP m.key hm.key hkk
   exact forall2_self (reactKey_rel hm (hl P hP) (hdata P hP) (PartialBijection.point_of_eq rfl) (hev P hP) hks).2 x hx
@@ -148,8 +148,8 @@ theorem react_self (hv : v.Equivariant) {s : State v}
     {ev : v.event.den0 T} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev) :
     ∀ x ∈ (react s ev).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
   have hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.data (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) :=
-    fun P hP => (hv.self P).apply.app _ _
-      ⟨Ty.relWith_adt.2 ⟨(hs P hP).1, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩, hev P hP, trivial⟩
+    fun P hP => (hv.self P).apply.app (.refl T) _ _
+      ⟨Ty.relWith_prelude.2 ⟨(hs P hP).1, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩, hev P hP, trivial⟩
   intro x hx P hP
   simp only [react, List.mem_append] at hx
   rcases hx with hx | hx
@@ -157,10 +157,10 @@ theorem react_self (hv : v.Equivariant) {s : State v}
       (fun P hP => (hs P hP).2) x hx P hP
   · simp only [List.mem_flatMap, List.mem_map] at hx
     obtain ⟨y, hy, req, he, rfl⟩ := hx
-    have hl := RequestFun.apply_rel y.react ((hv.self P).reactions y hy)
+    have hl := RequestFun.apply_rel (.refl T) (forall2_self (hv.self P).reactions y hy).react
       (xs := (.inl (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), s.now, ()), ev, ()))
       (ys := (.inl (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), s.now, ()), ev, ()))
-      (Ty.relWith_tuple.2 ⟨Ty.relWith_adt.2 ⟨hdata P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩,
+      (Ty.relWith_tuple.2 ⟨Ty.relWith_prelude.2 ⟨hdata P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩,
         hev P hP, trivial⟩)
     exact ⟨.reaction _, Ty.relWith_dsl.1 (forall2_self (Ty.relWith_list.1 hl) req he)⟩
 
@@ -202,8 +202,8 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ownCtx a.state a.state.data i, ()))
         (x.decide.fn (ownCtx a.state a.state.data i, ())) := fun P hP => by
     have hA := ha P hP
-    exact ((hv.self P).ownCommands x hx).decide.app _ _
-      ⟨Ty.relWith_adt.2 ⟨hA.1.1.1, hi P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl),
+    exact ((CommandEntry.rel_self P).1 (hv.ownCommand P hx)).2.2.1.app (.refl T) _ _
+      ⟨Ty.relWith_prelude.2 ⟨hA.1.1.1, hi P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl),
         Ty.relWith_dsl.2 (hP _ (Nat.lt_succ_self _)), trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
@@ -219,7 +219,7 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     | .inl (evs, ()), hdec =>
       simp only [bind, Except.bind] at h
       have hevs : ∀ ev ∈ (show List (v.event.den0 T) from evs), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
-        fun ev hev P hP => forall2_self (Ty.relWith_list.1 (Ty.relWith_adt.1 (hdec P hP)).1) ev hev
+        fun ev hev P hP => forall2_self (Ty.relWith_list.1 (Ty.relWith_prelude.1 (hdec P hP)).1) ev hev
       have hs3 := applyEvents_self hv _ evs _ ha1 hevs
       split at h
       · cases h
@@ -230,16 +230,16 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
         simp only at h
         cases h
         have hans : ∀ ev ∈ (show List (v.event.den0 T) from f.fn (okNil, ())), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev :=
-          fun ev hev P hP => forall2_self (Ty.relWith_list.1 ((hf P hP).app (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩)) ev hev
+          fun ev hev P hP => forall2_self (Ty.relWith_list.1 ((hf P hP).app (.refl T) (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩)) ev hev
         exact applyEvents_self hv _ _ _ hs3 hans
     | .inr (.inl (j, ())), hdec =>
       simp only [bind, Except.bind] at h
       have hans : ∀ ev ∈ (show List (v.event.den0 T) from f.fn (.inr (.inl (j, ())), ())), ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) →
           Ty.rel0 P v.event ev ev :=
         fun ev hev P hP => by
-          obtain ⟨hj, -⟩ := Ty.relWith_adt.1 (hdec P hP)
-          exact forall2_self (Ty.relWith_list.1 ((hf P hP).app (.inr (.inl (j, ())), ()) (.inr (.inl (j, ())), ())
-            ⟨Ty.relWith_adt.2 ⟨hj, trivial⟩, trivial⟩)) ev hev
+          obtain ⟨hj, -⟩ := Ty.relWith_prelude.1 (hdec P hP)
+          exact forall2_self (Ty.relWith_list.1 ((hf P hP).app (.refl T) (.inr (.inl (j, ())), ()) (.inr (.inl (j, ())), ())
+            ⟨Ty.relWith_prelude.2 ⟨hj, trivial⟩, trivial⟩)) ev hev
       cases h
       exact applyEvents_self hv _ _ _ ha1 hans
 
@@ -258,9 +258,9 @@ theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     have hans : ∀ ev ∈ (show List (v.event.den0 T) from f.fn (x.resolve.fn (ownQueryContext a.state a.state.data i, ()), ())),
         ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev := fun ev hev P hP => by
       have hA := ha P hP
-      exact forall2_self (Ty.relWith_list.1 ((hf P hP).app (x.resolve.fn (ownQueryContext a.state a.state.data i, ()), ())
-        (x.resolve.fn (ownQueryContext a.state a.state.data i, ()), ()) ⟨((hv.self P).ownQueries x hx).resolve.app _ _
-        ⟨Ty.relWith_adt.2 ⟨hA.1.1.1, hi P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩, trivial⟩,
+      exact forall2_self (Ty.relWith_list.1 ((hf P hP).app (.refl T) (x.resolve.fn (ownQueryContext a.state a.state.data i, ()), ())
+        (x.resolve.fn (ownQueryContext a.state a.state.data i, ()), ()) ⟨((QueryEntry.rel_self P).1 (hv.ownQuery P hx)).2.2.app (.refl T) _ _
+        ⟨Ty.relWith_prelude.2 ⟨hA.1.1.1, hi P hP, Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), trivial⟩, trivial⟩,
           trivial⟩)) ev hev
     cases h
     exact applyEvents_self hv _ _ a ha hans

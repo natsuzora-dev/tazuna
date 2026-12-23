@@ -20,7 +20,7 @@ def Var.get : {Γ : List Ty} → {t : Ty} → Var Γ t → Ty.dens T Γ → t.de
   | _ :: _, _, .there v, (_, xs) => v.get xs
 
 section
-variable {D : Dsl → List Ty → Carrier}
+variable {T' : Signatures} {D D' : Dsl → List Ty → Carrier}
 
 namespace Dens
 
@@ -92,13 +92,14 @@ theorem beq_iff_eq : (ts : List Ty) → (∀ t ∈ ts, ∀ x y, (Ty.semWith D T 
 
 /-- Two tuples whose values relate pairwise, each pair by the relation for its type, given with the proof that the
 type is among `ts` (as `mapMem`): a relation recursing on types relates tuples and variants' fields through it. -/
-def Rel2 : (ts : List Ty) → ((t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop) →
-    (Ty.semsWith D T ts).1 → (Ty.semsWith D T ts).1 → Prop
+def Rel2 : (ts : List Ty) → ((t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop) →
+    (Ty.semsWith D T ts).1 → (Ty.semsWith D' T' ts).1 → Prop
   | [], _, (), () => True
   | t :: ts, r, (x, xs), (y, ys) => r t List.mem_cons_self x y ∧ Rel2 ts (fun t' h => r t' (List.mem_cons_of_mem _ h)) xs ys
 
-theorem rel2_swap : {ts : List Ty} → {r r' : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop} →
-    (∀ t m a b, r t m a b ↔ r' t m b a) → (x y : (Ty.semsWith D T ts).1) → (Rel2 ts r x y ↔ Rel2 ts r' y x)
+theorem rel2_swap : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop} →
+    {r' : (t : Ty) → t ∈ ts → (Ty.semWith D' T' t).1 → (Ty.semWith D T t).1 → Prop} → (∀ t m a b, r t m a b ↔ r' t m b a) →
+    (x : (Ty.semsWith D T ts).1) → (y : (Ty.semsWith D' T' ts).1) → (Rel2 ts r x y ↔ Rel2 ts r' y x)
   | [], _, _, _, (), () => Iff.rfl
   | _ :: _, _, _, h, (x, xs), (y, ys) =>
     and_congr (h _ _ x y) (rel2_swap (fun t' m => h t' (List.mem_cons_of_mem _ m)) xs ys)
@@ -115,20 +116,20 @@ def all : (ts : List Ty) → (Ty.semsWith D T ts).1 → ((t : Ty) → t ∈ ts �
   | t :: ts, (x, xs), p => p t List.mem_cons_self x && all ts xs fun t' h => p t' (List.mem_cons_of_mem _ h)
 
 /-- `==` on related tuples agrees when it agrees on each type's related values. -/
-theorem beq_rel2 : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop} →
-    (∀ t m a b a' b', r t m a b → r t m a' b' → (Ty.semWith D T t).2 a a' = (Ty.semWith D T t).2 b b') →
-    {x y x' y' : (Ty.semsWith D T ts).1} → Rel2 ts r x y → Rel2 ts r x' y' →
-    (Ty.semsWith D T ts).2 x x' = (Ty.semsWith D T ts).2 y y'
+theorem beq_rel2 : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop} →
+    (∀ t m a b a' b', r t m a b → r t m a' b' → (Ty.semWith D T t).2 a a' = (Ty.semWith D' T' t).2 b b') →
+    {x x' : (Ty.semsWith D T ts).1} → {y y' : (Ty.semsWith D' T' ts).1} → Rel2 ts r x y → Rel2 ts r x' y' →
+    (Ty.semsWith D T ts).2 x x' = (Ty.semsWith D' T' ts).2 y y'
   | [], _, _, (), (), (), (), _, _ => rfl
-  | t :: ts, _, h, (x, xs), (y, ys), (x', xs'), (y', ys'), hr, hr' => by
+  | t :: ts, _, h, (x, xs), (x', xs'), (y, ys), (y', ys'), hr, hr' => by
     show ((Ty.semWith D T t).2 x x' && (Ty.semsWith D T ts).2 xs xs') =
-      ((Ty.semWith D T t).2 y y' && (Ty.semsWith D T ts).2 ys ys')
+      ((Ty.semWith D' T' t).2 y y' && (Ty.semsWith D' T' ts).2 ys ys')
     rw [h t _ _ _ _ _ hr.1 hr'.1, beq_rel2 (fun t' m => h t' (List.mem_cons_of_mem _ m)) hr.2 hr'.2]
 
 /-- A relation that `==` on its left keeps relates tuples so. -/
-theorem beq_rel2_left : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop} →
+theorem beq_rel2_left : {ts : List Ty} → {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop} →
     (∀ t m a a1 b, (Ty.semWith D T t).2 a a1 = true → r t m a1 b → r t m a b) →
-    {x x1 y : (Ty.semsWith D T ts).1} → (Ty.semsWith D T ts).2 x x1 = true → Rel2 ts r x1 y → Rel2 ts r x y
+    {x x1 : (Ty.semsWith D T ts).1} → {y : (Ty.semsWith D' T' ts).1} → (Ty.semsWith D T ts).2 x x1 = true → Rel2 ts r x1 y → Rel2 ts r x y
   | [], _, _, (), (), (), _, _ => trivial
   | t :: ts, _, h, (x, xs), (x1, xs1), (y, ys), e, hr => by
     have e : ((Ty.semWith D T t).2 x x1 && (Ty.semsWith D T ts).2 xs xs1) = true := e
@@ -274,8 +275,8 @@ theorem beq_iff_eq : (vs : List (Alt Ty)) → (∀ a ∈ vs, ∀ x y, (Ty.semsWi
 
 /-- Two values of declared variants that relate: the same variant, with fields related by that variant's relation. -/
 def Rel2 : {vs : List (Alt Ty)} →
-    ((v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop) →
-    (Ty.semAltsWith D T vs).1 → (Ty.semAltsWith D T vs).1 → Prop
+    ((v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D' T' (vs.get v).tys).1 → Prop) →
+    (Ty.semAltsWith D T vs).1 → (Ty.semAltsWith D' T' vs).1 → Prop
   | [], _, x, _ => nomatch x
   | _ :: _, r, .inl x, .inl y => r ⟨0, by simp⟩ x y
   | _ :: _, r, .inr x, .inr y => Rel2 (fun v => r v.succ) x y
@@ -296,19 +297,26 @@ theorem all_iff_view : {vs : List (Alt Ty)} → (p : (v : Fin vs.length) → (Ty
   | _ :: _, p, .inr y => all_iff_view (fun v => p v.succ) y
 
 theorem rel2_swap : {vs : List (Alt Ty)} →
-    {r r' : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop} →
-    (∀ v a b, r v a b ↔ r' v b a) → (x y : (Ty.semAltsWith D T vs).1) → (Rel2 r x y ↔ Rel2 r' y x)
+    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D' T' (vs.get v).tys).1 → Prop} →
+    {r' : (v : Fin vs.length) → (Ty.semsWith D' T' (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop} →
+    (∀ v a b, r v a b ↔ r' v b a) → (x : (Ty.semAltsWith D T vs).1) → (y : (Ty.semAltsWith D' T' vs).1) → (Rel2 r x y ↔ Rel2 r' y x)
   | [], _, _, _, x, _ => nomatch x
   | _ :: _, _, _, h, .inl x, .inl y => h ⟨0, by simp⟩ x y
   | _ :: _, _, _, h, .inr x, .inr y => rel2_swap (fun v => h v.succ) x y
   | _ :: _, _, _, _, .inl _, .inr _ | _ :: _, _, _, _, .inr _, .inl _ => Iff.rfl
 
+theorem beq_cast {vs ws : List (Alt Ty)} (e : vs = ws) (x y : (Ty.semAltsWith D T vs).1) :
+    (Ty.semAltsWith D T vs).2 x y = (Ty.semAltsWith D T ws).2 (cast (congrArg (fun vs => (Ty.semAltsWith D T vs).1) e) x)
+      (cast (congrArg (fun vs => (Ty.semAltsWith D T vs).1) e) y) := by
+  subst e; rfl
+
 /-- `==` on related variants agrees when it agrees on each variant's related fields. -/
 theorem beq_rel2 : {vs : List (Alt Ty)} →
-    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop} →
-    (∀ v a b a' b', r v a b → r v a' b' → (Ty.semsWith D T (vs.get v).tys).2 a a' = (Ty.semsWith D T (vs.get v).tys).2 b b') →
-    {x y x' y' : (Ty.semAltsWith D T vs).1} → Rel2 r x y → Rel2 r x' y' →
-    (Ty.semAltsWith D T vs).2 x x' = (Ty.semAltsWith D T vs).2 y y'
+    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D' T' (vs.get v).tys).1 → Prop} →
+    (∀ v a b a' b', r v a b → r v a' b' → (Ty.semsWith D T (vs.get v).tys).2 a a' = (Ty.semsWith D' T' (vs.get v).tys).2 b b') →
+    {x : (Ty.semAltsWith D T vs).1} → {y : (Ty.semAltsWith D' T' vs).1} → {x' : (Ty.semAltsWith D T vs).1} →
+    {y' : (Ty.semAltsWith D' T' vs).1} → Rel2 r x y → Rel2 r x' y' →
+    (Ty.semAltsWith D T vs).2 x x' = (Ty.semAltsWith D' T' vs).2 y y'
   | [], _, _, x, _, _, _, _, _ => nomatch x
   | _ :: _, _, h, .inl _, .inl _, .inl _, .inl _, hr, hr' => h ⟨0, by simp⟩ _ _ _ _ hr hr'
   | _ :: _, _, h, .inr _, .inr _, .inr _, .inr _, hr, hr' => beq_rel2 (fun v => h v.succ) hr hr'
@@ -318,9 +326,9 @@ theorem beq_rel2 : {vs : List (Alt Ty)} →
 
 /-- A relation that `==` on its left keeps relates variants so. -/
 theorem beq_rel2_left : {vs : List (Alt Ty)} →
-    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 → Prop} →
+    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D' T' (vs.get v).tys).1 → Prop} →
     (∀ v a a1 b, (Ty.semsWith D T (vs.get v).tys).2 a a1 = true → r v a1 b → r v a b) →
-    {x x1 y : (Ty.semAltsWith D T vs).1} → (Ty.semAltsWith D T vs).2 x x1 = true → Rel2 r x1 y → Rel2 r x y
+    {x x1 : (Ty.semAltsWith D T vs).1} → {y : (Ty.semAltsWith D' T' vs).1} → (Ty.semAltsWith D T vs).2 x x1 = true → Rel2 r x1 y → Rel2 r x y
   | [], _, _, x, _, _, _, _ => nomatch x
   | _ :: _, _, h, .inl _, .inl _, .inl _, e, hr => h ⟨0, by simp⟩ _ _ _ e hr
   | _ :: _, _, h, .inr _, .inr _, .inr _, e, hr => beq_rel2_left (fun v => h v.succ) e hr
@@ -363,10 +371,11 @@ theorem rel2_of_view {β : Type} : {vs : List (Alt Ty)} →
 /-- Related variants read alike: what holds of each pair of related fields of one variant holds of the two values'
 views. -/
 theorem rel2_view {β : Type} {S : β → β → Prop} : {vs : List (Alt Ty)} →
-    {F G : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → β} →
-    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D T (vs.get v).tys).1 →
+    {F : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → β} →
+    {G : (v : Fin vs.length) → (Ty.semsWith D' T' (vs.get v).tys).1 → β} →
+    {r : (v : Fin vs.length) → (Ty.semsWith D T (vs.get v).tys).1 → (Ty.semsWith D' T' (vs.get v).tys).1 →
       Prop} →
-    (∀ v a b, r v a b → S (F v a) (G v b)) → (a b : (Ty.semAltsWith D T vs).1) → Alts.Rel2 r a b →
+    (∀ v a b, r v a b → S (F v a) (G v b)) → (a : (Ty.semAltsWith D T vs).1) → (b : (Ty.semAltsWith D' T' vs).1) → Alts.Rel2 r a b →
     S (F (Alts.view a).1 (Alts.view a).2) (G (Alts.view b).1 (Alts.view b).2)
   | [], _, _, _, _, a, _, _ => nomatch a
   | _ :: _, _, _, _, h, .inl x, .inl y, hr => h ⟨0, by simp⟩ _ _ hr

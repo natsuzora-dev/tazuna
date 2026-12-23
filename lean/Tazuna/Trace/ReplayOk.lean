@@ -1129,7 +1129,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked v) {w : Recording v} {s : St
       obtain ⟨key', hde, hse⟩ := dec_same (wire_comparable chk (key_wire j)) (named hn1 (.refl _)) he
       have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
-      refine ⟨.timer ⟨j, key'⟩, hn1.symm, rfl, ?_, .timer (.some j hse),
+      refine ⟨.timer ⟨j, key'⟩, hn1.symm, rfl, ?_, .timer j hse,
         fun _ => noResponse w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
       · simp only [List.get_eq_getElem] at hfin hde
         simp [readIn, hfin, hde]
@@ -1149,7 +1149,7 @@ structure Sim (w : Recording v) (s : State v) (seen : List IdV) : Prop where
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv s
 
-theorem input_reads [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) {w : Recording v} {s : State v}
+theorem input_reads [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) {w : Recording v} {s : State v}
     {seen : List IdV} (hsim : Sim w s seen) (x : Input v) (hnf : (step v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Recording v} (hw : w.input chk hsim.inv x hnf = w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1287,7 +1287,7 @@ theorem known_of [Runnable v] {seen : List IdV} {s : State v} {x : Input v} {xs 
   | named _ => trivial
   | fresh a b => simpa [IdV.Known] using this
 
-theorem run_reads [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) :
+theorem run_reads [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) :
     (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim w s seen) →
     knownRun seen w.state xs = true → (h : TakenRun w.state xs) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
@@ -1321,7 +1321,7 @@ theorem run_reads [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) :
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x0 a0 e (hes0 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
-theorem run_faults [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) {f : Fault} (x : Input v) :
+theorem run_faults [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) {f : Fault} (x : Input v) :
     (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim w s seen) →
     knownRun seen w.state (xs ++ [x]) = true → (h : TakenRun w.state xs) →
     (hf : (step v (runOf chk w hsim.inv xs h).state x).outcome = .halted (.fault f)) →
@@ -1392,10 +1392,10 @@ theorem init_same (hc : v.data.comparable T = true) : StateSame (State.init v) (
   show Machines.Same (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines) (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines)
   generalize v.machines = ms
   induction ms with
-  | nil => trivial
-  | cons m ms ih => exact ⟨trivial, ih⟩
+  | nil => exact .nil
+  | cons m ms ih => exact .cons trivial ih
 
-theorem traceOf_reads [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) {xs : List (Input v)}
+theorem traceOf_reads [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) {xs : List (Input v)}
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v (State.init v) {} (traceOf chk xs hnf).numbered := by
   have hsim : Sim ({ state := State.init v } : Recording v) (State.init v) [] :=

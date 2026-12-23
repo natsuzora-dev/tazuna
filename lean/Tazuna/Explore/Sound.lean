@@ -337,7 +337,7 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
   | none => .none
   | some a => .some (hr a)
 
-theorem sim_move [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) {a b : Node v} (h : Sim a b) {x : Input v}
+theorem sim_move [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) {a b : Node v} (h : Sim a b) {x : Input v}
     (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
@@ -375,8 +375,7 @@ theorem sim_step [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {st : Bf
     {m0 m : Node v} (hs : Sim m0 (st.nodes[i]).1) {x : Input v}
     (hx : x ∈ inputsOf sc m0) (hn : (move w m0 x).next = some m) :
     ∃ i' : Nat, ∃ h : i' < st.nodes.size, Sim m (st.nodes[i']).1 := by
-  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
-  obtain ⟨x', hx', -, -, -, hrel, -⟩ := sim_move chk ho hs hx
+  obtain ⟨x', hx', -, -, -, hrel, -⟩ := sim_move chk hv hs hx
   rw [hn] at hrel
   revert hrel
   generalize hnext : (move w (st.nodes[i]).1 x').next = o
@@ -615,11 +614,10 @@ theorem explore_covers [Runnable v] (chk : Ir.Checked v)
     (∀ c ∈ classes v x (move w m x).result, ∃ h, (c, h) ∈ (bfs v w sc depth cap).classes) ∧
       (∀ f, (move w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs v w sc depth cap).faults) ∧
       (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines) := by
-  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hdata⟩ := hc2 j m hm hcov
-  obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
+  obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk hv hs hx
   have hr := hdata x' hx'
   refine ⟨fun c hc => ?_, fun f hf => ?_, fun r hr' => ?_⟩
   · exact Hits.has_iff.1 (hr.classes c (e1 ▸ hc))
@@ -869,11 +867,10 @@ theorem explore_pairs_sound [Runnable v] (chk : Ir.Checked v)
     (hch : ¬ Sim m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
     (hb : inputKind v m'.state y = some b) (htk : (move w m' y).result.outcome.taken = true) :
     (bfs v w sc depth cap).pairs.contains (a, b) = true := by
-  have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, hp⟩ := bfs_covers chk hv sc depth cap hm.initWithin
   rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
-  obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx
+  obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk hv hs hx
   rw [hn] at hrel
   revert hrel
   generalize hnext : (move w (st.nodes[i]).1 x').next = o
@@ -893,7 +890,7 @@ theorem explore_pairs_sound [Runnable v] (chk : Ir.Checked v)
     have hinvi' := hk1.inv
     have hs' : Sim m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
-    obtain ⟨y', hy', -, -, -, -, -, hk2, ht2⟩ := sim_move chk ho hs' hy
+    obtain ⟨y', hy', -, -, -, -, -, hk2, ht2⟩ := sim_move chk hv hs' hy
     have hout := (hcl' y' hy').pairOut b (hk2.symm.trans hb) (ht2.symm.trans htk)
     rw [← hkey] at he
     exact kindPairs_contains st hi' he hout

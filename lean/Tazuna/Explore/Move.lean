@@ -105,7 +105,7 @@ theorem machineLeaves_rel {d e : Ty} : {ms : List (MachineV T d e)} → {l l' : 
   | _ :: _, .cons _ _, .cons _ _, h => by
     simp only [machineLeaves, PerMachine.toSigma_cons, List.flatMap_cons]
     exact (Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf _ _ _ hab.1).append (leavesIn_rel hleaf _ _ _ hab.2))
-      (Multi.of_forall2 h.1)).append (machineLeaves_rel h.2)
+      (Multi.of_forall2 (Machines.renaming_cons.1 h).1)).append (machineLeaves_rel (Machines.renaming_cons.1 h).2)
 
 theorem pendingLeaves_rel {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
     Multi Q (pendingLeaves leaf p) (pendingLeaves leaf q) := by
@@ -114,7 +114,7 @@ theorem pendingLeaves_rel {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
   obtain ⟨-, hs, -, hr⟩ := h
   have hfun : ∀ {t : Ty} {f g : Fun T t}, Fun.Rel R.ctr f g → Multi Q (funLeaves leaf f) (funLeaves leaf g) := by
     intro t f g hf
-    obtain ⟨env', rfl, he⟩ := hf
+    obtain ⟨env', rfl, he⟩ := Fun.rel_iff.1 hf
     exact leavesIn_rel hleaf _ _ _ he
   refine ((Multi.append ?_ ?_).append ?_).append ?_
   · cases hs with
@@ -315,8 +315,8 @@ theorem cands_rel (hd : DomRel R d d') (p : Place) : (t : Ty) → t.comparable T
       (pairsOf_rel (cands_rel hd p v hc.2) hks)) (picks_rel true _ _ (cands_rel hd p k hc.1) _)
     have hu : KeysUnique (Ty.semWith Dsl.base T k).2 xs ↔ KeysUnique (Ty.semWith Dsl.base T k).2 ys :=
       pairwise_forall2 (fun a b a' b' hab hab' => by
-        have e1 : Ty.deq0 k a.1 a'.1 = Ty.deq0 k b.1 b'.1 := Ty.rel0_deq k hc.1 hab.1 hab'.1
-        have e2 : Ty.deq0 k a'.1 a.1 = Ty.deq0 k b'.1 b.1 := Ty.rel0_deq k hc.1 hab'.1 hab.1
+        have e1 : Ty.deq0 k a.1 a'.1 = Ty.deq0 k b.1 b'.1 := Ty.rel0_deq k hc.1 hc.1 hab.1 hab'.1
+        have e2 : Ty.deq0 k a'.1 a.1 = Ty.deq0 k b'.1 b.1 := Ty.rel0_deq k hc.1 hc.1 hab'.1 hab.1
         unfold Ty.deq0 at e1 e2
         rw [e1, e2]) hxy
     by_cases h : KeysUnique (Ty.semWith Dsl.base T k).2 xs
@@ -369,9 +369,9 @@ theorem timers_rel {data data' : v.data.den0 T} (hdata : Ty.rel0 R.ctr v.data da
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    refine forall2_append (forall2_filterMap (fun i i' hi => ?_) h.1)
-      (timers_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
-    have ht := timerAt_rel (hms m List.mem_cons_self) hdata hi.1 hi.2
+    refine forall2_append (forall2_filterMap (fun i i' hi => ?_) (Machines.renaming_cons.1 h).1)
+      (timers_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) (Machines.renaming_cons.1 h).2)
+    have ht := timerAt_rel (.refl T) ((hms m List.mem_cons_self).self R.ctr) hdata hi.1 hi.2
     unfold timerOf
     revert ht
     generalize m.timerAt data i.key i.state = x
@@ -393,12 +393,12 @@ theorem bounds_rel {data data' : v.data.den0 T} (hdata : Ty.rel0 R.ctr v.data da
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    refine forall2_append ?_ (bounds_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
+    refine forall2_append ?_ (bounds_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) (Machines.renaming_cons.1 h).2)
     cases hf : m.bound with
     | none => trivial
     | some b =>
-      refine forall2_filterMap (fun i i' hi => ?_) h.1
-      have ht := timerAt_rel (hms m List.mem_cons_self) hdata hi.1 hi.2
+      refine forall2_filterMap (fun i i' hi => ?_) (Machines.renaming_cons.1 h).1
+      have ht := timerAt_rel (.refl T) ((hms m List.mem_cons_self).self R.ctr) hdata hi.1 hi.2
       unfold timerOf
       revert ht
       generalize m.timerAt data i.key i.state = x
@@ -431,13 +431,13 @@ theorem sortInts_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l
   have h1 := eraseDups_sort_rel hz
   rwa [int_sort_perm_eq hp] at h1
 
-theorem held_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
+theorem held_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) :
     Multi (R.ctr.point .ms) a.held b.held := by
   unfold Node.held
   simp only
   refine ((stateLeaves_rel instantLeaf_rel h.state).append (Multi.of_forall2
-    (timers_rel h.state.1 ho.equi.machines h.state.2.1))).append (Multi.of_forall2
-    (bounds_rel h.state.1 ho.equi.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
+    (timers_rel h.state.1 ho.machines h.state.2.1))).append (Multi.of_forall2
+    (bounds_rel h.state.1 ho.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
   refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.deadlines h.watch)
   obtain ⟨hr, htrs⟩ := hxy
   rw [hr]
@@ -456,11 +456,11 @@ theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l')
     (fun x y hxy => Multi.of_forall2
       ⟨by simpa [Int.sub_eq_add_neg] using point_add hxy (-1), hxy, point_add hxy 1, trivial⟩) h)
 
-theorem times_rel (ho : Ordered v) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
+theorem times_rel (ho : v.Equivariant) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
   around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
 
-theorem clockTimes_rel (ho : Ordered v) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
+theorem clockTimes_rel (ho : v.Equivariant) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
   have hnow := h.state.2.2.2.1
   unfold Node.clockTimes
@@ -486,13 +486,13 @@ theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable T = t
 
 theorem machinesGet_ren {d e : Ty} {R : ValRen} : {ms : List (MachineV T d e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
-  | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
-  | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
+  | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => (Machines.renaming_cons.1 h).1
+  | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren (Machines.renaming_cons.1 h).2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
 theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivariant) {data data' : d.den0 T}
     (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt data now i = dueAt data' now' i' := by
-  have ht := timerAt_rel hm hdata hi.1 hi.2
+  have ht := timerAt_rel (.refl T) (hm.self R) hdata hi.1 hi.2
   unfold dueAt timerOf
   revert ht
   generalize m.timerAt data i.key i.state = a
@@ -505,10 +505,10 @@ theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivaria
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
-theorem timerLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
+theorem timerLines_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (timerLines a) (timerLines b) :=
-  forall2_flatMap_same _ fun j _ => forall2_map2 (fun _ _ hi => .timer (.some j hi.1))
-    (forall2_filter (fun _ _ hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 h.state.2.2.2.1 hi)
+  forall2_flatMap_same _ fun j _ => forall2_map2 (fun _ _ hi => .timer j hi.1)
+    (forall2_filter (fun _ _ hi => dueAt_ren (ho.machines _ (List.get_mem _ _)) h.state.1 h.state.2.2.2.1 hi)
       (machinesGet_ren h.state.2.1 j))
 
 theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t') :
@@ -522,7 +522,7 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
 
-theorem inputsOf_rel (chk : Ir.Checked v) (ho : Ordered v)
+theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
     (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
@@ -602,7 +602,7 @@ theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x
   | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.maxItemsOk_rel n _ h
 
 theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base T ts).1} →
-    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
+    Ty.relsWith (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
   | _, [], _, _, _ => rfl
   | j, t :: ts, x, y, h => by
     have hf : w.field j t x.1 = w.field j t y.1 := by
@@ -613,7 +613,7 @@ theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → 
     exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
 
 theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base T vs).1} →
-    Alts.Rel2 (fun _ a b => Ty.relsWith Dsl.base (Dsl.rel0 P) P _ a b) x y → w.alts vs x = w.alts vs y
+    Alts.Rel2 (fun _ a b => Ty.relsWith (Dsl.rel0 P) P _ a b) x y → w.alts vs x = w.alts vs y
   | [], x, _, _ => nomatch x
   | _ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 _ h
   | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
@@ -630,6 +630,7 @@ theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV T 
     Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
   | [], .nil, .nil, _ => rfl
   | m :: ms, .cons l _, .cons l' _, h => by
+    replace h := Step.Machines.renaming_cons.1 h
     have ha : (l.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) =
         l'.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state :=
       forall2_all_eq (fun _ _ hi => by rw [Ty.maxItemsOk_rel w.maxItems m.key hi.1, Ty.maxItemsOk_rel w.maxItems m.state hi.2]) h.1
@@ -668,7 +669,7 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
   | query i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | event i hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | clock _ => rfl
-  | timer htm => cases htm; rfl
+  | timer _ _ => rfl
   | @response to to' w w' hto hw =>
     have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.2.2.1
     cases hw with
@@ -706,16 +707,16 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 T × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV T Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
+theorem watchStep_rel (ho : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
     {m m' : Moment T v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 T × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧
       Forall2 (TrigRel R.ctr) (watchStep deadline m trs).2 (watchStep deadline m' trs').2 := by
-  have hself := (ho.equi.self R.ctr).deadlines deadline hdeadline
+  have hself := forall2_self (ho.self R.ctr).deadlines deadline hdeadline
   have hans : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.meets a m = deadline.meets a' m' := fun a a' ha =>
-    forall2_any (fun e e' he => toBool_rel (hself.then_.app (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
+    forall2_any (fun e e' he => toBool_rel (hself.then_.app (.refl T) (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
   have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.opens a = deadline.opens a' := fun a a' ha =>
-    toBool_rel (hself.after.app (a, ()) (a', ()) ⟨ha, trivial⟩)
+    toBool_rel (hself.after.app (.refl T) (a, ()) (a', ()) ⟨ha, trivial⟩)
   have hlate : ∀ a b : v.event.den0 T × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.within : Int)) =
       decide (m'.time > b.2 + (deadline.within : Int)) := fun a b hab => by
     have e1 := ValRen.point_ms_eq ht
@@ -739,7 +740,7 @@ theorem zipIdx_filter_eq {α β : Type} {r : (Bool × α) → (Bool × β) → P
     split <;> simp only [List.map_cons, zipIdx_filter_eq h1 (k + 1) h]
   | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
-theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' : Stepped v}
+theorem watchNext_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) {r r' : Stepped v}
     (hr : SteppedRen R r r') :
     (watchNext a r).1 = (watchNext b r').1 ∧ WatchRel R.ctr (watchNext a r).2 (watchNext b r').2 := by
   unfold watchNext
@@ -786,7 +787,7 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hx hr))))
 
-theorem move_rel [Runnable v] (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
+theorem move_rel [Runnable v] (w : Written) (ho : v.Equivariant) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R a.state.now b.state.now x x') :
     classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
@@ -833,7 +834,7 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move [Runnable v] (chk : Ir.Checked v) (ho : Ordered v)
+theorem link_move [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant)
     (w : Written)
     (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧

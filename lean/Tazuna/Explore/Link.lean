@@ -136,13 +136,13 @@ theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' 
       (ys.toSigma.map fun ⟨m, insts⟩ =>
         ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
     Machines.Renaming R.ctr xs ys
-  | _, _, .nil, .nil, _, _, _ => trivial
+  | _, _, .nil, .nil, _, _, _ => .nil
   | m :: _, hms, .cons l rest, .cons l' rest', hx, hy, h => by
     simp only [PerMachine.toSigma_cons, List.map_cons, List.cons.injEq, ErlangTerm.list.injEq] at h
     have hm := hms m List.mem_cons_self
-    refine ⟨forall2_of_map_eq2 h.1 fun i hi j hj e => ?_,
+    refine .cons (forall2_of_map_eq2 h.1 fun i hi j hj e => ?_) <|
       machines_read hR hsh (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) rest rest'
-        (fun x hx' => hx x (List.mem_cons_of_mem _ hx')) (fun x hx' => hy x (List.mem_cons_of_mem _ hx')) h.2⟩
+        (fun x hx' => hx x (List.mem_cons_of_mem _ hx')) (fun x hx' => hy x (List.mem_cons_of_mem _ hx')) h.2
     simp only [ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at e
     have hxi := hx ⟨m, l⟩ List.mem_cons_self i hi
     have hyj := hy ⟨m, l'⟩ List.mem_cons_self j hj

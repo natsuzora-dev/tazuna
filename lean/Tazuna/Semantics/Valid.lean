@@ -50,8 +50,8 @@ theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Stat
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.data c i, ()))
         (x.decide.fn (ctx s s.data c i, ())) := fun P hP => by
     have hA := ha0 P (hP.mono (Nat.le_succ _))
-    exact ((hv.self P).commands x hx).decide.app _ _
-      ⟨Ty.relWith_adt.2 ⟨hA.1.1.1, hc P (hP.mono (Nat.le_succ _)), hi P (hP.mono (Nat.le_succ _)),
+    exact ((CommandEntry.rel_self P).1 (hv.command P hx)).2.2.1.app (.refl T) _ _
+      ⟨Ty.relWith_prelude.2 ⟨hA.1.1.1, hc P (hP.mono (Nat.le_succ _)), hi P (hP.mono (Nat.le_succ _)),
         Ty.relWith_point.2 (PartialBijection.point_of_eq rfl), Ty.relWith_dsl.2 (hP _ (Nat.lt_succ_self _)), trivial⟩,
         trivial⟩
   have ha1 : Below Acc.Self (s.fresh + 1) ({ state := { s with fresh := s.fresh + 1 } } : Acc v) :=
@@ -65,7 +65,7 @@ theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Stat
     · cases h
       have hevs : ∀ ev ∈ (show List (v.event.den0 T) from evs), ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
           Ty.rel0 P v.event ev ev :=
-        fun ev hev P hP => forall2_self (by have := hdec P hP; rw [hd] at this; exact Ty.relWith_list.1 (Ty.relWith_adt.1 this).1) ev hev
+        fun ev hev P hP => forall2_self (by have := hdec P hP; rw [hd] at this; exact Ty.relWith_list.1 (Ty.relWith_prelude.1 this).1) ev hev
       have hfr : (applyEvents ({ state := { s with fresh := s.fresh + 1 } } : Acc v) evs).state.fresh = s.fresh + 1 :=
         applyEvents_fresh _ _
       rw [BelowCounter, hfr]; exact applyEvents_self hv _ evs _ ha1 hevs
@@ -85,7 +85,7 @@ theorem response_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Sta
   have hevs : ∀ ev ∈ (show List (v.event.den0 T) from p.request.onResponse.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
     forall2_self (Ty.relWith_list.1
-      ((ExternalRequestV.Rel.onResponse_self ((hs P hP).2.2 p hp).2.2.2).app (value, ()) (value, ()) ⟨hval P hP, trivial⟩))
+      ((ExternalRequestV.Rel.onResponse_self ((hs P hP).2.2 p hp).2.2.2).app (.refl T) (value, ()) (value, ()) ⟨hval P hP, trivial⟩))
       ev hev
   erw [BelowCounter, applyEvents_fresh]; exact applyEvents_self hv _ _ _ ha0 hevs
 
@@ -99,7 +99,8 @@ theorem event_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateB
   have hevs : ∀ ev ∈ [(v.subscriptions.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
-    exact ((hv.self P).subscriptions _ (List.get_mem _ _)).app (value, ()) (value, ()) ⟨hval P hP, trivial⟩
+    exact ((SubscriptionDecl.rel_self P).1 (forall2_self (hv.self P).subscriptions _ (List.get_mem _ _))).app
+        (.refl T) (value, ()) (value, ()) ⟨hval P hP, trivial⟩
   erw [BelowCounter, applyEvents_fresh]; exact applyEvents_self hv _ _ _ ha0 hevs
 
 section Fire
@@ -126,12 +127,14 @@ theorem fired_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den0 T}
   split
   · next due target ht =>
     have htg : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P m.state target target := fun P hP => by
-      have h := timerAt_rel hm (hdata P hP) (hi P hP).1 (hi P hP).2
+      have h := timerAt_rel (.refl T) (hm.self P) (hdata P hP) (hi P hP).1 (hi P hP).2
       simp only [timerOf] at ht
       rw [ht] at h
       exact (Option.rel_some_some.1 h).2
-    exact ⟨fun P hP => (enter_rel hm (hdata P hP) (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).1,
-      fun x hx P hP => forall2_self (enter_rel hm (hdata P hP) (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
+    exact ⟨fun P hP => (enter_rel (.refl T) (hm.self P) (hdata P hP) (PartialBijection.point_of_eq (rfl : now = now))
+        (hi P hP).1 (htg P hP)).1,
+      fun x hx P hP => forall2_self (enter_rel (.refl T) (hm.self P) (hdata P hP)
+          (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
 theorem fireKey_self {m : MachineV T d e} (hm : m.Equivariant) {data : d.den0 T}

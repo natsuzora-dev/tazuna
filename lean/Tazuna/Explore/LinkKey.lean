@@ -90,8 +90,8 @@ theorem leaves_multi (t : Ty) (x y : t.den0 T) (h : Ty.rel0 R t x y) :
 
 theorem funLeaves_multi {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) :
     Multi R.rel (funLeaves ctrLeaf f) (funLeaves ctrLeaf g) := by
-  obtain ⟨env', rfl, h⟩ := h
-  exact leaves_multi _ _ _ h
+  obtain ⟨env', rfl, he⟩ := Fun.rel_iff.1 h
+  exact leaves_multi _ _ _ he
 
 theorem requesterLeaves_multi {a b : Requester T} (h : Requester.Rel R a b) :
     Multi R.rel (requesterLeaves ctrLeaf a) (requesterLeaves ctrLeaf b) := by
@@ -115,7 +115,7 @@ theorem machineLeaves_multi {d e : Ty} : {ms : List (MachineV T d e)} → {l l' 
     Multi R.rel (machineLeaves ctrLeaf l) (machineLeaves ctrLeaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons a rest, .cons a' rest', hh => by
-    obtain ⟨h, hrest⟩ := hh
+    obtain ⟨h, hrest⟩ := Machines.renaming_cons.1 hh
     simp only [machineLeaves, PerMachine.toSigma_cons, List.flatMap_cons] at hrest ⊢
     exact (Multi.flatMap (fun i j hij => (leaves_multi _ _ _ hij.1).append (leaves_multi _ _ _ hij.2))
       (Multi.of_forall2 h)).append (machineLeaves_multi hrest)
@@ -194,8 +194,8 @@ theorem ctrs_multi {a b : Node v} (h : NodeRen R a b) : Multi R.ctr.rel a.ctrs b
 
 theorem funKey_write {σ σ' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
     (hsh : R.ctr.shift = δ - δ') {t : Ty} {f g : Fun T t} (h : Fun.Rel R.ctr f g) : funKey σ δ f = funKey σ' δ' g := by
-  obtain ⟨env', rfl, h⟩ := h
-  simp only [funKey, keyBy_write hR hsh _ _ _ h]
+  obtain ⟨env', rfl, he⟩ := Fun.rel_iff.1 h
+  simp only [funKey, keyBy_write hR hsh _ _ _ he]
 
 theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
     (hW : ∀ w w', R.wire.rel w w' → ω w = ω' w') (hsh : R.ctr.shift = δ - δ') {e : Ty} {p q : Pending T e}
@@ -225,7 +225,7 @@ theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {d e : Ty} (hR : �
         ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state]))
   | [], .nil, .nil, _ => rfl
   | _ :: _, .cons l rest, .cons l' rest', hh => by
-    obtain ⟨h, hrest⟩ := hh
+    obtain ⟨h, hrest⟩ := Machines.renaming_cons.1 hh
     simp only [PerMachine.toSigma_cons, List.map_cons, machines_write hR hsh hrest, List.cons.injEq, and_true,
       ErlangTerm.list.injEq]
     exact forall2_map_eq _ _ (fun i j hij => by

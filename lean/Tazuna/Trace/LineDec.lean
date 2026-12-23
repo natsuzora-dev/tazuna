@@ -464,7 +464,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
       obtain ⟨tag, kvs⟩ := p
       simp only [hv, Option.bind_some] at hw
       obtain ⟨y, hy, hr⟩ := decAlts_of_trees tag kvs hnd
-        (r := fun _ a b => Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl _ a b)
+        (r := fun _ a b => Ty.relsWith (Dsl.rel0 ValRen.refl) ValRen.refl _ a b)
         (H := fun _ keys => decFields lookup kvs _ keys)
         (fun v a keys tes tls h1 h2 h3 h4 => decFieldsBy_of_trees kvs (d := fun t _ w => dec lookup t w)
           (fun t m x w te tl h1 h2 h3 h4 => tree_dec t (hca _ (List.get_mem _ _) t m) x w te tl h1 h2 h3 h4)
@@ -504,7 +504,7 @@ theorem tree_dec : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w 
       (forall2_and_mem hz fun a ha => hu.mono fun _ hk => Tree.mem_leavess ha hk)
     obtain ⟨ps, hps, hpp⟩ := mapM_perm hws' hps'
     have hu' : KeysUnique (Ty.semWith Dsl.base T k).2 ps :=
-      keysUnique_perm hpp (keysUnique_forall2 (fun _ _ _ _ ha hb => Ty.rel0_deq k hc.1 ha.1 hb.1) hr x.2)
+      keysUnique_perm hpp (keysUnique_forall2 (fun _ _ _ _ ha hb => Ty.rel0_deq k hc.1 hc.1 ha.1 hb.1) hr x.2)
     refine ⟨⟨ps, hu'⟩, ?_, Ty.relWith_table.2 ⟨ps', hr, hpp⟩⟩
     rw [dec_table, hps]
     simp [hu']

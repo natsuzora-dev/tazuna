@@ -320,7 +320,7 @@ def rootFuns {O N : Type} (v : ServiceIn T O N) : List (AnyClosure T) :=
 /-- Every field of every declaration is named, so one more field a declaration can keep a function in does not compile
 here (`rootFuns_eq`). -/
 def keptFuns {O N : Type} : ServiceIn T O N → List (AnyClosure T)
-  | ⟨⟨_name, _data, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
+  | ⟨⟨⟨_data, _event, _caller⟩, _name, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascadeLimit, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
       (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _callers, validates, decide, ensures, _place⟩ : CommandV T _data _event _caller) =>
@@ -331,7 +331,7 @@ def keptFuns {O N : Type} : ServiceIn T O N → List (AnyClosure T)
         RuleV.anys validates ++ [decide.any] ++ RuleV.anys ensures) ++
       (declarations.filterMap DeclaredV.ownQuery?).flatMap (fun (⟨_name, _payload, _result, _callers, validates, resolve, _place⟩ : OwnQueryV T _data) =>
         RuleV.anys validates ++ [resolve.any]) ++
-      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, entry, invariants, _place⟩ :
+      machines.flatMap (fun (⟨⟨_key, _state⟩, _name, instances, _initial, on, timer, entry, invariants, _place⟩ :
           MachineV T _data _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV T _ _ _) => due.any) ++
           RuleV.anys invariants ++ [entry.any]) ++
@@ -341,7 +341,7 @@ def keptFuns {O N : Type} : ServiceIn T O N → List (AnyClosure T)
         [after.any, then_.any, at_.any])
 
 theorem rootFuns_eq {O N : Type} (v : ServiceIn T O N) : rootFuns v = keptFuns v := by
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
+  obtain ⟨⟨⟨_, _, _⟩, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
 def SendSite.handlesIn (w : SendSite T) (H : List HandleSite) : List HandleSite :=

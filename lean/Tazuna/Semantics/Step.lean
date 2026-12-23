@@ -456,9 +456,9 @@ def queryContext {d i c : Ty} (s : State v) (data : d.den0 T) (caller : c.den0 T
 def ownQueryContext {d i : Ty} (s : State v) (data : d.den0 T) (payload : i.den0 T) : (Ty.ownQueryContext d i).den0 T :=
   .inl (data, payload, s.now, ())
 
-def admit {i : Ty} (callers : { xs : List (v.caller.den0 T) // xs ≠ [] }) (validates : List (RuleV T i))
-    (caller : v.caller.den0 T) (payload : i.den0 T) : Option Inadmissible :=
-  if callers.1.any (Ty.eqWith Dsl.base T v.caller caller) then
+def admit {c i : Ty} (callers : { xs : List (c.den0 T) // xs ≠ [] }) (validates : List (RuleV T i))
+    (caller : c.den0 T) (payload : i.den0 T) : Option Inadmissible :=
+  if callers.1.any (Ty.eqWith Dsl.base T c caller) then
     match broken (rulesAt validates payload) with
     | [] => none
     | r :: rs => some (.rules (r :: rs))

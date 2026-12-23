@@ -621,7 +621,7 @@ theorem bfs_pairs [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant)
   have hl := key_link chk hv (Reach.inv hrm) (Reach.inv hrn')
     (hmkey.trans hkey.symm)
   obtain ⟨y', hy', -, -, -, -, -, hk', ht'⟩ :=
-    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv hrm) hy
+    link_move chk hv w sc hl (Reach.inv hrm) hy
   exact ⟨n, n', hw, hx, hka, hacc, hn, hkey ▸ hne, y', hy', hk' ▸ hkb, ht' ▸ hty⟩
 
 end Witnessed

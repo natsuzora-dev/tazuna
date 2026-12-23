@@ -423,12 +423,13 @@ theorem UnresolvedService.mem_deadlines_resolve {x : DeadlineV T Nat u.data u.ev
   exact ⟨y, hy, rfl⟩
 
 theorem UnresolvedService.self_resolve {R : ValRen} (h : u.Self R) : (u.resolve hu).Self R := by
-  refine ⟨h.initial, h.apply, fun x hx => ?_, h.commands, h.queries, h.ownCommands, h.ownQueries, h.machines,
-    h.reactions, fun r hr => ?_, h.invariants⟩
+  refine ⟨rfl, h.initial, h.apply, h.declarations, forall2_refl_of fun x hx => ?_, h.machines, h.reactions, h.invariants,
+    forall2_refl_of fun r hr => ?_, rfl⟩
   · obtain ⟨y, hy, he⟩ := UnresolvedService.mem_subscriptions_resolve hx
-    exact he ▸ h.subscriptions y hy
+    exact he ▸ forall2_self h.subscriptions y hy
   · obtain ⟨y, hy, rfl⟩ := UnresolvedService.mem_deadlines_resolve hr
-    exact ⟨(h.deadlines y hy).after, (h.deadlines y hy).then_, (h.deadlines y hy).at_⟩
+    have h := forall2_self h.deadlines y hy
+    exact ⟨rfl, h.after, h.then_, rfl, h.at_⟩
 
 theorem UnresolvedService.tysWithin_resolve {Q : Ty → Prop} (h : u.TysWithin Q) : (u.resolve hu).TysWithin Q := by
   refine ⟨⟨h.decl.data, h.decl.event, h.decl.caller, h.decl.machines, h.decl.declarations, fun x hx => ?_⟩, h.declared⟩

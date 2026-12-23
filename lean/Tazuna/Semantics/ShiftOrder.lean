@@ -2,7 +2,7 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Ir
 
-variable {T : Signatures}
+variable {T T' : Signatures}
 
 namespace ErlangTerm
 
@@ -116,8 +116,8 @@ section
 variable {R : ValRen}
 attribute [local instance] lexOrd
 
-def ErlRel (T : Signatures) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
-  ∃ a a' : t.den0 T, Ty.rel0 R t a a' ∧ e = t.erl a ∧ e' = t.erl a'
+def ErlRel (T T' : Signatures) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
+  ∃ (a : t.den0 T) (a' : t.den0 T'), Ty.rel0 R t a a' ∧ e = t.erl a ∧ e' = t.erl a'
 
 /-- The Erlang term of a value of variants (`Ty.erl` of a declared type, read on its variants). -/
 abbrev altErl (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1) : ErlangTerm :=
@@ -127,9 +127,14 @@ theorem erl_adt {n : TypeName} {args : List Ty} (x : (Ty.adt n args).den0 T) :
     Ty.erl (.adt n args) x = altErl _ (Adt.toAlts x) := by
   rw [Ty.erl]
 
+theorem altErl_cast {vs ws : List (Alt Ty)} (h : ws = vs) (x : (Ty.semAltsWith Dsl.base T ws).1) :
+    altErl vs (cast (congrArg (fun vs => (Ty.semAltsWith Dsl.base T vs).1) h) x) = altErl ws x := by
+  subst h; rfl
+
 theorem altErl_sameHead : {vs : List (Alt Ty)} →
-    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Prop} →
-    {x x' : (Ty.semAltsWith Dsl.base T vs).1} → Alts.Rel2 r x x' → ErlangTerm.SameHead (altErl vs x) (altErl vs x')
+    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T' (vs.get v).tys).1 → Prop} →
+    {x : (Ty.semAltsWith Dsl.base T vs).1} → {x' : (Ty.semAltsWith Dsl.base T' vs).1} → Alts.Rel2 r x x' →
+        ErlangTerm.SameHead (altErl vs x) (altErl vs x')
   | [], _, x, _, _ => nomatch x
   | _ :: _, _, .inl x, .inl x', _ => ErlangTerm.sameHead_variant _
       ((Dens.length_mapMem _ x _).trans (Dens.length_mapMem _ x' _).symm)
@@ -138,9 +143,10 @@ theorem altErl_sameHead : {vs : List (Alt Ty)} →
 
 /-- Tuples whose values compare alike pairwise compare alike. -/
 theorem cmps_mapMem_shift : {ts : List Ty} →
-    {r : (t : Ty) → t ∈ ts → (Ty.semWith Dsl.base T t).1 → (Ty.semWith Dsl.base T t).1 → Prop} →
+    {r : (t : Ty) → t ∈ ts → (Ty.semWith Dsl.base T t).1 → (Ty.semWith Dsl.base T' t).1 → Prop} →
     (∀ t m a a' b b', r t m a a' → r t m b b' → ErlangTerm.cmp (Ty.erl t a) (Ty.erl t b) = ErlangTerm.cmp (Ty.erl t a') (Ty.erl t b')) →
-    {x x' y y' : (Ty.semsWith Dsl.base T ts).1} → Dens.Rel2 ts r x x' → Dens.Rel2 ts r y y' →
+    {x : (Ty.semsWith Dsl.base T ts).1} → {x' : (Ty.semsWith Dsl.base T' ts).1} → {y : (Ty.semsWith Dsl.base T ts).1} →
+    {y' : (Ty.semsWith Dsl.base T' ts).1} → Dens.Rel2 ts r x x' → Dens.Rel2 ts r y y' →
     ErlangTerm.cmps (Dens.mapMem ts x fun t _ z => Ty.erl t z) (Dens.mapMem ts y fun t _ z => Ty.erl t z) =
       ErlangTerm.cmps (Dens.mapMem ts x' fun t _ z => Ty.erl t z) (Dens.mapMem ts y' fun t _ z => Ty.erl t z)
   | [], _, _, (), (), (), (), _, _ => rfl
@@ -150,11 +156,12 @@ theorem cmps_mapMem_shift : {ts : List Ty} →
 
 /-- Values of variants related pairwise compare alike, given that related fields do. -/
 theorem altErl_shift : {vs : List (Alt Ty)} → (vs.map (atomName ·.name)).Nodup →
-    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Prop} →
+    {r : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T' (vs.get v).tys).1 → Prop} →
     (∀ v a a' b b', r v a a' → r v b b' →
       ErlangTerm.cmps (Dens.mapMem _ a fun t _ z => Ty.erl t z) (Dens.mapMem _ b fun t _ z => Ty.erl t z) =
         ErlangTerm.cmps (Dens.mapMem _ a' fun t _ z => Ty.erl t z) (Dens.mapMem _ b' fun t _ z => Ty.erl t z)) →
-    {x x' y y' : (Ty.semAltsWith Dsl.base T vs).1} → Alts.Rel2 r x x' → Alts.Rel2 r y y' →
+    {x : (Ty.semAltsWith Dsl.base T vs).1} → {x' : (Ty.semAltsWith Dsl.base T' vs).1} →
+    {y : (Ty.semAltsWith Dsl.base T vs).1} → {y' : (Ty.semAltsWith Dsl.base T' vs).1} → Alts.Rel2 r x x' → Alts.Rel2 r y y' →
     ErlangTerm.cmp (altErl vs x) (altErl vs y) = ErlangTerm.cmp (altErl vs x') (altErl vs y')
   | [], _, _, _, x, _, _, _, _, _ => nomatch x
   | _ :: _, _, _, hf, .inl x, .inl x', .inl y, .inl y', hx, hy =>
@@ -203,14 +210,27 @@ theorem cmp_nat_mono (hR : R.Mono) {a b a' b' : Nat} (h : R.rel a b) (h' : R.rel
     ErlangTerm.cmp (.int a) (.int a') = ErlangTerm.cmp (.int b) (.int b') := by
   rw [ErlangTerm.cmp_int, ErlangTerm.cmp_int, ErlangTerm.compare_int_nat, ErlangTerm.compare_int_nat, hR h h']
 
-theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x' y y' : t.den0 T} → Ty.rel0 R t x x' →
-    Ty.rel0 R t y y' → ErlangTerm.cmp (t.erl x) (t.erl y) = ErlangTerm.cmp (t.erl x') (t.erl y')
-  | .int, _, _, _, _, _, hx, hy => by rw [Ty.relWith_int.1 hx, Ty.relWith_int.1 hy]
-  | .str, _, _, _, _, _, hx, hy => by rw [Ty.relWith_str.1 hx, Ty.relWith_str.1 hy]
-  | .span, _, _, _, _, _, hx, hy => by rw [Ty.relWith_span.1 hx, Ty.relWith_span.1 hy]
-  | .bool, _, _, _, _, _, hx, hy => by rw [Ty.relWith_bool.1 hx, Ty.relWith_bool.1 hy]
+theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x : t.den0 T} → {x' : t.den0 T'} → {y : t.den0 T} →
+    {y' : t.den0 T'} → Ty.rel0 R t x x' → Ty.rel0 R t y y' → ErlangTerm.cmp (t.erl x) (t.erl y) = ErlangTerm.cmp (t.erl x') (t.erl y')
+  | .int, _, _, _, _, _, hx, hy => by
+    simp only [Ty.erl]
+    exact congr (congrArg ErlangTerm.cmp (congrArg ErlangTerm.int (Ty.relWith_int.1 hx))) (congrArg ErlangTerm.int (Ty.relWith_int.1 hy))
+  | .str, _, x, x', y, y', hx, hy => by
+    have hx : x = x' := Ty.relWith_str.1 hx
+    have hy : y = y' := Ty.relWith_str.1 hy
+    simp only [Ty.erl]
+    exact congr (congrArg (fun s : Str => ErlangTerm.cmp (.bin s.1)) hx) (congrArg (fun s : Str => ErlangTerm.bin s.1) hy)
+  | .span, _, _, _, _, _, hx, hy => by
+    simp only [Ty.erl]
+    exact congr (congrArg ErlangTerm.cmp (congrArg ErlangTerm.int (Ty.relWith_span.1 hx))) (congrArg ErlangTerm.int (Ty.relWith_span.1 hy))
+  | .bool, _, x, x', y, y', hx, hy => by
+    have hx : x = x' := Ty.relWith_bool.1 hx
+    have hy : y = y' := Ty.relWith_bool.1 hy
+    cases x <;> cases x' <;> cases y <;> cases y' <;>
+      first | (simp only [Ty.erl]; done) | exact Bool.noConfusion hx | exact Bool.noConfusion hy
   | .point .day, _, _, _, _, _, hx, hy => by
-    have hx : _ = _ := Ty.relWith_point.1 hx; have hy : _ = _ := Ty.relWith_point.1 hy; subst hx hy; rfl
+    simp only [Ty.erl]
+    exact congr (congrArg ErlangTerm.cmp (congrArg ErlangTerm.int (Ty.relWith_point.1 hx))) (congrArg ErlangTerm.int (Ty.relWith_point.1 hy))
   | .point .ms, _, x, x', y, y', hx, hy => by
     simp only [Ty.erl]
     rw [ValRen.point_ms_eq (Ty.relWith_point.1 hx), ValRen.point_ms_eq (Ty.relWith_point.1 hy)]
@@ -218,33 +238,34 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x
   | .id, _, _, _, _, _, hx, hy => by
     rcases Ty.relWith_id.1 hx with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩ <;>
       rcases Ty.relWith_id.1 hy with ⟨s', rfl, rfl⟩ | ⟨e, e', j, he, rfl, rfl⟩
-    · rfl
+    · simp only [Ty.erl]
     · simp only [Ty.erl]
       rw [ErlangTerm.cmp_bin_tuple, ErlangTerm.cmp_bin_tuple]
     · simp only [Ty.erl]
       rw [ErlangTerm.cmp_tuple_bin, ErlangTerm.cmp_tuple_bin]
     · simp only [Ty.erl]
       rw [ErlangTerm.cmp_pair, ErlangTerm.cmp_pair, cmp_nat_mono hR hc he]
-  | .param _, _, _, _, _, _, _, _ => rfl
+  | .param _, _, _, _, _, _, _, _ => by simp only [Ty.erl]
   | .dsl k _, h, x, x', y, y', hx, hy => by
     cases k <;> simp at h
     simp only [Ty.erl]
     exact cmp_nat_mono hR (Ty.relWith_dsl.1 hx) (Ty.relWith_dsl.1 hy)
   | .fn .., h, _, _, _, _, _, _ => by simp at h
   | .list t, h, xs, xs', ys, ys', hx, hy => by
-    have hE : ∀ a a' b b', ErlRel T R t a a' → ErlRel T R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
+    have hE : ∀ a a' b b', ErlRel T T' R t a a' → ErlRel T T' R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR t h ha hb
-    have rel : ∀ {l l' : List (t.den0 T)}, Forall2 (Ty.rel0 R t) l l' → Forall2 (ErlRel T R t) (l.map (t.erl)) (l'.map (t.erl)) :=
+    have rel : ∀ {l : List (t.den0 T)} {l' : List (t.den0 T')}, Forall2 (Ty.rel0 R t) l l' → Forall2 (ErlRel T T' R t)
+        (l.map (t.erl)) (l'.map (t.erl)) :=
       fun hl => forall2_map2 (fun a a' ha => ⟨a, a', ha, rfl, rfl⟩) hl
     simp only [Ty.erl]
     exact ErlangTerm.cmp_list_congr hE (rel (Ty.relWith_list.1 hx)) (rel (Ty.relWith_list.1 hy))
   | .bag t, h, xs, xs', ys, ys', hx, hy => by
-    have hE : ∀ a a' b b', ErlRel T R t a a' → ErlRel T R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
+    have hE : ∀ a a' b b', ErlRel T T' R t a a' → ErlRel T T' R t b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR t h ha hb
-    have rel : ∀ {l l' : List (t.den0 T)}, Multi (Ty.rel0 R t) l l' →
-        Forall2 (ErlRel T R t) (ErlangTerm.sort (l.map (t.erl))) (ErlangTerm.sort (l'.map (t.erl))) := by
+    have rel : ∀ {l : List (t.den0 T)} {l' : List (t.den0 T')}, Multi (Ty.rel0 R t) l l' →
+        Forall2 (ErlRel T T' R t) (ErlangTerm.sort (l.map (t.erl))) (ErlangTerm.sort (l'.map (t.erl))) := by
       rintro l l' ⟨zs, hz, hp⟩
       rw [← (ErlangTerm.sort_eq_iff _ _).2 (hp.map (t.erl))]
       exact ErlangTerm.sort_forall2 hE (forall2_map2 (fun a a' ha => ⟨a, a', ha, rfl, rfl⟩) hz)
@@ -252,18 +273,18 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x
     exact ErlangTerm.cmp_list_congr hE (rel (Ty.relWith_bag.1 hx)) (rel (Ty.relWith_bag.1 hy))
   | .table k v, h, x, x', y, y', hx, hy => by
     simp only [Ty.comparable_table, Bool.and_eq_true] at h
-    let P (e e' : ErlangTerm × ErlangTerm) : Prop := ErlRel T R k e.1 e'.1 ∧ ErlRel T R v e.2 e'.2
-    have hEk : ∀ a a' b b', ErlRel T R k a a' → ErlRel T R k b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
+    let P (e e' : ErlangTerm × ErlangTerm) : Prop := ErlRel T T' R k e.1 e'.1 ∧ ErlRel T T' R v e.2 e'.2
+    have hEk : ∀ a a' b b', ErlRel T T' R k a a' → ErlRel T T' R k b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR k h.1 ha hb
-    have hEv : ∀ a a' b b', ErlRel T R v a a' → ErlRel T R v b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
+    have hEv : ∀ a a' b b', ErlRel T T' R v a a' → ErlRel T T' R v b b' → ErlangTerm.cmp a b = ErlangTerm.cmp a' b' := by
       rintro _ _ _ _ ⟨a, a', ha, rfl, rfl⟩ ⟨b, b', hb, rfl, rfl⟩
       exact Ty.cmp_shift hR v h.2 ha hb
     have hP : ∀ p p' q q', P p p' → P q q' → compare p q = compare p' q' := by
       intro p p' q q' hp hq
       show (ErlangTerm.cmp p.1 q.1).then (ErlangTerm.cmp p.2 q.2) = (ErlangTerm.cmp p'.1 q'.1).then (ErlangTerm.cmp p'.2 q'.2)
       rw [hEk _ _ _ _ hp.1 hq.1, hEv _ _ _ _ hp.2 hq.2]
-    have rel : ∀ {z z' : (Ty.table k v).den0 T}, Ty.rel0 R (.table k v) z z' →
+    have rel : ∀ {z : (Ty.table k v).den0 T} {z' : (Ty.table k v).den0 T'}, Ty.rel0 R (.table k v) z z' →
         Forall2 P (ErlangTerm.sort (z.1.map fun e => (k.erl e.1, v.erl e.2)))
           (ErlangTerm.sort (z'.1.map fun e => (k.erl e.1, v.erl e.2))) := by
       intro z z' hz'
@@ -289,10 +310,12 @@ theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.comparable T = true → {x x
   | .adt i args, h, x, x', y, y', hx, hy => by
     have hd := T.atoms_nodup i args
     have ho := Ty.comparable_adt_iff.1 h
-    rw [erl_adt x, erl_adt x', erl_adt y, erl_adt y']
+    simp only [Ty.rel0, Ty.relWith] at hx hy
+    obtain ⟨e, hx⟩ := hx
+    obtain ⟨_, hy⟩ := hy
+    rw [erl_adt x, erl_adt x', erl_adt y, erl_adt y', ← altErl_cast e, ← altErl_cast e]
     exact altErl_shift hd (fun _ _ _ _ _ ha hb => cmps_mapMem_shift
-      (fun t m _ _ _ _ h1 h2 => Ty.cmp_shift hR t (ho _ (List.get_mem _ _) t m) h1 h2) ha hb)
-      (Ty.relWith_adt.1 hx) (Ty.relWith_adt.1 hy)
+      (fun t m _ _ _ _ h1 h2 => Ty.cmp_shift hR t (ho _ (List.get_mem _ _) t m) h1 h2) ha hb) hx hy
 termination_by t => t.size T
 
 end

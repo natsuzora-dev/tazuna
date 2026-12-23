@@ -184,7 +184,7 @@ theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun T
     IdsIns (T := T) I f.Γ (Ty.up _ f.site.hΓ f.env) := by
   obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
   refine IdsIn_tuple.1 (idsIn_of_self hI src.hΓ src.hF fun R => ?_)
-  obtain ⟨env', he, hr⟩ := hf R
+  obtain ⟨env', he, hr⟩ := Fun.rel_iff.1 (hf R)
   simp only [Fun.mk.injEq, Closure.mk.injEq, heq_eq_eq, true_and] at he
   subst he; exact hr
 
@@ -316,7 +316,7 @@ theorem react_ids (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} (hs 
       exact fun i hi => hi.elim (hs.data i) (hev i))
     (by rw [leavesIn_apply]; simp [freshLeaf, hs.noFresh, encodes_noFresh _ hf.event ev])
   refine ⟨happ.1, happ.2, reactMachines_keys (fun m hm k hk id hid => ?_) _⟩
-  have hins := Fun.ids_fn hI m.instances (fun R => ((hf.self R).machines m hm).instances)
+  have hins := Fun.ids_fn hI m.instances (fun R => ((MachineV.rel_iff R).1 (forall2_self (hf.self R).machines m hm)).instances)
     (by simp [hf.data]) (by simp [hf.keys m hm]) (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), ())
     (by rw [leavesIn_single]; exact happ.1) (by rw [leavesIn_single]; exact happ.2)
   exact hins.1 id (by rw [leavesIn_bag]; exact List.mem_flatMap.2 ⟨k, hk, hid⟩)
@@ -479,7 +479,7 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     exact hfin [] _ (AccIds.applyEvents hf hI _ (AccIds.init _ h0)) rfl (fun _ => rfl) _ hs
   | event i value =>
     have hw := Fun.ids_fn hI (v.subscriptions.get i).wrap
-      (fun R => (hf.self R).subscriptions _ (List.get_mem _ _))
+      (fun R => (SubscriptionDecl.rel_self R).1 (forall2_self (hf.self R).subscriptions _ (List.get_mem _ _)))
       (by simp only [Ty.holdsFns_cons, Ty.holdsFns_nil, Bool.or_false]; exact (encodes_up _ (hf.inputs i)).2)
       (encodes_up _ hf.event).2
       (value, ()) (by rw [leavesIn_single]; exact ids_leaves hx)

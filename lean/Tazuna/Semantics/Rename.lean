@@ -4,7 +4,7 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : Signatures}
+variable {T T' : Signatures}
 
 structure PartialBijection where
   rel : Nat → Nat → Prop
@@ -98,18 +98,19 @@ theorem IdV.rel_eq {R : ValRen} {a b a' b' : IdV} (h : IdV.Rel R a b) (h' : IdV.
     · intro e; obtain ⟨rfl, rfl⟩ := IdV.fresh.inj e; rw [R.inj hc hd]
 
 section Relation
-variable (D : Dsl → List Ty → Carrier) (RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop) (R : ValRen)
+variable {D D' : Dsl → List Ty → Carrier} (RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D' k a).1 → Prop) (R : ValRen)
 
 /-- Values of type `t` that are the same up to the renaming `R`, with bags and tables as multisets and structure
-values related by `RD`. -/
-def Ty.relWith : (t : Ty) → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop
+values related by `RD`. The two may be read in two programs, which then give each declared type met the same variants. -/
+def Ty.relWith : (t : Ty) → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop
   | .int, a, b | .span, a, b | .bool, a, b => a = b
   | .str, a, b => a = b
   | .list t, a, b => Forall2 (fun x y => Ty.relWith t x y) a b
   | .tuple ts, a, b => Dens.Rel2 ts (fun t _ x y => Ty.relWith t x y) a b
   | .fn ps r, f, g => ∀ xs ys, Dens.Rel2 ps (fun t _ x y => Ty.relWith t x y) xs ys → Ty.relWith r (f xs) (g ys)
-  | .adt _ _, a, b =>
-    Alts.Rel2 (fun _ x y => Dens.Rel2 _ (fun t _ x y => Ty.relWith t x y) x y) (Adt.toAlts a) (Adt.toAlts b)
+  | .adt n args, a, b => ∃ h : TypeDecl.altsAt T' n args = TypeDecl.altsAt T n args,
+    Alts.Rel2 (fun _ x y => Dens.Rel2 _ (fun t _ x y => Ty.relWith t x y) x y) (Adt.toAlts a)
+      (cast (congrArg (fun vs => (Ty.semAltsWith D' T' vs).1) h) (Adt.toAlts b))
   | .param _, _, _ => True
   | .bag t, a, b => Multi (fun x y => Ty.relWith t x y) a b
   | .table k v, a, b => Multi (fun e e' => Ty.relWith k e.1 e'.1 ∧ Ty.relWith v e.2 e'.2) a.1 b.1
@@ -119,47 +120,63 @@ def Ty.relWith : (t : Ty) → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → 
 termination_by t => t.size T
 
 /-- Tuples related value by value. -/
-abbrev Ty.relsWith (ts : List Ty) : (Ty.semsWith D T ts).1 → (Ty.semsWith D T ts).1 → Prop :=
-  Dens.Rel2 ts fun t _ x y => Ty.relWith D RD R t x y
+abbrev Ty.relsWith (ts : List Ty) : (Ty.semsWith D T ts).1 → (Ty.semsWith D' T' ts).1 → Prop :=
+  Dens.Rel2 ts fun t _ x y => Ty.relWith RD R t x y
 
 end Relation
 
 /-! One step of `Ty.relWith` per former: it is well-founded, so it unfolds only by its equations. Each lemma reads as
 well for `Ty.rel0` and `Ty.relV`, which are `Ty.relWith` at one reader. -/
 section RelStep
-variable {D : Dsl → List Ty → Carrier} {RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop} {R : ValRen}
+variable {D D' : Dsl → List Ty → Carrier} {RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D' k a).1 → Prop} {R : ValRen}
 
-theorem Ty.relWith_int {a b : (Ty.semWith D T .int).1} : Ty.relWith D RD R .int a b ↔ a = b := by
+theorem Ty.relWith_int {a : (Ty.semWith D T .int).1} {b : (Ty.semWith D' T' .int).1} : Ty.relWith RD R .int a b ↔ a = b := by
   simp only [Ty.relWith]
-theorem Ty.relWith_str {a b : (Ty.semWith D T .str).1} : Ty.relWith D RD R .str a b ↔ a = b := by
+theorem Ty.relWith_str {a : (Ty.semWith D T .str).1} {b : (Ty.semWith D' T' .str).1} : Ty.relWith RD R .str a b ↔ a = b := by
   simp only [Ty.relWith]
-theorem Ty.relWith_span {a b : (Ty.semWith D T .span).1} : Ty.relWith D RD R .span a b ↔ a = b := by
+theorem Ty.relWith_span {a : (Ty.semWith D T .span).1} {b : (Ty.semWith D' T' .span).1} : Ty.relWith RD R .span a b ↔ a = b := by
   simp only [Ty.relWith]
-theorem Ty.relWith_bool {a b : (Ty.semWith D T .bool).1} : Ty.relWith D RD R .bool a b ↔ a = b := by
+theorem Ty.relWith_bool {a : (Ty.semWith D T .bool).1} {b : (Ty.semWith D' T' .bool).1} : Ty.relWith RD R .bool a b ↔ a = b := by
   simp only [Ty.relWith]
-theorem Ty.relWith_point {u : TimeUnit} {a b : (Ty.semWith D T (.point u)).1} :
-    Ty.relWith D RD R (.point u) a b ↔ R.point u a b := by simp only [Ty.relWith]
-theorem Ty.relWith_id {a b : (Ty.semWith D T .id).1} : Ty.relWith D RD R .id a b ↔ IdV.Rel R a b := by
+theorem Ty.relWith_point {u : TimeUnit} {a : (Ty.semWith D T (.point u)).1} {b : (Ty.semWith D' T' (.point u)).1} :
+    Ty.relWith RD R (.point u) a b ↔ R.point u a b := by simp only [Ty.relWith]
+theorem Ty.relWith_id {a : (Ty.semWith D T .id).1} {b : (Ty.semWith D' T' .id).1} : Ty.relWith RD R .id a b ↔ IdV.Rel R a b := by
   simp only [Ty.relWith]
-theorem Ty.relWith_dsl {k : Dsl} {as : List Ty} {a b : (Ty.semWith D T (.dsl k as)).1} :
-    Ty.relWith D RD R (.dsl k as) a b ↔ RD k as a b := by simp only [Ty.relWith]
-theorem Ty.relWith_list {t : Ty} {a b : (Ty.semWith D T (.list t)).1} :
-    Ty.relWith D RD R (.list t) a b ↔ Forall2 (Ty.relWith D RD R t) a b := by simp only [Ty.relWith]
-theorem Ty.relWith_bag {t : Ty} {a b : (Ty.semWith D T (.bag t)).1} :
-    Ty.relWith D RD R (.bag t) a b ↔ Multi (Ty.relWith D RD R t) a b := by simp only [Ty.relWith]
-theorem Ty.relWith_table {k v : Ty} {a b : (Ty.semWith D T (.table k v)).1} :
-    Ty.relWith D RD R (.table k v) a b ↔
-      Multi (fun e e' => Ty.relWith D RD R k e.1 e'.1 ∧ Ty.relWith D RD R v e.2 e'.2) a.1 b.1 := by
+theorem Ty.relWith_dsl {k : Dsl} {as : List Ty} {a : (Ty.semWith D T (.dsl k as)).1} {b : (Ty.semWith D' T' (.dsl k as)).1} :
+    Ty.relWith RD R (.dsl k as) a b ↔ RD k as a b := by simp only [Ty.relWith]
+theorem Ty.relWith_list {t : Ty} {a : (Ty.semWith D T (.list t)).1} {b : (Ty.semWith D' T' (.list t)).1} :
+    Ty.relWith RD R (.list t) a b ↔ Forall2 (Ty.relWith RD R t) a b := by simp only [Ty.relWith]
+theorem Ty.relWith_bag {t : Ty} {a : (Ty.semWith D T (.bag t)).1} {b : (Ty.semWith D' T' (.bag t)).1} :
+    Ty.relWith RD R (.bag t) a b ↔ Multi (Ty.relWith RD R t) a b := by simp only [Ty.relWith]
+theorem Ty.relWith_table {k v : Ty} {a : (Ty.semWith D T (.table k v)).1} {b : (Ty.semWith D' T' (.table k v)).1} :
+    Ty.relWith RD R (.table k v) a b ↔
+      Multi (fun e e' => Ty.relWith RD R k e.1 e'.1 ∧ Ty.relWith RD R v e.2 e'.2) a.1 b.1 := by
   simp only [Ty.relWith]
-theorem Ty.relWith_tuple {ts : List Ty} {a b : (Ty.semWith D T (.tuple ts)).1} :
-    Ty.relWith D RD R (.tuple ts) a b ↔ Ty.relsWith D RD R ts a b := by simp only [Ty.relsWith, Ty.relWith]
-theorem Ty.relWith_fn {ps : List Ty} {r : Ty} {f g : (Ty.semWith D T (.fn ps r)).1} :
-    Ty.relWith D RD R (.fn ps r) f g ↔ ∀ xs ys, Ty.relsWith D RD R ps xs ys → Ty.relWith D RD R r (f xs) (g ys) := by
+theorem Ty.relWith_tuple {ts : List Ty} {a : (Ty.semWith D T (.tuple ts)).1} {b : (Ty.semWith D' T' (.tuple ts)).1} :
+    Ty.relWith RD R (.tuple ts) a b ↔ Ty.relsWith RD R ts a b := by simp only [Ty.relsWith, Ty.relWith]
+theorem Ty.relWith_fn {ps : List Ty} {r : Ty} {f : (Ty.semWith D T (.fn ps r)).1} {g : (Ty.semWith D' T' (.fn ps r)).1} :
+    Ty.relWith RD R (.fn ps r) f g ↔ ∀ xs ys, Ty.relsWith RD R ps xs ys → Ty.relWith RD R r (f xs) (g ys) := by
   simp only [Ty.relsWith, Ty.relWith]
-theorem Ty.relWith_adt {n : TypeName} {args : List Ty} {a b : (Ty.semWith D T (.adt n args)).1} :
-    Ty.relWith D RD R (.adt n args) a b ↔
-      Alts.Rel2 (fun _ x y => Ty.relsWith D RD R _ x y) (Adt.toAlts a) (Adt.toAlts b) := by
+theorem Ty.relWith_adt_of {n : TypeName} {args : List Ty} {vs : List (Alt Ty)} (h : TypeDecl.altsAt T n args = vs)
+    (h' : TypeDecl.altsAt T' n args = vs) {a : (Ty.semWith D T (.adt n args)).1} {b : (Ty.semWith D' T' (.adt n args)).1} :
+    Ty.relWith RD R (.adt n args) a b ↔
+      Alts.Rel2 (fun _ x y => Ty.relsWith RD R _ x y) (cast (congrArg (fun vs => (Ty.semAltsWith D T vs).1) h) (Adt.toAlts a))
+        (cast (congrArg (fun vs => (Ty.semAltsWith D' T' vs).1) h') (Adt.toAlts b)) := by
+  subst h
   simp only [Ty.relsWith, Ty.relWith]
+  exact ⟨fun ⟨_, hr⟩ => hr, fun hr => ⟨h', hr⟩⟩
+
+/-- A type of the prelude has the same variants in every program. -/
+theorem Ty.relWith_prelude {p : PreludeTy} {args : List Ty} {a : (Ty.semWith D T (.adt (.prelude p) args)).1}
+    {b : (Ty.semWith D' T' (.adt (.prelude p) args)).1} :
+    Ty.relWith RD R (.adt (.prelude p) args) a b ↔
+      Alts.Rel2 (vs := p.decl.alts args) (fun _ x y => Ty.relsWith RD R _ x y) (Adt.toAlts a) (Adt.toAlts b) :=
+  Ty.relWith_adt_of (T := T) (T' := T') (n := .prelude p) (vs := p.decl.alts args) rfl rfl
+
+theorem Ty.relWith_adt {RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D' k a).1 → Prop} {n : TypeName} {args : List Ty}
+    {a : (Ty.semWith D T (.adt n args)).1} {b : (Ty.semWith D' T (.adt n args)).1} :
+    Ty.relWith RD R (.adt n args) a b ↔ Alts.Rel2 (fun _ x y => Ty.relsWith RD R _ x y) (Adt.toAlts a) (Adt.toAlts b) :=
+  Ty.relWith_adt_of rfl rfl
 
 end RelStep
 
@@ -167,10 +184,11 @@ def Dsl.rel0 (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 →
   | .fresh, _, x, y => R.rel x y
   | _, _, _, _ => True
 
-abbrev Ty.rel0 (R : ValRen) (t : Ty) : t.den0 T → t.den0 T → Prop := Ty.relWith Dsl.base (Dsl.rel0 R) R t
+abbrev Ty.rel0 (R : ValRen) (t : Ty) : t.den0 T → t.den0 T' → Prop := Ty.relWith (Dsl.rel0 R) R t
 
 section Inverse
-variable {D : Dsl → List Ty → Carrier} {RD RD' : (k : Dsl) → (a : List Ty) → (D k a).1 → (D k a).1 → Prop} {R : ValRen}
+variable {D D' : Dsl → List Ty → Carrier} {RD : (k : Dsl) → (a : List Ty) → (D k a).1 → (D' k a).1 → Prop}
+  {RD' : (k : Dsl) → (a : List Ty) → (D' k a).1 → (D k a).1 → Prop} {R : ValRen}
 
 theorem forall2_swap_iff {α β : Type} {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b ↔ r' b a) :
     {xs : List α} → {ys : List β} → (Forall2 r xs ys ↔ Forall2 r' ys xs)
@@ -182,8 +200,9 @@ theorem Multi.swap_iff {α β : Type} {r : α → β → Prop} {r' : β → α �
     {xs : List α} {ys : List β} : Multi r xs ys ↔ Multi r' ys xs :=
   ⟨fun m => m.flip.imp fun b a h' => (h a b).1 h', fun m => m.flip.imp fun a b h' => (h a b).2 h'⟩
 
-theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty) → (x y : (Ty.semWith D T t).1) →
-    (Ty.relWith D RD R t x y ↔ Ty.relWith D RD' R.inv t y x)
+theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty) → (x : (Ty.semWith D T t).1) →
+    (y : (Ty.semWith D' T' t).1) →
+    (Ty.relWith RD R t x y ↔ Ty.relWith RD' R.inv t y x)
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => by simp only [Ty.relWith]; exact eq_comm
   | .point _, _, _ => by simp only [Ty.relWith]; exact ValRen.point_inv
   | .list t, _, _ => by simp only [Ty.relWith]; exact forall2_swap_iff (fun a b => Ty.relWith_inv hRD t a b)
@@ -196,9 +215,18 @@ theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty
       exact (Ty.relWith_inv hRD r _ _).1 (h xs ys ((Dens.rel2_swap (fun t _ a b => Ty.relWith_inv hRD t a b) xs ys).2 hr))
     · intro h xs ys hr
       exact (Ty.relWith_inv hRD r _ _).2 (h ys xs ((Dens.rel2_swap (fun t _ a b => Ty.relWith_inv hRD t a b) xs ys).1 hr))
-  | .adt _ _, x, y => by
-    simp only [Ty.relWith]
-    exact Alts.rel2_swap (fun _ a b => Dens.rel2_swap (fun t _ a b => Ty.relWith_inv hRD t a b) a b) _ _
+  | .adt n args, x, y => by
+    have step (h : TypeDecl.altsAt T' n args = TypeDecl.altsAt T n args) :=
+      (Ty.relWith_adt_of (a := x) (b := y) (RD := RD) (R := R) rfl h).trans <|
+        (Alts.rel2_swap (fun _ a b => Dens.rel2_swap (fun t _ a b => Ty.relWith_inv hRD t a b) a b) _ _).trans
+          (Ty.relWith_adt_of (a := y) (b := x) (RD := RD') (R := R.inv) h rfl).symm
+    constructor <;> intro hr
+    · have hr' := hr
+      rw [Ty.relWith] at hr'
+      exact (step hr'.1).1 hr
+    · have hr' := hr
+      rw [Ty.relWith] at hr'
+      exact (step hr'.1.symm).2 hr
   | .param _, _, _ => by simp only [Ty.relWith]
   | .bag t, _, _ => by simp only [Ty.relWith]; exact Multi.swap_iff (fun a b => Ty.relWith_inv hRD t a b)
   | .table k v, _, _ => by
@@ -213,7 +241,7 @@ end Inverse
 theorem Dsl.rel0_inv {R : ValRen} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0 R.inv k a y x
   | k, _, _, _ => by cases k <;> exact Iff.rfl
 
-theorem Ty.rel0_inv {R : ValRen} {t : Ty} {x y : t.den0 T} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
+theorem Ty.rel0_inv {R : ValRen} {t : Ty} {x : t.den0 T} {y : t.den0 T'} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
   Ty.relWith_inv Dsl.rel0_inv t x y
 
 section Canon
@@ -409,224 +437,331 @@ theorem tableBeq_perm {fk : κ → κ → Bool} (fv : ν → ν → Bool) (hsym 
 
 end Deq
 
-theorem Ty.rel0_deq {R : ValRen} : (t : Ty) → t.comparable T = true → {x y x' y' : t.den0 T} → Ty.rel0 R t x y →
-    Ty.rel0 R t x' y' → t.deq0 x x' = t.deq0 y y'
-  | .int, _, _, _, _, _, h, h' | .str, _, _, _, _, _, h, h' | .span, _, _, _, _, _, h, h' => by
+theorem Ty.rel0_deq {R : ValRen} : (t : Ty) → t.comparable T = true → t.comparable T' = true → {x x' : t.den0 T} →
+    {y y' : t.den0 T'} → Ty.rel0 R t x y → Ty.rel0 R t x' y' → t.deq0 x x' = t.deq0 y y'
+  | .int, _, _, _, _, _, _, h, h' | .str, _, _, _, _, _, _, h, h' | .span, _, _, _, _, _, _, h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
     show (_ == _) = (_ == _)
     rw [h, h']
-  | .bool, _, _, _, _, _, h, h' => by simp only [Ty.rel0, Ty.relWith] at h h'; show (_ == _) = (_ == _); rw [h, h']
-  | .point _, _, _, _, _, _, h, h' => by simp only [Ty.rel0, Ty.relWith] at h h'; exact ValRen.point_beq h h'
-  | .param _, _, _, _, _, _, _, _ => rfl
-  | .id, _, _, _, _, _, h, h' => by
+  | .bool, _, _, _, _, _, _, h, h' => by simp only [Ty.rel0, Ty.relWith] at h h'; show (_ == _) = (_ == _); rw [h, h']
+  | .point _, _, _, _, _, _, _, h, h' => by simp only [Ty.rel0, Ty.relWith] at h h'; exact ValRen.point_beq h h'
+  | .param _, _, _, _, _, _, _, _, _ => rfl
+  | .id, _, _, _, _, _, _, h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'; exact decide_eq_decide.2 (IdV.rel_eq h h')
-  | .list t, hc, x, y, x', y', h, h' => by
+  | .list t, hc, hc', x, x', y, y', h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
-    simp only [Ty.comparable_list] at hc
+    simp only [Ty.comparable_list] at hc hc'
     exact show listBeq (Ty.deq0 t) x x' = listBeq (Ty.deq0 t) y y' from
-      listBeq_forall2 (r := Ty.rel0 R t) (fun _ _ _ _ => Ty.rel0_deq t hc) h h'
-  | .bag t, hc, x, y, x', y', h, h' => by
+      listBeq_forall2 (r := Ty.rel0 R t) (fun _ _ _ _ => Ty.rel0_deq t hc hc') h h'
+  | .bag t, hc, hc', x, x', y, y', h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
-    simp only [Ty.comparable_bag] at hc
+    simp only [Ty.comparable_bag] at hc hc'
     exact show bagBeq (Ty.deq0 t) x x' = bagBeq (Ty.deq0 t) y y' from
-      bagBeq_multi (r := Ty.rel0 R t) (fun _ _ _ _ => Ty.rel0_deq t hc) h h'
-  | .tuple ts, hc, _, _, _, _, h, h' => by
+      bagBeq_multi (r := Ty.rel0 R t) (fun _ _ _ _ => Ty.rel0_deq t hc hc') h h'
+  | .tuple ts, hc, hc', _, _, _, _, h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
-    exact Dens.beq_rel2 (fun t m _ _ _ _ => Ty.rel0_deq t (Ty.comparables_iff.1 hc t m)) h h'
-  | .adt i args, hc, x, y, x', y', h, h' => by
+    exact Dens.beq_rel2 (fun t m _ _ _ _ => Ty.rel0_deq t (Ty.comparables_iff.1 hc t m) (Ty.comparables_iff.1 hc' t m)) h h'
+  | .adt i args, hc, hc', x, x', y, y', h, h' => by
     have ho := Ty.comparable_adt_iff.1 hc
+    have ho' := Ty.comparable_adt_iff.1 hc'
     simp only [Ty.rel0, Ty.relWith] at h h'
-    show (Ty.semWith Dsl.base T (.adt i args)).2 x x' = (Ty.semWith Dsl.base T (.adt i args)).2 y y'
+    show (Ty.semWith Dsl.base T (.adt i args)).2 x x' = (Ty.semWith Dsl.base T' (.adt i args)).2 y y'
     rw [Adt.beq_toAlts, Adt.beq_toAlts]
-    exact Alts.beq_rel2 (fun _ _ _ _ _ hr hr' =>
-      Dens.beq_rel2 (fun t m _ _ _ _ => Ty.rel0_deq t (ho _ (List.get_mem _ _) t m)) hr hr') h h'
-  | .table k v, hc, x, y, x', y', h, h' => by
+    obtain ⟨e, h⟩ := h
+    obtain ⟨_, h'⟩ := h'
+    rw [Alts.beq_cast e]
+    exact Alts.beq_rel2 (fun _ _ _ _ _ hr hr' => Dens.beq_rel2 (fun t m _ _ _ _ =>
+      Ty.rel0_deq t (ho _ (List.get_mem _ _) t m) (ho' _ (by rw [e]; exact List.get_mem _ _) t m)) hr hr') h h'
+  | .table k v, hc, hc', x, x', y, y', h, h' => by
     simp only [Ty.rel0, Ty.relWith] at h h'
     obtain ⟨zs, h, hz⟩ := h
     obtain ⟨zs', h', hz'⟩ := h'
-    simp only [Ty.comparable_table, Bool.and_eq_true] at hc
+    simp only [Ty.comparable_table, Bool.and_eq_true] at hc hc'
     show tableBeq (Ty.deq0 k) (Ty.deq0 v) x.1 x'.1 = tableBeq (Ty.deq0 k) (Ty.deq0 v) y.1 y'.1
     rw [tableBeq_forall2 (fk := Ty.deq0 k) (gk := Ty.deq0 k) (fv := Ty.deq0 v) (gv := Ty.deq0 v)
-      (fun _ _ _ _ => Ty.rel0_deq k hc.1) (fun _ _ _ _ => Ty.rel0_deq v hc.2) h h']
-    exact tableBeq_perm (fk := Ty.deq0 k) _ (fun _ _ => Ty.deq0_symm hc.1) (fun _ _ _ => Ty.deq0_trans hc.1) hz hz'
+      (fun _ _ _ _ => Ty.rel0_deq k hc.1 hc'.1) (fun _ _ _ _ => Ty.rel0_deq v hc.2 hc'.2) h h']
+    exact tableBeq_perm (fk := Ty.deq0 k) _ (fun _ _ => Ty.deq0_symm hc'.1) (fun _ _ _ => Ty.deq0_trans hc'.1) hz hz'
       (keysUnique_perm hz'.symm y'.2)
-  | .dsl k _, hc, x, y, x', y', h, h' => by
+  | .dsl k _, hc, _, x, x', y, y', h, h' => by
     cases k <;> simp at hc
     simp only [Ty.rel0, Ty.relWith, Dsl.rel0] at h h'
-    revert x y x' y'
-    show ∀ x y x' y' : Nat, R.rel x y → R.rel x' y' → (x == x') = (y == y')
-    intro x y x' y' h h'
+    revert x x' y y'
+    show ∀ x x' y y' : Nat, R.rel x y → R.rel x' y' → (x == x') = (y == y')
+    intro x x' y y' h h'
     rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
     exact ⟨fun e => R.func h (e ▸ h'), fun e => R.inj h (e ▸ h')⟩
-  | .fn .., hc, _, _, _, _, _, _ => by simp at hc
+  | .fn .., hc, _, _, _, _, _, _, _ => by simp at hc
 termination_by t => t.size T
 
-/-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
-their environment. -/
-def Fun.Rel (R : ValRen) {t : Ty} (f g : Fun T t) : Prop :=
-  ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env'
+/-- Functions written at one site whose captured values relate, as Erlang compares two funs: by their code and their
+environment. A site is the same in two programs where its name is. -/
+inductive Closure.Rel (R : ValRen) {t : Ty} : Closure T t → Closure T' t → Prop
+  | mk {Γ : List Ty} {s : T.Site Γ t} {s' : T'.Site Γ t} {env : (Ty.tuple Γ).den0 T} {env' : (Ty.tuple Γ).den0 T'} :
+      s.name = s'.name → Ty.rel0 R (.tuple Γ) env env' → Closure.Rel R ⟨Γ, s, env⟩ ⟨Γ, s', env'⟩
 
-inductive WireVal.Rel (R : ValRen) : WireVal T → WireVal T → Prop
-  | mk {t : Ty} {x y : t.den0 T} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
+abbrev Fun.Rel (R : ValRen) {t : Ty} (f : Fun T t) (g : Fun T' t) : Prop := Closure.Rel R f.toClosure g.toClosure
 
-inductive Requester.Rel (R : ValRen) : Requester T → Requester T → Prop
-  | machine (name : String) {k k' : WireVal T} : WireVal.Rel R k k' → Requester.Rel R (.machine name k) (.machine name k')
+theorem Fun.rel_iff {R : ValRen} {t : Ty} {f g : Fun T t} :
+    Fun.Rel R f g ↔ ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env' := by
+  obtain ⟨⟨Γ, ⟨n, hn⟩, env⟩, ht⟩ := f
+  obtain ⟨⟨Γ', ⟨n', hn'⟩, env'⟩, ht'⟩ := g
+  constructor
+  · intro h
+    cases h with
+    | mk hs he => cases hs; exact ⟨_, rfl, he⟩
+  · rintro ⟨env'', h, he⟩
+    cases h
+    exact .mk rfl he
+
+/-- Values with their types: of one type, and related. -/
+inductive WireVal.Rel (R : ValRen) : WireVal T → WireVal T' → Prop
+  | mk {t : Ty} {x : t.den0 T} {y : t.den0 T'} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
+
+theorem WireVal.rel_iff {R : ValRen} {t : Ty} {x : t.den0 T} {y : t.den0 T'} : WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩ ↔ Ty.rel0 R t x y :=
+  ⟨fun h => by cases h; assumption, .mk⟩
+
+inductive Requester.Rel (R : ValRen) : Requester T → Requester T' → Prop
+  | machine (name : String) {k : WireVal T} {k' : WireVal T'} : WireVal.Rel R k k' →
+      Requester.Rel R (.machine name k) (.machine name k')
   | reaction (name : String) : Requester.Rel R (.reaction name) (.reaction name)
 
-inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures (Fun T) i o j → Ensures (Fun T) i o j → Prop
+inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures (Fun T) i o j → Ensures (Fun T') i o j → Prop
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
-  | query {f g : Fun T (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
+  | query {f : Fun T (Ty.fn [i, o] .bool)} {g : Fun T' (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
-inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV T e → ExternalRequestV T e → Prop
-  | mk (name : HandleName) (payload result : Ty) (rejection : Option Ty) {value value' : payload.den0 T}
-      {holds holds' : Ensures (Fun T) payload result rejection}
-      {onResponse onResponse' : Fun T (Ty.fn [responseTy result rejection] (.list e))}
-      {h : payload.isStructureFree T = true} :
+inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV T e → ExternalRequestV T' e → Prop
+  | mk (name : HandleName) (payload result : Ty) (rejection : Option Ty) {value : payload.den0 T} {value' : payload.den0 T'}
+      {holds : Ensures (Fun T) payload result rejection} {holds' : Ensures (Fun T') payload result rejection}
+      {onResponse : Fun T (Ty.fn [responseTy result rejection] (.list e))}
+      {onResponse' : Fun T' (Ty.fn [responseTy result rejection] (.list e))}
+      {h : payload.isStructureFree T = true} {h' : payload.isStructureFree T' = true} :
       Ty.rel0 R payload value value' → Ensures.Rel R holds holds' → Fun.Rel R onResponse onResponse' →
       ExternalRequestV.Rel R ⟨name, payload, result, rejection, value, holds, onResponse, h⟩
-        ⟨name, payload, result, rejection, value', holds', onResponse', h⟩
+        ⟨name, payload, result, rejection, value', holds', onResponse', h'⟩
 
-inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV T e → OwnRequestV T e → Prop
-  | command (name : HandleName) (payload rejection : Ty) {value value' : payload.den0 T}
-      {onResponse onResponse' : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))} {h : payload.comparable T = true} :
+inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV T e → OwnRequestV T' e → Prop
+  | command (name : HandleName) (payload rejection : Ty) {value : payload.den0 T} {value' : payload.den0 T'}
+      {onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))}
+      {onResponse' : Fun T' (Ty.fn [Ty.result Ty.nil rejection] (.list e))}
+      {h : payload.comparable T = true} {h' : payload.comparable T' = true} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
       OwnRequestV.Rel R (.command name payload rejection value onResponse h)
-        (.command name payload rejection value' onResponse' h)
-  | query (name : HandleName) (payload result : Ty) {value value' : payload.den0 T}
-      {onResponse onResponse' : Fun T (Ty.fn [result] (.list e))} {h : payload.comparable T = true} :
+        (.command name payload rejection value' onResponse' h')
+  | query (name : HandleName) (payload result : Ty) {value : payload.den0 T} {value' : payload.den0 T'}
+      {onResponse : Fun T (Ty.fn [result] (.list e))} {onResponse' : Fun T' (Ty.fn [result] (.list e))}
+      {h : payload.comparable T = true} {h' : payload.comparable T' = true} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
-      OwnRequestV.Rel R (.query name payload result value onResponse h) (.query name payload result value' onResponse' h)
+      OwnRequestV.Rel R (.query name payload result value onResponse h) (.query name payload result value' onResponse' h')
 
-inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV T e → RequestV T e → Prop
-  | external {x y : ExternalRequestV T e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)
-  | own {x y : OwnRequestV T e} : OwnRequestV.Rel R x y → RequestV.Rel R (.own x) (.own y)
+inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV T e → RequestV T' e → Prop
+  | external {x : ExternalRequestV T e} {y : ExternalRequestV T' e} : ExternalRequestV.Rel R x y →
+      RequestV.Rel R (.external x) (.external y)
+  | own {x : OwnRequestV T e} {y : OwnRequestV T' e} : OwnRequestV.Rel R x y → RequestV.Rel R (.own x) (.own y)
 
-theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV T e} :
+theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x : OwnRequestV T e} {y : OwnRequestV T' e} :
     OwnRequestV.Rel R x y ↔ RequestV.Rel R (.own x) (.own y) :=
   ⟨.own, fun h => by cases h; assumption⟩
 
-section Self
+/-! Two services' parts that relate have the same names and types and related functions. The constructs their findings
+name may differ. -/
+section Parts
 variable (R : ValRen) {d e c : Ty}
 
-def RuleV.Self {t : Ty} (rs : List (RuleV T t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
+structure RuleV.Rel {t : Ty} (x : RuleV T t) (y : RuleV T' t) : Prop where
+  name : x.name = y.name
+  holds : Fun.Rel R x.holds y.holds
 
-/-- Callers relate to themselves: an outside list by its values, the service itself trivially. -/
-def Side.CallersSelf : (s : Side) → s.Callers T → Prop
-  | .outside c, xs => Ty.rel0 R (.list c) xs.1 xs.1
-  | .own, _ => True
+/-- Outside callers relate by their values, the service itself trivially. -/
+def Side.CallersRel : (s : Side) → s.Callers T → s.Callers T' → Prop
+  | .outside c, xs, ys => Ty.rel0 R (.list c) xs.1 ys.1
+  | .own, _, _ => True
 
-structure CommandEntry.Self {s : Side} (x : CommandEntry T d e s) : Prop where
-  callers : s.CallersSelf R x.callers
-  validates : RuleV.Self R x.validates
-  decide : Fun.Rel R x.decide x.decide
-  ensures : RuleV.Self R x.ensures
+inductive CommandEntry.Rel {s : Side} : CommandEntry T d e s → CommandEntry T' d e s → Prop
+  | mk {handle : HandleName} {payload rejection : Ty} {callers : s.Callers T} {callers' : s.Callers T'}
+      {validates : List (RuleV T payload)} {validates' : List (RuleV T' payload)}
+      {decide : Fun T (Ty.fn [s.commandContext d payload] (Ty.result (.list e) rejection))}
+      {decide' : Fun T' (Ty.fn [s.commandContext d payload] (Ty.result (.list e) rejection))}
+      {ens : List (RuleV T (s.after d payload))} {ens' : List (RuleV T' (s.after d payload))} {ref ref' : NodeRef} :
+      s.CallersRel R callers callers' → Forall2 (RuleV.Rel R) validates validates' → Fun.Rel R decide decide' →
+      Forall2 (RuleV.Rel R) ens ens' →
+      CommandEntry.Rel ⟨handle, payload, rejection, callers, validates, decide, ens, ref⟩
+        ⟨handle, payload, rejection, callers', validates', decide', ens', ref'⟩
 
-structure QueryEntry.Self {s : Side} (x : QueryEntry T d s) : Prop where
-  callers : s.CallersSelf R x.callers
-  validates : RuleV.Self R x.validates
-  resolve : Fun.Rel R x.resolve x.resolve
+inductive QueryEntry.Rel {s : Side} : QueryEntry T d s → QueryEntry T' d s → Prop
+  | mk {handle : HandleName} {payload result : Ty} {callers : s.Callers T} {callers' : s.Callers T'}
+      {validates : List (RuleV T payload)} {validates' : List (RuleV T' payload)}
+      {resolve : Fun T (Ty.fn [s.queryContext d payload] result)}
+      {resolve' : Fun T' (Ty.fn [s.queryContext d payload] result)} {ref ref' : NodeRef} :
+      s.CallersRel R callers callers' → Forall2 (RuleV.Rel R) validates validates' → Fun.Rel R resolve resolve' →
+      QueryEntry.Rel ⟨handle, payload, result, callers, validates, resolve, ref⟩
+        ⟨handle, payload, result, callers', validates', resolve', ref'⟩
 
-structure MachineV.Self (m : MachineV T d e) : Prop where
-  instances : Fun.Rel R m.instances m.instances
-  on : Fun.Rel R m.on m.on
-  timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
-  initial : Ty.rel0 R m.state m.initial m.initial
-  entry : Ty.rel0 R (.tuple m.entry.Γ) m.entry.env m.entry.env
-  invariants : RuleV.Self R m.invariants
+inductive LatenessV.Rel : LatenessV → LatenessV → Prop
+  | lateByAtMost {bound : Int} {ref ref' : NodeRef} : LatenessV.Rel (.lateByAtMost bound ref) (.lateByAtMost bound ref')
+  | unbounded : LatenessV.Rel .unbounded .unbounded
 
-def ReactionV.Self (x : ReactionV T d e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
+inductive TimersV.Rel {k s : Ty} : TimersV T k s d → TimersV T' k s d → Prop
+  | mk {due : Fun T (Ty.fn [Ty.timerContext d k s] (Ty.option (Ty.timer s)))}
+      {due' : Fun T' (Ty.fn [Ty.timerContext d k s] (Ty.option (Ty.timer s)))} {lateness lateness' : LatenessV} :
+      Fun.Rel R due due' → LatenessV.Rel lateness lateness' → TimersV.Rel ⟨due, lateness⟩ ⟨due', lateness'⟩
 
-structure DeadlineV.Self {N : Type} (x : DeadlineV T N d e) : Prop where
-  after : Fun.Rel R x.after x.after
-  then_ : Fun.Rel R x.then_ x.then_
-  at_ : Fun.Rel R x.at_ x.at_
+structure MachineBody.Rel {μ : MachineTys} (m : MachineBody T d e μ) (m' : MachineBody T' d e μ) : Prop where
+  name : m.name = m'.name
+  instances : Fun.Rel R m.instances m'.instances
+  initial : Ty.rel0 R μ.state m.initial m'.initial
+  on : Fun.Rel R m.on m'.on
+  timers : Option.Rel (TimersV.Rel R) m.timers m'.timers
+  entry : Closure.Rel R m.entry.toClosure m'.entry.toClosure
+  invariants : Forall2 (RuleV.Rel R) m.invariants m'.invariants
 
-/-- A command's or query's parts each relate to themselves. An external's declarations ask nothing, an external query's
-`holds` included: no step runs a declaration's `holds`. The `holds` a step reads is a pending request's, which the
-request took from the query's handle value, and `Dsl.relV` relates that value's `holds` (its `.externalQuery` case),
-which `ExternalRequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
-types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
-def DeclaredV.Self {d e c : Ty} : DeclaredV T d e c → Prop
-  | .command x => x.Self R
-  | .query x => x.Self R
-  | .ownCommand x => x.Self R
-  | .ownQuery x => x.Self R
-  | .externalCommand .. | .externalQuery .. | .topic .. => True
+inductive MachineV.Rel : MachineV T d e → MachineV T' d e → Prop
+  | mk {μ : MachineTys} {m : MachineBody T d e μ} {m' : MachineBody T' d e μ} : m.Rel R m' → MachineV.Rel ⟨μ, m⟩ ⟨μ, m'⟩
 
-structure ServiceOf.Self {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) : Prop where
-  initial : Ty.rel0 R v.data v.initial v.initial
-  apply : Fun.Rel R v.apply v.apply
-  subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
-  commands : ∀ x ∈ v.commands, x.Self R
-  queries : ∀ x ∈ v.queries, x.Self R
-  ownCommands : ∀ x ∈ v.ownCommands, x.Self R
-  ownQueries : ∀ x ∈ v.ownQueries, x.Self R
-  machines : ∀ m ∈ v.machines, m.Self R
-  reactions : ∀ x ∈ v.reactions, x.Self R
-  deadlines : ∀ x ∈ v.deadlines, x.Self R
-  invariants : RuleV.Self R v.invariants
+theorem MachineV.rel_iff {μ : MachineTys} {m : MachineBody T d e μ} {m' : MachineBody T' d e μ} :
+    MachineV.Rel R ⟨μ, m⟩ ⟨μ, m'⟩ ↔ m.Rel R m' :=
+  ⟨fun h => by cases h; assumption, .mk⟩
 
-abbrev ServiceDecl.Self (v : ServiceDecl T) : Prop := ServiceOf.Self R (fun s => s) v
+structure ReactionV.Rel (x : ReactionV T d e) (y : ReactionV T' d e) : Prop where
+  name : x.name = y.name
+  react : Closure.Rel R x.react.toClosure y.react.toClosure
 
-abbrev ServiceIn.Self {O N : Type} (v : ServiceIn T O N) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
+structure DeadlineV.Rel {N : Type} (x : DeadlineV T N d e) (y : DeadlineV T' N d e) : Prop where
+  name : x.name = y.name
+  after : Fun.Rel R x.after y.after
+  then_ : Fun.Rel R x.then_ y.then_
+  within : x.within = y.within
+  at_ : Fun.Rel R x.at_ y.at_
 
-end Self
+/-- An external query's `holds` is not asked about: no step runs a declaration's. The `holds` a step reads is a pending
+request's, which the request took from the query's handle value (`Dsl.relV`). -/
+inductive DeclaredV.Rel : DeclaredV T d e c → DeclaredV T' d e c → Prop
+  | command {x : CommandV T d e c} {y : CommandV T' d e c} : x.Rel R y → DeclaredV.Rel (.command x) (.command y)
+  | query {x : QueryV T d c} {y : QueryV T' d c} : x.Rel R y → DeclaredV.Rel (.query x) (.query y)
+  | ownCommand {x : OwnCommandV T d e} {y : OwnCommandV T' d e} : x.Rel R y → DeclaredV.Rel (.ownCommand x) (.ownCommand y)
+  | ownQuery {x : OwnQueryV T d} {y : OwnQueryV T' d} : x.Rel R y → DeclaredV.Rel (.ownQuery x) (.ownQuery y)
+  | externalCommand {handle : HandleName} {payload result rejection : Ty} {ref ref' : NodeRef} :
+      DeclaredV.Rel (.externalCommand handle payload result rejection ref) (.externalCommand handle payload result rejection ref')
+  | externalQuery {handle : HandleName} {payload result : Ty} {holds : Fun T (Ty.fn [payload, result] .bool)}
+      {holds' : Fun T' (Ty.fn [payload, result] .bool)} {ref ref' : NodeRef} :
+      DeclaredV.Rel (.externalQuery handle payload result holds ref) (.externalQuery handle payload result holds' ref')
+  | topic {handle : HandleName} {event : Ty} {ref ref' : NodeRef} : DeclaredV.Rel (.topic handle event ref) (.topic handle event ref')
 
-def TimersV.Rel (R : ValRen) {k s d : Ty} (x y : Option (TimersV T k s d)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
+inductive SubscriptionDecl.Rel : SubscriptionDecl T e → SubscriptionDecl T' e → Prop
+  | mk {handle : HandleName} {event : Ty} {wrap : Fun T (Ty.fn [event] e)} {wrap' : Fun T' (Ty.fn [event] e)} {ref ref' : NodeRef} :
+      Fun.Rel R wrap wrap' → SubscriptionDecl.Rel ⟨handle, event, wrap, ref⟩ ⟨handle, event, wrap', ref'⟩
 
-/-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
-related ones have the same name; a structure value that is the same on both sides keeps parts related to themselves,
-which is all a closed program's spec gives, since evaluating it relates it to itself. The other values a spec is built
-from hold no name a step makes, so they relate trivially. -/
-def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → ((Dsl.val T) k a).1 → Prop
+structure ServiceBody.Rel {Sub Sub' : Ty → Type} {N : Type} (S : (e : Ty) → Sub e → Sub' e → Prop) {τ : ServiceTys}
+    (v : ServiceBody T Sub N τ) (w : ServiceBody T' Sub' N τ) : Prop where
+  name : v.name = w.name
+  initial : Ty.rel0 R τ.data v.initial w.initial
+  apply : Fun.Rel R v.apply w.apply
+  declarations : Forall2 (DeclaredV.Rel R) v.declarations w.declarations
+  subscriptions : Forall2 (S τ.event) v.subscriptions w.subscriptions
+  machines : Forall2 (MachineV.Rel R) v.machines w.machines
+  reactions : Forall2 (ReactionV.Rel R) v.reactions w.reactions
+  invariants : Forall2 (RuleV.Rel R) v.invariants w.invariants
+  deadlines : Forall2 (DeadlineV.Rel R) v.deadlines w.deadlines
+  cascadeLimit : v.cascadeLimit = w.cascadeLimit
+
+inductive ServiceOf.Rel {Sub Sub' : Ty → Type} {N : Type} (S : (e : Ty) → Sub e → Sub' e → Prop) :
+    ServiceOf T Sub N → ServiceOf T' Sub' N → Prop
+  | mk {τ : ServiceTys} {v : ServiceBody T Sub N τ} {w : ServiceBody T' Sub' N τ} : v.Rel R S w → ServiceOf.Rel S ⟨τ, v⟩ ⟨τ, w⟩
+
+theorem ServiceOf.rel_iff {Sub Sub' : Ty → Type} {N : Type} {S : (e : Ty) → Sub e → Sub' e → Prop} {τ : ServiceTys}
+    {v : ServiceBody T Sub N τ} {w : ServiceBody T' Sub' N τ} : ServiceOf.Rel R S ⟨τ, v⟩ ⟨τ, w⟩ ↔ v.Rel R S w :=
+  ⟨fun h => by cases h; assumption, .mk⟩
+
+abbrev ServiceDecl.Rel (v : ServiceDecl T) (w : ServiceDecl T') : Prop := ServiceOf.Rel R (fun _ => SubscriptionDecl.Rel R) v w
+
+theorem DeclaredV.rel_commands {ds : List (DeclaredV T d e c)} {ds' : List (DeclaredV T' d e c)} (h : Forall2 (DeclaredV.Rel R) ds ds') :
+    Forall2 (CommandEntry.Rel R) (ds.filterMap DeclaredV.command?) (ds'.filterMap DeclaredV.command?) :=
+  forall2_filterMap (fun _ _ h => by cases h <;> constructor; assumption) h
+
+theorem DeclaredV.rel_queries {ds : List (DeclaredV T d e c)} {ds' : List (DeclaredV T' d e c)} (h : Forall2 (DeclaredV.Rel R) ds ds') :
+    Forall2 (QueryEntry.Rel R) (ds.filterMap DeclaredV.query?) (ds'.filterMap DeclaredV.query?) :=
+  forall2_filterMap (fun _ _ h => by cases h <;> constructor; assumption) h
+
+theorem DeclaredV.rel_ownCommands {ds : List (DeclaredV T d e c)} {ds' : List (DeclaredV T' d e c)}
+    (h : Forall2 (DeclaredV.Rel R) ds ds') :
+    Forall2 (CommandEntry.Rel R) (ds.filterMap DeclaredV.ownCommand?) (ds'.filterMap DeclaredV.ownCommand?) :=
+  forall2_filterMap (fun _ _ h => by cases h <;> constructor; assumption) h
+
+theorem DeclaredV.rel_ownQueries {ds : List (DeclaredV T d e c)} {ds' : List (DeclaredV T' d e c)}
+    (h : Forall2 (DeclaredV.Rel R) ds ds') :
+    Forall2 (QueryEntry.Rel R) (ds.filterMap DeclaredV.ownQuery?) (ds'.filterMap DeclaredV.ownQuery?) :=
+  forall2_filterMap (fun _ _ h => by cases h <;> constructor; assumption) h
+
+/-- Each handler of the service is related to itself. -/
+abbrev ServiceIn.Self {O N : Type} (v : ServiceIn T O N) : Prop :=
+  v.toServiceBody.Rel R (fun _ x y => SubscriptionDecl.Rel R x.toSubscriptionDecl y.toSubscriptionDecl) v.toServiceBody
+
+theorem CommandEntry.rel_self {s : Side} {x : CommandEntry T d e s} : x.Rel R x ↔ s.CallersRel R x.callers x.callers ∧
+    Forall2 (RuleV.Rel R) x.validates x.validates ∧ Fun.Rel R x.decide x.decide ∧ Forall2 (RuleV.Rel R) x.ensures x.ensures :=
+  ⟨fun h => by cases h; exact ⟨‹_›, ‹_›, ‹_›, ‹_›⟩, fun ⟨h1, h2, h3, h4⟩ => .mk h1 h2 h3 h4⟩
+
+theorem QueryEntry.rel_self {s : Side} {x : QueryEntry T d s} : x.Rel R x ↔ s.CallersRel R x.callers x.callers ∧
+    Forall2 (RuleV.Rel R) x.validates x.validates ∧ Fun.Rel R x.resolve x.resolve :=
+  ⟨fun h => by cases h; exact ⟨‹_›, ‹_›, ‹_›⟩, fun ⟨h1, h2, h3⟩ => .mk h1 h2 h3⟩
+
+theorem SubscriptionDecl.rel_self {x : SubscriptionDecl T e} : x.Rel R x ↔ Fun.Rel R x.wrap x.wrap :=
+  ⟨fun h => by cases h; assumption, .mk⟩
+
+end Parts
+
+/-- What structure values relate by: part by part, for what a spec is built from. Of an external only what a request takes from its
+handle counts. The other values hold no function a step runs, so they relate trivially. -/
+def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → ((Dsl.val T') k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | .request, [_], x, y => RequestV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
-  | .requestClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
-  | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
-  | .spec, _, s, s' => s = s' → ∀ v ∈ (s : UnresolvedSpec T).services, v.Self R
-  | .service, [_], v, w => v = w → v.1.Self R
-  | .anyService, _, v, w => v = w → ServiceDecl.Self R v
-  | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
-  | .command, [_, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .query, [_, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .ownCommand, [_, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .ownQuery, [_, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .machine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
-  | .timers, [_, _, _], x, y => TimersV.Rel R x y
-  | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
-  | .deadline, [_, _], x, y => x = y → x.Self R
+  | .requestClosure, [.fn _ _], f, g => Closure.Rel R f.toClosure g.toClosure
+  | .subscription, [_], x, y => SubscriptionDecl.Rel R x y
+  | .spec, _, s, s' => Forall2 (ServiceDecl.Rel R) ((s : UnresolvedSpec T).services.map (·.decl))
+      ((s' : UnresolvedSpec T').services.map (·.decl))
+  | .service, [_], v, w => ServiceDecl.Rel R v.1 w.1
+  | .anyService, _, v, w => ServiceDecl.Rel R v w
+  | .declared, [_, _, _], d, d' => DeclaredV.Rel R d d'
+  | .command, [_, _, _, _, _], x, y => x.1.Rel R y.1
+  | .query, [_, _, _, _], x, y => x.1.Rel R y.1
+  | .ownCommand, [_, _, _, _], x, y => x.1.Rel R y.1
+  | .ownQuery, [_, _, _], x, y => x.1.Rel R y.1
+  | .machine, [_, _], x, y => x.Rel R y
+  | .timers, [_, _, _], x, y => Option.Rel (TimersV.Rel R) x y
+  | .lateness, _, x, y => LatenessV.Rel x y
+  | .reaction, [_, _], x, y => x.Rel R y
+  | .deadline, [_, _], x, y => x.Rel R y
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .topic, [_], x, y => x = y
   | .callers, [c], x, y => Ty.rel0 R (.list c) x.1 y.1
-  | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
+  | .rule, [_], x, y => x.Rel R y
   | _, _, _, _ => True
 
-abbrev Ty.relV (R : ValRen) (t : Ty) : t.den T → t.den T → Prop := Ty.relWith (Dsl.val T) (Dsl.relV R) R t
+abbrev Ty.relV (R : ValRen) (t : Ty) : t.den T → t.den T' → Prop := Ty.relWith (Dsl.relV R) R t
 
-abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens T ts → Ty.dens T ts → Prop := Ty.relsWith (Dsl.val T) (Dsl.relV R) R ts
+abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens T ts → Ty.dens T' ts → Prop := Ty.relsWith (Dsl.relV R) R ts
 
 
 section Up
-variable {α β : Type} {r : α → α → Prop}
+variable {α β α' β' : Type} {r : α → α' → Prop}
 
-theorem forall2_map_iff {f : β → α} : {xs ys : List β} → (Forall2 r (xs.map f) (ys.map f) ↔ Forall2 (fun a b => r (f a) (f b)) xs ys)
+theorem forall2_map_iff {f : β → α} {f' : β' → α'} : {xs : List β} → {ys : List β'} →
+    (Forall2 r (xs.map f) (ys.map f') ↔ Forall2 (fun a b => r (f a) (f' b)) xs ys)
   | [], [] => Iff.rfl
   | _ :: _, _ :: _ => and_congr Iff.rfl forall2_map_iff
   | [], _ :: _ | _ :: _, [] => Iff.rfl
 
-theorem Multi.map_iff {f : β → α} {g : α → β} (hgf : ∀ a, f (g a) = a) (hfg : ∀ b, g (f b) = b) {xs ys : List β} :
-    Multi r (xs.map f) (ys.map f) ↔ Multi (fun a b => r (f a) (f b)) xs ys := by
+theorem Multi.map_iff {f : β → α} {f' : β' → α'} {g' : α' → β'} (hfg : ∀ a, f' (g' a) = a) (hgf : ∀ b, g' (f' b) = b)
+    {xs : List β} {ys : List β'} : Multi r (xs.map f) (ys.map f') ↔ Multi (fun a b => r (f a) (f' b)) xs ys := by
   constructor
   · rintro ⟨zs, h, hz⟩
-    have ez : zs = (zs.map g).map f := by simp [Function.comp_def, hgf]
-    refine ⟨zs.map g, ?_, ?_⟩
+    have ez : zs = (zs.map g').map f' := by simp [Function.comp_def, hfg]
+    refine ⟨zs.map g', ?_, ?_⟩
     · rw [ez, forall2_map_iff] at h; exact h
-    · have := hz.map g
-      simpa [Function.comp_def, hfg] using this
+    · have := hz.map g'
+      simpa [Function.comp_def, hgf] using this
   · rintro ⟨zs, h, hz⟩
-    exact ⟨zs.map f, forall2_map_iff.2 h, hz.map f⟩
+    exact ⟨zs.map f', forall2_map_iff.2 h, hz.map f'⟩
 
 end Up
 
@@ -641,88 +776,107 @@ theorem Multi.congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a
   ⟨Multi.imp fun a b => (h a b).1, Multi.imp fun a b => (h a b).2⟩
 
 /-- Relating tuples read by `Dsl.val` is relating them read by `Dsl.base`, when it is so value by value. -/
-theorem Ty.rels2_up : {ts : List Ty} → {rV : (t : Ty) → t ∈ ts → t.den T → t.den T → Prop} →
-    {r0 : (t : Ty) → t ∈ ts → t.den0 T → t.den0 T → Prop} →
-    (∀ t m (ht : t.isStructureFree T = true) x y, rV t m (Ty.up t ht x) (Ty.up t ht y) ↔ r0 t m x y) →
-    (h : (Ty.tuple ts).isStructureFree T = true) → (x y : (Ty.tuple ts).den0 T) →
-    (Dens.Rel2 ts rV (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔ Dens.Rel2 ts r0 x y)
-  | [], _, _, _, _, (), () => Iff.rfl
-  | t :: ts, _, _, hr, h, x, y => by
-    have h' := h
-    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at h'
-    have hts : (Ty.tuple ts).isStructureFree T = true := h'.2
-    rw [Ty.up_tuple t ts h h'.1 hts x, Ty.up_tuple t ts h h'.1 hts y]
-    exact and_congr (hr t _ h'.1 x.1 y.1) (Ty.rels2_up (fun t' m => hr t' (List.mem_cons_of_mem _ m)) hts x.2 y.2)
+theorem Ty.rels2_up : {ts : List Ty} → {rV : (t : Ty) → t ∈ ts → t.den T → t.den T' → Prop} →
+    {r0 : (t : Ty) → t ∈ ts → t.den0 T → t.den0 T' → Prop} →
+    (∀ t m (ht : t.isStructureFree T = true) (ht' : t.isStructureFree T' = true) x y,
+      rV t m (Ty.up t ht x) (Ty.up t ht' y) ↔ r0 t m x y) →
+    (h : (Ty.tuple ts).isStructureFree T = true) → (h' : (Ty.tuple ts).isStructureFree T' = true) →
+    (x : (Ty.tuple ts).den0 T) → (y : (Ty.tuple ts).den0 T') →
+    (Dens.Rel2 ts rV (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h' y) ↔ Dens.Rel2 ts r0 x y)
+  | [], _, _, _, _, _, (), () => Iff.rfl
+  | t :: ts, _, _, hr, h, h', x, y => by
+    have e := h
+    have e' := h'
+    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at e e'
+    have hts : (Ty.tuple ts).isStructureFree T = true := e.2
+    have hts' : (Ty.tuple ts).isStructureFree T' = true := e'.2
+    rw [Ty.up_tuple t ts h e.1 hts x, Ty.up_tuple t ts h' e'.1 hts' y]
+    exact and_congr (hr t _ e.1 e'.1 x.1 y.1) (Ty.rels2_up (fun t' m => hr t' (List.mem_cons_of_mem _ m)) hts hts' x.2 y.2)
 
 /-- Relating variants read by `Dsl.val` is relating them read by `Dsl.base`, when it is so variant by variant. -/
 theorem Ty.relAlts2_up : {vs : List (Alt Ty)} →
-    {rV : (v : Fin vs.length) → Ty.dens T (vs.get v).tys → Ty.dens T (vs.get v).tys → Prop} →
-    {r0 : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Prop} →
-    (∀ v (hv : (Ty.tuple (vs.get v).tys).isStructureFree T = true) x y,
-      rV v (Ty.up (.tuple _) hv x) (Ty.up (.tuple _) hv y) ↔ r0 v x y) →
-    (h : Ty.isStructureFreess T vs = true) → (x y : (Ty.semAltsWith Dsl.base T vs).1) →
-    (Alts.Rel2 rV (Ty.upAlts vs h x) (Ty.upAlts vs h y) ↔ Alts.Rel2 r0 x y)
-  | [], _, _, _, _, x, _ => nomatch x
-  | a :: vs, _, _, hr, h, x, y => by
-    have h' := h
-    simp only [Ty.isStructureFreess_cons, Bool.and_eq_true] at h'
-    have ha : (Ty.tuple a.tys).isStructureFree T = true := h'.1
+    {rV : (v : Fin vs.length) → Ty.dens T (vs.get v).tys → Ty.dens T' (vs.get v).tys → Prop} →
+    {r0 : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → (Ty.semsWith Dsl.base T' (vs.get v).tys).1 → Prop} →
+    (∀ v (hv : (Ty.tuple (vs.get v).tys).isStructureFree T = true) (hv' : (Ty.tuple (vs.get v).tys).isStructureFree T' = true)
+      x y, rV v (Ty.up (.tuple _) hv x) (Ty.up (.tuple _) hv' y) ↔ r0 v x y) →
+    (h : Ty.isStructureFreess T vs = true) → (h' : Ty.isStructureFreess T' vs = true) →
+    (x : (Ty.semAltsWith Dsl.base T vs).1) → (y : (Ty.semAltsWith Dsl.base T' vs).1) →
+    (Alts.Rel2 rV (Ty.upAlts vs h x) (Ty.upAlts vs h' y) ↔ Alts.Rel2 r0 x y)
+  | [], _, _, _, _, _, x, _ => nomatch x
+  | a :: vs, _, _, hr, h, h', x, y => by
+    have e := h
+    have e' := h'
+    simp only [Ty.isStructureFreess_cons, Bool.and_eq_true] at e e'
+    have ha : (Ty.tuple a.tys).isStructureFree T = true := e.1
+    have ha' : (Ty.tuple a.tys).isStructureFree T' = true := e'.1
     match x, y with
     | .inl x, .inl y =>
-      erw [Ty.upAlts_inl a vs h ha x, Ty.upAlts_inl a vs h ha y]; exact hr ⟨0, by simp⟩ ha x y
+      erw [Ty.upAlts_inl a vs h ha x, Ty.upAlts_inl a vs h' ha' y]; exact hr ⟨0, by simp⟩ ha ha' x y
     | .inr x, .inr y =>
-      erw [Ty.upAlts_inr a vs h h'.2 x, Ty.upAlts_inr a vs h h'.2 y]; exact Ty.relAlts2_up (fun v => hr v.succ) h'.2 x y
-    | .inl x, .inr y => erw [Ty.upAlts_inl a vs h ha x, Ty.upAlts_inr a vs h h'.2 y]; exact Iff.rfl
-    | .inr x, .inl y => erw [Ty.upAlts_inr a vs h h'.2 x, Ty.upAlts_inl a vs h ha y]; exact Iff.rfl
+      erw [Ty.upAlts_inr a vs h e.2 x, Ty.upAlts_inr a vs h' e'.2 y]
+      exact Ty.relAlts2_up (fun v => hr v.succ) e.2 e'.2 x y
+    | .inl x, .inr y => erw [Ty.upAlts_inl a vs h ha x, Ty.upAlts_inr a vs h' e'.2 y]; exact Iff.rfl
+    | .inr x, .inl y => erw [Ty.upAlts_inr a vs h e.2 x, Ty.upAlts_inl a vs h' ha' y]; exact Iff.rfl
 
-theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree T = true) → (x y : t.den0 T) →
-    (Ty.relV (T := T) R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _
-  | .bool, _, _, _ => by simp only [Ty.relV, Ty.rel0, Ty.relWith] <;> exact Iff.rfl
-  | .list t, h, xs, ys => by
+theorem Ty.upAlts_cast {vs ws : List (Alt Ty)} (e : vs = ws) (h : Ty.isStructureFreess T vs = true)
+    (h' : Ty.isStructureFreess T ws = true) (x : (Ty.semAltsWith Dsl.base T vs).1) :
+    cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val T) T vs).1) e) (Ty.upAlts vs h x) =
+      Ty.upAlts ws h' (cast (congrArg (fun vs => (Ty.semAltsWith Dsl.base T vs).1) e) x) := by
+  subst e; rfl
+
+theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree T = true) → (h' : t.isStructureFree T' = true) →
+    (x : t.den0 T) → (y : t.den0 T') → (Ty.relV R t (Ty.up t h x) (Ty.up t h' y) ↔ Ty.rel0 R t x y)
+  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .id, _, _, _, _ | .param _, _, _, _, _ | .span, _, _, _, _
+  | .bool, _, _, _, _ => by simp only [Ty.relV, Ty.rel0, Ty.relWith] <;> exact Iff.rfl
+  | .list t, h, h', xs, ys => by
     have ht : t.isStructureFree T = true := h
+    have ht' : t.isStructureFree T' = true := h'
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
-    rw [Ty.up_list t h ht, Ty.up_list t h ht]
-    exact forall2_map_iff.trans (forall2_congr (Ty.relV_up t ht))
-  | .bag t, h, xs, ys => by
+    rw [Ty.up_list t h ht, Ty.up_list t h' ht']
+    exact forall2_map_iff.trans (forall2_congr (Ty.relV_up t ht ht'))
+  | .bag t, h, h', xs, ys => by
     have ht : t.isStructureFree T = true := h
+    have ht' : t.isStructureFree T' = true := h'
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
-    rw [Ty.up_bag t h ht, Ty.up_bag t h ht]
-    exact (Multi.map_iff (Ty.up_down t ht) (Ty.down_up t ht)).trans (Multi.congr (Ty.relV_up t ht))
-  | .table k v, h, x, y => by
-    have h' := h
-    simp only [Ty.isStructureFree_table, Bool.and_eq_true] at h'
-    have hk : k.isStructureFree T = true := h'.1
-    have hv : v.isStructureFree T = true := h'.2
+    rw [Ty.up_bag t h ht, Ty.up_bag t h' ht']
+    exact (Multi.map_iff (Ty.up_down t ht') (Ty.down_up t ht')).trans (Multi.congr (Ty.relV_up t ht ht'))
+  | .table k v, h, h', x, y => by
+    have e := h
+    have e' := h'
+    simp only [Ty.isStructureFree_table, Bool.and_eq_true] at e e'
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
-    rw [Ty.up_table k v h hk hv, Ty.up_table k v h hk hv]
-    refine (Multi.map_iff (g := fun p => (Ty.down k hk p.1, Ty.down v hv p.2))
+    rw [Ty.up_table k v h e.1 e.2, Ty.up_table k v h' e'.1 e'.2]
+    refine (Multi.map_iff (g' := fun p => (Ty.down k e'.1 p.1, Ty.down v e'.2 p.2))
       (fun p => by simp [Ty.up_down]) (fun p => by simp [Ty.down_up])).trans (Multi.congr fun _ _ => ?_)
-    exact and_congr (Ty.relV_up k hk _ _) (Ty.relV_up v hv _ _)
-  | .tuple ts, h, x, y => by
+    exact and_congr (Ty.relV_up k e.1 e'.1 _ _) (Ty.relV_up v e.2 e'.2 _ _)
+  | .tuple ts, h, h', x, y => by
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
-    exact Ty.rels2_up (fun t _ ht x y => Ty.relV_up t ht x y) h x y
-  | .adt i args, h, x, y => by
+    exact Ty.rels2_up (fun t _ ht ht' x y => Ty.relV_up t ht ht' x y) h h' x y
+  | .adt i args, h, h', x, y => by
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
-    rw [Ty.up_adt i args h x, Ty.up_adt i args h y, Adt.toAlts_ofAlts, Adt.toAlts_ofAlts]
-    exact Ty.relAlts2_up (fun _ hv x y => Ty.rels2_up (fun t _ ht x y => Ty.relV_up t ht x y) hv x y) _ _ _
-  | .fn ps r, h, f, g => by
-    have h' := h
-    simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at h'
-    have hps : (Ty.tuple ps).isStructureFree T = true := h'.1
-    have hr : r.isStructureFree T = true := h'.2
+    rw [Ty.up_adt i args h x, Ty.up_adt i args h' y, Adt.toAlts_ofAlts, Adt.toAlts_ofAlts]
+    refine exists_congr fun e => ?_
+    rw [Ty.upAlts_cast e _ (by rw [← e]; simpa using h')]
+    exact Ty.relAlts2_up (fun _ hv hv' x y => Ty.rels2_up (fun t _ ht ht' x y => Ty.relV_up t ht ht' x y) hv hv' x y) _ _ _ _
+  | .fn ps r, h, h', f, g => by
+    have e := h
+    have e' := h'
+    simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at e e'
+    have hps : (Ty.tuple ps).isStructureFree T = true := e.1
+    have hps' : (Ty.tuple ps).isStructureFree T' = true := e'.1
     simp only [Ty.relV, Ty.rel0, Ty.relWith]
     constructor
     · intro H xs ys hxy
-      have := H (Ty.up _ hps xs) (Ty.up _ hps ys)
-        ((Ty.rels2_up (fun t _ ht x y => Ty.relV_up t ht x y) hps xs ys).2 hxy)
-      erw [Ty.up_fn ps r h hps hr, Ty.up_fn ps r h hps hr] at this
-      exact (Ty.relV_up r hr _ _).1 this
+      have := H (Ty.up _ hps xs) (Ty.up _ hps' ys)
+        ((Ty.rels2_up (fun t _ ht ht' x y => Ty.relV_up t ht ht' x y) hps hps' xs ys).2 hxy)
+      erw [Ty.up_fn ps r h hps e.2, Ty.up_fn ps r h' hps' e'.2] at this
+      exact (Ty.relV_up r e.2 e'.2 _ _).1 this
     · intro H xs ys hxy
-      rw [← Ty.up_down _ hps xs, ← Ty.up_down _ hps ys] at hxy ⊢
-      erw [Ty.up_fn ps r h hps hr, Ty.up_fn ps r h hps hr]
-      exact (Ty.relV_up r hr _ _).2 (H _ _ ((Ty.rels2_up (fun t _ ht x y => Ty.relV_up t ht x y) hps _ _).1 hxy))
-  | .dsl k _, h, _, _ => by
+      rw [← Ty.up_down _ hps xs, ← Ty.up_down _ hps' ys] at hxy ⊢
+      erw [Ty.up_fn ps r h hps e.2, Ty.up_fn ps r h' hps' e'.2]
+      exact (Ty.relV_up r e.2 e'.2 _ _).2
+        (H _ _ ((Ty.rels2_up (fun t _ ht ht' x y => Ty.relV_up t ht ht' x y) hps hps' _ _).1 hxy))
+  | .dsl k _, h, _, _, _ => by
     have hk : k = .fresh := by simpa using h
     subst hk
     simp only [Ty.relV, Ty.rel0, Ty.relWith]

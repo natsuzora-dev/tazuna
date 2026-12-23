@@ -223,17 +223,22 @@ structure TimersV (T : Signatures) (key state d : Ty) where
   due : Fun T (Ty.fn [Ty.timerContext d key state] (Ty.option (Ty.timer state)))
   lateness : LatenessV
 
-structure MachineV (T : Signatures) (d e : Ty) where
-  name : String
+structure MachineTys where
   key : Ty
   state : Ty
-  instances : Fun T (Ty.fn [d] (.bag key))
-  initial : state.den0 T
-  on : Fun T (Ty.fn [Ty.machineContext d key state, e] (Ty.next state))
-  timers : Option (TimersV T key state d)
-  entry : RequestFun T [Ty.machineContext d key state] (.list (.dsl .request [e]))
-  invariants : List (RuleV T (Ty.machineContext d key state))
+
+/-- What a machine of the types `μ` holds. -/
+structure MachineBody (T : Signatures) (d e : Ty) (μ : MachineTys) where
+  name : String
+  instances : Fun T (Ty.fn [d] (.bag μ.key))
+  initial : μ.state.den0 T
+  on : Fun T (Ty.fn [Ty.machineContext d μ.key μ.state, e] (Ty.next μ.state))
+  timers : Option (TimersV T μ.key μ.state d)
+  entry : RequestFun T [Ty.machineContext d μ.key μ.state] (.list (.dsl .request [e]))
+  invariants : List (RuleV T (Ty.machineContext d μ.key μ.state))
   ref : NodeRef
+
+structure MachineV (T : Signatures) (d e : Ty) extends MachineTys, MachineBody T d e toMachineTys
 
 def MachineV.bound {d e : Ty} (m : MachineV T d e) : Option Int :=
   match m.timers with
@@ -401,23 +406,27 @@ structure ScopeV (T : Signatures) (N : Type) where
   exploreRef : NodeRef
   searchRef : NodeRef
 
-/-- A service's parts with its subscriptions as `Sub` and its counts (`cascade_limit`, each deadline's `within`) as
-`N`. -/
-structure ServiceOf (T : Signatures) (Sub : Ty → Type) (N : Type) where
-  name : String
+structure ServiceTys where
   data : Ty
   event : Ty
   caller : Ty
-  initial : data.den0 T
-  apply : Fun T (Ty.fn [Ty.applyContext data, event] data)
-  declarations : List (DeclaredV T data event caller)
-  subscriptions : List (Sub event)
-  machines : List (MachineV T data event)
-  reactions : List (ReactionV T data event)
-  invariants : List (RuleV T data)
-  deadlines : List (DeadlineV T N data event)
+
+/-- What a service of the types `τ` holds, with its subscriptions as `Sub` and its counts (`cascade_limit`, each deadline's
+`within`) as `N`. -/
+structure ServiceBody (T : Signatures) (Sub : Ty → Type) (N : Type) (τ : ServiceTys) where
+  name : String
+  initial : τ.data.den0 T
+  apply : Fun T (Ty.fn [Ty.applyContext τ.data, τ.event] τ.data)
+  declarations : List (DeclaredV T τ.data τ.event τ.caller)
+  subscriptions : List (Sub τ.event)
+  machines : List (MachineV T τ.data τ.event)
+  reactions : List (ReactionV T τ.data τ.event)
+  invariants : List (RuleV T τ.data)
+  deadlines : List (DeadlineV T N τ.data τ.event)
   cascadeLimit : N
   ref : NodeRef
+
+structure ServiceOf (T : Signatures) (Sub : Ty → Type) (N : Type) extends ServiceTys, ServiceBody T Sub N toServiceTys
 
 abbrev ServiceDecl (T : Signatures) := ServiceOf T (SubscriptionDecl T) Int
 
@@ -536,27 +545,6 @@ def ExternalV.canon (x : ExternalV T) : ExternalV T := { x with declarations := 
 theorem ServiceOf.mem_topicEntries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
     {v : ServiceOf T Sub N} {y : String × HandleName × Ty} : y ∈ (v.canon subs).topicEntries ↔ y ∈ v.topicEntries := by
   simp [ServiceOf.topicEntries, ServiceOf.topics, ServiceOf.canon]
-
-theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf T Sub N} {x : CommandV T v.data v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
-  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.command? ↔ x ∈ v.declarations.filterMap DeclaredV.command?
-  simp only [List.mem_filterMap, mem_byNameThen]
-
-theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf T Sub N} {x : QueryV T v.data v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
-  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.query? ↔ x ∈ v.declarations.filterMap DeclaredV.query?
-  simp only [List.mem_filterMap, mem_byNameThen]
-
-theorem ServiceOf.mem_ownCommands_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf T Sub N} {x : OwnCommandV T v.data v.event} : x ∈ (v.canon subs).ownCommands ↔ x ∈ v.ownCommands := by
-  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownCommand? ↔
-    x ∈ v.declarations.filterMap DeclaredV.ownCommand?
-  simp only [List.mem_filterMap, mem_byNameThen]
-
-theorem ServiceOf.mem_ownQueries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf T Sub N} {x : OwnQueryV T v.data} : x ∈ (v.canon subs).ownQueries ↔ x ∈ v.ownQueries := by
-  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownQuery? ↔ x ∈ v.declarations.filterMap DeclaredV.ownQuery?
-  simp only [List.mem_filterMap, mem_byNameThen]
 
 theorem ExternalV.mem_topicEntries_canon {x : ExternalV T} {y : String × HandleName × Ty} :
     y ∈ x.canon.topicEntries ↔ y ∈ x.topicEntries := by

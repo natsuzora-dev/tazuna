@@ -110,7 +110,7 @@ theorem foundTrace_reads {v : ServiceV T} [Runnable v]
     split at h
     · rename_i hkn
       cases h
-      exact traceOf_reads chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ hnf hkn
+      exact traceOf_reads chk hv hnf hkn
     · cases h
   · split at h <;> cases h
 
@@ -181,7 +181,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
     ⟨⟨PartialBinding.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
     rw [runOf_state]; exact ho
-  obtain ⟨L, hL, -, hreads⟩ := run_faults chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ x ys _ _ [] hsim hkn hnf ho'
+  obtain ⟨L, hL, -, hreads⟩ := run_faults chk hv x ys _ _ [] hsim hkn hnf ho'
   simp only [List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this
