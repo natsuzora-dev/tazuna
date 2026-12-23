@@ -100,13 +100,17 @@ def PendingShape.pending {e : Ty} (sh : PendingShape T e) (id : Nat) (x : Ty.den
   let y := Ty.down (.tuple sh.fields) sh.hStructureFree x
   ⟨id, sh.requester.requester y.1, sh.external,
     { handle := sh.handle, payload := sh.payload, result := sh.result, rejection := sh.rejection, value := y.2.1,
-      ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1 }⟩
+      ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1,
+      structureFree := by
+        have h := sh.hfields
+        simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
+        exact h.1 }⟩
 
 end
 
-/-- What starts a request, each with the sites it reaches, read from the table `S` of them. -/
-def requesterShapes {O N : Type} (S : Vector (List (AnySite T)) T.size) (v : ServiceIn T O N) : List
-    ((ks : List Ty) × RequesterShape ks × List (AnySite T)) :=
+/-- What starts a request, each with the sites it reaches. -/
+def requesterShapes {O N : Type} (v : ServiceIn T O N) : List ((ks : List Ty) × RequesterShape ks × List (AnySite T)) :=
+  let S := T.code.uses sitesC
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.entry S⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.entry S⟩
 
@@ -126,7 +130,7 @@ def externalShapes {O N : Type} (v : ServiceIn T O N) (sites : List (AnySite T))
   externalShapesAt v.declared v.event sites
 
 def allShapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
-  (requesterShapes (T.code.uses sitesC) v).flatMap fun ⟨ks, snd, sites⟩ =>
+  (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isStructureFree T = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
@@ -291,7 +295,7 @@ def PendingShape.InSites {e : Ty} (P : List (AnySite T)) (sh : PendingShape T e)
   sh.onResponse.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
 theorem shapes_from {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ allShapes v) :
-    ∃ x ∈ requesterShapes (T.code.uses sitesC) v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
+    ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
   simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
   refine ⟨⟨ks, snd, S⟩, hS, ?_⟩

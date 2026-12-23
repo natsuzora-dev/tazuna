@@ -14,8 +14,8 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
     RelV (T := lf.table) L pendingEntry y w ↔
       ∃ dd n, L.find? pendingEntry = some (dd, n) ∧
         RelAlts (T := T) L dd 0 (pendingAlts 0 lf.shapes) (lf.entry y) w := by
-  obtain ⟨shs, hs, ht, hsw, hsg, fresh, _, rfl⟩ := lf
-  let lf : LayoutFacts v := ⟨shs, hs, ht, hsw, hsg, fresh, _, rfl⟩
+  obtain ⟨U, shs, hs, ht, hsw, hsg, fresh, _, rfl⟩ := lf
+  let lf : LayoutFacts v := ⟨U, shs, hs, ht, hsw, hsg, fresh, _, rfl⟩
   have hsf := lf.structureFree_spec
   have hw : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ u ∈ a.tys, u.within T.has = true := by
     intro a ha u hu
@@ -89,7 +89,7 @@ abbrev _root_.Tazuna.Smt.ExternalKey.owner (key : ExternalKey) : List (String ×
 
 theorem owner_eq {key : ExternalKey} {r : ExternalRequestV T e} {vals : List Val} (h : key.Holds L r vals)
     (ds : List (String × (ExternalDeclaredV T))) : r.ownerIn ds = key.owner ds := by
-  obtain ⟨name, payload, result, rej, value, ens, onA⟩ := r
+  obtain ⟨name, payload, result, rej, value, ens, onA, _⟩ := r
   obtain ⟨h1, h2, h3, h4, -⟩ := h
   dsimp only at h1 h2 h3 h4
   subst h1 h2 h3 h4

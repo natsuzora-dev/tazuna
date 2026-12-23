@@ -139,7 +139,7 @@ include hK
 theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) :
     KindAvail (bnd := bnd) v inp := by
   refine ⟨?_, valueTys_keysKeyable hK inp⟩
-  have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys v bnd ++ useTys lf (Layout.kindsOf lf))
+  have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (Layout.kindsOf lf))
       (hw : t.within T.has = true) =>
     (⟨hw, avail_layout lf bnd hu⟩ :
       t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t)

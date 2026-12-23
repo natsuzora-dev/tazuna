@@ -6,7 +6,7 @@ namespace Tazuna.Ir
 variable {T : Program}
 
 def FromRequester (v : ServiceV T) (x : Requester T × RequestV T v.event) : Prop :=
-  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes (T.code.uses sitesC) v ∧ (Ty.tuple ks).isStructureFree T = true ∧
+  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isStructureFree T = true ∧
       (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S
 
 theorem ownerIn_mem {e : Ty} {r : ExternalRequestV T e} {ds : List (String × (ExternalDeclaredV T))} {x : String} (h : r.ownerIn ds = some x) :
@@ -17,7 +17,7 @@ theorem ownerIn_mem {e : Ty} {r : ExternalRequestV T e} {ds : List (String × (E
 
 theorem atShapes_of {v : ServiceV T} {P : List (AnySite T)}
     {ks : List Ty} {sd : RequesterShape ks}
-    (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes (T.code.uses sitesC) v) (hks : (Ty.tuple ks).isStructureFree T = true)
+    (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes v) (hks : (Ty.tuple ks).isStructureFree T = true)
         {rq : ExternalShape T v.event}
     (hrq : rq ∈ externalShapes v P) (id : Nat) (fx : Ty.dens T (PendingShape.fields { rq with ks, requester := sd, hks })) :
     AtShapes (shapes v) (PendingShape.pending { rq with ks, requester := sd, hks } id fx) := by
@@ -35,8 +35,8 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
     AtShapes (shapes v) ⟨id, snd, x, r⟩ := by
   obtain ⟨ks, sd, P, hsd, hks, ⟨kv, rfl⟩, hr⟩ := hs
   obtain ⟨d, hd, hpred⟩ := ownerIn_mem hx
-  obtain ⟨hA, hE, hin⟩ := hr
-  obtain ⟨name, payload, result, rej, value, ens, onA⟩ := r
+  obtain ⟨hA, hE⟩ := hr
+  obtain ⟨name, payload, result, rej, value, ens, onA, hin⟩ := r
   simp only [ExternalRequestV.declaredBy, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key] at hpred
   dsimp only at hA hE hin hpred
   cases d with
@@ -60,7 +60,7 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ())) =
-            ⟨id, sd.requester kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
+            ⟨id, sd.requester kv, x, ⟨n, i, o, some j, value, .command, onA, hin⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | externalQuery n i o _ _ =>
@@ -85,7 +85,7 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ())) =
-            ⟨id, sd.requester kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
+            ⟨id, sd.requester kv, x, ⟨n, i, o, none, value, .query f, onA, hin⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
   | _ => cases rej <;> simp [DeclaredV.kind] at hpred
@@ -286,7 +286,7 @@ theorem runOwn_inv [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv 
     (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : PendingInv P a'.state := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  rcases h with ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩ | ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩
   · exact runCommand_inv hv a ha x _ _ h
   · exact runQuery_inv hv a ha x _ _ h
 
@@ -359,7 +359,7 @@ theorem runOwn_queue [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingIn
     · cases h; exact applyEvents_queue hv _ a ha hq
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  rcases h with ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩ | ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩
   · exact hcmd _ _ _ h
   · exact hqry _ _ _ h
 

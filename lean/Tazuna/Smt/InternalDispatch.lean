@@ -80,10 +80,10 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : OwnQueryV T v.data)
 /-- What an own request's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
 off the request's `OwnOk`. -/
 def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
-  | ⟨.command name i j value onResponse, h⟩ =>
+  | ⟨.command name i j value onResponse _, h⟩ =>
     match (Step.ownCommand (v := v) name i j).get h with
     | ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg (Ty.den0 T) hi) value) (hj ▸ onResponse)
-  | ⟨.query name i o value onResponse, h⟩ =>
+  | ⟨.query name i o value onResponse _, h⟩ =>
     match (Step.ownQuery (v := v) name i o).get h with
     | ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg (Ty.den0 T) hi) value) (ho ▸ onResponse)
 
@@ -368,7 +368,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   | ⟨.command x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.source.hΓ site.source.hF tup 0).bind fun {t2} h2 σ =>
+    (tupleCodes (L := L) Γ site.source.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
     (encodeOwnCommand L senv x hx hok.code.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.onResponse
@@ -390,7 +390,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.source.hΓ site.source.hF tup 0).bind fun {t2} h2 σ =>
+    (tupleCodes (L := L) Γ site.source.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
     (encodeOwnQuery L senv x hx hok.code.1 hok.onResponse (by le_chain) (σ.lift h3)
@@ -422,7 +422,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
   | command x hx Γ site htys =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps Γ site.source.hΓ site.source.hF tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.source.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.code.1 _ _ hok.onResponse _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
@@ -524,7 +524,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
   | query x hx Γ site htys =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps Γ site.source.hΓ site.source.hF tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.source.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.code.1 hok.onResponse _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_

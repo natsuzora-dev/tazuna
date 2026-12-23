@@ -65,7 +65,7 @@ theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked 
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e
   rw [e] at hreach ⊢
-  obtain ⟨hon, hens, -⟩ := hreach
+  obtain ⟨hon, hens⟩ := hreach
   have hc : ∀ t ∈ sh.fields, t.comparable T = true := fun t ht =>
     Ir.comparable_of_embeddable _ (hemb t (List.mem_flatMap.2 ⟨sh, hsh, ht⟩)).1
   have hks := hc (.tuple sh.ks) (by simp [PendingShape.fields])

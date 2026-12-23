@@ -4,10 +4,6 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-/-- What a kept function captures is data: no function and no structure value. -/
-abbrev Captured (T : TypeTable) (Γ : List Ty) : Prop :=
-  (Ty.tuple Γ).within T.has = true ∧ (Ty.tuple Γ).isStructureFree T = true ∧ (Ty.tuple Γ).holdsFn T = false
-
 section
 variable {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type}
 

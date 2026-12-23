@@ -20,7 +20,7 @@ def lines {p : Surface.Program} (n : Load.Numbered p) (module : String) (l : Cas
     (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
   let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}" []).mapError fun es =>
-    "\n".intercalate (es.map (·.message))
+    "\n".intercalate (es.1.map (·.message))
   let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (loaded.program.look loaded.root ()))
     | throw s!"{l.name}: a value has no JSON form"
   cases.mapM fun

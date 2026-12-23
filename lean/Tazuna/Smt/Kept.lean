@@ -42,6 +42,10 @@ theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = tru
 
 theorem termsCoded_of_all {ps : List Ty} (h : ps.all Ty.termCoded = true) : termsCoded ps := List.all_eq_true.1 h
 
+/-- What a kept function captures is coded as terms. -/
+theorem _root_.Tazuna.Ir.Signatures.SiteBelow.coded {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : termsCoded Γ :=
+  termsCoded_of_all (all_termCoded_of_env s.hΓ s.hF)
+
 end
 
 section
@@ -207,8 +211,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L T t) {a : Ty} (f : 
 application's, each a body over the environment's values as the first parameters and the arguments after them. A
 question calls it with a captured environment, so the body is encoded once however many requests capture one. -/
 structure SiteDef (T : Signatures) (L : Layout) (Γ ps : List Ty) (r : Ty) where
-  hΓ : Ty.isStructureFrees T Γ = true
-  hF : Ty.holdsFns T Γ = false
+  hΓ : termsCoded Γ
   hps : termsCoded ps
   hr : r.termCoded = true
   out : Tm (L.sort r)
@@ -340,7 +343,7 @@ def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : 
     (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : BuildE t (In fun X (d : SiteDef T L Γ ps r) => d.Ok X s) :=
   sure ((paramCodes Γ (all_termCoded_of_env s.source.hΓ s.source.hF) 0).bind fun h0 σ => bindE (siteCode (gs.lift h0) s.source σ.1) fun _ f =>
       (paramCodes ps hps Γ.length).bind fun h2 xs => bindE ((f.1.up h2).app xs.1) fun _ o =>
-      .pure (.ok ⟨s.source.hΓ, s.source.hF, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
+      .pure (.ok ⟨s.source.coded, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
     (.after fun {u0} h0 σ =>
       .bind (KeepsOk.forall fun M => siteCode_ok (M := M) (gs.lift h0) s.source σ.1) fun h1 f hf =>
       .after fun h2 xs =>
@@ -486,7 +489,7 @@ variable {Γ ps : List Ty} {r : Ty} {d : SiteDef T L Γ ps r} {X0 t : TermTable}
 
 /-- A call's arguments: the environment's codes, then the arguments'. -/
 def SiteDef.args (d : SiteDef T L Γ ps r) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) : ArgsIn t :=
-  let as := σ.terms Γ (termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF))
+  let as := σ.terms Γ d.hΓ
   let bs := xs.terms ps d.hps
   ⟨as.val ++ bs.val, fun x hx => (List.mem_append.1 hx).elim (as.valid x) (bs.valid x)⟩
 
@@ -540,7 +543,7 @@ theorem SiteDef.Ok.call_means {u X : TermTable} {s : StructureFreeSite T Γ (.fn
   obtain ⟨h1, h2, h3⟩ := h M
   rw [show X.dens M (d.args σ xs).val = _ ++ _ from TermTable.dens_append _ _ _ _] at h1 h2 h3
   obtain ⟨e1, e2⟩ := (hd.le (h0.trans hX)).means M env _ vs _
-    (rels_terms (h := termsCoded_of_all (all_termCoded_of_env d.hΓ d.hF)) hX (hρ.le hX)) (rels_terms (h := d.hps) hX (hvs.le hX))
+    (rels_terms (h := d.hΓ) hX (hρ.le hX)) (rels_terms (h := d.hps) hX (hvs.le hX))
   have f1 := (congrArg (Val.toBool · = true) h2).to_iff
   have f2 := (congrArg (Val.toBool · = true) h3).to_iff
   exact ⟨f1.trans e1, fun h' => f2.trans (e2 (f1.1 h')).1, fun h' h'' => (rel_term d.hr _ hu).2 (h1 ▸ (e2 (f1.1 h')).2 (f2.1 h''))⟩
@@ -564,25 +567,23 @@ theorem SiteDef.callOpen_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.O
 end
 
 /-- The fields of a tuple from position `i` on as codes. -/
-def tupleCodes {t : TermTable} {d : Nat} : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false →
-    TmIn t (.dt d) → Nat → Build t (CodesIn L Γ)
-  | [], _, _, _, _ => .pure .nil
-  | a :: Γ, hd, hf, x, i =>
+def tupleCodes {t : TermTable} {d : Nat} : (Γ : List Ty) → termsCoded Γ → TmIn t (.dt d) → Nat → Build t (CodesIn L Γ)
+  | [], _, _, _ => .pure .nil
+  | a :: Γ, hc, x, i =>
     (G.sel (s := L.sort a) d 0 i x).bind fun h1 y =>
-    (tupleCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (x.lift h1) (i + 1)).bind fun h2 ys =>
-    .pure (.cons (.ofTerm (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1) (y.lift h2)) ys)
+    (tupleCodes Γ (List.forall_mem_cons.1 hc).2 (x.lift h1) (i + 1)).bind fun h2 ys =>
+    .pure (.cons (.ofTerm (List.forall_mem_cons.1 hc).1 (y.lift h2)) ys)
 
 /-- Where the tuple's value holds `vals` from `i` on, its codes are related to what `vals` relate to. -/
-theorem tupleCodes_keeps {t : TermTable} {d : Nat} : (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) →
-    (hf : Ty.holdsFns T Γ = false) → (x : TmIn t (.dt d)) → (i : Nat) →
-    (tupleCodes (L := L) Γ hd hf x i).Keeps fun X σ =>
+theorem tupleCodes_keeps {t : TermTable} {d : Nat} : (Γ : List Ty) → (hc : termsCoded Γ) →
+    (x : TmIn t (.dt d)) → (i : Nat) → (tupleCodes (L := L) Γ hc x i).Keeps fun X σ =>
       ∀ M pre vals (ρ : Ty.dens T Γ), X.den M x.id = .ctor d 0 (pre ++ vals) → pre.length = i → RelVs L Γ ρ vals →
         Rels M L X Γ ρ σ.val
-  | [], _, _, _, _ => fun _ _ _ _ _ _ _ _ _ => trivial
-  | a :: Γ, hd, hf, x, i => by
+  | [], _, _, _ => fun _ _ _ _ _ _ _ _ _ => trivial
+  | a :: Γ, hc, x, i => by
     simp only [tupleCodes]
     refine .bind (G.sel_keeps x) fun h1 y hy => ?_
-    refine .bind (tupleCodes_keeps Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (x.lift h1) (i + 1))
+    refine .bind (tupleCodes_keeps Γ (List.forall_mem_cons.1 hc).2 (x.lift h1) (i + 1))
       fun h2 ys hys => fun X hX M pre vals ⟨z, zs⟩ hxv hl hrv => ?_
     obtain ⟨w, ws, rfl, hw, hws⟩ := hrv
     refine ⟨(rel_ofTerm hX).2 ?_,

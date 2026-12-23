@@ -3,7 +3,7 @@ import Tazuna.Cli.Check
 
 open Tazuna
 
+variable (s : Cli.SpecParts) (parts : Cli.ModelParts s) (name : String) (root : s.load.program.Global Ir.Load.modelTy)
+
 -- refused Cli.checkModel s s.load.program.uses name root
-example (s : Cli.SpecParts) (parts : Cli.ModelParts s) : Cli.CheckedModel s := by
-  constructor
-  case toModelParts => exact parts
+example : Cli.CheckedModel s := by refine ⟨parts, name, root, ?_⟩

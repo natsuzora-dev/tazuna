@@ -237,21 +237,21 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
     fun (name, payload, onResponse, ()) => .external
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
       rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl payload, ensures := .command,
-      onResponse }
+      onResponse, structureFree := (Ty.isStructureFree_inst d (.param 1)).trans rfl }
   | .requestExternalQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun ((name, ensures), payload, onResponse, ()) =>
     .external
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args, rejection := none,
-      value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse }
+      value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse, structureFree := (Ty.isStructureFree_inst d (.param 1)).trans rfl }
   | .requestCommand, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (c, payload, onResponse, ()) =>
     let c : OwnCommandOf T ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) := c
-    .own (.command c.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
+    .own (.command c.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse (Prim.comparableOf h rfl))
   | .requestQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (q, payload, onResponse, ()) =>
     let q : OwnQueryOf T ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) := q
-    .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
+    .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse (Prim.comparableOf h rfl))
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, ref := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, ref := pl }

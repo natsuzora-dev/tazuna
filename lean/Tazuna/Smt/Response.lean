@@ -82,7 +82,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
   | none, _ => (G.lit true).bind fun _ b => .pure (b, b)
   | some ⟨Γ, d⟩, hd =>
     (G.sel (s := .dt E.d) de k 2 entry).bind fun h1 b2 =>
-    (tupleCodes Γ d.hΓ d.hF b2 0).bind fun h2 σe =>
+    (tupleCodes Γ d.hΓ b2 0).bind fun h2 σe =>
     (G.sel de k 1 (entry.lift (by le_chain))).bind fun h3 b1 =>
     let ic := CodeIn.ofTerm hi b1
     (SiteDef.call (hd _ rfl) (by le_chain) (σe.lift h3) (.cons ic (vc.up (by le_chain)).single)).bind
@@ -167,7 +167,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     obtain rfl := eq_of_heq h
     simp only [ensuresTerm]
     refine .bind (G.sel_keeps _) fun {t1} h1 b2 hb2 => ?_
-    refine .bind (tupleCodes_keeps Γ' es.source.hΓ es.source.hF b2 0) fun {t2} h2 σe hσ => ?_
+    refine .bind (tupleCodes_keeps (T := T) Γ' es.source.coded b2 0) fun {t2} h2 σe hσ => ?_
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
     refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 o ho => ?_
     refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
@@ -244,7 +244,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
-  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.source.hΓ lf.shapes[k].onResponse.source.hF b3 0).bind fun {t8} h8 σa =>
+  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.source.coded b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
@@ -354,7 +354,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   refine Build.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
   refine Build.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
   refine Build.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
-  refine Build.Keeps.bind (tupleCodes_keeps _ _ _ b3 0) fun {t8} h8 σa hσa => ?_
+  refine Build.Keeps.bind (tupleCodes_keeps (T := T) _ _ b3 0) fun {t8} h8 σa hσa => ?_
   refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
   refine Build.Keeps.bind (ensuresTerm_keeps sh hsh.1 hrd.ensures (senv.ensuresΓs _ hm) senv.dP k _ _ _ hd1 hd2 hans)
     fun {t10} h10 en hen => ?_

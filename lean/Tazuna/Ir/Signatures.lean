@@ -55,10 +55,15 @@ def Signature.name : Signature → DefName
   | .global n _ => .global n
   | .site n _ _ => .site n
 
-/-- What a site captures is data: no function and no structure value. -/
+/-- What a kept function captures, the types `Γ`, is data: no function and no structure value. -/
+structure Captured (T : TypeTable) (Γ : List Ty) : Prop where
+  within : (Ty.tuple Γ).within T.has = true
+  structureFree : (Ty.tuple Γ).isStructureFree T = true
+  noFn : (Ty.tuple Γ).holdsFn T = false
+
 def Signature.Captures (T : TypeTable) : Signature → Prop
   | .global .. => True
-  | .site _ Γ _ => (Ty.tuple Γ).within T.has = true ∧ (Ty.tuple Γ).isStructureFree T = true ∧ (Ty.tuple Γ).holdsFn T = false
+  | .site _ Γ _ => Captured T Γ
 
 /-- The signatures of definitions over the types `T`, found by name. A definition's body names only definitions before it
 (`Code`), so the order of `signatures` is the evidence that evaluation ends; nothing else reads it. -/
@@ -179,15 +184,14 @@ def GlobalBelow.any {n : Nat} {t : Ty} (g : T.GlobalBelow n t) : T.Global t := �
 
 def SiteBelow.any {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : T.Site Γ t := ⟨s.1, s.2.lt_size⟩
 
-theorem SiteBelow.captures {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) :
-    (Ty.tuple Γ).within T.has = true ∧ (Ty.tuple Γ).isStructureFree T = true ∧ (Ty.tuple Γ).holdsFn T = false :=
+theorem SiteBelow.captures {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : Captured T Γ :=
   T.captures _ s.2.mem
 
 theorem SiteBelow.hΓ {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : (Ty.tuple Γ).isStructureFree T = true :=
-  s.captures.2.1
+  s.captures.structureFree
 
 theorem SiteBelow.hF {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : (Ty.tuple Γ).holdsFn T = false :=
-  s.captures.2.2
+  s.captures.noFn
 
 /-- The definitions as they are, over a table with one more declaration. -/
 def push (T : Signatures) (d : CheckedDecl T.has) : Signatures where

@@ -298,7 +298,7 @@ def State.define (st : State c g) (a : Instance c g) (hnew : ∀ t, ¬ st.Has (.
     rcases List.mem_append.1 hd with hd | hd
     · obtain ⟨i, -, rfl⟩ := List.mem_map.1 hd
       let p := ps.pieces[i]
-      exact ⟨⟨p.okCaptured, named_ok p.ok⟩, p.hcaptured⟩
+      exact ⟨⟨p.okCaptured, named_ok p.ok⟩, p.okCaptured.within, p.structureFree, p.noFn⟩
     · obtain rfl := List.mem_singleton.1 hd
       exact ⟨⟨⟨rfl, rfl, fun _ => rfl⟩, named_ok ok⟩, trivial⟩
   let ⟨table, htable⟩ := st.table.append (ds.map (·.1)) hnodup fun s hs => by

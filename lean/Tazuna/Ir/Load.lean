@@ -430,7 +430,7 @@ theorem sigOf_cons {prior : List (String × Option Sig)} {n : String} {o : Optio
 
 structure Inferred (W : NodeRef → Prop) (T : TypeTable) where
   prior : List (String × Option Sig)
-  result : Globals W T prior.length ⊕ List (LoadError W)
+  result : Globals W T prior.length ⊕ Errors (LoadError W)
   aligned : ∀ gs, result = .inl gs → gs.Aligned ∧ ∀ j : Fin prior.length, sigOf prior j = some (gs.get j j.isLt).sig
   sigsOk : ∀ j sig, sigOf prior j = some sig → WfTy T (· ∈ sig.tvars) false sig.ty
 
@@ -442,9 +442,9 @@ def Inferred.push {T : TypeTable} (acc : Inferred W T) (g : Written W) (sig : Op
     sigsOk := fun _ s h => (sigOf_cons h).elim (hsig s) fun ⟨j', h'⟩ => acc.sigsOk j' s h'
     result := match acc.result, r with
       | .inl gs, .ok x => .inl (gs.snoc x.1)
-      | .inl _, .error e => .inr [e]
+      | .inl _, .error e => .inr (.one e)
       | .inr es, .ok _ => .inr es
-      | .inr es, .error e => .inr (es ++ [e])
+      | .inr es, .error e => .inr (es.snoc e)
     aligned := by
       intro gs' h
       revert h
@@ -473,6 +473,19 @@ def Inferred.push {T : TypeTable} (acc : Inferred W T) (g : Written W) (sig : Op
       | .inr _, .ok _ => intro h; cases h
       | .inr _, .error _ => intro h; cases h }
 
+/-- The globals so far whose type inference did not find. -/
+def Inferred.untyped {T : TypeTable} (acc : Inferred W T) : List String :=
+  acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
+
+/-- A global with no type has an error among the result's. -/
+theorem Inferred.untyped_nil {T : TypeTable} (acc : Inferred W T) {gs : Globals W T acc.prior.length}
+    (h : acc.result = .inl gs) : acc.untyped = [] := by
+  refine List.filterMap_eq_nil_iff.2 fun (n, s) hm => ?_
+  obtain ⟨i, hi, he⟩ := List.getElem_of_mem (List.mem_reverse.2 hm)
+  have hs := (acc.aligned gs h).2 ⟨i, by simpa using hi⟩
+  simp only [sigOf, List.getElem?_eq_getElem hi, he, Option.bind_some] at hs
+  simp [hs]
+
 def checkWrittens (T : TypeTable) (pos : RefIn W) : (ps : List SurfaceTy) →
     Except (Failure W) (PLift (WfTys T (fun _ => True) false ps))
   | [] => pure ⟨trivial⟩
@@ -490,9 +503,12 @@ def checkSig (T : TypeTable) (pos : RefIn W) (ps : List SurfaceTy) (ret : Surfac
 def inferStep (T : TypeTable) (hT : TableOk T)
     (acc : Inferred W T) (g : Written W) : Inferred W T :=
   let fail (f : Failure W) : LoadError W := f.inGlobal g.name
-  let untyped := acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
-  if g.refs.any (untyped.contains ·.1) then
-    { prior := (g.name, none) :: acc.prior, result := .inr (match acc.result with | .inl _ => [] | .inr es => es),
+  let untyped := acc.untyped
+  if h : g.refs.any (untyped.contains ·.1) then
+    { prior := (g.name, none) :: acc.prior
+      result := .inr (match hr : acc.result with
+        | .inl _ => False.elim (by simp [untyped, acc.untyped_nil hr] at h)
+        | .inr es => es)
       aligned := fun _ h => (by cases h),
       sigsOk := fun _ s h => (sigOf_cons h).elim (fun e => nomatch e) fun ⟨j', h'⟩ => acc.sigsOk j' s h' }
   else
@@ -528,7 +544,7 @@ def inferStep (T : TypeTable) (hT : TableOk T)
       | .error f => acc.push g none (fun _ h => nomatch h) (.error (fail f))
 
 def inferGlobals (T : TypeTable) (hT : TableOk T)
-    (ordered : List (Written W)) : Except (List (LoadError W)) ((n : Nat) × Globals W T n) := do
+    (ordered : List (Written W)) : Except (Errors (LoadError W)) ((n : Nat) × Globals W T n) := do
   let final := ordered.foldl (inferStep T hT)
     { prior := [], result := .inl .nil, aligned := fun _ h => (by cases h; exact ⟨trivial, fun j => j.elim0⟩),
       sigsOk := fun j => j.elim0 }
@@ -545,9 +561,9 @@ theorem push_names {T : TypeTable} {acc : Inferred W T} {g : Written W} {sig : O
   revert h
   show (match acc.result, r with
       | .inl gs, .ok x => Sum.inl (gs.snoc x.1)
-      | .inl _, .error e => .inr [e]
+      | .inl _, .error e => .inr (Errors.one e)
       | .inr es, .ok _ => .inr es
-      | .inr es, .error e => .inr (es ++ [e])) = .inl gs → _
+      | .inr es, .error e => .inr (es.snoc e)) = .inl gs → _
   cases hr : acc.result <;> cases r <;> simp only [reduceCtorEq, false_imp_iff, Sum.inl.injEq]
   rename_i gs0 x
   intro h
@@ -732,29 +748,40 @@ structure Prepared (W : NodeRef → Prop) where
   declared : List (Declaration × RefIn W)
   declared_eq : declared.map (·.1) = c.types.declarations
 
-def one {α : Type} (e : Except (LoadError W) α) : Except (List (LoadError W)) α := e.mapError ([·])
+def one {α : Type} (e : Except (LoadError W) α) : Except (Errors (LoadError W)) α := e.mapError .one
+
+/-- The globals an error keeps from being checked, and the errors. -/
+structure Failed (W : NodeRef → Prop) where
+  names : List String
+  errors : Errors (LoadError W)
 
 /-- Makes every global at its own type variables and keeps only the errors, so a global no root reaches is checked too; the
 roots' definitions (`demandRoot`) start again from none. `ordered` holds the globals as written. One that uses a global with
 an error is not checked: its errors could be that one's, said again. -/
 def checkGlobals (c : LoadContext W) (ordered : List (Written W)) (h : c.globals.names = ordered.map (·.name)) :
-    Except (List (LoadError W)) Unit := do
-  let (_, _, errors) := (List.finRange c.n).foldl
-    (init := ((State.empty : State c false), ([] : List String), ([] : List (LoadError W)))) fun (st, failed, errors) i =>
+    Except (Errors (LoadError W)) Unit :=
+  let (_, failed) := (List.finRange c.n).foldl
+    (init := ((State.empty : State c false), (none : Option (Failed W)))) fun (st, failed) i =>
       let written := ordered[i]'(by rw [← List.length_map (·.name), ← h, Globals.length_names]; exact i.isLt)
-      if written.refs.any (failed.contains ·.1) then (st, written.name :: failed, errors) else
+      match failed.filter fun f => written.refs.any (f.names.contains ·.1) with
+      | some f => (st, some { f with names := written.name :: f.names })
+      | none =>
       let own : Instance c false := ⟨i, i.isLt, (c.globals.get i i.isLt).sig.tvars.zipIdx.map fun (_, k) => .param k,
         fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact ⟨⟨rfl, rfl, fun h => nomatch h⟩, rfl⟩, by simp⟩
       match demand own st with
-      | .ok ⟨st', _⟩ => (st', failed, errors)
-      | .error e => (st, written.name :: failed, errors ++ [e])
-  unless errors.isEmpty do throw errors
+      | .ok ⟨st', _⟩ => (st', failed)
+      | .error e => (st, some (match failed with
+        | some f => ⟨written.name :: f.names, f.errors.snoc e⟩
+        | none => ⟨[written.name], .one e⟩))
+  match failed with
+  | some f => .error f.errors
+  | none => .ok ()
 
-def prepare (p : Definitions W) (root : String) : Except (List (LoadError W)) (Prepared W) := do
+def prepare (p : Definitions W) (root : String) : Except (Errors (LoadError W)) (Prepared W) := do
   let ⟨(T, declared), hT, hdeclared⟩ ← one <| userTypes p.types
   let ⟨written, _⟩ ← one <| writtenOf p
   let ⟨ordered, hord⟩ ← match ho : order written with
-    | .error e => throw [e]
+    | .error e => throw (.one e)
     | .ok ordered => pure (⟨ordered, order_spec ho⟩ :
         {o : List (Written W) // (o.map (·.name)).Nodup})
   let ⟨⟨n, globals⟩, hnames, haligned⟩ ← match hi : inferGlobals T hT ordered with
@@ -763,7 +790,7 @@ def prepare (p : Definitions W) (root : String) : Except (List (LoadError W)) (P
         {r : (n : Nat) × Globals W T n // r.2.names = ordered.map (·.name) ∧ r.2.Aligned})
   let c : LoadContext W :=
     { n, types := T, typesOk := hT, globals, names := by rw [hnames]; exact hord, aligned := globals.aligned_get haligned }
-  unless (globals.find root).isSome do throw [.bug s!"root {root} is not defined"]
+  unless (globals.find root).isSome do throw (.one (.bug s!"root {root} is not defined"))
   checkGlobals c ordered hnames
   return ⟨c, declared, hdeclared⟩
 
@@ -791,17 +818,19 @@ structure DemandedModels {c : LoadContext W} (before : State c true) where
   st : State c true
   has : ∀ s, before.Has s → st.Has s
   models : List (String × {n : GlobalName // st.Has (.global n modelTy)})
-  errors : List (LoadError W)
 
-/-- `st` with the model functions of the list, and an error for each that is none. -/
-def demandModels {c : LoadContext W} : (models : List (String × String)) → (st : State c true) → DemandedModels st
-  | [], st => ⟨st, fun _ h => h, [], []⟩
+/-- `st` with the model functions of the list, or an error for each that is none. -/
+def demandModels {c : LoadContext W} : (models : List (String × String)) → (st : State c true) →
+    Except (Errors (LoadError W)) (DemandedModels st)
+  | [], st => .ok ⟨st, fun _ h => h, []⟩
   | (name, root) :: rest, st =>
     match demandRoot st root modelTy with
-    | .error e => let r := demandModels rest st; { r with errors := e :: r.errors }
-    | .ok ⟨(st1, n), h1, hn⟩ =>
-      let r := demandModels rest st1
-      ⟨r.st, fun s h => r.has s (h1 s h), (name, ⟨n, r.has _ hn⟩) :: r.models, r.errors⟩
+    | .error e => .error (match demandModels rest st with
+      | .ok _ => .one e
+      | .error es => es.cons e)
+    | .ok ⟨(st1, n), h1, hn⟩ => do
+      let r ← demandModels rest st1
+      return ⟨r.st, fun s h => r.has s (h1 s h), (name, ⟨n, r.has _ hn⟩) :: r.models⟩
 
 /-- A program with a root of the type `ty` and the model functions beside it. -/
 structure Rooted (W : NodeRef → Prop) (ty : Ty) where
@@ -812,12 +841,11 @@ structure Rooted (W : NodeRef → Prop) (ty : Ty) where
   models : List (String × program.Global modelTy)
 
 def loadRoot (ty : Ty) {p : Surface.Program} (n : Numbered p) (root : String) (models : List (String × String)) :
-    Except (List PlacedError) (Rooted n.places.Writes ty) :=
+    Except (Errors PlacedError) (Rooted n.places.Writes ty) :=
   Except.mapError (placedErrors n.places) do
     let pr ← prepare n.definitions root
     let ⟨(st, name), _, hname⟩ ← one <| demandRoot .empty root ty
-    let ms := demandModels models st
-    unless ms.errors.isEmpty do throw ms.errors
+    let ms ← demandModels models st
     let ⟨infos, h⟩ ← one ms.st.infos
     return {
       program := ⟨ms.st.toSignatures, ms.st.code, infos, h⟩
@@ -835,9 +863,9 @@ structure SpecLoad where
   places : SourceMap
   rooted : Rooted places.Writes (.fn [] Ty.spec)
 
-def loadSpec (j : Trace.Wire) (module : String) : Except (List PlacedError) SpecLoad := do
-  let p ← (read j).mapError ([·])
-  let n ← (number p).mapError ([·])
+def loadSpec (j : Trace.Wire) (module : String) : Except (Errors PlacedError) SpecLoad := do
+  let p ← (read j).mapError .one
+  let n ← (number p).mapError .one
   return ⟨n.places, ← loadRoot _ n (module ++ ".spec") (models p module)⟩
 
 end Tazuna.Ir.Load

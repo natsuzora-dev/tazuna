@@ -14,13 +14,12 @@ structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : Pro
   site : f.asSite ∈ P
   used : ∀ s ∈ f.entry (T.code.uses sitesC), s ∈ P
 
-/-- An own request's `on_response` is a record of `P`, and its payload is comparable, so the order terms that tell two
-queues apart read it whole. -/
+/-- An own request's `on_response` is a site of `P`. -/
 def OwnRequestV.Reach {e : Ty} : OwnRequestV T e → Prop
-  | .command _ payload _ _ onResponse | .query _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable T = true
+  | .command _ _ _ _ onResponse _ | .query _ _ _ _ onResponse _ => onResponse.asSite ∈ P
 
 def RequestV.Reach {e : Ty} : RequestV T e → Prop
-  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isStructureFree T = true
+  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P)
   | .own o => o.Reach P
 
 variable (W : NodeRef → Prop)
@@ -569,18 +568,16 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     have h' := Reach_dsl.1 he; exact Reach_dsl.2 h'
   case requestExternalCommand =>
     rintro ⟨name, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, (fun f hf => by cases hf),
-      (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 1)).trans rfl⟩
+    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, fun f hf => by cases hf⟩
   case requestExternalQuery =>
     rintro ⟨⟨name, ens⟩, payload, oa, ⟨⟩⟩ ⟨he, -, ho, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, (fun f hf => by cases hf; exact Reach_dsl.1 he),
-      (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 1)).trans rfl⟩
+    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, fun f hf => by cases hf; exact Reach_dsl.1 he⟩
   case requestCommand =>
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, Prim.comparableOf h rfl⟩
+    have h' := Reach_dsl.1 ho; exact Reach_dsl.2 h'
   case requestQuery =>
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 ho, Prim.comparableOf h rfl⟩
+    have h' := Reach_dsl.1 ho; exact Reach_dsl.2 h'
 
 omit P W in
 theorem sub_l {α : Type} {a b : List α} {Q : α → Prop} (h : ∀ x ∈ a ++ b, Q x) : ∀ x ∈ a, Q x :=

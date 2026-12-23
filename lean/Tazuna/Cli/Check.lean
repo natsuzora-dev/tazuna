@@ -97,17 +97,12 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
   built : Except (List EncodeGaps) (ServiceEnv L T.sites v lf)
   errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
 
-/-- The service's layout `L` and its environment at the bounds `b`, its table read from `lf`. -/
-def ServiceAt.ofLayout (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
-    (lf : LayoutFacts v) (L : Layout) (hL : L = Layout.ofService lf b) : ServiceAt c hv b :=
-  ⟨lf, L, hL, ServiceEnv.of L T.sites v (c.checked v hv).termTys lf, by
-    subst hL; exact serviceEnv_ofService hv (inputs_ofService hv lf)⟩
-
-/-- The service's layout and environment at the bounds `b`, its kinds read from `U`, what the program's definitions use. -/
+/-- The service's layout and environment at the bounds `b`, with `U`, what the program's definitions use. -/
 def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (U : ProgramUses T) : ServiceAt c hv b :=
-  let lf := LayoutFacts.ofService hv
-  ServiceAt.ofLayout c hv b lf (Layout.ofServiceWith (Layout.kindsWith U lf) lf b) (Layout.ofServiceWith_eq U lf b)
+  let lf := LayoutFacts.ofService hv U
+  let L := Layout.ofService lf b
+  ⟨lf, L, rfl, ServiceEnv.of L T.sites v (c.checked v hv).termTys lf, serviceEnv_ofService hv (inputs_ofService hv lf)⟩
 
 /-- Whether check passes the service: its environment is built, so every handler is defined. -/
 def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
@@ -222,7 +217,7 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
       loaded := p
       root
       spec := Ir.UnresolvedSpec.resolveChecked h
-      sites := root.2.entry U.sites
+      sites := root.2.entry U.sites.1
       sites_eq := rfl
       reach := fun v hv => by
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
@@ -249,7 +244,7 @@ def specLoadOf (j : Trace.Wire) (root : String) : Except Refusal Ir.Load.SpecLoa
   match Ir.Load.noSpec j root, Ir.Load.loadSpec j root with
   | .error e, _ => .error [invalidIrLine e]
   | .ok (some message), _ => .error [⟨_, LineOf.usageArguments message⟩]
-  | .ok none, .error es => .error (es.map invalidIrLine)
+  | .ok none, .error es => .error (es.1.map invalidIrLine)
   | .ok none, .ok s => .ok s
 
 abbrev _root_.Tazuna.Ir.Load.SpecLoad.program (s : Ir.Load.SpecLoad) : Ir.Program := s.rooted.program
@@ -346,16 +341,19 @@ def checkSpec (j : Trace.Wire) (root : String) : Except Refusal SpecParts := do
   let ⟨c, hc⟩ ← specOf s
   return ⟨s, c, hc⟩
 
+/-- A model function of the root module, by its name and the definition it is, with what check makes of it. -/
 structure CheckedModel (s : SpecParts) extends ModelParts s where
-  /-- Only check builds one: its parts are what check makes of a model function of some IR, whose spec is `s`. -/
-  checkBuilt : ∃ j module name root, checkSpec j module = .ok s ∧
+  name : String
+  root : s.load.program.Global Ir.Load.modelTy
+  /-- Only check builds one: its parts are what check makes of the model function `root` of some IR, whose spec is `s`. -/
+  checkBuilt : ∃ j module, checkSpec j module = .ok s ∧
     checkModel s s.load.program.uses name root = .ok toModelParts
 
-/-- What check makes of an IR: the IR as JSON (`irWire`), the spec, and each model function of the root module by name. -/
+/-- What check makes of an IR: the IR as JSON (`irWire`), the spec, and each model function of the root module. -/
 structure RootParts where
   ir : Trace.Wire
   spec : SpecParts
-  models : List (String × CheckedModel spec)
+  models : List (CheckedModel spec)
 
 /-- check of the IR text `text` of the root module `root`, or the lines that refuse it. -/
 def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError Refusal.distinct do
@@ -364,9 +362,9 @@ def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError
   | .error lines => throw lines
   | .ok s =>
   let U := s.load.program.uses
-  let tried : List (Except Refusal (String × CheckedModel s)) := s.load.rooted.models.map fun (name, m) =>
+  let tried : List (Except Refusal (CheckedModel s)) := s.load.rooted.models.map fun (name, m) =>
     match h : checkModel s U name m with
-    | .ok parts => .ok (name, ⟨parts, j, root, name, m, hs, h⟩)
+    | .ok parts => .ok ⟨parts, name, m, j, root, hs, h⟩
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)
   if models.length = tried.length then return ⟨j, s, models⟩
@@ -386,12 +384,12 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
 def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option (CheckedModel c.spec)) := do
-  match c.models.lookup name with
+  match c.models.find? (·.name == name) with
   | some cm => return some cm
   | none =>
     let models := match c.models with
       | [] => "it defines none"
-      | ms => "its models: " ++ ", ".intercalate (ms.map Prod.fst)
+      | ms => "its models: " ++ ", ".intercalate (ms.map fun (m : CheckedModel c.spec) => m.name)
     emit (LineOf.usageArguments s!"{c.root} defines no model function {name}() -> tazuna.Model; {models}")
     return none
 

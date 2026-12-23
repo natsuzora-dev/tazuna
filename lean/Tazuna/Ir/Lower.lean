@@ -12,8 +12,9 @@ structure Piece (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (Gl : Ty → T
   ref : RefIn W
   captured : List Ty
   ty : Ty
-  hcaptured : Captured T captured
   okCaptured : Ty.Ok T g (.tuple captured)
+  structureFree : (Ty.tuple captured).isStructureFree T = true
+  noFn : (Ty.tuple captured).holdsFn T = false
   body : ExprAt T Gl Place (RefIn W) captured ty
   ok : body.All (Ty.Ok T g)
 
@@ -177,10 +178,11 @@ def clauses (a : Pieces W T g Gl) {Γ : List Ty} {t r : Ty} {sh : List Shape} {n
       fun h => ⟨⟨h.1.1, q1 h.1.2⟩, ⟨h.2.1.1, q2 h.2.1.2⟩, q3 h.2.2⟩⟩
 end
 
-def keep {Γ : List Ty} {t : Ty} (ref : RefIn W) (okΓ : Ty.Ok T g (.tuple Γ)) (hΓ : Captured T Γ)
+def keep {Γ : List Ty} {t : Ty} (ref : RefIn W) (okΓ : Ty.Ok T g (.tuple Γ))
+    (hΓ : (Ty.tuple Γ).isStructureFree T = true) (hF : (Ty.tuple Γ).holdsFn T = false)
     (body : ExprAt T Gl (Kept W T g Gl) (RefIn W) Γ t) (ok : body.All (Ty.Ok T g)) : Kept W T g Gl Γ t := fun a =>
   let ⟨b, l, body, u, q⟩ := expr a body
-  let p : Piece W T g Gl := ⟨ref, Γ, t, hΓ, okΓ, body, ok.1, q ok.2⟩
+  let p : Piece W T g Gl := ⟨ref, Γ, t, okΓ, hΓ, hF, body, ok.1, q ok.2⟩
   ⟨(b.push p u, b.size), l.trans (b.le_push p u), by simp [Pieces.push, Pieces.size], p, by simp [Pieces.push], rfl, rfl⟩
 
 end Tazuna.Ir.Lower

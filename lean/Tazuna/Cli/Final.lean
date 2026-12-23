@@ -136,7 +136,7 @@ def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedR
   let some cm ← c.model name | return none
   let solver ← Solver.find
   return some {
-    spec := c.spec, cm, name, root := c.root, ir := c.ir, opts, stages
+    checked := c, cm, opts, stages
     solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do

@@ -85,9 +85,19 @@ def LoadErrorAt.map {P Q : Type} (f : P → Q) (e : LoadErrorAt P) : LoadErrorAt
     | .notFunctionBody place p h => .notFunctionBody (f place) p h
     | .engineLimit => .engineLimit⟩
 
+/-- What refuses an input: one error or more. -/
+abbrev Errors (α : Type) : Type := {es : List α // es ≠ []}
+
+def Errors.one {α : Type} (e : α) : Errors α := ⟨[e], List.cons_ne_nil _ _⟩
+
+def Errors.cons {α : Type} (e : α) (es : Errors α) : Errors α := ⟨e :: es.1, List.cons_ne_nil _ _⟩
+
+def Errors.snoc {α : Type} (es : Errors α) (e : α) : Errors α := ⟨es.1 ++ [e], by simp⟩
+
 /-- The errors at their places, in the order the spec writes what they are about. -/
-def placedErrors (places : SourceMap) (es : List (LoadError places.Writes)) : List PlacedError :=
-  (es.map (·.map places.at)).mergeSort LoadErrorAt.before
+def placedErrors (places : SourceMap) (es : Errors (LoadError places.Writes)) : Errors PlacedError :=
+  ⟨(es.1.map (·.map places.at)).mergeSort LoadErrorAt.before, by
+    rw [ne_eq, ← List.length_eq_zero_iff, List.length_mergeSort, List.length_map, List.length_eq_zero_iff]; exact es.2⟩
 
 def nodup {α : Type} [BEq α] (xs : List α) : Option α :=
   match xs with

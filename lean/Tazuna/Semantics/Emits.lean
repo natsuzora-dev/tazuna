@@ -59,9 +59,9 @@ variable (name : DeclaredName) (okV : Nat → Prop)
 declaration `name` pass `p`. -/
 def RequestV.OkWith {e : Ty} (p : e.den T → Prop) : RequestV T e → Prop
   | .external _ => True
-  | .own (.command _ _ j _ f) => Ty.mentions T name j = false →
+  | .own (.command _ _ j _ f _) => Ty.mentions T name j = false →
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [Ty.result Ty.nil j] (.list e)).den T) y), p z
-  | .own (.query _ _ o _ f) => Ty.mentions T name o = false →
+  | .own (.query _ _ o _ f _) => Ty.mentions T name o = false →
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [o] (.list e)).den T) y), p z
 
 /-- Every value of the type declaration `name` that the value holds, or that a function returns at arguments for which
@@ -854,7 +854,7 @@ theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk name okV b a) 
     (he : RequestOk name okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : AccOk name okV b a' := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  rcases h with ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩ | ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩
   · have hrej := (hq.ownCommands x hmem).2.1
     refine runCommand_ok hq hc a ha x hmem (fun k hk => hc k ?_) _ _ (Ok_request.1 he hrej) h
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
@@ -1023,9 +1023,9 @@ def ExprAt.pureFn {Γ : List Ty} {t : Ty} : Expr T k Γ t → Bool
 
 end
 
-def RequestFun.liveUses (name : DeclaredName) (ok : Nat → Bool) (E : Vector (List Nat) T.size) (S : Vector (List (AnySite T)) T.size)
+def RequestFun.liveUses (name : DeclaredName) (ok : Nat → Bool) (E : Vector (List Nat) T.size) (S : T.code.UsesOf sitesC)
     {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : List (AnySite T) :=
-  (T.code.site f.source).body.liveUses name ok E S
+  (T.code.site f.source).body.liveUses name ok E S.1
 
 theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : Fin vs.length) →
     {y : Ty.dens T (vs.get v).tys} → Alts.proj x v = some y → Alts.index x = v.val
@@ -1233,7 +1233,7 @@ end
 
 theorem RequestFun.reach_live {name : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
     (hok : ∀ k, okV k ↔ ok k = true) {P' : List (AnySite T)} {ps : List Ty} {r : Ty}
-    (f : RequestFun T ps r) (hP' : ∀ s ∈ f.liveUses name ok (T.code.evs name) (T.code.uses sitesC), s ∈ P')
+    (f : RequestFun T ps r) (hP' : ∀ s ∈ f.liveUses name ok (T.code.evs name) (T.code.usesOf sitesC), s ∈ P')
     (hΓ : (Ty.tuple f.Γ).mentions T name = false) (xs : (Ty.tuple ps).den0 T) (hxs : Oks (T := T) name okV ps (Ty.up _ f.hps xs)) :
     Tazuna.Ir.Reach P' (fun _ => True) r (f.apply xs) := by
   unfold RequestFun.apply Closure.eval
@@ -1280,10 +1280,10 @@ def MachineV.enters {d e : Ty} (m : MachineV T d e) : Option (DeclaredName × Li
 
 /-- The kept functions a machine's `entry` can write in a step: every one at a clock line, where a timer may enter
 any state; else those it writes for the states the step can enter (`MachineV.enters`). -/
-def MachineV.liveSites {d e : Ty} (m : MachineV T d e) (S : Vector (List (AnySite T)) T.size) (clock : Bool) : List (AnySite T) :=
+def MachineV.liveSites {d e : Ty} (m : MachineV T d e) (S : T.code.UsesOf sitesC) (clock : Bool) : List (AnySite T) :=
   match clock, m.enters with
   | false, some (name, ns) => m.entry.liveUses name (fun n => ns.contains n) (T.code.evs name) S
-  | _, _ => m.entry.entry S
+  | _, _ => m.entry.entry S.1
 
 theorem stateIndex_some : {t : Ty} → {x : t.den0 T} → {name : DeclaredName} → {k : Nat} → stateIndex t x = some (name, k) →
     ∀ (okV : Nat → Prop), okV k → ∀ h : t.isStructureFree T = true, Ok (T := T) name okV t (Ty.up t h x)
@@ -1340,7 +1340,7 @@ theorem MachineV.on_enters {d e : Ty} {m : MachineV T d e} {name : DeclaredName}
 
 theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV T d e) {P' : List (AnySite T)} {name : DeclaredName} {ns : List Nat}
     (he : m.enters = some (name, ns))
-    (hP' : ∀ s ∈ m.entry.liveUses name (fun n => ns.contains n) (T.code.evs name) (T.code.uses sitesC), s ∈ P')
+    (hP' : ∀ s ∈ m.entry.liveUses name (fun n => ns.contains n) (T.code.evs name) (T.code.usesOf sitesC), s ∈ P')
         (key : m.key.den0 T) (st : m.state.den0 T)
     (data : d.den0 T) (now : Int) (hst : ∀ h : m.state.isStructureFree T = true, Ok (T := T) name (· ∈ ns) m.state (Ty.up _ h st)) :
     ∀ req ∈ m.entryAt key st data now, req.Reach P' := by
@@ -1360,7 +1360,7 @@ theorem MachineV.reach_live_entryAt {d e : Ty} (m : MachineV T d e) {P' : List (
 
 def ServiceV.liveSites (v : ServiceV T) (name : DeclaredName) (ok : Nat → Bool) (clock : Bool) : List (AnySite T) :=
   let E := T.code.evs name
-  let S := T.code.uses sitesC
+  let S := T.code.usesOf sitesC
   v.machines.flatMap (·.liveSites S clock) ++ v.reactions.flatMap (·.react.liveUses name ok E S)
 
 namespace Step
@@ -1382,7 +1382,7 @@ theorem enter_live {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (data
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
-  have hin : ∀ s ∈ m.liveSites (T.code.uses sitesC) clock, s ∈ P' := fun s hs => hP' s (by
+  have hin : ∀ s ∈ m.liveSites (T.code.usesOf sitesC) clock, s ∈ P' := fun s hs => hP' s (by
     simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hs⟩)
   revert hin
   unfold MachineV.liveSites
@@ -1454,7 +1454,7 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     (he : RequestOk name okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : QueueOk P' a' := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  rcases h with ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩ | ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩
   · have hrej := (hq.ownCommands x hmem).2.1
     have hd : ∀ k ∈ x.decide.evs name, okV k := fun k hk => hc k (by
       simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
@@ -1621,7 +1621,7 @@ theorem runOwn_eventsOk [Runnable v] {pre : List (v.event.den0 T)} (a : Acc v) (
     (hr : req.1.Reach P) {a' : Acc v} (h : runOwn a req = .ok a') : EventsOk name okV pre a' := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  rcases h with ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩ | ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩
   · have hd : SiteOk name okV x.decide.asSite :=
       hS _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨x, hmem, rfl⟩)))
     simp only [runCommand, bind, Except.bind] at h
@@ -1632,16 +1632,16 @@ theorem runOwn_eventsOk [Runnable v] {pre : List (v.event.den0 T)} (a : Acc v) (
     · rename_i r hr'
       split at h
       · cases h
-        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _
+        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr) _) _
           (execCommand_eventsOk a ha x hd _ hr' _ (.inl rfl))
       · cases h
-        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _
+        exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr) _) _
           (execCommand_eventsOk a ha x hd _ hr' _ (.inr ⟨_, rfl⟩))
   · simp only [runQuery] at h
     split at h
     · cases h
     · cases h
-      exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr.1) _) _ ha
+      exact applyEvents_eventsOk _ (fn_eventsOk onResponse (onResponse_site hS hr) _) _ ha
 
 theorem finish_eventsOk [Runnable v] (hv : v.Reach P W) {pre : List (v.event.den0 T)}
     (s0 : State v)

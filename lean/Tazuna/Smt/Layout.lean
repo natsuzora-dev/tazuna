@@ -471,43 +471,6 @@ def datatypes? (T : TypeTable) (L : Layout) : Option (List Datatype) := L.types.
 
 end Layout
 
-section
-variable {k : Nat}
-
-mutual
-def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr T k Γ t → List (Ty × Nat)
-  | .list items _ => (t, ItemsAt.len items) :: ItemsAt.lits items
-  | .ctor _ es _ | .tuple es _ => ExprsAt.lits es
-  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.lits e
-  | .update _ e p _ => ExprAt.lits e ++ PatchAt.lits p
-  | .call f args => ExprAt.lits f ++ ExprsAt.lits args
-  | .let_ e body | .bin _ e body _ => ExprAt.lits e ++ ExprAt.lits body
-  | .case e cs _ _ => ExprAt.lits e ++ ClausesAt.lits cs
-  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.lits env
-  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
-def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs T k Γ ts → List (Ty × Nat)
-  | .nil => []
-  | .cons e es => ExprAt.lits e ++ ExprsAt.lits es
-def ItemsAt.lits {Γ : List Ty} {t : Ty} : Items T k Γ t → List (Ty × Nat)
-  | .nil => []
-  | .cons e es => ExprAt.lits e ++ ItemsAt.lits es
-def ItemsAt.len {Γ : List Ty} {t : Ty} : Items T k Γ t → Nat
-  | .nil => 0
-  | .cons _ es => ItemsAt.len es + 1
-def PatchAt.lits {Γ : List Ty} {ts : List Ty} : Patch T k Γ ts → List (Ty × Nat)
-  | .nil => []
-  | .keep rest => PatchAt.lits rest
-  | .set e rest => ExprAt.lits e ++ PatchAt.lits rest
-def ClausesAt.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ t r sh ne → List (Ty × Nat)
-  | .nil => []
-  | .cons _ body rest => ExprAt.lits body ++ ClausesAt.lits rest
-  | .guarded _ g body rest => ExprAt.lits g ++ ExprAt.lits body ++ ClausesAt.lits rest
-end
-
-end
-
-def litsC : Collect T (Ty × Nat) := fun e => ExprAt.lits e
-
 def Ty.itemList : Ty → Option Ty
   | .list a => some (.list a)
   | .bag a => some (.list a)

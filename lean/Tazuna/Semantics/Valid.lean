@@ -38,7 +38,7 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
 
 theorem ExternalRequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : ExternalRequestV T e} (h : ExternalRequestV.Rel R x x) :
     Fun.Rel R x.onResponse x.onResponse := by
-  obtain ⟨name, payload, result, rejection, value, holds, onResponse⟩ := x
+  obtain ⟨name, payload, result, rejection, value, holds, onResponse, _⟩ := x
   cases h; assumption
 
 theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)

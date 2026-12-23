@@ -15,6 +15,7 @@ invariant the layout table needs, that the service's types and its shapes' field
 table, so the layout table reads each of them as the spec's table does, and that the shapes' fields are ground, as the
 pending declaration has no parameters. -/
 structure LayoutFacts (v : ServiceV T) where
+  uses : ProgramUses T
   shapes : List (PendingShape T v.event)
   shapes_eq : shapes = Ir.shapes v
   tys : ServiceOf.TysWithin (·.within T.has = true) (·.toSubscriptionDecl) v.toServiceOf
@@ -29,13 +30,13 @@ namespace LayoutFacts
 
 /-- The layout facts of `v` from what its layout needs: its pending shapes, and the spec's table with their
 declaration pushed. -/
-def build {v : ServiceV T} (fresh : T.has .pending = false)
+def build {v : ServiceV T} (uses : ProgramUses T) (fresh : T.has .pending = false)
     (tys : ServiceOf.TysWithin (·.within T.has = true) (·.toSubscriptionDecl) v.toServiceOf)
     (hs : ∀ sh ∈ Ir.shapes v, (∀ t ∈ sh.fields, t.within T.has = true) ∧
       (responseTy sh.result sh.rejection).within T.has = true)
     (hg : ∀ sh ∈ Ir.shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true) : LayoutFacts v :=
   let shs := Ir.shapes v
-  { shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg, fresh,
+  { uses, shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg, fresh,
     table := T.push (pendingDecl fresh shs (fun sh h => (hs sh h).1) hg), table_eq := rfl }
 
 /-- The service's pending declaration. -/

@@ -126,67 +126,22 @@ variable {k : Nat}
 abbrev handlesV : Visit T k HandleSite where
   own
     | .prim p ts _ pl => (handleOf p ts pl.lit).toList
-    | .call f args => (handleAt f args).toList
+    | .call f _ => (handleAt f).toList
     | _ => []
-  head f args := (handleAt f args).isNone
+  head f _ := (handleAt f).isNone
 
 /-- `handlesV`, each handle with the built-in that makes it. -/
 abbrev handlesAtV : Visit T k (NodeRef × HandleSite) where
   own
     | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.ref, ·)
-    | .call f args => (handleAtPlaced f args).toList
+    | .call f _ => (handleAtPlaced f).toList
     | _ => []
-  head f args := (handleAt f args).isNone
+  head f _ := (handleAt f).isNone
 
 end
 
 macro "walk_eq " fs:ident* : tactic =>
   `(tactic| (intros <;> simp_all [$[$fs:ident],*]) <;> first | done | (split <;> split <;> simp_all))
-
-section
-variable {k : Nat}
-
-mutual
-def ExprAt.handles {Γ : List Ty} {t : Ty} : Expr T k Γ t → List HandleSite
-  | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p ts _ pl => (handleOf p ts pl.lit).toList
-  | .ctor _ es _ | .tuple es _ => ExprsAt.handles es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.handles e
-  | .update _ e p _ => ExprAt.handles e ++ PatchAt.handles p
-  | .call f args => match handleAt f args with
-    | some h => h :: ExprsAt.handles args
-    | none => ExprAt.handles f ++ ExprsAt.handles args
-  | .let_ e body | .bin _ e body _ => ExprAt.handles e ++ ExprAt.handles body
-  | .case e cs _ _ => ExprAt.handles e ++ ClausesAt.handles cs
-  | .list items _ => ItemsAt.handles items
-  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.handles env
-def ExprsAt.handles {Γ ts : List Ty} : Exprs T k Γ ts → List HandleSite
-  | .nil => []
-  | .cons e es => ExprAt.handles e ++ ExprsAt.handles es
-def ItemsAt.handles {Γ : List Ty} {t : Ty} : Items T k Γ t → List HandleSite
-  | .nil => []
-  | .cons e es => ExprAt.handles e ++ ItemsAt.handles es
-def PatchAt.handles {Γ ts : List Ty} : Patch T k Γ ts → List HandleSite
-  | .nil => []
-  | .keep rest => PatchAt.handles rest
-  | .set e rest => ExprAt.handles e ++ PatchAt.handles rest
-def ClausesAt.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    Clauses T k Γ t r sh ne → List HandleSite
-  | .nil => []
-  | .cons _ body rest => ExprAt.handles body ++ ClausesAt.handles rest
-  | .guarded _ g body rest => ExprAt.handles g ++ ExprAt.handles body ++ ClausesAt.handles rest
-end
-
-theorem ExprAt.handles_eq_collect {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : e.handles = e.collect handlesV := by
-  revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.handles = e.collect handlesV)
-    (motive_2 := fun _ _ es => es.handles = es.collect handlesV)
-    (motive_3 := fun _ _ es => es.handles = es.collect handlesV)
-    (motive_4 := fun _ _ p => p.handles = p.collect handlesV)
-    (motive_5 := fun _ _ _ _ _ cs => cs.handles = cs.collect handlesV)
-  all_goals walk_eq ExprAt.handles ExprsAt.handles ItemsAt.handles PatchAt.handles ClausesAt.handles
-
-end
 
 /-- What a walk collects of one expression. -/
 abbrev Collect (T : Signatures) (α : Type) := {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → List α
@@ -199,6 +154,11 @@ def ExprAt.usesWith {α : Type} (f : Collect T α) {k : Nat} (tbl : {s : Signatu
 /-- What `f` collects of each definition and of every one it reaches. -/
 def Code.uses {α : Type} (D : Code T) (f : Collect T α) : Vector (List α) T.size :=
   D.table fun e tbl => e.usesWith f fun h => tbl ⟨h.place, h.place_lt⟩
+
+/-- The table `D.uses f`, held as a value: a table of another question or of other code has another type. -/
+abbrev Code.UsesOf {α : Type} (D : Code T) (f : Collect T α) : Type := {tbl : Vector (List α) T.size // tbl = D.uses f}
+
+abbrev Code.usesOf {α : Type} (D : Code T) (f : Collect T α) : D.UsesOf f := ⟨D.uses f, rfl⟩
 
 theorem Code.uses_entry {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {s : Signature} (h : T.At n s) :
     h.entry (D.uses f) = (D.define h.place s h.getElem?_place).body.usesWith f (·.entry (D.uses f)) :=
@@ -235,7 +195,7 @@ theorem Code.collect_map {α β : Type} {f : Collect T α} {f' : Collect T β} (
 
 def sitesC : Collect T (AnySite T) := fun e => e.sites.map fun s => ⟨s.1, s.2.1, s.2.2.any⟩
 
-def handlesC : Collect T HandleSite := fun e => e.handles
+def handlesC : Collect T HandleSite := fun e => e.collect handlesV
 
 def handlesAtC : Collect T (NodeRef × HandleSite) := fun e => e.collect handlesAtV
 
@@ -244,13 +204,12 @@ theorem handlesAtV_own {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) :
   cases e <;> try rfl
   case prim => simp [List.map_map, Function.comp_def]
   case call args f =>
-    show ((handleAtPlaced f args).toList).map (·.2) = (handleAt f args).toList
-    rw [← handleAtPlaced_snd]; cases handleAtPlaced f args <;> rfl
+    show ((handleAtPlaced f).toList).map (·.2) = (handleAt f).toList
+    rw [← handleAtPlaced_snd]; cases handleAtPlaced f <;> rfl
 
 theorem Code.handlesAt_snd (D : Code T) : (D.collect handlesAtC).map (·.2) = D.collect handlesC :=
-  Code.collect_map (f := handlesC) (f' := handlesAtC) (·.2) (fun e =>
-      (ExprAt.collect_map (v := handlesV) (w := handlesAtV) (·.2) handlesAtV_own (fun _ _ => rfl) e).trans
-    (ExprAt.handles_eq_collect e).symm) D
+  Code.collect_map (f := handlesC) (f' := handlesAtC) (·.2)
+    (ExprAt.collect_map (v := handlesV) (w := handlesAtV) (·.2) handlesAtV_own fun _ _ => rfl) D
 
 structure SendSite (T : Signatures) where
   handles : Option (List HandleSite)
@@ -283,11 +242,11 @@ def sendPrim {k : Nat} {Γ ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) :
   | .prim p _ _ _ => p.sends
   | _ => false
 
-def sendAt {k : Nat} {Γ ps : List Ty} {r : Ty} (H : Vector (List HandleSite) T.size) (f : Expr T k Γ (.fn ps r)) (args : Exprs T k Γ ps) :
+def sendAt {D : Code T} {k : Nat} {Γ ps : List Ty} {r : Ty} (H : D.UsesOf handlesC) (f : Expr T k Γ (.fn ps r)) (args : Exprs T k Γ ps) :
     Option (SendSite T) :=
-  if sendPrim f then some ⟨(args.globalCallAt? 0).map fun x => x.2.2.entry H, args.closeSiteAt? 2⟩ else none
+  if sendPrim f then some ⟨(args.globalCallAt? 0).map fun x => x.2.2.entry H.1, args.closeSiteAt? 2⟩ else none
 
-theorem sendPrim_of_sendAt {k : Nat} {Γ ps : List Ty} {r : Ty} {H : Vector (List HandleSite) T.size}
+theorem sendPrim_of_sendAt {D : Code T} {k : Nat} {Γ ps : List Ty} {r : Ty} {H : D.UsesOf handlesC}
     {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps}
     (h : sendAt H f args = none) : sendPrim f = false := by
   unfold sendAt at h; split at h <;> simp_all
@@ -295,58 +254,17 @@ theorem sendPrim_of_sendAt {k : Nat} {Γ ps : List Ty} {r : Ty} {H : Vector (Lis
 section
 variable {k : Nat}
 
-abbrev sendsV (H : Vector (List HandleSite) T.size) : Visit T k (SendSite T) where
+abbrev sendsV {D : Code T} (H : D.UsesOf handlesC) : Visit T k (SendSite T) where
   own
     | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
     | .call f args => (sendAt H f args).toList
     | _ => []
   head f _ := !sendPrim f
 
-mutual
-def ExprAt.sends {Γ : List Ty} {t : Ty} (H : Vector (List HandleSite) T.size) : Expr T k Γ t → List (SendSite T)
-  | .int _ | .str _ | .var _ | .global _ | .bool _ => []
-  | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
-  | .ctor _ es _ | .tuple es _ => ExprsAt.sends H es
-  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.sends H e
-  | .update _ e p _ => ExprAt.sends H e ++ PatchAt.sends H p
-  | .call f args => match sendAt H f args with
-    | some w => w :: ExprsAt.sends H args
-    | none => ExprAt.sends H f ++ ExprsAt.sends H args
-  | .let_ e body | .bin _ e body _ => ExprAt.sends H e ++ ExprAt.sends H body
-  | .case e cs _ _ => ExprAt.sends H e ++ ClausesAt.sends H cs
-  | .list items _ => ItemsAt.sends H items
-  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.sends H env
-def ExprsAt.sends {Γ ts : List Ty} (H : Vector (List HandleSite) T.size) : Exprs T k Γ ts → List (SendSite T)
-  | .nil => []
-  | .cons e es => ExprAt.sends H e ++ ExprsAt.sends H es
-def ItemsAt.sends {Γ : List Ty} {t : Ty} (H : Vector (List HandleSite) T.size) : Items T k Γ t → List (SendSite T)
-  | .nil => []
-  | .cons e es => ExprAt.sends H e ++ ItemsAt.sends H es
-def PatchAt.sends {Γ ts : List Ty} (H : Vector (List HandleSite) T.size) : Patch T k Γ ts → List (SendSite T)
-  | .nil => []
-  | .keep rest => PatchAt.sends H rest
-  | .set e rest => ExprAt.sends H e ++ PatchAt.sends H rest
-def ClausesAt.sends {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (H : Vector (List HandleSite) T.size) :
-    Clauses T k Γ t r sh ne → List (SendSite T)
-  | .nil => []
-  | .cons _ body rest => ExprAt.sends H body ++ ClausesAt.sends H rest
-  | .guarded _ g body rest => ExprAt.sends H g ++ ExprAt.sends H body ++ ClausesAt.sends H rest
-end
-
-theorem ExprAt.sends_eq_collect {Γ : List Ty} {t : Ty} (H : Vector (List HandleSite) T.size) (e : Expr T k Γ t) :
-    e.sends H = e.collect (sendsV H) := by
-  revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.sends H = e.collect (sendsV H))
-    (motive_2 := fun _ _ es => es.sends H = es.collect (sendsV H))
-    (motive_3 := fun _ _ es => es.sends H = es.collect (sendsV H))
-    (motive_4 := fun _ _ p => p.sends H = p.collect (sendsV H))
-    (motive_5 := fun _ _ _ _ _ cs => cs.sends H = cs.collect (sendsV H))
-  all_goals walk_eq ExprAt.sends ExprsAt.sends ItemsAt.sends PatchAt.sends ClausesAt.sends sendAt
-
 end
 
 /-- The sends of an expression, the handles of each read from the table `H` of every definition's (`Code.uses`). -/
-def sendsC (H : Vector (List HandleSite) T.size) : Collect T (SendSite T) := fun e => e.sends H
+def sendsC {D : Code T} (H : D.UsesOf handlesC) : Collect T (SendSite T) := fun e => e.collect (sendsV H)
 
 theorem Code.mem_collect {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {s : Signature} (h : T.At n s) {x : α}
     (hx : x ∈ f (D.define h.place s h.getElem?_place).body) : x ∈ D.collect f := by
@@ -431,79 +349,42 @@ def SendSite.handlesIn (w : SendSite T) (H : List HandleSite) : List HandleSite 
   | some hs => hs
   | none => H
 
-/-- The handles, sites and sends of each definition and of every one it reaches. -/
-structure ProgramUses (T : Program) where
-  handles : Vector (List HandleSite) T.size
-  handles_eq : handles = T.code.uses handlesC
-  sites : Vector (List (AnySite T)) T.size
-  sites_eq : sites = T.code.uses sitesC
-  sends : Vector (List (SendSite T)) T.size
-  sends_eq : sends = T.code.uses (sendsC (T.code.uses handlesC))
-
-def Program.uses (T : Program) : ProgramUses T :=
-  let H := T.code.uses handlesC
-  ⟨H, rfl, T.code.uses sitesC, rfl, T.code.uses (sendsC H), rfl⟩
-
-theorem ProgramUses.eq {T : Program} (U : ProgramUses T) : U = T.uses := by
-  obtain ⟨_, rfl, _, rfl, _, rfl⟩ := U; rfl
-
-/-- The handles the functions a service keeps send to. -/
-def ServiceIn.sentHandles {T : Program} (U : ProgramUses T) {O N : Type} (v : ServiceIn T O N) : List HandleSite :=
-  (rootFuns v).flatMap fun r => (r.2.entry U.sends).flatMap (·.handlesIn (r.2.entry U.handles))
-
-section
-variable {k : Nat}
-
-abbrev tysV : Visit T k Ty where
+abbrev tysV {k : Nat} : Visit T k Ty where
   own {_ t} e := t :: match e with
     | @ExprAt.case _ _ _ _ _ u _ _ _ _ _ _ => [u]
     | _ => []
 
-mutual
-def ExprAt.tys {Γ : List Ty} {t : Ty} : Expr T k Γ t → List Ty
-  | .ctor _ es _ => t :: ExprsAt.tys es
-  | .field _ _ _ e _ => t :: ExprAt.tys e
-  | .index e _ _ => t :: ExprAt.tys e
-  | .update _ e p _ => t :: ExprAt.tys e ++ PatchAt.tys p
-  | .call f args => t :: ExprAt.tys f ++ ExprsAt.tys args
-  | .lam body => t :: ExprAt.tys body
-  | .let_ e body => t :: ExprAt.tys e ++ ExprAt.tys body
-  | @ExprAt.case _ _ _ _ _ u _ _ e cs _ _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
-  | .list items _ => t :: ItemsAt.tys items
-  | .tuple es _ => t :: ExprsAt.tys es
-  | .bin _ l r _ => t :: ExprAt.tys l ++ ExprAt.tys r
-  | .not e | .neg e => t :: ExprAt.tys e
-  | .close _ env _ | .closeRequest _ env _ _ => t :: ExprsAt.tys env
-  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
-def ExprsAt.tys {Γ ts : List Ty} : Exprs T k Γ ts → List Ty
-  | .nil => []
-  | .cons e es => ExprAt.tys e ++ ExprsAt.tys es
-def ItemsAt.tys {Γ : List Ty} {t : Ty} : Items T k Γ t → List Ty
-  | .nil => []
-  | .cons e es => ExprAt.tys e ++ ItemsAt.tys es
-def PatchAt.tys {Γ ts : List Ty} : Patch T k Γ ts → List Ty
-  | .nil => []
-  | .keep rest => PatchAt.tys rest
-  | .set e rest => ExprAt.tys e ++ PatchAt.tys rest
-def ClausesAt.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ t r sh ne → List Ty
-  | .nil => []
-  | .cons _ body rest => ExprAt.tys body ++ ClausesAt.tys rest
-  | .guarded _ g body rest => ExprAt.tys g ++ ExprAt.tys body ++ ClausesAt.tys rest
-end
+def tysC : Collect T Ty := fun e => e.collect tysV
 
-theorem ExprAt.tys_eq_collect {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : e.tys = e.collect tysV := by
-  revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.tys = e.collect tysV)
-    (motive_2 := fun _ _ es => es.tys = es.collect tysV) (motive_3 := fun _ _ es => es.tys = es.collect tysV)
-    (motive_4 := fun _ _ p => p.tys = p.collect tysV) (motive_5 := fun _ _ _ _ _ cs => cs.tys = cs.collect tysV)
-  all_goals walk_eq ExprAt.tys ExprsAt.tys ItemsAt.tys PatchAt.tys ClausesAt.tys
+def ItemsAt.len {k : Nat} {Γ : List Ty} {t : Ty} : Items T k Γ t → Nat
+  | .nil => 0
+  | .cons _ es => ItemsAt.len es + 1
 
-end
+/-- The length of each list an expression writes out, with its type. -/
+abbrev litsV {k : Nat} : Visit T k (Ty × Nat) where
+  own {_ t} e := match e with
+    | .list items _ => [(t, items.len)]
+    | _ => []
 
-theorem ExprsAt.tys_eq_collect {k : Nat} {Γ : List Ty} : {ts : List Ty} → (es : Exprs T k Γ ts) → es.tys = es.collect tysV
-  | _, .nil => rfl
-  | _, .cons e es => by rw [ExprsAt.tys, ExprsAt.collect_cons, ExprAt.tys_eq_collect, ExprsAt.tys_eq_collect es]
+def litsC : Collect T (Ty × Nat) := fun e => e.collect litsV
 
-def tysC : Collect T Ty := fun e => ExprAt.tys e
+/-- What each definition and every one it reaches uses, one table for each question. -/
+structure ProgramUses (T : Program) where
+  handles : T.code.UsesOf handlesC
+  sites : T.code.UsesOf sitesC
+  sends : T.code.UsesOf (sendsC handles)
+  tys : T.code.UsesOf tysC
+  lits : T.code.UsesOf litsC
+
+def Program.uses (T : Program) : ProgramUses T :=
+  let H := T.code.usesOf handlesC
+  ⟨H, T.code.usesOf sitesC, T.code.usesOf (sendsC H), T.code.usesOf tysC, T.code.usesOf litsC⟩
+
+theorem ProgramUses.eq {T : Program} (U : ProgramUses T) : U = T.uses := by
+  obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := U; rfl
+
+/-- The handles the functions a service keeps send to. -/
+def ServiceIn.sentHandles {T : Program} (U : ProgramUses T) {O N : Type} (v : ServiceIn T O N) : List HandleSite :=
+  (rootFuns v).flatMap fun r => (r.2.entry U.sends.1).flatMap (·.handlesIn (r.2.entry U.handles.1))
 
 end Tazuna.Ir

@@ -594,7 +594,7 @@ theorem response_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : St
     obtain ⟨pid', psnd', pext', preq'⟩ := p'
     obtain ⟨-, -, -, hrq⟩ := hp
     cases hrq with
-    | @mk name payload result rejection value value' holds holds' onResponse onResponse' hval hholds hon =>
+    | @mk name payload result rejection value value' holds holds' onResponse onResponse' hfree hval hholds hon =>
       dsimp only
       cases Ty.same t (responseTy result rejection) with
       | none => rfl
@@ -602,14 +602,14 @@ theorem response_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : St
         obtain ⟨e⟩ := e
         subst e
         dsimp only
-        have hb : ExternalRequestV.holds ⟨name, payload, result, rejection, value, holds, onResponse⟩ x =
-            ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse'⟩ x' := by
+        have hb : ExternalRequestV.holds ⟨name, payload, result, rejection, value, holds, onResponse, hfree⟩ x =
+            ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse', hfree⟩ x' := by
           unfold ExternalRequestV.holds
           cases hholds with
           | command => rfl
           | query hh => exact toBool_rel (hh.app (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
-        cases ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse'⟩ x' with
+        cases ExternalRequestV.holds ⟨name, payload, result, rejection, value', holds', onResponse', hfree⟩ x' with
         | false => rfl
         | true =>
           obtain ⟨hdata, hmach, hpend, hnow, hfr, hn⟩ := hs

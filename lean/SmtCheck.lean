@@ -351,7 +351,7 @@ def tableScript (L : Layout) (vars : List SmtSort) (body : BuildE TermTable.empt
 def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × AnyScript) := do
-  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
+  let L := Layout.addTys (listSlots slots (e.collect litsV)) T {} (e.collect tysV)
   let some srt := L.sort? t | throw "no sort"
   if h : t.termCoded = true then
     tableScript L [srt] <| .bindE (encode (L := L) (Nat.le_refl 0) e ⟨.nil, nofun⟩ ⟨(), trivial⟩) fun _ c =>

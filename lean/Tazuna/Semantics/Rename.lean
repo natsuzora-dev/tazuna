@@ -480,21 +480,22 @@ inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures (Fun
 inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV T e → ExternalRequestV T e → Prop
   | mk (name : HandleName) (payload result : Ty) (rejection : Option Ty) {value value' : payload.den0 T}
       {holds holds' : Ensures (Fun T) payload result rejection}
-      {onResponse onResponse' : Fun T (Ty.fn [responseTy result rejection] (.list e))} :
+      {onResponse onResponse' : Fun T (Ty.fn [responseTy result rejection] (.list e))}
+      {h : payload.isStructureFree T = true} :
       Ty.rel0 R payload value value' → Ensures.Rel R holds holds' → Fun.Rel R onResponse onResponse' →
-      ExternalRequestV.Rel R ⟨name, payload, result, rejection, value, holds, onResponse⟩
-        ⟨name, payload, result, rejection, value', holds', onResponse'⟩
+      ExternalRequestV.Rel R ⟨name, payload, result, rejection, value, holds, onResponse, h⟩
+        ⟨name, payload, result, rejection, value', holds', onResponse', h⟩
 
 inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV T e → OwnRequestV T e → Prop
   | command (name : HandleName) (payload rejection : Ty) {value value' : payload.den0 T}
-      {onResponse onResponse' : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
+      {onResponse onResponse' : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))} {h : payload.comparable T = true} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
-      OwnRequestV.Rel R (.command name payload rejection value onResponse)
-        (.command name payload rejection value' onResponse')
+      OwnRequestV.Rel R (.command name payload rejection value onResponse h)
+        (.command name payload rejection value' onResponse' h)
   | query (name : HandleName) (payload result : Ty) {value value' : payload.den0 T}
-      {onResponse onResponse' : Fun T (Ty.fn [result] (.list e))} :
+      {onResponse onResponse' : Fun T (Ty.fn [result] (.list e))} {h : payload.comparable T = true} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
-      OwnRequestV.Rel R (.query name payload result value onResponse) (.query name payload result value' onResponse')
+      OwnRequestV.Rel R (.query name payload result value onResponse h) (.query name payload result value' onResponse' h)
 
 inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV T e → RequestV T e → Prop
   | external {x y : ExternalRequestV T e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)

@@ -125,18 +125,18 @@ def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
 def loaded (rootTy : Ty) (j : Json) :
-    Except (List Elab.PlacedError) ((T : Program) × T.Global rootTy) := do
+    Except (Elab.Errors Elab.PlacedError) ((T : Program) × T.Global rootTy) := do
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
-    | .error e => throw [.bug e]
-  let n ← (Load.number (← (Load.read w).mapError ([·]))).mapError ([·])
+    | .error e => throw (.one (.bug e))
+  let n ← (Load.number (← (Load.read w).mapError .one)).mapError .one
   let r ← Load.loadRoot rootTy n "m.main" []
   return ⟨r.program, r.root⟩
 
 def verdict (rootTy : Ty) (j : Json) : String :=
   match loaded rootTy j with
   | .ok _ => "accepted"
-  | .error es => "\n".intercalate <| es.map fun e =>
+  | .error es => "\n".intercalate <| es.1.map fun e =>
     let place := match e.place with | some p => s!"{p.file}:{p.line}:{p.col}: " | none => ""
     place ++ e.message
 

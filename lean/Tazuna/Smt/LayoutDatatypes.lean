@@ -287,7 +287,7 @@ end Layout
 theorem datatypes_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} :
     ∃ dts, (Layout.ofService lf bnd).datatypes? lf.table = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields lf
-  have h := Layout.addTys_dts (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v))
+  have h := Layout.addTys_dts (stepSlots v bnd (heldColls lf) (reachLits lf.uses v) (reachCaps v))
     { Layout.kindsOf lf with written := bnd.written } rfl (fun e fs hfs t ht => by
       simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
@@ -299,7 +299,7 @@ theorem datatypes_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
       · exact hStructureFree (hK k hk) ht
       · exact hStructureFree (hO k hk) ht)
-    ((stepTys v ++ reachTys v bnd ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table))
+    ((stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table))
     (fun t ht => (List.mem_filter.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (Layout.datatype_isSome_iff _ q.1 q.2).2 (h q hq))
 

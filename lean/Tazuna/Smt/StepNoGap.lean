@@ -1,4 +1,4 @@
-import Tazuna.Semantics.NamedTys
+import Tazuna.Semantics.TysWithin
 import Tazuna.Smt.Step
 import Tazuna.Smt.LayoutDatatypes
 
@@ -273,7 +273,7 @@ theorem define_sound {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn
     (hp : ∀ u ∈ ps, Avail L T u) (hra : Avail L T r) {t : TermTable} {gs : GlobalTable L T t} :
     GapsOk W (s.define gs hps hr) :=
   gapsOk_sure (p := fun _ => True) (soundG_after fun _ σ =>
-    soundG_bind (hs _ σ.1 (codesOk_terms (termsCoded_of_all (all_termCoded_of_env s.source.hΓ s.source.hF))
+    soundG_bind (hs _ σ.1 (codesOk_terms s.source.coded
         (fun u hu => avail_of_got (got_tuple hΓ u hu)) _))
       fun _ f hf => soundG_after fun h1 xs =>
         soundG_bind (hf _ (f.1.up h1).valid xs.1 (codesOk_terms (termsCoded_of_all hps) hp _) hra) fun _ _ _ => soundG_pure trivial)
@@ -343,7 +343,7 @@ theorem LayoutFacts.got_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} 
   Got.pull (lf.toPush h)
 
 theorem count_ofService {lf : LayoutFacts v} {t : Ty} {x : Nat × Nat} (h : (Layout.ofService lf bnd).find? t = some x) :
-    x.2 = Layout.requestSlots (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v)) (Layout.kindsOf lf) t := by
+    x.2 = Layout.requestSlots (stepSlots v bnd (heldColls lf) (reachLits lf.uses v) (reachCaps v)) (Layout.kindsOf lf) t := by
   have := ofService_count lf bnd (t := t) (by simp [h])
   simpa [Layout.count, h] using this
 
@@ -388,7 +388,7 @@ theorem ownersOk_ofService (v : ServiceV T) {lf : LayoutFacts v} {bnd : BoundsV 
   simp only [Layout.externalsOf, List.mem_filter] at hk
   obtain ⟨hk, hev⟩ := hk
   rw [(allSorted_ofService lf).2.1] at hk
-  simp only [Layout.kindsOf] at hk
+  simp only [Layout.kindsOf, lf.uses.eq] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨rs, hrs, rfl⟩ := List.mem_map.1 hk
@@ -552,16 +552,16 @@ theorem _root_.Tazuna.Ir.CheckedSpec.runnable : Runnable v :=
 
 theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) {Γ : List Ty} {t : Ty}
     {site : StructureFreeSite T Γ t} (hsite : site.source.1 = key.response.site) :
-    ∃ r ∈ rootFuns v, site.any ∈ r.2.entry T.uses.sites := by
+    ∃ r ∈ rootFuns v, site.any ∈ r.2.entry T.uses.sites.1 := by
   have chk := c.checked v hv
-  simp only [Layout.kindsOf] at hk
+  simp only [Layout.kindsOf, lf.uses.eq] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
   refine ⟨r, hr, ?_⟩
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites)) u →
-      s'.2.source.1 = key.response.site → site.any ∈ r.2.entry T.uses.sites := by
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites.1)) u →
+      s'.2.source.1 = key.response.site → site.any ∈ r.2.entry T.uses.sites.1 := by
     intro u s' hs' he
     have hs'm := mem_sitesOf.1 (sitesOf_mono (fun _ h => sitesIn_sub h) hs')
     rw [show site.any = s'.2.any from AnySite.eq_of_name (hsite.trans he.symm)]
@@ -578,13 +578,14 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) {Γ : Li
 theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) (hev : (Ty.same key.event v.event).isSome = true) :
     ownShape v T.sites key ≠ none := by
   have chk := c.checked v hv
-  simp only [Layout.kindsOf] at hk
+  simp only [Layout.kindsOf, lf.uses.eq] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
+  rw [lf.uses.eq] at hw
   have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
-  have hsub : ∀ s ∈ w.sitesIn (r.2.entry T.uses.sites), s ∈ T.sites := fun s hs => AnySite.mem_sites _
+  have hsub : ∀ s ∈ w.sitesIn (r.2.entry T.uses.sites.1), s ∈ T.sites := fun s hs => AnySite.mem_sites _
   unfold ownKeys at hk
   split at hk
   · rename_i n _ e i j
@@ -627,11 +628,12 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) (he
 theorem ownKey_rejection {e : Ty} {n : HandleName} {i j : Ty} {a : SiteKey}
     (hk : OwnKey.command e n i j a ∈ (Layout.kindsOf lf).owns) : ∃ x ∈ v.ownCommands, j = x.rejection := by
   have chk := c.checked v hv
-  simp only [Layout.kindsOf] at hk
+  simp only [Layout.kindsOf, lf.uses.eq] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
+  rw [lf.uses.eq] at hw
   have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
   unfold ownKeys at hk
   split at hk
@@ -648,14 +650,14 @@ theorem ownKey_rejection {e : Ty} {n : HandleName} {i j : Ty} {a : SiteKey}
 omit hv in
 theorem ownKey_response {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) :
     (Ty.tuple key.response.Γ).within T.has = true := by
-  simp only [Layout.kindsOf] at hk
+  simp only [Layout.kindsOf, lf.uses.eq] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites)) u →
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites.1)) u →
       (Ty.tuple s'.1).within T.has = true := fun {_ s'} _ =>
-    s'.2.source.captures.1
+    s'.2.source.captures.within
   unfold ownKeys at hk
   split at hk
   · obtain ⟨s', hs', rfl⟩ := List.mem_map.1 hk
@@ -681,8 +683,8 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
     · exact (hw.declared xd hxd).wire _ hinp
     · rcases sh.ensures.capturedΓ_cases with he | ⟨s, hs, he⟩
       · simp [ExternalShape.ensuresΓ, he]
-      · simp only [ExternalShape.ensuresΓ]; rw [he]; exact s.2.source.captures.1
-    · exact sh.onResponse.source.captures.1
+      · simp only [ExternalShape.ensuresΓ]; rw [he]; exact s.2.source.captures.within
+    · exact sh.onResponse.source.captures.within
   · have := site_within c sh.onResponse.source
     exact (Ty.within_fn.1 this).1 _ (by simp)
 
@@ -690,8 +692,8 @@ theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0
   shapes_ground (c.ok v hv) (fun x _ => (c.loaded.ok.2 x.source).1.below rfl) (c.checked v hv).reach
 
 /-- The service's record, built once per service: its pending shapes and its layout table. -/
-def LayoutFacts.ofService : LayoutFacts v :=
-  LayoutFacts.build c.loaded.table.noPending (c.within v hv).decl (fun _ hsh => shape_within hv hsh) (shape_ground hv)
+def LayoutFacts.ofService (U : ProgramUses T) : LayoutFacts v :=
+  LayoutFacts.build U c.loaded.table.noPending (c.within v hv).decl (fun _ hsh => shape_within hv hsh) (shape_ground hv)
 
 /-- The types a step uses are the spec's: within its table. -/
 theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.has = true := by
@@ -769,7 +771,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
     List.any_eq_true.2 ⟨m, hm, Ty_same_self _⟩
   simp only [Layout.requestSlots, MachineV.table]
-  exact stepSlots_instances v bnd (heldColls lf) (reachLits v) (reachCaps v) hany
+  exact stepSlots_instances v bnd (heldColls lf) (reachLits lf.uses v) (reachCaps v) hany
 
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted T = true := by
   have he := (c.checked v hv).wire
@@ -954,7 +956,7 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).o
 
 omit hv in
 theorem shapes_root {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
-    ∃ r ∈ rootFuns v, sh.InSites (r.2.entry T.uses.sites) := by
+    ∃ r ∈ rootFuns v, sh.InSites (r.2.entry T.uses.sites.1) := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from (allShapes_of_mem hsh)
   simp only [requesterShapes, List.mem_append, List.mem_map] at hS
   rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he

@@ -619,7 +619,7 @@ theorem Code.tysWithin {D : Code T} (h : D.Within T.has) : D.TysWithin where
       ExprAt.collect_of_within tysV (fun u => u.within T.has = true) (fun e h u hu => by
         cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
           first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1))
-        e hb u (by rw [← ExprAt.tys_eq_collect]; exact hu))
+        e hb u hu)
     h
   args := Code.primArgs_of h
 

@@ -77,8 +77,8 @@ def svcLayout {T : Program} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat) 
     (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
   let K := Layout.kindsOf lf
-  Layout.addTys (stepSlots v b (heldColls lf) (reachLits v ++ lits) (reachCaps v)) lf.table K
-    ((stepTys v ++ reachTys v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
+  Layout.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v)) lf.table K
+    ((stepTys v ++ reachTys lf.uses v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
 
 def enc {α : Type} (x : Except EncodeGaps α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
@@ -112,7 +112,7 @@ def Steps.service (s : Steps) (name : String) : Except String Fixture :=
   | some ⟨v, hv⟩ => .ok ⟨s.c, v, hv⟩
   | none => .error s!"the step fixtures have no service {name}"
 
-abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService f.hv
+abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService f.hv f.T.uses
 
 def Fixture.senv (f : Fixture) (L : Layout) : Except String (ServiceEnv L f.T.sites f.v f.lf) :=
   encs (ServiceEnv.of L f.T.sites f.v (f.c.checked f.v f.hv).termTys f.lf)

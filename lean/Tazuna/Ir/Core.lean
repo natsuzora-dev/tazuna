@@ -460,12 +460,6 @@ def Var.entry {α : Type} : {G : List Ty} → {t : Ty} → Var G t → Table α 
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.entry xs
 
-theorem Var.entry_here {α : Type} {G : List Ty} {t : Ty} (x : α) (xs : Table α G) :
-    (Var.here : Var (t :: G) t).entry (show Table α (t :: G) from (x, xs)) = x := rfl
-
-theorem Var.entry_there {α : Type} {G : List Ty} {t u : Ty} (v : Var G t) (x : α) (xs : Table α G) :
-    (Var.there v : Var (u :: G) t).entry (show Table α (u :: G) from (x, xs)) = v.entry xs := rfl
-
 /-! A property of every type an expression is at, every type argument of a primitive it names, and every type a closure
 in it captures. The elaborator builds each expression with every such type within the type table (`ExprAt.Within`), so
 a line can name each declared type an expression meets. -/

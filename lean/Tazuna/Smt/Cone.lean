@@ -10,8 +10,8 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteName
-  | .command _ _ _ _ f => f.source.1
-  | .query _ _ _ _ f => f.source.1
+  | .command _ _ _ _ f _ => f.source.1
+  | .query _ _ _ _ f _ => f.source.1
 
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
@@ -136,8 +136,8 @@ theorem liveJ_site {inp : SymInput L v lf n} {a : Step.Acc v} (ha : inp.LiveJ P 
     have hr := (ha name ns hi hns).2 o ho
     obtain ⟨o, _⟩ := o
     cases o with
-    | command _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
-    | query _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
+    | command _ _ _ _ f _ => exact List.mem_map.2 ⟨_, hr, rfl⟩
+    | query _ _ _ _ f _ => exact List.mem_map.2 ⟨_, hr, rfl⟩
   · cases hl
 
 theorem liveJ_run [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} {a : Step.Acc v} (ha : inp.LiveJ P a)

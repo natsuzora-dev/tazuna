@@ -383,8 +383,8 @@ def ownQuery (name : HandleName) (i o : Ty) :
 
 /-- An own request the service runs: an own command or own query of the service of that name and types. -/
 def _root_.Tazuna.Ir.OwnOk (v : ServiceV T) : OwnRequestV T v.event → Prop
-  | .command n i j _ _ => (ownCommand (v := v) n i j).isSome
-  | .query n i o _ _ => (ownQuery (v := v) n i o).isSome
+  | .command n i j _ _ _ => (ownCommand (v := v) n i j).isSome
+  | .query n i o _ _ _ => (ownQuery (v := v) n i o).isSome
 
 abbrev _root_.Tazuna.Ir.OwnSend (v : ServiceV T) := { o : OwnRequestV T v.event // OwnOk v o }
 
@@ -521,10 +521,10 @@ def runQuery [Runnable v] (a : Acc v) (x : OwnQueryV T v.data) (payload : x.payl
 
 /-- Runs an own request on the command or query it names, which `OwnOk` says the service has. -/
 def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)
-  | ⟨.command name i j value onResponse, h⟩ =>
+  | ⟨.command name i j value onResponse _, h⟩ =>
     match (ownCommand (v := v) name i j).get h with
     | ⟨x, _, hi, hj⟩ => runCommand a x (cast (congrArg (Ty.den0 T) hi) value) (hj ▸ onResponse)
-  | ⟨.query name i o value onResponse, h⟩ =>
+  | ⟨.query name i o value onResponse _, h⟩ =>
     match (ownQuery (v := v) name i o).get h with
     | ⟨x, _, hi, ho⟩ => runQuery a x (cast (congrArg (Ty.den0 T) hi) value) (ho ▸ onResponse)
 
@@ -847,24 +847,25 @@ theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s)
 
 theorem runOwn_cases {a b : Acc v} {req : OwnRequestV T v.event} {ho : OwnOk v req} (h : runOwn a ⟨req, ho⟩ = .ok b) :
     (∃ x ∈ v.ownCommands, ∃ name value onResponse,
-      req = .command name x.payload x.rejection value onResponse ∧ runCommand a x value onResponse = .ok b) ∨
-    ∃ x ∈ v.ownQueries, ∃ name value onResponse, req = .query name x.payload x.result value onResponse ∧
+      (∃ hc, req = .command name x.payload x.rejection value onResponse hc) ∧ runCommand a x value onResponse = .ok b) ∨
+    ∃ x ∈ v.ownQueries, ∃ name value onResponse,
+      (∃ hc, req = .query name x.payload x.result value onResponse hc) ∧
       runQuery a x value onResponse = .ok b := by
   cases req with
-  | command name i j value onResponse =>
+  | command name i j value onResponse hc =>
     revert h
     dsimp only [runOwn]
     generalize (ownCommand (v := v) name i j).get ho = y
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
-    exact fun h => .inl ⟨x, hmem, name, value, onResponse, rfl, h⟩
-  | query name i o value onResponse =>
+    exact fun h => .inl ⟨x, hmem, name, value, onResponse, ⟨hc, rfl⟩, h⟩
+  | query name i o value onResponse hc =>
     revert h
     dsimp only [runOwn]
     generalize (ownQuery (v := v) name i o).get ho = y
     obtain ⟨x, hmem, hi, hoo⟩ := y
     subst hi hoo
-    exact fun h => .inr ⟨x, hmem, name, value, onResponse, rfl, h⟩
+    exact fun h => .inr ⟨x, hmem, name, value, onResponse, ⟨hc, rfl⟩, h⟩
 
 end Step
 

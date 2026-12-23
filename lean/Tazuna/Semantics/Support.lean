@@ -309,15 +309,15 @@ theorem runQuery_fresh [Runnable v] {a b : Acc v} {x : OwnQueryV T v.data} {i : 
   · cases h
   · cases h; exact applyEvents_fresh _ _
 
-theorem OwnRequestV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {i j : Ty} {x x' : i.den0 T}
+theorem OwnRequestV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {i j : Ty} {x x' : i.den0 T} {hc : i.comparable T = true}
     {f f' : Fun T (Ty.fn [Ty.result Ty.nil j] (.list e))}
-    (h : OwnRequestV.Rel P (.command n i j x f) (.command n i j x' f')) :
+    (h : OwnRequestV.Rel P (.command n i j x f hc) (.command n i j x' f' hc)) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
-theorem OwnRequestV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {i o : Ty} {x x' : i.den0 T}
+theorem OwnRequestV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {i o : Ty} {x x' : i.den0 T} {hc : i.comparable T = true}
     {f f' : Fun T (Ty.fn [o] (.list e))}
-    (h : OwnRequestV.Rel P (.query n i o x f) (.query n i o x' f')) :
+    (h : OwnRequestV.Rel P (.query n i o x f hc) (.query n i o x' f' hc)) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
@@ -329,7 +329,7 @@ theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v} (ha : BelowCou
   intro b h
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  rcases h with ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩ | ⟨x, hmem, _, _, onResponse, ⟨_, rfl⟩, h⟩
   · have he1 : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnRequestV.Rel P _ _ :=
       fun P hP => he P (hP.mono (Nat.le_succ _))
     have hs := runCommand_self hv (ha.mono (Nat.le_succ _)) hmem

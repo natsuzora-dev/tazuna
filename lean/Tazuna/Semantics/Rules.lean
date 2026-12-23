@@ -433,22 +433,21 @@ def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
   | .ownQuery, [r, i, o], n => some (.ownQuery n r i o)
   | _, _, _ => none
 
-def handleAt {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r))
-    (_args : Exprs T k Γ ps) : Option HandleSite :=
+def handleAt {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) :
+    Option HandleSite :=
   match f with
   | .prim p ts _ pl => handleOf p ts pl.lit
   | _ => none
 
 /-- `handleAt`, with the built-in that makes the handle. -/
-def handleAtPlaced {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) (_args : Exprs T k Γ ps) :
+def handleAtPlaced {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) :
     Option (NodeRef × HandleSite) :=
   match f with
   | .prim p ts _ pl => (handleOf p ts pl.lit).map (pl.ref, ·)
   | _ => none
 
 theorem handleAtPlaced_snd {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty}
-    (f : Expr T k Γ (.fn ps r)) (args : Exprs T k Γ ps) :
-    (handleAtPlaced f args).map (·.2) = handleAt f args := by
+    (f : Expr T k Γ (.fn ps r)) : (handleAtPlaced f).map (·.2) = handleAt f := by
   unfold handleAtPlaced handleAt
   split <;> simp [Function.comp_def]
 

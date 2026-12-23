@@ -596,7 +596,8 @@ structure ElabContext (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (k : Nat
   global : (j : Fin k) → (targs : List SurfaceTy) → (∀ t ∈ targs, ∃ u, toTy T σ t = .ok u) →
     (∃ s, Typed.refO sigAt (.global j) targs s) →
       (t : Ty) × {_g : Gl t // Ty.Ok T g t ∧ ∀ s, Typed.refO sigAt (.global j) targs s → Fits T σ t s}
-  keep : {Γ : List Ty} → {t : Ty} → RefIn W → Ty.Ok T g (.tuple Γ) → Captured T Γ → (body : ExprAt T Gl S (RefIn W) Γ t) →
+  keep : {Γ : List Ty} → {t : Ty} → RefIn W → Ty.Ok T g (.tuple Γ) → (Ty.tuple Γ).isStructureFree T = true →
+    (Ty.tuple Γ).holdsFn T = false → (body : ExprAt T Gl S (RefIn W) Γ t) →
     body.All (Ty.Ok T g) → S Γ t
 
 theorem ElabContext.clean {T : TypeTable} {g : Bool} {k : Nat} (cx : ElabContext W T g k Gl S) :
@@ -1137,7 +1138,7 @@ def elabKept {r : Ty} (sc : Locals) (hsc : ScopeWithin T g sc) (u : Ty) (src : R
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as a \
       constant: define the function at the top level and call it by name"
   else if hΓ : (Ty.tuple (ctx sc')).isStructureFree T = true then
-    close (cx.keep pos (Ty.ok_tuple.2 hsc') ⟨(Ty.ok_tuple.2 hsc').within, hΓ, by simpa using hF⟩ body hbody) env henv
+    close (cx.keep pos (Ty.ok_tuple.2 hsc') hΓ (by simpa using hF) body hbody) env henv
   else
     let ⟨(n, t), ht⟩ := firstNonStructureFree sc' (Bool.eq_false_iff.2 (by simpa using hΓ))
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy t}, a \

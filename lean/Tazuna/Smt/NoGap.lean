@@ -1201,13 +1201,13 @@ theorem prim_placed {k n : Nat} {hk : k ≤ n} {Γ : List Ty} (gs : GlobalsIn L 
 
 theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L T n t)
     (σ : CodesIn L Γ t) (f : Expr T k Γ (.fn ps r))
-    (args : Exprs T k Γ ps) (hf : f.Placed W) {h : HandleSite} (hh : handleAt f args = some h)
+    (args : Exprs T k Γ ps) (hf : f.Placed W) {h : HandleSite} (hh : handleAt f = some h)
     (hok : HandleOk ds H h)
     (hargs : ∀ {u} (h : t.Le u), SoundG W (fun o => CodesOk W L P ds H ps o.1.val) (encodes hk args (gs.lift h) (σ.lift h))) :
     SoundG W (fun o => CodeOk W L P ds H r o.1.val) (encode hk (.call f args) gs σ) := by
   unfold handleAt at hh
   split at hh
-  · rename_i p ts hp pl args
+  · rename_i p ts hp pl
     cases p <;> try (simp [handleOf] at hh; done)
     case externalCommand =>
       obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
@@ -1264,8 +1264,8 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
-theorem ExprAt.tys_head {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : t ∈ ExprAt.tys e := by
-  cases e <;> simp [ExprAt.tys]
+theorem ExprAt.tys_head {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : t ∈ e.collect tysV := by
+  cases e <;> simp
 
 abbrev globalsV {T : Signatures} {k : Nat} : Visit T k ((t : Ty) × T.GlobalBelow k t) where
   own {_ t} e := match e with
@@ -1303,7 +1303,7 @@ structure CoversEntry (L : Layout) (P : List (AnySite T)) (ds : List (String × 
   tys : ∀ u ∈ h.entry (T.code.uses tysC), Avail L T u
   sites : ∀ x ∈ h.entry (T.code.uses sitesC), x ∈ P
   handles : ∀ x ∈ h.entry (T.code.uses handlesC), HandleOk ds H x
-  sends : ∀ w ∈ h.entry (T.code.uses (sendsC (T.code.uses handlesC))), w.CoversEntry L P H
+  sends : ∀ w ∈ h.entry (T.code.uses (sendsC (T.code.usesOf handlesC))), w.CoversEntry L P H
 
 theorem CoversEntry.narrow {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
     CoversEntry L P ds (h.entry (T.code.uses handlesC)) h :=
@@ -1325,7 +1325,7 @@ theorem sound_globalCode {n m : Nat} {a : Ty} {p : (coded L a).Code → Prop} (g
 variable {k n : Nat} {hk : k ≤ n} {gs : GlobalsIn L T.toSignatures n t}
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps} {w : SendSite T}
-    (h : sendAt (T.code.uses handlesC) f args = some w) : sendPrim f = true ∧
+    (h : sendAt (T.code.usesOf handlesC) f args = some w) : sendPrim f = true ∧
       w = ⟨(args.globalCallAt? 0).map fun x => x.2.2.entry (T.code.uses handlesC), args.closeSiteAt? 2⟩ := by
   unfold sendAt at h
   split at h
@@ -1408,9 +1408,9 @@ theorem closureOk_sitesIn {a : Ty} {c : ClosureCode} (ho : ClosureOk P a c) {hs 
 
 theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : CodesIn L Γ t)
     (f : Expr T k Γ (.fn ps r))
-    (args : Exprs T k Γ ps) (hf : f.Placed W) {w : SendSite T} (hsa : sendAt (T.code.uses handlesC) f args = some w)
+    (args : Exprs T k Γ ps) (hf : f.Placed W) {w : SendSite T} (hsa : sendAt (T.code.usesOf handlesC) f args = some w)
     (hw : w.CoversEntry L P H)
-    (hgs : CodesSound W L P ds gs.val) (hg : ∀ y ∈ args.globals, CoversEntry L P ds H y.2.2) (htys : ∀ u ∈ ExprsAt.tys args, Avail L T u)
+    (hgs : CodesSound W L P ds gs.val) (hg : ∀ y ∈ args.globals, CoversEntry L P ds H y.2.2) (htys : ∀ u ∈ args.collect tysV, Avail L T u)
     (hargs : ∀ {u} (h : t.Le u), SoundG W (fun o => CodesOk W L P ds H ps o.1.val) (encodes hk args (gs.lift h) (σ.lift h)))
     (hr : Avail L T r) : SoundG W (fun o => CodeOk W L P ds H r o.1.val) (encode hk (.call f args) gs σ) := by
   have hL := hC.sorted
@@ -1453,7 +1453,7 @@ structure NodesOk (L : Layout) (P : List (AnySite T)) (ds : List (String × (Ext
   tys : ∀ u ∈ c tysV, Avail L T u
   sites : ∀ s ∈ c sitesV, (⟨s.1, s.2.1, s.2.2.any⟩ : AnySite T) ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
-  sends : ∀ x ∈ c (sendsV (T.code.uses handlesC)), x.CoversEntry L P H
+  sends : ∀ x ∈ c (sendsV (T.code.usesOf handlesC)), x.CoversEntry L P H
   globals : ∀ g ∈ c globalsV, CoversEntry L P ds H g.2.2
 
 theorem NodesOk.mono {c c' : {α : Type} → Visit T k α → List α} (h : NodesOk L P ds H c)
@@ -1462,7 +1462,7 @@ theorem NodesOk.mono {c c' : {α : Type} → Visit T k α → List α} (h : Node
     fun x hx => h.sends x (hs _ x hx), fun w hw => h.globals w (hs _ _ hw)⟩
 
 theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr T k Γ t} (h : NodesOk L P ds H (ExprAt.collect · e)) : Avail L T t :=
-  h.tys t (ExprAt.tys_eq_collect e ▸ ExprAt.tys_head e)
+  h.tys t (ExprAt.tys_head e)
 
 mutual
 theorem encode_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} → (e : Expr T k Γ a) →
@@ -1500,14 +1500,14 @@ theorem encode_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty
         soundG_bind hp fun _ _ _ => soundG_ofG (codeOk_term rfl hU.own _))
   | _, r, t, .call f args, gs, hgs, σ, hσ, hU, h0 => by
     have hargs := fun {u} (h : t.Le u) => encodes_sound hD hC args (gs.lift h) hgs (σ.lift h) hσ (hU.mono fun _ _ hx => by simp [hx]) h0.2
-    cases hha : handleAt f args with
+    cases hha : handleAt f with
     | some h => exact handleCall_sound gs σ f args h0.1 hha (hU.handles h (by simp [hha])) hargs
     | none =>
-      cases hsa : sendAt (T.code.uses handlesC) f args with
+      cases hsa : sendAt (T.code.usesOf handlesC) f args with
       | some w =>
         exact sendCall_sound hC σ f args h0.1 hsa (hU.sends w (by simp [hsa])) hgs
           (fun w hw => hU.globals w (by simp [← ExprsAt.globals_eq_collect, hw]))
-          (fun u hu => hU.tys u (by simp [← ExprsAt.tys_eq_collect, hu])) hargs
+          (fun u hu => hU.tys u (by simp [hu])) hargs
           (hU.tys r (by simp))
       | none =>
         exact call_sound gs σ f args (soundG_mono (encode_sound hD hC f gs hgs σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
@@ -1644,7 +1644,7 @@ theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversE
     NodesOk L P ds H (ExprAt.collect · (T.code.define h.place s h.getElem?_place).body) := by
   obtain ⟨h1, h2, h3, h4⟩ := hc
   simp only [T.code.uses_entry (h := h), ExprAt.usesWith, tysC, sitesC, handlesC, sendsC, List.mem_append, List.mem_flatMap,
-    List.mem_map, ExprAt.tys_eq_collect, ExprAt.handles_eq_collect, ExprAt.sends_eq_collect, ExprAt.globals_eq_collect,
+    List.mem_map, ExprAt.globals_eq_collect,
     ExprAt.sites_eq_collect] at h1 h2 h3 h4
   exact ⟨fun u hu => h1 u (.inl (.inl hu)), fun x hx => h2 _ (.inl (.inl ⟨x, hx, rfl⟩)), fun x hx => h3 x (.inl (.inl hx)),
     fun x hx => h4 x (.inl (.inl hx)), fun g hg => ⟨fun u hu => h1 u (.inl (.inr ⟨g, hg, hu⟩)),

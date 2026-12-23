@@ -360,10 +360,10 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
 #guard holds <| ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] (fun _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
-#guard holds <| (pingE (n := 1) (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (n := 1) (Γ := [])).handles.map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
+#guard holds <| ((pingE (n := 1) (Γ := [])).collect handlesV).map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard holds <| ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (n := 1) (Γ := [])).handles.map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
 #guard holds <| ((UnresolvedSpec.illegal (specOf [loop] []) [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty

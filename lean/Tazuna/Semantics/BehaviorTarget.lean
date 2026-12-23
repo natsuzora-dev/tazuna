@@ -199,7 +199,7 @@ theorem runOwn_sent [Runnable v] {base : List (Pending T v.event)} {outs : List 
   intro b hb
   obtain ⟨e, _⟩ := e
   replace hb := runOwn_cases hb
-  rcases hb with ⟨x, _, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
+  rcases hb with ⟨x, _, _, _, _, ⟨_, rfl⟩, hb⟩ | ⟨x, _, _, _, _, ⟨_, rfl⟩, hb⟩
   · exact runCommand_sent h hb
   · unfold runQuery at hb
     split at hb

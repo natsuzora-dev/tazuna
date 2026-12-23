@@ -51,9 +51,8 @@ theorem Code.placed_collect {α : Type} {f : Collect T α} {Q : α → Prop}
   obtain ⟨k, -, ha⟩ := List.mem_flatMap.1 ha
   exact h _ (Code.placed_body hD k k.2) a ha
 
-theorem handleAtPlaced_placed {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps}
-    (h : f.Placed W) :
-    ∀ x ∈ handleAtPlaced f args, W x.1 := by
+theorem handleAtPlaced_placed {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} (h : f.Placed W) :
+    ∀ x ∈ handleAtPlaced f, W x.1 := by
   intro x hx
   unfold handleAtPlaced at hx
   split at hx

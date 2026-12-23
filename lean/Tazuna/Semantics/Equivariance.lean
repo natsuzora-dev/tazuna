@@ -536,13 +536,13 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T arg
   | requestCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := (Ty.relWith_dsl.1 hc).1
-    refine Ty.relWith_dsl.2 (show RequestV.Rel R (.own (.command c.1.handle _ _ _ _)) (.own (.command c'.1.handle _ _ _ _)) from ?_)
+    refine Ty.relWith_dsl.2 (show RequestV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _)) from ?_)
     rw [hc]
     exact .own (.command _ _ _ (Ty.rel0_down _ hx) (Ty.relWith_dsl.1 hf))
   | requestQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := (Ty.relWith_dsl.1 hc).1
-    refine Ty.relWith_dsl.2 (show RequestV.Rel R (.own (.query c.1.handle _ _ _ _)) (.own (.query c'.1.handle _ _ _ _)) from ?_)
+    refine Ty.relWith_dsl.2 (show RequestV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _)) from ?_)
     rw [hc]
     exact .own (.query _ _ _ (Ty.rel0_down _ hx) (Ty.relWith_dsl.1 hf))
   | deadline =>

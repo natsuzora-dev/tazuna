@@ -18,8 +18,8 @@ variable (H S : List HandleSite)
 `S`. -/
 def RequestV.Sent {e : Ty} : RequestV T e → Prop
   | .external r => r.site ∈ H
-  | .own (.command n i j _ _) => ∃ rr, .ownCommand n rr e i j ∈ S
-  | .own (.query n i o _ _) => ∃ rr, .ownQuery n rr i o ∈ S
+  | .own (.command n i j _ _ _) => ∃ rr, .ownCommand n rr e i j ∈ S
+  | .own (.query n i o _ _ _) => ∃ rr, .ownQuery n rr i o ∈ S
 
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
 request it holds sends an own command's or own query's handle of `S`. A kept function returns a structure-free value, which holds neither. -/
@@ -356,7 +356,7 @@ section
 names too, are of `H`, and each send there sends a handle of `S`. -/
 def EntrySent (T : Program) (H S : List HandleSite) {n : Nat} {s : Signature} (h : T.At n s) : Prop :=
   (∀ x ∈ h.entry (T.code.uses handlesC), x ∈ H) ∧
-    ∀ w ∈ h.entry (T.code.uses (sendsC (T.code.uses handlesC))), ∀ x ∈ w.handlesIn H, x ∈ S
+    ∀ w ∈ h.entry (T.code.uses (sendsC (T.code.usesOf handlesC))), ∀ x ∈ w.handlesIn H, x ∈ S
 
 theorem EntrySent.narrow {H S : List HandleSite} {n : Nat} {s : Signature} {h : T.At n s} (hs : EntrySent T H S h) :
     EntrySent T (h.entry (T.code.uses handlesC)) S h :=
@@ -378,7 +378,7 @@ theorem globalCall_sent {Γ : List Ty} {t : Ty} (e : Expr T.toSignatures k Γ t)
 
 theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr T.toSignatures k Γ (.fn ps r))
     (args : Exprs T.toSignatures k Γ ps) {w : SendSite T}
-    {H S : List HandleSite} (hsa : sendAt (T.code.uses handlesC) f args = some w) (hw : ∀ x ∈ w.handlesIn H, x ∈ S) (ρ : Ty.dens T Γ)
+    {H S : List HandleSite} (hsa : sendAt (T.code.usesOf handlesC) f args = some w) (hw : ∀ x ∈ w.handlesIn H, x ∈ S) (ρ : Ty.dens T Γ)
     (hargs : Sents H S ps (ExprsAt.eval T.look args ρ))
     (hglob : ∀ y, args.globalCallAt? 0 = some y → EntrySent T (y.2.2.entry (T.code.uses handlesC)) S y.2.2) :
     Sent H S r (ExprAt.eval T.look f ρ (ExprsAt.eval T.look args ρ)) := by
@@ -428,11 +428,11 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr T.toSignatures k Γ (
 omit hg in
 theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr T.toSignatures k Γ (.fn ps r))
     (args : Exprs T.toSignatures k Γ ps) {h : HandleSite}
-    {H S : List HandleSite} (hha : handleAt f args = some h) (hh : h ∈ H) (ρ : Ty.dens T Γ) :
+    {H S : List HandleSite} (hha : handleAt f = some h) (hh : h ∈ H) (ρ : Ty.dens T Γ) :
     Sent H S r (ExprAt.eval T.look f ρ (ExprsAt.eval T.look args ρ)) := by
   unfold handleAt at hha
   split at hha
-  · rename_i p ts hp pl args
+  · rename_i p ts hp pl
     cases p <;> try (simp [handleOf] at hha; done)
     case externalCommand =>
       obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
@@ -512,7 +512,7 @@ theorem globalCallAt_mem {Γ ts : List Ty} {args : Exprs T.toSignatures k Γ ts}
 
 mutual
 theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr T.toSignatures k Γ t) →
-    (∀ x ∈ e.collect handlesV, x ∈ H) → (∀ w ∈ e.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
+    (∀ x ∈ e.collect handlesV, x ∈ H) → (∀ w ∈ e.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ e.globals, EntrySent T H S y.2.2) → (∀ s ∈ e.sites, EntrySent T H S s.2.2.2) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     Sent H S t (e.eval T.look ρ)
   | .int _, _, _, _, _, _, _ | .str _, _, _, _, _, _, _ | .bool _, _, _, _, _, _, _ => by simp only [Sent]
@@ -539,10 +539,10 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr T.toSignatures k Γ t) �
     have hargs := ExprsAt.sent args (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) (fun y hy => hst y (by simp [hy])) ρ hρ
     show Sent H S _ (ExprAt.eval T.look f ρ (ExprsAt.eval T.look args ρ))
-    cases hha : handleAt f args with
+    cases hha : handleAt f with
     | some h => exact handleCall_sent f args hha (hh h (by simp [hha])) ρ
     | none =>
-      cases hsa : sendAt (T.code.uses handlesC) f args with
+      cases hsa : sendAt (T.code.usesOf handlesC) f args with
       | some w =>
         have hy' : ∀ y, args.globalCallAt? 0 = some y → EntrySent T H S y.2.2 := fun y hy =>
           hgl y (by have := globalCallAt_mem hy; simp [this])
@@ -577,7 +577,7 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr T.toSignatures k Γ t) �
   | .closeRequest s env hps hr, _, _, _, hst, ρ, _ =>
     Sent_requestClosure.2 (Sent_fn.1 (hk s H S (hst ⟨_, _, s⟩ (by simp)) _))
 theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs T.toSignatures k Γ ts) →
-    (∀ x ∈ es.collect handlesV, x ∈ H) → (∀ w ∈ es.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
+    (∀ x ∈ es.collect handlesV, x ∈ H) → (∀ w ∈ es.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ es.globals, EntrySent T H S y.2.2) → (∀ s ∈ es.sites, EntrySent T H S s.2.2.2) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     Sents H S ts (ExprsAt.eval T.look es ρ)
   | .nil, _, _, _, _, _, _ => trivial
@@ -589,7 +589,7 @@ theorem ExprsAt.sent {Γ ts : List Ty} : (es : Exprs T.toSignatures k Γ ts) →
         (fun y hy => hgl y (by simp [hy])) (fun y hy => hst y (by simp [hy])) ρ hρ⟩
 theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items T.toSignatures k Γ t) →
     (∀ x ∈ items.collect handlesV, x ∈ H) →
-    (∀ w ∈ items.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
+    (∀ w ∈ items.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ items.globals, EntrySent T H S y.2.2) → (∀ s ∈ items.sites, EntrySent T H S s.2.2.2) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     ∀ x ∈ ItemsAt.eval T.look items ρ, Sent H S t x
   | .nil, _, _, _, _, _, _, _, hx => by cases hx
@@ -602,7 +602,7 @@ theorem ItemsAt.sent {Γ : List Ty} {t : Ty} : (items : Items T.toSignatures k �
       exact ItemsAt.sent es (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
         (fun y hy => hgl y (by simp [hy])) (fun y hy => hst y (by simp [hy])) ρ hρ x hx
 theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch T.toSignatures k Γ ts) →
-    (∀ x ∈ p.collect handlesV, x ∈ H) → (∀ w ∈ p.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
+    (∀ x ∈ p.collect handlesV, x ∈ H) → (∀ w ∈ p.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ p.globals, EntrySent T H S y.2.2) → (∀ s ∈ p.sites, EntrySent T H S s.2.2.2) → (ρ : Ty.dens T Γ) → Sents H S Γ ρ →
     (xs : Ty.dens T ts) → Sents H S ts xs → Sents H S ts (PatchAt.eval T.look p ρ xs)
   | .nil, _, _, _, _, _, _, (), _ => trivial
@@ -615,7 +615,7 @@ theorem PatchAt.sent {Γ ts : List Ty} : (p : Patch T.toSignatures k Γ ts) →
       PatchAt.sent rest (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
         (fun y hy => hgl y (by simp [hy])) (fun y hy => hst y (by simp [hy])) ρ hρ xs hx.2⟩
 theorem ClausesAt.sent {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T.toSignatures k Γ t r sh ne) →
-    (∀ x ∈ cs.collect handlesV, x ∈ H) → (∀ w ∈ cs.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
+    (∀ x ∈ cs.collect handlesV, x ∈ H) → (∀ w ∈ cs.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ cs.globals, EntrySent T H S y.2.2) → (∀ s ∈ cs.sites, EntrySent T H S s.2.2.2) → (ρ : Ty.dens T Γ) →
         Sents H S Γ ρ → (x : t.den T) → Sent H S t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Sent H S r (ClausesAt.eval T.look cs ρ x h)
@@ -650,10 +650,9 @@ end
 theorem entrySent_split {k : Nat} {s : Signature} {h : T.At k s} {H S : List HandleSite} (hs : EntrySent T H S h) :
     let e := (T.code.define h.place s h.getElem?_place).body
     (∀ x ∈ e.collect handlesV, x ∈ H) ∧
-      (∀ w ∈ e.collect (sendsV (T.code.uses handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) ∧
+      (∀ w ∈ e.collect (sendsV (T.code.usesOf handlesC)), ∀ x ∈ w.handlesIn H, x ∈ S) ∧
       (∀ y ∈ e.globals, EntrySent T H S y.2.2) ∧ ∀ r ∈ e.sites, EntrySent T H S r.2.2.2 := by
-  simp only [EntrySent, T.code.uses_entry (h := h), ExprAt.usesWith, handlesC, sendsC, List.mem_append, List.mem_flatMap,
-    ExprAt.handles_eq_collect, ExprAt.sends_eq_collect] at hs
+  simp only [EntrySent, T.code.uses_entry (h := h), ExprAt.usesWith, handlesC, sendsC, List.mem_append, List.mem_flatMap] at hs
   exact ⟨fun x hx => hs.1 x (.inl (.inl hx)), fun w hw => hs.2 w (.inl (.inl hw)),
     fun y hy => ⟨fun x hx => hs.1 x (.inl (.inr ⟨y, hy, hx⟩)), fun w hw => hs.2 w (.inl (.inr ⟨y, hy, hw⟩))⟩,
     fun y hy => ⟨fun x hx => hs.1 x (.inr ⟨y, hy, hx⟩), fun w hw => hs.2 w (.inr ⟨y, hy, hw⟩)⟩⟩
@@ -680,7 +679,7 @@ decreasing_by
 end
 
 theorem Closure.sent {t : Ty} (f : Closure T t) {H S : List HandleSite} (hh : ∀ x ∈ f.entry (T.code.uses handlesC), x ∈ H)
-    (hs : ∀ w ∈ f.entry (T.code.uses (sendsC (T.code.uses handlesC))), ∀ x ∈ w.handlesIn H, x ∈ S) : Sent H S t f.eval :=
+    (hs : ∀ w ∈ f.entry (T.code.uses (sendsC (T.code.usesOf handlesC))), ∀ x ∈ w.handlesIn H, x ∈ S) : Sent H S t f.eval :=
   Program.site_sent f.source H S ⟨hh, hs⟩ f.env
 
 end Tazuna.Ir

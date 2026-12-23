@@ -819,17 +819,17 @@ structure ServiceTargets (c : CheckedSpec T W) where
   targets : List (JudgedTarget sv.v)
 
 structure Session where
-  spec : SpecParts
-  cm : CheckedModel spec
-  name : String
-  /-- The root module, which with the IR's text names the spec and so keys the answer cache. -/
-  root : String
-  /-- The IR the run loaded, whose printed text keys the answer cache (`programKey`). -/
-  ir : Trace.Wire
+  checked : CheckedRoot
+  cm : CheckedModel checked.spec
   opts : Options
   solver : Solver
   /-- The last stage the command runs: prove's own, explore's, or search's. -/
   stages : Route
+
+abbrev Session.spec (r : Session) : SpecParts := r.checked.spec
+
+/-- The model's name, as the command names it. -/
+abbrev Session.name (r : Session) : String := r.cm.name
 
 abbrev Session.program (r : Session) : Ir.Program := r.spec.load.program
 
@@ -1248,7 +1248,7 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
       emit (LineOf.usageArguments s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
-  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.root, r.name]
+  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.checked.ir).1.toUTF8, r.checked.root, r.name]
   -- Each service's questions, each keeping its answer in the place of its question, keyed by that place.
   let mut asked : Asks (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (ServiceRead s.1 s.2.o))) := pure #[]

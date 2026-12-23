@@ -147,10 +147,10 @@ def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV T e) (v
     | _, _ => False
 
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV T e → List Val → Prop
-  | .command _ name i j a, .command name' i' j' value onResponse, vals =>
+  | .command _ name i j a, .command name' i' j' value onResponse _, vals =>
       name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
-  | .query _ name i o a, .query name' i' o' value onResponse, vals =>
+  | .query _ name i o a, .query name' i' o' value onResponse _, vals =>
       name' = name ∧ i' = i ∧ o' = o ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False

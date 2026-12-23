@@ -115,6 +115,7 @@ structure ExternalRequestV (T : Signatures) (e : Ty) where
   value : payload.den0 T
   ensures : Ensures (Fun T) payload result rejection
   onResponse : Fun T (Ty.fn [responseTy result rejection] (.list e))
+  structureFree : payload.isStructureFree T = true
 
 /-- Who makes a command or query: callers outside the service, of type `caller`, or the service itself, through a
 machine's or reaction's request. -/
@@ -185,11 +186,13 @@ abbrev OwnCommandOf (T : Signatures) (d e i j : Ty) := { x : OwnCommandV T d e /
 
 abbrev OwnQueryOf (T : Signatures) (d i o : Ty) := { x : OwnQueryV T d // x.payload = i ∧ x.result = o }
 
+/-- A command or query a service sends itself. Its payload is comparable, so the order terms that tell two queues apart read
+it whole. -/
 inductive OwnRequestV (T : Signatures) (e : Ty) where
   | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0 T)
-      (onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
+      (onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))) (comparable : payload.comparable T = true)
   | query (handle : HandleName) (payload result : Ty) (value : payload.den0 T)
-      (onResponse : Fun T (Ty.fn [result] (.list e)))
+      (onResponse : Fun T (Ty.fn [result] (.list e))) (comparable : payload.comparable T = true)
 
 inductive RequestV (T : Signatures) (e : Ty) where
   | external (x : ExternalRequestV T e)

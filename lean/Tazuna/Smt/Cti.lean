@@ -18,9 +18,7 @@ theorem shape_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach 
     (h : sh ∈ shapes v) (id : Nat)
     (fx : Ty.dens T sh.fields) : (RequestV.external (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
-  have hd := sh.hfields
-  simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hd
-  refine ⟨hin.1, fun f hf => ?_, hd.1⟩
+  refine ⟨hin.1, fun f hf => ?_⟩
   obtain ⟨s, hs, e⟩ := ensuresFn_mem _ _ f hf
   rw [e]
   exact hin.2 s hs
