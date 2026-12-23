@@ -54,40 +54,9 @@ theorem CheckedService.callerStructureFree {c : CheckedSpec T W} (s : CheckedSer
   (c.checked s.v s.mem).callerStructureFree
 
 section
-variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-
 def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
-
-/-- The step a symbolic input is, with `an` naming each response shape: none for a query, which prove never asks about
-(`step?_of_proveInputs`). -/
-def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin lf.shapes.length → InputStep) :
-    SymInput L v lf n → Option InputStep
-  | .command i .. => some (.command (v.commands.get i).name)
-  | .query .. => none
-  | .response k .. => some (an k)
-  | .event i _ => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name)
-  | .clock _ => some .clock
-  | .timer j _ => some (.timer (v.machines.get j).name)
-
-/-- How a line's text names a symbolic input: by its step, or, for a query, which only search's run takes, by its input
-kind. -/
-def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin lf.shapes.length → InputStep)
-    (inp : SymInput L v lf n) : String :=
-  match inp.step? an with
-  | some s => s.text
-  | none => inp.unsplitKind.text
-
-theorem step?_of_proveInputs {L : Layout} {an : Fin lf.shapes.length → InputStep}
-    {b : Nat} {inp : SymInput L v lf n} (h : inp ∈ proveInputs v lf n b) : (inp.step? an).isSome := by
-  rcases mem_proveInputs h with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩ <;> rfl
-
-def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin lf.shapes.length → InputStep)
-    (inp : SymInput L v lf n) : String :=
-  match inp with
-  | .response k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
-  | .command .. | .query .. | .event .. | .clock .. | .timer .. => inp.text an
 
 end
 
@@ -105,6 +74,14 @@ def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
+
+/-- The step of a prove question's inputs. Prove asks none of a query, whose step changes no state. -/
+def _root_.Tazuna.Ir.StepKind.step {v : ServiceV T} (lf : LayoutFacts v) : (k : StepKind v) → k.writes = true → InputStep
+  | .command i, _ => .command (v.commands.get i).name
+  | .response k, _ => responseStep lf.shapes (lf.shapeAt k)
+  | .event i, _ => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
+  | .clock, _ => .clock
+  | .timer j _, _ => .timer (v.machines.get j).name
 
 def _root_.Tazuna.Smt.Unencodable.text : Unencodable → String
   | .function t => s!"a function of type {Elab.showTy t} is picked by a value or read out of one, where the solver needs the code to fix it"

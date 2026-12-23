@@ -35,14 +35,14 @@ variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : Service
 def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} [Runnable v] (chk : Checked P W v)
     (senv : ServiceEnv L P v lf)
     (coded : StateCoded L lf)
-    (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput L v lf senv.nT) (r : DeadlineStatus) : Prop :=
+    (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput lf senv.nT) (r : DeadlineStatus) : Prop :=
   (r.target = .unsat → DeadlineObligation L P chk senv coded deadline inp) ∧
     (r.bound = .unsat → DeadlineBoundUnsat L P chk senv coded deadline inp)
 
 def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
     (chk : Checked P W v) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (deadline : DeadlineV T Nat v.data v.event)
-    (rs : List (SymInput L v lf senv.nT × DeadlineStatus)) : Prop :=
+    (rs : List (SymInput lf senv.nT × DeadlineStatus)) : Prop :=
   rs.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P chk senv coded deadline p.1
 
 theorem deadlineVerdict_open {rs : List DeadlineStatus} {fits : Bool} {ks : List KindStatus}
@@ -64,7 +64,7 @@ theorem deadlineVerdict_open {rs : List DeadlineStatus} {fits : Bool} {ks : List
   cases ht : r.target <;> simp_all
 
 theorem deadlineVerdict_obligations [Runnable v] {chk : Checked P W v}
-    {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
+    {rs : List (SymInput lf senv.nT × DeadlineStatus)} {fits : Bool}
     {ks : List KindStatus} (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds) :
     ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), DeadlineObligation L P chk senv coded deadline inp := by
@@ -75,8 +75,8 @@ theorem deadlineVerdict_obligations [Runnable v] {chk : Checked P W v}
   exact (hr.2 _ hp).1 (hall r (List.mem_map_of_mem hp))
 
 theorem deadlineVerdict_proved_obligations [Runnable v] {chk : Checked P W v}
-    {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
+    {rs : List (SymInput lf senv.nT × DeadlineStatus)} {fits : Bool}
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
     (hr : DeadlineStatusesRead L P v chk senv coded deadline rs) (h : deadlineVerdict (rs.map (·.2)) fits (ks.map
     (·.2)) = .proved) :
     fits = true ∧ (∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp) ∧
@@ -107,8 +107,8 @@ theorem deadlineVerdict_proved_obligations [Runnable v] {chk : Checked P W v}
 
 theorem deadlineVerdict_proved [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
     {deadline : DeadlineV T Nat v.data v.event}
-    {rs : List (SymInput L v lf senv.nT × DeadlineStatus)}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
+    {rs : List (SymInput lf senv.nT × DeadlineStatus)}
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hk : StatusesRead L P v chk senv coded ks)
     (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h0 : initFits L lf = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L lf) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
@@ -119,7 +119,7 @@ theorem deadlineVerdict_proved [Runnable v] (chk : Checked P W v) (he : v.Equiva
 
 theorem deadlineVerdict_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
     {deadline : DeadlineV T Nat v.data v.event}
-    {rs : List (SymInput L v lf senv.nT × DeadlineStatus)} {fits : Bool} {ks : List KindStatus}
+    {rs : List (SymInput lf senv.nT × DeadlineStatus)} {fits : Bool} {ks : List KindStatus}
     (hr : DeadlineStatusesRead L P v chk senv coded deadline rs)
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))

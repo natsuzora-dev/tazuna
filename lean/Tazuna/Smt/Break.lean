@@ -15,7 +15,7 @@ section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
 
 theorem stepAsk_breaks (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :
     BreaksBy L (a.anyGoal p).tab g inp a.t.val.out (a.anyGoal p).val.tm := by
   intro M s x f hrel hf hg
@@ -157,7 +157,7 @@ variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : Service
 /-- A step's question of a goal built in a fork of its table is satisfiable where the step is taken and the goal
 holds wherever the step's out is the step. -/
 theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {M : SolverModel} {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) {hc : v.caller.isStructureFree T = true} {x : Input v}
@@ -176,7 +176,7 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv
       show L.datatypes? lf.table = some (stepAsk L P v senv chk coded inp).datatypes
       rw [hfs.1]; exact senv.hdatatypes) ?_ M hM hsel) (hhold hrel)
   show (stepAsk L P v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L P v senv chk coded inp).vars
-  rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]
+  rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.tys, StepKind.sorts_eq senv.inputs]
   rfl
 
 variable (L) in
@@ -187,7 +187,7 @@ def BreakDead [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (c
     (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
     ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L P v senv chk coded inp = a ∧
-      (inp.kind = k → Unsat L lf.table (a.script (.breaks g)) ∨ Unsat L lf.table (a.script .breaksAny) ∨
+      (inp.kind.pick = k → Unsat L lf.table (a.script (.breaks g)) ∨ Unsat L lf.table (a.script .breaksAny) ∨
         a.breakFolds g = true)
 
 variable (L) in
@@ -215,7 +215,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
   obtain ⟨hshYs, hshX⟩ := shownRun_last ys _ _ hshown
   refine Bool.eq_false_iff.2 fun hg => ?_
   suffices h : ∀ ps, BreakCover L chk senv coded g d ps →
-      ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps → False from
+      ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps → False from
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
@@ -225,7 +225,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
     obtain ⟨k, hk, hC⟩ := Option.map_eq_some_iff.1 hC
     have hne : ps ≠ [] := by rintro rfl; cases hk
     have hp1 : 1 ≤ ps.length := List.length_pos_iff.2 hne
-    have hsplit : (ys.drop (d - ps.length)).map (·.kind) = ps.dropLast ∧ x.kind = k := by
+    have hsplit : (ys.drop (d - ps.length)).map (·.pick) = ps.dropLast ∧ x.pick = k := by
       rw [List.drop_append_of_le_length (by omega), List.map_append] at hx
       have h1 := congrArg List.dropLast hx
       have h2 := congrArg List.getLast? hx
@@ -320,8 +320,8 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
       (fun t ht => by
         rw [htys] at ht
         exact (List.mem_append.1 ht).elim
-          (hfull.tys_all (Q := fun t => t.within T.has = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)
-          (hbrk'.tys_all (Q := fun t => t.within T.has = true) rfl (fun _ _ hp c => unrollKinds_within hp c) t)) hsrt
+          (hfull.tys_all (Q := fun t => t.within T.has = true) rfl StepKind.tys_within t)
+          (hbrk'.tys_all (Q := fun t => t.within T.has = true) rfl StepKind.tys_within t)) hsrt
     obtain ⟨a, ha, hna⟩ := cubeAsk_noModel hu hd hvars M hM hS
     rcases List.mem_append.1 ha with ha | ha
     · rw [hb] at ha
@@ -331,7 +331,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
   | @dead ps k hk hd =>
     obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx
-    have hxk : x.kind = k := by
+    have hxk : x.pick = k := by
       have h1 := congrArg List.getLast? hx
       rw [List.getLast?_map, hk, List.getLast?_drop, List.getLast?_concat] at h1
       split at h1
@@ -344,7 +344,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
     rcases covered chk senv (coded := coded) hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
     · simp only [List.append_nil] at hM hsel
-      have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
+      have hpk : inp.kind.pick = k := (SymInput.pick_of_decode hxd).trans hxk
       obtain ⟨a, ha, hun⟩ := hasks inp hmem
       rw [ha] at hS hcase
       have hinvs := run_inv chk.reach _ Step.init_inv ys
@@ -366,7 +366,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega
-    refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).kind ?_
+    refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).pick ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 

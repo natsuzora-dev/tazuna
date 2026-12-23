@@ -146,34 +146,14 @@ def solverAsks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q :
 
 /-- One input kind's step and its fault questions, as prove asks them. -/
 structure KindAsked where
-  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
-  mem : inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
+  inp : SymInput sv.lf sv.senv.nT
   /-- The step's place among `proveInputs`. -/
   index : Nat
   step : InputStep
-  place : String
-  /-- The input kind the step takes, held so reading answers per kind does not rebuild the service's shapes. -/
-  kind : InputKind
-  kind_eq : kind = inp.unsplitKind
   ask : {a // stepAsk sv.L T.sites sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp = a}
   qs : {p // questions sv.L T.sites sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp = p}
 
 variable {sv}
-
-/-- The input kinds whose inputs a step takes (`SymInput.unsplitKind`), in `inputKinds`' order. -/
-def stepKinds (inp : SymInput sv.L sv.v sv.lf sv.senv.nT) : List InputKind :=
-  (inputKinds sv.v).filter (·.unsplit == inp.unsplitKind)
-
-theorem mem_stepKinds {inp : SymInput sv.L sv.v sv.lf sv.senv.nT} {K : InputKind} :
-    K ∈ stepKinds inp ↔ K ∈ inputKinds sv.v ∧ inp.unsplitKind = K.unsplit := by
-  simp only [stepKinds, List.mem_filter, beq_iff_eq]
-  exact ⟨fun ⟨a, b⟩ => ⟨a, b.symm⟩, fun ⟨a, b⟩ => ⟨a, b.symm⟩⟩
-
-theorem stepKinds_listed {inp : SymInput sv.L sv.v sv.lf sv.senv.nT}
-    (h : inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) : ∃ K, K ∈ stepKinds inp := by
-  obtain ⟨K, hK, he⟩ := proveInputs_kinds h
-  exact ⟨K, mem_stepKinds.2 ⟨hK, he⟩⟩
-
 
 /-- Whether prove asks the question at the step: a bound question and an invariant's always, as every line rests on
 the bounds and on each invariant it did not prove (`targetAssumes`); another target's where `--only` keeps it. -/
@@ -252,13 +232,10 @@ end
 
 /-- One deadline's questions at one input kind. -/
 structure DeadlineAsked (deadline : DeadlineV T Nat sv.v.data sv.v.event) where
-  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
+  inp : SymInput sv.lf sv.senv.nT
   /-- The step's place among `proveInputs`. -/
   index : Nat
   step : InputStep
-  place : String
-  kind : InputKind
-  kind_eq : kind = inp.unsplitKind
   qs : {q // ∃ dc : DeadlineCode sv.L deadline, ∃ hdc : dc.Ok sv.senv.tab,
     deadlineQuestions sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc inp _ rfl = q}
 
@@ -319,7 +296,7 @@ structure DeadlineKindsRead (o : Only) where
 /-- One step's dead question about the `j`th of the behavior targets `gs`: the step's parts and the question, none
 where the target's hit holds in no model, which prove does not ask. -/
 structure ShowsAt (sv : CheckedService c) (gs : List BehaviorTarget) (j : Nat) where
-  inp : SymInput sv.L sv.v sv.lf sv.senv.nT
+  inp : SymInput sv.lf sv.senv.nT
   ask : {a // stepAsk sv.L T.sites sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp = a}
   shows : {o // (showsAsks sv.L T.sites gs inp ask.1)[j]? = some o}
 
@@ -412,7 +389,7 @@ def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
       | ⟨.asked sh, a⟩ => sh.Trusted a
       | ⟨.unasked _, _⟩ => True
 
-def ServiceRead.statuses (sr : ServiceRead sv o) : List (SymInput sv.L sv.v sv.lf sv.senv.nT × KindStatus) :=
+def ServiceRead.statuses (sr : ServiceRead sv o) : List (SymInput sv.lf sv.senv.nT × KindStatus) :=
   sr.kinds.map fun kr => (kr.inp, kr.kindStatus)
 
 theorem ServiceRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) :
@@ -457,7 +434,7 @@ def Trusted : Prop := r.read.Trusted
 
 abbrev fits : Bool := r.sv.fits
 
-abbrev Kinds : List (SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT) :=
+abbrev Kinds : List (SymInput r.sv.lf r.sv.senv.nT) :=
   proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v)
 
 /-- The facts that `faultVerdict_proved` and `deadlineVerdict_proved` rest on, for prove's proved verdict on the

@@ -11,18 +11,18 @@ open Tazuna.Ir
 section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def SymInput.silent : SymInput L v lf n → Bool
-  | .query .. => true
+def _root_.Tazuna.Ir.StepKind.silent : StepKind v → Bool
+  | .query _ => true
   | _ => false
 
-def mayShow (P : List (AnySite T)) : BehaviorTarget → SymInput L v lf n → Bool
-  | .event V, inp => !inp.silent && match eventDecl v with
-    | some i => match inp.evs P i, v.event with
-      | some ns, .adt i a => ns.any fun k => variantName (TypeDecl.altsAt T i a) k == V
+def mayShow (lf : LayoutFacts v) (P : List (AnySite T)) : BehaviorTarget → StepKind v → Bool
+  | .event V, k => !k.silent && match eventDecl v with
+    | some i => match k.evs lf P i, v.event with
+      | some ns, .adt i a => ns.any fun n => variantName (TypeDecl.altsAt T i a) n == V
       | _, _ => true
     | none => true
-  | .request _ _, inp => !inp.silent && (inp.isClock || match eventDecl v with
-    | some i => inp.evs P i != some []
+  | .request _ _, k => !k.silent && (k.isClock || match eventDecl v with
+    | some i => k.evs lf P i != some []
     | none => true)
   | _, _ => true
 
@@ -33,20 +33,20 @@ variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : Service
 
 /-- `mayShow` with the events the step may emit read beforehand: `ev` is the step's `evs` of the service's event
 type, none where the type is not the spec's own (`mayShowBy_eq`). -/
-def mayShowBy (ev : Option (Option (List Nat))) : BehaviorTarget → SymInput L v lf n → Bool
-  | .event V, inp => !inp.silent && match ev, v.event with
-    | some (some ns), .adt i a => ns.any fun k => variantName (TypeDecl.altsAt T i a) k == V
+def mayShowBy (ev : Option (Option (List Nat))) : BehaviorTarget → StepKind v → Bool
+  | .event V, k => !k.silent && match ev, v.event with
+    | some (some ns), .adt i a => ns.any fun n => variantName (TypeDecl.altsAt T i a) n == V
     | _, _ => true
-  | .request _ _, inp => !inp.silent && (inp.isClock || match ev with
+  | .request _ _, k => !k.silent && (k.isClock || match ev with
     | some e => e != some []
     | none => true)
   | _, _ => true
 
-theorem mayShowBy_eq (g : BehaviorTarget) (inp : SymInput L v lf n) :
-    mayShowBy ((eventDecl v).map (inp.evs P ·)) g inp = mayShow P g inp := by
+theorem mayShowBy_eq (g : BehaviorTarget) (k : StepKind v) :
+    mayShowBy ((eventDecl v).map (k.evs lf P ·)) g k = mayShow lf P g k := by
   cases g <;> simp only [mayShowBy, mayShow] <;> cases eventDecl v <;> try rfl
   simp only [Option.map_some]
-  generalize SymInput.evs P _ inp = e
+  generalize StepKind.evs lf P _ k = e
   generalize v.event = t
   cases e <;> cases t <;> rfl
 
@@ -60,17 +60,17 @@ open TermTable
 may show the target, and false elsewhere; the step's events are read once. -/
 -- Irreducible: types name it, and `simp` would otherwise evaluate it.
 @[irreducible] def showsHits {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : Build a.kind.tab GoalsIn :=
-  let ev := (eventDecl v).map (inp.evs P ·)
+    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : Build a.kind.tab GoalsIn :=
+  let ev := (eventDecl v).map (inp.kind.evs lf P ·)
   (G.mapT TmIn.plain (t := a.kind.tab.fork) gs fun hle g _ =>
-    if mayShowBy ev g inp then kindHitT L g inp ⟨a.t.val.out, a.t.valid.out.le ((TermTable.le_fork _).trans hle)⟩
+    if mayShowBy ev g inp.kind then kindHitT L g ⟨a.t.val.out, a.t.valid.out.le ((TermTable.le_fork _).trans hle)⟩
     else G.lit false).weaken (TermTable.le_fork _)
 
 variable {L} in
 /-- Each hit holds where the step, from a state whose terms are its own, hits its target and may show it. -/
 theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) :
-    (showsHits L P gs inp a).Keeps fun X r => Forall2 (fun g hit => mayShow P g inp = true → ∀ hc M s x,
+    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) :
+    (showsHits L P gs inp a).Keeps fun X r => Forall2 (fun g hit => mayShow lf P g inp.kind = true → ∀ hc M s x,
       inp.decode M L hc = some x → a.t.val.out.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → Hits v g x (step v s x) → X.Holds M hit) gs r.val := by
   unfold showsHits
@@ -84,7 +84,7 @@ theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTar
 /-- The dead question of each target in `gs` at one step: the targets' hits (`showsHits`) judged false together
 (`TermTable.falses`); none where the target's hit folds to false. -/
 def showsAsks {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : List (Option TypedScript) :=
+    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : List (Option TypedScript) :=
   let r := showsHits L P gs inp a
   (r.val.val.attach.zip (r.tab.falses r.val.val r.val.valid)).map fun p =>
     if p.2 then none else some (a.ask ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
@@ -92,9 +92,9 @@ def showsAsks {lf : LayoutFacts v} (P : List (AnySite T)) (gs : List BehaviorTar
 variable {L} in
 /-- The `j`th dead question at a step is none where its hit holds in no model, or the question of its hit: a term
 built in a table that keeps the step's, which holds where the step hits the target and may show it. -/
-theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput L v lf n}
-    (a : StepAsk L v lf inp.stepKind) {j : Nat} (hj : j < gs.length) :
-    ∃ r : Build a.kind.tab (TmIn · .bool), (mayShow P gs[j] inp = true → ∀ hc M s x, inp.decode M L hc = some x →
+theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput lf n}
+    (a : StepAsk L v lf inp.kind) {j : Nat} (hj : j < gs.length) :
+    ∃ r : Build a.kind.tab (TmIn · .bool), (mayShow lf P gs[j] inp.kind = true → ∀ hc M s x, inp.decode M L hc = some x →
         a.t.val.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
         Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
       ((showsAsks L P gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨
@@ -117,7 +117,7 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
 
 variable {L} in
 theorem showsAsks_length [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput L v lf n) (a : StepAsk L v lf inp.stepKind) : (showsAsks L P gs inp a).length = gs.length := by
+    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : (showsAsks L P gs inp a).length = gs.length := by
   unfold showsAsks
   simp only [List.length_map, List.length_zip, List.length_attach, TermTable.falses_eq, Nat.min_self]
   exact (forall2_length (showsHits_keeps (P := P) gs inp a _ (.refl _))).symm
@@ -132,7 +132,7 @@ unsatisfiable where asked. -/
 def ShowsObligation (gs : List BehaviorTarget) (j : Nat) {lf : LayoutFacts v} (P : List (AnySite T))
     {W : NodeRef → Prop} [Runnable v]
     (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
-    (inp : SymInput L v lf senv.nT) : Prop :=
+    (inp : SymInput lf senv.nT) : Prop :=
   BoundObligation L P v chk senv coded F inp ∧
     ∀ a, stepAsk L P v senv chk coded inp = a → ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) →
       Unsat L lf.table q
@@ -165,21 +165,22 @@ section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout} {P : List (AnySite T)}
     {W : NodeRef → Prop}
 
-theorem silent_step [Runnable v] {inp : SymInput L v lf n} (h : inp.silent = true) {hc : v.caller.isStructureFree T = true} {x : Input v}
+theorem silent_step [Runnable v] {inp : SymInput lf n} (h : inp.kind.silent = true) {hc : v.caller.isStructureFree T = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
-  cases inp with
-  | query k caller payload =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | query k =>
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
     obtain ⟨_, -, hs⟩ := Step.query_done s k _ _
     rw [hs]; exact ⟨rfl, rfl⟩
-  | _ => simp [SymInput.silent] at h
+  | _ => simp [StepKind.silent] at h
 
-theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput L v lf n}
-    (h : mayShow P g inp = false) {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
+theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {inp : SymInput lf n}
+    (h : mayShow lf P g inp.kind = false) {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
   have hed := v.event_isStructureFree
-  have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
+  have noEvents : ∀ i, eventDecl v = some i → inp.kind.evs lf P i = some [] → (step v s x).events = [] := by
     intro i hi hns
     obtain ⟨a, hev⟩ := eventDecl_some hi
     obtain ⟨hq, hcas, hent, -⟩ := evs_row hns hx
@@ -217,7 +218,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
     · rw [(silent_step hsil hx s).2] at ho; cases ho
     · split at hm
       · rename_i i hi
-        have hns : inp.evs P i = some [] := by simpa using hm
+        have hns : inp.kind.evs lf P i = some [] := by simpa using hm
         obtain ⟨hq, hcas, hent, hclk⟩ := evs_row hns hx
         have hout := (Step.step_events hq hcas s hs x hent).2 (by rw [hclk, hcl])
         rcases hout with hout | hout
@@ -231,7 +232,7 @@ end
 /-- A step whose `j`th dead question has no model where it is asked does not hit the target `gs[j]`. -/
 theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length)
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     (hshow : ∀ q, (showsAsks L P gs inp a)[j]? = some (some q) → q.Refuted M)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
@@ -239,7 +240,7 @@ theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (se
     (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L P v s x)
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) : ¬ Hits v gs[j] x (step v s x) := by
-  cases hmay : mayShow P gs[j] inp
+  cases hmay : mayShow lf P gs[j] inp.kind
   · exact mayShow_sound hmay hx hinv
   intro hhit
   obtain ⟨hside, hheldH, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
@@ -287,7 +288,7 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he :
     refine r.unsat _ hfs.2.1 (hfs.1.symm ▸ senv.hdatatypes :
       L.datatypes? lf.table = some (stepAsk L P v senv chk coded inp).datatypes) ?_ (hshow _ hq)
     show (stepAsk L P v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L P v senv chk coded inp).vars
-    rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]
+    rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.tys, StepKind.sorts_eq senv.inputs]
     rfl
   · obtain ⟨i, c, y, rfl⟩ := hq
     exact query_unshown hg _ i c y

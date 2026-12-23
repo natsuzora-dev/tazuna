@@ -75,41 +75,44 @@ theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutF
     ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
   simp [initState, hy, hpb, htb]
 
-theorem valueTys_keysKeyable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
-    (inp : SymInput L v lf n) : ∀ t ∈ inp.valueTys, t.keysKeyable T = true := by
+theorem valueTys_keysKeyable {v : ServiceV T} {lf : LayoutFacts v} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
+    (k : StepKind v) : ∀ t ∈ k.valueTys lf, t.keysKeyable T = true := by
   have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.keysKeyable T = true := fun _ _ h => hK _ (ServiceIn.wire_of_line h)
   have hcaller := hline "caller" v.caller (by simp [ServiceIn.lineTypes])
   intro t ht
-  cases inp with
-  | command i _ _ =>
-    simp [SymInput.valueTys, SymInput.slots] at ht
+  cases k with
+  | command i =>
+    simp [StepKind.valueTys, StepKind.values] at ht
     rcases ht with rfl | rfl
     · exact hcaller
     · exact hline ((v.commands.get i).name ++ " payload") _
         (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))))
-  | query i _ _ =>
-    simp [SymInput.valueTys, SymInput.slots] at ht
+  | query i =>
+    simp [StepKind.valueTys, StepKind.values] at ht
     rcases ht with rfl | rfl
     · exact hcaller
     · exact hline ((v.queries.get i).name ++ " payload") _ (List.mem_append_left _ (List.mem_append_left _
         (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))))
-  | response k _ _ _ =>
-    simp [SymInput.valueTys, SymInput.slots] at ht
+  | response k =>
+    simp [StepKind.valueTys, StepKind.values] at ht
     subst ht
-    obtain ⟨-, ho, hj⟩ := shapes_wire (lf.mem_shapes (List.getElem_mem k.2))
-    cases hr : lf.shapes[k].rejection with
-    | none => simpa [responseTy, hr] using hK _ ho
-    | some j =>
-      simp [responseTy, Ty.result, Alt.tys, hK _ ho, hK _ (hj j hr)]
-  | event i _ =>
-    simp [SymInput.valueTys, SymInput.slots] at ht
+    obtain ⟨-, ho, hj⟩ := shapes_wire (lf.mem_shapes (List.getElem_mem (lf.shapeAt k).2))
+    change (lf.shape k).result ∈ _ at ho
+    change ∀ j ∈ (lf.shape k).rejection, _ at hj
+    change (responseTy (lf.shape k).result (lf.shape k).rejection).keysKeyable T = true
+    generalize lf.shape k = sh at ho hj ⊢
+    cases hr : sh.rejection with
+    | none => exact hK _ ho
+    | some j => simp [responseTy, Ty.result, Alt.tys, hK _ ho, hK _ (hj j hr)]
+  | event i =>
+    simp [StepKind.valueTys, StepKind.values] at ht
     subst ht
     exact hK _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
       (List.mem_map_of_mem (List.get_mem _ i)))))
-  | clock _ => simp [SymInput.valueTys, SymInput.slots] at ht
-  | timer j _ =>
-    simp [SymInput.valueTys, SymInput.slots] at ht
+  | clock => simp [StepKind.valueTys, StepKind.values] at ht
+  | timer j =>
+    simp [StepKind.valueTys, StepKind.values] at ht
     subst ht
     exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
 
@@ -118,27 +121,35 @@ variable (v : ServiceV T) {bnd : BoundsV T Nat v.data}
 
 /-- What encoding an input kind needs of its types: each is within the spec's table and the layout holds it under
 the table it is built in, and each value type's tables have keyable keys. -/
-def KindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) : Prop :=
-  (∀ t ∈ inp.tys, t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t) ∧
-    ∀ t ∈ inp.valueTys, t.keysKeyable T = true
+def KindAvail (lf : LayoutFacts v) (k : StepKind v) : Prop :=
+  (∀ t ∈ k.tys lf, t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t) ∧
+    ∀ t ∈ k.valueTys lf, t.keysKeyable T = true
 
 /-- The spec-level reading of `KindAvail`: each type is available under the spec's table. -/
-theorem KindAvail.spec {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} {n : Nat}
-    {inp : SymInput (Layout.ofService lf bnd) v lf n} (ha : KindAvail (bnd := bnd) v inp) :
-    ∀ t ∈ inp.tys, Avail (Layout.ofService lf bnd) T t :=
+theorem KindAvail.spec {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+    {k : StepKind v} (ha : KindAvail (bnd := bnd) v lf k) :
+    ∀ t ∈ k.tys lf, Avail (Layout.ofService lf bnd) T t :=
   fun t ht => lf.avail_pull (ha.1 t ht).2 (ha.1 t ht).1
 
-theorem KindAvail.valueTys {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} {n : Nat}
-    {inp : SymInput (Layout.ofService lf bnd) v lf n} (ha : KindAvail (bnd := bnd) v inp) :
-    ∀ t ∈ inp.valueTys, Avail (Layout.ofService lf bnd) T t :=
-  fun _ ht => ha.spec _ (SymInput.mem_tys_of_valueTys ht)
+theorem KindAvail.valueTys {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+    {k : StepKind v} (ha : KindAvail (bnd := bnd) v lf k) :
+    ∀ t ∈ k.valueTys lf, Avail (Layout.ofService lf bnd) T t :=
+  fun _ ht => ha.spec _ (StepKind.mem_tys_of_valueTys ht)
+
+theorem key_avail {lf : LayoutFacts v} {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
+    m.key.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table m.key := by
+  have hkw := (lf.tys.machines _ hm).1
+  refine ⟨hkw, fun hs => ?_⟩
+  have hs' : (Ty.tuple [m.key]).sorted lf.table = true := by
+    simp only [Ty.sorted_tuple, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true]; exact hs
+  exact (got_tuple ⟨avail_layout lf bnd (List.mem_append_left _ (List.mem_append_left _ (keyTuple_mem_stepTys hm))) hs',
+    hs'⟩ _ (List.mem_singleton_self _)).1
 
 variable (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
 include hK
 
-theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofService lf bnd) v lf n) :
-    KindAvail (bnd := bnd) v inp := by
-  refine ⟨?_, valueTys_keysKeyable hK inp⟩
+theorem kindAvail {lf : LayoutFacts v} (k : StepKind v) : KindAvail (bnd := bnd) v lf k := by
+  refine ⟨?_, valueTys_keysKeyable hK k⟩
   have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (Layout.kindsOf lf))
       (hw : t.within T.has = true) =>
     (⟨hw, avail_layout lf bnd hu⟩ :
@@ -148,49 +159,37 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
     ⟨rfl, avail_int⟩
   have hcaller := lay (t := v.caller) (List.mem_append_left _ (List.mem_append_left _ (by simp [stepTys])))
     lf.tys.caller
-  cases inp with
-  | command i x y =>
+  cases k with
+  | command i =>
     have hi := use (t := (v.commands.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))))) (lf.command_within (List.get_mem _ i))
     exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
-  | query i x y =>
+  | query i =>
     have hi := use (t := (v.queries.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))) (lf.query_within (List.get_mem _ i))
     exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
-  | response j k x y =>
-    have hi := use (t := responseTy lf.shapes[j].result lf.shapes[j].rejection) (by
+  | response j =>
+    have hi := use (t := responseTy (lf.shape j).result (lf.shape j).rejection) (by
       simp only [useTys, List.mem_append, List.mem_map]
-      exact .inl (.inr ⟨lf.shapes[j], List.getElem_mem _, rfl⟩)) (lf.shapesWithin _ (List.getElem_mem _)).2
+      exact .inl (.inr ⟨(lf.shape j), List.getElem_mem _, rfl⟩)) (lf.shapesWithin _ (List.getElem_mem _)).2
     intro t ht
-    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
+    simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
       or_false] at ht
     rcases ht with rfl | rfl
     · exact hint
     · exact hi
-  | event i x =>
+  | event i =>
     have hi := use (t := (v.subscriptions.get i).event) (by
       simp only [useTys, List.mem_append, List.mem_map]
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))) (lf.tys.subscriptions _ (List.get_mem _ i))
     exact List.forall_mem_cons.2 ⟨hi, nofun⟩
-  | clock x =>
+  | clock =>
     intro t ht
-    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
+    simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mem_singleton] at ht
     subst ht; exact hint
-  | timer j k =>
-    have hkw := (lf.tys.machines _ (List.get_mem _ j)).1
-    have ht := lay (t := .tuple [(v.machines.get j).key])
-      (List.mem_append_left _ (List.mem_append_left _ (keyTuple_mem_stepTys (List.get_mem _ j))))
-      (Ty.within_tuple.2 fun u hu => by simp only [List.mem_singleton] at hu; subst hu; exact hkw)
-    have hk : Avail (Layout.ofService lf bnd) lf.table (v.machines.get j).key :=
-      fun hs => by
-        have hs' : (Ty.tuple [(v.machines.get j).key]).sorted lf.table = true := by
-          simp only [Ty.sorted_tuple, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true]; exact hs
-        exact (got_tuple ⟨ht.2 hs', hs'⟩ _ (List.mem_singleton_self _)).1
-    intro t ht
-    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
-    subst ht; exact ⟨hkw, hk⟩
+  | timer j => exact List.forall_mem_cons.2 ⟨key_avail v (List.get_mem _ j), nofun⟩
 
 end
 
@@ -225,22 +224,22 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
     Avail (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := by
   have hK := (c.checked v hv).wireKeysKeyable
   have hg := serviceGot_ofService (bnd := bnd) hv lf
-  have one : ∀ (inp : SymInput (Layout.ofService lf bnd) v lf 1), t ∈ inp.valueTys →
-      Avail (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := fun inp h =>
-    ⟨(kindAvail (bnd := bnd) v hK inp).valueTys t h, (kindAvail (bnd := bnd) v hK inp).2 t h⟩
+  have one : ∀ k : StepKind v, t ∈ k.valueTys lf →
+      Avail (Layout.ofService lf bnd) T t ∧ t.keysKeyable T = true := fun k h =>
+    ⟨(kindAvail (bnd := bnd) v hK k).valueTys t h, (kindAvail (bnd := bnd) v hK k).2 t h⟩
   simp only [kindTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
   rcases ht with (((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
   · exact ⟨avail_of_got hg.caller, hK _ (ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes]))⟩
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.command i 0 1) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.command i) (by simp [StepKind.valueTys, StepKind.values])
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.query i 0 1) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.query i) (by simp [StepKind.valueTys, StepKind.values])
   · obtain ⟨k, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.response k 0 0 1) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.response (k.cast lf.length_shapes)) (by simp [StepKind.valueTys, StepKind.values])
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.event i 0) (by simp [SymInput.valueTys, SymInput.slots])
-  · obtain ⟨j, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.timer j 0) (by simp [SymInput.valueTys, SymInput.slots])
+    exact one (.event i) (by simp [StepKind.valueTys, StepKind.values])
+  · have hk := key_avail (bnd := bnd) (lf := lf) v hx
+    exact ⟨lf.avail_pull hk.2 hk.1, hK _ (List.mem_append_right _ (List.mem_map_of_mem hx))⟩
   · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
     exact ⟨avail_of_got hg.event, hep⟩
 

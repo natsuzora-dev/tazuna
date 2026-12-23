@@ -16,8 +16,8 @@ def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteName
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def SymInput.isClock : SymInput L v lf n → Bool
-  | .clock .. | .timer .. => true
+def _root_.Tazuna.Ir.StepKind.isClock : StepKind v → Bool
+  | .clock | .timer .. => true
   | _ => false
 
 def responseEvs (P : List (AnySite T)) (v : ServiceV T) (name : DeclaredName) (t : Ty) : Option (List Nat) :=
@@ -27,21 +27,21 @@ def responseEvs (P : List (AnySite T)) (v : ServiceV T) (name : DeclaredName) (t
     some (ss.flatMap (·.2.site.found.row E) ++ v.cascadeEvs name)
   else none
 
-def SymInput.evs (P : List (AnySite T)) (name : DeclaredName) : SymInput L v lf n → Option (List Nat)
-  | .command k _ _ => if v.quiet name then some ((v.commands.get k).decide.evs name ++ v.cascadeEvs name) else none
-  | .response k _ _ _ => responseEvs P v name (responseTy lf.shapes[k].result lf.shapes[k].rejection)
-  | .event k _ => if v.quiet name then some ((v.subscriptions.get k).wrap.evs name ++ v.cascadeEvs name) else none
-  | .clock .. | .timer .. => if v.quiet name then some (v.cascadeEvs name) else none
-  | .query .. => none
+def _root_.Tazuna.Ir.StepKind.evs (lf : LayoutFacts v) (P : List (AnySite T)) (name : DeclaredName) : StepKind v → Option (List Nat)
+  | .command k => if v.quiet name then some ((v.commands.get k).decide.evs name ++ v.cascadeEvs name) else none
+  | .response k => responseEvs P v name (responseTy (lf.shape k).result (lf.shape k).rejection)
+  | .event k => if v.quiet name then some ((v.subscriptions.get k).wrap.evs name ++ v.cascadeEvs name) else none
+  | .clock | .timer .. => if v.quiet name then some (v.cascadeEvs name) else none
+  | .query _ => none
 
-def SymInput.live (P : List (AnySite T)) (inp : SymInput L v lf n) : Option (List SiteName) :=
+def _root_.Tazuna.Ir.StepKind.live (lf : LayoutFacts v) (P : List (AnySite T)) (k : StepKind v) : Option (List SiteName) :=
   match eventDecl v with
-  | some name => (inp.evs P name).map fun ns => (v.liveSites name (fun k => ns.contains k) inp.isClock).map (·.site.name)
+  | some name => (k.evs lf P name).map fun ns => (v.liveSites name (fun d => ns.contains d) k.isClock).map (·.site.name)
   | none => none
 
-def SymInput.LiveJ (P : List (AnySite T)) (inp : SymInput L v lf n) (a : Step.Acc v) : Prop :=
-  ∀ name ns, eventDecl v = some name → inp.evs P name = some ns →
-    Step.LiveOk name (· ∈ ns) (v.liveSites name (fun k => ns.contains k) inp.isClock) a
+def _root_.Tazuna.Ir.StepKind.LiveJ (lf : LayoutFacts v) (P : List (AnySite T)) (k : StepKind v) (a : Step.Acc v) : Prop :=
+  ∀ name ns, eventDecl v = some name → k.evs lf P name = some ns →
+    Step.LiveOk name (· ∈ ns) (v.liveSites name (fun d => ns.contains d) k.isClock) a
 
 end
 
@@ -64,12 +64,13 @@ theorem responseEvs_some {P : List (AnySite T)} {name : DeclaredName} {t : Ty} {
     exact List.mem_append_left _ (List.mem_flatMap.2 ⟨s, hs', hk⟩)
   · cases h
 
-theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P name = some ns)
+theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput lf n} {ns : List Nat} (h : inp.kind.evs lf P name = some ns)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
-    Quiet name v ∧ (∀ k ∈ v.cascadeEvs name, k ∈ ns) ∧ Step.EntryOk P name (· ∈ ns) x ∧ x.isClock = inp.isClock := by
-  cases inp with
-  | command k caller payload =>
-    simp only [SymInput.evs] at h
+    Quiet name v ∧ (∀ k ∈ v.cascadeEvs name, k ∈ ns) ∧ Step.EntryOk P name (· ∈ ns) x ∧ x.isClock = inp.kind.isClock := by
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | command k =>
+    simp only [StepKind.evs] at h
     split at h
     · rename_i hq
       cases h
@@ -78,12 +79,12 @@ theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk,
         fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h
-  | response k j to value =>
+  | response k =>
     obtain ⟨hq, hcas, ht, hs⟩ := responseEvs_some h
     obtain ⟨-, m, y, rfl, -⟩ := decode_response hx
     exact ⟨quiet_facts hq, hcas, ⟨ht, hs⟩, rfl⟩
-  | event k value =>
-    simp only [SymInput.evs] at h
+  | event k =>
+    simp only [StepKind.evs] at h
     split at h
     · rename_i hq
       cases h
@@ -91,16 +92,16 @@ theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v
       obtain ⟨y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk, fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h
-  | clock advance =>
-    simp only [SymInput.evs] at h
+  | clock =>
+    simp only [StepKind.evs] at h
     split at h
     · rename_i hq
       cases h
       obtain ⟨_, rfl, -⟩ := decode_clock hx
       exact ⟨quiet_facts hq, fun k hk => hk, trivial, rfl⟩
     · cases h
-  | timer j key =>
-    simp only [SymInput.evs] at h
+  | timer j =>
+    simp only [StepKind.evs] at h
     split at h
     · rename_i hq
       cases h
@@ -109,15 +110,15 @@ theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v
     · cases h
   | query => cases h
 
-theorem evs_quiet {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P name = some ns) :
+theorem evs_quiet {P : List (AnySite T)} {name : DeclaredName} {kd : StepKind v} {ns : List Nat} (h : kd.evs lf P name = some ns) :
     Quiet name v ∧ ∀ k ∈ v.cascadeEvs name, k ∈ ns := by
-  cases inp with
-  | response k j to value =>
+  cases kd with
+  | response k =>
     obtain ⟨hq, hcas, -, -⟩ := responseEvs_some h
     exact ⟨quiet_facts hq, hcas⟩
   | query => cases h
   | _ =>
-    simp only [SymInput.evs] at h
+    simp only [StepKind.evs] at h
     split at h
     · rename_i hq
       cases h
@@ -126,10 +127,10 @@ theorem evs_quiet {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L
 
 variable {P : List (AnySite T)} {W : NodeRef → Prop}
 
-theorem liveJ_site {inp : SymInput L v lf n} {a : Step.Acc v} (ha : inp.LiveJ P a) :
-    ∀ o ∈ a.own, ∀ l, inp.live P = some l → o.1.site ∈ l := by
+theorem liveJ_site {kd : StepKind v} {a : Step.Acc v} (ha : kd.LiveJ lf P a) :
+    ∀ o ∈ a.own, ∀ l, kd.live lf P = some l → o.1.site ∈ l := by
   intro o ho l hl
-  unfold SymInput.live at hl
+  unfold StepKind.live at hl
   split at hl
   · rename_i name hi
     obtain ⟨ns, hns, rfl⟩ := Option.map_eq_some_iff.1 hl
@@ -140,18 +141,18 @@ theorem liveJ_site {inp : SymInput L v lf n} {a : Step.Acc v} (ha : inp.LiveJ P 
     | query _ _ _ _ f _ => exact List.mem_map.2 ⟨_, hr, rfl⟩
   · cases hl
 
-theorem liveJ_run [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} {a : Step.Acc v} (ha : inp.LiveJ P a)
-    (o : OwnSend v) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
+theorem liveJ_run [Runnable v] (hv : v.Reach P W) {kd : StepKind v} {a : Step.Acc v} (ha : kd.LiveJ lf P a)
+    (o : OwnSend v) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : kd.LiveJ lf P a' := by
   intro name ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   exact Step.liveOk_runOwn hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha name ns hi hns) o ((ha name ns hi hns).1.own o ho) h
 
-theorem liveJ_apply [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} (s : State v)
+theorem liveJ_apply [Runnable v] (hv : v.Reach P W) {kd : StepKind v} (s : State v)
     (evs : List (v.event.den0 T))
-    (hok : ∀ name ns, eventDecl v = some name → inp.evs P name = some ns →
+    (hok : ∀ name ns, eventDecl v = some name → kd.evs lf P name = some ns →
       ∀ ev ∈ evs, ∀ h : v.event.isStructureFree T = true, Ok (T := T) name (· ∈ ns) v.event (Ty.up _ h ev))
-    {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = a) : inp.LiveJ P a := by
+    {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = a) : kd.LiveJ lf P a := by
   subst h
   intro name ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
@@ -159,10 +160,10 @@ theorem liveJ_apply [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} (s
     Step.applyEvents_live hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok name ns hi hns) _ (fun _ h => by cases h)⟩
 
-theorem liveJ_clock (hv : v.Reach P W) {inp : SymInput L v lf n} (hcl : inp.isClock = true) (s : State v)
+theorem liveJ_clock (hv : v.Reach P W) {kd : StepKind v} (hcl : kd.isClock = true) (s : State v)
     (t : Option (TimerRef v)) {s' : State v} {reqs : List (Requester T × RequestV T v.event)}
     (hf : Step.fire s t = some (s', reqs)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
-    inp.LiveJ P (Step.start { state := s' } reqs hok) := by
+    kd.LiveJ lf P (Step.start { state := s' } reqs hok) := by
   intro name ns hi hns
   rw [hcl]
   obtain ⟨hq, hc⟩ := evs_quiet hns
@@ -170,13 +171,13 @@ theorem liveJ_clock (hv : v.Reach P W) {inp : SymInput L v lf n} (hcl : inp.isCl
     Step.start_queue _ _ _ (fun _ h => by cases h)
       (Step.fire_live hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
-theorem liveJ_command [Runnable v] (hv : v.Reach P W) (k : Fin v.commands.length) {sc si : Nat} (s : State v)
+theorem liveJ_command [Runnable v] (hv : v.Reach P W) (k : Fin v.commands.length) (s : State v)
     (caller : v.caller.den0 T) (payload : (v.commands.get k).payload.den0 T) {evs : List (v.event.den0 T)}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.data caller payload, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
-    (SymInput.command (L := L) (lf := lf) (slots := n) k sc si).LiveJ P a := by
+    (StepKind.command k).LiveJ lf P a := by
   refine liveJ_apply hv _ evs (fun name ns hi hns => ?_) h
-  simp only [SymInput.evs] at hns
+  simp only [StepKind.evs] at hns
   split at hns
   · rename_i hqb
     cases hns
@@ -192,12 +193,12 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P W) (k : Fin v.commands.length
       simp [Ty.commandContext, Alt.tys, hin, hq.data, hq.caller]) _)) hdec
   · cases hns
 
-theorem liveJ_event [Runnable v] (hv : v.Reach P W) (k : Fin v.subscriptions.length) {sv : Nat} (s : State v)
+theorem liveJ_event [Runnable v] (hv : v.Reach P W) (k : Fin v.subscriptions.length) (s : State v)
     (value : (v.subscriptions.get k).event.den0 T) {a : Step.Acc v}
     (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = a) :
-    (SymInput.event (L := L) (lf := lf) (slots := n) k sv).LiveJ P a := by
+    (StepKind.event k).LiveJ lf P a := by
   refine liveJ_apply hv _ _ (fun name ns hi hns => ?_) h
-  simp only [SymInput.evs] at hns
+  simp only [StepKind.evs] at hns
   split at hns
   · rename_i hqb
     cases hns
@@ -214,10 +215,10 @@ theorem liveJ_event [Runnable v] (hv : v.Reach P W) (k : Fin v.subscriptions.len
       (oks_free _ (by simpa using hΓ) _)) _ (oks_free _ (by simpa using hevt) _)
   · cases hns
 
-theorem liveJ_onResponse [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf n} {t : Ty}
-    (hevs : ∀ name ns, inp.evs P name = some ns → responseEvs P v name t = some ns)
+theorem liveJ_onResponse [Runnable v] (hv : v.Reach P W) {kd : StepKind v} {t : Ty}
+    (hevs : ∀ name ns, kd.evs lf P name = some ns → responseEvs P v name t = some ns)
     (f : Fun T (.fn [t] (.list v.event))) (hf : f.asSite ∈ P) (s : State v) (value : t.den0 T) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } (f.fn (value, ())) = a) : inp.LiveJ P a := by
+    (h : Step.applyEvents { state := s } (f.fn (value, ())) = a) : kd.LiveJ lf P a := by
   refine liveJ_apply hv _ _ (fun name ns hi hns => ?_) h
   obtain ⟨-, -, ht, hs⟩ := responseEvs_some (hevs name ns hns)
   obtain ⟨hΓ, hev⟩ := hs _ (mem_sitesOf_self hf)
@@ -226,13 +227,13 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P W) {inp : SymInput L v lf 
   have hf' := f.ok_eval (okV := (· ∈ ns)) hev (oks_free _ (by simpa using hΓ) _)
   exact fn_events _ hps (value, ()) (Ok_list.1 (Ok_fn.1 hf' _ (oks_free _ (by simp [ht]) _)))
 
-theorem liveJ_response [Runnable v] (hv : v.Reach P W) {k : Fin lf.shapes.length} {j : Fin n} {toT valT : Nat}
-    (hin : lf.shapes[k].onResponse.any ∈ P) (s : State v)
-    (value : (responseTy lf.shapes[k].result lf.shapes[k].rejection).den0 T)
-    (env : (Ty.tuple lf.shapes[k].responseΓ).den0 T) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } ((lf.shapes[k].onResponse.fn env).fn (value, ())) = a) :
-    (SymInput.response (L := L) k j toT valT).LiveJ P a :=
-  liveJ_onResponse hv (fun _ _ h => by simpa [SymInput.evs] using h) (lf.shapes[k].onResponse.fn env) hin s value h
+theorem liveJ_response [Runnable v] (hv : v.Reach P W) {k : Fin (shapes v).length}
+    (hin : (lf.shape k).onResponse.any ∈ P) (s : State v)
+    (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T)
+    (env : (Ty.tuple (lf.shape k).responseΓ).den0 T) {a : Step.Acc v}
+    (h : Step.applyEvents { state := s } (((lf.shape k).onResponse.fn env).fn (value, ())) = a) :
+    (StepKind.response k).LiveJ lf P a :=
+  liveJ_onResponse hv (fun _ _ h => by simpa [StepKind.evs] using h) ((lf.shape k).onResponse.fn env) hin s value h
 
 end
 

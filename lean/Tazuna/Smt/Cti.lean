@@ -49,7 +49,7 @@ theorem decode_inv {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P
 
 theorem ask_soundOf [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
     (senv : ServiceEnv L P v lf)
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool} {ctx : List (Tm .bool)}
     (hq : q.asked.val.context = a.kind.targetsContext ++ ctx ∧ q.asked.val.asserts = [goal])
     (hM : ∀ c ∈ q.asked.val.context ++ q.asked.val.asserts, q.asked.tab.Holds M c)
@@ -85,7 +85,7 @@ theorem ask_soundOf [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (
 
 theorem cti_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
     (senv : ServiceEnv L P v lf)
-    (inp : SymInput L v lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
+    (inp : SymInput lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)
     {s : State v} (hS : (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf =

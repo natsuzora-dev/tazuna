@@ -45,7 +45,7 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v lf n
 
 def StatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
     (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (coded : StateCoded L lf) (ks : List (SymInput L v lf senv.nT × KindStatus)) : Prop :=
+    (coded : StateCoded L lf) (ks : List (SymInput lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
 
@@ -78,7 +78,7 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
   | skipped => exact absurd rfl (hskip _ hst)
 
 theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
       questions L P v senv chk coded inp = (gs, qs) ∧ k.Reads L qs ∧
@@ -95,7 +95,7 @@ theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
     List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, by simp [hm]⟩, rfl⟩⟩
 
 theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput L v lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
     fits = true ∧ ∀ inp ∈ proveInputs v lf senv.nT
     (stateWidth v), FaultObligation L P v chk senv coded g False inp := by
@@ -121,7 +121,7 @@ theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
 
 
 theorem faultVerdict_proved (he : v.Equivariant)
-    {g : FaultTarget} {ks : List (SymInput L v lf senv.nT × KindStatus)}
+    {g : FaultTarget} {ks : List (SymInput lf senv.nT × KindStatus)}
     (hr : StatusesRead L P v chk senv coded ks) (h0 : initFits L lf = true)
     (h : faultVerdict g (inputsFit L lf) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
@@ -132,7 +132,7 @@ theorem faultVerdict_proved (he : v.Equivariant)
   exact proved_sound chk he senv g f hf hinit h0 hfits hq is hvalid hib x hxb
 
 theorem faultVerdict_within (he : v.Equivariant)
-    {g : FaultTarget} {fits : Bool} {ks : List (SymInput L v lf senv.nT × KindStatus)}
+    {g : FaultTarget} {fits : Bool} {ks : List (SymInput lf senv.nT × KindStatus)}
     (hr : StatusesRead L P v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))

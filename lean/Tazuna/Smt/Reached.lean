@@ -170,7 +170,7 @@ theorem within_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (h
       rw [he'.result]
       exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
-theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {k : StepKind} {out : StepOut L v lf k} {s : State v}
+theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (he : Embeddable v lf) {k : StepKind v} {out : StepOut L v lf k} {s : State v}
     {x : Input v} {r : Stepped v} (h : out.Rel X M L lf s x r) (hs : Within L lf s) : Within L lf r.state := by
   have hf : ∀ k, Within L lf ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h

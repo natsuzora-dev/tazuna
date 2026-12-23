@@ -181,8 +181,7 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
 
 theorem stepAsk_sorts {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] (chk : Checked P W v)
     {lf : LayoutFacts v}
-    (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput L v lf senv.nT}
-    (hin : inp ∈ stepInputs v lf senv.nT (stateWidth v)) :
+    (hL : SortedLayout L lf.table) {senv : ServiceEnv L P v lf} (coded : StateCoded L lf) {inp : SymInput lf senv.nT} :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
   obtain ⟨q, hq, -, -⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
   have ht := questions_tys rfl q hq
@@ -191,7 +190,7 @@ theorem stepAsk_sorts {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop
   rw [ht] at ht'
   rcases List.mem_append.1 ht' with ht' | ht'
   · exact stateTys_isStructureFree lf t ht'
-  · exact lf.isStructureFree_push (stepInputs_within hin t ht') (stepInputs_isStructureFree chk.callerStructureFree hin t ht')
+  · exact lf.isStructureFree_push (inp.kind.tys_within t ht') (inp.kind.tys_isStructureFree chk.callerStructureFree t ht')
 end
 
 end Tazuna.Smt

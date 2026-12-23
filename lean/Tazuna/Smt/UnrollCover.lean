@@ -11,30 +11,17 @@ variable {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- Whether the kind is the input's: the same command, query or subscription, a clock line, or a response at a shape
 whose responses have the response's type. -/
-def SymInput.isOf {L : Layout} {n : Nat} (x : Input v) : SymInput L v lf n → Bool
-  | .command i _ _ => match x with | .command i' _ _ => i == i' | _ => false
-  | .query i _ _ => match x with | .query i' _ _ => i == i' | _ => false
-  | .response k _ _ _ => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy lf.shapes[k].result lf.shapes[k].rejection) t).isSome | _ => false
-  | .event i _ => match x with | .event i' _ => i == i' | _ => false
-  | .clock _ => match x with | .clock _ => true | _ => false
+def _root_.Tazuna.Ir.StepKind.isOf (lf : LayoutFacts v) (x : Input v) : StepKind v → Bool
+  | .command i => match x with | .command i' _ _ => i == i' | _ => false
+  | .query i => match x with | .query i' _ _ => i == i' | _ => false
+  | .response k => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy (lf.shape k).result (lf.shape k).rejection) t).isSome | _ => false
+  | .event i => match x with | .event i' _ => i == i' | _ => false
+  | .clock => match x with | .clock _ => true | _ => false
   | .timer j _ => match x with | .timer t => j == t.machine | _ => false
 
-theorem SymInput.isOf_of_kind {L : Layout} {n : Nat} {x : Input v} {inp : SymInput L v lf n}
-    (h : x.kind = inp.kind) (ha : inp.kind ≠ .response) : inp.isOf x = true := by
-  cases inp with
-  | response => simp [SymInput.kind] at ha
-  | clock _ =>
-    cases x with
-    | clock _ => rfl
-    | _ => simp [Input.kind, SymInput.kind] at h
-  | timer j _ =>
-    cases x with
-    | timer t => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
-    | _ => simp [Input.kind, SymInput.kind] at h
-  | _ =>
-    cases x with
-    | clock _ | timer _ => simp [Input.kind, SymInput.kind] at h
-    | _ => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
+theorem _root_.Tazuna.Ir.StepKind.isOf_of_pick {x : Input v} {k : StepKind v} (h : x.pick = k.pick)
+    (hr : k.pick ≠ .response) : k.isOf lf x = true := by
+  cases k <;> cases x <;> simp_all [StepKind.isOf, Input.pick, StepKind.pick]
 
 variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
@@ -48,14 +35,14 @@ noncomputable def someVal (T : TypeTable) (t : Ty) : Val :=
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
 kind is the input's and they fit; for another response kind, the response's wire id and some value; else some value of each sort. -/
-noncomputable def kindVals (hc : v.caller.isStructureFree T = true) {n : Nat} (x : Input v) (inp : SymInput L v lf n) :
+noncomputable def kindVals (lf : LayoutFacts v) (hc : v.caller.isStructureFree T = true) (x : Input v) (k : StepKind v) :
     List Val :=
-  match inp.isOf x, unrollVals L hc x with
+  match k.isOf lf x, unrollVals L hc x with
   | true, some vs => vs
   | _, _ =>
-    match inp, x with
-    | .response .., .response to _ => .int (Int.ofNat to) :: (inp.tys.drop 1).map (someVal L T)
-    | _, _ => inp.tys.map (someVal L T)
+    match k, x with
+    | .response _, .response to _ => .int (Int.ofNat to) :: ((k.tys lf).drop 1).map (someVal L T)
+    | _, _ => (k.tys lf).map (someVal L T)
 
 end
 
@@ -66,10 +53,10 @@ variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → 
 /-- Where a response's slot holds the request it names, of the shape `k`, the state has that request, of the shape's
 response type. -/
 theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT)
+    (k : Fin (shapes v).length) (j : Fin senv.nT)
     (hhit : pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true) :
-    ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.result = lf.shapes[k].result ∧
-      p.request.rejection = lf.shapes[k].rejection := by
+    ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.result = (lf.shape k).result ∧
+      p.request.rejection = (lf.shape k).rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   obtain ⟨d, n, dt, sv, hc, hl, rfl, hl2, ys, hperm, hh⟩ := (RelWith_table L).1 htbl
   have hco := collD_coll senv.hT
@@ -108,11 +95,11 @@ theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s
     simp only [Val.is, Nat.zero_add, Bool.and_eq_true, beq_iff_eq] at hzis
     omega
   subst j'
-  rw [List.getElem?_eq_getElem k.2] at hj'
+  rw [show lf.shapes[(k : Nat)]? = some (lf.shape k) from List.getElem?_eq_getElem (lf.shapeAt k).2] at hj'
   cases hj'
-  refine ⟨lf.shapes[k].pending to fx, ?_, rfl, rfl⟩
+  refine ⟨(lf.shape k).pending to fx, ?_, rfl, rfl⟩
   rw [find?_perm_ids hlist (pendingList_nodup _ tbl)]
-  change _ = some (lf.shapes[(k : Nat)].pending to fx)
+  change _ = some ((lf.shape k).pending to fx)
   rw [← hpo, ← hkey]
   exact find_pending lf tbl.1 tbl.2 y (hperm.mem_iff.1 hy)
 
@@ -121,33 +108,22 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b : Nat) →
-    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (c + ·)) →
-    ∀ x ∈ (placeKinds ks b).1, ∃ pre post c, (placeKinds ks b).1 = pre ++ x :: post ∧
-      c = b + (pre.flatMap SymInput.tys).length ∧ (∃ p ∈ ks, x = p.2 c)
-  | [], b, _ => fun _ h => by cases h
-  | (w, f) :: ks, b, hk => by
-    have hf := hk (w, f) (by simp) b
-    have ih := placeKinds_split ks (b + w) fun p hp => hk p (by simp [hp])
+theorem placeCases_split : (cs : List (StepCase v n)) → (b : Nat) →
+    ∀ x ∈ (placeCases lf cs b).1, ∃ pre post, (placeCases lf cs b).1 = pre ++ x :: post ∧
+      x.base = b + (pre.flatMap SymInput.tys).length
+  | [], b => fun _ h => by cases h
+  | c :: cs, b => by
     intro x hm
-    simp only [placeKinds, List.mem_cons] at hm ⊢
+    simp only [placeCases, List.mem_cons] at hm ⊢
     rcases hm with rfl | hm
-    · exact ⟨[], _, b, rfl, by simp, (w, f), by simp, rfl⟩
-    · obtain ⟨pre, post, c, he, hc, p, hp, rfl⟩ := ih x hm
-      refine ⟨f b :: pre, post, c, by rw [he]; rfl, ?_, p, by simp [hp], rfl⟩
-      simp only [List.flatMap_cons, List.length_append, hf.1, hc]
-      omega
+    · exact ⟨[], _, rfl, rfl⟩
+    · obtain ⟨pre, post, he, hb⟩ := placeCases_split cs (b + (c.kind.tys lf).length) x hm
+      refine ⟨⟨c, b⟩ :: pre, post, by rw [he]; rfl, ?_⟩
+      rw [hb, List.flatMap_cons, List.length_append, SymInput.tys, Nat.add_assoc]
 
-theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput L v lf n))) → (b : Nat) →
-    ∀ p ∈ ks, ∃ c, p.2 c ∈ (placeKinds ks b).1
-  | [], _ => fun _ h => by cases h
-  | (w, f) :: ks, b => by
-    intro p hp
-    simp only [placeKinds, List.mem_cons] at hp ⊢
-    rcases hp with rfl | hp
-    · exact ⟨b, .inl rfl⟩
-    · obtain ⟨c, hc⟩ := placeKinds_mem ks (b + w) p hp
-      exact ⟨c, .inr hc⟩
+theorem placeCases_mem : (cs : List (StepCase v n)) → (b : Nat) → ∀ c ∈ cs, ∃ b', ⟨c, b'⟩ ∈ (placeCases lf cs b).1
+  | _ :: _, b, _, .head _ => ⟨b, .head _⟩
+  | _ :: _, _, _, .tail _ h => (placeCases_mem _ _ _ h).imp fun _ => .tail _
 
 end
 
@@ -169,16 +145,16 @@ theorem pick_of_eq {b : Nat} {m n : Nat} (h : M.vars b = .int (n : Int)) (hb : M
 
 variable (hc : v.caller.isStructureFree T = true)
 
-theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput L v lf n} {vs : List Val} (hi : inp.isOf x = true)
-    (hv : unrollVals L hc x = some vs) : kindVals L hc x inp = vs := by
+theorem kindVals_of {x : Input v} {k : StepKind v} {vs : List Val} (hi : k.isOf lf x = true)
+    (hv : unrollVals L hc x = some vs) : kindVals L lf hc x k = vs := by
   simp [kindVals, hi, hv]
 
-theorem kindVals_response {n : Nat} {k : Fin lf.shapes.length} {j : Fin n} {toT valT : Nat} {to : Nat} {w : WireVal T}
+theorem kindVals_response {k : Fin (shapes v).length} {to : Nat} {w : WireVal T}
     (hv : (unrollVals L hc (.response to w)).isSome = true) :
-    (kindVals L hc (.response to w) (.response k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
+    (kindVals L lf hc (.response to w) (.response k))[0]? = some (.int (Int.ofNat to)) := by
   obtain ⟨vs, hvs⟩ := Option.isSome_iff_exists.1 hv
   obtain ⟨t, value⟩ := w
-  cases hi : (SymInput.response (v := v) (lf := lf) k j toT valT).isOf (.response to ⟨t, value⟩)
+  cases hi : (StepKind.response k).isOf lf (.response to ⟨t, value⟩)
   · rw [kindVals, hi]
     rfl
   · rw [kindVals_of hc hi hvs]
@@ -187,136 +163,93 @@ theorem kindVals_response {n : Nat} {k : Fin lf.shapes.length} {j : Fin n} {toT 
     · obtain ⟨w, -, rfl⟩ := map_some.1 hvs; rfl
     · cases hvs
 
-
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    {lf : LayoutFacts v}
-  (hc : v.caller.isStructureFree T = true) (senv : ServiceEnv L P v lf)
-
 /-- A kind the selector picks, in the case its step asks about, is the kind of the input `x` whose pick the selector
-holds, where the step takes `x` and the kind's constants take `x`'s values. -/
-theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L v lf senv.nT)}
-    (hp : p ∈ unrollKinds (L := L) v lf senv.nT ans) (c : Nat) {s : State v} {w : Val} (hpend : PendingRel L lf w s.pending)
+holds, where the step takes `x` and the kind's variables take `x`'s values. -/
+theorem isOf_of_picks [Runnable v] (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {s : State v} {w : Val}
+    (hpend : PendingRel L lf w s.pending)
     {x : Input v} (hno : (step v s x).outcome ≠ .halted (.notEnabled .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
-    (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
-    (he : (p.2 c).kind = x.kind) (hhit : (p.2 c).hits senv.toStepEnv M w = true) : (p.2 c).isOf x = true := by
-  replace hp := mem_unrollKinds hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · exact SymInput.isOf_of_kind he.symm (by simp [SymInput.kind])
-  · exact SymInput.isOf_of_kind he.symm (by simp [SymInput.kind])
-  · split at hp
-    · simp only [List.mem_flatMap, List.mem_map] at hp
-      obtain ⟨k, -, j, -, rfl⟩ := hp
-      cases x with
-      | response to w' =>
-        obtain ⟨ty, value⟩ := w'
-        have hk0 := kindVals_response (k := k) (j := j) (toT := c) (valT := c + 1) hc hv
-        have h0 := hvars 0 (List.getElem?_eq_some_iff.1 hk0).1
-        rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0
-        simp only [SymInput.hits, h0] at hhit
-        obtain ⟨p', hf, hout, hrej⟩ := hit_find s hpend senv.toStepEnv k j hhit
-        obtain ⟨p'', hf', hty⟩ := response_found hno
-        rw [hf] at hf'
-        cases hf'
-        simp only [SymInput.isOf]
-        rw [hty, hout, hrej]
-        exact Ty_same_self _
-      | _ => simp [Input.kind, SymInput.kind] at he
-    · cases hp
-  · exact SymInput.isOf_of_kind he.symm (by simp [SymInput.kind])
-  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact SymInput.isOf_of_kind he.symm (by simp [SymInput.kind])
+    (hvars : ∀ q (h : q < (kindVals L lf hc x inp.kind).length), M.vars (inp.base + q) = (kindVals L lf hc x inp.kind)[q])
+    (he : inp.kind.pick = x.pick) (hhit : inp.hits senv.toStepEnv M w = true) : inp.kind.isOf lf x = true := by
+  by_cases hr : inp.kind.pick = .response
+  · obtain ⟨⟨kd, slot⟩, c⟩ := inp
+    cases kd <;> simp only [StepKind.pick, reduceCtorEq] at hr
+    rename_i k
+    cases x with
+    | response to w' =>
+      obtain ⟨ty, value⟩ := w'
+      have hk0 := kindVals_response (lf := lf) (k := k) hc hv
+      have h0 := hvars 0 (List.getElem?_eq_some_iff.1 hk0).1
+      rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0
+      simp only [SymInput.hits, h0] at hhit
+      obtain ⟨p', hf, hout, hrej⟩ := hit_find s hpend senv.toStepEnv k slot hhit
+      obtain ⟨p'', hf', hty⟩ := response_found hno
+      rw [hf] at hf'
+      cases hf'
+      simp only [StepKind.isOf]
+      rw [hty, hout, hrej]
+      exact Ty_same_self _
+    | _ => simp [Input.pick, StepKind.pick] at he
+  · exact StepKind.isOf_of_pick he.symm hr
 
-end
-
-section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-
-theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v lf n)}
-    (hp : p ∈ unrollKinds (L := L) v lf n ans) (c : Nat) {x : Input v} {vs : List Val}
-    (hv : unrollVals L hc x = some vs)
-    (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
-    (hi : (p.2 c).isOf x = true) : (p.2 c).decode M L hc = some x := by
+theorem decode_of_isOf {n : Nat} {inp : SymInput lf n} {x : Input v} {vs : List Val} (hv : unrollVals L hc x = some vs)
+    (hvars : ∀ q (h : q < (kindVals L lf hc x inp.kind).length), M.vars (inp.base + q) = (kindVals L lf hc x inp.kind)[q])
+    (hi : inp.kind.isOf lf x = true) : inp.decode M L hc = some x := by
   rw [kindVals_of hc hi hv] at hvars
-  replace hp := mem_unrollKinds hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · cases x with
-    | command i' caller payload =>
-      simp only [SymInput.isOf, beq_iff_eq] at hi
-      subst hi
-      obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
-      obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-      have h0 := hvars 0 (by simp)
-      have h1 := hvars 1 (by simp)
-      simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp [SymInput.decode, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
-      exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
-    | _ => simp [SymInput.isOf] at hi
-  · cases x with
-    | query i' caller payload =>
-      simp only [SymInput.isOf, beq_iff_eq] at hi
-      subst hi
-      obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
-      obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-      have h0 := hvars 0 (by simp)
-      have h1 := hvars 1 (by simp)
-      simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp [SymInput.decode, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
-      exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
-    | _ => simp [SymInput.isOf] at hi
-  · split at hp
-    · simp only [List.mem_flatMap, List.mem_map] at hp
-      obtain ⟨k, -, j, -, rfl⟩ := hp
-      cases x with
-      | response to w =>
-        obtain ⟨t, value⟩ := w
-        simp only [SymInput.isOf] at hi
-        have heq := eq_of_same hi
-        subst heq
-        simp only [unrollVals, inputVals] at hv
-        split at hv
-        · rename_i htd
-          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-          have h0 := hvars 0 (by simp)
-          have h1 := hvars 1 (by simp)
-          simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          simp [SymInput.decode, decodeResponse, h0, h1, natOf]
-          exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
-        · cases hv
-      | _ => simp [SymInput.isOf] at hi
-    · cases hp
-  · cases x with
-    | event i' value =>
-      simp only [SymInput.isOf, beq_iff_eq] at hi
-      subst hi
+  obtain ⟨⟨kd, slot⟩, c⟩ := inp
+  cases kd <;> cases x <;> simp only [StepKind.isOf, beq_iff_eq, Bool.false_eq_true] at hi
+  case command =>
+    subst hi
+    obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
+    obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
+    have h0 := hvars 0 (by simp)
+    have h1 := hvars 1 (by simp)
+    simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
+    simp [SymInput.decode, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
+    exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
+  case query =>
+    subst hi
+    obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
+    obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
+    have h0 := hvars 0 (by simp)
+    have h1 := hvars 1 (by simp)
+    simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
+    simp [SymInput.decode, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
+    exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
+  case response w =>
+    obtain ⟨t, value⟩ := w
+    have heq := eq_of_same hi
+    subst heq
+    simp only [unrollVals, inputVals] at hv
+    split at hv
+    · rename_i htd
       obtain ⟨w, hw, rfl⟩ := map_some.1 hv
       have h0 := hvars 0 (by simp)
-      simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-      simp [SymInput.decode, h0]
-      exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
-    | _ => simp [SymInput.isOf] at hi
-  · rcases hp with rfl | ⟨j, -, rfl⟩
-    · cases x with
-      | clock advance =>
-        cases hv
-        have h0 := hvars 0 (by simp)
-        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-        simp [SymInput.decode, h0, natOf]
-      | _ => simp [SymInput.isOf] at hi
-    · cases x with
-      | timer t =>
-        simp only [SymInput.isOf, beq_iff_eq] at hi
-        subst hi
-        simp only [unrollVals, inputVals] at hv
-        obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-        have h0 := hvars 0 (by simp)
-        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-        simp [SymInput.decode, h0]
-        exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
-      | _ => simp [SymInput.isOf] at hi
+      have h1 := hvars 1 (by simp)
+      simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
+      simp [SymInput.decode, decodeResponse, h0, h1, natOf]
+      exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
+    · cases hv
+  case event =>
+    subst hi
+    obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+    have h0 := hvars 0 (by simp)
+    simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+    simp [SymInput.decode, h0]
+    exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
+  case clock =>
+    cases hv
+    have h0 := hvars 0 (by simp)
+    simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+    simp [SymInput.decode, h0, natOf]
+  case timer =>
+    subst hi
+    simp only [unrollVals, inputVals] at hv
+    obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+    have h0 := hvars 0 (by simp)
+    simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+    simp [SymInput.decode, h0]
+    exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
 
 end
 
@@ -334,70 +267,35 @@ theorem someVals_sorted : (ts : List Ty) → Forall2 (SortedIf L T) ts (ts.map (
   | [] => trivial
   | t :: ts => ⟨someVal_sorted t, someVals_sorted ts⟩
 
-theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v lf n)}
-    (hp : p ∈ unrollKinds (L := L) v lf n ans) (c : Nat) (x : Input v) :
-    Forall2 (SortedIf L T) (p.2 c).tys (kindVals L hc x (p.2 c)) := by
+theorem kindVals_sorted (k : StepKind v) (x : Input v) :
+    Forall2 (SortedIf L T) (k.tys lf) (kindVals L lf hc x k) := by
   unfold kindVals
   split
   · rename_i vs hi hv
-    replace hp := mem_unrollKinds hp
-    rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-    · cases x with
-      | command i' caller payload =>
-        simp only [SymInput.isOf, beq_iff_eq] at hi
-        subst hi
-        obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
-        obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
-      | _ => simp [SymInput.isOf] at hi
-    · cases x with
-      | query i' caller payload =>
-        simp only [SymInput.isOf, beq_iff_eq] at hi
-        subst hi
-        obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
-        obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
-      | _ => simp [SymInput.isOf] at hi
-    · split at hp
-      · simp only [List.mem_flatMap, List.mem_map] at hp
-        obtain ⟨k, -, j, -, rfl⟩ := hp
-        cases x with
-        | response to w =>
-          obtain ⟨t, value⟩ := w
-          simp only [SymInput.isOf] at hi
-          have heq := eq_of_same hi
-          subst heq
-          simp only [unrollVals, inputVals] at hv
-          split at hv
-          · obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-            exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
-          · cases hv
-        | _ => simp [SymInput.isOf] at hi
-      · cases hp
-    · cases x with
-      | event i' value =>
-        simp only [SymInput.isOf, beq_iff_eq] at hi
-        subst hi
-        obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-        exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
-      | _ => simp [SymInput.isOf] at hi
-    · rcases hp with rfl | ⟨j, -, rfl⟩
-      · cases x with
-        | clock advance => cases hv; exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, trivial⟩
-        | _ => simp [SymInput.isOf] at hi
-      · cases x with
-        | timer t =>
-          simp only [SymInput.isOf, beq_iff_eq] at hi
-          subst hi
-          simp only [unrollVals, inputVals] at hv
-          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-          exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
-        | _ => simp [SymInput.isOf] at hi
-  · generalize p.2 c = inp
-    cases inp <;> cases x <;> first
+    cases k <;> cases x <;> simp only [StepKind.isOf, beq_iff_eq, Bool.false_eq_true] at hi
+    case command | query =>
+      subst hi
+      obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
+      obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
+      exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
+    case response w =>
+      obtain ⟨t, value⟩ := w
+      have heq := eq_of_same hi
+      subst heq
+      simp only [unrollVals, inputVals] at hv
+      split at hv
+      · obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+        exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
+      · cases hv
+    case clock => cases hv; exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, trivial⟩
+    case event | timer =>
+      subst hi
+      simp only [unrollVals, inputVals] at hv
+      obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+      exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
+  · cases k <;> cases x <;> first
       | exact someVals_sorted _
       | exact ⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, someVals_sorted _⟩
-
 
 end
 
@@ -406,7 +304,7 @@ variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : Service
     (hc : v.caller.isStructureFree T = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
-  .int (x.kind.pick : Int) :: (placedInputs L v lf n i b).1.flatMap (kindVals L hc x)
+  .int (x.pick.place : Int) :: (placedInputs v lf n i b).1.flatMap fun inp => kindVals L lf hc x inp.kind
 
 def RunStep [Runnable v] (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x ∧ x.Shown seen s ∧
@@ -430,7 +328,7 @@ open TermTable
 /-- A step part covers a step that takes `x`: where its constants take `x`'s values (`stepVals`) and the goal holds of
 what the step does, its assertions hold and it decodes to `x`. -/
 theorem OneClaim.covers [Runnable v] {X : TermTable}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
+    {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT}
     (h : OneClaim (P := P) X chk.callerStructureFree senv G S shown i b f o)
@@ -442,43 +340,36 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
     (hgoal : ∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L chk.callerStructureFree = some x →
       ∀ a g, AfterMeans X chk.callerStructureFree S k.inp k.out a →
       G X k.inp k.out a g → k.out.Rel X M L lf s x (step v s x) → X.Holds M g)
-    (hf : f.all (· == x.kind) = true)
+    (hf : f.all (· == x.pick) = true)
     (hvars : ∀ q (h : q < (stepVals L v lf chk.callerStructureFree senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v lf chk.callerStructureFree senv.nT i b x)[q]) :
     (∀ a ∈ o.asserts, X.Holds M a) ∧ o.step.decode X M L chk.callerStructureFree = some x := by
   have hc := chk.callerStructureFree
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
-  have hterms := unrollKinds_terms (L := L) (v := v) (lf := lf) (n := senv.nT) (ans := i != 0)
-  have hsplit := placeKinds_split _ (b + 1) hterms
-  have hat := placeKinds_at _ (b + 1) hterms
-  have hmem := placeKinds_mem (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1)
+  have hsplit := placeCases_split (lf := lf) (unrollCases v lf senv.nT (i != 0)) (b + 1)
+  have hmem := placeCases_mem (lf := lf) (unrollCases v lf senv.nT (i != 0)) (b + 1)
   have hkinds := h.kinds
   dsimp only [placedInputs] at hkinds
-  rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
-  rw [hp] at hsplit hat hmem hkinds
-  dsimp only at hsplit hat hmem hkinds
+  rcases hp : placeCases lf (unrollCases v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
+  rw [hp] at hsplit hmem hkinds
+  dsimp only at hsplit hmem hkinds
   simp only [stepVals, placedInputs, hp] at hvars
-  have hb : M.vars b = .int (x.kind.pick : Int) := by simpa using hvars 0 (by simp)
-  have hlen : ∀ y ∈ inps, (kindVals L hc x y).length = y.tys.length := fun y hy => by
-    obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-    exact (forall2_length (kindVals_sorted hc hpk c x)).symm
-  have hplaced : ∀ y ∈ inps, ∃ p ∈ unrollKinds (L := L) v lf senv.nT (i != 0), ∃ c, y = p.2 c ∧
-      ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q] := fun y hy => by
-    obtain ⟨pre, post, c, hsp, hcb, p, hpk, rfl⟩ := hsplit y hy
-    refine ⟨p, hpk, c, rfl, fun q hq => ?_⟩
-    have hpre : (pre.flatMap (kindVals L hc x)).length = (pre.flatMap SymInput.tys).length :=
-      length_flatMap_congr pre fun z hz => hlen z (by rw [hsp]; simp [hz])
-    have hidx : (inps.flatMap (kindVals L hc x))[(pre.flatMap (kindVals L hc x)).length + q]? =
-        some (kindVals L hc x (p.2 c))[q] := by
+  have hb : M.vars b = .int (x.pick.place : Int) := by simpa using hvars 0 (by simp)
+  let vals (y : SymInput lf senv.nT) := kindVals L lf hc x y.kind
+  have hplaced : ∀ y ∈ inps, ∀ q (h : q < (vals y).length), M.vars (y.base + q) = (vals y)[q] := fun y hy q hq => by
+    obtain ⟨pre, post, hsp, hcb⟩ := hsplit y hy
+    have hpre : (pre.flatMap vals).length = (pre.flatMap SymInput.tys).length :=
+      length_flatMap_congr pre fun z _ => (forall2_length (kindVals_sorted hc z.kind x)).symm
+    have hidx : (inps.flatMap vals)[(pre.flatMap vals).length + q]? = some (vals y)[q] := by
       rw [hsp, List.flatMap_append, List.flatMap_cons, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
         List.getElem?_append_left hq]
       exact List.getElem?_eq_getElem hq
-    have h := hvars (1 + ((pre.flatMap (kindVals L hc x)).length + q)) (by
-      have := (List.getElem?_eq_some_iff.1 hidx).1; rw [List.length_cons]; omega)
-    rw [show b + (1 + ((pre.flatMap (kindVals L hc x)).length + q)) = c + q by omega] at h
+    have h := hvars (1 + ((pre.flatMap vals).length + q)) (by
+      have := (List.getElem?_eq_some_iff.1 hidx).1
+      show _ < (inps.flatMap vals).length + 1; omega)
+    rw [show b + (1 + ((pre.flatMap vals).length + q)) = y.base + q by omega] at h
     rw [h]
-    have e1 : 1 + ((pre.flatMap (kindVals L hc x)).length + q) = ((pre.flatMap (kindVals L hc x)).length + q) + 1 := by
-      omega
+    have e1 : 1 + ((pre.flatMap vals).length + q) = ((pre.flatMap vals).length + q) + 1 := by omega
     simp only [e1, List.getElem_cons_succ]
     exact (List.getElem?_eq_some_iff.1 hidx).2
   have hinps : ∀ k ∈ o.step.kinds, k.inp ∈ inps := fun k hk => by
@@ -488,35 +379,26 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
   have hpicked : ∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L hc = some x := by
     intro k hk hpk
     obtain ⟨hsel, hhit⟩ := (h.picks k hk M).1 hpk
-    obtain ⟨p, hpk', c, he, hv⟩ := hplaced _ (hinps k hk)
-    have hpe : (p.2 c).kind = x.kind := by
-      rw [← he]; exact (PickKind.pick_inj (pick_of_eq hsel hb)).symm
-    rw [he] at hhit ⊢
-    exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR.pending (hnu _) hvs hv hpe hhit)
-  have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ inp.hits senv.toStepEnv M (X.den M S.pending.id) = true := by
+    have hv := hplaced _ (hinps k hk)
+    exact decode_of_isOf hc hvs' hv (isOf_of_picks hc senv hR.pending (hnu _) hvs hv
+      (PickKind.place_inj (pick_of_eq hsel hb)).symm hhit)
+  have hfound : ∃ inp ∈ inps, inp.kind.pick = x.pick ∧ inp.hits senv.toStepEnv M (X.den M S.pending.id) = true := by
+    have of (k : StepKind v) (slot : k.Slot senv.nT) (hk : k.pick ≠ .response) (he : k.pick = x.pick)
+        (hh : ∀ b, (⟨⟨k, slot⟩, b⟩ : SymInput lf senv.nT).hits senv.toStepEnv M (X.den M S.pending.id) = true) :
+        ∃ inp ∈ inps, inp.kind.pick = x.pick ∧ inp.hits senv.toStepEnv M (X.den M S.pending.id) = true := by
+      obtain ⟨c, hc'⟩ := hmem ⟨k, slot⟩ (mem_unrollCases.2 (.inr hk))
+      exact ⟨_, hc', he, hh c⟩
     cases x with
-    | command i' caller payload =>
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.command i') (f := fun b => .command i' b (b + 1))
-        (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, rfl⟩
-    | query i' caller payload =>
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.query i') (f := fun b => .query i' b (b + 1))
-        (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, rfl⟩
-    | event i' value =>
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.event i') (f := fun b => .event i' b) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, rfl⟩
-    | clock advance =>
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.clock) (f := fun b => .clock b) (by simp [PickKind.inputs]))
-      exact ⟨_, hc', rfl, rfl⟩
+    | command i' => exact of (.command i') () nofun rfl fun _ => rfl
+    | query i' => exact of (.query i') () nofun rfl fun _ => rfl
+    | event i' => exact of (.event i') () nofun rfl fun _ => rfl
+    | clock => exact of .clock () nofun rfl fun _ => rfl
     | timer t =>
       have htm : (v.machines.get t.machine).timers.isSome = true := by
         cases hm : (v.machines.get t.machine).timers with
         | none => exact absurd (by rw [Step.step_untimed s t hm]) (hnu _)
         | some _ => rfl
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
-        (f := fun b => .timer t.machine b) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
-      exact ⟨_, hc', rfl, rfl⟩
+      exact of (.timer t.machine htm) () nofun rfl fun _ => rfl
     | response to w =>
       obtain ⟨ty, value⟩ := w
       obtain ⟨p0, hf0, hty⟩ := response_found (hnu _)
@@ -525,24 +407,11 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
         | zero => rw [h0 rfl] at hf0; cases hf0
         | succ => rfl
       obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := response_hit s to hR.pending senv.toStepEnv hf0
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of .response (f := fun b => .response k j b (b + 1))
-        (by simp only [PickKind.inputs, hi0, ite_true]
-            exact List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))
+      obtain ⟨c, hc'⟩ := hmem ⟨.response k, j⟩ (mem_unrollCases.2 (.inl hi0))
       refine ⟨_, hc', rfl, ?_⟩
-      obtain ⟨p', hp', c', heq, hv⟩ := hplaced _ hc'
-      have heq' : SymInput.response k j c (c + 1) = p'.2 c' := heq
-      have hcc : c = c' := by
-        have hl := (hterms p' hp' c').1
-        have ht' := (hterms p' hp' c').2
-        rw [← heq'] at hl ht'
-        simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.length_cons, List.length_nil] at hl
-        rw [← hl] at ht'
-        simpa [SymInput.terms, List.range_succ] using ht'
-      subst hcc
-      have hk0 := kindVals_response (k := k) (j := j) (toT := c) (valT := c + 1) hc hvs
-      rw [heq'] at hk0
-      have h0' := hv 0 (List.getElem?_eq_some_iff.1 hk0).1
-      rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0'
+      have hk0 := kindVals_response (lf := lf) (k := k) hc hvs
+      have h0' := hplaced _ hc' 0 (List.getElem?_eq_some_iff.1 hk0).1
+      simp only [vals, (List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0'
       simpa [SymInput.hits, h0'] using hhit
   obtain ⟨inp0, hi0, hpe0, hhit0⟩ := hfound
   have hm0 : inp0 ∈ o.step.kinds.map (·.inp) := by
@@ -581,12 +450,12 @@ theorem runFits_of [Runnable v] (s : State v) (xs : List (Input v)) (hin : RunIn
 noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Val
   | _, _, [] => []
   | i, b, x :: xs => stepVals L v lf hc n i b x ++
-    runVals n (i + 1) (placedInputs L v lf n i b).2 xs
+    runVals n (i + 1) (placedInputs v lf n i b).2 xs
 
 end
 
 def PicksFit {v : ServiceV T} (fs : List (Option (PickKind v))) (xs : List (Input v)) : Prop :=
-  Forall2 (fun f x => f.all (· == x.kind) = true) fs xs
+  Forall2 (fun f x => f.all (· == x.pick) = true) fs xs
 
 theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} → Forall2 (SortedIf L T) tys ws →
     (∀ t ∈ tys, ∃ w, Sorted L T t w) → Forall2 (fun t w => Sorted L T t w ∧ InTypeSort (T := T) L t w) tys ws
@@ -600,29 +469,21 @@ variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P
 open TermTable
 
 theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
+    {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
     (x : Input v) :
     Forall2 (SortedIf L T) o.tys (stepVals L v lf hc senv.nT i b x) ∧ ∀ t ∈ o.tys, t.isStructureFree T = true := by
-  have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (lf := lf) (n := senv.nT) (ans := i != 0))
-  have htys := h.tys
-  dsimp only [placedInputs] at htys
-  rcases hp : placeKinds (unrollKinds (L := L) v lf senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
-  rw [hp] at hat htys
-  dsimp only at hat htys
-  simp only [stepVals, placedInputs, hp, htys]
-  refine ⟨⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩, forall2_flatMap_same inps fun y hy => ?_⟩, fun t ht => ?_⟩
-  · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-    exact kindVals_sorted hc hpk c x
-  · simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
-    rcases ht with rfl | ⟨y, hy, ht⟩
-    · rfl
-    · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-      exact unrollKinds_isStructureFree hc hpk c t ht
+  rw [h.tys]
+  refine ⟨⟨fun _ => ⟨Sorted_int _, inTypeSort_int (Sorted_int _)⟩,
+    forall2_flatMap_same _ fun y _ => kindVals_sorted hc y.kind x⟩, fun t ht => ?_⟩
+  simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
+  rcases ht with rfl | ⟨y, -, ht⟩
+  · rfl
+  · exact y.kind.tys_isStructureFree hc t ht
 
 theorem OneClaim.next_vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
-    {G : TermTable → (inp : SymInput L v lf senv.nT) → StepOut L v lf inp.stepKind → StepAfter L v →
+    {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
     (x : Input v) : o.next = b + (stepVals L v lf hc senv.nT i b x).length := by
@@ -729,7 +590,7 @@ theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : Lis
       rw [Nat.zero_add]
       exact coverModel_vars (List.getElem?_eq_getElem h)
   obtain ⟨hM, hS⟩ := coverModel_sorted senv.hdatatypes hv.1 hv.2
-    (h.tys_all (Q := fun t => t.within T.has = true) rfl fun _ _ hp c => unrollKinds_within hp c) hsrt
+    (h.tys_all (Q := fun t => t.within T.has = true) rfl StepKind.tys_within) hsrt
   exact ⟨_, hM, hS, hc.2.1, hc.1⟩
 
 end

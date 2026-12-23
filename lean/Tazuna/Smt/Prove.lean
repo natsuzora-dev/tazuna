@@ -395,86 +395,97 @@ def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (check
 section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-theorem SymInput.sorts_eq (h : InputsCoded L lf) : (inp : SymInput L v lf n) → inp.tys.mapM L.sort? = some (inp.sorts h)
-  | .command i .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, h.caller.sort_eq, (h.command i).sort_eq]; rfl
-  | .query i .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, h.caller.sort_eq, (h.query i).sort_eq]; rfl
-  | .response k .. => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.response k).sort_eq]; rfl
-  | .event i _ => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.event i).sort_eq]; rfl
-  | .clock _ => rfl
-  | .timer j _ => by simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil, (h.key j).sort_eq]; rfl
+theorem _root_.Tazuna.Ir.StepKind.sorts_eq (h : InputsCoded L lf) (k : StepKind v) :
+    (k.tys lf).mapM L.sort? = some (k.sorts h) := by
+  cases k <;> simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mapM_cons, List.mapM_nil,
+    h.caller.sort_eq, (h.command _).sort_eq, (h.query _).sort_eq, (h.response _).sort_eq, (h.event _).sort_eq,
+    (h.key _).sort_eq] <;> rfl
 
-def SymInput.valueTys (inp : SymInput L v lf n) : List Ty := (inp.slots.filter (·.2 == .value)).map (·.1)
+theorem _root_.Tazuna.Ir.StepKind.tys_isStructureFree (hc : v.caller.isStructureFree T = true) (k : StepKind v) :
+    ∀ t ∈ k.tys lf, t.isStructureFree T = true := by
+  cases k <;> simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
+    or_false, forall_eq_or_imp, forall_eq]
+  · exact ⟨hc, CommandEntry.payload_isStructureFree _⟩
+  · exact ⟨hc, QueryEntry.payload_isStructureFree _⟩
+  · exact ⟨rfl, (lf.shape _).response_isStructureFree⟩
+  · exact SubscriptionV.event_isStructureFree _
+  · rfl
+  · exact MachineV.key_isStructureFree _
 
-theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v lf n} {t : Ty} (h : t ∈ inp.valueTys) : t ∈ inp.tys := by
+/-- Every type of a step's values is within `T`. -/
+theorem _root_.Tazuna.Ir.StepKind.tys_within (k : StepKind v) : ∀ t ∈ k.tys lf, t.within T.has = true := by
+  cases k <;> simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
+    or_false, forall_eq_or_imp, forall_eq]
+  · exact ⟨lf.tys.caller, lf.command_within (List.get_mem _ _)⟩
+  · exact ⟨lf.tys.caller, lf.query_within (List.get_mem _ _)⟩
+  · exact ⟨rfl, (lf.shapesWithin _ (List.getElem_mem _)).2⟩
+  · exact lf.tys.subscriptions _ (List.get_mem _ _)
+  · rfl
+  · exact (lf.tys.machines _ (List.get_mem _ _)).1
+
+/-- The types of a step's values but its request's id and its clock's advance. -/
+def _root_.Tazuna.Ir.StepKind.valueTys (lf : LayoutFacts v) (k : StepKind v) : List Ty :=
+  ((k.values lf).filter (·.2 == .value)).map (·.1)
+
+theorem _root_.Tazuna.Ir.StepKind.mem_tys_of_valueTys {k : StepKind v} {t : Ty} (h : t ∈ k.valueTys lf) : t ∈ k.tys lf := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
-def PickKind.all (v : ServiceV T) : List (PickKind v) :=
-  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.response] ++ (List.finRange _).map .event ++
-    .clock :: (List.finRange _).map .timer
+/-- Every kind of step, in the order questions are asked. -/
+def _root_.Tazuna.Ir.StepKind.all (lf : LayoutFacts v) : List (StepKind v) :=
+  (List.finRange _).map .command ++ (List.finRange _).map .query ++
+    (List.finRange lf.shapes.length).map (fun k => .response (k.cast lf.length_shapes)) ++
+    (List.finRange _).map .event ++ .clock :: (List.finRange _).filterMap fun j =>
+      if h : (v.machines.get j).timers.isSome = true then some (.timer j h) else none
 
-theorem PickKind.mem_all {v : ServiceV T} (k : PickKind v) : k ∈ PickKind.all v := by
-  cases k <;> simp [PickKind.all]
+theorem _root_.Tazuna.Ir.StepKind.mem_all (k : StepKind v) : k ∈ StepKind.all lf := by
+  cases k with
+  | response k => simp [StepKind.all]; exact ⟨lf.shapeAt k, rfl⟩
+  | timer j h => simp [StepKind.all]; exact h
+  | _ => simp [StepKind.all]
 
-def PickKind.inputs {L : Layout} {v : ServiceV T} (lf : LayoutFacts v) (n : Nat) (responses : Bool) :
-    PickKind v → List (Nat → SymInput L v lf n)
-  | .command i => [fun b => .command i b (b + 1)]
-  | .query i => [fun b => .query i b (b + 1)]
-  | .response => if responses then (List.finRange lf.shapes.length).flatMap fun k => (List.finRange n).map fun j =>
-      fun b => .response k j b (b + 1) else []
-  | .event i => [fun b => .event i b]
-  | .clock => [fun b => .clock b]
-  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .timer j b] else []
+/-- The cases of a kind: a response's at each slot of the pending table. -/
+def _root_.Tazuna.Ir.StepKind.cases (n : Nat) : StepKind v → List (StepCase v n)
+  | .response k => (List.finRange n).map fun j => ⟨.response k, j⟩
+  | .command i => [⟨.command i, ()⟩]
+  | .query i => [⟨.query i, ()⟩]
+  | .event i => [⟨.event i, ()⟩]
+  | .clock => [⟨.clock, ()⟩]
+  | .timer j h => [⟨.timer j h, ()⟩]
 
-def PickKind.writes {v : ServiceV T} : PickKind v → Bool
-  | .query _ => false
-  | .command _ | .response | .event _ | .clock | .timer _ => true
-
-def stepInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput L v lf n) :=
-  ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs lf n true).map (· b)
-
-theorem mem_stepInputs {n b : Nat} {inp : SymInput L v lf n} :
-    inp ∈ stepInputs v lf n b ↔
-      (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i b (b + 1) = inp) ∨
-          ∃ k, k ∈ List.finRange lf.shapes.length ∧ ∃ j, j ∈ List.finRange n ∧ .response k j b (b + 1) = inp) ∨
-        ∃ i, i ∈ List.finRange v.subscriptions.length ∧ .event i b = inp) ∨
-        inp = .clock b ∨ ∃ j, j ∈ v.timed ∧ .timer j b = inp := by
-  have mem (k : PickKind v) (f : Nat → SymInput L v lf n) (hw : k.writes = true) (hf : f ∈ k.inputs lf n true) :
-      f b ∈ stepInputs v lf n b :=
-    List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨k.mem_all, hw⟩, List.mem_map.2 ⟨f, hf, rfl⟩⟩
+theorem StepCase.mem_cases {c : StepCase v n} {k : StepKind v} : c ∈ k.cases n ↔ c.kind = k := by
+  obtain ⟨kd, slot⟩ := c
   constructor
   · intro h
-    obtain ⟨k, hk, f, hf, rfl⟩ : ∃ k ∈ (PickKind.all v).filter PickKind.writes, ∃ f ∈ k.inputs lf n true, f b = inp := by
-      simpa [stepInputs] using h
-    cases k <;> simp [PickKind.inputs, PickKind.writes, ServiceV.timed] at hf hk ⊢
-    · subst hf; exact .inl (.inl (.inl ⟨_, rfl⟩))
-    · obtain ⟨k, j, rfl⟩ := hf; exact .inl (.inl (.inr ⟨k, j, rfl⟩))
-    · subst hf; exact .inl (.inr ⟨_, rfl⟩)
-    · subst hf; exact .inr (.inl rfl)
-    · obtain ⟨ht, rfl⟩ := hf; exact .inr (.inr ⟨_, ht, rfl⟩)
-  · rintro (((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
-    · exact mem (.command i) (fun b => .command i b (b + 1)) rfl (List.mem_singleton_self _)
-    · exact mem .response (fun b => .response k j b (b + 1)) rfl
-        (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩)
-    · exact mem (.event i) (fun b => .event i b) rfl (List.mem_singleton_self _)
-    · exact mem .clock (fun b => .clock b) rfl (List.mem_singleton_self _)
-    · exact mem (.timer j) (fun b => .timer j b) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
+    cases k <;> simp only [StepKind.cases, List.mem_map, List.mem_singleton] at h
+    case response => obtain ⟨_, -, h⟩ := h; exact (congrArg StepCase.kind h).symm
+    all_goals exact congrArg StepCase.kind h
+  · rintro rfl
+    cases kd <;> simp [StepKind.cases]
 
-def SymInput.atFirst : SymInput L v lf n → Bool
-  | .response _ j _ _ => j.1 == 0
-  | .command .. | .query .. | .event .. | .clock .. | .timer .. => true
+/-- The steps prove and the search's last step ask about, their values from the variable `b` on: every case of every kind
+that can change the state. -/
+def stepInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput lf n) :=
+  ((StepKind.all lf).filter (·.writes)).flatMap fun k => (k.cases n).map (⟨·, b⟩)
+
+theorem mem_stepInputs {n b : Nat} {inp : SymInput lf n} :
+    inp ∈ stepInputs v lf n b ↔ inp.kind.writes = true ∧ inp.base = b := by
+  simp only [stepInputs, List.mem_flatMap, List.mem_filter, List.mem_map, StepCase.mem_cases]
+  constructor
+  · rintro ⟨_, ⟨-, hw⟩, _, rfl, rfl⟩; exact ⟨hw, rfl⟩
+  · rintro ⟨hw, rfl⟩; exact ⟨_, ⟨inp.kind.mem_all, hw⟩, _, rfl, rfl⟩
+
+def StepCase.atFirst : StepCase v n → Bool
+  | ⟨.response _, j⟩ => j.1 == 0
+  | ⟨.command _, _⟩ | ⟨.query _, _⟩ | ⟨.event _, _⟩ | ⟨.clock, _⟩ | ⟨.timer .., _⟩ => true
 
 /-- The steps prove asks about: one per input, a response's at the first pending slot. -/
-def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput L v lf n) :=
+def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput lf n) :=
   (stepInputs v lf n b).filter (·.atFirst)
-
-theorem proveInputs_sub {n b : Nat} {inp : SymInput L v lf n}
-    (h : inp ∈ proveInputs v lf n b) : inp ∈ stepInputs v lf n b :=
-  (List.mem_filter.1 h).1
 
 end
 
-def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} {t : TermTable}
+def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
     (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .command co, ho =>
@@ -482,21 +493,21 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
     (G.andT ⟨co.decided.ok.id, ho.decided.ok.le h1⟩ al).bind fun h2 b =>
     AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.admit.le (by le_chain)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.holds⟩
-  | .clock c, ho => ClockIn.taken ⟨c, ho⟩
+  | .clock c, ho | .timer c, ho => ClockIn.taken ⟨c, ho⟩
   | .query _, _ | .event _, _ => G.lit true
 
-def StepOut.finish? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} : StepOut L v lf k → Option (FinishOut L v lf)
+def StepOut.finish? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} : StepOut L v lf k → Option (FinishOut L v lf)
   | .command o => some o.finish
   | .response o => some o.finish
   | .event o => some o
-  | .clock o => some o.finish
+  | .clock o | .timer o => some o.finish
   | .query _ => none
 
 def machineChecks {v : ServiceV T} (name : String) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
-def StepOut.invTargets {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.invTargets {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
@@ -511,12 +522,12 @@ def OwnKindOut.targets {L : Layout} {lf : LayoutFacts v} : OwnKindOut L v lf →
 def SettleOut.targets {L : Layout} {lf : LayoutFacts v} (o : SettleOut L v lf) : List FaultTarget :=
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
-def StepOut.topTargets {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.topTargets {L : Layout} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   match o with
   | .command co => (ruleNames co.decided.ensures).map (.ensures co.name)
-  | .query _ | .response _ | .event _ | .clock _ => []
+  | .query _ | .response _ | .event _ | .clock _ | .timer _ => []
 
-def StepOut.targets {L : Layout} {lf : LayoutFacts v} {k : StepKind} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.targets {L : Layout} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   o.invTargets ++ o.topTargets ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
@@ -621,14 +632,14 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- What `StepOutIn.reached` builds means: the step got past its admission, decision and ensures, or its response's
 case or its clock's advance. -/
-def StepOut.Reached (X : TermTable) (M : SolverModel) {k : StepKind} : StepOut L v lf k → Prop
+def StepOut.Reached (X : TermTable) (M : SolverModel) {k : StepKind v} : StepOut L v lf k → Prop
   | .command o => X.Holds M o.callerOk ∧ (∀ p ∈ o.rules, X.Holds M p.2) ∧ X.Holds M o.decided.ok ∧
       ∀ p ∈ o.decided.ensures, X.Holds M p.2
   | .response o => X.Holds M o.holds
-  | .clock o => X.Holds M o.timely ∧ X.Holds M o.found
+  | .clock o | .timer o => X.Holds M o.timely ∧ X.Holds M o.found
   | .query _ | .event _ => True
 
-theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
+theorem StepOutIn.reached_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
     o.reached.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Reached X M) := by
   have htrue : (G.lit (t := t) true).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ True) :=
     (G.lit_holds true).mono fun _ _ h M => iff_of_true ((h M).2 rfl) trivial
@@ -645,7 +656,7 @@ theorem StepOutIn.reached_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L 
   | query => exact htrue
   | response r => exact fun _ _ _ => Iff.rfl
   | event => exact htrue
-  | clock c =>
+  | clock c | timer c =>
     exact ClockIn.taken_holds _
 
 /-- What `OwnKindOut.breaks` builds means: the own request named by the target got past its rules and decision and
@@ -763,14 +774,14 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
   refine (G.anyT_holds _ _).mono fun X hX hr M => ?_
   rw [hr M, forall2_exists_iff (fun s a h => h M) (has X ((G.anyT _ _).le.trans hX)), hb]
 
-theorem StepOut.finish?_valid {k : StepKind} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
+theorem StepOut.finish?_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
     {fo : FinishOut L v lf} (h : o.finish? = some fo) : fo.Valid X := by
   cases o with
   | command o => cases h; exact ho.finish
   | query o => cases h
   | response o => cases h; exact ho.finish
   | event o => cases h; exact ho
-  | clock o => cases h; exact ho.finish
+  | clock o | timer o => cases h; exact ho.finish
 
 /-- What `FinishIn.broken` builds means: an invariant rule of the service, or of an occupied instance of the
 machine, named `rule` fails. -/
@@ -815,22 +826,22 @@ theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (
 
 /-- The top-level target the command's own ensures rule names: the command ran past its admission and decision and
 broke it. -/
-def StepOut.TopBreaks (X : TermTable) (M : SolverModel) {k : StepKind} (o : StepOut L v lf k) :
+def StepOut.TopBreaks (X : TermTable) (M : SolverModel) {k : StepKind v} (o : StepOut L v lf k) :
     FaultTarget → Prop
   | .ensures c rule => match o with
     | .command co => co.name = c ∧ X.Holds M co.callerOk ∧ (∀ p ∈ co.rules, X.Holds M p.2) ∧
         X.Holds M co.decided.ok ∧ ∃ p ∈ co.decided.ensures, p.1 = rule ∧ ¬ X.Holds M p.2
-    | .query _ | .response _ | .event _ | .clock _ => False
+    | .query _ | .response _ | .event _ | .clock _ | .timer _ => False
   | _ => False
 
 /-- What `StepOut.breaks` builds means. -/
-def StepOut.Breaks (X : TermTable) (M : SolverModel) {k : StepKind} (o : StepOut L v lf k) :
+def StepOut.Breaks (X : TermTable) (M : SolverModel) {k : StepKind v} (o : StepOut L v lf k) :
     FaultTarget → Prop
   | .invariant mach rule => ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧
       ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧ fo.Broken X M mach rule
   | g => o.TopBreaks X M g ∨ ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧ fo.settle.Breaks X M g
 
-def StepOutIn.topBreaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
+def StepOutIn.topBreaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
     FaultTarget → Build t GoalsIn
   | .ensures c rule => match o.val, o.valid with
     | .command co, ho =>
@@ -838,10 +849,10 @@ def StepOutIn.topBreaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t
         (AdmitIn.ensuresBroken ⟨co.toAdmitOut, ho.admit⟩ co.decided rule ho.decided.ok ho.decided.ensures).bind fun _ x =>
         .pure ⟨[x.tm], fun _ hy => (List.mem_singleton.1 hy) ▸ x.valid⟩
       else .pure ⟨[], fun _ h => nomatch h⟩
-    | .query _, _ | .response _, _ | .event _, _ | .clock _, _ => .pure ⟨[], fun _ h => nomatch h⟩
+    | .query _, _ | .response _, _ | .event _, _ | .clock _, _ | .timer _, _ => .pure ⟨[], fun _ h => nomatch h⟩
   | _ => .pure ⟨[], fun _ h => nomatch h⟩
 
-theorem StepOutIn.topBreaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t)
+theorem StepOutIn.topBreaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
     (g : FaultTarget) :
     (o.topBreaks g).Keeps fun X l => ∀ M, ((∃ x ∈ l.val, X.Holds M x) ↔ o.val.TopBreaks X M g) := by
   have none0 : ∀ {P : TermTable → SolverModel → Prop}, (∀ X M, ¬ P X M) →
@@ -866,7 +877,7 @@ theorem StepOutIn.topBreaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn 
   | _ => exact none0 fun _ _ h => h
 
 /-- The terms whose truth is that the step breaks `g`. -/
-def StepOutIn.breaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
+def StepOutIn.breaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
     FaultTarget → Build t (TmIn · .bool)
   | .invariant mach rule => match h : o.val.finish? with
     | some fo =>
@@ -891,7 +902,7 @@ def StepOutIn.breaks {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t) :
         fun hx => (List.mem_singleton.1 hx) ▸ a.valid
     | none => G.anyT (top.val ++ []) fun x hx => top.valid x (by simpa using hx)
 
-theorem StepOutIn.breaks_keeps {k : StepKind} {t : TermTable} (o : StepOutIn L v lf k t)
+theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
     (g : FaultTarget) : (o.breaks g).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Breaks X M g) := by
   cases g
   case invariant mach rule =>
@@ -982,7 +993,7 @@ inductive KindRequest where
   | breaksAny
 
 structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
-  input : SymInput L v lf n
+  input : SymInput lf n
   target : Option FaultTarget
   /-- Which of the step's questions it is (`QuestionEnv.script`), and so the prefix it is sent after. -/
   request : KindRequest
@@ -1128,13 +1139,13 @@ section
 variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf)
 
-structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind) extends QuestionEnv where
+structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) extends QuestionEnv where
   t : EncodedIn L v lf k kind.tab
   /-- The state the step starts from: the solver variables from 0. -/
   S : StateIn L v kind.tab
 
 /-- The targets a step's questions are about, in their order. -/
-def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n} (t : EncodedStep L v lf inp.stepKind) :
+def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput lf n} (t : EncodedStep L v lf inp.kind) :
     List FaultTarget :=
   dedupBy (· == ·) t.out.targets
 
@@ -1153,9 +1164,9 @@ invariants, condition, bound and each target's goal, built from `t`. -/
 -- Irreducible: a type that names a step's questions (`{p // questions .. = p}`) would otherwise make the elaborator
 -- run the whole encoder while it unfolds the type.
 @[irreducible] def kindNodes [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf)
-    (inp : SymInput L v lf senv.nT)
+    (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
-    Build t fun u => StateIn L v u × EncodedIn L v lf inp.stepKind u × KindRoots u :=
+    Build t fun u => StateIn L v u × EncodedIn L v lf inp.kind u × KindRoots u :=
   have hok := senv.ok
   have hc := chk.callerStructureFree
   (StateIn.vars (L := L) (v := v) (t := t) 0).bind fun {t1} h1 S =>
@@ -1204,7 +1215,7 @@ open TermTable in
 (`StepMeans`), each context node, the side conditions, the held invariants, the condition, the bound and each
 target's goal. -/
 structure KindMeans [Runnable v] (chk : Checked P W v) (X : TermTable) (S : SymState L v)
-    (inp : SymInput L v lf senv.nT) (t : EncodedStep L v lf inp.stepKind) {u : TermTable} (K : KindRoots u) : Prop where
+    (inp : SymInput lf senv.nT) (t : EncodedStep L v lf inp.kind) {u : TermTable} (K : KindRoots u) : Prop where
   vars : S.IsVars X 0
   step : StepMeans P X S inp t
   hit : ∀ M, t.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.pending.id) = true
@@ -1218,7 +1229,7 @@ structure KindMeans [Runnable v] (chk : Checked P W v) (X : TermTable) (S : SymS
       (∃ n, X.den M S.fresh.id = .int n) → (∃ n, X.den M S.nextId.id = .int n) →
       X.Holds M wf → X.Holds M below → ∃ s, S.decode X M L lf = some s) ∧
     (∀ M x, inp.decode M L chk.callerStructureFree = some x → X.Holds M iwf) ∧
-    (∀ M, Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.terms → X.Holds M iwf →
+    (∀ M, Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.vars → X.Holds M iwf →
       ∃ x, inp.decode M L chk.callerStructureFree = some x) ∧
     (∀ M, X.Holds M case ↔ t.out.Hit X M) ∧
     (∀ M (dat : v.data.den0 T) (sms : Step.Machines v.machines), (∀ m ∈ v.machines, m.key.orderable T = true) →
@@ -1255,7 +1266,7 @@ structure KindMeans [Runnable v] (chk : Checked P W v) (X : TermTable) (S : SymS
 
 
 open TermTable in
-theorem kindNodes_keeps [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
+theorem kindNodes_keeps [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
     (kindNodes L P v senv chk coded inp h0).Keeps fun X r =>
       KindMeans L P v senv chk X r.1.val inp r.2.1.val r.2.2 := by
@@ -1325,10 +1336,10 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked P W v) (coded : StateCoded L
   · exact hgoals X hX
 
 /-- The step's questions, its nodes built in a fork of the service's table. -/
-def stepAsk [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
-    StepAsk L v lf inp.stepKind :=
+def stepAsk [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
+    StepAsk L v lf inp.kind :=
   have E := kindNodes L P v senv chk coded inp (t := senv.tab.fork) (TermTable.le_fork _)
-  ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.sorts senv.inputs, .of E.tab E.val.2.2⟩, E.val.2.1, E.val.1⟩
+  ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.kind.sorts senv.inputs, .of E.tab E.val.2.2⟩, E.val.2.1, E.val.1⟩
 end
 
 namespace QuestionEnv
@@ -1450,36 +1461,36 @@ section
 variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf)
 
-def questionsOf (inp : SymInput L v lf senv.nT) (a : StepAsk L v lf inp.stepKind) :
+def questionsOf (inp : SymInput lf senv.nT) (a : StepAsk L v lf inp.kind) :
     List FaultTarget × List (Question L v lf senv.nT) :=
   (a.kind.val.goals.map (·.1), ⟨inp, none, .bound, a.script .bound, false⟩ ::
     (a.kind.val.goals.zip a.kind.falses).mapIdx fun j (g, f) => ⟨inp, some g.1, .target j, a.script (.target j), f⟩)
 
 /-- Each step question of the input `inp`, its nodes built in a fork of the service's table. -/
-def questions [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+def questions [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     List FaultTarget × List (Question L v lf senv.nT) :=
   questionsOf L P v senv inp (stepAsk L P v senv chk coded inp)
 
-theorem stepAsk_fields [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+theorem stepAsk_fields [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     (stepAsk L P v senv chk coded inp).datatypes = senv.datatypes ∧
       (stepAsk L P v senv chk coded inp).tys = stateTys v ++ inp.tys ∧
-      (stepAsk L P v senv chk coded inp).vars = stateSorts lf coded ++ inp.sorts senv.inputs :=
+      (stepAsk L P v senv chk coded inp).vars = stateSorts lf coded ++ inp.kind.sorts senv.inputs :=
   ⟨rfl, rfl, rfl⟩
 
 /-- What the step's questions' nodes mean, in the table they are built in (`KindMeans`). -/
-theorem stepAsk_means [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT)
+theorem stepAsk_means [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT)
     {X : TermTable} (hX : (stepAsk L P v senv chk coded inp).kind.tab.Le X) :
     KindMeans L P v senv chk X (stepAsk L P v senv chk coded inp).S.val inp
       (stepAsk L P v senv chk coded inp).t.val (stepAsk L P v senv chk coded inp).kind.val :=
   kindNodes_keeps L P v senv chk coded inp (TermTable.le_fork _) X hX
 
 /-- The step's questions' nodes are built in a fork of the service's table. -/
-theorem stepAsk_le [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput L v lf senv.nT) :
+theorem stepAsk_le [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     senv.tab.Le (stepAsk L P v senv chk coded inp).kind.tab :=
   (TermTable.le_fork _).trans (kindNodes L P v senv chk coded inp (TermTable.le_fork _)).le
 
 variable {L P v senv} in
-theorem mem_questions [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem mem_questions [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
     q = ⟨inp, none, .bound, (stepAsk L P v senv chk coded inp).bound, false⟩ ∨
@@ -1495,7 +1506,7 @@ theorem mem_questions [Runnable v] {chk : Checked P W v} {coded : StateCoded L l
 
 variable {L P v senv} in
 /-- Each of a step's questions is the one its request names. -/
-theorem questions_script [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_script [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.ask = (stepAsk L P v senv chk coded inp).script q.request := by
@@ -1503,31 +1514,31 @@ theorem questions_script [Runnable v] {chk : Checked P W v} {coded : StateCoded 
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> rfl
 
 variable {L P v senv} in
-theorem questions_ask [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_ask [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.ask.datatypes = senv.datatypes ∧ q.ask.tys = stateTys v ++ inp.tys ∧
-      q.ask.vars = stateSorts lf coded ++ inp.sorts senv.inputs := by
+      q.ask.vars = stateSorts lf coded ++ inp.kind.sorts senv.inputs := by
   intro q hq'
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> exact stepAsk_fields L P v senv chk coded inp
 
 variable {L P v senv} in
-theorem questions_dts [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_dts [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes :=
   fun q hq' => (questions_ask hq q hq').1 ▸ senv.hdatatypes
 
 variable {L P v senv} in
-theorem questions_vars [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_vars [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   intro q hq'
   obtain ⟨-, ht, hv⟩ := questions_ask hq q hq'
-  rw [ht, hv, List.mapM_append, stateSorts_eq, SymInput.sorts_eq senv.inputs]
+  rw [ht, hv, List.mapM_append, stateSorts_eq, show inp.tys.mapM L.sort? = _ from inp.kind.sorts_eq senv.inputs]
   rfl
 
 variable {L P v senv} in
-theorem questions_tys [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput L v lf senv.nT}
+theorem questions_tys [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys :=
   fun q hq' => (questions_ask hq q hq').2.1

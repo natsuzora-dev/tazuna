@@ -159,7 +159,7 @@ theorem finished_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {f
       rw [h.result] at ho
       cases ho
 
-theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind} {o : StepOut L v lf k}
+theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {o : StepOut L v lf k}
     {fo : FinishOut L v lf} (hfo : o.finish? = some fo) (hreach : o.Reached X M) {s0 : State v}
     {a : Step.Acc v} {res : Stepped v} {f : Fault} (hf : Finished X M L lf fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
@@ -173,7 +173,21 @@ theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v}
     obtain ⟨mach, rule, rfl, hb⟩ := hb
     exact ⟨fo, hfo, hreach, hF, hb⟩
 
-theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : State v} {k : StepKind}
+theorem clock_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {o : StepOut L v lf k}
+    {co : ClockOut L v lf} (hfo : o.finish? = some co.finish)
+    (hreach : o.Reached X M ↔ X.Holds M co.timely ∧ X.Holds M co.found) {s : State v} {now : Int} {res : Stepped v}
+    {f : Fault} (hrel : co.Rel X M L lf s now res) (ho : res.outcome = .halted (.fault f)) :
+    BreaksAll f o.targets (o.Breaks X M) := by
+  simp only [ClockOut.Rel] at hrel
+  split at hrel
+  · rename_i hti
+    split at hrel
+    · rename_i hfound
+      exact breaks_of_finished hfo (hreach.2 ⟨hti, hfound⟩) hrel ho
+    · subst hrel; cases ho
+  · subst hrel; cases ho
+
+theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : State v} {k : StepKind v}
     {o : StepOut L v lf k} {x : Input v} {res : Stepped v}
     {f : Fault} (hrel : o.Rel X M L lf s x res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f o.targets (o.Breaks X M) := by
@@ -199,8 +213,8 @@ theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : St
               refine ⟨.ensures (v.commands.get i).name r, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
                 rfl, .inl ⟨hc, hcall, (brokenIn_nil X M _).1 hrules, hok, hb⟩⟩
             · rename_i hens
-              exact breaks_of_finished (o := .command co) rfl ⟨hcall, (brokenIn_nil X M _).1 hrules, hok, (brokenIn_nil X M _).1 hens⟩
-                hrel ho
+              refine breaks_of_finished (o := .command co) rfl ?_ hrel ho
+              exact ⟨hcall, (brokenIn_nil X M _).1 hrules, hok, (brokenIn_nil X M _).1 hens⟩
           · obtain ⟨-, j, hj, -⟩ := hrel
             rw [hj] at ho; cases ho
       · subst hrel; cases ho
@@ -218,24 +232,21 @@ theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : St
       simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       split at hrel
       · rename_i hh
-        exact breaks_of_finished (o := StepOut.response ao) rfl hh hrel ho
+        refine breaks_of_finished (o := .response ao) rfl ?_ hrel ho
+        exact hh
       · subst hrel; cases ho
     | _ => cases hrel
   | event eo =>
     cases x with
-    | event i value => exact breaks_of_finished (o := .event eo) rfl trivial hrel.2 ho
+    | event i value =>
+      refine breaks_of_finished (o := .event eo) rfl ?_ hrel.2 ho
+      trivial
     | _ => cases hrel
-  | clock co =>
-    cases x with
-    | clock _ | timer _ =>
-      simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      split at hrel
-      · rename_i hti
-        split at hrel
-        · rename_i hfound
-          exact breaks_of_finished (o := .clock co) rfl ⟨hti, hfound⟩ hrel ho
-        · subst hrel; cases ho
-      · subst hrel; cases ho
+  | clock co => cases x with
+    | clock advance => exact clock_faults rfl Iff.rfl hrel ho
+    | _ => cases hrel
+  | timer co => cases x with
+    | timer t => exact clock_faults rfl Iff.rfl hrel ho
     | _ => cases hrel
 
 end
@@ -245,7 +256,7 @@ def inputSitesFit (L : Layout) (P : List (AnySite T)) {v : ServiceV T} : Input v
   | _ => SitesFit L P v
 
 def StepFits (L : Layout) (P : List (AnySite T)) (v : ServiceV T) [Runnable v] (s : State v) (x : Input v) : Prop :=
-  kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
+  x.pick.codesFit L.count ∧ inputSitesFit L P x ∧
     RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.data ∧
     instChecksFit L.count s.data s.now s.machines ∧ stepFits L.count L.written s x
 
@@ -255,9 +266,10 @@ variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverM
 open TermTable
 
 theorem codesFit_of_decode {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {x : Input v} (hx : inp.decode M L hc = some x) (h : kindCodesFit L.count x.kind) :
-    codesFit L.count inp := by
-  cases inp with
+    {inp : SymInput lf n} {x : Input v} (hx : inp.decode M L hc = some x) (h : x.pick.codesFit L.count) :
+    inp.kind.pick.codesFit L.count := by
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact h
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact h
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact h
@@ -265,11 +277,12 @@ theorem codesFit_of_decode {n : Nat} {hc : v.caller.isStructureFree T = true}
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact h
 
-theorem sites_of_decode [Runnable v] {X : TermTable} {S : SymState L v} {n : Nat} {inp : SymInput L v lf n}
-    {t : EncodedStep L v lf inp.stepKind} (hm : StepMeans P X S inp t) {hc : v.caller.isStructureFree T = true}
+theorem sites_of_decode [Runnable v] {X : TermTable} {S : SymState L v} {n : Nat} {inp : SymInput lf n}
+    {t : EncodedStep L v lf inp.kind} (hm : StepMeans P X S inp t) {hc : v.caller.isStructureFree T = true}
     {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L P x) : X.Holds M t.sites := by
   have hs := (hm M).2.1
-  cases inp with
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact hs.2 h
   | query => exact hs.2 trivial
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact hs.2 h
@@ -277,8 +290,8 @@ theorem sites_of_decode [Runnable v] {X : TermTable} {S : SymState L v} {n : Nat
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hs.2 h
 
-theorem stepAsk_context [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT}
-    {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+theorem stepAsk_context [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT}
+    {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -313,8 +326,8 @@ theorem TypedScript.own {q : TypedScript} (hctx : ∀ c ∈ q.asked.val.context,
   · exact (hna (hctx c hc')).elim
   · exact ⟨c, hc', hna⟩
 
-theorem stepAsk_side [Runnable v] {chk : Checked P W v} {senv : ServiceEnv L P v lf} {inp : SymInput L v lf senv.nT}
-    {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a) (h : a.kind.tab.Holds M a.kind.val.side) :
+theorem stepAsk_side [Runnable v] {chk : Checked P W v} {senv : ServiceEnv L P v lf} {inp : SymInput lf senv.nT}
+    {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a) (h : a.kind.tab.Holds M a.kind.val.side) :
     a.kind.tab.Holds M a.t.val.codes ∧ a.kind.tab.Holds M a.t.val.sites := by
   subst ha
   obtain ⟨_, _, _, _, -, -, -, -, hsd, -⟩ := (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).sideMeans
@@ -330,7 +343,7 @@ theorem checksBroken_nil {X : TermTable} {d e : Ty} : (ms : List (MachineV T d e
       forall_eq_or_imp, checksBroken_nil ms rest]
 
 theorem KindMeans.held_iff [Runnable v] {chk : Checked P W v} {senv : ServiceEnv L P v lf} {X : TermTable}
-    {S : SymState L v} {inp : SymInput L v lf senv.nT} {t : EncodedStep L v lf inp.stepKind}
+    {S : SymState L v} {inp : SymInput lf senv.nT} {t : EncodedStep L v lf inp.kind}
     {u : TermTable} {R : KindRoots u} (K : KindMeans L P v senv chk X S inp t R)
     {s : State v} (hS : S.decode X M L lf = some s) (hside : X.Holds M R.side) :
     X.Holds M R.held ↔ Step.invariants s = [] := by
@@ -347,7 +360,7 @@ theorem KindMeans.held_iff [Runnable v] {chk : Checked P W v} {senv : ServiceEnv
     checksBroken_nil]
 
 theorem stepAsk_step [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind}
     (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -388,7 +401,7 @@ theorem stepAsk_step [Runnable v] (chk : Checked P W v)
 /-- `stepAsk_step`'s step, read in a table that keeps the step's: what a goal built in a fork of the step's table
 is about. -/
 theorem stepAsk_rel_at [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind}
     (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -413,7 +426,7 @@ theorem stepAsk_rel_at [Runnable v] (chk : Checked P W v)
 /-- Where the step's context, side conditions, invariants and condition hold, so does what its questions about targets
 are asked after. -/
 theorem stepAsk_targetsContext [Runnable v] {chk : Checked P W v} {senv : ServiceEnv L P v lf}
-    {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     (hctx : ∀ c ∈ a.kind.val.context, a.kind.tab.Holds M c) (hside : a.kind.tab.Holds M a.kind.val.side)
     (hheld : a.kind.tab.Holds M a.kind.val.held) (hcond : a.kind.tab.Holds M a.t.val.cond) :
     ∀ c ∈ a.kind.targetsContext, a.kind.tab.Holds M c := by
@@ -432,7 +445,7 @@ theorem stepAsk_targetsContext [Runnable v] {chk : Checked P W v} {senv : Servic
 /-- A question asked after the step's targets' prefix, whose own assertion is `goal`: where the step's context, side
 conditions, invariants and condition hold, the goal fails. -/
 theorem stepAsk_goalOf [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind}
     (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -453,7 +466,7 @@ theorem stepAsk_goalOf [Runnable v] (chk : Checked P W v)
   exact hna hg
 
 theorem stepAsk_goal [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) {inp : SymInput L v lf senv.nT} {a : StepAsk L v lf inp.stepKind}
+    (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind}
     (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -468,11 +481,11 @@ theorem stepAsk_goal [Runnable v] (chk : Checked P W v)
 def BoundObligation (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
     (chk : Checked P W v) {lf : LayoutFacts v}
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (F : Prop)
-    (inp : SymInput L v lf senv.nT) : Prop :=
+    (inp : SymInput lf senv.nT) : Prop :=
   Unsat L lf.table (stepAsk L P v senv chk coded inp).bound ∨ F
 
 theorem questions_bound {P : List (AnySite T)} {W : NodeRef → Prop} [Runnable v] {chk : Checked P W v}
-    {senv : ServiceEnv L P v lf} {inp : SymInput L v lf senv.nT}
+    {senv : ServiceEnv L P v lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs)) :
     ∃ q ∈ qs, q.target = none ∧ q.ask = (stepAsk L P v senv chk coded inp).bound := by
   simp only [questions] at hq
@@ -480,9 +493,9 @@ theorem questions_bound {P : List (AnySite T)} {W : NodeRef → Prop} [Runnable 
   exact ⟨_, List.mem_cons_self .., rfl, rfl⟩
 
 theorem question_fault [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) (inp : SymInput L v lf senv.nT)
+    (senv : ServiceEnv L P v lf) (inp : SymInput lf senv.nT)
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs))
-    {a : StepAsk L v lf inp.stepKind} (ha : stepAsk L P v senv chk coded inp = a)
+    {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = [])

@@ -539,7 +539,7 @@ def eventQuestions (s : Steps) (name : String) : Except String (List (Option Fau
   let L := svcLayout f.lf 3
   let senv ← f.senv L
   let ⟨coded⟩ ← codedOf L f.lf
-  stepQuestions f L senv coded (← f.event 0)
+  stepQuestions f L senv coded (← f.event 0 senv.nT)
 
 def familyQuestions (s : Steps) : Except String (List (String × AnyScript × AnyScript)) := do
   let qs ← eventQuestions s "calm"

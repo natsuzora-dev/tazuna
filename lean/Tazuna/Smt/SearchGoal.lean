@@ -62,9 +62,9 @@ def requestHitT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTabl
 section
 variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (g : BehaviorTarget)
 
-def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInput L v lf n) →
-    StepOutIn L v lf inp.stepKind t → Build t (TmIn · .bool)
-  | .command i _ _, ⟨.command o, ho⟩ =>
+def responseHitT {lf : LayoutFacts v} {t : TermTable} : (k : StepKind v) → StepOutIn L v lf k t →
+    Build t (TmIn · .bool)
+  | .command i, ⟨.command o, ho⟩ =>
     let x := v.commands.get i
     match g with
     | .accepted c => if c == x.name then
@@ -85,7 +85,7 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
     | .invalidRules .command c r =>
       if c == x.name then AdmitIn.invalidT ⟨o.toAdmitOut, ho.admit⟩ r else G.lit false
     | _ => G.lit false
-  | .query i _ _, ⟨.query o, ho⟩ =>
+  | .query i, ⟨.query o, ho⟩ =>
     let q := v.queries.get i
     match g with
     | .resolved c => if c == q.name then AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩ else G.lit false
@@ -98,14 +98,14 @@ def responseHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} : (inp : SymInpu
 variable {L} in
 /-- The event slots of a step's end whose events are out lines: all but the first of an event line's step, which holds
 the event its `wrap` makes, as `Input.shownEvents` drops it. -/
-def StepOut.shown {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) (fo : FinishOut L v lf) :
+def StepOut.shown {lf : LayoutFacts v} {k : StepKind v} (out : StepOut L v lf k) (fo : FinishOut L v lf) :
     List (Slot [L.sort v.event]) :=
   match out with
   | .event _ => fo.events.drop 1
   | _ => fo.events
 
 variable {L} in
-theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L v lf k) {fo : FinishOut L v lf}
+theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind v} (out : StepOut L v lf k) {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) : SlotsValid X (out.shown fo) := by
   cases out with
   | event => exact fun sl h => hf.events sl (List.mem_of_mem_drop h)
@@ -113,7 +113,7 @@ theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind} (out : StepOut L
 
 variable {L} in
 /-- That the step got past its admission and decision, and what `hit` builds of its end; false where it has none. -/
-def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn L v lf k t)
+def endHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (out : StepOutIn L v lf k t)
     (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Build u (TmIn · .bool)) :
     Build t (TmIn · .bool) :=
   match hfo : out.val.finish? with
@@ -122,19 +122,19 @@ def endHitT {lf : LayoutFacts v} {k : StepKind} {t : TermTable} (out : StepOutIn
     G.andT (re.lift h2) c
   | none => G.lit false
 
-def kindHitT {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
-    (out : StepOutIn L v lf inp.stepKind t) : Build t (TmIn · .bool) :=
+def kindHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (out : StepOutIn L v lf k t) :
+    Build t (TmIn · .bool) :=
   match g with
   | .event V => endHitT out fun _ fo hf => eventsHitT L v (out.val.shown fo) (out.val.shown_valid hf) V
   | .request e n => endHitT out fun _ fo hf => requestHitT L lf fo.news hf.news e n
-  | _ => responseHitT L g inp out
+  | _ => responseHitT L g _ out
 
 def searchGoal {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sts : List (UnrollStep L v lf n))
     (hv : ∀ stp ∈ sts, stp.Valid t) : Build t (TmIn · .bool) :=
   match h : sts.getLast? with
   | some st =>
     have hs := hv st (List.mem_of_getLast? h)
-    st.takenT (fun k hk => (hs.kinds k hk).1) fun hle k hk => kindHitT L g k.inp ⟨k.out, (hs.kinds k hk).2.le hle⟩
+    st.takenT (fun k hk => (hs.kinds k hk).1) fun hle k hk => kindHitT L g ⟨k.out, (hs.kinds k hk).2.le hle⟩
   | none => G.lit false
 
 end
@@ -396,13 +396,14 @@ theorem finished_out {lf : LayoutFacts v} {fo : FinishOut L v lf} {s0 : State v}
       exact ⟨e.written, reqs, by rw [h.result]; rfl, hN, hW⟩
 
 theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {s : State v} {x : Input v}
+    {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
     {fo : FinishOut L v lf} (hfo : out.finish? = some fo) (hre : out.Reached X M) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished X M L lf fo s0 a (step v s x) := by
   generalize step v s x = r at hrel
-  cases inp with
-  | command i sc si =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | command i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
@@ -414,12 +415,12 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
         (brokenIn_nil X M _).2 hr, show (X.den M o.decided.ok.id).toBool = true from hok,
         (brokenIn_nil X M _).2 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-  | query i sc si =>
+  | query i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out
     simp only [StepOut.finish?] at hfo
     cases hfo
-  | response k j to w =>
+  | response k =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
     | response o =>
@@ -428,14 +429,14 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
       have hre' : (X.den M o.holds.id).toBool = true := hre
       simp only [StepOut.Rel, ResponseOut.Rel, hre', ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-  | event i w =>
+  | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       exact ⟨_, _, rfl, rfl, hrel.2⟩
-  | clock w =>
+  | clock =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
     cases out with
     | clock o =>
@@ -445,10 +446,10 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
       simp only [StepOut.Rel, ClockOut.Rel, show (X.den M o.timely.id).toBool = true from hti,
         show (X.den M o.found.id).toBool = true from hfd, ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
-  | timer j k =>
+  | timer j =>
     obtain ⟨_, rfl, -⟩ := decode_timer hx
     cases out with
-    | clock o =>
+    | timer o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       obtain ⟨hti, hfd⟩ := hre
@@ -457,7 +458,7 @@ theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.
       exact ⟨_, _, rfl, rfl, hrel⟩
 
 theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {s : State v} {x : Input v}
+    {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → out.Reached X M → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
@@ -471,8 +472,9 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
     · exact h this.1
     · exact h this.2
   generalize step v s x = r at hrel hno hacc
-  cases inp with
-  | command i sc si =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | command i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
@@ -490,11 +492,11 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
               exact ⟨_, rfl, hcall, (brokenIn_nil X M _).1 hr, hok, (brokenIn_nil X M _).1 he⟩
           · obtain ⟨-, j, hj, -⟩ := hrel; rw [hj] at hacc; cases hacc
       · subst hrel; cases hacc
-  | query i sc si =>
+  | query i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o => obtain ⟨-, hq⟩ := hrel; rw [hacc] at hq; exact hq.elim
-  | response k j to w =>
+  | response k =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
     | response o =>
@@ -502,11 +504,11 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
       split at hrel
       · rename_i hr; exact ⟨_, rfl, hr⟩
       · subst hrel; cases hacc
-  | event i w =>
+  | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o => exact ⟨_, rfl, trivial⟩
-  | clock w =>
+  | clock =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
     cases out with
     | clock o =>
@@ -517,10 +519,10 @@ theorem rel_end {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStr
         · rename_i hfd; exact ⟨_, rfl, hti, hfd⟩
         · subst hrel; cases hacc
       · subst hrel; cases hacc
-  | timer j k =>
+  | timer j =>
     obtain ⟨_, rfl, -⟩ := decode_timer hx
     cases out with
-    | clock o =>
+    | timer o =>
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
       · rename_i hti
@@ -547,12 +549,13 @@ theorem eventsRel_tail {S : List (Slot [L.sort v.event])} {f : Tm .bool} {y : Tm
 
 /-- The slots `StepOut.shown` reads hold the events `Input.shownEvents` keeps. -/
 theorem shown_rel {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind} {s : State v} {x : Input v}
+    {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x)) {fo : FinishOut L v lf}
     (hfo : out.finish? = some fo) {evs : List (v.event.den0 T)} (hE : EventsRel X M L fo.events evs) :
     EventsRel X M L (out.shown fo) (x.shownEvents evs) := by
-  cases inp with
-  | event i w =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o =>
@@ -662,9 +665,9 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
 
 /-- What makes the response test `responseHitT` builds hold: the step's request was admitted and its response is of
 the target's class. -/
-def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} :
-    (inp : SymInput L v lf n) → StepOut L v lf inp.stepKind → Prop
-  | .command i _ _, .command o =>
+def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarget) {lf : LayoutFacts v} :
+    (k : StepKind v) → StepOut L v lf k → Prop
+  | .command i, .command o =>
     let x := v.commands.get i
     match g with
     | .accepted c => c = x.name ∧ X.Holds M o.callerOk ∧ (∀ p ∈ o.rules, X.Holds M p.2) ∧ X.Holds M o.decided.ok ∧
@@ -675,7 +678,7 @@ def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarg
     | .invalidCallers .command c => c = x.name ∧ ¬ X.Holds M o.callerOk
     | .invalidRules .command c r => c = x.name ∧ X.Holds M o.callerOk ∧ ∃ p ∈ o.rules, p.1 = r ∧ ¬ X.Holds M p.2
     | _ => False
-  | .query i _ _, .query o =>
+  | .query i, .query o =>
     let q := v.queries.get i
     match g with
     | .resolved c => c = q.name ∧ X.Holds M o.callerOk ∧ ∀ p ∈ o.rules, X.Holds M p.2
@@ -684,13 +687,13 @@ def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarg
     | _ => False
   | _, _ => False
 
-theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {inp : SymInput L v lf n}
-    {t : TermTable} (out : StepOutIn L v lf inp.stepKind t) :
-    (responseHitT L g inp out).Keeps fun X c => ∀ M, ResponseHit X M L g inp out.val → X.Holds M c.tm := by
+theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKind v}
+    {t : TermTable} (out : StepOutIn L v lf k t) :
+    (responseHitT L g _ out).Keeps fun X c => ∀ M, ResponseHit X M L g _ out.val → X.Holds M c.tm := by
   have hff : ∀ {Q : TermTable → SolverModel → Prop}, (∀ X M, ¬ Q X M) →
       (G.lit (t := t) false).Keeps fun X c => ∀ M, Q X M → X.Holds M c.tm := fun hQ X _ M hq => (hQ X M hq).elim
-  cases inp with
-  | command i sc si =>
+  cases k with
+  | command i =>
     obtain ⟨out, ho⟩ := out
     cases out with
     | command o =>
@@ -744,7 +747,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
             refine hff ?_; intro X M h; exact hne (by simp [h.1])
         | query => refine hff ?_; intro X M h; exact h
       | resolved _ | event _ | request _ _ => refine hff ?_; intro X M h; exact h
-  | query i sc si =>
+  | query i =>
     obtain ⟨out, ho⟩ := out
     cases out with
     | query o =>
@@ -784,14 +787,15 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat} {i
 
 /-- A step that hits a response target makes the response test's condition hold. -/
 theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n : Nat}
-    {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {out : StepOut L v lf inp.stepKind}
+    {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {out : StepOut L v lf inp.kind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : ResponseHits v g x (step v s x)) :
-    ResponseHit X M L g inp out := by
+    ResponseHit X M L g _ out := by
   obtain ⟨c, hcm, hcov⟩ := hhit
   generalize step v s x = r at hrel hno hcm
-  cases inp with
-  | command i sc si =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | command i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
     cases out with
     | command o =>
@@ -832,7 +836,7 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
         subst hcm
         rw [hcov]
         exact ⟨rfl, hcall⟩
-  | query i sc si =>
+  | query i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with
     | query o =>
@@ -876,23 +880,23 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
             · cases hnone
           · cases hnone
         | _ => rw [hro] at hq; exact hq.elim
-  | response k j to w =>
+  | response k =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     simp [responseClasses] at hcm
-  | event i w =>
+  | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     simp [responseClasses] at hcm
-  | clock w =>
+  | clock =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
     simp [responseClasses] at hcm
-  | timer j k =>
+  | timer j =>
     obtain ⟨_, rfl, -⟩ := decode_timer hx
     simp [responseClasses] at hcm
 
 /-- The kind test holds where the step it tests, from a state whose terms are its own, hits the target. -/
 theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
-    {inp : SymInput L v lf n} {t : TermTable} (out : StepOutIn L v lf inp.stepKind t) :
-    (kindHitT L g inp out).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
+    {inp : SymInput lf n} {t : TermTable} (out : StepOutIn L v lf inp.kind t) :
+    (kindHitT L g out).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
       out.val.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
       Hits v g x (step v s x) → X.Holds M c.tm := by
   have hnone : out.val.finish? = none → (G.lit (t := t) false).Keeps fun X c => ∀ hc M s x,

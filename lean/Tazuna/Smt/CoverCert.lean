@@ -186,8 +186,8 @@ variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : Service
     (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
 
 structure KindAsk where
-  inp : SymInput L v lf senv.nT
-  ask : StepAsk L v lf inp.stepKind
+  inp : SymInput lf senv.nT
+  ask : StepAsk L v lf inp.kind
   eq : stepAsk L P v senv chk coded inp = ask
 
 def kindAsks : List (KindAsk L P v chk senv coded) :=
@@ -211,7 +211,7 @@ def KindsAnswered (g : FaultTarget) : KindAnswers L P v chk senv coded → Prop
 
 def breakDead (g : FaultTarget) : KindAnswers L P v chk senv coded → PickKind v → Bool
   | (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
-    (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind != k || !e.mayBreak g a b
+    (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind.pick != k || !e.mayBreak g a b
 
 theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} (ha : a ∈ xs)
     (hl : xs.length = ys.length) : ∃ b, (a, b) ∈ xs.zip ys := by
@@ -229,7 +229,7 @@ theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State
     refine ⟨he, hinit, h0, fun inp hinp => ?_⟩
     let e : KindAsk L P v chk senv coded := ⟨inp, _, rfl⟩
     have hex : e ∈ kindAsks L P v chk senv coded := List.mem_map_of_mem hinp
-    refine ⟨e.ask, e.eq, fun (hk : e.inp.kind = k) => ?_⟩
+    refine ⟨e.ask, e.eq, fun (hk : e.inp.kind.pick = k) => ?_⟩
     obtain ⟨⟨a, b⟩, hab⟩ := mem_zip_of_length (ys := any.zip brk) hex
       (by rw [List.length_zip, ← hla, ← hlb, Nat.min_self])
     have h1 := hall _ hab

@@ -6,63 +6,29 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-/-- The input kinds a step of an unrolled run can take, in selector order, each with how many constants its terms take
-and its terms from a given constant on. A query writes nothing, but responds; a response that matches no request is
-notEnabled, so it is no kind. -/
-def unrollKinds {L : Layout} (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (responses : Bool) :
-    List (Nat × (Nat → SymInput L v lf n)) :=
-  (PickKind.all v).flatMap fun k => (k.inputs lf n responses).map fun f => ((f 0).tys.length, f)
+/-- The cases a step of an unrolled run can take, in the order its terms are built. A query writes nothing, but responds;
+a response that matches no request is notEnabled, so it is no case. -/
+def unrollCases (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (responses : Bool) : List (StepCase v n) :=
+  ((StepKind.all lf).filter fun k => responses || k.pick != .response).flatMap (·.cases n)
 
-theorem mem_unrollKinds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {ans : Bool}
-    {p : Nat × (Nat → SymInput L v lf n)} (hp : p ∈ unrollKinds (L := L) v lf n ans) :
-    ((((∃ i, i ∈ List.finRange v.commands.length ∧ (2, fun b => .command i b (b + 1)) = p) ∨
-          ∃ i, i ∈ List.finRange v.queries.length ∧ (2, fun b => .query i b (b + 1)) = p) ∨
-        p ∈ (if ans then (List.finRange lf.shapes.length).flatMap fun k => (List.finRange n).map fun j =>
-          (2, fun b => .response k j b (b + 1)) else [])) ∨
-        ∃ i, i ∈ List.finRange v.subscriptions.length ∧ (1, fun b => .event i b) = p) ∨
-      p = (1, fun b => .clock b) ∨
-        ∃ j, j ∈ v.timed ∧ (1, fun b => .timer j b) = p := by
-  simp only [unrollKinds, PickKind.all, List.flatMap_append, List.flatMap_map, List.flatMap_cons, List.flatMap_nil,
-    List.append_nil, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons, PickKind.inputs,
-    List.mem_ite_nil_right, List.map_cons, List.map_nil, List.not_mem_nil, or_false, List.mem_finRange, true_and] at hp
-  rcases hp with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | ⟨_, ⟨ha, k, j, rfl⟩, rfl⟩) | ⟨i, rfl⟩) | (rfl | ⟨j, _, ⟨ht, rfl⟩, rfl⟩)
-  · exact .inl (.inl (.inl (.inl ⟨i, List.mem_finRange _, rfl⟩)))
-  · exact .inl (.inl (.inl (.inr ⟨i, List.mem_finRange _, rfl⟩)))
-  · exact .inl (.inl (.inr (by simp only [ha, ite_true, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and]; exact ⟨k, j, rfl⟩)))
-  · exact .inl (.inr ⟨i, List.mem_finRange _, rfl⟩)
-  · exact .inr (.inl rfl)
-  · exact .inr (.inr ⟨j, List.mem_filter.2 ⟨List.mem_finRange _, ht⟩, rfl⟩)
-
-theorem mem_unrollKinds_of {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {ans : Bool}
-    (k : PickKind v) {f : Nat → SymInput L v lf n} (hf : f ∈ k.inputs lf n ans) :
-    ((f 0).tys.length, f) ∈ unrollKinds v lf n ans :=
-  List.mem_flatMap.2 ⟨k, k.mem_all, List.mem_map_of_mem hf⟩
-
-def PickKind.pick {v : ServiceV T} (k : PickKind v) : Nat := (PickKind.all v).idxOf k
-
-theorem PickKind.pick_lt {v : ServiceV T} (k : PickKind v) : k.pick < (PickKind.all v).length :=
-  List.idxOf_lt_length_of_mem k.mem_all
-
-theorem PickKind.getElem?_pick {v : ServiceV T} (k : PickKind v) : (PickKind.all v)[k.pick]? = some k := by
-  rw [List.getElem?_eq_getElem k.pick_lt]
-  exact congrArg some (List.getElem_idxOf k.pick_lt)
-
-theorem PickKind.pick_inj {v : ServiceV T} {a b : PickKind v} (h : a.pick = b.pick) : a = b :=
-  Option.some.inj (a.getElem?_pick.symm.trans (h ▸ b.getElem?_pick))
+theorem mem_unrollCases {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {responses : Bool} {c : StepCase v n} :
+    c ∈ unrollCases v lf n responses ↔ (responses = true ∨ c.kind.pick ≠ .response) := by
+  simp only [unrollCases, List.mem_flatMap, List.mem_filter, StepCase.mem_cases, Bool.or_eq_true, bne_iff_ne]
+  exact ⟨fun ⟨_, ⟨_, h⟩, e⟩ => e ▸ h, fun h => ⟨_, ⟨c.kind.mem_all, h⟩, rfl⟩⟩
 
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-/-- The kinds with their terms at consecutive constants from `b` on, and the constant after the last. -/
-def placeKinds : List (Nat × (Nat → SymInput L v lf n)) → Nat → List (SymInput L v lf n) × Nat
+/-- The cases with their values at consecutive variables from `b` on, and the variable after the last. -/
+def placeCases (lf : LayoutFacts v) : List (StepCase v n) → Nat → List (SymInput lf n) × Nat
   | [], b => ([], b)
-  | (w, f) :: ks, b => let (xs, e) := placeKinds ks (b + w); (f b :: xs, e)
+  | c :: cs, b => let (xs, e) := placeCases lf cs (b + (c.kind.tys lf).length); (⟨c, b⟩ :: xs, e)
 
-variable (L v lf n) in
-/-- The input kinds step `i` of an unrolled run can take, each at its constants, the first after the selector at `b`,
-and the constant after the last. No request waits in the initial state, so the first step takes no response. -/
-abbrev placedInputs (i b : Nat) : List (SymInput L v lf n) × Nat :=
-  placeKinds (unrollKinds v lf n (i != 0)) (b + 1)
+variable (v lf n) in
+/-- The cases step `i` of an unrolled run can take, their values from the variable after the selector's, `b`, on, and
+the variable after the last. No request waits in the initial state, so the first step takes no response. -/
+abbrev placedInputs (i b : Nat) : List (SymInput lf n) × Nat :=
+  placeCases lf (unrollCases v lf n (i != 0)) (b + 1)
 
 end
 
@@ -159,9 +125,9 @@ end's; a rejected command's is the state past one counter (`Step.haltState`); el
 fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
 enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
-    (inp : SymInput L v lf n) → StepOutIn L v lf inp.stepKind t → Build t (StepAfterIn L v) :=
+    (inp : SymInput lf n) → StepOutIn L v lf inp.kind t → Build t (StepAfterIn L v) :=
   fun inp o => match inp, o.val, o.valid with
-  | .command .., .command o, ho =>
+  | ⟨⟨.command _, _⟩, _⟩, .command o, ho =>
     (RulesIn.all ⟨o.rules, ho.admit.rules⟩).bind fun h1 rules =>
     (G.andT rules ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 a1 =>
     (G.andT ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ a1).bind fun h3 adm =>
@@ -184,22 +150,22 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
       ⟨{ S.val with fresh := fr.tm }, S.valid.data.le l17, S.valid.now.le l17, fr.valid, S.valid.nextId.le l17,
         S.valid.pending.le l17, fun p hp => (S.valid.machines p hp).le l17⟩ |>.bind fun h18 S' =>
     .pure (.of (tk.lift (by le_chain)) S')
-  | .query .., .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
-  | .response .., .response o, ho =>
+  | ⟨⟨.query _, _⟩, _⟩, .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
+  | ⟨⟨.response _, _⟩, _⟩, .response o, ho =>
     (FinishIn.ok ⟨o.finish, ho.finish⟩).bind fun h1 fok =>
     (G.andT ⟨o.holds.id, ho.holds.le h1⟩ fok).bind fun h2 c =>
     .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
-  | .event .., .event o, ho =>
+  | ⟨⟨.event _, _⟩, _⟩, .event o, ho =>
     (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
     .pure (.of fok ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.now.le h1)⟩)
-  | .clock advance, .clock o, ho =>
+  | ⟨⟨.clock, _⟩, b⟩, .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
-    (G.var .int advance).bind fun h4 av =>
+    (G.var .int b).bind fun h4 av =>
     (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
     .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.finish.le (by le_chain)) nw.valid⟩)
-  | .timer .., .clock o, ho =>
+  | ⟨⟨.timer .., _⟩, _⟩, .timer o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
     (G.andT (tk.lift h2) fok).bind fun h3 c =>
@@ -210,27 +176,27 @@ variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} (fresh : TmIn t .int) :
-    SymInput L v lf n → Build t (TmIn · .bool)
-  | .command i caller payload =>
-    (names h.caller fresh caller).bind fun h1 a =>
-    (names (h.command i) (fresh.lift h1) payload).bind fun h2 b =>
+    SymInput lf n → Build t (TmIn · .bool)
+  | ⟨⟨.command i, _⟩, b⟩ =>
+    (names h.caller fresh b).bind fun h1 a =>
+    (names (h.command i) (fresh.lift h1) (b + 1)).bind fun h2 b =>
     G.andT (a.lift h2) b
-  | .query .. | .clock .. | .timer .. => G.lit true
-  | .response k _ _ value => names (h.response k) fresh value
-  | .event i value => names (h.event i) fresh value
+  | ⟨⟨.query _, _⟩, _⟩ | ⟨⟨.clock, _⟩, _⟩ | ⟨⟨.timer _ _, _⟩, _⟩ => G.lit true
+  | ⟨⟨.response k, _⟩, b⟩ => names (h.response k) fresh (b + 1)
+  | ⟨⟨.event i, _⟩, b⟩ => names (h.event i) fresh b
 where
   names {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (fresh : TmIn t .int) (k : Nat) : Build t (TmIn · .bool) :=
     atomsOf h (.names fresh) (.refl t) (.var _ k)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
-def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) : SymInput L v lf n → Build t (TmIn · .bool)
-  | .command i caller payload => knownVars v.caller (v.commands.get i).payload caller payload
-  | .query i caller payload => knownVars v.caller (v.queries.get i).payload caller payload
-  | .response k _ _ value => knownVar shown (responseTy lf.shapes[k].result lf.shapes[k].rejection) value
-  | .event i value => knownVar shown (v.subscriptions.get i).event value
-  | .timer j k => knownVar shown (v.machines.get j).key k
-  | .clock _ => G.lit true
+def SymInput.knownT {lf : LayoutFacts v} {t : TermTable} (shown : PairsIn L t) : SymInput lf n → Build t (TmIn · .bool)
+  | ⟨⟨.command i, _⟩, b⟩ => knownVars v.caller (v.commands.get i).payload b (b + 1)
+  | ⟨⟨.query i, _⟩, b⟩ => knownVars v.caller (v.queries.get i).payload b (b + 1)
+  | ⟨⟨.response k, _⟩, b⟩ => knownVar shown (responseTy (lf.shape k).result (lf.shape k).rejection) (b + 1)
+  | ⟨⟨.event i, _⟩, b⟩ => knownVar shown (v.subscriptions.get i).event b
+  | ⟨⟨.timer j _, _⟩, b⟩ => knownVar shown (v.machines.get j).key b
+  | ⟨⟨.clock, _⟩, _⟩ => G.lit true
 where
   knownVar {t : TermTable} (shown : PairsIn L t) (s : Ty) (k : Nat) : Build t (TmIn · .bool) :=
     (G.var _ k).bind fun h x => Smt.knownT L T (shown.lift h) s x
@@ -244,8 +210,8 @@ end
 /-- A kind a step of an unrolled run may take: its input, its step's out lines, and whether the step takes it
 (`selectsT`). -/
 structure KindStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
-  inp : SymInput L v lf n
-  out : StepOut L v lf inp.stepKind
+  inp : SymInput lf n
+  out : StepOut L v lf inp.kind
   picks : Tm .bool
 
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's
@@ -260,8 +226,8 @@ structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
 /-- Whether the selector `sel` takes the kind of `inp`, whose step has the terms `o`: it names the kind and the model
 is in the case the terms ask about (for a response, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
-    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) : Build t (TmIn · .bool) :=
-  (G.int inp.kind.pick).bind fun h1 k =>
+    (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) : Build t (TmIn · .bool) :=
+  (G.int inp.kind.pick.place).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
   (StepOutIn.case (o.lift (by le_chain))).bind fun h3 c =>
   G.andT (e.lift h3) c
@@ -269,11 +235,11 @@ def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : T
 open TermTable in
 /-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
 theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
-    (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
+    (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) :
     (selectsT sel inp o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
-      X.den M sel.id = .int inp.kind.pick ∧ o.val.Hit X M) := by
+      X.den M sel.id = .int inp.kind.pick.place ∧ o.val.Hit X M) := by
   unfold selectsT
-  refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick)
+  refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int inp.kind.pick.place)
     (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h1 k hk => ?_
   refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .bool (X.den M sel.id == X.den M k.id))
     (fun X hX M => by

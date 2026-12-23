@@ -265,8 +265,8 @@ theorem InputsCoded.command (i : Fin v.commands.length) : TyCoded L T (v.command
 theorem InputsCoded.query (i : Fin v.queries.length) : TyCoded L T (v.queries.get i).payload :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <|
     List.mem_append_right _ <| List.mem_map_of_mem (List.get_mem _ _))
-theorem InputsCoded.response (k : Fin lf.shapes.length) :
-    TyCoded L T (responseTy lf.shapes[k].result lf.shapes[k].rejection) :=
+theorem InputsCoded.response (k : Fin (shapes v).length) :
+    TyCoded L T (responseTy (lf.shape k).result (lf.shape k).rejection) :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
     List.mem_map_of_mem (f := fun sh : PendingShape T v.event => responseTy sh.result sh.rejection) (List.getElem_mem _))
 theorem InputsCoded.event (i : Fin v.subscriptions.length) : TyCoded L T (v.subscriptions.get i).event :=
@@ -285,33 +285,32 @@ inductive SlotRole where
   | int | value
 deriving DecidableEq
 
-def SymInput.slots : SymInput L v lf n → List (Ty × SlotRole)
-  | .command i .. => [(v.caller, .value), ((v.commands.get i).payload, .value)]
-  | .query i .. => [(v.caller, .value), ((v.queries.get i).payload, .value)]
-  | .response k .. => [(.int, .int), (responseTy lf.shapes[k].result lf.shapes[k].rejection, .value)]
-  | .event i _ => [((v.subscriptions.get i).event, .value)]
-  | .clock _ => [(.int, .int)]
+/-- The types of a step's values, and how each is read. -/
+def _root_.Tazuna.Ir.StepKind.values (lf : LayoutFacts v) : StepKind v → List (Ty × SlotRole)
+  | .command i => [(v.caller, .value), ((v.commands.get i).payload, .value)]
+  | .query i => [(v.caller, .value), ((v.queries.get i).payload, .value)]
+  | .response k => [(.int, .int), (responseTy (lf.shape k).result (lf.shape k).rejection, .value)]
+  | .event i => [((v.subscriptions.get i).event, .value)]
+  | .clock => [(.int, .int)]
   | .timer j _ => [((v.machines.get j).key, .value)]
 
-def SymInput.tys (inp : SymInput L v lf n) : List Ty := inp.slots.map (·.1)
+def _root_.Tazuna.Ir.StepKind.tys (lf : LayoutFacts v) (k : StepKind v) : List Ty := (k.values lf).map (·.1)
 
-def SymInput.terms : SymInput L v lf n → List Nat
-  | .command _ caller payload | .query _ caller payload => [caller, payload]
-  | .response _ _ to value => [to, value]
-  | .event _ value => [value]
-  | .clock advance => [advance]
-  | .timer _ k => [k]
+def SymInput.tys (inp : SymInput lf n) : List Ty := inp.kind.tys lf
+
+/-- The solver's variables the input's values are. -/
+def SymInput.vars (inp : SymInput lf n) : List Nat := (List.range inp.tys.length).map (inp.base + ·)
 
 end
 
-/-- The sorts of the input's terms, total over coded input types. -/
-def SymInput.sorts {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) :
-    SymInput L v lf n → List SmtSort
-  | .command i .. => [h.caller.sort, (h.command i).sort]
-  | .query i .. => [h.caller.sort, (h.query i).sort]
-  | .response k .. => [.int, (h.response k).sort]
-  | .event i _ => [(h.event i).sort]
-  | .clock _ => [.int]
+/-- The sorts of the kind's values, total over coded input types. -/
+def _root_.Tazuna.Ir.StepKind.sorts {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (h : InputsCoded L lf) :
+    StepKind v → List SmtSort
+  | .command i => [h.caller.sort, (h.command i).sort]
+  | .query i => [h.caller.sort, (h.query i).sort]
+  | .response k => [.int, (h.response k).sort]
+  | .event i => [(h.event i).sort]
+  | .clock => [.int]
   | .timer j _ => [(h.key j).sort]
 
 /-- Whether the layout codes the input types, or the gap of each type it does not. -/
@@ -327,13 +326,13 @@ def natT {t : TermTable} (n : Nat) : Build t (TmIn · .bool) :=
 
 /-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
 def SymInput.wfT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) {t : TermTable} :
-    SymInput L v lf n → Build t (TmIn · .bool)
-  | .command i caller payload => both (wf h.caller caller) (wf (h.command i) payload)
-  | .query i caller payload => both (wf h.caller caller) (wf (h.query i) payload)
-  | .response k _ to value => both (natT to) (wf (h.response k) value)
-  | .event i value => wf (h.event i) value
-  | .clock advance => natT advance
-  | .timer j k => wf (h.key j) k
+    SymInput lf n → Build t (TmIn · .bool)
+  | ⟨⟨.command i, _⟩, b⟩ => both (wf h.caller b) (wf (h.command i) (b + 1))
+  | ⟨⟨.query i, _⟩, b⟩ => both (wf h.caller b) (wf (h.query i) (b + 1))
+  | ⟨⟨.response k, _⟩, b⟩ => both (natT b) (wf (h.response k) (b + 1))
+  | ⟨⟨.event i, _⟩, b⟩ => wf (h.event i) b
+  | ⟨⟨.clock, _⟩, b⟩ => natT b
+  | ⟨⟨.timer j _, _⟩, b⟩ => wf (h.key j) b
 where
   wf {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (k : Nat) : Build t (TmIn · .bool) :=
     atomsOf h .wf (.refl t) (.var _ k)
@@ -384,21 +383,22 @@ theorem SymInput.wfT.both_keeps {t : TermTable} {a : Build t (TmIn · .bool)}
 /-- The well-formedness check of an input: it holds wherever the input decodes, and where it holds of values in their
 sorts, the input decodes. -/
 theorem SymInput.wfT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf)
-    {hc : v.caller.isStructureFree T = true} (inp : SymInput L v lf n) {t : TermTable} :
+    {hc : v.caller.isStructureFree T = true} (inp : SymInput lf n) {t : TermTable} :
     (inp.wfT h (t := t)).Keeps fun X c => ∀ M, (∀ x, inp.decode M L hc = some x → X.Holds M c.tm) ∧
-      (Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.terms → X.Holds M c.tm →
+      (Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.vars → X.Holds M c.tm →
         ∃ x, inp.decode M L hc = some x) := by
-  cases inp with
-  | command i caller payload | query i caller payload =>
-    refine (wfT.both_keeps (wfT.wf_keeps h.caller caller) (wfT.wf_keeps _ payload)).mono
+  obtain ⟨⟨k, slot⟩, b⟩ := inp
+  cases k with
+  | command i | query i =>
+    refine (wfT.both_keeps (wfT.wf_keeps h.caller b) (wfT.wf_keeps _ (b + 1))).mono
       fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y1, h1, hd⟩ := Option.bind_eq_some_iff.1 hd
       obtain ⟨y2, hy2, -⟩ := Option.map_eq_some_iff.1 hd
       exact ⟨⟨y1, h1⟩, y2, hy2⟩
     · obtain ⟨⟨y1, h1⟩, y2, h2⟩ := (hc M).2 ⟨hs.1, hs.2.1⟩ hH
       exact ⟨_, by simp only [SymInput.decode, h1, h2]; rfl⟩
-  | response k j to value =>
-    refine (wfT.both_keeps (natT_keeps to) (wfT.wf_keeps (h.response k) value)).mono
+  | response k =>
+    refine (wfT.both_keeps (natT_keeps b) (wfT.wf_keeps (h.response k) (b + 1))).mono
       fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · simp only [SymInput.decode, decodeResponse] at hd
       split at hd
@@ -407,22 +407,22 @@ theorem SymInput.wfT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n
         exact ⟨⟨k', h1⟩, y, hy⟩
       · cases hd
     · obtain ⟨⟨m, hm⟩, y, hy⟩ := (hc M).2 ⟨by simpa [Sorted] using hs.1, hs.2.1⟩ hH
-      have hrs : (responseTy lf.shapes[k].result lf.shapes[k].rejection).isStructureFree T = true :=
-        lf.shapes[k].response_isStructureFree
+      have hrs : (responseTy (lf.shape k).result (lf.shape k).rejection).isStructureFree T = true :=
+        (lf.shape k).response_isStructureFree
       exact Option.isSome_iff_exists.1 (by simp only [SymInput.decode, decodeResponse, hrs, dite_true, hm,
         Option.bind_some, hy, Option.map_some, Option.isSome_some])
-  | event i value =>
-    refine (wfT.wf_keeps (h.event i) value).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+  | event i =>
+    refine (wfT.wf_keeps (h.event i) b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
     · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
       exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
-  | clock advance =>
-    refine (natT_keeps advance).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+  | clock =>
+    refine (natT_keeps b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨k, hk, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨k, hk⟩
     · obtain ⟨m, hm⟩ := (hc M).2 (by simpa [Sorted] using hs.1) hH
       exact ⟨_, by simp only [SymInput.decode, hm]; rfl⟩
-  | timer j key =>
-    refine (wfT.wf_keeps (h.key j) key).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+  | timer j =>
+    refine (wfT.wf_keeps (h.key j) b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
     · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
       exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩

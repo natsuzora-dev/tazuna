@@ -117,51 +117,53 @@ abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService f.hv 
 def Fixture.senv (f : Fixture) (L : Layout) : Except String (ServiceEnv L f.T.sites f.v f.lf) :=
   encs (ServiceEnv.of L f.T.sites f.v (f.c.checked f.v f.hv).termTys f.lf)
 
-def Fixture.event (f : Fixture) {L : Layout} {slots : Nat} (i : Nat) : Except String (SymInput L f.v f.lf slots) :=
-  if h : i < f.v.subscriptions.length then pure (.event ⟨i, h⟩ (stateWidth f.v)) else throw s!"{f.v.name}: no subscription {i}"
+def Fixture.event (f : Fixture) (i : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+  if h : i < f.v.subscriptions.length then pure ⟨.event ⟨i, h⟩, ()⟩ else throw s!"{f.v.name}: no subscription {i}"
 
-def Fixture.timer (f : Fixture) {L : Layout} {slots : Nat} (j : Nat) : Except String (SymInput L f.v f.lf slots) :=
-  if h : j < f.v.machines.length then pure (.timer ⟨j, h⟩ (stateWidth f.v)) else throw s!"{f.v.name}: no machine {j}"
+def Fixture.timer (f : Fixture) (j : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+  if h : j < f.v.machines.length then
+    if ht : (f.v.machines.get ⟨j, h⟩).timers.isSome = true then pure ⟨.timer ⟨j, h⟩ ht, ()⟩
+    else throw s!"{f.v.name}: machine {j} has no timers"
+  else throw s!"{f.v.name}: no machine {j}"
 
-def Fixture.command (f : Fixture) {L : Layout} {slots : Nat} (i : Nat) : Except String (SymInput L f.v f.lf slots) :=
-  if h : i < f.v.commands.length then pure (.command ⟨i, h⟩ (stateWidth f.v) (stateWidth f.v + 1))
-  else throw s!"{f.v.name}: no command {i}"
+def Fixture.command (f : Fixture) (i : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+  if h : i < f.v.commands.length then pure ⟨.command ⟨i, h⟩, ()⟩ else throw s!"{f.v.name}: no command {i}"
+
+def Fixture.response (f : Fixture) (k j : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+  if hk : k < (shapes f.v).length then
+    if hj : j < slots then pure ⟨.response ⟨k, hk⟩, ⟨j, hj⟩⟩ else throw s!"no pending slot {j}"
+  else throw s!"no pending shape {k}"
 
 /-- A step's questions as prove asks them (`questionsOf`), read off prove's `stepAsk`: the bound's, then each
 target's, each with the context it is asked after and the script that adds its goal. -/
 def stepQuestions (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (coded : StateCoded L f.lf)
-    (inp : SymInput L f.v f.lf senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
+    (case : StepCase f.v senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
   have : Runnable f.v := f.c.runnable f.hv
+  let inp : SymInput f.lf senv.nT := ⟨case, stateWidth f.v⟩
   let a := stepAsk L f.T.sites f.v senv (f.c.checked f.v f.hv) coded inp
-  let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.sorts senv.inputs) false
+  let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.kind.sorts senv.inputs) false
     (List.range (stateTys f.v ++ inp.tys).length) a.kind.tab
   let tctx := a.kind.val.context ++ [a.kind.val.side, a.kind.val.held, a.kind.val.cond]
   return (none, ← base a.kind.val.context, ← base (a.kind.val.context ++ [a.kind.val.bound])) ::
     (← a.kind.val.goals.mapM fun (g, x) => do
       pure (some g, ← base tctx, ← base (tctx ++ [x])))
 
-/-- The bound question of the step of the input `inp`, at `slots` slots. -/
+/-- The bound question of the step of `case`, at `slots` slots. -/
 def boundScript (f : Fixture) (slots : Nat)
-    (inp : (n : Nat) → Except String (SymInput (svcLayout f.lf slots) f.v f.lf n)) : Except String AnyScript := do
+    (case : (n : Nat) → Except String (StepCase f.v n)) : Except String AnyScript := do
   let L := svcLayout f.lf slots
   let senv ← f.senv L
   let ⟨coded⟩ ← codedOf L f.lf
-  let some (_, _, q) := (← stepQuestions f L senv coded (← inp senv.nT)).head? | throw "no bound question"
+  let some (_, _, q) := (← stepQuestions f L senv coded (← case senv.nT)).head? | throw "no bound question"
   pure q
-
-def responseAt {T : Program} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (k j : Nat) (toVar valueVar : Nat) (slots : Nat) :
-    Except String (SymInput L v lf slots) :=
-  if hk : k < lf.shapes.length then
-    if hj : j < slots then pure (.response ⟨k, hk⟩ ⟨j, hj⟩ toVar valueVar) else throw s!"no pending slot {j}"
-  else throw s!"no pending shape {k}"
 
 def writeScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
-  boundScript f slots fun _ => f.event 0
+  boundScript f slots (f.event 0)
 
 def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "clock"
-  boundScript f slots fun _ => f.timer 0
+  boundScript f slots (f.timer 0)
 
 def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
@@ -204,11 +206,11 @@ def eventsScript (s : Steps) (slots : Nat) : Except String AnyScript := do
 
 def twiceScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "twice"
-  boundScript f slots fun _ => f.command 0
+  boundScript f slots (f.command 0)
 
 def responseMScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
-  boundScript f slots (responseAt 0 0 (stateWidth f.v) (stateWidth f.v + 1))
+  boundScript f slots (f.response 0 0)
 
 /-- The own key of the layout `L` whose handle is `name`. -/
 def Fixture.ownKey (f : Fixture) (L : Layout) (name : String) : Except String { k // k ∈ L.ownsOf f.v.event } :=
@@ -347,8 +349,8 @@ def cascadeTermsOf (s : Steps) (slots fuel : Nat) (names : List String) : Except
 
 def cascEventTermsOf (s : Steps) (cascadeLimit : Nat) (slots : Nat) : Except String AnyScript := do
   let f ← s.service s!"cascade{cascadeLimit}"
-  boundScript f slots fun _ => f.event 0
+  boundScript f slots (f.event 0)
 
 def tickClockTerms (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "tick"
-  boundScript f slots fun _ => f.timer 0
+  boundScript f slots (f.timer 0)

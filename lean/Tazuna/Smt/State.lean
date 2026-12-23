@@ -2,6 +2,7 @@ import Tazuna.Smt.Wf
 import Tazuna.Semantics.KeysInv
 import Tazuna.Semantics.PerMachine
 import Tazuna.Semantics.Checked
+import Tazuna.Semantics.StepKind
 
 namespace Tazuna.Smt
 
@@ -42,6 +43,17 @@ def build {v : ServiceV T} (uses : ProgramUses T) (fresh : T.has .pending = fals
 /-- The service's pending declaration. -/
 abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.has :=
   pendingDecl lf.fresh lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
+
+theorem length_shapes {v : ServiceV T} (lf : LayoutFacts v) : lf.shapes.length = (Ir.shapes v).length :=
+  congrArg List.length lf.shapes_eq
+
+/-- A place among the service's request shapes, as one in the list kept here. -/
+abbrev shapeAt {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : Fin lf.shapes.length :=
+  k.cast lf.length_shapes.symm
+
+/-- The request shape at a place among the service's (`Ir.shapes`). -/
+abbrev shape {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : PendingShape T v.event :=
+  lf.shapes.get (lf.shapeAt k)
 
 theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=
@@ -470,77 +482,39 @@ def embedState {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf) : Option 
   (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data)).bind fun r => (embedPending L pv).bind fun p =>
   (embedMachines L s.machines).map fun ms => StateField.all.map (StateField.val s r p) ++ ms
 
-/-- A step's symbolic input: its kind, and the index of the solver variable each of its values is. -/
-inductive SymInput (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (slots : Nat) where
-  | command (i : Fin v.commands.length) (caller payload : Nat)
-  | query (i : Fin v.queries.length) (caller payload : Nat)
-  | response (k : Fin lf.shapes.length) (j : Fin slots) (to value : Nat)
-  | event (i : Fin v.subscriptions.length) (value : Nat)
-  | clock (advance : Nat)
-  | timer (j : Fin v.machines.length) (key : Nat)
+/-- The slot of the pending table a step of the kind is about: a response's, where its request waits. -/
+@[reducible] def _root_.Tazuna.Ir.StepKind.Slot (slots : Nat) : StepKind v → Type
+  | .response _ => Fin slots
+  | .command _ | .query _ | .event _ | .clock | .timer .. => Unit
 
-inductive StepKind where
-  | command (rejection : Ty)
-  | query (result : Ty)
-  | response
-  | event
-  | clock
+/-- A step a script asks about: its kind, and the slot it is about. -/
+structure StepCase (v : ServiceV T) (slots : Nat) where
+  kind : StepKind v
+  slot : kind.Slot slots
 
-def SymInput.stepKind {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {slots : Nat} : SymInput L v lf slots → StepKind
-  | .command i .. => .command (v.commands.get i).rejection
-  | .query i .. => .query (v.queries.get i).result
-  | .response .. => .response
-  | .event .. => .event
-  | .clock .. | .timer .. => .clock
+/-- A step's symbolic input: the values of a step of its case (`StepKind.values`) are the solver's variables from `base`
+on. -/
+structure SymInput (lf : LayoutFacts v) (slots : Nat) extends StepCase v slots where
+  base : Nat
 
-def decodeResponse (t : Ty) (to value : Nat) : Option (Input v) :=
+def decodeResponse (t : Ty) (b : Nat) : Option (Input v) :=
   if h : t.isStructureFree T = true then
-    (natOf (M.vars to)).bind fun n => (decodeV (T := T) L t (M.vars value)).map fun x => .response n ⟨t, Ty.down _ h x⟩
+    (natOf (M.vars b)).bind fun n => (decodeV (T := T) L t (M.vars (b + 1))).map fun x => .response n ⟨t, Ty.down _ h x⟩
   else none
 
 def SymInput.decode {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStructureFree T = true) :
-    SymInput L v lf n → Option (Input v)
-  | .response k _ to value => decodeResponse M L (responseTy lf.shapes[k].result lf.shapes[k].rejection) to value
-  | .command i caller payload =>
-    (decodeV (T := T) L v.caller (M.vars caller)).bind fun c =>
-    (decodeV (T := T) L _ (M.vars payload)).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
-  | .query i caller payload =>
-    (decodeV (T := T) L v.caller (M.vars caller)).bind fun c =>
-    (decodeV (T := T) L _ (M.vars payload)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree x)
-  | .event i value => (decodeV (T := T) L _ (M.vars value)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_isStructureFree x)
-  | .clock advance => (natOf (M.vars advance)).map .clock
-  | .timer j k => (decodeV (T := T) L (v.machines.get j).key (M.vars k)).map fun x =>
+    SymInput lf n → Option (Input v)
+  | ⟨⟨.response k, _⟩, b⟩ => decodeResponse M L (responseTy (lf.shape k).result (lf.shape k).rejection) b
+  | ⟨⟨.command i, _⟩, b⟩ =>
+    (decodeV (T := T) L v.caller (M.vars b)).bind fun c =>
+    (decodeV (T := T) L _ (M.vars (b + 1))).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
+  | ⟨⟨.query i, _⟩, b⟩ =>
+    (decodeV (T := T) L v.caller (M.vars b)).bind fun c =>
+    (decodeV (T := T) L _ (M.vars (b + 1))).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree x)
+  | ⟨⟨.event i, _⟩, b⟩ => (decodeV (T := T) L _ (M.vars b)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_isStructureFree x)
+  | ⟨⟨.clock, _⟩, b⟩ => (natOf (M.vars b)).map .clock
+  | ⟨⟨.timer j _, _⟩, b⟩ => (decodeV (T := T) L (v.machines.get j).key (M.vars b)).map fun x =>
       .timer ⟨j, Ty.down (T := T) _ (v.machines.get j).key_isStructureFree x⟩
-
-end
-
-inductive PickKind (v : ServiceV T) where
-  | command (i : Fin v.commands.length)
-  | query (i : Fin v.queries.length)
-  | response
-  | event (i : Fin v.subscriptions.length)
-  | clock
-  | timer (j : Fin v.machines.length)
-deriving DecidableEq, Hashable
-
-section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
-
-def SymInput.kind : SymInput L v lf n → PickKind v
-  | .command i _ _ => .command i
-  | .query i _ _ => .query i
-  | .response .. => .response
-  | .event i _ => .event i
-  | .clock _ => .clock
-  | .timer j _ => .timer j
-
-def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
-  | .command i _ _ => .command i
-  | .query i _ _ => .query i
-  | .response .. => .response
-  | .event i _ => .event i
-  | .clock _ => .clock
-  | .timer t => .timer t.machine
 
 end
 
@@ -704,50 +678,50 @@ theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data
     exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines ms xs hrest⟩
 
 theorem decode_query {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.queries.length} {sc si : Nat} {x : Input v}
-    (h : (SymInput.query (L := L) (lf := lf) (slots := n) i sc si).decode M L hc = some x) :
-    ∃ caller payload, x = .query i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars sc) ∧
+    {i : Fin v.queries.length} {b : Nat} {x : Input v}
+    (h : (⟨⟨.query i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
+    ∃ caller payload, x = .query i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars b) ∧
       RelV (T := T) L (v.queries.get i).payload (Ty.up _ (v.queries.get i).payload_isStructureFree payload)
-        (M.vars si) := by
+        (M.vars (b + 1)) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 theorem decode_command {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.commands.length} {sc si : Nat} {x : Input v}
-    (h : (SymInput.command (L := L) (lf := lf) (slots := n) i sc si).decode M L hc = some x) :
-    ∃ caller payload, x = .command i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars sc) ∧
+    {i : Fin v.commands.length} {b : Nat} {x : Input v}
+    (h : (⟨⟨.command i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
+    ∃ caller payload, x = .command i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars b) ∧
       RelV (T := T) L (v.commands.get i).payload (Ty.up _ (v.commands.get i).payload_isStructureFree payload)
-        (M.vars si) := by
+        (M.vars (b + 1)) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 theorem decode_event {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.subscriptions.length} {sv : Nat} {x : Input v}
-    (h : (SymInput.event (L := L) (lf := lf) (slots := n) i sv).decode M L hc = some x) :
+    {i : Fin v.subscriptions.length} {b : Nat} {x : Input v}
+    (h : (⟨⟨.event i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
     ∃ value, x = .event i value ∧ RelV (T := T) L (v.subscriptions.get i).event
-      (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (M.vars sv) := by
+      (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (M.vars b) := by
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
-theorem decode_clock {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true} {a : Nat}
-    {x : Input v} (h : (SymInput.clock (L := L) (lf := lf) (slots := n) a).decode M L hc = some x) :
-    ∃ advance : Nat, x = .clock advance ∧ M.vars a = .int (Int.ofNat advance) := by
+theorem decode_clock {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true} {b : Nat}
+    {x : Input v} (h : (⟨⟨.clock, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
+    ∃ advance : Nat, x = .clock advance ∧ M.vars b = .int (Int.ofNat advance) := by
   obtain ⟨k, h1, rfl⟩ := map_some.1 h
   exact ⟨k, rfl, natOf_eq h1⟩
 
 theorem decode_timer {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {j : Fin v.machines.length} {k : Nat} {x : Input v}
-    (h : (SymInput.timer (L := L) (lf := lf) (slots := n) j k).decode M L hc = some x) :
+    {j : Fin v.machines.length} {ht : (v.machines.get j).timers.isSome = true} {b : Nat} {x : Input v}
+    (h : (⟨⟨.timer j ht, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
     ∃ t, x = .timer t ∧ t.machine = j ∧ RelV (T := T) L (v.machines.get t.machine).key
-      (Ty.up _ (v.machines.get t.machine).key_isStructureFree t.key) (M.vars k) := by
+      (Ty.up _ (v.machines.get t.machine).key_isStructureFree t.key) (M.vars b) := by
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-theorem decode_response {t : Ty} {to value : Nat} {x : Input v} (h : decodeResponse M L t to value = some x) :
+theorem decode_response {t : Ty} {b : Nat} {x : Input v} (h : decodeResponse M L t b = some x) :
     ∃ (ht : t.isStructureFree T = true) (n : Nat) (y : t.den0 T), x = .response n ⟨t, y⟩ ∧
-      M.vars to = .int (Int.ofNat n) ∧ RelV (T := T) L t (Ty.up _ ht y) (M.vars value) := by
+      M.vars b = .int (Int.ofNat n) ∧ RelV (T := T) L t (Ty.up _ ht y) (M.vars (b + 1)) := by
   unfold decodeResponse at h
   split at h
   · rename_i ht

@@ -241,7 +241,7 @@ def stepAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout) {lf : Layou
 
 def deadlineAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout) {lf : LayoutFacts v}
     (senv : ServiceEnv L T.sites v lf) (hc : v.caller.isStructureFree T = true)
-    (deadline : DeadlineV T Nat v.data v.event) (here : InputStep) (inp : SymInput L v lf senv.nT) :
+    (deadline : DeadlineV T Nat v.data v.event) (here : InputStep) (inp : SymInput lf senv.nT) :
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>
     let M := modelOf vs
@@ -273,10 +273,9 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 /-- Each prove step and its fault questions, in the steps' order. -/
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := (inp.step? (responseStep sv.lf.shapes)).get (step?_of_proveInputs hinp)
+    let step := inp.kind.step sv.lf (mem_proveInputs.1 hinp).1.1
     let a := stepAsk sv.L T.sites sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp
-    { inp, mem := hinp, index := k, step, place := inp.place (responseStep sv.lf.shapes), kind := inp.unsplitKind,
-      kind_eq := rfl,
+    { inp, index := k, step,
       ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L T.sites sv.v sv.senv inp a, rfl⟩ }
 
 theorem kindsOf_inputs (sv : CheckedService c) :
@@ -290,7 +289,7 @@ def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hdc : dc.Ok sv.senv.tab) : DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>
-      { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place, kind := ka.kind, kind_eq := ka.kind_eq,
+      { inp := ka.inp, index := ka.index, step := ka.step,
         qs := ⟨_, dc, hdc, (deadlineQuestions_ask sv.L (c.checked sv.v sv.mem) sv.coded sv.senv deadline dc hdc ka.inp
           ka.ask.1 ka.ask.2).symm⟩ },
     inputs := by rw [List.map_map]; exact hk }
@@ -356,11 +355,11 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
     firing := v.timerAssumptions }
 end
 
-/-- The prove steps that take inputs of the kind `K`: those whose `unsplitKind` is `K`'s, so each variant's line rests
+/-- The prove steps that take inputs of the kind `K`: those whose `inputKind` is `K`'s, so each variant's line rests
 on every step of the command, query, response or event. -/
-abbrev Answered.Takes (r : Answered T) (K : InputKind) (inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT) :
+abbrev Answered.Takes (r : Answered T) (K : InputKind) (inp : SymInput r.sv.lf r.sv.senv.nT) :
     Prop :=
-  inp ∈ r.Kinds ∧ inp.unsplitKind = K.unsplit
+  inp ∈ r.Kinds ∧ inp.kind.inputKind r.sv.lf = K.unsplit
 
 /-- How far an input kind's proof on a target holds: at any depth, or within the bounds. -/
 inductive KindHolds where
@@ -387,9 +386,9 @@ section
 variable {r : Answered T}
 
 theorem Answered.takes_of {K : InputKind} {s : State r.sv.v} {x : Input r.sv.v} (hk : inputKind r.sv.v s x = some K)
-    {inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT} (hm : inp ∈ r.Kinds) (hof : inp.OfKind (s.front x) x) :
+    {inp : SymInput r.sv.lf r.sv.senv.nT} (hm : inp ∈ r.Kinds) (hof : inp.kind.Of r.sv.lf (s.front x) x) :
     r.Takes K inp :=
-  ⟨hm, ofKind_unsplit hm hof ((inputKind_front s x).trans hk)⟩
+  ⟨hm, inputKind_of hof ((inputKind_front s x).trans hk)⟩
 
 theorem Answered.faultProof_proved {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .proved) (f : Fault)
     (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
@@ -542,12 +541,12 @@ variable (r : Answered T)
 /-- The answers to the fault target's questions at the steps that take inputs of the kind `K`, in the steps' order. -/
 def faultAnswers (K : InputKind) (g : FaultTarget) : List (InputStep × QuestionAnswer (LineOf.Cex T)) :=
   r.read.kinds.flatMap fun kr =>
-    if kr.kind = K.unsplit then (kr.cells.filterMap (kr.about? g)).map (kr.step, ·) else []
+    if kr.inp.kind.inputKind r.sv.lf = K.unsplit then (kr.cells.filterMap (kr.about? g)).map (kr.step, ·) else []
 
 def deadlineAnswers (K : InputKind) (j : Fin r.sv.v.deadlines.length) :
     List (InputStep × (QuestionAnswer Unit × QuestionAnswer (DeadlineShown T))) :=
   (r.read.deadline j).1.asks.flatMap fun rr =>
-    if rr.kind = K.unsplit then (Kept.get? rr.cell).toList.map (rr.step, ·) else []
+    if rr.inp.kind.inputKind r.sv.lf = K.unsplit then (Kept.get? rr.cell).toList.map (rr.step, ·) else []
 
 /-- The answers to the deadline's target questions at the steps that take inputs of the kind `K`. -/
 def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (InputStep × QuestionAnswer (DeadlineShown T)) :=
@@ -556,16 +555,16 @@ def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (In
 variable {r}
 
 theorem mem_faultAnswers {K : InputKind} {g : FaultTarget} {kr : KindRead r.sv r.o} (hkr : kr ∈ r.read.kinds)
-    (he : kr.inp.unsplitKind = K.unsplit) {p} (hp : p ∈ kr.cells) {a : QuestionAnswer (LineOf.Cex T)}
+    (he : kr.inp.kind.inputKind r.sv.lf = K.unsplit) {p} (hp : p ∈ kr.cells) {a : QuestionAnswer (LineOf.Cex T)}
     (ha : kr.about? g p = some a) : (kr.step, a) ∈ r.faultAnswers K g :=
-  List.mem_flatMap.2 ⟨kr, hkr, by simp only [kr.kind_eq, he, ↓reduceIte]; exact List.mem_map.2 ⟨a, List.mem_filterMap.2 ⟨p, hp, ha⟩, rfl⟩⟩
+  List.mem_flatMap.2 ⟨kr, hkr, by simp only [he, ↓reduceIte]; exact List.mem_map.2 ⟨a, List.mem_filterMap.2 ⟨p, hp, ha⟩, rfl⟩⟩
 
 theorem mem_deadlineAnswers {K : InputKind} {j : Fin r.sv.v.deadlines.length} {rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline}
-    (hrr : rr ∈ (r.read.deadline j).1.asks) (he : rr.inp.unsplitKind = K.unsplit) {x}
+    (hrr : rr ∈ (r.read.deadline j).1.asks) (he : rr.inp.kind.inputKind r.sv.lf = K.unsplit) {x}
     (hx : Kept.get? rr.cell = some x) : (rr.step, x) ∈ r.deadlineAnswers K j :=
-  List.mem_flatMap.2 ⟨rr, hrr, by simp only [rr.kind_eq, he, ↓reduceIte, hx]; exact List.mem_singleton_self _⟩
+  List.mem_flatMap.2 ⟨rr, hrr, by simp only [he, ↓reduceIte, hx]; exact List.mem_singleton_self _⟩
 
-theorem takes_asked {K : InputKind} {inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.senv.nT}
+theorem takes_asked {K : InputKind} {inp : SymInput r.sv.lf r.sv.senv.nT}
     (h : r.Takes K inp) : ∃ kr ∈ r.read.kinds, kr.inp = inp := by
   have := h.1
   rw [Answered.Kinds, ← r.read.inputs] at this
@@ -573,7 +572,7 @@ theorem takes_asked {K : InputKind} {inp : SymInput r.sv.L r.sv.v r.sv.lf r.sv.s
 
 theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
     (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {kr : KindRead r.sv r.o}
-    (hkr : kr ∈ r.read.kinds) (he : kr.inp.unsplitKind = K.unsplit) : kr.targetUnsat g = true := by
+    (hkr : kr ∈ r.read.kinds) (he : kr.inp.kind.inputKind r.sv.lf = K.unsplit) : kr.targetUnsat g = true := by
   refine List.all_eq_true.2 fun p hp => ?_
   by_cases hg : p.1.target = some g
   · have hkept : kr.kept r.o p.1 = true := by
@@ -627,12 +626,12 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
   let rk := (r.read.deadline j).1
   have hrk : rk ∈ r.read.deadlines := (r.read.deadline j).2.1
   have hr : rk.deadline = r.sv.v.deadlines[j] := (r.read.deadline j).2.2
-  have asked {inp} (h : r.Takes K inp) : ∃ rr ∈ rk.asks, rr.inp = inp ∧ rr.inp.unsplitKind = K.unsplit := by
+  have asked {inp} (h : r.Takes K inp) : ∃ rr ∈ rk.asks, rr.inp = inp ∧ rr.inp.kind.inputKind r.sv.lf = K.unsplit := by
     have := h.1
     rw [Answered.Kinds, ← rk.inputs] at this
     obtain ⟨rr, hrr, e⟩ := List.mem_map.1 this
     exact ⟨rr, hrr, e, e ▸ h.2⟩
-  have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.unsplitKind = K.unsplit) : rr.status.target = .unsat := by
+  have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.kind.inputKind r.sv.lf = K.unsplit) : rr.status.target = .unsat := by
     have hkept : rr.kept r.o = true := by
       simp only [DeadlineAsked.kept, hr]
       exact hk
@@ -644,12 +643,12 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
     have : t = .unsat := hu _ hm
     simp [this, QuestionAnswer.status]
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ rk.left = false ∧
-      rk.asks.all fun rr => rr.kind != K.unsplit || rr.status.bound == .unsat then
+      rk.asks.all fun rr => rr.inp.kind.inputKind r.sv.lf != K.unsplit || rr.status.bound == .unsat then
     .proved fun t => ⟨r.sv.fits_eq ▸ hb.2.1, r.read.boundObligations t hb.1 False, fun inp h =>
       let ⟨rr, hrr, e, he⟩ := asked h
       have hs := DeadlineRead.reads (t.2.1 rk hrk rr hrr)
       hr ▸ e ▸ ⟨hs.1 (target hrr he), hs.2 (by
-        have := List.all_eq_true.1 hb.2.2.2 rr hrr; rw [rr.kind_eq, he] at this; simpa using this)⟩⟩
+        have := List.all_eq_true.1 hb.2.2.2 rr hrr; rw [he] at this; simpa using this)⟩⟩
   else .withinBounds fun t inp h =>
     let ⟨rr, hrr, e, he⟩ := asked h
     hr ▸ e ▸ (DeadlineRead.reads (t.2.1 rk hrk rr hrr)).1 (target hrr he)
@@ -984,8 +983,7 @@ theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st =
     (h : st ∈ meetingStatuses g (r.read.statuses.map (·.2))) (hw : r.o.keeps (.fault g) = true) :
     r.opens (.fault g) ≠ [] := by
   obtain ⟨kr, hkr, p, hp, hg, hs⟩ := of_meeting h
-  obtain ⟨K, hK⟩ := stepKinds_listed kr.mem
-  obtain ⟨hKl, he⟩ := mem_stepKinds.1 hK
+  obtain ⟨K, hKl, he⟩ := kr.inp.kind.inputKind_listed (lf := r.sv.lf)
   have hab := kr.status_about hg
   rw [hs] at hab
   obtain ⟨a, ha, hau⟩ : ∃ a, kr.about? g p = some a ∧ a.status = st := by
@@ -1014,10 +1012,6 @@ theorem deadline_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin 
   obtain ⟨e, he⟩ := this
   exact opens_ne_nil_of hK he
 
-theorem deadlineRead_mem {j : Fin r.sv.v.deadlines.length} {rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline}
-    (hrr : rr ∈ (r.read.deadline j).1.asks) : rr.inp ∈ proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v) := by
-  rw [← (r.read.deadline j).1.inputs]; exact List.mem_map.2 ⟨rr, hrr, rfl⟩
-
 theorem deadlineKept {j : Fin r.sv.v.deadlines.length} (hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true)
     (rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline) : rr.kept r.o = true := by
   simp only [DeadlineAsked.kept, (r.read.deadline j).2.2]
@@ -1043,8 +1037,7 @@ theorem deadline_opens_of {j : Fin r.sv.v.deadlines.length} {st : DeadlineStatus
   generalize Kept.get (deadlineKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [DeadlineRead.status_of hx] at hst
-  obtain ⟨K, hK⟩ := stepKinds_listed (deadlineRead_mem hrr)
-  obtain ⟨hKl, he⟩ := mem_stepKinds.1 hK
+  obtain ⟨K, hKl, he⟩ := rr.inp.kind.inputKind_listed (lf := r.sv.lf)
   have hmem : (rr.step, t) ∈ r.deadlineTargets K j := List.mem_map.2 ⟨_, mem_deadlineAnswers hrr he hx, rfl⟩
   refine deadline_opened hKl hw ?_
   cases t with

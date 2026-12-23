@@ -1,6 +1,5 @@
 import Tazuna.Smt.Dead
 import Tazuna.Smt.Unroll
-import Tazuna.Smt.StepLike
 
 /-! Search's cubes: a run that extends a shared base, and a goal, asked as one question. -/
 
@@ -70,7 +69,7 @@ def CubeGoal [Runnable v] {n : Nat} (X : TermTable) (hc : v.caller.isStructureFr
 
 /-- The last of `U`'s steps takes no kind that may show `g`. -/
 def NoShowLast {n : Nat} (P : List (AnySite T)) (g : BehaviorTarget) (U : UnrollBase L v lf n) : Prop :=
-  (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp) = true
+  (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow lf P g k.inp.kind) = true
 
 /-- A cube's goal of a goal `sg` that hits `g` at `U`'s last step means `CubeGoal`. -/
 theorem cubeGoal_hits [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat}
@@ -89,7 +88,7 @@ variable (L P) in
 hold and its last step hits `g`; none where that step shows nothing of `g` or the goal folds to false. -/
 def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Build t (CubeRoots L v lf n) :=
-  if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.inp then .pure ⟨U.steps, none⟩
+  if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow lf P g k.inp.kind then .pure ⟨U.steps, none⟩
   else
     (searchGoal L g U.steps hU.steps).bind fun hl sg =>
       (cubeGoal Bj U (fun a ha => (hU.asserts a ha).le hl) sg).bind fun _ q =>
@@ -196,16 +195,17 @@ theorem within_runIn [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (se
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv (coded := coded) hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.kind_of_decode {n : Nat} {M : SolverModel}
-    {hc : v.caller.isStructureFree T = true} {inp : SymInput L v lf n} {x : Input v} (h : inp.decode M L hc = some x) :
-    inp.kind = x.kind := by
-  cases inp with
+theorem SymInput.pick_of_decode {n : Nat} {M : SolverModel}
+    {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {x : Input v} (h : inp.decode M L hc = some x) :
+    inp.kind.pick = x.pick := by
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query h; rfl
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response h; rfl
   | event => obtain ⟨_, rfl, -⟩ := decode_event h; rfl
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
-  | timer j k => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl
+  | timer j => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl
 
 inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
     List (PickKind v) → Prop
@@ -231,12 +231,12 @@ theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.le
   | [] => trivial
   | _ :: ys => ⟨by simp, picksFit_none ys⟩
 
-theorem picksFit_some : (ys : List (Input v)) → PicksFit ((ys.map (·.kind)).map some) ys
+theorem picksFit_some : (ys : List (Input v)) → PicksFit ((ys.map (·.pick)).map some) ys
   | [] => trivial
   | _ :: ys => ⟨by simp, picksFit_some ys⟩
 
 theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (hlen : xs.length = d)
-    (hx : (xs.drop (d - ps.length)).map (·.kind) = ps) : PicksFit (cubeFilters d ps) xs := by
+    (hx : (xs.drop (d - ps.length)).map (·.pick) = ps) : PicksFit (cubeFilters d ps) xs := by
   have hl : (xs.take (d - ps.length)).length = d - ps.length := by rw [List.length_take, hlen]; omega
   have e := List.take_append_drop (d - ps.length) xs
   generalize xs.take (d - ps.length) = pre at e hl
@@ -254,7 +254,7 @@ theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P 
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
   suffices h : ∀ ps, CubesCover L senv g d ps →
-      ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps →
+      ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps →
       ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
   intro ps hcov
@@ -322,7 +322,7 @@ theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P 
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega
-    refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).kind ?_
+    refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).pick ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 

@@ -218,16 +218,16 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 /-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
 def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin (shapes v).length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
-    (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
+    (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
     Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
-  have hm : lf.shapes[k] ∈ lf.shapes := List.getElem_mem _
+  have hm : (lf.shape k) ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
-  have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
-  have hans := lf.shapes[k].response_isStructureFree
-  have hd : lf.shapes[k].payload.isStructureFree T = true ∧ (Ty.tuple lf.shapes[k].ensuresΓ).isStructureFree T = true := by
-    have h := lf.shapes[k].hfields
+  have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
+  have hans := (lf.shape k).response_isStructureFree
+  have hd : (lf.shape k).payload.isStructureFree T = true ∧ (Ty.tuple (lf.shape k).ensuresΓ).isStructureFree T = true := by
+    have h := (lf.shape k).hfields
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
       Bool.and_true] at h
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
@@ -244,11 +244,11 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
-  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.site.coded b3 0).bind fun {t8} h8 σa =>
-  let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
+  (tupleCodes (lf.shape k).responseΓ (lf.shape k).onResponse.site.coded b3 0).bind fun {t8} h8 σa =>
+  let vc : CodeIn L (responseTy (lf.shape k).result (lf.shape k).rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
-  (ensuresTerm L lf.shapes[k] hsh.1 _ hrd.ensures.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
+  (ensuresTerm L (lf.shape k) hsh.1 _ hrd.ensures.built (senv.ensuresΓs _ hm) senv.dP k (h0.trans (by le_chain))
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩ (vc.lift h9)).bind fun {t10} h10 en =>
   (G.int 0).bind fun {t11} h11 q =>
   have l11 : t.Le t11 := h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans (h7.trans (h8.trans (h9.trans
@@ -310,33 +310,33 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
 theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
+    (k : Fin (shapes v).length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
         (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
-    (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
+    (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
       (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j
         (X.den M S.val.pending.id) (X.den M request.id))) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (to : Nat)
-        (value : (responseTy lf.shapes[k].result lf.shapes[k].rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
-        RelV (T := T) L _ (Ty.up _ lf.shapes[k].response_isStructureFree value) (X.den M answer.id) →
-        (∀ env : (Ty.tuple lf.shapes[k].responseΓ).den0 T,
-          J (Step.applyEvents { state := s.filterPending (·.id != to) } ((lf.shapes[k].onResponse.fn env).fn (value, ())))) →
+        (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
+        RelV (T := T) L _ (Ty.up _ (lf.shape k).response_isStructureFree value) (X.den M answer.id) →
+        (∀ env : (Ty.tuple (lf.shape k).responseΓ).den0 T,
+          J (Step.applyEvents { state := s.filterPending (·.id != to) } (((lf.shape k).onResponse.fn env).fn (value, ())))) →
         (X.Holds M r.2.tm ↔ (X.Holds M r.1.val.hit →
           ∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written s p to ⟨_, value⟩)) ∧
         (X.Holds M r.2.tm → X.Holds M r.1.val.hit →
           r.1.val.Rel X M L lf s to (step v s (.response to ⟨_, value⟩)) ∧
           ∀ p, s.pending.find? (·.id == to) = some p →
-            ∀ h : responseTy lf.shapes[k].result lf.shapes[k].rejection = responseTy p.request.result p.request.rejection,
+            ∀ h : responseTy (lf.shape k).result (lf.shape k).rejection = responseTy p.request.result p.request.rejection,
             p.request.holds (h ▸ value) = true →
             QueueCoded L (Step.applyEvents { state := s.filterPending (·.id != to) }
               (p.request.onResponse.fn (h ▸ value, ())))) := by
-  let sh := lf.shapes[k]
-  have hk : lf.shapes[(k : Nat)]? = some sh := List.getElem?_eq_getElem k.2
+  let sh := (lf.shape k)
+  have hk : lf.shapes[(k : Nat)]? = some sh := List.getElem?_eq_getElem (lf.shapeAt k).2
   have hm : sh ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
-  have hrd := senv.ok.responses _ (PerItem.get_mem _ k)
+  have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
   have hans := sh.response_isStructureFree
   have hev0 : v.event.isStructureFree T = true := by
     have := sh.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2

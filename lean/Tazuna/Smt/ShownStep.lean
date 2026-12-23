@@ -232,10 +232,10 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 /-- The ids the step's output shows. Every guard is built only where there are ids to show under it. -/
-def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (inp : SymInput L v lf n)
-    (o : StepOutIn L v lf inp.stepKind t) : Build t (PairsIn L) :=
-  match inp, o.val, o.valid with
-  | .command i _ _, .command co, ho =>
+def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
+    (o : StepOutIn L v lf k t) : Build t (PairsIn L) :=
+  match o.val, o.valid with
+  | .command (i := i) co, ho =>
     (AdmitIn.admitted ⟨co.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
     (idsT L T (v.commands.get i).rejection (.of ⟨co.decided.rejection.id, ho.decided.rejection.le h1⟩)).bind fun h2 rp =>
     (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h3 nk =>
@@ -245,25 +245,26 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTa
       (G.andT ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h6 b =>
       G.andT (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
     .pure ((rej.lift (by le_chain)).append fin)
-  | .query i _ _, .query qo, ho =>
+  | .query (i := i) qo, ho =>
     (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.result⟩)).bind fun h1 rp =>
     guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.admit.le (by le_chain)⟩⟩ rp
-  | .response .., .response ao, ho =>
+  | .response ao, ho =>
     (FinishIn.shownT ao.finish.events ⟨ao.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
     guardIds (.of ⟨ao.holds.id, ho.holds.le h1⟩) fp
-  | .event .., .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.events sl (List.mem_of_mem_drop hsl)
-  | .clock .., .clock co, ho | .timer .., .clock co, ho =>
+  | .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.events sl (List.mem_of_mem_drop hsl)
+  | .clock co, ho | .timer co, ho =>
     (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
     guardIds ⟨fun h => ClockIn.taken ⟨co, ClockOut.Valid.le ho (by le_chain)⟩⟩ fp
 
 theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
-    (hc : v.caller.isStructureFree T = true) (inp : SymInput L v lf n) (o : StepOutIn L v lf inp.stepKind t) :
-    (o.shownT inp).Keeps fun X ps => ∀ M (x : Input v) (s : State v),
+    (hc : v.caller.isStructureFree T = true) (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) :
+    o.shownT.Keeps fun X ps => ∀ M (x : Input v) (s : State v),
       inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ps.val ((step v s x).shownIds x) := by
   obtain ⟨o, ho⟩ := o
-  cases inp with
-  | command i ci ii =>
+  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  cases kd with
+  | command i =>
     cases o
     rename_i co
     unfold StepOutIn.shownT
@@ -344,7 +345,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
       subst hrel
       exact ((R1.1 fun h => hco h.1.1).append (R2.1 fun h => hco h.1.1)).congr
         (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-  | query i ci ii =>
+  | query i =>
     cases o
     rename_i qo
     unfold StepOutIn.shownT
@@ -399,7 +400,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
         simp only [List.flatMap_nil, List.append_nil]
         exact (idsOf_up _ _ y i).symm
       | _ => simp [QueryOut.Rel] at hrel
-  | response k j to value =>
+  | response k =>
     cases o
     rename_i ao
     unfold StepOutIn.shownT
@@ -420,7 +421,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
         rw [hrel] at hnf ⊢
         exact (R.1 hb).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
     · cases hdec
-  | event i value =>
+  | event i =>
     cases o
     rename_i fo
     unfold StepOutIn.shownT
@@ -431,7 +432,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     simp only [StepOut.Rel] at hrel
     obtain ⟨⟨f, y, rest, he, hf⟩, hrel⟩ := hrel
     exact h M _ _ _ hrel hnf rfl rfl _ fun _ h => by rw [he] at h ⊢; exact eventsRel_wrapped hf h
-  | clock a =>
+  | clock =>
     cases o
     rename_i co
     unfold StepOutIn.shownT
@@ -457,9 +458,8 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
     · rename_i hti
       rw [hrel] at hnf ⊢
       exact (R.1 fun h => hti h.1).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-  | timer j k =>
-    cases o
-    rename_i co
+  | timer j timed =>
+    cases o with | timer co =>
     unfold StepOutIn.shownT
     dsimp only
     refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
