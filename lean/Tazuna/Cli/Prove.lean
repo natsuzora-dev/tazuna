@@ -17,7 +17,7 @@ import Tazuna.Cli.ProveRead
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
@@ -129,7 +129,7 @@ def Other.question? {v : ServiceV T} : Other v → Option (KindQuestion v)
   | .fault g => some (.fault g)
   | .deadline j => some (.deadline j)
 
-structure ServiceItems (c : CheckedSpec T) (sv : CheckedService c) where
+structure ServiceItems (c : CheckedSpec T W) (sv : CheckedService c) where
   /-- The fault, deadline and pair targets; the behavior targets are `asked.behaviors`. -/
   others : List (Other sv.v)
   /-- Every target a fault of the service can break is one of them (`faultTargets_cover_runnable`). -/
@@ -139,15 +139,15 @@ structure ServiceItems (c : CheckedSpec T) (sv : CheckedService c) where
   asked : ServiceAsked sv
 
 /-- The service's targets: the behavior targets, then the others. -/
-def ServiceItems.targets {c : CheckedSpec T} {sv : CheckedService c} (sc : ServiceItems c sv) : List (Aimed sv.v) :=
+def ServiceItems.targets {c : CheckedSpec T W} {sv : CheckedService c} (sc : ServiceItems c sv) : List (Aimed sv.v) :=
   sc.asked.behaviors.map (⟨.behavior ·.target, ()⟩) ++ sc.others.map (·.aimed)
 
-def ServiceItems.questions {c : CheckedSpec T} {sv : CheckedService c} (sc : ServiceItems c sv) :
+def ServiceItems.questions {c : CheckedSpec T W} {sv : CheckedService c} (sc : ServiceItems c sv) :
     List (KindQuestion sv.v) :=
   sc.others.filterMap (·.question?)
 
 section
-variable (solver : Solver) (c : CheckedSpec T) (v : ServiceV T)
+variable (solver : Solver) (c : CheckedSpec T W) (v : ServiceV T)
 
 def questionAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (QuestionAnswer α)) :
     Smt.Answer → Except String (QuestionAnswer α)
@@ -175,7 +175,7 @@ theorem settled_inv {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV 
       revert hset; cases settle v.cascadeLimit a0 <;> simp [Except.toOption])
 
 /-- A step's counterexample, its input as the trace's in line of the step writes it (`Recording.inLine`). -/
-def stepCex [Runnable v] (chk : Checked c.P c.W v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
+def stepCex [Runnable v] (chk : Checked c.P W v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
     (hm : (step v s x).outcome ≠ .halted (.notEnabled .unmatched)) : Show (LineOf.Cex T) := do
   let r := step v s x
   let st ← stateWire chk s hinv
@@ -220,7 +220,7 @@ def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer [Runnable v] (chk : Checked c.P c.W v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf)
+def stepAnswer [Runnable v] (chk : Checked c.P W v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L c.P v lf)
     (hc : v.caller.isStructureFree T = true)
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _, _⟩ => questionAnswerOf fun vs =>
@@ -239,7 +239,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P c.W v) (L : Layout) {lf : LayoutF
       | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
-def deadlineAnswer [Runnable v] (chk : Checked c.P c.W v) (L : Layout) {lf : LayoutFacts v}
+def deadlineAnswer [Runnable v] (chk : Checked c.P W v) (L : Layout) {lf : LayoutFacts v}
     (senv : ServiceEnv L c.P v lf) (hc : v.caller.isStructureFree T = true)
     (deadline : DeadlineV T Nat v.data v.event) (here : InputStep) (inp : SymInput L v lf senv.nT) :
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
@@ -492,7 +492,7 @@ inductive KindProof (r : Answered T) (K : InputKind) (q : KindQuestion r.sv.v) w
   | withinBounds (backed : r.Trusted → r.KindBacked K q .withinBounds)
 
 section
-variable {c : CheckedSpec T} {sv : CheckedService c} {o : Only}
+variable {c : CheckedSpec T W} {sv : CheckedService c} {o : Only}
 
 def KindRead.about? (kr : KindRead sv o) (g : FaultTarget) :
     ((q : Question sv.L sv.v sv.lf sv.senv.nT) × kr.Cell o q) → Option (QuestionAnswer (LineOf.Cex T))
@@ -607,10 +607,12 @@ def faultProof (r : Answered T) (K : InputKind) (g : FaultTarget)
 
 /-- Whether some kind's step, tracking the deadline's waiting trigger, may go past the bounds, or a question about
 the deadline has no answer. -/
-def DeadlineKindsRead.left {c : CheckedSpec T} {sv : CheckedService c} {o : Only} (rk : DeadlineKindsRead sv o) : Bool :=
+def DeadlineKindsRead.left {c : CheckedSpec T W} {sv : CheckedService c} {o : Only} (rk : DeadlineKindsRead sv o) :
+    Bool :=
   rk.asks.any fun rr => let st := rr.status; st.bound == .sat || st.bound == .undecided || st.target == .undecided
 
-theorem DeadlineRead.status_of {c : CheckedSpec T} {sv : CheckedService c} {o : Only} {deadline : DeadlineV T Nat sv.v.data sv.v.event}
+theorem DeadlineRead.status_of {c : CheckedSpec T W} {sv : CheckedService c} {o : Only}
+    {deadline : DeadlineV T Nat sv.v.data sv.v.event}
     {rr : DeadlineRead sv o deadline} {b : QuestionAnswer Unit} {t : QuestionAnswer (DeadlineShown T)} (h : Kept.get? rr.cell = some (b, t)) :
     rr.status = ⟨b.status, t.status⟩ := by
   simp [DeadlineRead.status, h]
@@ -811,14 +813,13 @@ structure JudgedTarget (v : ServiceV T) extends Aimed v where
   line is printed, so a run that stops before the line leaves no file of it. -/
   testInput : Option (String × TraceFile) := none
 
-structure ServiceTargets (c : CheckedSpec T) where
+structure ServiceTargets (c : CheckedSpec T W) where
   sv : CheckedService c
   targets : List (JudgedTarget sv.v)
 
 structure Session where
-  /-- The spec's type table. -/
-  T : Ir.TypeTable
-  cm : CheckedModel T
+  load : Ir.Load.SpecLoad
+  cm : CheckedModel load
   name : String
   /-- The root module, which with the IR's text names the spec and so keys the answer cache. -/
   root : String
@@ -829,9 +830,11 @@ structure Session where
   /-- The last stage the command runs: prove's own, explore's, or search's. -/
   stages : Route
 
-def Session.rm (r : Session) : SessionModel r.T := ⟨r.name, r.cm.model⟩
+abbrev Session.table (r : Session) : Ir.TypeTable := r.load.table
 
-structure Proven (c : CheckedSpec T) where
+def Session.rm (r : Session) : SessionModel r.table := ⟨r.name, r.cm.model⟩
+
+structure Proven (c : CheckedSpec T W) where
   services : List (ServiceTargets c)
   /-- Every target a fault of a service can break is one of its targets. -/
   faults : ∀ sr ∈ services, ∀ g ∈ faultTargetsOf sr.sv.v, ∃ t ∈ sr.targets, t.target = .fault g
@@ -1078,7 +1081,7 @@ def deadlineEnd (j : Fin r.sv.v.deadlines.length) (hw : r.o.keeps (.deadline r.s
 end Answered
 
 section
-variable {c : CheckedSpec T} {sv : CheckedService c} (sc : ServiceItems c sv)
+variable {c : CheckedSpec T W} {sv : CheckedService c} (sc : ServiceItems c sv)
 
 /-- The targets prove does not show to hold, proved or within the bounds, from the answers it read. -/
 def ServiceItems.unproved (sr : ServiceRead sv sc.o) : List Target :=
@@ -1131,13 +1134,13 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
 
 end
 
-structure ServiceJudged (c : CheckedSpec T) where
+structure ServiceJudged (c : CheckedSpec T W) where
   run : ServiceTargets c
   /-- Every target a fault of the service can break is one of its targets. -/
   faults : ∀ g ∈ faultTargetsOf run.sv.v, ∃ t ∈ run.targets, t.target = .fault g
 
 /-- What one service's questions came to: its targets' verdicts, read off the answers each question holds. -/
-def judgeService {c : CheckedSpec T} (sv : CheckedService c) (sc : ServiceItems c sv) (sr : ServiceRead sv sc.o) :
+def judgeService {c : CheckedSpec T W} (sv : CheckedService c) (sc : ServiceItems c sv) (sr : ServiceRead sv sc.o) :
     ServiceJudged c :=
   let unproved := sc.unproved sr
   { run := ⟨sv, sc.deadRuns sr unproved ++ sc.others.map (sc.otherRun sr unproved)⟩,
@@ -1173,7 +1176,7 @@ def askOne {α : Type} (inputs : List String) (name : QName) (r : Request)
 
 /-- The service's questions, at its place, and what their answers make together. Each step's questions are sent as
 their requests name (`QuestionEnv.sent`), those about targets after one prefix of the step's, built once. -/
-def readService (inputs header : List String) {c : CheckedSpec T} (sv : CheckedService c)
+def readService (inputs header : List String) {c : CheckedSpec T W} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
     Asks (Except String (ServiceRead sv sc.o)) :=
   let si := sv.place
@@ -1232,7 +1235,7 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v)⟩
-  let judged (s : ServiceV r.T) (t : Target) : Bool := opts.keeps s t
+  let judged (s : ServiceV r.table) (t : Target) : Bool := opts.keeps s t
   let scopes := all.filter fun ⟨sv, sc⟩ => opts.only.isNone || sc.targets.any (judged sv.v ·.target)
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v ·.target) then

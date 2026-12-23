@@ -86,11 +86,9 @@ def LoadErrorAt.map {P Q : Type} (f : P → Q) (e : LoadErrorAt P) : LoadErrorAt
     | .notFunctionBody place p h => .notFunctionBody (f place) p h
     | .engineLimit => .engineLimit⟩
 
-/-- The errors in the order the spec writes what they are about, each once: a global's error is also the error of each
-global that names it. -/
+/-- The errors at their places, in the order the spec writes what they are about. -/
 def placedErrors (places : SourceMap) (es : List (LoadError places.Writes)) : List PlacedError :=
-  ((es.map (·.map places.at)).eraseDupsBy fun a b => a.place == b.place && a.message == b.message).mergeSort
-    LoadErrorAt.before
+  (es.map (·.map places.at)).mergeSort LoadErrorAt.before
 
 def nodup {α : Type} [BEq α] (xs : List α) : Option α :=
   match xs with
@@ -190,23 +188,24 @@ def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
 
 end
 
-structure Placed (W : NodeRef → Prop) (α : Type) where
+/-- An argument as written: where, its label if it has one, and what it holds. -/
+structure Argument (W : NodeRef → Prop) (α : Type) where
   pos : RefIn W
   label : Option String
   value : α
 
 /-- Each label's argument: the labelled one, else the next of `rest`, else none. -/
-def placeAll {α} (labelled : List (String × Placed W α)) :
+def arrangeAll {α} (labelled : List (String × Argument W α)) :
     (labels : List (Option String)) → List α → {out : List (Option α) // out.length = labels.length}
   | [], _ => ⟨[], rfl⟩
   | l :: ls, rest => match l.bind fun l => labelled.lookup l with
-    | some a => let ⟨o, h⟩ := placeAll labelled ls rest; ⟨some a.value :: o, by simp [h]⟩
+    | some a => let ⟨o, h⟩ := arrangeAll labelled ls rest; ⟨some a.value :: o, by simp [h]⟩
     | none => match rest with
-      | x :: xs => let ⟨o, h⟩ := placeAll labelled ls xs; ⟨some x :: o, by simp [h]⟩
-      | [] => let ⟨o, h⟩ := placeAll labelled ls []; ⟨none :: o, by simp [h]⟩
+      | x :: xs => let ⟨o, h⟩ := arrangeAll labelled ls xs; ⟨some x :: o, by simp [h]⟩
+      | [] => let ⟨o, h⟩ := arrangeAll labelled ls []; ⟨none :: o, by simp [h]⟩
 
-def place {α} (pos : RefIn W) (what : String) (labels : List (Option String)) (first : List α)
-    (args : List (Placed W α))
+def arrange {α} (pos : RefIn W) (what : String) (labels : List (Option String)) (first : List α)
+    (args : List (Argument W α))
     (last : List α) (spread : Bool) : E W {out : List (Option α) // out.length = labels.length} := do
   let positional := args.filterMap fun a => if a.label.isNone then some a.value else none
   let labelled := args.filterMap fun a => a.label.map fun l => (l, a)
@@ -221,6 +220,6 @@ def place {α} (pos : RefIn W) (what : String) (labels : List (Option String)) (
   let rest := first ++ positional ++ last
   if rest.length > free.length || (rest.length < free.length && !spread) then
     fail pos s!"{what} takes {labels.length} arguments, given {rest.length + labelled.length}"
-  return placeAll labelled labels rest
+  return arrangeAll labelled labels rest
 
 end Tazuna.Ir.Elab

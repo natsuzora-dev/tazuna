@@ -119,12 +119,12 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
   | .not e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.not (x.1.term rfl)).bind fun h2 r => .pure (.ofTerm rfl r, x.2.lift h2))
   | .neg e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.int 0).bind fun h2 z => (G.sub z ((x.1.term rfl : TmIn _ .int).lift h2)).bind fun h3 r =>
       .pure (.ofTerm rfl r, x.2.lift (by le_chain)))
-  | .prim p args h pl, _, _ => placed pl.place <| look (primCode L p pl.lit args h) fun s _ => always (.pure (s.placed pl.place _))
-  | @ExprAt.close _ _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.place <| bindE (encodes env gs σ) fun _ r =>
+  | .prim p args h pl, _, _ => placed pl.ref <| look (primCode L p pl.lit args h) fun s _ => always (.pure (s.placed pl.ref _))
+  | @ExprAt.close _ _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.ref <| bindE (encodes env gs σ) fun _ r =>
     needs (termsCoded Γ') (.unencodable (.function (.tuple Γ'))) fun hc =>
     let ts := r.1.terms Γ' hc
     .pure (.ok (⟨(⟨⟨site, Γ'⟩, ts.val⟩ : ClosureCode), ts.valid⟩, r.2))
-  | .closeRequest site .., _, _ => .pure (.error (EncodeGap.unencodable .requestClosure (some site.place)))
+  | .closeRequest site .., _, _ => .pure (.error (EncodeGap.unencodable .requestClosure (some site.ref)))
 def encodes {Γ : List Ty} {ts : List Ty} {t : TermTable} : Exprs T Gs Γ ts → GlobalsIn L Gs t → CodesIn L Γ t → BuildE t fun u => CodesIn L ts u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))
   | .cons e es, gs, σ => bothE (encode e gs σ) (fun h => encodes es (gs.lift h) (σ.lift h)) fun _ x h2 xs =>

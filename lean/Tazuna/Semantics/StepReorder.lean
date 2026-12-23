@@ -5,7 +5,7 @@ import Tazuna.Semantics.Settle
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : TypeTable} {W : NodeRef → Prop}
 
 variable {R : ValRen}
 
@@ -520,7 +520,7 @@ theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 
-theorem CheckedSpec.equivariant (c : CheckedSpec T) : ∀ v ∈ c.spec.services, v.Equivariant := by
+theorem CheckedSpec.equivariant (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.Equivariant := by
   intro v hv
   have hk := c.checked v hv
   refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩

@@ -7,7 +7,7 @@ import Tazuna.Semantics.SitesUnique
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : TypeTable} {W : NodeRef → Prop}
 
 def _root_.Tazuna.Ir.ServiceIn.stateTys {O N : Type} (v : ServiceIn T O N) : List Ty :=
   v.data :: v.machines.map (·.table) ++ pendingTys v ++ [v.event, v.caller]
@@ -121,16 +121,14 @@ theorem Checked.machinesComparable {P : List (AnySite T)} {W : NodeRef → Prop}
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV T) (h : HandleSite) : Prop :=
   (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d) = true
 
-/-- A spec that passed check: its program, whose root is `spec()` or a model function, the spec it gives (a model's
-spec, whose scope stays beside it), and what check established of each of its services and of each handle the program
-makes; and that each service's parts relate to themselves under every renaming, as evaluating the root relates it to
-itself (`Defs.get_rel`). -/
-structure CheckedSpec (T : TypeTable) where
+/-- A spec that passed check, each construct it names holding of `W`: its program, whose root is `spec()` or a model
+function, the spec it gives (a model's spec, whose scope stays beside it), and what check established of each of its
+services and of each handle the program makes; and that each service's parts relate to themselves under every
+renaming, as evaluating the root relates it to itself (`Defs.get_rel`). -/
+structure CheckedSpec (T : TypeTable) (W : NodeRef → Prop) where
   root : Ty
   program : Program T root
   spec : SpecV T
-  /-- Holds of each construct the program and the spec name: that its place is written. -/
-  W : NodeRef → Prop
   placed : program.defs.Placed W
   checked : ∀ v ∈ spec.services, Checked program.defs.sites W v
   handles : ∀ h ∈ program.defs.handles, h.Named spec
@@ -139,11 +137,11 @@ structure CheckedSpec (T : TypeTable) where
   (`Program.tysIn`). -/
   ok : ∀ v ∈ spec.services, v.TysWithin (Ty.Ok T true)
 
-theorem CheckedSpec.within (c : CheckedSpec T) : ∀ v ∈ c.spec.services, v.TysWithin (·.within T.size = true) :=
+theorem CheckedSpec.within (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.TysWithin (·.within T.size = true) :=
   fun v hv => (c.ok v hv).mono fun _ h => h.within
 
-theorem CheckedSpec.tys (c : CheckedSpec T) : c.program.TysWithin := c.program.tysWithin
-abbrev CheckedSpec.P (c : CheckedSpec T) : List (AnySite T) := c.program.defs.sites
+theorem CheckedSpec.tys (c : CheckedSpec T W) : c.program.TysWithin := c.program.tysWithin
+abbrev CheckedSpec.P (c : CheckedSpec T W) : List (AnySite T) := c.program.defs.sites
 
 theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c then none else some x) = none) : c := by
   split at h
@@ -151,7 +149,7 @@ theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c the
   · cases h
 
 section
-variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
   {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite}
 
 theorem spec_nil (h : UnresolvedSpec.illegal s handles P sent = []) {r : SpecFindings → List Finding}
@@ -169,7 +167,7 @@ theorem external_nil (h : UnresolvedSpec.illegal s handles P sent = []) {x : Ext
 end
 
 section
-variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
   {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite}
 
 theorem wireTys_of (p : Ty → Bool) (own : ∀ w ∈ s.services, ∀ x ∈ w.lineTypesAt ++ w.topicsAt, p x.ty = true)
@@ -244,7 +242,7 @@ theorem wireTys_keysKeyable (h : UnresolvedSpec.illegal s handles P sent = []) :
       simpa using hext)
     hv (topicsDeclared_of h hv) fun m hm => none_of_ite (List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules])) _
-      (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)) hm)))
+      (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => (⟨m.key, m.ref, .key, m.name⟩ : TypeAt)) hm)))
 end
 
 theorem shapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
@@ -412,14 +410,14 @@ theorem loadedTys_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (Nod
   simp only [ServiceIn.loadedTys, ServiceIn.stateTys, List.all_eq_true, List.mem_cons, List.mem_append, List.mem_map,
     List.not_mem_nil, or_false]
   rintro t (((rfl | ⟨m, hm, rfl⟩) | ht) | rfl | rfl)
-  · exact Ty.embeddable_of_isPlain hT (none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
+  · exact Ty.embeddable_of_isPlain hT (none_of_ite (hstate ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
       (hw.decl.data.below rfl) hw.decl.data.decl
   · have hk := none_of_ite (hkeys m hm)
     simp only [MachineV.table, Ty.embeddable_table, Bool.and_eq_true]
     exact ⟨Ty.embeddable_of_isPlain hT (isPlain_of_orderable _ hk) ((hw.decl.machines m hm).1.below rfl)
         (hw.decl.machines m hm).1.decl,
-      Ty.embeddable_of_isPlain hT (none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
-          (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm))))
+      Ty.embeddable_of_isPlain hT (none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
+          (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm))))
         ((hw.decl.machines m hm).2.below rfl) (hw.decl.machines m hm).2.decl⟩
   · exact pendingTys_embeddable hT h hQ hsites hv (hreach v hv) t ht
   · exact Ty.embeddable_of_isPlain hT (hline "event" _ (by simp [ServiceIn.lineTypes])) (hw.decl.event.below rfl)
@@ -449,11 +447,11 @@ theorem UnresolvedService.mem_deadlines_resolve {x : DeadlineV T Nat u.data u.ev
 
 theorem UnresolvedService.reach_resolve {P : List (AnySite T)} {W : NodeRef → Prop} (h : u.Reach P W) :
     (u.resolve hu).Reach P W := by
-  refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.declarations, fun x hx => ?_, fun r hr => ?_, h.place⟩
+  refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.declarations, fun x hx => ?_, fun r hr => ?_, h.ref⟩
   · obtain ⟨y, hy, he⟩ := UnresolvedService.mem_subscriptions_resolve hx
     exact he ▸ h.subscriptions y hy
   · obtain ⟨y, hy, rfl⟩ := UnresolvedService.mem_deadlines_resolve hr
-    exact ⟨(h.deadlines y hy).after, (h.deadlines y hy).then_, (h.deadlines y hy).at_, (h.deadlines y hy).place⟩
+    exact ⟨(h.deadlines y hy).after, (h.deadlines y hy).then_, (h.deadlines y hy).at_, (h.deadlines y hy).ref⟩
 
 theorem UnresolvedService.self_resolve {R : ValRen} (h : u.Self R) : (u.resolve hu).Self R := by
   refine ⟨h.initial, h.apply, fun x hx => ?_, h.commands, h.queries, h.ownCommands, h.ownQueries, h.machines,
@@ -524,29 +522,29 @@ theorem check_ok {T : TypeTable} {W : NodeRef → Prop} {r : Ty} (p : Program T 
     UnresolvedService.wireTys_resolve ▸ wireTys_keysKeyable h v hv, ?_, ?_, ?_, ?_,
     ?_, fun m hm => ?_, ?_⟩
   · exact none_of_ite (hkeys m hm)
-  · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.place, .result, q.name⟩
+  · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.ref, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
         (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))))
-  · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.place, .result, q.name⟩
+  · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.ref, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
-  · exact none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
-  · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
-      (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
+  · exact none_of_ite (hstate ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
+  · exact none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
+      (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm)))
   · exact Ty.encodes_of_isPlain p.table _
-      (none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
+      (none_of_ite (hstate ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
       ((hQ.services v hv).decl.data.below rfl) (hQ.services v hv).decl.data.decl
   · exact Ty.encodes_of_isPlain p.table _
-      (none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
-        (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm))))
+      (none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
+        (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm))))
       (((hQ.services v hv).decl.machines m hm).2.below rfl) ((hQ.services v hv).decl.machines m hm).2.decl
   · rw [UnresolvedService.sentHandles_resolve, ← hsentEq v hv] at hx
     show v.lists x = true
     have hu := hsent x hx
     cases hb : v.lists x <;> simp_all
-  · exact none_of_ite (htables ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
-  · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
+  · exact none_of_ite (htables ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
+  · exact none_of_ite (htables ⟨m.state, m.ref, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
-        (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))))
+        (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm)))))
   · simp only [ServiceIn.wireOk, UnresolvedService.wireTys_resolve]
     exact hok v hv
   · show (v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.ownCommands.map (·.name) ++ v.ownQueries.map (·.name)).Nodup

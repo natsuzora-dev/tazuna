@@ -27,11 +27,11 @@ inductive LayoutGap where
   | instanceSlots (t : Ty)
 
 inductive EncodeGap where
-  /-- `place` is the construct's where the gap comes from one (`EncodeGap.at`). -/
-  | unencodable (l : Unencodable) (place : Option NodeRef := none)
+  /-- `ref` is the construct the gap comes from, where it comes from one (`EncodeGap.at`). -/
+  | unencodable (l : Unencodable) (ref : Option NodeRef := none)
   | layout (g : LayoutGap)
 
-/-- The gap with the place of the construct whose encoding meets it, unless a construct inside already gave one. -/
+/-- The gap with the construct whose encoding meets it, unless a construct inside already gave one. -/
 def EncodeGap.at (pl : NodeRef) : EncodeGap → EncodeGap
   | .unencodable l none => .unencodable l (some pl)
   | g => g

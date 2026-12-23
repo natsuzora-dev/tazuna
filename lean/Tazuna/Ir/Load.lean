@@ -265,21 +265,13 @@ def inGlobal {α} (g : String) (e : E W α) : Except (LoadError W) α :=
 def siteRanks (ps : List (RefIn W)) : List Nat :=
   ((ps.map (·.ref.node.index)).zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
 
-theorem lookup_zip_isSome {α β : Type} [BEq α] [LawfulBEq α] : {xs : List α} → {ys : List β} →
-    xs.length = ys.length → {x : α} → x ∈ xs → ((xs.zip ys).lookup x).isSome
-  | [], _, _, _, h => nomatch h
-  | x' :: xs, y :: ys, hl, x, h => by
-    simp only [List.zip_cons_cons, List.lookup]
-    by_cases hx : x = x'
-    · simp [hx]
-    · have : (x == x') = false := by simpa using hx
-      rw [this]
-      exact lookup_zip_isSome (by simpa using hl) ((List.mem_cons.1 h).resolve_left hx)
-  | _ :: _, [], hl, _, _ => nomatch hl
+/-- A site of a body, named, and the construct it is. -/
+structure NamedSite (W : NodeRef → Prop) extends SiteName where
+  ref : RefIn W
 
 def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt T (RefIn W) (RefIn W) G [] t) :
-    ExprAt T SiteName (RefIn W) G [] t :=
-  body.relabelFrom (fun i => ⟨owner, (siteRanks body.siteList).idxOf i + 1⟩) 0
+    ExprAt T (NamedSite W) (RefIn W) G [] t :=
+  body.relabelFrom (fun i ref => ⟨⟨owner, (siteRanks body.siteList).idxOf i + 1⟩, ref⟩) 0
 
 theorem siteRanks_perm (ps : List (RefIn W)) : (siteRanks ps).Perm (List.range (siteRanks ps).length) := by
   have hl : (siteRanks ps).length = ps.length := by simp [siteRanks]
@@ -288,11 +280,15 @@ theorem siteRanks_perm (ps : List (RefIn W)) : (siteRanks ps).Perm (List.range (
   refine ((List.mergeSort_perm _ _).map _).trans ?_
   rw [List.zipIdx_map_snd, List.length_map]
 
-theorem nameSites_siteList {G : List Ty} {t : Ty} (owner : String) (body : ExprAt T (RefIn W) (RefIn W) G [] t) :
-    (nameSites owner body).siteList.Nodup ∧ ∀ s ∈ (nameSites owner body).siteList, s.global = owner := by
-  unfold nameSites
-  rw [ExprAt.siteList_relabelFrom]
+theorem nameSites_names {G : List Ty} {t : Ty} (owner : String) (body : ExprAt T (RefIn W) (RefIn W) G [] t) :
+    ((nameSites owner body).siteList.map (·.toSiteName)).Nodup ∧
+      ∀ s ∈ (nameSites owner body).siteList.map (·.toSiteName), s.global = owner := by
   have hl : (siteRanks body.siteList).length = body.siteList.length := by simp [siteRanks]
+  have h : (nameSites owner body).siteList.map (·.toSiteName) =
+      (List.range' 0 body.siteList.length).map fun i => ⟨owner, (siteRanks body.siteList).idxOf i + 1⟩ := by
+    rw [nameSites, ExprAt.siteList_relabelFrom, List.map_map, ← List.zipIdx_map_snd 0 body.siteList, List.map_map]
+    rfl
+  rw [h]
   refine ⟨rank_nodup (siteRanks_perm _) _ hl.symm, fun s hs => ?_⟩
   obtain ⟨i, -, rfl⟩ := List.mem_map.1 hs
   rfl
@@ -692,22 +688,18 @@ def demand {T : TypeTable} {gr : Bool} {G0 : List Ty} {base : Defs T G0} (hT : T
   let body0 := body
   let body := nameSites owner body0
   have hbody : body.All (Ty.Ok T gr) := ExprAt.all_relabelFrom _ 0 body0 hbody
-  have hnames := nameSites_siteList owner body0
-  let raw := Content.ofExpr id c.types.keys body
+  have hnames := nameSites_names owner body0
+  let raw := Content.ofExpr (·.toSiteName) c.types.keys body
   let older (r : AnyVar st'.G) : Content.ContentTerm Empty := r.2.entry st'.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
-  let written := body.siteList.zip body0.siteList
-  have hwritten : body.siteList.length = body0.siteList.length := by
-    simp [body, nameSites, ExprAt.siteList_relabelFrom]
-  let f := fun s hs =>
-    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id c.types.keys body s hs))
-    let at_ := (written.lookup s).get (lookup_zip_isSome hwritten hs)
-    { s with digest := i.digest, label := i.label, place := at_.ref }
+  let f := fun (s : NamedSite W) hs =>
+    let i := (infos.lookup s.toSiteName).get (hinfos _ (Content.closeSites_ofExpr (·.toSiteName) c.types.keys body s hs))
+    { s.toSiteName with digest := i.digest, label := i.label, ref := s.ref.ref }
   have hbody := ExprAt.all_mapSitesIn _ body f hbody
-  have hsl : (body.mapSitesIn (·.ref) f).siteList.map SiteId.toSiteName = body.siteList :=
-    ExprAt.siteList_mapSitesIn _ body f fun _ _ => rfl
+  have hsl : (body.mapSitesIn (·.ref) f).siteList.map SiteId.toSiteName = body.siteList.map (·.toSiteName) :=
+    ExprAt.siteList_mapSitesIn _ _ body f fun _ _ => rfl
   have hplaced : (body.mapSitesIn (·.ref) f).Placed W :=
-    ExprAt.placed_mapSitesIn (·.holds) body f fun _ _ => RefIn.holds _
+    ExprAt.placed_mapSitesIn (·.holds) body f fun s _ => s.ref.holds
   let body := body.mapSitesIn (·.ref) f
   let next : LoadState c T gr base :=
     { G := t :: st'.G, defs := .snoc st'.defs t body, pre := Defs.Prefix.snoc st'.pre t body,
@@ -941,7 +933,8 @@ structure Definitions (W : NodeRef → Prop) where
   types : List (Surface.TypeDef (RefIn W))
   functions : List (Surface.FunDef (RefIn W))
   constants : List (Surface.ConstDef (RefIn W))
-  values : (functions.map (·.name) ++ constants.map (·.name)).Nodup
+  typeNames : (types.map (·.name)).Nodup
+  valueNames : (functions.map (·.name) ++ constants.map (·.name)).Nodup
 
 abbrev Member (types : List (Surface.TypeDef (RefIn W))) := {t : Surface.TypeDef (RefIn W) // t ∈ types}
 
@@ -1051,11 +1044,10 @@ def appendTypes (err : Surface.TypeDef (RefIn W) → String → LoadError W) :
 
 def userTypes (types : List (Surface.TypeDef (RefIn W))) : Except (LoadError W)
     {r : TypeTable × List (TypeDecl × RefIn W) // TableOk r.1} := do
-  let names := prelude.map (·.name) ++ types.map (·.name)
-  let ⟨hnames⟩ ← match h : nodup names with
-    | some n => throw (.bug s!"type {n} is built in")
-    | none => pure (PLift.up (nodup_none h))
   let err (t : Surface.TypeDef (RefIn W)) (msg : String) : LoadError W := .bugAt t.pos s!"{t.name}: {msg}"
+  let ⟨hnew⟩ ← match h : types.find? (fun t => (prelude.map (·.name)).contains t.name) with
+    | some t => throw (err t "this type is built in")
+    | none => pure (PLift.up (List.find?_eq_none.1 h))
   let ⟨order, hord⟩ ← typeOrder err types
   let ⟨hlean⟩ ← match h : types.find? (fun t => builtinName t.name || ownedByTazuna t.name) with
     | some t => throw (err t "this type belongs to Lean")
@@ -1070,13 +1062,13 @@ def userTypes (types : List (Surface.TypeDef (RefIn W))) : Except (LoadError W)
     have h2 := hqual t htm
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_true'] at h1 h2
     exact ⟨by simpa using h2, h1.2, h1.1⟩
-  have hnodup : (prelude.map (·.name) ++ types.map (·.name)).Nodup := hnames
   have hstart : (TypeTable.ofPrelude.toList.map TypeDecl.name ++ (order.map Subtype.val).map
       (fun t : Surface.TypeDef (RefIn W) => t.name)).Nodup := by
     rw [TypeTable.ofPrelude, TypeTable.toList_ofList, List.map_map]
-    refine List.nodup_append.2 ⟨(List.nodup_append.1 hnodup).1, hord, fun a ha b hb hab => ?_⟩
+    refine List.nodup_append.2 ⟨by decide, hord, fun a ha b hb hab => ?_⟩
     obtain ⟨x, -, rfl⟩ := List.mem_map.1 hb
-    exact (List.nodup_append.1 hnodup).2.2 a ha x.1.name (List.mem_map_of_mem x.2) hab
+    have hx : x.1.name ∈ prelude.map (·.name) := by subst hab; exact ha
+    exact hnew x.1 x.2 (List.contains_iff_mem.2 hx)
   appendTypes err TypeTable.ofPrelude [] prelude_table (order.map Subtype.val) hnamed hstart
 
 def writtenOf (p : Definitions W) :
@@ -1090,7 +1082,7 @@ def writtenOf (p : Definitions W) :
   let ⟨hq⟩ ← match h : all.find? (!qualifiedName ·.name) with
     | some g => throw (.bugAt g.pos s!"{g.name}: the name is not a qualified Gleam name")
     | none => pure (PLift.up fun g hg => by simpa using List.find?_eq_none.1 h g hg)
-  return ⟨all, by simpa [all, Function.comp_def] using p.values, hq⟩
+  return ⟨all, by simpa [all, Function.comp_def] using p.valueNames, hq⟩
 
 def fnSig (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) : Sig :=
   let ty := SurfaceTy.fn (params.map (·.2.2)) ret
@@ -1325,65 +1317,100 @@ def read (j : Trace.Wire) : Except PlacedError Surface.Program :=
       | none => ""
     .bug (at_ ++ match e.global with | some g => s!"{g}: {e.message}" | none => e.message)
 
-/-- An IR's definitions, and where each is written. -/
-structure Numbered where
+/-- The definitions of one kind the program writes, each with its module's file, by name: Gleam gives top-level
+declarations no order, so nothing the engine prints or asks depends on the order the source writes them in. -/
+def definitionsOf {D : Type → Type} [Surface.Definition D] (of : Surface.Module → List (D Surface.At))
+    (p : Surface.Program) :
+    List (String × D Surface.At) :=
+  (p.modules.flatMap fun m => (of m).map (m.path, ·)).mergeSort fun a b =>
+    (Surface.Definition.name a.2).text ≤ (Surface.Definition.name b.2).text
+
+/-- With each construct's name read as its place, the numbered definitions are the written ones, each construct at its
+place in its file. -/
+def ReadsBack {D : Type → Type} [Surface.Definition D] (places : SourceMap) (numbered : List (D (RefIn places.Writes)))
+    (written : List (String × D Surface.At)) : Prop :=
+  numbered.map (Surface.Definition.map places.at) = written.map fun (file, d) => Surface.Definition.map (·.inFile file) d
+
+/-- The definitions of the program `p`, numbered, and where each is written. -/
+structure Numbered (p : Surface.Program) where
   places : SourceMap
   definitions : Definitions places.Writes
-
-/-- A definition numbered: `build` gives it once the places of the whole IR are known. -/
-structure NumberedDefinition (D : Type → Type) [Surface.Definition D] where
-  name : DefinitionName
-  places : DefinitionPlaces
-  build : (W : NodeRef → Prop) → (∀ i < places.constructs.size, W ⟨name, ⟨i⟩⟩) →
-    {d : D (RefIn W) // Surface.Definition.name d = name}
+  types : ReadsBack places definitions.types (definitionsOf (·.types) p)
+  functions : ReadsBack places definitions.functions (definitionsOf (·.functions) p)
+  constants : ReadsBack places definitions.constants (definitionsOf (·.constants) p)
 
 section
 variable {D : Type → Type} [Surface.Definition D]
 
-def numberDefinition (file : String) (d : D Surface.At) : Except PlacedError (NumberedDefinition D) :=
-  match Surface.Definition.number d #[] with
-  | .ok n => .ok { name := Surface.Definition.name d, places := ⟨file, n.places⟩, build := n.build }
-  | .error pos => .error (.bugAt ⟨file, pos.line, pos.col⟩
-      s!"{(Surface.Definition.name d).text}: the IR holds a construct after one written later in the file")
+structure NumberedDefinition (D : Type → Type) [Surface.Definition D] where
+  file : String
+  written : D Surface.At
+  numbered : Surface.NumberedAfter (Surface.Definition.name written) #[] Surface.Definition.map written
 
-def NumberedDefinition.entry (d : NumberedDefinition D) : DefinitionName × DefinitionPlaces := (d.name, d.places)
+def NumberedDefinition.entry (d : NumberedDefinition D) : DefinitionName × DefinitionPlaces :=
+  (Surface.Definition.name d.written, ⟨d.file, d.numbered.places⟩)
 
-/-- The definitions `ds`, by name: Gleam gives top-level declarations no order, so nothing the engine prints or asks
-depends on the order the source writes them in. -/
-def buildAll {places : SourceMap} (hn : (places.map (·.1)).Nodup) (ds : List (NumberedDefinition D))
-    (hds : ∀ d ∈ ds, d.entry ∈ places) :
-    {built : List (D (RefIn places.Writes)) // (built.map Surface.Definition.name).Perm (ds.map (·.name))} :=
-  ⟨(ds.attach.map fun ⟨d, h⟩ => (d.build places.Writes (SourceMap.writes hn (hds d h))).1).mergeSort fun a b =>
-      (Surface.Definition.name a).text ≤ (Surface.Definition.name b).text,
-    ((List.mergeSort_perm _ _).map _).trans (.of_eq (by
-      rw [List.map_map, List.map_congr_left (g := fun d => d.1.name) fun ⟨d, h⟩ _ => (d.build places.Writes _).2]
-      simp))⟩
+def numberAll : (ds : List (String × D Surface.At)) →
+    Except PlacedError {ns : List (NumberedDefinition D) // ns.map (fun n => (n.file, n.written)) = ds}
+  | [] => .ok ⟨[], rfl⟩
+  | (file, d) :: ds => do
+    let n ← (Surface.Definition.number d #[]).mapError fun pos => .bugAt (pos.inFile file)
+      s!"{(Surface.Definition.name d).text}: the IR holds a construct after one written later in the file"
+    let ⟨ns, h⟩ ← numberAll ds
+    return ⟨⟨file, d, n⟩ :: ns, by rw [List.map_cons, h]⟩
+
+def buildAll {places : SourceMap} (ns : List (NumberedDefinition D)) (hns : ∀ n ∈ ns, n.entry ∈ places.entries) :
+    {built : List (D (RefIn places.Writes)) // ReadsBack places built (ns.map fun n => (n.file, n.written))} :=
+  have hw (n : NumberedDefinition D) (h : n ∈ ns) (i : Nat) (hi : i < n.numbered.places.size) :
+      places.place ⟨Surface.Definition.name n.written, ⟨i⟩⟩ = some (n.numbered.places[i].inFile n.file) :=
+    SourceMap.place_of_mem (hns n h) i hi
+  let build (n : {n // n ∈ ns}) : D (RefIn places.Writes) := n.1.numbered.build places.Writes fun i hi =>
+    Option.isSome_iff_exists.2 ⟨_, hw n.1 n.2 i hi⟩
+  ⟨ns.attach.map build, by
+    have h : (ns.attach.map Subtype.val).map (fun n => Surface.Definition.map (·.inFile n.file) n.written) =
+        (ns.map fun n => (n.file, n.written)).map fun (file, d) => Surface.Definition.map (·.inFile file) d := by
+      rw [List.attach_map_subtype_val, List.map_map]; rfl
+    rw [ReadsBack, ← h, List.map_map, List.map_map]
+    refine List.map_congr_left fun n _ => n.1.numbered.build_written _ _ _ _ fun i hi => ?_
+    simp only [SourceMap.at, hw n.1 n.2 i hi, Option.get_some]⟩
+
+theorem ReadsBack.names {places : SourceMap} {numbered : List (D (RefIn places.Writes))}
+    {written : List (String × D Surface.At)}
+    (h : ReadsBack places numbered written) :
+    numbered.map Surface.Definition.name = written.map fun x => Surface.Definition.name x.2 := by
+  have := congrArg (List.map Surface.Definition.name) h
+  simpa [List.map_map, Function.comp_def, Surface.Definition.name_map] using this
 
 end
 
-def number (p : Surface.Program) : Except PlacedError Numbered := do
-  let numbered {D : Type → Type} [Surface.Definition D] (of : Surface.Module → List (D Surface.At)) :
-      Except PlacedError (List (NumberedDefinition D)) :=
-    (p.modules.flatMap fun m => (of m).map (m.path, ·)).mapM fun (file, d) => numberDefinition file d
-  let types ← numbered (·.types)
-  let functions ← numbered (·.functions)
-  let constants ← numbered (·.constants)
-  let places : SourceMap := types.map (·.entry) ++ (functions.map (·.entry) ++ constants.map (·.entry))
-  match h : nodup (places.map (·.1)) with
+def number (p : Surface.Program) : Except PlacedError (Numbered p) := do
+  let ⟨types, ht⟩ ← numberAll (definitionsOf (·.types) p)
+  let ⟨functions, hf⟩ ← numberAll (definitionsOf (·.functions) p)
+  let ⟨constants, hc⟩ ← numberAll (definitionsOf (·.constants) p)
+  let entries := types.map (·.entry) ++ (functions.map (·.entry) ++ constants.map (·.entry))
+  match h : nodup (entries.map (·.1)) with
   | some n => throw (.bug s!"{n.text} is defined twice")
   | none =>
-    have hn := nodup_none h
-    let ⟨types, _⟩ := buildAll hn types fun d h => List.mem_append_left _ (List.mem_map_of_mem h)
-    let ⟨fs, hf⟩ := buildAll hn functions fun d h =>
+    let places : SourceMap := ⟨entries, nodup_none h⟩
+    let ⟨ts, hts⟩ := buildAll (places := places) types fun d h => List.mem_append_left _ (List.mem_map_of_mem h)
+    let ⟨fs, hfs⟩ := buildAll (places := places) functions fun d h =>
       List.mem_append_right _ (List.mem_append_left _ (List.mem_map_of_mem h))
-    let ⟨cs, hc⟩ := buildAll hn constants fun d h =>
+    let ⟨cs, hcs⟩ := buildAll (places := places) constants fun d h =>
       List.mem_append_right _ (List.mem_append_right _ (List.mem_map_of_mem h))
-    return ⟨places, types, fs, cs, by
-      have hv := (hf.append hc).nodup_iff.2 (by
-        simp only [places, List.map_append, List.map_map] at hn
-        exact (List.nodup_append.1 hn).2.1)
-      refine List.Pairwise.of_map DefinitionName.value (S := (· ≠ ·)) (fun _ _ h he => h (congrArg _ he)) ?_
-      simpa [List.Nodup, Function.comp_def, Surface.Definition.name] using hv⟩
+    have hn : ((ts.map (·.name)).map DefinitionName.type ++
+        (fs.map (·.name) ++ cs.map (·.name)).map DefinitionName.value).Nodup := by
+      have h1 := hts.names
+      have h2 := hfs.names
+      have h3 := hcs.names
+      simp only [Surface.Definition.name, List.map_map, Function.comp_def] at h1 h2 h3
+      have := nodup_none h
+      simp only [entries, List.map_append, List.map_map, Function.comp_def, NumberedDefinition.entry,
+        Surface.Definition.name] at this
+      simpa only [List.map_append, List.map_map, Function.comp_def, h1, h2, h3] using this
+    have inj {f : String → DefinitionName} {xs : List String} (h : (xs.map f).Nodup) : xs.Nodup :=
+      List.Pairwise.of_map f (S := (· ≠ ·)) (fun _ _ h he => h (congrArg _ he)) h
+    return ⟨places, ⟨ts, fs, cs, inj (List.nodup_append.1 hn).1, inj (List.nodup_append.1 hn).2.1⟩,
+      ht ▸ hts, hf ▸ hfs, hc ▸ hcs⟩
 
 /-- The names of the module's model functions, in order. -/
 def models (j : Trace.Wire) (module : String) : Except PlacedError (List String) := do
@@ -1471,39 +1498,41 @@ def elabRoot (pr : Prepared W) {G0 : List Ty} {base : Defs pr.T G0} (st : LoadSt
     let want := showTy pr.T rootTy (Ty.within_mono pr.T.preludeIn rootTy hroot)
     throw (.bugAt root.pos s!"root {root.name} has type {got}; it must be {want}")
 
-def loadRoot (rootTy : Ty) (p : Numbered) (root : String)
+/-- A root and all it reaches, elaborated from the empty state. -/
+structure LoadedRoot (W : NodeRef → Prop) (rootTy : Ty) where
+  pr : Prepared W
+  st : LoadState pr.c pr.T true Defs.nil
+  root : Var st.G rootTy
+
+def LoadedRoot.program {rootTy : Ty} (l : LoadedRoot W rootTy) : Program l.pr.T rootTy :=
+  { globals := l.st.G, defs := l.st.defs, names := l.st.names, root := l.root,
+    declared := l.pr.declared.map fun (d, ref) => (d, ref.ref), table := l.pr.table,
+    ok := l.st.ok, sites := l.st.sitesNodup rfl }
+
+theorem LoadedRoot.placed {rootTy : Ty} (l : LoadedRoot W rootTy) : l.program.Placed W :=
+  ⟨l.st.placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
+
+def loadRoot (rootTy : Ty) {p : Surface.Program} (n : Numbered p) (root : String)
     (hroot : rootTy.within prelude.length = true := by decide) :
-    Except (List PlacedError) ((T : TypeTable) × Program T rootTy) :=
-  Except.mapError (placedErrors p.places) do
-    let pr ← prepare p.definitions root
+    Except (List PlacedError) (LoadedRoot n.places.Writes rootTy) :=
+  Except.mapError (placedErrors n.places) do
+    let pr ← prepare n.definitions root
     let ⟨st, v, _⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
-    let prog : Program pr.T rootTy :=
-      { globals := st.G, defs := st.defs, names := st.names, root := v,
-        declared := pr.declared.map fun (d, pl) => (d, pl.ref), table := pr.table,
-        ok := st.ok, sites := st.sitesNodup rfl }
-    return ⟨pr.T, prog⟩
+    return (⟨pr, st, v⟩ : LoadedRoot _ rootTy)
 
 structure SpecLoad where
   places : SourceMap
-  pr : Prepared places.Writes
-  st : LoadState pr.c pr.T true Defs.nil
-  root : Var st.G (.fn [] Ty.spec)
+  loaded : LoadedRoot places.Writes (.fn [] Ty.spec)
   module : String
 
-def SpecLoad.program (s : SpecLoad) : Program s.pr.T (.fn [] Ty.spec) :=
-  { globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root,
-    declared := s.pr.declared.map fun (d, pl) => (d, pl.ref), table := s.pr.table,
-    ok := s.st.ok, sites := s.st.sitesNodup rfl }
+abbrev SpecLoad.table (s : SpecLoad) : TypeTable := s.loaded.pr.T
+
+abbrev SpecLoad.program (s : SpecLoad) : Program s.table (.fn [] Ty.spec) := s.loaded.program
 
 def loadSpec (j : Trace.Wire) (module : String) : Except (List PlacedError) SpecLoad := do
-  let p ← (read j >>= number).mapError ([·])
-  Except.mapError (placedErrors p.places) do
-    let pr ← prepare p.definitions (module ++ ".spec")
-    let ⟨st, v, _⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _ (by decide)
-    return ⟨p.places, pr, st, v, module⟩
-
-theorem SpecLoad.placed (s : SpecLoad) : s.program.Placed s.places.Writes :=
-  ⟨s.st.placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
+  let p ← (read j).mapError ([·])
+  let n ← (number p).mapError ([·])
+  return ⟨n.places, ← loadRoot _ n (module ++ ".spec"), module⟩
 
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
@@ -1523,14 +1552,15 @@ def withModel (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre
 /-- The model function `name` of the spec's module, elaborated on top of the spec's elaboration `s`, paired with the
 spec. -/
 def SpecLoad.model (s : SpecLoad) (name : String) :
-    Except (List PlacedError) {p : Program s.pr.T modelRoot // p.Placed s.places.Writes} := do
-  let st0 : LoadState s.pr.c s.pr.T true s.st.defs :=
-    { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
-      doneTy := s.st.doneTy, sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,
-      ok := s.st.ok, placed := s.st.placed }
-  let ⟨st, m, pl⟩ ← (one <| elabRoot s.pr st0
+    Except (List PlacedError) {p : Program s.table modelRoot // p.Placed s.places.Writes} := do
+  let st0 : LoadState s.loaded.pr.c s.loaded.pr.T true s.loaded.st.defs :=
+    { G := s.loaded.st.G, defs := s.loaded.st.defs, pre := .refl, done := s.loaded.st.done,
+      content := s.loaded.st.content, names := s.loaded.st.names, doneAt := s.loaded.st.doneAt,
+      doneTy := s.loaded.st.doneTy, sitesNodup := s.loaded.st.sitesNodup, sitesOwned := s.loaded.st.sitesOwned,
+      doneBuilt := s.loaded.st.doneBuilt, ok := s.loaded.st.ok, placed := s.loaded.st.placed }
+  let ⟨st, m, pl⟩ ← (one <| elabRoot s.loaded.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)).mapError (placedErrors s.places)
-  return ⟨withModel s.program st.pre (st.ok) (st.sitesNodup rfl) st.names m pl.ref,
-    ⟨st.placed, pl.holds, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, s.placed.declared⟩
+  return ⟨withModel s.loaded.program st.pre (st.ok) (st.sitesNodup rfl) st.names m pl.ref,
+    ⟨st.placed, pl.holds, ⟨trivial, trivial⟩, ⟨trivial, trivial⟩, trivial⟩, s.loaded.placed.declared⟩
 
 end Tazuna.Ir.Load

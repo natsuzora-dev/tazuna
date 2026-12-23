@@ -47,7 +47,7 @@ theorem ExprsAt.all_cast {Γ ts ts' : List Ty} (h : ts = ts') (es : ExprsAt T L 
 end
 
 section
-variable {L L' R : Type} {G : List Ty} {P : Ty → Prop} (f : Nat → L')
+variable {L L' R : Type} {G : List Ty} {P : Ty → Prop} (f : Nat → L → L')
 
 mutual
 theorem ExprAt.parts_relabelFrom {Γ : List Ty} {t : Ty} (k : Nat) :
@@ -144,7 +144,7 @@ variable {W : NodeRef → Prop} {g : R → NodeRef}
 
 mutual
 theorem ExprAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ : List Ty} {t : Ty} : (e : ExprAt T L R G Γ t) →
-    (f : (s : L) → s ∈ e.siteList → SiteId) → (∀ s h, W (f s h).place) → (e.mapSitesIn g f).Placed W
+    (f : (s : L) → s ∈ e.siteList → SiteId) → (∀ s h, W (f s h).ref) → (e.mapSitesIn g f).Placed W
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ | .var _, _, _ | .global _, _, _ => trivial
   | .prim .., _, _ => hg _
   | .ctor _ es _, _, hf | .tuple es _, _, hf => ⟨hg _, ExprsAt.placed_mapSitesIn hg es _ fun _ _ => hf _ _⟩
@@ -164,23 +164,23 @@ theorem ExprAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ : List Ty} {t : Ty} :
   | .close _ env _ _ _ b, _, hf | .closeRequest _ env _ _ _ _ b, _, hf =>
     ⟨hf _ _, ExprsAt.placed_mapSitesIn hg env _ fun _ _ => hf _ _, ExprAt.placed_mapSitesIn hg b _ fun _ _ => hf _ _⟩
 theorem ExprsAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ ts : List Ty} : (es : ExprsAt T L R G Γ ts) →
-    (f : (s : L) → s ∈ es.siteList → SiteId) → (∀ s h, W (f s h).place) → (es.mapSitesIn g f).Placed W
+    (f : (s : L) → s ∈ es.siteList → SiteId) → (∀ s h, W (f s h).ref) → (es.mapSitesIn g f).Placed W
   | .nil, _, _ => trivial
   | .cons e es, _, hf => ⟨ExprAt.placed_mapSitesIn hg e _ fun _ _ => hf _ _,
       ExprsAt.placed_mapSitesIn hg es _ fun _ _ => hf _ _⟩
 theorem ItemsAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ : List Ty} {t : Ty} : (es : ItemsAt T L R G Γ t) →
-    (f : (s : L) → s ∈ es.siteList → SiteId) → (∀ s h, W (f s h).place) → (es.mapSitesIn g f).Placed W
+    (f : (s : L) → s ∈ es.siteList → SiteId) → (∀ s h, W (f s h).ref) → (es.mapSitesIn g f).Placed W
   | .nil, _, _ => trivial
   | .cons e es, _, hf => ⟨ExprAt.placed_mapSitesIn hg e _ fun _ _ => hf _ _,
       ItemsAt.placed_mapSitesIn hg es _ fun _ _ => hf _ _⟩
 theorem PatchAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ ts : List Ty} : (p : PatchAt T L R G Γ ts) →
-    (f : (s : L) → s ∈ p.siteList → SiteId) → (∀ s h, W (f s h).place) → (p.mapSitesIn g f).Placed W
+    (f : (s : L) → s ∈ p.siteList → SiteId) → (∀ s h, W (f s h).ref) → (p.mapSitesIn g f).Placed W
   | .nil, _, _ => trivial
   | .keep rest, _, hf => PatchAt.placed_mapSitesIn hg rest _ fun _ _ => hf _ _
   | .set e rest, _, hf => ⟨ExprAt.placed_mapSitesIn hg e _ fun _ _ => hf _ _,
       PatchAt.placed_mapSitesIn hg rest _ fun _ _ => hf _ _⟩
 theorem ClausesAt.placed_mapSitesIn (hg : ∀ r, W (g r)) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt T L R G Γ t r sh ne) → (f : (s : L) → s ∈ cs.siteList → SiteId) → (∀ s h, W (f s h).place) →
+    (cs : ClausesAt T L R G Γ t r sh ne) → (f : (s : L) → s ∈ cs.siteList → SiteId) → (∀ s h, W (f s h).ref) →
     (cs.mapSitesIn g f).Placed W
   | .nil, _, _ => trivial
   | .cons _ body rest, _, hf => ⟨ExprAt.placed_mapSitesIn hg body _ fun _ _ => hf _ _,

@@ -129,7 +129,8 @@ def loaded (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
     | .error e => throw [.bug e]
-  Load.loadRoot rootTy (← (Load.read w >>= Load.number).mapError ([·])) "m.main" hroot
+  let n ← (Load.number (← (Load.read w).mapError ([·]))).mapError ([·])
+  return ⟨_, (← Load.loadRoot rootTy n "m.main" hroot).program⟩
 
 def verdict (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) : String :=
   match loaded rootTy j hroot with

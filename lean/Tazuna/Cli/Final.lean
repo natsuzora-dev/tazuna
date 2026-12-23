@@ -2,7 +2,7 @@ import Tazuna.Cli.Search
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
@@ -112,7 +112,8 @@ def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV T Na
     | true, _ | false, false => LineOf.undecided a model b limit os ls
 
 /-- A target's one line, if `--only` keeps it. -/
-def targetLine {c : CheckedSpec T} (rm : SessionModel T) (sv : CheckedService c) (t : JudgedTarget sv.v) : Option AnyLine :=
+def targetLine {c : CheckedSpec T W} (rm : SessionModel T) (sv : CheckedService c) (t : JudgedTarget sv.v) :
+    Option AnyLine :=
   match t.flow with
   | .omitted => none
   | f =>
@@ -134,7 +135,9 @@ def printBudgets (name : String) (m : ModelV T Nat) (scripts : Nat) (explored : 
 def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
   let solver ← Solver.find
-  return some { T := c.T, cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
+  return some {
+    load := c.load, cm, name, root := c.root, ir := c.ir, opts, stages
+    solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent

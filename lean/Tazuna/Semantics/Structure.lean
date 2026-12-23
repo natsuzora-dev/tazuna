@@ -71,7 +71,7 @@ is known once the spec is built. -/
 structure RuleV (T : TypeTable) (t : Ty) where
   name : Str
   holds : Fun T (Ty.fn [t] .bool)
-  place : NodeRef
+  ref : NodeRef
 
 @[reducible] def responseTy (result : Ty) : Option Ty → Ty
   | some rejection => Ty.result result rejection
@@ -130,7 +130,7 @@ structure CommandEntry (T : TypeTable) (d e : Ty) (side : Side) where
   validates : List (RuleV T payload)
   decide : Fun T (Ty.fn [side.commandContext d payload] (Ty.result (.list e) rejection))
   ensures : List (RuleV T (side.after d payload))
-  place : NodeRef
+  ref : NodeRef
 
 structure QueryEntry (T : TypeTable) (d : Ty) (side : Side) where
   handle : HandleName
@@ -139,7 +139,7 @@ structure QueryEntry (T : TypeTable) (d : Ty) (side : Side) where
   callers : side.Callers T
   validates : List (RuleV T payload)
   resolve : Fun T (Ty.fn [side.queryContext d payload] result)
-  place : NodeRef
+  ref : NodeRef
 
 abbrev CommandV (T : TypeTable) (d e c : Ty) := CommandEntry T d e (.outside c)
 
@@ -184,7 +184,7 @@ theorem RequestV.own?_eq_some {e : Ty} {x : RequestV T e} {o : OwnRequestV T e} 
   | own => cases h; rfl
 
 inductive LatenessV where
-  | lateByAtMost (bound : Int) (place : NodeRef)
+  | lateByAtMost (bound : Int) (ref : NodeRef)
   | unbounded
 deriving DecidableEq
 
@@ -202,7 +202,7 @@ structure MachineV (T : TypeTable) (d e : Ty) where
   timers : Option (TimersV T key state d)
   entry : RequestFun T [Ty.machineContext d key state] (.list (.dsl .request [e]))
   invariants : List (RuleV T (Ty.machineContext d key state))
-  place : NodeRef
+  ref : NodeRef
 
 def MachineV.bound {d e : Ty} (m : MachineV T d e) : Option Int :=
   match m.timers with
@@ -212,16 +212,16 @@ def MachineV.bound {d e : Ty} (m : MachineV T d e) : Option Int :=
 structure ReactionV (T : TypeTable) (d e : Ty) where
   name : String
   react : RequestFun T [Ty.reactionContext d, e] (.list (.dsl .request [e]))
-  place : NodeRef
+  ref : NodeRef
 
 inductive DeclaredV (T : TypeTable) (d e c : Ty) where
   | command (x : CommandV T d e c)
   | query (x : QueryV T d c)
   | ownCommand (x : OwnCommandV T d e)
   | ownQuery (x : OwnQueryV T d)
-  | externalCommand (handle : HandleName) (payload result rejection : Ty) (place : NodeRef)
-  | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun T (Ty.fn [payload, result] .bool)) (place : NodeRef)
-  | topic (handle : HandleName) (event : Ty) (place : NodeRef)
+  | externalCommand (handle : HandleName) (payload result rejection : Ty) (ref : NodeRef)
+  | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun T (Ty.fn [payload, result] .bool)) (ref : NodeRef)
+  | topic (handle : HandleName) (event : Ty) (ref : NodeRef)
 
 def DeclaredV.handle {d e c : Ty} : DeclaredV T d e c → HandleName
   | .command x => x.handle
@@ -252,13 +252,13 @@ def DeclaredV.external? {d e c : Ty} : DeclaredV T d e c → Option (ExternalDec
 structure ExternalV (T : TypeTable) where
   name : String
   declarations : List (ExternalDeclaredV T)
-  place : NodeRef
+  ref : NodeRef
 
 structure SubscriptionDecl (T : TypeTable) (e : Ty) where
   handle : HandleName
   event : Ty
   wrap : Fun T (Ty.fn [event] e)
-  place : NodeRef
+  ref : NodeRef
 
 abbrev SubscriptionDecl.name {e : Ty} (s : SubscriptionDecl T e) : String := s.handle.name
 
@@ -284,7 +284,7 @@ found each at least its floor (`ModelV.toNat`). -/
 structure BoundV (T : TypeTable) (N : Type) (d : Ty) where
   of : CollectionV T d
   maxItems : N
-  place : NodeRef
+  ref : NodeRef
 
 def BoundV.toNat {d : Ty} (c : BoundV T Int d) : BoundV T Nat d := { c with maxItems := c.maxItems.toNat }
 
@@ -294,13 +294,13 @@ structure BoundsV (T : TypeTable) (N : Type) (d : Ty) where
   maxSteps : N
 
 /-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
-otherwise only the place, for `Illegal.boundField`. -/
-def BoundV.ofField {d : Ty} (most : Int) (place : NodeRef) : (c : Ty) → Fun T (Ty.fn [d] c) → NodeRef ⊕ BoundV T Int d
-  | .table k v, f => .inr { of := .table k v f, maxItems := most, place }
-  | .bag a, f => .inr { of := .bag a f, maxItems := most, place }
-  | .list a, f => .inr { of := .list a f, maxItems := most, place }
+otherwise only the call, for `Illegal.boundField`. -/
+def BoundV.ofField {d : Ty} (most : Int) (ref : NodeRef) : (c : Ty) → Fun T (Ty.fn [d] c) → NodeRef ⊕ BoundV T Int d
+  | .table k v, f => .inr { of := .table k v f, maxItems := most, ref }
+  | .bag a, f => .inr { of := .bag a f, maxItems := most, ref }
+  | .list a, f => .inr { of := .list a f, maxItems := most, ref }
   | .int, _ | .str, _ | .bool, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .point _, _ | .span, _ | .id, _
-  | .dsl .., _ => .inl place
+  | .dsl .., _ => .inl ref
 
 
 /-- A deadline with its `within` as `N`: `Int` as evaluated, `Nat` once check has found it at least its floor, 0. -/
@@ -310,7 +310,7 @@ structure DeadlineV (T : TypeTable) (N : Type) (d e : Ty) where
   then_ : Fun T (Ty.fn [e, e] Ty.bool)
   within : N
   at_ : Fun T (Ty.fn [d, e] (Ty.option (.point .ms)))
-  place : NodeRef
+  ref : NodeRef
 
 inductive Leaf where
   | int | string | date | id
@@ -327,7 +327,7 @@ structure ValuesV (N : Type) where
   strings : List Str
   dates : List Int
   outsideIds : N
-  place : NodeRef
+  ref : NodeRef
 
 def ValuesV.toNat (vs : ValuesV Int) : ValuesV Nat := { vs with outsideIds := vs.outsideIds.toNat }
 
@@ -338,7 +338,7 @@ structure ValuesForV (T : TypeTable) (N : Type) where
   caller : Ty
   input : DeclaredV T data event caller
   values : ValuesV N
-  place : NodeRef
+  ref : NodeRef
 
 def ValuesForV.toNat (vs : ValuesForV T Int) : ValuesForV T Nat := { vs with values := vs.values.toNat }
 
@@ -349,7 +349,7 @@ structure ExploreV (T : TypeTable) (N : Type) where
   advances : List Int
   values : ValuesV N
   valuesExcept : List (ValuesForV T N)
-  place : NodeRef
+  ref : NodeRef
 
 structure ScopeV (T : TypeTable) (N : Type) where
   service : String
@@ -365,10 +365,10 @@ structure ScopeV (T : TypeTable) (N : Type) where
   valuesExcept : List (ValuesForV T N)
   maxSteps : N
   /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
-  place : NodeRef
-  boundsPlace : NodeRef
-  explorePlace : NodeRef
-  searchPlace : NodeRef
+  ref : NodeRef
+  boundsRef : NodeRef
+  exploreRef : NodeRef
+  searchRef : NodeRef
 
 /-- A service's parts with its subscriptions as `Sub` and its counts (`cascade_limit`, each deadline's `within`) as
 `N`. -/
@@ -386,7 +386,7 @@ structure ServiceOf (T : TypeTable) (Sub : Ty → Type) (N : Type) where
   invariants : List (RuleV T data)
   deadlines : List (DeadlineV T N data event)
   cascadeLimit : N
-  place : NodeRef
+  ref : NodeRef
 
 abbrev ServiceDecl (T : TypeTable) := ServiceOf T (SubscriptionDecl T) Int
 
@@ -587,14 +587,14 @@ def Measure.dslName : Measure → String
 structure BudgetV (N : Type) where
   measure : Measure
   limit : N
-  place : NodeRef
+  ref : NodeRef
 
 structure ModelV (T : TypeTable) (N : Type) where
   scopes : List (ScopeV T N)
   resourceLimit : N
   tryLimit : N
   budgets : List (BudgetV N)
-  place : NodeRef
+  ref : NodeRef
 
 def ScopeV.toNat (sc : ScopeV T Int) : ScopeV T Nat :=
   { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, maxDepth := sc.maxDepth.toNat,

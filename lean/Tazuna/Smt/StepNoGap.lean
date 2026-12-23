@@ -4,14 +4,14 @@ import Tazuna.Smt.LayoutDatatypes
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
 variable {tb : Nat} {nm : Nameable}
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite}
 
 /-- A handler's definition fails only where its closure's body has a reportable gap. -/
@@ -98,7 +98,7 @@ theorem avail_nil (hn : PreludeIn tb) (N : Found L Ty.nil) : Avail tb L T Ty.nil
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {d e : Ty}
 
 structure MachineGot (tb : Nat) (L : Layout) (m : MachineV T d e) : Prop where
@@ -189,7 +189,7 @@ end MachineCodes
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {d e : Ty}
 
 structure ReactionOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
@@ -202,7 +202,7 @@ structure ReactionOk (nm : Nameable) (L : Layout) (P : List (AnySite T)) (ds : L
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {v : ServiceV T}
   {live : Option (List SiteId)}
 
@@ -268,7 +268,7 @@ theorem queryCode_sound {s : Side} {q : QueryEntry T v.data s} (hq : QueryOk nm 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {v : ServiceV T}
   {live : Option (List SiteId)}
 
@@ -546,7 +546,8 @@ theorem pendingTable_within : (pendingTable T).within T.layoutSize = true := by
   simp [pendingTable, pendingEntry]
 
 section
-variable {c : CheckedSpec T} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services)
+variable {c : CheckedSpec T W} {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+    (hv : v ∈ c.spec.services)
 include hv
 
 theorem Closure.uses_sub {t : Ty} {f : Closure T t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by
@@ -1032,7 +1033,7 @@ theorem timerDefine_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.mach
   unfold MachineV.timerDefine
   split
   · rename_i t ht
-    exact soundG_bind (Closure.define_sound (Fun.body_ofService c hv _ (hr.timer t ht).due ((root_machine hm).2.2.1 t ht))
+    exact soundG_bind (Closure.define_sound (Fun.body_ofService c hv _ (hr.timers t ht).due ((root_machine hm).2.2.1 t ht))
       (by simpa using hg.tctx) (avail_of_got hg.timer)) fun _ _ _ => soundG_pure (p := fun _ => True) trivial
   · exact soundG_look (foundOf_sound (lf.sortedLayout_pull (sorted_ofService lf)) (avail_of_got hg.timer) has_find) fun _ _ _ =>
       soundG_pure (p := fun _ => True) trivial
@@ -1294,7 +1295,7 @@ theorem ownKey_payload {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) : 
     exact hl.2 _ _ _ _ rfl
   · cases hk
 
-theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.Reach c.P c.W) :
+theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.Reach c.P W) :
     ∀ r ∈ scopeFuns v bnd, ∀ u ∈ r.2.Γ ++ r.2.uses tysC, u.within T.size = true := by
   intro r hr u hu
   rcases List.mem_append.1 hr with hr | hr
@@ -1307,7 +1308,7 @@ theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.Reach c.P c.W) :
       intro hf hR; cases hf; exact site_within c hR u hu
     | instances => intro hf; cases hf
 
-theorem layout_within (hb : ∀ x ∈ bnd.except, x.Reach c.P c.W) :
+theorem layout_within (hb : ∀ x ∈ bnd.except, x.Reach c.P W) :
     ∀ p ∈ (Layout.ofService lf bnd).types, p.1.within T.layoutSize = true := by
   refine (Layout.allWithin_addTys (tb := T.layoutSize) (stepSlots v bnd (heldColls lf) (reachLits v) (reachCaps v))
     { Layout.kindsOf lf with written := bnd.written } ⟨by simp [Layout.kindsOf], rfl, rfl⟩ ?_ _ ?_).1

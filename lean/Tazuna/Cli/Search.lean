@@ -3,7 +3,7 @@ import Tazuna.Smt.CoverCert
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
@@ -11,24 +11,24 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 def cubeChunk : Nat := 4
 
 /-- Search's base of `d` steps with its table, `depthChain`'s. -/
-structure DepthBase {c : CheckedSpec T} (s : CheckedService c) (d : Nat) extends BaseIn s.L c.P s.v s.senv where
+structure DepthBase {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends BaseIn s.L c.P s.v s.senv where
   eq : depthChain s.L c.P s.v s.senv d = toBuild
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
 it, each held in that shorter base's table. -/
-structure DepthRun {c : CheckedSpec T} (s : CheckedService c) (d : Nat) extends DepthBase s d where
+structure DepthRun {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends DepthBase s d where
   prefixes : Vector ((t : TermTable) × SentPrefix t) d
   prefixes_tab : ∀ j : Fin d, prefixes[j.1].1 = (depthChain s.L c.P s.v s.senv j).tab
 
 /-- A depth's run: built once, by the first job that needs it, which claims it; any other job waits for it. -/
-structure DepthCell {c : CheckedSpec T} (s : CheckedService c) (d : Nat) where
+structure DepthCell {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) where
   claimed : IO.Ref Bool
   run : IO.Promise (DepthRun s d)
 
-abbrev Depths {c : CheckedSpec T} (s : CheckedService c) (n : Nat) : Type := (j : Fin n) → DepthCell s j
+abbrev Depths {c : CheckedSpec T W} (s : CheckedService c) (n : Nat) : Type := (j : Fin n) → DepthCell s j
 
 section
-variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
+variable (solver : Solver) {c : CheckedSpec T W} (s : CheckedService c)
 
 /-- The base of `d` steps: the base of one step fewer with a step added in a fork of that base's table. -/
 def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
@@ -123,7 +123,8 @@ end
 
 /-- A search that found no run within as many inputs as it has certificates: the depths' bases, a certificate of the
 cubes of each length, and the check that they cover each length. -/
-structure NoModel {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L c.P s.v s.senv) (dead : PickKind s.v → Bool)
+structure NoModel {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L c.P s.v s.senv)
+    (dead : PickKind s.v → Bool)
     where
   base : DepthBases s.L c.P s.v s.senv
   certs : List CoverCert
@@ -131,11 +132,11 @@ structure NoModel {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L 
 
 /-- The answers the search read for its certificates' unsat cubes are Z3's: each means its cube's question has no
 model. -/
-def NoModel.Trusted {c : CheckedSpec T} {s : CheckedService c} {cube : CubeFn s.L c.P s.v s.senv}
+def NoModel.Trusted {c : CheckedSpec T W} {s : CheckedService c} {cube : CubeFn s.L c.P s.v s.senv}
     {dead : PickKind s.v → Bool} (nm : NoModel s cube dead) : Prop :=
   ∀ i c, nm.certs[i]? = some c → ∀ ps ∈ c.unsats s.v [], CubeAnswered cube nm.base (1 + i) ps
 
-inductive SearchEnd {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.L c.P s.v s.senv)
+inductive SearchEnd {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L c.P s.v s.senv)
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
@@ -143,7 +144,7 @@ inductive SearchEnd {c : CheckedSpec T} (s : CheckedService c) (cube : CubeFn s.
   | undecided (u : LineOf.Undecided) (steps : Nat)
 
 section
-variable {c : CheckedSpec T} {s : CheckedService c}
+variable {c : CheckedSpec T W} {s : CheckedService c}
 
 theorem NoModel.reach_sound {g : BehaviorTarget}
     (nm : NoModel s (reachCube s.L c.P s.v s.senv g) (fun _ => false))
@@ -191,14 +192,14 @@ def certOf {v : ServiceV T} (outcomes : Std.HashMap (List (PickKind v)) Bool) : 
     | none => .settled
 
 /-- A cube of at most `d` picks, its run from the base of its shorter depth, and the goal that run asks. -/
-structure Prepared {c : CheckedSpec T} {s : CheckedService c} {d : Nat} (rs : (j : Fin (d + 1)) → DepthRun s j) where
+structure Prepared {c : CheckedSpec T W} {s : CheckedService c} {d : Nat} (rs : (j : Fin (d + 1)) → DepthRun s j) where
   ps : Cube s.v
   hps : ps.1.length ≤ d
   C : CubeRun (rs ⟨d - ps.1.length, by omega⟩).toBuild
   q : TmIn C.tab .bool
 
 section
-variable (solver : Solver) {c : CheckedSpec T} (s : CheckedService c)
+variable (solver : Solver) {c : CheckedSpec T W} (s : CheckedService c)
 
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
 gives one for every cube (`hcube`). -/
@@ -307,20 +308,20 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v :
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
 behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
 builder its line's theorem reads. -/
-inductive Searched {c : CheckedSpec T} (s : CheckedService c) where
+inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L c.P s.v s.senv} (hc : cube = reachCube s.L c.P s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
   | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L c.P s.v s.senv}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
-def Searched.target {c : CheckedSpec T} {s : CheckedService c} : Searched s → Target
+def Searched.target {c : CheckedSpec T W} {s : CheckedService c} : Searched s → Target
   | .reach g .. => .behavior g
   | .brk g .. => .fault g
 
 /-- What a target's search came to, as explore's is: its fields come from the search's end, as its theorem
 reads it; and the trace of a run it found. -/
-def Searched.later {c : CheckedSpec T} {s : CheckedService c} (file : String) (firing : List Assumed) :
+def Searched.later {c : CheckedSpec T W} {s : CheckedService c} (file : String) (firing : List Assumed) :
     (res : Searched s) → Later (T := T) res.target × Option TraceFile
   | .reach _ _ (.found d b) => (.met .search (tracePath file) d (), some b.out)
   | .reach _ _ (.noModel nm) => (.looked (.searched nm.certs.length (deadAssumes firing)), none)
@@ -356,7 +357,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
         batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
         continue
       let ds ← newDepths solver sv _ (Nat.le_refl _)
-      let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd r.T res.target) (e : Later res.target) :
+      let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd r.table res.target) (e : Later res.target) :
           JudgedTarget v :=
         let file := traceFile v res.target.exampleOf
         let (l, tr) := res.later file v.timerAssumptions

@@ -12,18 +12,18 @@ import Tazuna.Trace.Verify
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
 /-- What explore tries of the service in the scope `sc`. -/
-def triesOf (c : CheckedSpec T) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
+def triesOf (c : CheckedSpec T W) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
   { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := Explore.kindLimits v }
 
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
-structure CheckedService (c : CheckedSpec T) where
+structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
   /-- Its place among the spec's services, which names its questions in the answer cache whatever `--only` keeps. -/
   place : Nat
@@ -40,16 +40,17 @@ structure CheckedService (c : CheckedSpec T) where
   fits : Bool
   fits_eq : fits = inputsFit L lf
 
-instance {c : CheckedSpec T} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
+instance {c : CheckedSpec T W} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
-theorem CheckedService.coded {c : CheckedSpec T} (s : CheckedService c) : StateCoded s.L s.lf :=
+theorem CheckedService.coded {c : CheckedSpec T W} (s : CheckedService c) : StateCoded s.L s.lf :=
   s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem) s.lf
 
-theorem CheckedService.initHolds {c : CheckedSpec T} (s : CheckedService c) :
+theorem CheckedService.initHolds {c : CheckedSpec T W} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
   Step.invariants_init (c.checked s.v s.mem).initHolds
 
-theorem CheckedService.callerStructureFree {c : CheckedSpec T} (s : CheckedService c) : s.v.caller.isStructureFree T = true :=
+theorem CheckedService.callerStructureFree {c : CheckedSpec T W} (s : CheckedService c) :
+    s.v.caller.isStructureFree T = true :=
   (c.checked s.v s.mem).callerStructureFree
 
 section
@@ -224,7 +225,7 @@ theorem reach_trace [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} {
 end
 
 section
-variable {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+variable {v : ServiceV T} {P : List (AnySite T)} (chk : Ir.Checked P W v)
 
 /-- The run on `ys` and then `x` as a trace, where `x`'s step faults: the lines of `ys`, then `x`'s line. It rests on
 a theorem (`faultTrace_reads`), not on replaying the trace: the run that writes the trace binds its names to the ids,

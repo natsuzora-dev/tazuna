@@ -4,6 +4,6 @@ import Tazuna.Cli.Check
 open Tazuna
 
 -- refused Cli.checkModel s (Ir.DefsUses.of s.program.defs) name
-example (T : List Ir.TypeDecl) (parts : Cli.ModelParts T) : Cli.CheckedModel T := by
+example (s : Ir.Load.SpecLoad) (parts : Cli.ModelParts s.table s.places.Writes) : Cli.CheckedModel s := by
   constructor
   case toModelParts => exact parts

@@ -11,7 +11,7 @@ theorem withModel_spec (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs 
   congrFun (Defs.get_liftPre pre p.root) ()
 
 theorem SpecLoad.model_spec {s : SpecLoad} {name : String}
-    {p : {p : Program s.pr.T modelRoot // p.Placed s.places.Writes}}
+    {p : {p : Program s.table modelRoot // p.Placed s.places.Writes}}
     (h : s.model name = .ok p) : (p.1.eval ()).1 = s.program.eval () := by
   simp only [SpecLoad.model, bind, Except.bind] at h
   split at h

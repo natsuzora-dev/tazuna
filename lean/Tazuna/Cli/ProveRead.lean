@@ -15,7 +15,7 @@ means the script has no model. -/
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Smt
 
@@ -80,7 +80,7 @@ theorem deadAssumes_run {v : ServiceV T} [Runnable v] {firing : List Assumed} {i
   exact ⟨eachStep_prefix is [x] _ hs.valid, Outcome.taken_fault (eachStep_last is _ ht).2⟩
 
 section
-variable {c : CheckedSpec T} (sv : CheckedService c)
+variable {c : CheckedSpec T W} (sv : CheckedService c)
 
 /-- What `--only` keeps of one service: the targets whose id starts with its prefix. -/
 structure Only where
@@ -444,7 +444,8 @@ end
 end
 
 structure Answered (T : Ir.TypeTable) where
-  {c : CheckedSpec T}
+  {W : NodeRef → Prop}
+  {c : CheckedSpec T W}
   sv : CheckedService c
   o : Only
   read : ServiceRead sv o

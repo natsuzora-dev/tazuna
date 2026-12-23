@@ -135,10 +135,10 @@ abbrev globalsV : Visit T G (AnyVar G) where
     | .global v => [⟨_, v⟩]
     | _ => []
 
-/-- `handlesV`, each handle with the place of the built-in that makes it. -/
+/-- `handlesV`, each handle with the built-in that makes it. -/
 abbrev handlesAtV : Visit T G (NodeRef × HandleSite) where
   own
-    | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.place, ·)
+    | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.ref, ·)
     | .call f args => (handleAtPlaced f args).toList
     | _ => []
   head f args := (handleAt f args).isNone

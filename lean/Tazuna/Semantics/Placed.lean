@@ -9,7 +9,7 @@ variable {T : TypeTable} {G : List Ty} {W : NodeRef → Prop}
 
 /-- Every construct a closure is made of has a place: its site, its body, and the definitions the body names. -/
 structure AnySite.Placed (W : NodeRef → Prop) (s : AnySite T) : Prop where
-  place : W s.source.site.place
+  ref : W s.source.site.ref
   defs : s.source.defs.Placed W
   body : s.source.body.Placed W
 

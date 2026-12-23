@@ -82,7 +82,7 @@ def closed {ps : List Ty} {r : Ty} (f : {u : TermTable} → CodesIn L ps u → B
 def placed {F : TermTable → Type} (pl : NodeRef) (x : BuildE t F) : BuildE t F :=
   x.bind fun _ r => .pure (r.mapError (EncodeGaps.at pl))
 
-/-- A built-in's code at the place the spec names it: a gap its function meets when called names that place. -/
+/-- A built-in's code where the spec names it: a gap its function meets when called names that ref. -/
 def CodeIn.placed (pl : NodeRef) : (a : Ty) → CodeIn L a t → CodeIn L a t
   | .fn .., f => ⟨⟨f.val.ok, f.val.keep, fun h xs => Smt.placed pl (f.val.run h xs)⟩, f.valid⟩
   | _, c => c

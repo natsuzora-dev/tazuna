@@ -80,17 +80,19 @@ def codedOf {T : TypeTable} (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) :
 checks a spec: the step encoder takes only services check passed. -/
 structure Steps where
   {T : TypeTable}
-  c : CheckedSpec T
+  {W : NodeRef → Prop}
+  c : CheckedSpec T W
 
 def Steps.read (text : String) : Except String Steps :=
   match Tazuna.Cli.checkRoot "corpus/steps" text with
-  | .ok (_, ⟨_, c, _⟩) => .ok ⟨c⟩
+  | .ok parts => .ok ⟨parts.checked⟩
   | .error lines => .error ("\n".intercalate (lines.map fun ⟨k, l⟩ => (k.line l).1.print))
 
 /-- A service of the step fixtures. -/
 structure Fixture where
   {T : TypeTable}
-  c : CheckedSpec T
+  {W : NodeRef → Prop}
+  c : CheckedSpec T W
   v : ServiceV T
   hv : v ∈ c.spec.services
 
@@ -144,7 +146,7 @@ def responseAt {T : TypeTable} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v
 
 def validatesE : E (.fn [.int] .bool) := .lam (.bin .gt (.var .here) (.int 0) default)
 
-def validatesR : List (RuleV T .int) := [{ name := str! "positive", holds := .closed validatesE, place := default }]
+def validatesR : List (RuleV T .int) := [{ name := str! "positive", holds := .closed validatesE, ref := default }]
 
 def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl default)
@@ -153,18 +155,18 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
 
 def getQ : QueryV T dataT .str :=
   { handle := "get", payload := .int, result := Ty.result .int Ty.nil, callers := ⟨[str! "alice"], by simp⟩,
-    validates := validatesR, resolve := .closed resolveE, place := default }
+    validates := validatesR, resolve := .closed resolveE, ref := default }
 
 def querySvc : ServiceV T :=
   { name := "s", data := dataT, event := .int, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed (.lam (recsE (.var .here))), subscriptions := [], declarations := [.query getQ],
     machines := [], reactions := [], invariants := [], deadlines := [], cascadeLimit := 0,
-    declared := [], place := default }
+    declared := [], ref := default }
 
 def invariantsE : E (.fn [dataT] .bool) :=
   .lam (.bin .lt (.call (.prim .tableSize [.int, .int] rfl default) (.cons (.var .here) .nil)) (.int 3) default)
 
-def invariantsR : List (RuleV T dataT) := [{ name := str! "small", holds := .closed invariantsE, place := default }]
+def invariantsR : List (RuleV T dataT) := [{ name := str! "small", holds := .closed invariantsE, ref := default }]
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (yes no : Expr T [] Γ r) : Expr T [] Γ r :=
   .case c (.cons (.bool true) yes
@@ -180,7 +182,7 @@ def doorM : MachineV T dataT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl default)
       (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor ⟨0, by decide⟩ .nil default)),
     timers := some ⟨.closed (.lam (.ctor ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩, entry := .closed (.lam (.list .nil default)),
-    invariants := [], place := default }
+    invariants := [], ref := default }
 
 def reqArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
 def responseTyE : Ty := .fn [Ty.result Ty.nil Ty.nil] (.list .int)
@@ -193,8 +195,8 @@ def invM : MachineV T dataT .int :=
   let st : Expr T [] [invContextT] .int := .field (ft := .int) "state" 2 (by simp) ctx default
   let one : Expr T [] [invContextT] .bool := .bin (.eq rfl) key (.int 1) default
   let small : Expr T [] [invContextT] .bool := .bin .lt st (.int 5) default
-  { doorM with name := "inv", invariants := [{ name := str! "one", holds := .closed (.lam (.bin .or (.not one) small default)), place := default },
-      { name := str! "other", holds := .closed (.lam (.bin .or one small default)), place := default }] }
+  { doorM with name := "inv", invariants := [{ name := str! "one", holds := .closed (.lam (.bin .or (.not one) small default)), ref := default },
+      { name := str! "other", holds := .closed (.lam (.bin .or one small default)), ref := default }] }
 
 def reactM : MachineV T dataT .int :=
   let st : Expr T [] [invContextT, .int] .int := .field (ft := .int) "state" 2 (by simp) (.var .here) default
@@ -283,7 +285,7 @@ def twiceOwnDecideE : E (.fn [octxT] (Ty.result (.list .int) .str)) :=
 
 def twiceOwnC : OwnCommandV T dataT .int :=
   { handle := "twice", payload := .int, rejection := .str, callers := (), validates := validatesR,
-    decide := .closed twiceOwnDecideE, ensures := [], place := default }
+    decide := .closed twiceOwnDecideE, ensures := [], ref := default }
 
 def twiceScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "twice"

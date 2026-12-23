@@ -4,7 +4,7 @@ import Std.Data.String.ToNat
 namespace Tazuna.Ir.Infer
 
 open Surface (SurfaceTy)
-open Elab (E Failure Placed Sig)
+open Elab (E Failure Argument Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
 
@@ -43,7 +43,7 @@ inductive Callee (cx : Cx W k) (sc : Locals) (s : St cx.P) where
   | ctor (type variant : String) (pos : RefIn W)
 
 def argSlots {parent : Parent W} {P : Type} (args : List (Surface.Arg (RefIn W))) (h : sizeOf args < sizeOf parent) :
-    List (Placed W (Slot parent P)) :=
+    List (Argument W (Slot parent P)) :=
   args.attach.map fun ⟨a, ha⟩ => match a with
     | .value label v => { pos := v.pos, label, value := .written v (by
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
@@ -265,7 +265,7 @@ end Tazuna.Ir.Infer
 namespace Tazuna.Ir.Infer
 
 open Surface (SurfaceTy)
-open Elab (E Failure Placed Sig)
+open Elab (E Failure Argument Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
 
@@ -690,14 +690,15 @@ decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 /-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
 passes. -/
 def inferApply (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (parent : Parent W) (s : St cx.P)
-    (c : Callee cx sc s) (slots : List (Placed W (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s)) :
+    (c : Callee cx sc s) (slots : List (Argument W (Slot parent (ExprRes cx sc s))))
+    (piped : Option (ExprRes cx sc s)) :
     IM W s (ExprRes cx sc) := do
   let first : List (Slot parent (ExprRes cx sc s)) := match piped with
     | some x => [.piped x]
     | none => []
   let ⟨s1, e1, hd⟩ ← callHead cx sc pos s c (first.length + slots.length)
   let (callbacks, written) := slots.partition fun sl => sl.value.pass == .callback
-  let ⟨placed, hpl⟩ ← Elab.place pos hd.what hd.labels first written (callbacks.map (·.value)) false
+  let ⟨placed, hpl⟩ ← Elab.arrange pos hd.what hd.labels first written (callbacks.map (·.value)) false
   let items : List (Pos cx sc parent (ExprRes cx sc s) s1) := (placed.zip hd.ps).map fun (sl, want) => ⟨sl, want, none⟩
   have hitems : items.map (·.want) = hd.ps := by
     simp only [items, List.map_map]
@@ -857,13 +858,13 @@ def inferBlock (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (s
   | .use p pats (.mk cpos (.call f args)) :: rest => do
     let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
     let parent : Parent W := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
-    let cb : Placed W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
+    let cb : Argument W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s2, e2, r⟩ ← inferApply cx sc hsc cpos parent s1 c (argSlots args (by simp [parent]; omega) ++ [cb]) none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
   | .use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest => do
     let parent : Parent W := .inr (.use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest)
-    let cb : Placed W (Slot parent (ExprRes cx sc s)) := { pos := p, label := none, value := .callback p pats rest (by
+    let cb : Argument W (Slot parent (ExprRes cx sc s)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s1, e1, r⟩ ← inferApply cx sc hsc cpos parent s (.ctor type variant cpos)
       (argSlots (a :: as) (by simp [parent]; omega) ++ [cb]) none
@@ -871,7 +872,7 @@ def inferBlock (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (s
   | .use p pats f :: rest => do
     let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
     let parent : Parent W := .inr (.use p pats f :: rest)
-    let cb : Placed W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
+    let cb : Argument W (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let ⟨s2, e2, r⟩ ← inferApply cx sc hsc p parent s1 c [cb] none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩

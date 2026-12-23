@@ -17,11 +17,12 @@ structure CaseList where
 
 def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl, rfl⟩, ⟨"strings", .str, fun _ => rfl, rfl⟩, ⟨"bools", .bool, fun _ => rfl, rfl⟩]
 
-def lines (p : Load.Numbered) (module : String) (l : CaseList) : Except String (List String) := do
+def lines {p : Surface.Program} (n : Load.Numbered p) (module : String) (l : CaseList) : Except String
+    (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
-  let ⟨_, prog⟩ ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
+  let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))
-  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (prog.eval ()))
+  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (loaded.program.eval ()))
     | throw s!"{l.name}: a value has no JSON form"
   cases.mapM fun
     | .arr [c, v] => pure (Wire.obj [("case", c), ("list", .str l.name), ("value", v)]).print
@@ -32,8 +33,8 @@ def main (args : List String) : IO UInt32 := do
   let text ← IO.FS.readFile path
   let result : Except String (List String) := do
     let w ← Wire.parse text
-    let p ← (Load.read w >>= Load.number).mapError (·.message)
-    return (← caseLists.mapM (lines p module)).flatten
+    let n ← (Load.number (← (Load.read w).mapError (·.message))).mapError (·.message)
+    return (← caseLists.mapM (lines n module)).flatten
   match result with
   | .ok ls => ls.forM IO.println; return 0
   | .error e => IO.eprintln s!"gleam-meaning: {e}"; return 1

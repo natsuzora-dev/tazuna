@@ -17,7 +17,7 @@ What it returns is `Typed`: the body with Gleam's surface forms desugared and ea
 namespace Tazuna.Ir.Infer
 
 open Surface (SurfaceTy)
-open Elab (E Failure Placed Sig)
+open Elab (E Failure Argument Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
 
@@ -467,8 +467,8 @@ def inferPat (cx : Cx W k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pa
     | .ctor type variant args spread => do
       let ⟨s1, e1, r⟩ ← variantType cx pos type variant s
       let ⟨s2, e2, ⟨h⟩⟩ ← unifyAt pos r.ty t r.tywf ht s1
-      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Placed W _)
-      let ⟨slots, hsl⟩ ← Elab.place pos s!"pattern {variant}" (r.fields.map (·.1)) [] placed [] spread
+      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Argument W _)
+      let ⟨slots, hsl⟩ ← Elab.arrange pos s!"pattern {variant}" (r.fields.map (·.1)) [] placed [] spread
       let ⟨s3, e3, fr⟩ ← inferFields cx pos args s2 (slots.zip r.fields) (fun x hx => r.fieldswf _ (List.of_mem_zip hx).2)
       have hzip : (slots.zip r.fields).map (·.2.2) = r.fields.map (·.2) := by
         have := List.map_snd_zip (l₁ := slots) (l₂ := r.fields) (by simp [hsl])

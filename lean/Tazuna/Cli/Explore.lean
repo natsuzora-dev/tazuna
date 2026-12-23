@@ -4,12 +4,12 @@ import Tazuna.Explore.Witness
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
-variable {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
 
 /-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
 trace wrote, so its trace is written without a check; `Claim` holds of it. -/
@@ -96,7 +96,7 @@ def exploreAssumes (firing : List Assumed) (pair : Bool) : List Assumed :=
 namespace BfsRun
 
 section
-variable {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] (e : BfsRun v)
+variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (e : BfsRun v)
 
 def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.coverage.stopped = .exhausted
 
@@ -251,7 +251,7 @@ end Tazuna.Cli
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
@@ -272,7 +272,7 @@ structure ExploreSpent where
   states : Nat
   stepsRun : Nat
 
-structure Explored (c : CheckedSpec T) where
+structure Explored (c : CheckedSpec T W) where
   services : List (ServiceTargets c)
   spent : ExploreSpent
 
@@ -296,7 +296,7 @@ def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Me
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
   | .unmet _ => (.looked looked, none)
 
-theorem explored_faults_targeted {c : CheckedSpec T} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
+theorem explored_faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
@@ -372,7 +372,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
                 rw [he]; simp)) h.depth
             | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.later path (·.trace chk) (fun _ => ()) looked
-      let flow : Flow r.T t := match met, r.stages with
+      let flow : Flow r.table t := match met, r.stages with
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
       judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }

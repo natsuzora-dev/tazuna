@@ -26,7 +26,7 @@ theorem rootFuns_reach {O N : Type} {P : List (AnySite T)} {W : NodeRef → Prop
   · exact (hr.ownQueries q hq).resolve
   · exact (hr.machines m hm).instances
   · exact (hr.machines m hm).on
-  · exact ((hr.machines m hm).timer t (Option.mem_toList.1 ht)).due
+  · exact ((hr.machines m hm).timers t (Option.mem_toList.1 ht)).due
   · exact ((hr.machines m hm).invariants ru hru).holds
   · exact (hr.machines m hm).entry.site
   · exact (hr.reactions x hx).react.site

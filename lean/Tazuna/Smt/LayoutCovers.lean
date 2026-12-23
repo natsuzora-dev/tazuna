@@ -2,7 +2,7 @@ import Tazuna.Smt.NoGap
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
@@ -284,7 +284,7 @@ theorem externalShapesAt_mono {ds : List (String × (ExternalDeclaredV T))} {e :
   | command | query | ownCommand | ownQuery | topic => simp at hsh
 
 /-- An external key's fields are within the spec's table: the declared payload and the sites' captured types. -/
-theorem externalShapesAt_within (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) {S : List (AnySite T)}
+theorem externalShapesAt_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {S : List (AnySite T)}
     (hS : ∀ s ∈ S, s ∈ c.P) {e : Ty} {sh : ExternalShape T e} (hsh : sh ∈ externalShapesAt v.declared e S) :
     ∀ t ∈ sh.key.fields, t.within T.size = true := by
   have hw := c.within v hv
@@ -320,7 +320,7 @@ theorem externalShapesAt_within (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈
   | command | query | ownCommand | ownQuery | topic => simp at hsh
 
 /-- The payload of an own handle a service's function sends is within the spec's table. -/
-theorem sentPayload_within (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
+theorem sentPayload_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
     (hr : r ∈ rootFuns v) {w : SendSite} (hw : w ∈ rootSends r) {h : HandleSite} (hh : h ∈ w.handlesIn (r.2.uses handlesC)) :
     (∀ n r' e i j, h = .ownCommand n r' e i j → i.within T.size = true) ∧
       ∀ n r' i o, h = .ownQuery n r' i o → i.within T.size = true := by
@@ -347,7 +347,8 @@ theorem covers_uses {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
   exact ⟨List.mem_flatMap.2 ⟨e, mem_eventTys (externalShapesAt_site hsh), List.mem_map_of_mem hsh⟩, hk.1, hk.2⟩
 
-theorem sends_covered (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} (hv : v ∈ c.spec.services) {bnd : BoundsV T Nat v.data}
+theorem sends_covered (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} (hv : v ∈ c.spec.services)
+    {bnd : BoundsV T Nat v.data}
     {r : AnyClosure T} (hr : r ∈ rootFuns v) {S : List (AnySite T)}
     {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.uses sitesC) (hH : ∀ h ∈ Hs, h ∈ r.2.uses handlesC) (hP : ∀ s ∈ S, s ∈ reachSites v)
     (hwS : ∀ s ∈ S, (Ty.tuple s.1).within T.size = true) :
@@ -394,7 +395,7 @@ end Tazuna.Smt
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
@@ -537,15 +538,15 @@ theorem usesOk_of_siteOk {s : AnySite T} (h : SiteOk P ds H s)
 
 end
 
-theorem defsOk_spec (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) :
+theorem defsOk_spec (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) :
     DefsOk c.P v.declared c.program.defs.handles c.program.defs :=
   ⟨fun _ h => h, fun h hm => handleOk_of_named hv hm (c.handles h hm)⟩
 
-theorem sites_spec (c : CheckedSpec T) {v : ServiceV T} (hv : v ∈ c.spec.services) :
+theorem sites_spec (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) :
     ∀ s ∈ c.P, SiteOk c.P v.declared c.program.defs.handles s :=
   siteOk_of c.program.defs (defsOk_spec c hv)
 
-theorem site_within (c : CheckedSpec T) {s : AnySite T} (hs : s ∈ c.P) :
+theorem site_within (c : CheckedSpec T W) {s : AnySite T} (hs : s ∈ c.P) :
     ∀ u ∈ s.1 ++ s.source.body.uses tysC s.source.defs, u.within T.size = true := by
   intro u hu
   rcases List.mem_append.1 hu with hu | hu
@@ -662,7 +663,7 @@ theorem root_deadline {r : DeadlineV T Nat v.data v.event} (hr : r ∈ v.deadlin
 end
 
 variable {L : Layout} in
-theorem AnySite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+theorem AnySite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) (s : AnySite T)
     (h : SiteOk c.P v.declared c.program.defs.handles s) (hsP : s ∈ c.P) {r : AnyClosure T} (hr : r ∈ rootFuns v)
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC)
@@ -687,7 +688,8 @@ theorem AnySite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : Layout
     ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ) fun o ho => (codeOk_free _ hfree o.1.val).1 ho
 
-theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+theorem StructureFreeSite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v}
+    {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
     SiteCodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles s.any :=
@@ -699,7 +701,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T) {v : ServiceV T} {l
     (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
     (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ.val).1 hσ)
 
-theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v}
+theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v}
     {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t) (hf : f.asSite ∈ c.P)
     (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} :
     SoundG c.nameable (fun o => CodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
@@ -715,7 +717,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T) {v : Service
     AnySite.code_ofService c hv _ h hf hr
       (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun x hx => List.mem_append_left _ hx) hfree σ.1 hσ
 
-theorem Fun.body_ofService (c : CheckedSpec T) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
+theorem Fun.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) {X : TermTable} :
     SoundG c.nameable (fun o => CodeOk c.nameable (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles t o.1.val)
       (f.body (L := Layout.ofService lf bnd) (t := X)) :=

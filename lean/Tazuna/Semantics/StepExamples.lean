@@ -26,7 +26,7 @@ open Step
 private def I (x : Int) : Int := x
 private def ruleV {t : Ty} (n : String) (body : Expr T [] [t] Ty.bool) (h : inDomain n = true := by decide)
     (ht : (Ty.fn [t] Ty.bool).isStructureFree T = true := by rfl) : RuleV T t :=
-  { name := ⟨n, h⟩, holds := .closed (.lam body) ht, place := default }
+  { name := ⟨n, h⟩, holds := .closed (.lam body) ht, ref := default }
 private def dataE {Γ : List Ty} (x : Expr T [] Γ (Ty.commandContext .int .int .int)) : Expr T [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
 private def payloadE {Γ : List Ty} (x : Expr T [] Γ (Ty.commandContext .int .int .int)) : Expr T [] Γ .int :=
@@ -91,7 +91,7 @@ def watch : MachineV T .int .int :=
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil)) default))
           (.cons (.ctor ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩ default) noTimersE)),
       .lateByAtMost 2 default⟩, entry := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons pingE .nil) default) (.list .nil default))),
-    invariants := [], place := default }
+    invariants := [], ref := default }
 
 private def addValidates : Expr T [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100) default)
 private def addDecide : Expr T [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
@@ -105,8 +105,8 @@ private def addEnsures : Expr T [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) 
 
 def add : CommandV T .int .int .int :=
   { handle := "add", payload := .int, rejection := .str, callers := ⟨[(1 : Int)], by simp⟩,
-    validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed addDecide,
-    ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
+    validates := [{ name := str! "small", holds := .closed addValidates, ref := default }], decide := .closed addDecide,
+    ensures := [{ name := str! "grows", holds := .closed addEnsures, ref := default }], ref := default }
 
 private def growDecide : Expr T [] [] (Ty.fn [Ty.ownCommandContext .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl default)
@@ -120,8 +120,8 @@ private def growEnsures : Expr T [] [] (Ty.fn [Ty.ownAfter .int .int] Ty.bool) :
 /-- The own command `again` requests: `add`'s rules for the service itself. -/
 def grow : OwnCommandV T .int .int :=
   { handle := "grow", payload := .int, rejection := .str, callers := (),
-    validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed growDecide,
-    ensures := [{ name := str! "grows", holds := .closed growEnsures, place := default }], place := default }
+    validates := [{ name := str! "small", holds := .closed addValidates, ref := default }], decide := .closed growDecide,
+    ensures := [{ name := str! "grows", holds := .closed growEnsures, ref := default }], ref := default }
 
 private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr T [] Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
     (h : inDomain n = true := by decide) (hp : Prim.rule.ok T [t] = true := by rfl) : Expr T [] Γ (.list (.dsl .rule [t])) :=
@@ -134,16 +134,16 @@ private def growE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [.int, .int, .
 
 def total : QueryV T .int .int :=
   { handle := "total", payload := .int, result := .int, callers := ⟨[(1 : Int)], by simp⟩, validates := [],
-    resolve := .closed (.lam (queryDataE (.var .here))), place := default }
+    resolve := .closed (.lam (queryDataE (.var .here))), ref := default }
 
 def svc : ServiceV T :=
   { name := "sum", data := .int, event := .int, caller := .int, initial := (0 : Int),
     apply := .closed (.lam (.bin .add (applyDataE (.var .here)) (.var (.there .here)) default)),
-    subscriptions := [{ declaredBy := "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), ref := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
     invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], deadlines := [],
-    cascadeLimit := 2, place := default,
+    cascadeLimit := 2, ref := default,
     declared := [("mail", .externalCommand "ping" .str .int .str default)] }
 
 theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (a b : Expr T [] Γ r) (ρ : Ty.dens T Γ) :
@@ -216,7 +216,7 @@ def again : ReactionV T .int .int :=
       (let e : Expr T [] ([Ty.reactionContext .int, .int] ++ []) .int := .var (.there .here)
        let is (k : Int) : Expr T [] ([Ty.reactionContext .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k) default
        iteE (is 7) (.list (.cons (sendE 2) .nil) default) (iteE (is 1) (.list (.cons (sendE 1) .nil) default)
-         (iteE (is 3) (.list (.cons (sendE 500) .nil) default) (.list .nil default))))), place := default }
+         (iteE (is 3) (.list (.cons (sendE 500) .nil) default) (.list .nil default))))), ref := default }
 def loop : ServiceV T := { svc with declarations := [.command add, .query total, .ownCommand grow], reactions := [again] }
 
 private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens T Γ) :
@@ -264,22 +264,22 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       cascadeLimit := (v.cascadeLimit : Int)
       declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
-#guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
+#guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
 #guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
-  (·.kind == .unknownHandle)).isEmpty
+  (·.broken matches .unknownHandle ..)).isEmpty
 #guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
-  (·.kind == .unknownHandle)).length == 1
+  (·.broken matches .unknownHandle ..)).length == 1
 #guard ((UnresolvedSpec.illegal (specOf [loop] []) [] [] (fun _ _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
-  (·.kind == .unknownHandle)).isEmpty
+  (·.broken matches .unknownHandle ..)).isEmpty
 #guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ _ => [.ownQuery "total" .int .int .int])) |>.filter
-  (·.kind == .unknownHandle)).length == 1
+  (·.broken matches .unknownHandle ..)).length == 1
 #guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ _ => [.ownCommand "other" .int .int .int .int])) |>.filter
-  (·.kind == .unknownHandle)).length == 1
+  (·.broken matches .unknownHandle ..)).length == 1
 #guard ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] [] (fun _ _ => [])) |>.filter
-  fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
+  fun f => f.broken matches .nameNotLiteral .. | .unknownHandle ..).isEmpty
 private def rateE {Γ : List Ty} : Expr T [] Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
     (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, ⟨"examples", "rate"⟩⟩)
@@ -317,7 +317,7 @@ def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
-#guard ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
+#guard ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ _ => [])) |>.filter (·.broken matches .unknownTopic ..)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr T [] Γ .int) : Expr T [] Γ (.dsl .request [.int]) :=
@@ -327,14 +327,14 @@ private def askKeyE {Γ : List Ty} (key : Expr T [] Γ .int) : Expr T [] Γ (.ds
 def perKey : MachineV T (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
     on := .closed (.lam (enterE (.int 1))), timers := none, entry := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil) default)),
-    invariants := [], place := default }
+    invariants := [], ref := default }
 def keyed : ServiceV T :=
   { name := "keyed", data := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyDataE (.var .here))),
-    subscriptions := [{ declaredBy := "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), ref := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
-    cascadeLimit := 2, place := default,
+    cascadeLimit := 2, ref := default,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
     intro m hm key st data now req heff

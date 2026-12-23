@@ -3,7 +3,7 @@ import Tazuna.Ir.TyWithin
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir BuildE
 
@@ -17,7 +17,7 @@ structure Nameable where
   types : Nat
   written : NodeRef → Prop
 
-abbrev _root_.Tazuna.Ir.CheckedSpec.nameable (c : CheckedSpec T) : Nameable := ⟨T.layoutSize, c.W⟩
+abbrev _root_.Tazuna.Ir.CheckedSpec.nameable (_ : CheckedSpec T W) : Nameable := ⟨T.layoutSize, W⟩
 
 /-- The gap is of a construct with no terms (no layout gap), and a line can name its types and its construct. -/
 def EncodeGap.Named (nm : Nameable) : EncodeGap → Prop
@@ -1253,9 +1253,9 @@ theorem call_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L G t) (σ : Cod
   exact soundG_both hf hargs fun _ a h2 b ha hb => soundG_bind (ha _ (a.1.up h2).valid b.1 hb) fun _ _ hr => soundG_ofG hr
 
 theorem prim_placed {G Γ : List Ty} (gs : GlobalsIn L G t) (σ : CodesIn L Γ t) {p : Prim} {args : List Ty}
-    {hp : p.ok T args = true} {pl : PrimAt p} (hpl : nm.written pl.place) {c : CodeIn L (p.ty.inst args) t}
+    {hp : p.ok T args = true} {pl : PrimAt p} (hpl : nm.written pl.ref) {c : CodeIn L (p.ty.inst args) t}
     (hc : primCode L p pl.lit args hp = .ok c) :
-    SoundG nm (fun o => o.1.val = (CodeIn.placed pl.place _ c).val) (encode (.prim p args hp pl) gs σ) := by
+    SoundG nm (fun o => o.1.val = (CodeIn.placed pl.ref _ c).val) (encode (.prim p args hp pl) gs σ) := by
   rw [encode]
   exact soundG_placed hpl (soundG_look (P := (· = c)) (by rw [hc]; rfl) fun _ _ h => by subst h; exact soundG_ofG rfl)
 

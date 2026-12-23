@@ -10,15 +10,11 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
-variable {tb : Nat} {nm : Nameable}
-section
-variable {L : Layout}
-
-end
+variable {nm : Nameable}
 
 section
 variable {L : Layout} (hL : SortedLayout L T)
@@ -53,7 +49,7 @@ theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.ev
 
 end
 
-theorem initState_ofService (c : CheckedSpec T) {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
+theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services)
     (he : (embedV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
     (initState (Layout.ofService lf bnd) lf).isSome := by
@@ -197,20 +193,16 @@ theorem kindAvail {lf : LayoutFacts v} {n : Nat} (inp : SymInput (Layout.ofServi
 
 end
 
+/-- A gap a line can report: its types have names, and its construct, when it is one the spec writes, has a place. -/
+structure ReportedGap (nm : Nameable) where
+  lacks : Unencodable
+  within : lacks.within nm.types = true
+  ref : Option (RefIn nm.written)
 
-def EncodeGap.reported : (r : EncodeGap) → r.Named nm → Unencodable
-  | .unencodable l _, _ => l
+def EncodeGap.reported : (r : EncodeGap) → r.Named nm → ReportedGap nm
+  | .unencodable l none, h => ⟨l, h.1, none⟩
+  | .unencodable l (some ref), h => ⟨l, h.1, some ⟨ref, h.2 ref rfl⟩⟩
   | .layout _, h => h.elim
-
-def EncodeGap.place? : (r : EncodeGap) → r.Named nm → Option (RefIn nm.written)
-  | .unencodable _ none, _ => none
-  | .unencodable _ (some ref), h => some ⟨ref, h.2 ref rfl⟩
-  | .layout _, h => h.elim
-
-theorem EncodeGap.reported_within {r : EncodeGap} (h : r.Named nm) : (r.reported h).within nm.types = true := by
-  cases r with
-  | unencodable l _ => exact h.1
-  | layout _ => exact h.elim
 
 theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail nm.types L T t) (hk : t.keysKeyable T = true)
     (hn : ¬ TyCoded L T t) :
@@ -223,7 +215,8 @@ theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail nm.types L T t) (hk : 
     exact absurd ⟨ha (sorted_of_embeddable t he), he, hk⟩ hn
 
 section
-variable {c : CheckedSpec T} {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
+variable {c : CheckedSpec T W} {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v)
+    {bnd : BoundsV T Nat v.data}
 include hv
 
 /-- Each type of `kindTys` is available at the service's own layout and its tables' keys are keyable: each is the type

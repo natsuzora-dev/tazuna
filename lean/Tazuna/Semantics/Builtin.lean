@@ -163,7 +163,7 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
   | .instantIsBefore, _, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from a) < (show Int from b)))
   | .instantIsAfter, _, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from b) < (show Int from a)))
   | .require, _, _, _ => fun (holds, rejection, next, ()) => if Ty.toBool holds then next () else Ty.error rejection
-  | .rule, ⟨pl, _⟩, _, _ => fun (name, holds, ()) => { name, holds, place := pl }
+  | .rule, ⟨pl, _⟩, _, _ => fun (name, holds, ()) => { name, holds, ref := pl }
   | .spec, _, _, _ => fun (services, externals, ()) =>
     let services : List (ServiceDecl T) := services
     let externals : List (ExternalV T) := externals
@@ -181,32 +181,32 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
       { name := name.1, data := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
-        invariants, deadlines, cascadeLimit, place := pl }
+        invariants, deadlines, cascadeLimit, ref := pl }
     Subtype.mk (p := fun (v : ServiceDecl T) => v.data = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV T _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { handle := name, payload := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
-      callers, validates, decide, ensures, place := pl }
+      callers, validates, decide, ensures, ref := pl }
     ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV T _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
-      callers, validates, resolve, place := pl }
+      callers, validates, resolve, ref := pl }
     ⟨rfl, rfl⟩
   | .ownCommand, ⟨pl, name⟩, args, _ =>
     fun (validates, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : OwnCommandV T _ _) => x.payload = (Ty.param 2).inst args ∧ x.rejection = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, rejection := (Ty.param 3).inst args,
-      callers := (), validates, decide, ensures, place := pl }
+      callers := (), validates, decide, ensures, ref := pl }
     ⟨rfl, rfl⟩
   | .ownQuery, ⟨pl, name⟩, args, _ =>
     fun (validates, resolve, ()) =>
     Subtype.mk (p := fun (x : OwnQueryV T _) => x.payload = (Ty.param 1).inst args ∧ x.result = (Ty.param 2).inst args)
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
-      callers := (), validates, resolve, place := pl }
+      callers := (), validates, resolve, ref := pl }
     ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.structureFreeOf h rfl
     fun (first, others, ()) => ⟨Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others, List.cons_ne_nil _ _⟩
@@ -222,12 +222,12 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
   | .machine, ⟨pl, name⟩, args, h => let d := Prim.structureFreeOf h rfl
     fun (instances, initial, on, tm, entry, invariants, ()) =>
     { name := name.name, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
-      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, place := pl }
+      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, ref := pl }
   | .timers, _, _, _ => fun (due, lateness, ()) => some ⟨due, lateness⟩
   | .noTimers, _, _, _ => fun () => none
   | .lateByAtMost, ⟨pl, _⟩, _, _ => fun (late, ()) => .lateByAtMost late pl
   | .unbounded, _, _, _ => fun () => .unbounded
-  | .reaction, ⟨pl, name⟩, _, _ => fun (react, ()) => { name := name.name, react, place := pl }
+  | .reaction, ⟨pl, name⟩, _, _ => fun (react, ()) => { name := name.name, react, ref := pl }
   | .external, ⟨pl, _⟩, _, _ => fun (name, declarations, ()) =>
     ⟨name.1, declarations.filterMap DeclaredV.external?, pl⟩
   | .externalCommand, ⟨_, name⟩, _, _ => fun () => name
@@ -253,8 +253,8 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
     let q : OwnQueryOf T ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) := q
     .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
-    { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
-  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
+    { handle := name, event := (Ty.param 1).inst args, wrap, ref := pl }
+  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, ref := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl T // v.data = (Ty.param 0).inst args } := v
     let b : Int × List (NodeRef ⊕ BoundV T Int ((Ty.param 0).inst args)) × NodeRef := b
@@ -262,10 +262,10 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
       maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
-      values := ex.values, valuesExcept := ex.valuesExcept, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
+      values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref, searchRef := sr.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
   | .explore, ⟨pl, _⟩, _, _ => fun (maxDepth, maxStates, advances, vs, except, ()) =>
-    { maxDepth, maxStates, advances, values := vs, valuesExcept := except, place := pl }
+    { maxDepth, maxStates, advances, values := vs, valuesExcept := except, ref := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
   | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩
@@ -281,8 +281,8 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
-    .inr { of := .instances m.name m.key m.state, maxItems := most, place := pl }
-  | .deadline, ⟨pl, name⟩, _, _ => fun (after, then_, within, at_, ()) => { name := name.name, after, then_, within, at_, place := pl }
+    .inr { of := .instances m.name m.key m.state, maxItems := most, ref := pl }
+  | .deadline, ⟨pl, name⟩, _, _ => fun (after, then_, within, at_, ()) => { name := name.name, after, then_, within, at_, ref := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
   | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.eqV T ((Ty.param 0).inst args)) k t.1 with

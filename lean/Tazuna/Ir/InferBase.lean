@@ -11,7 +11,7 @@ later step. -/
 namespace Tazuna.Ir.Infer
 
 open Surface (SurfaceTy)
-open Elab (E Failure Placed Sig)
+open Elab (E Failure Argument Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc)
 
