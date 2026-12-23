@@ -10,7 +10,7 @@ later step. -/
 
 namespace Tazuna.Ir.Infer
 
-open Surface (SurfaceTy At)
+open Surface (SurfaceTy)
 open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc)
@@ -36,9 +36,9 @@ structure Out (s : St P) (α : St P → Type) where
 
 abbrev IM (s : St P) (α : St P → Type) := Except Failure (Out s α)
 
-def fail {α} (pos : At) (msg : String) : Except Failure α := throw ⟨pos, msg, .converterBug⟩
+def fail {α} (pos : NodeId) (msg : String) : Except Failure α := throw ⟨pos, msg, .converterBug⟩
 
-def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : Except Failure α :=
+def refuse {α} (k : Restricted) (pos : NodeId) (msg : String) (h : k.byEngine = true := by decide) : Except Failure α :=
   throw ⟨pos, msg, .restricted k h⟩
 
 def con (n : String) (args : List ITy) : ITy := .app (.con n) args
@@ -132,7 +132,7 @@ def showSurface : SurfaceTy → String
 
 def shown (s : St P) (t : ITy) : String := showSurface (settled (t.apply s.sub.pairs))
 
-def unifyAt (pos : At) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
+def unifyAt (pos : NodeId) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
     IM s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
   match h : Unify.unify s.sub want got with
   | some s1 => pure ⟨⟨s.next, s1, Unify.unify_wf h s.wf hw hg⟩, (Unify.unify_sound h).1,
@@ -159,7 +159,7 @@ def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St P) → O
     ⟨s2, e1.trans e2, t :: ts⟩
 end
 
-def checkWritten (T : TypeTable) (holes : Bool) (pos : At) (a : SurfaceTy) :
+def checkWritten (T : TypeTable) (holes : Bool) (pos : NodeId) (a : SurfaceTy) :
     Except Failure (PLift (Elab.writtenTyError T holes a = none)) :=
   match Elab.writtenTyError T holes a with
   | some m => fail pos m

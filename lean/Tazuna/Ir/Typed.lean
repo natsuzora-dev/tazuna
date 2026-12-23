@@ -1,3 +1,4 @@
+import Tazuna.Ir.Place
 import Tazuna.Ir.Surface
 
 /-! A function body as inference leaves it: every type Gleam would infer is Lean's own, and Gleam's surface forms are
@@ -8,11 +9,10 @@ built-in by. -/
 
 namespace Tazuna.Ir.Typed
 
-open Surface (At)
 
 mutual
 inductive Pat where
-  | mk (pos : At) (node : PatNode)
+  | mk (pos : NodeId) (node : PatNode)
 inductive PatNode where
   | discard
   | var (name : String)
@@ -26,7 +26,7 @@ end
 
 mutual
 inductive Expr (γ τ : Type) where
-  | mk (pos : At) (node : Node γ τ)
+  | mk (pos : NodeId) (node : Node γ τ)
 inductive Node (γ τ : Type) where
   | int (text : String)
   | str (text : String)
@@ -48,13 +48,13 @@ inductive Node (γ τ : Type) where
   | bin (op : Surface.Op2) (left right : Expr γ τ)
   | un (op : Surface.Op1) (arg : Expr γ τ)
 inductive Stmt (γ τ : Type) where
-  | let_ (pos : At) (pattern : Pat) (value : Expr γ τ)
+  | let_ (pos : NodeId) (pattern : Pat) (value : Expr γ τ)
   | expr (value : Expr γ τ)
 inductive Clause (γ τ : Type) where
   | mk (alternatives : List (List Pat)) (guard : Option (Expr γ τ)) (body : Expr γ τ)
 end
 
-def Expr.pos {γ τ : Type} : Expr γ τ → At | .mk a _ => a
+def Expr.pos {γ τ : Type} : Expr γ τ → NodeId | .mk a _ => a
 
 section
 variable {γ τ σ : Type} (f : τ → σ)
@@ -141,9 +141,9 @@ end
 end
 
 mutual
-def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × At × List τ)
+def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × NodeId × List τ)
   | .mk pos node => Node.globals pos node
-def Node.globals {γ τ : Type} (pos : At) : Node γ τ → List (γ × At × List τ)
+def Node.globals {γ τ : Type} (pos : NodeId) : Node γ τ → List (γ × NodeId × List τ)
   | .int _ | .str _ | .var _ => []
   | .global n targs => [(n, pos, targs)]
   | .ctor _ _ _ args | .tuple args | .list _ args => Expr.globalss args
@@ -153,17 +153,17 @@ def Node.globals {γ τ : Type} (pos : At) : Node γ τ → List (γ × At × Li
   | .block stmts => Stmt.globalss stmts
   | .case ss _ cs => Expr.globalss ss ++ Clause.globalss cs
   | .bin _ l r => Expr.globals l ++ Expr.globals r
-def Expr.globalss {γ τ : Type} : List (Expr γ τ) → List (γ × At × List τ)
+def Expr.globalss {γ τ : Type} : List (Expr γ τ) → List (γ × NodeId × List τ)
   | [] => []
   | e :: es => Expr.globals e ++ Expr.globalss es
-def Expr.globalsOpts {γ τ : Type} : List (Option (Expr γ τ)) → List (γ × At × List τ)
+def Expr.globalsOpts {γ τ : Type} : List (Option (Expr γ τ)) → List (γ × NodeId × List τ)
   | [] => []
   | none :: es => Expr.globalsOpts es
   | some e :: es => Expr.globals e ++ Expr.globalsOpts es
-def Stmt.globalss {γ τ : Type} : List (Stmt γ τ) → List (γ × At × List τ)
+def Stmt.globalss {γ τ : Type} : List (Stmt γ τ) → List (γ × NodeId × List τ)
   | [] => []
   | .let_ _ _ v :: ss | .expr v :: ss => Expr.globals v ++ Stmt.globalss ss
-def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × At × List τ)
+def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × NodeId × List τ)
   | [] => []
   | .mk _ none b :: cs => Expr.globals b ++ Clause.globalss cs
   | .mk _ (some g) b :: cs => Expr.globals g ++ Expr.globals b ++ Clause.globalss cs
@@ -341,7 +341,7 @@ variable {γ τ : Type} {Q : τ → Prop}
 mutual
 theorem Expr.allTys_globals : (e : Expr γ τ) → e.AllTys Q → ∀ x ∈ e.globals, ∀ t ∈ x.2.2, Q t
   | .mk pos node, h => Node.allTys_globals pos node h
-theorem Node.allTys_globals (pos : At) : (n : Node γ τ) → n.AllTys Q → ∀ x ∈ Node.globals pos n, ∀ t ∈ x.2.2, Q t
+theorem Node.allTys_globals (pos : NodeId) : (n : Node γ τ) → n.AllTys Q → ∀ x ∈ Node.globals pos n, ∀ t ∈ x.2.2, Q t
   | .int _, _ | .str _, _ | .var _, _ => fun _ h => nomatch h
   | .global _ _, h => fun x hx => by simp only [Node.globals, List.mem_singleton] at hx; subst hx; exact h
   | .ctor _ _ _ args, ⟨_, ha⟩ | .tuple args, ha | .list _ args, ⟨_, ha⟩ => Expr.allTyss_globals args ha
@@ -386,7 +386,7 @@ end
 end
 
 section
-variable {γ τ : Type} {Q : τ → Prop} {pos : At}
+variable {γ τ : Type} {Q : τ → Prop} {pos : NodeId}
 
 theorem Expr.AllTys.global {r : γ} {targs : List τ} (h : (Expr.mk pos (.global r targs)).AllTys Q) :
     ∀ t ∈ targs, Q t := h
@@ -416,7 +416,7 @@ theorem Expr.AllTysOpts.none {es : List (Option (Expr γ τ))} (h : Expr.AllTysO
     Expr.AllTysOpts Q es := h
 theorem Expr.AllTysOpts.some {e : Expr γ τ} {es : List (Option (Expr γ τ))} (h : Expr.AllTysOpts Q (some e :: es)) :
     e.AllTys Q ∧ Expr.AllTysOpts Q es := h
-theorem Stmt.AllTyss.let_ {p : At} {pat : Pat} {v : Expr γ τ} {ss : List (Stmt γ τ)}
+theorem Stmt.AllTyss.let_ {p : NodeId} {pat : Pat} {v : Expr γ τ} {ss : List (Stmt γ τ)}
     (h : Stmt.AllTyss Q (.let_ p pat v :: ss)) : v.AllTys Q ∧ Stmt.AllTyss Q ss := h
 theorem Stmt.AllTyss.expr {v : Expr γ τ} {ss : List (Stmt γ τ)} (h : Stmt.AllTyss Q (.expr v :: ss)) :
     v.AllTys Q ∧ Stmt.AllTyss Q ss := h

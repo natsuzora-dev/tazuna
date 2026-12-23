@@ -1,12 +1,12 @@
 import Tazuna.Ir.Core
 import Tazuna.Ir.Literal
 import Tazuna.Ir.Restricted
-import Tazuna.Ir.Surface
+import Tazuna.Ir.Number
 import Tazuna.Ir.TextBy
 
 namespace Tazuna.Ir.Elab
 
-open Surface (SurfaceTy At)
+open Surface (SurfaceTy)
 
 inductive Cause where
   /-- A construct the spec subset leaves out, of a kind the engine reports: the launcher's own kinds name a file the IR
@@ -19,64 +19,83 @@ inductive Cause where
 deriving Inhabited
 
 structure Failure where
-  pos : At
+  pos : NodeId
   message : String
   cause : Cause
 deriving Inhabited
 
 abbrev E := Except Failure
 
-def fail {α} (pos : At) (msg : String) : E α := throw ⟨pos, msg, .converterBug⟩
+def fail {α} (pos : NodeId) (msg : String) : E α := throw ⟨pos, msg, .converterBug⟩
 
-def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : E α :=
+def refuse {α} (k : Restricted) (pos : NodeId) (msg : String) (h : k.byEngine = true := by decide) : E α :=
   throw ⟨pos, msg, .restricted k h⟩
 
-def strLit (pos : At) (text : String) : E Str := do
+def strLit (pos : NodeId) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
   let some s := Str.of? s
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
-/-- Why an IR does not load. A cause the spec's author meets holds its place, so none is without one; a converter bug
-names a place where it is about one definition. -/
-inductive LoadCause where
-  | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : SpecPlace)
-  | converterBug (place : Option SpecPlace)
-  | notFunctionBody (place : SpecPlace) (p : Prim) (h : p.namedByFunction = true)
+/-- Why an IR does not load, at a place given as `P`. A cause the spec's author meets holds its place, so none is
+without one; a converter bug names a place where it is about one definition. -/
+inductive LoadCause (P : Type) where
+  | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : P)
+  | converterBug (place : Option P)
+  | notFunctionBody (place : P) (p : Prim) (h : p.namedByFunction = true)
   /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
   | engineLimit
 
-structure LoadError where
+structure LoadErrorAt (P : Type) where
   message : String
-  cause : LoadCause
+  cause : LoadCause P
 
-def LoadError.bugAt (file : String) (pos : At) (message : String) : LoadError :=
-  ⟨message, .converterBug (some ⟨file, pos.line, pos.col⟩)⟩
+/-- An error of inference or elaboration, which see no place, at the construct it is about. -/
+abbrev LoadError := LoadErrorAt NodeRef
 
-def LoadError.bug (message : String) : LoadError := ⟨message, .converterBug none⟩
+abbrev PlacedError := LoadErrorAt SpecPlace
 
-def Failure.inGlobal (f : Failure) (file global : String) : LoadError :=
-  let place : SpecPlace := ⟨file, f.pos.line, f.pos.col⟩
+def LoadErrorAt.bugAt {P : Type} (place : P) (message : String) : LoadErrorAt P := ⟨message, .converterBug (some place)⟩
+
+def LoadErrorAt.bug {P : Type} (message : String) : LoadErrorAt P := ⟨message, .converterBug none⟩
+
+def Failure.inGlobal (f : Failure) (global : String) : LoadError :=
+  let place : NodeRef := ⟨.value global, f.pos⟩
   ⟨s!"{global}: {f.message}", match f.cause with
     | .restricted k h => .restricted k h place
     | .converterBug => .converterBug (some place)
     | .notFunctionBody p h => .notFunctionBody place p h⟩
 
-def LoadError.place (e : LoadError) : Option SpecPlace :=
+def LoadErrorAt.place {P : Type} (e : LoadErrorAt P) : Option P :=
   match e.cause with
   | .restricted _ _ place | .notFunctionBody place _ _ => some place
   | .converterBug place => place
   | .engineLimit => none
 
-def LoadError.same (a b : LoadError) : Bool :=
-  a.place == b.place && a.message == b.message
-
 /-- Errors in the order of their places, one without a place last. -/
-def LoadError.before (a b : LoadError) : Bool :=
+def LoadErrorAt.before (a b : PlacedError) : Bool :=
   match a.place, b.place with
   | some x, some y => ((compare x.file y.file).then ((compare x.line y.line).then (compare x.col y.col))) != .gt
   | some _, none | none, none => true
   | none, some _ => false
+
+/-- The error at the place its construct is written, or an error of the engine's own where the map holds none. -/
+def LoadErrorAt.placed (places : SourceMap) (e : LoadError) : PlacedError :=
+  let at_ (ref : NodeRef) (cause : SpecPlace → LoadCause SpecPlace) : PlacedError := match places.place ref with
+    | some p => ⟨e.message, cause p⟩
+    | none => .bug (unplaced ref e.message)
+  match e.cause with
+  | .restricted k h ref => at_ ref (.restricted k h)
+  | .converterBug (some ref) => at_ ref fun p => .converterBug (some p)
+  | .converterBug none => ⟨e.message, .converterBug none⟩
+  | .notFunctionBody ref p h => at_ ref fun place => .notFunctionBody place p h
+  | .engineLimit => ⟨e.message, .engineLimit⟩
+
+/-- The errors in the order the spec writes what they are about, each once: a global's error is also the error of each
+global that names it. -/
+def placedErrors (places : SourceMap) (es : List LoadError) : List PlacedError :=
+  ((es.map (·.placed places)).eraseDupsBy fun a b => a.place == b.place && a.message == b.message).mergeSort
+    LoadErrorAt.before
 
 def nodup (xs : List String) : Option String :=
   match xs with
@@ -177,7 +196,7 @@ def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
 end
 
 structure Placed (α : Type) where
-  pos : At
+  pos : NodeId
   label : Option String
   value : α
 
@@ -191,21 +210,19 @@ def placeAll {α} (labelled : List (String × Placed α)) :
       | x :: xs => let ⟨o, h⟩ := placeAll labelled ls xs; ⟨some x :: o, by simp [h]⟩
       | [] => let ⟨o, h⟩ := placeAll labelled ls []; ⟨none :: o, by simp [h]⟩
 
-def place {α} (pos : At) (what : String) (labels : List (Option String)) (first : List α) (args : List (Placed α))
+def place {α} (pos : NodeId) (what : String) (labels : List (Option String)) (first : List α) (args : List (Placed α))
     (last : List α) (spread : Bool) : E {out : List (Option α) // out.length = labels.length} := do
-  let positional := args.filter (·.label.isNone)
+  let positional := args.filterMap fun a => if a.label.isNone then some a.value else none
   let labelled := args.filterMap fun a => a.label.map fun l => (l, a)
   if let some a := (args.dropWhile (·.label.isNone)).find? (·.label.isNone) then
     fail a.pos s!"{what}: an unlabelled argument follows a labelled one"
-  for (a, b) in positional.zip positional.tail do
-    unless a.pos.lt b.pos do fail b.pos s!"{what}: positional arguments are out of source order"
   if let some l := nodup (labelled.map (·.1)) then fail pos s!"{what}: label {l} is given twice"
   for (l, a) in labelled do
     unless labels.contains (some l) do fail a.pos s!"{what} has no label {l}"
   let free := labels.filter fun l => match l with
     | some l => !(labelled.any (·.1 == l))
     | none => true
-  let rest := first ++ positional.map (·.value) ++ last
+  let rest := first ++ positional ++ last
   if rest.length > free.length || (rest.length < free.length && !spread) then
     fail pos s!"{what} takes {labels.length} arguments, given {rest.length + labelled.length}"
   return placeAll labelled labels rest

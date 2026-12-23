@@ -251,7 +251,7 @@ fn expr(p: Printer, e: Expr) -> String {
       value(p, names.constructor(t, v))
       <> "(.."
       <> sub(r)
-      <> string.concat(list.map(fields, fn(f) { ", " <> arg(p, f) }))
+      <> string.concat(list.map(fields, fn(f) { ", " <> field_update(p, f) }))
       <> ")"
     ir.Call(f, args) ->
       sub(f) <> "(" <> commas(list.map(args, arg(p, _))) <> ")"
@@ -320,6 +320,13 @@ fn arg(p: Printer, a: Arg) -> String {
     ir.Positional(v) -> expr(p, v)
     ir.Labelled(l, v) -> l <> ": " <> expr(p, v)
     ir.Shorthand(_, l) -> l <> ":"
+  }
+}
+
+fn field_update(p: Printer, f: ir.FieldUpdate) -> String {
+  case f.value {
+    Some(v) -> f.label <> ": " <> expr(p, v)
+    None -> f.label <> ":"
   }
 }
 

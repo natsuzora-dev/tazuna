@@ -10,7 +10,7 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
   names : GlobalTable String globals
   root : Var globals rootTy
-  declared : List (TypeDecl × SpecPlace)
+  declared : List TypeDecl
   table : TableOk T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup

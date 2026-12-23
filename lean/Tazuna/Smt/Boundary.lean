@@ -207,7 +207,7 @@ def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
   | .unencodable l _, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
 
-def EncodeGap.place? : EncodeGap → Option SpecPlace
+def EncodeGap.place? : EncodeGap → Option NodeRef
   | .unencodable _ lf => lf
   | .layout _ => none
 

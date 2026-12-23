@@ -57,7 +57,7 @@ theorem bothE_keeps {F G H : TermTable → Type} {x : BuildE t F} {y : {u : Term
   · exact fun _ _ _ h => nomatch h
   · exact hk h a h' b (fun X hX => hr X hX a rfl) fun X hX => hr' X hX b rfl
 
-theorem placed_keeps {F : TermTable → Type} {pl : SpecPlace} {x : BuildE t F} {Q : {u : TermTable} → TermTable → F u → Prop}
+theorem placed_keeps {F : TermTable → Type} {pl : NodeRef} {x : BuildE t F} {Q : {u : TermTable} → TermTable → F u → Prop}
     (h : KeepsOk x Q) : KeepsOk (placed pl x) Q := by
   rcases x with ⟨u, hu, e | a⟩
   · exact fun _ _ _ h => nomatch h

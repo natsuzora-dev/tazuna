@@ -147,7 +147,7 @@ theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c the
   · cases h
 
 section
-variable {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
   {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite}
 
 theorem spec_nil (h : UnresolvedSpec.illegal s handles P sent = []) {r : SpecFindings → List Finding}
@@ -165,7 +165,7 @@ theorem external_nil (h : UnresolvedSpec.illegal s handles P sent = []) {x : Ext
 end
 
 section
-variable {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+variable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
   {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite}
 
 theorem wireTys_of (p : Ty → Bool) (own : ∀ w ∈ s.services, ∀ x ∈ w.lineTypesAt ++ w.topicsAt, p x.ty = true)
@@ -247,7 +247,7 @@ theorem shapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)}
     {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh.InSites P :=
   allShapes_inSites hv (allShapes_of_mem h)
 
-theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) {v : UnresolvedService T}
     (hv : v ∈ s.services) (hreach : v.Reach P) : ∀ t ∈ pendingTys v, t.keysKeyable T = true := by
   have hcap : ∀ x ∈ structureFreeSites P, (Ty.tuple x.1).keysKeyable T = true := fun ⟨Γ, t, site⟩ hx =>
@@ -320,7 +320,7 @@ theorem wireTys_ok {T : TypeTable} {s : UnresolvedSpec T} (hQ : s.TysWithin (Ty.
     | _ => simp at ht
   · exact (hw.decl.machines m hm).1
 
-theorem wireOk_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+theorem wireOk_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) : ∀ v ∈ s.services, v.wireOk = true := by
   intro v hv
@@ -353,7 +353,7 @@ theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} 
     · rw [he]; exact hsites _ (hin.2 es hes)
   · exact hsites _ hin.1
 
-theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true) {v : UnresolvedService T}
     (hv : v ∈ s.services) (hreach : v.Reach P) : ∀ t ∈ pendingTys v, t.embeddable T = true := by
@@ -391,7 +391,7 @@ theorem pendingTys_embeddable {T : TypeTable} {s : UnresolvedSpec T} {handles : 
   obtain ⟨hf, hd⟩ := hfield sh hsh t ht
   exact Ty.embeddable_of_ground hT hs hf (shapes_ground hw (fun x hx => (hsites x hx).1) hreach sh hsh t ht) hd
 
-theorem loadedTys_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+theorem loadedTys_of {T : TypeTable} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles P sent = [])
     (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.toList = true)
     (hreach : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.services, v.loadedTys = true := by
@@ -483,11 +483,11 @@ theorem UnresolvedService.eventNames_resolve : (u.resolve hu).eventNames = u.eve
 end resolve
 
 /-- The spec check gives a spec of no findings: each subscription's owner found (`topicsDeclared_of`). -/
-abbrev UnresolvedSpec.resolveChecked {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+abbrev UnresolvedSpec.resolveChecked {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) : SpecV T :=
   s.resolve fun _ hv => topicsDeclared_of h hv
 
-theorem check_ok {T : TypeTable} {r : Ty} (p : Program T r) {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)}
+theorem check_ok {T : TypeTable} {r : Ty} (p : Program T r) {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
     (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites) (hQ : s.TysWithin (Ty.Ok T true))
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (hsentEq : ∀ v hv, sent v hv = v.sentHandles)
     (h : UnresolvedSpec.illegal s handles p.defs.sites sent = []) :
@@ -572,7 +572,7 @@ theorem check_ok {T : TypeTable} {r : Ty} (p : Program T r) {s : UnresolvedSpec 
     · assumption
     · cases h
 
-theorem handles_ok {s : UnresolvedSpec T} {handles : List (SpecPlace × HandleSite)} {P : List (AnySite T)}
+theorem handles_ok {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
     {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} (h : UnresolvedSpec.illegal s handles P sent = []) :
     ∀ y ∈ handles, y.2.Named (UnresolvedSpec.resolveChecked h) := by
   intro ⟨g, x⟩ hx

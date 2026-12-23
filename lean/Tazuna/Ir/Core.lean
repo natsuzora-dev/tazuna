@@ -1,4 +1,5 @@
 import Tazuna.Ir.Builtin
+import Tazuna.Ir.Place
 import Tazuna.Ir.TyFold
 import Tazuna.Ir.TyRequests
 import Tazuna.Ir.TyDecl
@@ -7,12 +8,6 @@ import Tazuna.Ir.TypeKey
 namespace Tazuna.Ir
 
 variable {T : TypeTable}
-
-structure SpecPlace where
-  file : String
-  line : Nat
-  col : Nat
-deriving DecidableEq, Repr, Inhabited
 
 structure SiteName where
   global : String
@@ -23,7 +18,7 @@ deriving DecidableEq, Repr
 structure SiteId extends SiteName where
   digest : String
   label : String
-  place : SpecPlace
+  place : NodeRef
 deriving DecidableEq, Repr
 
 inductive Var : List Ty → Ty → Type
@@ -136,7 +131,7 @@ def exhaustive? (T : TypeTable) (t : Ty) (sh : List Shape) : Option (PLift (Exha
   if h : Shape.covers T (t.size T + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
 structure PrimAt (p : Prim) where
-  place : SpecPlace
+  place : NodeRef
   lit : p.Lit
 
 instance {p : Prim} : Inhabited (PrimAt p) := ⟨⟨default, default⟩⟩
@@ -150,20 +145,20 @@ inductive ExprAt (T : TypeTable) (L : Type) (G : List Ty) : List Ty → Ty → T
   | var {Γ t} (v : Var Γ t) : ExprAt T L G Γ t
   | global {Γ t} (v : Var G t) : ExprAt T L G Γ t
   | ctor {Γ i args} (v : Fin (TypeDecl.altsAt T i args).length) (es : ExprsAt T L G Γ ((TypeDecl.altsAt T i args).get v).tys)
-      (place : SpecPlace) : ExprAt T L G Γ (.adt i args)
+      (place : NodeRef) : ExprAt T L G Γ (.adt i args)
   | field {Γ i args ft} (label : String) (k : Nat) (hk : ∀ a ∈ TypeDecl.altsAt T i args, a.tys[k]? = some ft)
-      (e : ExprAt T L G Γ (.adt i args)) (place : SpecPlace) : ExprAt T L G Γ ft
-  | index {Γ ts} (e : ExprAt T L G Γ (.tuple ts)) (k : Fin ts.length) (place : SpecPlace) : ExprAt T L G Γ (ts.get k)
+      (e : ExprAt T L G Γ (.adt i args)) (place : NodeRef) : ExprAt T L G Γ ft
+  | index {Γ ts} (e : ExprAt T L G Γ (.tuple ts)) (k : Fin ts.length) (place : NodeRef) : ExprAt T L G Γ (ts.get k)
   | update {Γ i args fs} (hfs : TypeDecl.altsAt T i args = [fs]) (e : ExprAt T L G Γ (.adt i args))
-      (p : PatchAt T L G Γ fs.tys) (place : SpecPlace) : ExprAt T L G Γ (.adt i args)
+      (p : PatchAt T L G Γ fs.tys) (place : NodeRef) : ExprAt T L G Γ (.adt i args)
   | call {Γ ps r} (f : ExprAt T L G Γ (.fn ps r)) (args : ExprsAt T L G Γ ps) : ExprAt T L G Γ r
   | lam {Γ ps r} (body : ExprAt T L G (ps ++ Γ) r) : ExprAt T L G Γ (.fn ps r)
   | let_ {Γ t r} (e : ExprAt T L G Γ t) (body : ExprAt T L G (t :: Γ) r) : ExprAt T L G Γ r
-  | case {Γ t r sh} (e : ExprAt T L G Γ t) (cs : ClausesAt T L G Γ t r sh true) (hc : Exhaustive T t sh) (place : SpecPlace) :
+  | case {Γ t r sh} (e : ExprAt T L G Γ t) (cs : ClausesAt T L G Γ t r sh true) (hc : Exhaustive T t sh) (place : NodeRef) :
       ExprAt T L G Γ r
-  | list {Γ t} (items : ItemsAt T L G Γ t) (place : SpecPlace) : ExprAt T L G Γ (.list t)
-  | tuple {Γ ts} (es : ExprsAt T L G Γ ts) (place : SpecPlace) : ExprAt T L G Γ (.tuple ts)
-  | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T L G Γ a) (r : ExprAt T L G Γ b) (place : SpecPlace) : ExprAt T L G Γ c
+  | list {Γ t} (items : ItemsAt T L G Γ t) (place : NodeRef) : ExprAt T L G Γ (.list t)
+  | tuple {Γ ts} (es : ExprsAt T L G Γ ts) (place : NodeRef) : ExprAt T L G Γ (.tuple ts)
+  | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T L G Γ a) (r : ExprAt T L G Γ b) (place : NodeRef) : ExprAt T L G Γ c
   | not {Γ} (e : ExprAt T L G Γ .bool) : ExprAt T L G Γ .bool
   | neg {Γ} (e : ExprAt T L G Γ .int) : ExprAt T L G Γ .int
   /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/

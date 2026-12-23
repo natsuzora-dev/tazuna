@@ -79,11 +79,11 @@ def CodeIn.app {ps : List Ty} {r : Ty} (f : CodeIn L (.fn ps r) t) (xs : CodesIn
 def closed {ps : List Ty} {r : Ty} (f : {u : TermTable} → CodesIn L ps u → BuildE u (CondIn L r)) : CodeIn L (.fn ps r) t :=
   ⟨⟨fun _ => True, fun _ _ => trivial, fun _ xs => f xs⟩, trivial⟩
 
-def placed {F : TermTable → Type} (pl : SpecPlace) (x : BuildE t F) : BuildE t F :=
+def placed {F : TermTable → Type} (pl : NodeRef) (x : BuildE t F) : BuildE t F :=
   x.bind fun _ r => .pure (r.mapError (EncodeGaps.at pl))
 
 /-- A built-in's code at the place the spec names it: a gap its function meets when called names that place. -/
-def CodeIn.placed (pl : SpecPlace) : (a : Ty) → CodeIn L a t → CodeIn L a t
+def CodeIn.placed (pl : NodeRef) : (a : Ty) → CodeIn L a t → CodeIn L a t
   | .fn .., f => ⟨⟨f.val.ok, f.val.keep, fun h xs => Smt.placed pl (f.val.run h xs)⟩, f.valid⟩
   | _, c => c
 

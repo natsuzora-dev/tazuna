@@ -28,11 +28,11 @@ inductive LayoutGap where
 
 inductive EncodeGap where
   /-- `place` is the construct's where the gap comes from one (`EncodeGap.at`). -/
-  | unencodable (l : Unencodable) (place : Option SpecPlace := none)
+  | unencodable (l : Unencodable) (place : Option NodeRef := none)
   | layout (g : LayoutGap)
 
 /-- The gap with the place of the construct whose encoding meets it, unless a construct inside already gave one. -/
-def EncodeGap.at (pl : SpecPlace) : EncodeGap → EncodeGap
+def EncodeGap.at (pl : NodeRef) : EncodeGap → EncodeGap
   | .unencodable l none => .unencodable l (some pl)
   | g => g
 
@@ -45,7 +45,7 @@ instance : Coe EncodeGap EncodeGaps := ⟨fun r => ⟨r, []⟩⟩
 
 def EncodeGaps.toList (g : EncodeGaps) : List EncodeGap := g.first :: g.rest
 
-def EncodeGaps.at (pl : SpecPlace) (g : EncodeGaps) : EncodeGaps :=
+def EncodeGaps.at (pl : NodeRef) (g : EncodeGaps) : EncodeGaps :=
   ⟨EncodeGap.at pl g.first, g.rest.map (EncodeGap.at pl)⟩
 
 structure Encoded (α : Type) where

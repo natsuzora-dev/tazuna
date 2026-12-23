@@ -184,7 +184,7 @@ variable {T : TypeTable} {γ δ : Type} (f : γ → δ)
 mutual
 theorem Expr.globals_mapRefs : (e : Expr γ SurfaceTy) → (e.mapRefs f).globals = e.globals.map fun x => (f x.1, x.2)
   | .mk pos node => Node.globals_mapRefs pos node
-theorem Node.globals_mapRefs (pos : Surface.At) : (n : Node γ SurfaceTy) →
+theorem Node.globals_mapRefs (pos : NodeId) : (n : Node γ SurfaceTy) →
     Node.globals pos (n.mapRefs f) = (Node.globals pos n).map fun x => (f x.1, x.2)
   | .int _ | .str _ | .var _ | .global .. => rfl
   | .ctor _ _ _ args | .tuple args | .list _ args => Expr.globalss_mapRefs args
@@ -296,24 +296,24 @@ theorem ClausesTy.mapRefs : (sc : Sc) → (ts : List SurfaceTy) → (r : Surface
       (and_congr (HasTy.mapRefs (Δ ++ sc) b r) (ClausesTy.mapRefs sc ts r cs)))
 end
 
-def RefsMono {ε : Type} (refTy refTy' : ε → List SurfaceTy → SurfaceTy → Prop) (gs : List (ε × Surface.At × List SurfaceTy)) :
+def RefsMono {ε : Type} (refTy refTy' : ε → List SurfaceTy → SurfaceTy → Prop) (gs : List (ε × NodeId × List SurfaceTy)) :
     Prop :=
   ∀ x ∈ gs, ∀ s, refTy x.1 x.2.2 s → refTy' x.1 x.2.2 s
 
 section Mono
 variable {refTy refTy' : γ → List SurfaceTy → SurfaceTy → Prop}
 
-theorem RefsMono.left {a b : List (γ × Surface.At × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
+theorem RefsMono.left {a b : List (γ × NodeId × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
     RefsMono refTy refTy' a := fun x hx => h x (List.mem_append_left _ hx)
 
-theorem RefsMono.right {a b : List (γ × Surface.At × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
+theorem RefsMono.right {a b : List (γ × NodeId × List SurfaceTy)} (h : RefsMono refTy refTy' (a ++ b)) :
     RefsMono refTy refTy' b := fun x hx => h x (List.mem_append_right _ hx)
 
 mutual
 theorem HasTy.mono : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → RefsMono refTy refTy' e.globals →
     HasTy T refTy sc e t → HasTy T refTy' sc e t
   | sc, .mk pos node, t, hg, h => NodeTy.mono sc pos node t hg h
-theorem NodeTy.mono : (sc : Sc) → (pos : Surface.At) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+theorem NodeTy.mono : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
     RefsMono refTy refTy' (Node.globals pos n) → NodeTy T refTy sc n t → NodeTy T refTy' sc n t
   | _, _, .int _, _, _, h | _, _, .str _, _, _, h | _, _, .var _, _, _, h => h
   | _, pos, .global r targs, t, hg, h => hg (r, pos, targs) (by simp [Node.globals]) t h
@@ -373,17 +373,17 @@ end Refs
 section Refs
 variable {T : TypeTable} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
 
-def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × Surface.At × List SurfaceTy)) : Prop :=
+def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × NodeId × List SurfaceTy)) : Prop :=
   ∀ x ∈ gs, ∃ s, refTy x.1 x.2.2 s
 
-theorem RefsTyped.append {a b : List (γ × Surface.At × List SurfaceTy)} (ha : RefsTyped refTy a)
+theorem RefsTyped.append {a b : List (γ × NodeId × List SurfaceTy)} (ha : RefsTyped refTy a)
     (hb : RefsTyped refTy b) : RefsTyped refTy (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
 
 mutual
 theorem HasTy.refs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → HasTy T refTy sc e t →
     RefsTyped refTy e.globals
   | sc, .mk pos node, t, h => NodeTy.refs sc pos node t h
-theorem NodeTy.refs : (sc : Sc) → (pos : Surface.At) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+theorem NodeTy.refs : (sc : Sc) → (pos : NodeId) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
     NodeTy T refTy sc n t → RefsTyped refTy (Node.globals pos n)
   | _, _, .int _, _, _ | _, _, .str _, _, _ | _, _, .var _, _, _ => fun _ h => nomatch h
   | _, _, .global _ _, t, h => fun x hx => by

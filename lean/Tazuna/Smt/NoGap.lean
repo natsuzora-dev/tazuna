@@ -59,7 +59,7 @@ theorem sound_mono {x : Except EncodeGaps α} {p' : α → Prop} (hx : Sound tb 
   | error r => exact hx
   | ok a => exact h a hx
 
-theorem sound_placed {x : Except EncodeGaps α} {pl : SpecPlace} (hx : Sound tb p x) : Sound tb p (x.mapError (EncodeGaps.at pl)) := by
+theorem sound_placed {x : Except EncodeGaps α} {pl : NodeRef} (hx : Sound tb p x) : Sound tb p (x.mapError (EncodeGaps.at pl)) := by
   cases x with
   | ok a => exact hx
   | error g =>
@@ -146,7 +146,7 @@ theorem gapsOk_sure {α : Type} {P : TermTable → α → Prop} {x : BuildE t fu
   · exact hx
   · exact trivial
 
-theorem soundG_placed {x : BuildE t F} {pl : SpecPlace} (hx : SoundG tb p x) : SoundG tb p (placed pl x) := sound_placed hx
+theorem soundG_placed {x : BuildE t F} {pl : NodeRef} (hx : SoundG tb p x) : SoundG tb p (placed pl x) := sound_placed hx
 
 theorem soundG_both {x : BuildE t F} {y : {u : TermTable} → t.Le u → BuildE u G}
     {k : {u v : TermTable} → t.Le u → F u → u.Le v → G v → BuildE v H} {s : {u : TermTable} → H u → Prop} (hx : SoundG tb p x)
@@ -350,7 +350,7 @@ theorem codesOk_terms : {ts : List Ty} → termsCoded ts → (∀ a ∈ ts, Avai
 section
 variable {t : TermTable}
 
-theorem codeOk_placed {pl : SpecPlace} : {a : Ty} → {c : CodeIn L a t} → CodeOk tb L P ds H a c.val →
+theorem codeOk_placed {pl : NodeRef} : {a : Ty} → {c : CodeIn L a t} → CodeOk tb L P ds H a c.val →
     CodeOk tb L P ds H a (CodeIn.placed pl a c).val
   | .fn _ _, _, h => fun u ht xs hxs ha => soundG_placed (h u ht xs hxs ha)
   | .dsl _ _, _, h | .list _, _, h | .int, _, h | .str, _, h | .tuple _, _, h | .adt .., _, h

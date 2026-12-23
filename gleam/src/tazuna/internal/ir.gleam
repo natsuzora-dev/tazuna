@@ -38,7 +38,12 @@ pub type Node {
   Ctor(type_: Global, variant: String, args: List(Arg))
   Field(record: Expr, label: String)
   Index(tuple: Expr, index: Int)
-  Update(type_: Global, variant: String, record: Expr, fields: List(Arg))
+  Update(
+    type_: Global,
+    variant: String,
+    record: Expr,
+    fields: List(FieldUpdate),
+  )
   Call(function: Expr, args: List(Arg))
   Capture(
     label: Option(String),
@@ -108,6 +113,12 @@ pub type Arg {
   Positional(value: Expr)
   Labelled(label: String, value: Expr)
   Shorthand(at: At, label: String)
+}
+
+/// `label: value`, or `label:`, whose value is the variable of the label's
+/// name.
+pub type FieldUpdate {
+  FieldUpdate(label: String, value: Option(Expr))
 }
 
 pub type Param {
@@ -193,7 +204,11 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
     Ref(name) -> [#(name, e.at)]
     Ctor(_, _, xs) -> args(xs)
     Field(x, _) | Index(x, _) | Un(_, x) | Lam(_, _, x) -> references(x)
-    Update(_, _, record, xs) -> list.append(references(record), args(xs))
+    Update(_, _, record, xs) ->
+      list.append(
+        references(record),
+        subs(list.filter_map(xs, fn(x) { option.to_result(x.value, Nil) })),
+      )
     Call(f, xs) -> list.append(references(f), args(xs))
     Capture(_, f, before, after) ->
       list.flatten([references(f), args(before), args(after)])
@@ -387,7 +402,7 @@ fn expr_json(e: Expr) -> Json {
       #("type", name_json(type_)),
       #("variant", Str(variant)),
       #("record", sub(record)),
-      #("fields", args(xs)),
+      #("fields", Array(list.map(xs, field_update_json))),
     ]
     Call(f, xs) -> [#("op", Str("call")), #("fn", sub(f)), #("args", args(xs))]
     Capture(label, f, before, after) -> [
@@ -464,6 +479,10 @@ fn arg_json(a: Arg) -> Json {
     Labelled(l, v) -> Object([#("label", Str(l)), #("value", expr_json(v))])
     Shorthand(at, l) -> Object([#("label", Str(l)), #("at", at_json(at))])
   }
+}
+
+fn field_update_json(f: FieldUpdate) -> Json {
+  Object([#("label", Str(f.label)), ..optional("value", f.value, expr_json)])
 }
 
 fn stmt_json(s: Stmt) -> Json {

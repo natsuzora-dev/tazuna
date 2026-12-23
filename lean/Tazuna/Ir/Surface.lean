@@ -23,31 +23,31 @@ inductive SurfaceTy where
 deriving Inhabited
 
 mutual
-inductive Pat where
-  | mk (pos : At) (node : PatNode)
-inductive PatNode where
+inductive Pat (α : Type) where
+  | mk (pos : α) (node : PatNode α)
+inductive PatNode (α : Type) where
   | discard (name : String)
   | var (name : String)
   | int (text : String)
   | str (text : String)
-  | tuple (items : List Pat)
-  | ctor (type variant : String) (args : List PatArg) (spread : Bool)
-  | as (pattern : Pat) (name : String)
-inductive PatArg where
-  | pattern (label : Option String) (pattern : Pat)
+  | tuple (items : List (Pat α))
+  | ctor (type variant : String) (args : List (PatArg α)) (spread : Bool)
+  | as (pattern : Pat α) (name : String)
+inductive PatArg (α : Type) where
+  | pattern (label : Option String) (pattern : Pat α)
   /-- `label:`, which binds the field to a variable of the label's name. -/
-  | shorthand (pos : At) (label : String)
+  | shorthand (pos : α) (label : String)
 end
 
-instance : Inhabited Pat := ⟨.mk ⟨0, 0⟩ (.discard "_")⟩
+instance {α : Type} [Inhabited α] : Inhabited (Pat α) := ⟨.mk default (.discard "_")⟩
 
-def Pat.pos : Pat → At | .mk a _ => a
+def Pat.pos {α : Type} : Pat α → α | .mk a _ => a
 
-def PatArg.pos : PatArg → At
+def PatArg.pos {α : Type} : PatArg α → α
   | .pattern _ p => p.pos
   | .shorthand pos _ => pos
 
-def PatArg.label : PatArg → Option String
+def PatArg.label {α : Type} : PatArg α → Option String
   | .pattern l _ => l
   | .shorthand _ l => some l
 
@@ -81,74 +81,78 @@ def Op1.ofText : String → Option Op1
 theorem Op1.ofText_text : ∀ o : Op1, Op1.ofText o.text = some o := by
   intro o; cases o <;> rfl
 
+inductive Param where
+  | mk (name : String) (annotation : Option SurfaceTy)
+
 mutual
-inductive Expr where
-  | mk (pos : At) (node : Node)
-inductive Node where
+inductive Expr (α : Type) where
+  | mk (pos : α) (node : Node α)
+inductive Node (α : Type) where
   | int (text : String)
   | str (text : String)
   | var (name : String)
   | ref (name : String)
-  | ctor (type variant : String) (args : List Arg)
-  | field (record : Expr) (label : String)
-  | index (tuple : Expr) (k : Nat)
-  | update (type variant : String) (record : Expr) (fields : List Arg)
-  | call (fn : Expr) (args : List Arg)
-  | capture (label : Option String) (fn : Expr) (before after : List Arg)
-  | pipe (left right : Expr)
-  | lam (params : List Param) (ret : Option SurfaceTy) (body : Expr)
-  | block (stmts : List Stmt)
-  | case (subjects : List Expr) (clauses : List Clause)
-  | list (items : List Expr)
-  | tuple (items : List Expr)
-  | bin (op : Op2) (left right : Expr)
-  | un (op : Op1) (arg : Expr)
-inductive Arg where
-  | value (label : Option String) (value : Expr)
-  | shorthand (pos : At) (label : String)
-inductive Param where
-  | mk (name : String) (annotation : Option SurfaceTy)
-inductive Stmt where
-  | let_ (pos : At) (pattern : Pat) (annotation : Option SurfaceTy) (value : Expr)
-  | use (pos : At) (patterns : List (Pat × Option SurfaceTy)) (call : Expr)
-  | expr (value : Expr)
-inductive Clause where
-  | mk (alternatives : List (List Pat)) (guard : Option Expr) (body : Expr)
+  | ctor (type variant : String) (args : List (Arg α))
+  | field (record : Expr α) (label : String)
+  | index (tuple : Expr α) (k : Nat)
+  | update (type variant : String) (record : Expr α) (fields : List (FieldUpdate α))
+  | call (fn : Expr α) (args : List (Arg α))
+  | capture (label : Option String) (fn : Expr α) (before after : List (Arg α))
+  | pipe (left right : Expr α)
+  | lam (params : List Param) (ret : Option SurfaceTy) (body : Expr α)
+  | block (stmts : List (Stmt α))
+  | case (subjects : List (Expr α)) (clauses : List (Clause α))
+  | list (items : List (Expr α))
+  | tuple (items : List (Expr α))
+  | bin (op : Op2) (left right : Expr α)
+  | un (op : Op1) (arg : Expr α)
+inductive Arg (α : Type) where
+  | value (label : Option String) (value : Expr α)
+  | shorthand (pos : α) (label : String)
+/-- `label: value`, or `label:`, whose value is the variable of the label's name. -/
+inductive FieldUpdate (α : Type) where
+  | mk (label : String) (value : Option (Expr α))
+inductive Stmt (α : Type) where
+  | let_ (pos : α) (pattern : Pat α) (annotation : Option SurfaceTy) (value : Expr α)
+  | use (pos : α) (patterns : List (Pat α × Option SurfaceTy)) (call : Expr α)
+  | expr (value : Expr α)
+inductive Clause (α : Type) where
+  | mk (alternatives : List (List (Pat α))) (guard : Option (Expr α)) (body : Expr α)
 end
 
-instance : Inhabited Expr := ⟨.mk ⟨0, 0⟩ (.int "0")⟩
+instance {α : Type} [Inhabited α] : Inhabited (Expr α) := ⟨.mk default (.int "0")⟩
 
-def Expr.pos : Expr → At | .mk a _ => a
+def Expr.pos {α : Type} : Expr α → α | .mk a _ => a
 
-def Arg.pos : Arg → At
+def Arg.pos {α : Type} : Arg α → α
   | .value _ v => v.pos
   | .shorthand pos _ => pos
 
-structure TypeDef where
+structure TypeDef (α : Type) where
   name : String
   params : List String
   variants : List (String × List (Option String × SurfaceTy))
-  pos : At
+  pos : α
 
-structure FunDef where
+structure FunDef (α : Type) where
   name : String
   params : List (Option String × String × SurfaceTy)
   ret : SurfaceTy
-  body : Expr
-  pos : At
+  body : Expr α
+  pos : α
 
-structure ConstDef where
+structure ConstDef (α : Type) where
   name : String
   annotation : SurfaceTy
-  value : Expr
-  pos : At
+  value : Expr α
+  pos : α
 
 structure Module where
   name : String
   path : String
-  types : List TypeDef
-  functions : List FunDef
-  constants : List ConstDef
+  types : List (TypeDef At)
+  functions : List (FunDef At)
+  constants : List (ConstDef At)
 
 structure Program where
   modules : List Module
@@ -178,7 +182,7 @@ def SurfaceTy.optKv (k : String) : Option SurfaceTy → List (String × Wire)
   | none => []
 
 mutual
-def Pat.toWire : Pat → Wire
+def Pat.toWire : Pat At → Wire
   | .mk pos node => match node with
     | .discard n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "discard")]
     | .var n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "var")]
@@ -189,22 +193,22 @@ def Pat.toWire : Pat → Wire
       .obj [("args", .arr (PatArg.toWires args)), ("at", pos.toWire), ("p", .str "ctor"), ("spread", .bool spread),
         ("type", .str type), ("variant", .str variant)]
     | .as p n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "as"), ("pattern", p.toWire)]
-def Pat.toWires : List Pat → List Wire
+def Pat.toWires : List (Pat At) → List Wire
   | [] => []
   | p :: ps => p.toWire :: Pat.toWires ps
-def PatArg.toWires : List PatArg → List Wire
+def PatArg.toWires : List (PatArg At) → List Wire
   | [] => []
   | .pattern l p :: as => .obj (optKv "label" .str l ++ [("pattern", p.toWire)]) :: PatArg.toWires as
   | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: PatArg.toWires as
 end
 
-def usePatToWire : Pat × Option SurfaceTy → Wire
+def usePatToWire : Pat At × Option SurfaceTy → Wire
   | (p, ann) => .obj (SurfaceTy.optKv "annotation" ann ++ [("pattern", p.toWire)])
 
-def altToWire (ps : List Pat) : Wire := .arr (Pat.toWires ps)
+def altToWire (ps : List (Pat At)) : Wire := .arr (Pat.toWires ps)
 
 mutual
-def Expr.toWire : Expr → Wire
+def Expr.toWire : Expr At → Wire
   | .mk pos node => match node with
     | .int t => .obj [("at", pos.toWire), ("op", .str "int"), ("text", .str t)]
     | .str t => .obj [("at", pos.toWire), ("op", .str "str"), ("text", .str t)]
@@ -214,7 +218,7 @@ def Expr.toWire : Expr → Wire
         ("type", .str type), ("variant", .str variant)]
     | .field r l => .obj [("at", pos.toWire), ("label", .str l), ("op", .str "field"), ("record", r.toWire)]
     | .index t k => .obj [("at", pos.toWire), ("index", .num k), ("op", .str "index"), ("tuple", t.toWire)]
-    | .update type variant r fs => .obj [("at", pos.toWire), ("fields", .arr (Arg.toWires fs)),
+    | .update type variant r fs => .obj [("at", pos.toWire), ("fields", .arr (FieldUpdate.toWires fs)),
         ("op", .str "update"), ("record", r.toWire), ("type", .str type), ("variant", .str variant)]
     | .call f args => .obj [("args", .arr (Arg.toWires args)), ("at", pos.toWire), ("fn", f.toWire),
         ("op", .str "call")]
@@ -231,24 +235,28 @@ def Expr.toWire : Expr → Wire
     | .bin op l r => .obj [("at", pos.toWire), ("left", l.toWire), ("op", .str "bin"), ("operator", .str op.text),
         ("right", r.toWire)]
     | .un op a => .obj [("arg", a.toWire), ("at", pos.toWire), ("op", .str "un"), ("operator", .str op.text)]
-def Expr.toWires : List Expr → List Wire
+def Expr.toWires : List (Expr At) → List Wire
   | [] => []
   | e :: es => e.toWire :: Expr.toWires es
-def Arg.toWires : List Arg → List Wire
+def Arg.toWires : List (Arg At) → List Wire
   | [] => []
   | .value l v :: as => .obj (optKv "label" .str l ++ [("value", v.toWire)]) :: Arg.toWires as
   | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: Arg.toWires as
+def FieldUpdate.toWires : List (FieldUpdate At) → List Wire
+  | [] => []
+  | .mk l v :: fs => .obj (("label", .str l) :: (match v with | some v => [("value", v.toWire)] | none => [])) ::
+      FieldUpdate.toWires fs
 def Param.toWires : List Param → List Wire
   | [] => []
   | .mk n ann :: ps => .obj (SurfaceTy.optKv "annotation" ann ++ [("name", .str n)]) :: Param.toWires ps
-def Stmt.toWires : List Stmt → List Wire
+def Stmt.toWires : List (Stmt At) → List Wire
   | [] => []
   | .let_ pos p ann v :: ss => .obj (SurfaceTy.optKv "annotation" ann ++ [("at", pos.toWire),
       ("pattern", p.toWire), ("stmt", .str "let"), ("value", v.toWire)]) :: Stmt.toWires ss
   | .use pos ps c :: ss => .obj [("at", pos.toWire), ("call", c.toWire),
       ("patterns", .arr (ps.map usePatToWire)), ("stmt", .str "use")] :: Stmt.toWires ss
   | .expr v :: ss => .obj [("stmt", .str "expr"), ("value", v.toWire)] :: Stmt.toWires ss
-def Clause.toWires : List Clause → List Wire
+def Clause.toWires : List (Clause At) → List Wire
   | [] => []
   | .mk alts g b :: cs => .obj ([("alternatives", .arr (alts.map altToWire)),
       ("body", b.toWire)] ++ (match g with | some g => [("guard", g.toWire)] | none => [])) :: Clause.toWires cs
@@ -260,18 +268,18 @@ def fieldToWire : Option String × SurfaceTy → Wire
 def variantToWire : String × List (Option String × SurfaceTy) → Wire
   | (n, fs) => .obj [("fields", .arr (fs.map fieldToWire)), ("name", .str n)]
 
-def TypeDef.toWire (t : TypeDef) : Wire :=
+def TypeDef.toWire (t : TypeDef At) : Wire :=
   .obj [("at", t.pos.toWire), ("name", .str t.name), ("params", .arr (t.params.map .str)),
     ("variants", .arr (t.variants.map variantToWire))]
 
 def funParamToWire : Option String × String × SurfaceTy → Wire
   | (l, n, ty) => .obj (optKv "label" .str l ++ [("name", .str n), ("ty", ty.toWire)])
 
-def FunDef.toWire (f : FunDef) : Wire :=
+def FunDef.toWire (f : FunDef At) : Wire :=
   .obj [("at", f.pos.toWire), ("body", f.body.toWire), ("name", .str f.name),
     ("params", .arr (f.params.map funParamToWire)), ("ret", f.ret.toWire)]
 
-def ConstDef.toWire (c : ConstDef) : Wire :=
+def ConstDef.toWire (c : ConstDef At) : Wire :=
   .obj [("annotation", c.annotation.toWire), ("at", c.pos.toWire), ("name", .str c.name), ("value", c.value.toWire)]
 
 def Module.toWire (m : Module) : Wire :=
@@ -405,7 +413,7 @@ def optTy (j : Wire) (k : String) : ReadM (Option SurfaceTy) :=
   match opt j k with | none => pure none | some t => some <$> readTy t.1
 
 mutual
-def readPat (j : Wire) : ReadM Pat := do
+def readPat (j : Wire) : ReadM (Pat At) := do
   let pos ← readAt j
   withPos pos do
     let node ← match ← str j "p" with
@@ -426,7 +434,7 @@ def readPat (j : Wire) : ReadM Pat := do
 termination_by (sizeOf j, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
-def readPatArg (j : Wire) : ReadM PatArg := do
+def readPatArg (j : Wire) : ReadM (PatArg At) := do
   match opt j "pattern" with
   | some p => pure (.pattern (← optStr j "label") (← readPat p.1))
   | none => pure (.shorthand (← readAt j) (← str j "label"))
@@ -437,22 +445,28 @@ end
 def readParam (j : Wire) : ReadM Param := do
   return .mk (← str j "name") (← optTy j "annotation")
 
-def readUsePat (j : Wire) : ReadM (Pat × Option SurfaceTy) := do
+def readUsePat (j : Wire) : ReadM (Pat At × Option SurfaceTy) := do
   return (← readPat (← get j "pattern").1, ← optTy j "annotation")
 
-def readAlternative : Wire → ReadM (List Pat)
+def readAlternative : Wire → ReadM (List (Pat At))
   | .arr ps => ps.mapM readPat
   | _ => fail "an alternative must be an array of patterns"
 
 mutual
-def readArg (j : Wire) : ReadM Arg := do
+def readArg (j : Wire) : ReadM (Arg At) := do
   match opt j "value" with
   | some v => pure (.value (← optStr j "label") (← readExpr v.1))
   | none => pure (.shorthand (← readAt j) (← str j "label"))
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
-def readStmt (j : Wire) : ReadM Stmt := do
+def readFieldUpdate (j : Wire) : ReadM (FieldUpdate At) := do
+  let value ← match opt j "value" with | none => pure none | some v => some <$> readExpr v.1
+  return .mk (← str j "label") value
+termination_by (sizeOf j, 1)
+decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
+
+def readStmt (j : Wire) : ReadM (Stmt At) := do
   match ← str j "stmt" with
   | "let" =>
     let pos ← readAt j
@@ -466,14 +480,14 @@ def readStmt (j : Wire) : ReadM Stmt := do
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
-def readClause (j : Wire) : ReadM Clause := do
+def readClause (j : Wire) : ReadM (Clause At) := do
   let alts ← (← arr j "alternatives").mapM fun a => readAlternative a.1
   let guard ← match opt j "guard" with | none => pure none | some g => some <$> readExpr g.1
   return .mk alts guard (← readExpr (← get j "body").1)
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
-def readExpr (j : Wire) : ReadM Expr := do
+def readExpr (j : Wire) : ReadM (Expr At) := do
   let pos ← readAt j
   withPos pos do
     let node ← match ← str j "op" with
@@ -485,7 +499,7 @@ def readExpr (j : Wire) : ReadM Expr := do
       | "field" => pure (.field (← readExpr (← get j "record").1) (← str j "label"))
       | "index" => pure (.index (← readExpr (← get j "tuple").1) (← nat j "index"))
       | "update" => pure (.update (← str j "type") (← str j "variant") (← readExpr (← get j "record").1)
-          (← (← arr j "fields").mapM fun a => readArg a.1))
+          (← (← arr j "fields").mapM fun f => readFieldUpdate f.1))
       | "call" => pure (.call (← readExpr (← get j "fn").1) (← (← arr j "args").mapM fun a => readArg a.1))
       | "capture" => pure (.capture (← optStr j "label") (← readExpr (← get j "fn").1)
           (← (← arr j "before").mapM fun a => readArg a.1) (← (← arr j "after").mapM fun a => readArg a.1))
@@ -531,17 +545,17 @@ def readGlobal {α} (j : Wire) (body : String → At → ReadM α) : Except Read
     let pos ← readAt j
     withPos pos (body name pos)
 
-def readTypeDef (j : Wire) : Except ReadError TypeDef :=
+def readTypeDef (j : Wire) : Except ReadError (TypeDef At) :=
   readGlobal j fun name pos => do
     return { name, params := ← strs j "params" "a type parameter",
              variants := ← (← arr j "variants").mapM fun v => readVariant v.1, pos }
 
-def readFunDef (j : Wire) : Except ReadError FunDef :=
+def readFunDef (j : Wire) : Except ReadError (FunDef At) :=
   readGlobal j fun name pos => do
     return { name, params := ← (← arr j "params").mapM fun p => readFunParam p.1, ret := ← readTy (← get j "ret").1,
              body := ← readExpr (← get j "body").1, pos }
 
-def readConstDef (j : Wire) : Except ReadError ConstDef :=
+def readConstDef (j : Wire) : Except ReadError (ConstDef At) :=
   readGlobal j fun name pos => do
     return { name, annotation := ← readTy (← get j "annotation").1, value := ← readExpr (← get j "value").1, pos }
 

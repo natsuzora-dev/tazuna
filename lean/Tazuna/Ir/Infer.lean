@@ -16,7 +16,7 @@ What it returns is `Typed`: the body with Gleam's surface forms desugared and ea
 
 namespace Tazuna.Ir.Infer
 
-open Surface (SurfaceTy At)
+open Surface (SurfaceTy)
 open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc surfOf? surfOfs?)
@@ -287,7 +287,7 @@ structure GlobalRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   labels : Option (List (Option String))
   arity : ∀ ls, labels = some ls → ∃ ys, res.t = .app .fn ys ∧ ys.length = ls.length + 1
 
-def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
+def globalValue (cx : Cx k) (sc : Locals) (pos : NodeId) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
     have hw := Ty.within_mono cx.T.preludeFirst.length_le _ (Prim.ty_ok p).1
@@ -359,7 +359,7 @@ theorem VariantAt.recordOf {cx : Cx k} {type variant : String} (r : VariantAt cx
   match hd : r.decl.variants, h, hv with
   | [w], _, hw => simp only [List.mem_singleton] at hw; rw [hw]
 
-def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : IM s fun _ => VariantAt cx type variant := do
+def variantType (cx : Cx k) (pos : NodeId) (type variant : String) (s : St cx.P) : IM s fun _ => VariantAt cx type variant := do
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
@@ -411,7 +411,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
     pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 
-def lookupScope (sc : Locals) (pos : At) (n : String) : Except Failure {t : ITy // sc.lookup n = some t} :=
+def lookupScope (sc : Locals) (pos : NodeId) (n : String) : Except Failure {t : ITy // sc.lookup n = some t} :=
   if h : (sc.lookup n).isSome then pure ⟨(sc.lookup n).get h, by simp⟩
   else fail pos s!"unbound variable {n}"
 
@@ -440,7 +440,7 @@ theorem wf_strT {cx : Cx k} : strT.Wf cx.P := wf_con (by simp [Elab.conArity]) (
 theorem wf_boolT {cx : Cx k} : boolT.Wf cx.P := wf_con (by simp [Elab.conArity]) (by simp)
 
 mutual
-def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat → IM s (PatRes cx t)
+def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat NodeId → IM s (PatRes cx t)
   | .mk pos node => match node with
     | .discard _ => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩
     | .var n => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.var n), [(n, t)], Holds.all _ fun _ => rfl,
@@ -483,8 +483,8 @@ def inferPat (cx : Cx k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pat 
 termination_by p => (sizeOf p, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferPats (cx : Cx k) (pos : At) (s : St cx.P) : (ts : List ITy) → (∀ t ∈ ts, t.Wf cx.P) →
-    (ps : List Surface.Pat) → IM s (PatsRes cx ts)
+def inferPats (cx : Cx k) (pos : NodeId) (s : St cx.P) : (ts : List ITy) → (∀ t ∈ ts, t.Wf cx.P) →
+    (ps : List (Surface.Pat NodeId)) → IM s (PatsRes cx ts)
   | t :: ts, hts, p :: ps => do
     let ⟨s1, e1, r⟩ ← inferPat cx t (hts t List.mem_cons_self) s p
     let ⟨s2, e2, rs⟩ ← inferPats cx pos s1 ts (fun u hu => hts u (List.mem_cons_of_mem _ hu)) ps
@@ -495,7 +495,7 @@ def inferPats (cx : Cx k) (pos : At) (s : St cx.P) : (ts : List ITy) → (∀ t 
 termination_by _ _ ps => (sizeOf ps, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferFields (cx : Cx k) (pos : At) (args : List Surface.PatArg) (s : St cx.P) :
+def inferFields (cx : Cx k) (pos : NodeId) (args : List (Surface.PatArg NodeId)) (s : St cx.P) :
     (rest : List (Option {a // a ∈ args} × (Option String × ITy))) → (∀ x ∈ rest, x.2.2.Wf cx.P) →
       IM s (PatsRes cx (rest.map (·.2.2)))
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], [], rfl, Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩

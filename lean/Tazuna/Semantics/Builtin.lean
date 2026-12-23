@@ -257,7 +257,7 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl T // v.data = (Ty.param 0).inst args } := v
-    let b : Int × List (SpecPlace ⊕ BoundV T Int ((Ty.param 0).inst args)) × SpecPlace := b
+    let b : Int × List (NodeRef ⊕ BoundV T Int ((Ty.param 0).inst args)) × NodeRef := b
     let ex : ExploreV T Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,

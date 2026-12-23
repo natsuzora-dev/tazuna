@@ -446,53 +446,62 @@ abbrev AnyLine := (kind : Kind) × LineOf kind
 
 
 
-def findingLine : Ir.Finding → AnyLine
-  | .duplicateName w within name => let p := w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
+/-- The line about the construct `ref`, at the place it is written. -/
+def placedLine (places : Ir.SourceMap) (ref : Ir.NodeRef) (line : Ir.SpecPlace → AnyLine) : AnyLine :=
+  match places.place ref with
+  | some p => line p
+  | none => ⟨_, LineOf.internalError (Ir.unplaced ref "check has a line about a construct it cannot place")⟩
+
+def notFunctionBodyLine (p : Ir.SpecPlace) (call : Ir.BodyCall) : AnyLine :=
+  ⟨.illegal .notFunctionBody, line% (.illegal .notFunctionBody) { file := p.file, line := (p.line : Int),
+    col := (p.col : Int), call := ⟨call.ctorName, by cases call <;> decide⟩ }⟩
+
+def findingLine (places : Ir.SourceMap) : Ir.Finding → AnyLine
+  | .duplicateName w within name => placedLine places w fun p => ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
       name := name }⟩
-  | .caseName w name other => let p := w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
+  | .caseName w name other => placedLine places w fun p => ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), name := name, other := other }⟩
-  | .nameCharacters w name => let p := w; ⟨.illegal .nameCharacters, line% (.illegal .nameCharacters) { file := p.file,
+  | .nameCharacters w name => placedLine places w fun p => ⟨.illegal .nameCharacters, line% (.illegal .nameCharacters) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), name := name }⟩
-  | .nameNotLiteral w by_ => let p := w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
+  | .nameNotLiteral w by_ => placedLine places w fun p => ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
-  | .notFunctionBody w call => let p := w; ⟨.illegal .notFunctionBody, line% (.illegal .notFunctionBody) {
-      file := p.file, line := (p.line : Int), col := (p.col : Int), call := ⟨call.ctorName, by cases call <;> decide⟩ }⟩
-  | .duplicateDeclaration w of name declaredBy => let p := w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
+  | .notFunctionBody w call => placedLine places w (notFunctionBodyLine · call)
+  | .duplicateDeclaration w of name declaredBy => placedLine places w fun p => ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩,
       name := name, declaredBy := declaredBy }⟩
-  | .unknownTopic w service topic => let p := w; ⟨.illegal .unknownTopic, line% (.illegal .unknownTopic) { file := p.file,
+  | .unknownTopic w service topic => placedLine places w fun p => ⟨.illegal .unknownTopic, line% (.illegal .unknownTopic) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, name := topic }⟩
-  | .unknownHandle w of name => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
+  | .unknownHandle w of name => placedLine places w fun p => ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
-  | .notPlain w role name => let p := w; ⟨.illegal .notPlain, line% (.illegal .notPlain) { file := p.file,
+  | .notPlain w role name => placedLine places w fun p => ⟨.illegal .notPlain, line% (.illegal .notPlain) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
-  | .tableKey w role name => let p := w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
+  | .tableKey w role name => placedLine places w fun p => ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
-  | .machineKey w service machine => let p := w; ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
+  | .machineKey w service machine => placedLine places w fun p => ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
-  | .rejectionType w of name => let p := w; ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
+  | .rejectionType w of name => placedLine places w fun p => ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
-  | .initialInstances w service machine => let p := w; ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
+  | .initialInstances w service machine => placedLine places w fun p => ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
-  | .initialInvariant w service rules => let p := w; ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
+  | .initialInvariant w service rules => placedLine places w fun p => ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, rules := LineOf.rulesOf rules }⟩
-  | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
-      col := (r.place.col : Int), number := r.name, value := r.value, least := r.least }⟩
+  | .minimum r => placedLine places r.place fun p => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), number := r.name, value := r.value, least := r.least }⟩
 
-def modelFindingLine (model : String) : Ir.ModelFinding → AnyLine
-  | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
-      col := (r.place.col : Int), model := some model, number := r.name, value := r.value, least := r.least }⟩
-  | .scopePerService p service cause => ⟨.illegal .scopePerService, line% (.illegal .scopePerService) { file := p.file,
+def modelFindingLine (places : Ir.SourceMap) (model : String) : Ir.ModelFinding → AnyLine
+  | .minimum r => placedLine places r.place fun p => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := some model, number := r.name, value := r.value, least := r.least }⟩
+  | .scopePerService w service cause => placedLine places w fun p => ⟨.illegal .scopePerService, line% (.illegal .scopePerService) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service,
       cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
-  | .notInService p service setting => ⟨.illegal .notInService, line% (.illegal .notInService) { file := p.file,
+  | .notInService w service setting => placedLine places w fun p => ⟨.illegal .notInService, line% (.illegal .notInService) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service,
       setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
-  | .duplicateSetting p service setting => ⟨.illegal .duplicateSetting, line% (.illegal .duplicateSetting) { file := p.file,
+  | .duplicateSetting w service setting => placedLine places w fun p => ⟨.illegal .duplicateSetting, line% (.illegal .duplicateSetting) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service,
       setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
-  | .boundField p service => ⟨.illegal .boundField, line% (.illegal .boundField) { file := p.file,
+  | .boundField w service => placedLine places w fun p => ⟨.illegal .boundField, line% (.illegal .boundField) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service }⟩
 
 end Tazuna

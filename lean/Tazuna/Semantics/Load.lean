@@ -7,7 +7,7 @@ variable {T : TypeTable}
 
 theorem withModel_spec (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre : Defs.Prefix p.defs d)
     (hd : d.All (Ty.Ok T true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))
-    (pl : SpecPlace) : ((withModel p pre hd hs names m pl).eval ()).1 = p.eval () :=
+    (pl : NodeRef) : ((withModel p pre hd hs names m pl).eval ()).1 = p.eval () :=
   congrFun (Defs.get_liftPre pre p.root) ()
 
 theorem SpecLoad.model_spec {s : SpecLoad} {name : String} {p : Program s.pr.T modelRoot} (h : s.model name = .ok p) :
@@ -17,9 +17,7 @@ theorem SpecLoad.model_spec {s : SpecLoad} {name : String} {p : Program s.pr.T m
   · cases h
   · rename_i x _
     obtain ⟨st, m⟩ := x
-    split at h
-    · cases h
-    · cases h
-      exact withModel_spec _ _ st.ok (st.sitesNodup rfl) _ _ _
+    cases h
+    exact withModel_spec _ _ st.ok (st.sitesNodup rfl) _ _ _
 
 end Tazuna.Ir.Load

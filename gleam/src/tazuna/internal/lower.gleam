@@ -646,8 +646,10 @@ fn update(
       use args <- result.map(
         list.try_map(fields, fn(f) {
           case f.item {
-            Some(v) -> expr(cx, v) |> result.map(ir.Labelled(f.label, _))
-            None -> Ok(ir.Shorthand(at(cx, span), f.label))
+            Some(v) ->
+              expr(cx, v)
+              |> result.map(fn(v) { ir.FieldUpdate(f.label, Some(v)) })
+            None -> Ok(ir.FieldUpdate(f.label, None))
           }
         }),
       )

@@ -106,7 +106,7 @@ def Floor.int : Floor → Int
 
 /-- A number the spec or a model writes, with the place that writes it and the name the DSL gives it. -/
 structure Least where
-  place : SpecPlace
+  place : NodeRef
   name : String
   value : Int
   floor : Floor
@@ -193,30 +193,30 @@ def _root_.Tazuna.Ir.Prim.bodyCall : (p : Prim) → p.namedByFunction = true →
 
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
-  | duplicateName (at_ : SpecPlace) (within : NameScope) (name : String)
-  | caseName (at_ : SpecPlace) (name other : String)
-  | nameCharacters (at_ : SpecPlace) (name : String)
-  | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
-  | notFunctionBody (at_ : SpecPlace) (call : BodyCall)
-  | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
-  | unknownTopic (at_ : SpecPlace) (service topic : String)
-  | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
-  | notPlain (at_ : SpecPlace) (role : TypeRole) (name : String)
-  | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
-  | machineKey (at_ : SpecPlace) (service machine : String)
-  | rejectionType (at_ : SpecPlace) (of : DeclKind) (name : String)
-  | initialInstances (at_ : SpecPlace) (service machine : String)
-  | initialInvariant (at_ : SpecPlace) (service : String) (rules : List String)
+  | duplicateName (at_ : NodeRef) (within : NameScope) (name : String)
+  | caseName (at_ : NodeRef) (name other : String)
+  | nameCharacters (at_ : NodeRef) (name : String)
+  | nameNotLiteral (at_ : NodeRef) (of : NamedBy)
+  | notFunctionBody (at_ : NodeRef) (call : BodyCall)
+  | duplicateDeclaration (at_ : NodeRef) (of : DeclKind) (name declaredBy : String)
+  | unknownTopic (at_ : NodeRef) (service topic : String)
+  | unknownHandle (at_ : NodeRef) (of : DeclKind) (name : String)
+  | notPlain (at_ : NodeRef) (role : TypeRole) (name : String)
+  | tableKey (at_ : NodeRef) (role : TypeRole) (name : String)
+  | machineKey (at_ : NodeRef) (service machine : String)
+  | rejectionType (at_ : NodeRef) (of : DeclKind) (name : String)
+  | initialInstances (at_ : NodeRef) (service machine : String)
+  | initialInvariant (at_ : NodeRef) (service : String) (rules : List String)
   | minimum (row : Least)
 deriving BEq
 
 /-- A rule a model breaks, at the place in the model that breaks it. -/
 inductive ModelFinding where
   | minimum (row : Least)
-  | scopePerService (at_ : SpecPlace) (service : String) (cause : ScopeCause)
-  | notInService (at_ : SpecPlace) (service : String) (setting : ScopeSetting)
-  | duplicateSetting (at_ : SpecPlace) (service : String) (setting : ScopeSetting)
-  | boundField (at_ : SpecPlace) (service : String)
+  | scopePerService (at_ : NodeRef) (service : String) (cause : ScopeCause)
+  | notInService (at_ : NodeRef) (service : String) (setting : ScopeSetting)
+  | duplicateSetting (at_ : NodeRef) (service : String) (setting : ScopeSetting)
+  | boundField (at_ : NodeRef) (service : String)
 
 def Finding.kind : Finding → Illegal
   | .duplicateName .. => .duplicateName
@@ -447,7 +447,7 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r
 
 /-- `handleAt`, with the place of the built-in that makes the handle. -/
 def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r)) (_args : Exprs T G Γ ps) :
-    Option (SpecPlace × HandleSite) :=
+    Option (NodeRef × HandleSite) :=
   match f with
   | .prim p ts _ pl => (handleOf p ts pl.lit).map (pl.place, ·)
   | _ => none
@@ -552,13 +552,13 @@ def Defs.consts {G : List Ty} (defs : Defs T G) : GlobalTable Arg G := defs.tabl
 
 /-- A built-in the program names, at its place: called with these arguments, or as a value. -/
 inductive PrimUse where
-  | call (p : Prim) (args : List Arg) (place : SpecPlace)
-  | value (p : Prim) (place : SpecPlace)
+  | call (p : Prim) (args : List Arg) (place : NodeRef)
+  | value (p : Prim) (place : NodeRef)
 
 def PrimUse.prim : PrimUse → Prim
   | .call p .. | .value p _ => p
 
-def PrimUse.place : PrimUse → SpecPlace
+def PrimUse.place : PrimUse → NodeRef
   | .call _ _ pl | .value _ pl => pl
 
 def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T G Γ (.fn ps r))
@@ -694,7 +694,7 @@ def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length)
 /-- A type of the spec at the place that writes it, with what it is and whose it is. -/
 structure TypeAt where
   ty : Ty
-  place : SpecPlace
+  place : NodeRef
   role : TypeRole
   name : String
 
@@ -709,7 +709,7 @@ def ServiceIn.lineTypesAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
 theorem ServiceIn.lineTypesAt_tys {O N : Type} (v : ServiceIn T O N) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceIn.lineTypesAt, ServiceIn.lineTypes, List.map_flatMap]
 
-def DeclaredV.place {d e c : Ty} : DeclaredV T d e c → SpecPlace
+def DeclaredV.place {d e c : Ty} : DeclaredV T d e c → NodeRef
   | .command x => x.place
   | .query x => x.place
   | .ownCommand x => x.place
@@ -728,13 +728,13 @@ def ServiceIn.stateTypesAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
   ⟨v.data, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
 /-- The names of a service's commands and queries, each at its declaration. -/
-def ServiceIn.requestNames {O N : Type} (v : ServiceIn T O N) : List (String × SpecPlace) :=
+def ServiceIn.requestNames {O N : Type} (v : ServiceIn T O N) : List (String × NodeRef) :=
   v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map (fun q => (q.name, q.place)) ++
     v.ownCommands.map (fun c => (c.name, c.place)) ++ v.ownQueries.map fun q => (q.name, q.place)
 
 /-- Every name a service declares, of any kind, at the place that declares it: its commands and queries, its
 machines, its topics, its reactions and its deadlines. -/
-def ServiceIn.declaredNames {O N : Type} (v : ServiceIn T O N) : List (String × SpecPlace) :=
+def ServiceIn.declaredNames {O N : Type} (v : ServiceIn T O N) : List (String × NodeRef) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
     ((v.declarations.filterMap fun d => d.topic?.map fun (n, _) => (n.name, d.place)) ++
       v.reactions.map (fun x => (x.name, x.place)) ++ v.deadlines.map fun r => (r.name, r.place)))
@@ -801,11 +801,11 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (SpecPlace × HandleSite)) (P : List (AnySite T))
+def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (NodeRef × HandleSite)) (P : List (AnySite T))
     (sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite) : SpecFindings :=
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
   let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
-  let entries : List (String × HandleKey × SpecPlace) :=
+  let entries : List (String × HandleKey × NodeRef) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key, d.place)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key, d.place)
   let sharedOwners := entries.zipIdx.filterMap fun ((o, key, pl), k) =>
@@ -822,7 +822,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (SpecPlace ×
     some (.tableKey site.site.place .captured site.site.global)
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (SpecPlace × HandleSite)) (P : List (AnySite T))
+def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (NodeRef × HandleSite)) (P : List (AnySite T))
     (sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite) : List Finding :=
   (s.findings handles P sent).all
 
@@ -945,8 +945,9 @@ def caseTwins {α : Type} (name : α → String) (xs : List α) : List (α × α
     if (xs.take k).any (name · == name x) then none
     else ((xs.take k).find? fun y => (name y).toLower == (name x).toLower).map (·, x)
 
-def caseNameRules (declared : List (TypeDecl × SpecPlace)) : List Finding :=
-  declared.flatMap fun (d, pl) => (caseTwins (·.name) d.variants).map fun (y, x) => .caseName pl x.name y.name
+def caseNameRules (declared : List TypeDecl) : List Finding :=
+  declared.flatMap fun d => (caseTwins (·.name) d.variants).map fun (y, x) =>
+    .caseName ⟨.type d.name, .definition⟩ x.name y.name
 
 /-- Whether a name is one an id holds as written: a lower-case ASCII letter, then lower-case ASCII letters, digits
 and `_`. -/
@@ -956,8 +957,8 @@ def nameOk (s : String) : Bool :=
   | [] => false
 
 /-- Every name the spec gives as a string, at the place that gives it; a handle's name is its function's. -/
-def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × SpecPlace) :=
-  let rules {t : Ty} (rs : List (RuleV T t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
+def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × NodeRef) :=
+  let rules {t : Ty} (rs : List (RuleV T t)) : List (String × NodeRef) := rs.map fun r => (r.name.1, r.place)
   s.services.flatMap (fun v =>
     (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++
       v.deadlines.map (fun r => (r.name, r.place)) ++
@@ -965,11 +966,11 @@ def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × SpecPlace
       v.commands.flatMap (fun c => rules c.validates ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.validates) ++
     s.externals.map fun x => (x.name, x.place)
 
-def nameCharacterRules (names : List (String × SpecPlace)) : List Finding :=
+def nameCharacterRules (names : List (String × NodeRef)) : List Finding :=
   names.filterMap fun (n, pl) => if nameOk n then none else some (.nameCharacters pl n)
 
 /-- The labels of the program's `fresh` calls that are string literals, each at its call. -/
-def Defs.freshLabels {G : List Ty} (defs : Defs T G) : List (String × SpecPlace) :=
+def Defs.freshLabels {G : List Ty} (defs : Defs T G) : List (String × NodeRef) :=
   (defs.primUsesAll (· == .fresh)).filterMap fun
     | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
     | _ => none

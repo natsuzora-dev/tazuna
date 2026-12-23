@@ -125,13 +125,13 @@ theorem one_ok {Γ : List Ty} {σ : CodesIn L Γ t} {a : Ty} {x : Build t (TmIn 
     (hx : x.Keeps fun X y => RelV L a v (X.den M y.id)) : KeepsOk (one x h) (ExprOk M σ (fun _ => v) fun _ _ => (True, Fitting.dflt _)) :=
   (one_keeps hx).mono fun _ _ _ h' _ _ => .always h'.1 h'.2 fun _ _ => ⟨trivial, frel_of_notFn (Ty.notFn_of_termCoded h) _ _ _⟩
 
-theorem rel_placed {X : TermTable} {pl : SpecPlace} : {a : Ty} → {v : a.den T} → {c : CodeIn L a t} → Rel M L X a v c.val →
+theorem rel_placed {X : TermTable} {pl : NodeRef} : {a : Ty} → {v : a.den T} → {c : CodeIn L a t} → Rel M L X a v c.val →
     Rel M L X a v (c.placed pl a).val
   | .fn .., _, _, ⟨o, h⟩ => ⟨o, fun u hu xs => placed_keeps (h u hu xs)⟩
   | .dsl _ _, _, _, h | .list _, _, _, h | .int, _, _, h | .str, _, _, h | .tuple _, _, _, h | .adt .., _, _, h
   | .param _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .point _, _, _, h | .id, _, _, h | .span, _, _, h | .bool, _, _, h => h
 
-theorem frel_placed {X : TermTable} {pl : SpecPlace} : {a : Ty} → {v : a.den T} → {φ : Fitting T a} → {c : CodeIn L a t} → FRel M L X a v φ c.val →
+theorem frel_placed {X : TermTable} {pl : NodeRef} : {a : Ty} → {v : a.den T} → {φ : Fitting T a} → {c : CodeIn L a t} → FRel M L X a v φ c.val →
     FRel M L X a v φ (c.placed pl a).val
   | .fn .., _, _, _, ⟨o, h⟩ => ⟨o, fun u hu xs => placed_keeps (h u hu xs)⟩
   | .dsl _ _, _, _, _, h | .list _, _, _, _, h | .int, _, _, _, h | .str, _, _, _, h | .tuple _, _, _, _, h | .adt .., _, _, _, h

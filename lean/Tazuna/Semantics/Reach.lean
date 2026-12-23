@@ -92,7 +92,7 @@ def CollectionV.Reach {d : Ty} : CollectionV T d → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
   | .instances .. => True
 
-theorem BoundV.ofField_reach {d : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun T (Ty.fn [d] c)} →
+theorem BoundV.ofField_reach {d : Ty} {most : Int} {place : NodeRef} : {c : Ty} → {f : Fun T (Ty.fn [d] c)} →
     f.asSite ∈ P → ∀ b ∈ (BoundV.ofField most place c f).getRight?, b.of.Reach P := by
   intro c f hf b hb
   cases c <;> simp only [BoundV.ofField, Sum.getRight?_inl, Sum.getRight?_inr, Option.mem_def, reduceCtorEq,
@@ -118,8 +118,8 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl T _).wrap.asSite ∈ P
   | .deadline, [_, _], r => DeadlineV.Reach P r
-  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV T Int _).getRight?, c.of.Reach P
-  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV T Int _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
+  | .bound, [_], x => ∀ c ∈ (x : NodeRef ⊕ BoundV T Int _).getRight?, c.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (NodeRef ⊕ BoundV T Int _) × NodeRef).2.1.filterMap Sum.getRight?, c.of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV T Int).except, x.of.Reach P
   | .model, _, m => ∀ sc ∈ (m : ModelV T Int).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _], m => MachineV.Reach P m

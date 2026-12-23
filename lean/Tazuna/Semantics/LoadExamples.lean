@@ -125,11 +125,11 @@ def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
 def loaded (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) :
-    Except (List Elab.LoadError) ((T : TypeTable) × Program T rootTy) := do
+    Except (List Elab.PlacedError) ((T : TypeTable) × Program T rootTy) := do
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
     | .error e => throw [.bug e]
-  Load.loadRoot rootTy (← Load.one (Load.read w)) "m.main" hroot
+  Load.loadRoot rootTy (← (Load.read w >>= Load.number).mapError ([·])) "m.main" hroot
 
 def verdict (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) : String :=
   match loaded rootTy j hroot with
@@ -153,27 +153,28 @@ def evalStr (body : Json) : Option String := (evalMain .str S body).map (·.2.va
 def evalBool (body : Json) : Option Bool := (evalMain .bool B body).map (Ty.toBool ·.2)
 
 def callFn (name : String) (args : List Json) : Json := call 40 3 (ref 40 3 name) args
-def circle (r : Json) : Json := ctor 40 10 "m.Shape" "Circle" [larg "r" r, larg "name" (str 40 20 "\"c\"")]
-def square (side : Json) : Json :=
-  ctor 40 10 "m.Shape" "Square" [larg "r" (int 40 12 "0"), larg "name" (str 40 20 "\"s\""), larg "side" side]
-def neg (n : Json) : Json := node "un" 40 9 [("operator", "-"), ("arg", n)]
+def circle (r : Json) (line : Nat := 40) : Json :=
+  ctor line 10 "m.Shape" "Circle" [larg "r" r, larg "name" (str line 20 "\"c\"")]
+def square (side : Json) (line : Nat := 40) : Json :=
+  ctor line 10 "m.Shape" "Square" [larg "r" (int line 12 "0"), larg "name" (str line 20 "\"s\""), larg "side" side]
+def neg (c : Nat) (n : Json) : Json := node "un" 40 c [("operator", "-"), ("arg", n)]
 
 #guard evalInt (callFn "m.t1" []) == some 10
 #guard evalInt (callFn "m.t5" []) == some 7
 #guard evalInt (callFn "m.t7" [arg (circle (int 40 12 "5"))]) == some 5
-#guard evalInt (callFn "m.t7" [arg (circle (neg (int 40 12 "2")))]) == some (-2)
-#guard evalInt (callFn "m.t7" [arg (square (int 40 12 "9"))]) == some 9
-#guard evalInt (callFn "m.t9" [arg (square (int 40 12 "9"))]) == some 1
+#guard evalInt (callFn "m.t7" [arg (circle (neg 11 (int 40 12 "2")))]) == some (-2)
+#guard evalInt (callFn "m.t7" [arg (square (int 40 30 "9"))]) == some 9
+#guard evalInt (callFn "m.t9" [arg (square (int 40 30 "9"))]) == some 1
 #guard evalInt (callFn "m.t9" [arg (circle (int 40 12 "4"))]) == some 5
 #guard evalStr (field 40 3 (call 40 3 (ref 40 3 "m.t8")
     [arg (ctor 40 10 "m.Box" "Box" [larg "left" (int 40 12 "1"), larg "right" (str 40 20 "\"x\"")])]) "right")
   == some "y"
-#guard evalInt (bin 40 3 "/" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-3)
-#guard evalInt (bin 40 3 "%" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-1)
+#guard evalInt (bin 40 3 "/" (neg 3 (int 40 4 "7")) (int 40 8 "2")) == some (-3)
+#guard evalInt (bin 40 3 "%" (neg 3 (int 40 4 "7")) (int 40 8 "2")) == some (-1)
 #guard evalInt (bin 40 3 "%" (int 40 4 "7") (int 40 8 "0")) == some 0
-#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (circle (int 40 12 "4")))
+#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (circle (int 41 12 "4") 41))
   == some true
-#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (square (int 40 12 "4")))
+#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (square (int 41 30 "4") 41))
   == some false
 #guard evalInt (field 40 3 (call 40 3 (ctor 40 3 "m.Box" "Box" [])
     [arg (int 40 8 "7"), arg (str 40 11 "\"a\"")]) "left") == some 7
@@ -194,7 +195,7 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
 -- A case no unguarded clause covers is refused: a guard does not count, as in Gleam.
 #guard verdict (.fn [] .int) (withMain I (case 40 3 [circle (int 40 12 "1")] [
     clause [[pCtor 41 5 "m.Shape" "Circle" [] true]] (int 41 20 "1"),
-    clause [[pCtor 42 5 "m.Shape" "Square" [] true]] (int 42 20 "2") (some (bin 42 30 ">" (int 42 30 "1") (int 42 34 "0")))]))
+    clause [[pCtor 42 5 "m.Shape" "Square" [] true]] (int 42 40 "2") (some (bin 42 30 ">" (int 42 30 "1") (int 42 34 "0")))]))
   == "src/m.gleam:40:3: m.main: case is not exhaustive"
 #guard (match loaded rootStr (withMain S (str 40 3 "\"a\\u{1F600}\\n\\\"\"")) with
   | .ok ⟨_, p⟩ => @BEq.beq String _ (p.eval ()).1 ("a" ++ String.singleton (Char.ofNat 0x1F600) ++ "\n\"")
@@ -225,7 +226,7 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
   == "src/m.gleam:40:9: m.main: expected String, found Int"
 
 #guard verdict (.fn [] .int) (withMain I (call 40 3 (subRef 40 3) [arg (int 40 12 "1"), arg (str 40 7 "\"s\"")]))
-  == "src/m.gleam:40:7: m.main: m.sub: positional arguments are out of source order"
+  == "src/m.gleam:40:7: m.main: the IR holds a construct after one written later in the file"
 
 #guard verdict (.fn [] .int) (withMain I (bin 40 3 "+" (str 40 3 "\"1\"") (int 40 7 "2")))
   == "src/m.gleam:40:3: m.main: expected Int, found String"

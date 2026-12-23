@@ -54,15 +54,15 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
 @[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok T ts = true) (pl : PrimAt p) :
     (ExprAt.prim (G := G) (Γ := Γ) p ts h pl).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h pl) := by collect_eq
 @[simp] theorem ExprAt.collect_ctor {i args} (k : Fin (TypeDecl.altsAt T i args).length)
-    (es : Exprs T G Γ ((TypeDecl.altsAt T i args).get k).tys) (pl : SpecPlace) :
+    (es : Exprs T G Γ ((TypeDecl.altsAt T i args).get k).tys) (pl : NodeRef) :
     (ExprAt.ctor (i := i) (args := args) k es pl).collect v = v.own (ExprAt.ctor (i := i) (args := args) k es pl) ++ es.collect v := by
   collect_eq
-@[simp] theorem ExprAt.collect_tuple (es : Exprs T G Γ ts) (pl : SpecPlace) : (ExprAt.tuple es pl).collect v = v.own (ExprAt.tuple es pl) ++ es.collect v := by
+@[simp] theorem ExprAt.collect_tuple (es : Exprs T G Γ ts) (pl : NodeRef) : (ExprAt.tuple es pl).collect v = v.own (ExprAt.tuple es pl) ++ es.collect v := by
   collect_eq
 @[simp] theorem ExprAt.collect_field {i args ft} (l : String) (k : Nat) (hk : ∀ a ∈ TypeDecl.altsAt T i args, a.tys[k]? = some ft)
-    (x : Expr T G Γ (.adt i args)) (pl : SpecPlace) : (ExprAt.field l k hk x pl).collect v = v.own (ExprAt.field l k hk x pl) ++ x.collect v := by
+    (x : Expr T G Γ (.adt i args)) (pl : NodeRef) : (ExprAt.field l k hk x pl).collect v = v.own (ExprAt.field l k hk x pl) ++ x.collect v := by
   collect_eq
-@[simp] theorem ExprAt.collect_index (x : Expr T G Γ (.tuple ts)) (k : Fin ts.length) (pl : SpecPlace) :
+@[simp] theorem ExprAt.collect_index (x : Expr T G Γ (.tuple ts)) (k : Fin ts.length) (pl : NodeRef) :
     (ExprAt.index x k pl).collect v = v.own (ExprAt.index x k pl) ++ x.collect v := by collect_eq
 @[simp] theorem ExprAt.collect_not (x : Expr T G Γ .bool) : (ExprAt.not x).collect v = v.own (ExprAt.not x) ++ x.collect v := by
   collect_eq
@@ -71,7 +71,7 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
 @[simp] theorem ExprAt.collect_lam {ps} (x : Expr T G (ps ++ Γ) r) : (ExprAt.lam x).collect v = v.own (ExprAt.lam x) ++ x.collect v := by
   collect_eq
 @[simp] theorem ExprAt.collect_update {i args fs} (hfs : TypeDecl.altsAt T i args = [fs]) (x : Expr T G Γ (.adt i args))
-    (p : Patch T G Γ fs.tys) (pl : SpecPlace) :
+    (p : Patch T G Γ fs.tys) (pl : NodeRef) :
     (ExprAt.update hfs x p pl).collect v = v.own (ExprAt.update hfs x p pl) ++ x.collect v ++ p.collect v := by collect_eq
 @[simp] theorem ExprAt.collect_call {ps} (f : Expr T G Γ (.fn ps r)) (args : Exprs T G Γ ps) :
     (ExprAt.call f args).collect v =
@@ -79,11 +79,11 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
   collect_eq
 @[simp] theorem ExprAt.collect_let (x : Expr T G Γ t) (body : Expr T G (t :: Γ) r) :
     (ExprAt.let_ x body).collect v = v.own (ExprAt.let_ x body) ++ x.collect v ++ body.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_bin {a b c} (op : BinOp T a b c) (l : Expr T G Γ a) (r : Expr T G Γ b) (pl : SpecPlace) :
+@[simp] theorem ExprAt.collect_bin {a b c} (op : BinOp T a b c) (l : Expr T G Γ a) (r : Expr T G Γ b) (pl : NodeRef) :
     (ExprAt.bin op l r pl).collect v = v.own (ExprAt.bin op l r pl) ++ l.collect v ++ r.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_case {sh} (x : Expr T G Γ t) (cs : Clauses T G Γ t r sh true) (hc : Exhaustive T t sh) (pl : SpecPlace) :
+@[simp] theorem ExprAt.collect_case {sh} (x : Expr T G Γ t) (cs : Clauses T G Γ t r sh true) (hc : Exhaustive T t sh) (pl : NodeRef) :
     (ExprAt.case x cs hc pl).collect v = v.own (ExprAt.case x cs hc pl) ++ x.collect v ++ cs.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_list (items : Items T G Γ t) (pl : SpecPlace) :
+@[simp] theorem ExprAt.collect_list (items : Items T G Γ t) (pl : NodeRef) :
     (ExprAt.list items pl).collect v = v.own (ExprAt.list items pl) ++ items.collect v := by collect_eq
 @[simp] theorem ExprAt.collect_close {Γ'} (site : SiteId) (env : Exprs T G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree T = true)
     (hF : (Ty.tuple Γ').holdsFn T = false) (ht : t.isStructureFree T = true) (body : Expr T G Γ' t) :
@@ -136,7 +136,7 @@ abbrev globalsV : Visit T G (AnyVar G) where
     | _ => []
 
 /-- `handlesV`, each handle with the place of the built-in that makes it. -/
-abbrev handlesAtV : Visit T G (SpecPlace × HandleSite) where
+abbrev handlesAtV : Visit T G (NodeRef × HandleSite) where
   own
     | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.place, ·)
     | .call f args => (handleAtPlaced f args).toList
@@ -331,7 +331,7 @@ abbrev Defs.sites {G : List Ty} (D : Defs T G) : List (AnySite T) := D.collect s
 
 abbrev Defs.handles {G : List Ty} (D : Defs T G) : List HandleSite := D.collect handlesC
 
-def handlesAtC : Collect T (SpecPlace × HandleSite) := fun _ e => e.collect handlesAtV
+def handlesAtC : Collect T (NodeRef × HandleSite) := fun _ e => e.collect handlesAtV
 
 theorem handlesAtV_own {G Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
     ((handlesAtV (G := G)).own e).map (·.2) = (handlesV (G := G)).own e := by

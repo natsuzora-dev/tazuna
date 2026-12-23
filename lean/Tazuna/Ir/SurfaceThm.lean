@@ -25,7 +25,7 @@ theorem readTys_toWires : (ts : List SurfaceTy) → (SurfaceTy.toWires ts).mapM 
 end
 
 mutual
-theorem readPat_toWire : (p : Pat) → readPat p.toWire = .ok p
+theorem readPat_toWire : (p : Pat At) → readPat p.toWire = .ok p
   | .mk pos node => by
     rw [readPat]
     cases node with
@@ -33,10 +33,10 @@ theorem readPat_toWire : (p : Pat) → readPat p.toWire = .ok p
     | ctor type variant args spread => simp [Pat.toWire, readPatArgs_toWires args]
     | as p n => simp [Pat.toWire, readPat_toWire p]
     | _ => simp [Pat.toWire]
-theorem readPats_toWires : (ps : List Pat) → (Pat.toWires ps).mapM readPat = .ok ps
+theorem readPats_toWires : (ps : List (Pat At)) → (Pat.toWires ps).mapM readPat = .ok ps
   | [] => rfl
   | p :: ps => by simp [Pat.toWires, List.mapM_cons, readPat_toWire p, readPats_toWires ps]
-theorem readPatArgs_toWires : (as : List PatArg) → (PatArg.toWires as).mapM readPatArg = .ok as
+theorem readPatArgs_toWires : (as : List (PatArg At)) → (PatArg.toWires as).mapM readPatArg = .ok as
   | [] => rfl
   | .pattern l p :: as => by
     rw [PatArg.toWires, List.mapM_cons, readPatArg]
@@ -46,26 +46,26 @@ theorem readPatArgs_toWires : (as : List PatArg) → (PatArg.toWires as).mapM re
     simp [readPatArgs_toWires as]
 end
 
-theorem readUsePats_toWire : (ps : List (Pat × Option SurfaceTy)) → ps.mapM (readUsePat ∘ usePatToWire) = .ok ps
+theorem readUsePats_toWire : (ps : List (Pat At × Option SurfaceTy)) → ps.mapM (readUsePat ∘ usePatToWire) = .ok ps
   | [] => rfl
   | (p, ann) :: ps => by
     cases ann <;> simp [List.mapM_cons, usePatToWire, readUsePat, optTy, readPat_toWire p, readTy_toWire,
       readUsePats_toWire ps]
 
-theorem readAlternatives_toWire : (alts : List (List Pat)) → alts.mapM (readAlternative ∘ altToWire) = .ok alts
+theorem readAlternatives_toWire : (alts : List (List (Pat At))) → alts.mapM (readAlternative ∘ altToWire) = .ok alts
   | [] => rfl
   | ps :: alts => by
     simp [List.mapM_cons, altToWire, readAlternative, readPats_toWires ps, readAlternatives_toWire alts]
 
 mutual
-theorem readExpr_toWire : (e : Expr) → readExpr e.toWire = .ok e
+theorem readExpr_toWire : (e : Expr At) → readExpr e.toWire = .ok e
   | .mk pos node => by
     rw [readExpr]
     cases node with
     | ctor type variant args => simp [Expr.toWire, readArgs_toWires args]
     | field r l => simp [Expr.toWire, readExpr_toWire r]
     | index t k => simp [Expr.toWire, readExpr_toWire t]
-    | update type variant r fs => simp [Expr.toWire, readExpr_toWire r, readArgs_toWires fs]
+    | update type variant r fs => simp [Expr.toWire, readExpr_toWire r, readFieldUpdates_toWires fs]
     | call f args => simp [Expr.toWire, readExpr_toWire f, readArgs_toWires args]
     | capture l f before after =>
       cases l <;> simp [Expr.toWire, readExpr_toWire f, readArgs_toWires before, readArgs_toWires after]
@@ -79,10 +79,10 @@ theorem readExpr_toWire : (e : Expr) → readExpr e.toWire = .ok e
     | bin op l r => simp [Expr.toWire, readExpr_toWire l, readExpr_toWire r, op2, Op2.ofText_text]
     | un op a => simp [Expr.toWire, readExpr_toWire a, op1, Op1.ofText_text]
     | _ => simp [Expr.toWire]
-theorem readExprs_toWires : (es : List Expr) → (Expr.toWires es).mapM readExpr = .ok es
+theorem readExprs_toWires : (es : List (Expr At)) → (Expr.toWires es).mapM readExpr = .ok es
   | [] => rfl
   | e :: es => by simp [Expr.toWires, List.mapM_cons, readExpr_toWire e, readExprs_toWires es]
-theorem readArgs_toWires : (as : List Arg) → (Arg.toWires as).mapM readArg = .ok as
+theorem readArgs_toWires : (as : List (Arg At)) → (Arg.toWires as).mapM readArg = .ok as
   | [] => rfl
   | .value l v :: as => by
     rw [Arg.toWires, List.mapM_cons, readArg]
@@ -90,11 +90,16 @@ theorem readArgs_toWires : (as : List Arg) → (Arg.toWires as).mapM readArg = .
   | .shorthand pos l :: as => by
     rw [Arg.toWires, List.mapM_cons, readArg]
     simp [readArgs_toWires as]
+theorem readFieldUpdates_toWires : (fs : List (FieldUpdate At)) → (FieldUpdate.toWires fs).mapM readFieldUpdate = .ok fs
+  | [] => rfl
+  | .mk l v :: fs => by
+    cases v <;> simp only [FieldUpdate.toWires, List.mapM_cons] <;> rw [readFieldUpdate] <;>
+      simp [readExpr_toWire, readFieldUpdates_toWires fs]
 theorem readParams_toWires : (ps : List Param) → (Param.toWires ps).mapM readParam = .ok ps
   | [] => rfl
   | .mk n ann :: ps => by
     cases ann <;> simp [Param.toWires, List.mapM_cons, readParam, optTy, readTy_toWire, readParams_toWires ps]
-theorem readStmts_toWires : (ss : List Stmt) → (Stmt.toWires ss).mapM readStmt = .ok ss
+theorem readStmts_toWires : (ss : List (Stmt At)) → (Stmt.toWires ss).mapM readStmt = .ok ss
   | [] => rfl
   | .let_ pos p ann v :: ss => by
     rw [Stmt.toWires, List.mapM_cons, readStmt]
@@ -105,7 +110,7 @@ theorem readStmts_toWires : (ss : List Stmt) → (Stmt.toWires ss).mapM readStmt
   | .expr v :: ss => by
     rw [Stmt.toWires, List.mapM_cons, readStmt]
     simp [readExpr_toWire v, readStmts_toWires ss]
-theorem readClauses_toWires : (cs : List Clause) → (Clause.toWires cs).mapM readClause = .ok cs
+theorem readClauses_toWires : (cs : List (Clause At)) → (Clause.toWires cs).mapM readClause = .ok cs
   | [] => rfl
   | .mk alts g b :: cs => by
     cases g <;> simp only [Clause.toWires, List.mapM_cons] <;> rw [readClause] <;>
@@ -133,13 +138,13 @@ theorem readFunParams_toWire : (ps : List (Option String × String × SurfaceTy)
   | (l, n, ty) :: ps => by
     cases l <;> simp [List.mapM_cons, funParamToWire, readFunParam, readTy_toWire, readFunParams_toWire ps]
 
-theorem readTypeDef_toWire (t : TypeDef) : readTypeDef t.toWire = .ok t := by
+theorem readTypeDef_toWire (t : TypeDef At) : readTypeDef t.toWire = .ok t := by
   simp [readTypeDef, TypeDef.toWire, readStrs, readVariants_toWire]
 
-theorem readFunDef_toWire (f : FunDef) : readFunDef f.toWire = .ok f := by
+theorem readFunDef_toWire (f : FunDef At) : readFunDef f.toWire = .ok f := by
   simp [readFunDef, FunDef.toWire, readFunParams_toWire, readTy_toWire, readExpr_toWire]
 
-theorem readConstDef_toWire (c : ConstDef) : readConstDef c.toWire = .ok c := by
+theorem readConstDef_toWire (c : ConstDef At) : readConstDef c.toWire = .ok c := by
   simp [readConstDef, ConstDef.toWire, readTy_toWire, readExpr_toWire]
 
 theorem readAll {α : Type} (read : Wire → Except ReadError α) (print : α → Wire) (h : ∀ a, read (print a) = .ok a) :
@@ -190,17 +195,17 @@ theorem SurfaceTy.toWires_canonical : (ts : List SurfaceTy) → Wire.CanonicalAl
 end
 
 mutual
-theorem Pat.toWire_canonical : (p : Pat) → p.toWire.Canonical
+theorem Pat.toWire_canonical : (p : Pat At) → p.toWire.Canonical
   | .mk pos node => by
     cases node with
     | tuple items => simp [Pat.toWire, Pat.toWires_canonical items]
     | ctor type variant args spread => simp [Pat.toWire, PatArg.toWires_canonical args]
     | as p n => simp [Pat.toWire, Pat.toWire_canonical p]
     | _ => simp [Pat.toWire]
-theorem Pat.toWires_canonical : (ps : List Pat) → Wire.CanonicalAll (Pat.toWires ps)
+theorem Pat.toWires_canonical : (ps : List (Pat At)) → Wire.CanonicalAll (Pat.toWires ps)
   | [] => trivial
   | p :: ps => ⟨Pat.toWire_canonical p, Pat.toWires_canonical ps⟩
-theorem PatArg.toWires_canonical : (as : List PatArg) → Wire.CanonicalAll (PatArg.toWires as)
+theorem PatArg.toWires_canonical : (as : List (PatArg At)) → Wire.CanonicalAll (PatArg.toWires as)
   | [] => trivial
   | .pattern l p :: as => by
     cases l <;> simp [PatArg.toWires, Pat.toWire_canonical p, PatArg.toWires_canonical as]
@@ -208,13 +213,13 @@ theorem PatArg.toWires_canonical : (as : List PatArg) → Wire.CanonicalAll (Pat
 end
 
 mutual
-theorem Expr.toWire_canonical : (e : Expr) → e.toWire.Canonical
+theorem Expr.toWire_canonical : (e : Expr At) → e.toWire.Canonical
   | .mk pos node => by
     cases node with
     | ctor type variant args => simp [Expr.toWire, Arg.toWires_canonical args]
     | field r l => simp [Expr.toWire, Expr.toWire_canonical r]
     | index t k => simp [Expr.toWire, Expr.toWire_canonical t]
-    | update type variant r fs => simp [Expr.toWire, Expr.toWire_canonical r, Arg.toWires_canonical fs]
+    | update type variant r fs => simp [Expr.toWire, Expr.toWire_canonical r, FieldUpdate.toWires_canonical fs]
     | call f args => simp [Expr.toWire, Expr.toWire_canonical f, Arg.toWires_canonical args]
     | capture l f before after =>
       cases l <;> simp [Expr.toWire, Expr.toWire_canonical f, Arg.toWires_canonical before,
@@ -230,19 +235,23 @@ theorem Expr.toWire_canonical : (e : Expr) → e.toWire.Canonical
     | bin op l r => simp [Expr.toWire, Expr.toWire_canonical l, Expr.toWire_canonical r]
     | un op a => simp [Expr.toWire, Expr.toWire_canonical a]
     | _ => simp [Expr.toWire]
-theorem Expr.toWires_canonical : (es : List Expr) → Wire.CanonicalAll (Expr.toWires es)
+theorem Expr.toWires_canonical : (es : List (Expr At)) → Wire.CanonicalAll (Expr.toWires es)
   | [] => trivial
   | e :: es => ⟨Expr.toWire_canonical e, Expr.toWires_canonical es⟩
-theorem Arg.toWires_canonical : (as : List Arg) → Wire.CanonicalAll (Arg.toWires as)
+theorem Arg.toWires_canonical : (as : List (Arg At)) → Wire.CanonicalAll (Arg.toWires as)
   | [] => trivial
   | .value l v :: as => by
     cases l <;> simp [Arg.toWires, Expr.toWire_canonical v, Arg.toWires_canonical as]
   | .shorthand pos l :: as => by simp [Arg.toWires, Arg.toWires_canonical as]
+theorem FieldUpdate.toWires_canonical : (fs : List (FieldUpdate At)) → Wire.CanonicalAll (FieldUpdate.toWires fs)
+  | [] => trivial
+  | .mk l v :: fs => by
+    cases v <;> simp [FieldUpdate.toWires, Expr.toWire_canonical, FieldUpdate.toWires_canonical fs]
 theorem Param.toWires_canonical : (ps : List Param) → Wire.CanonicalAll (Param.toWires ps)
   | [] => trivial
   | .mk n ann :: ps => by
     cases ann <;> simp [Param.toWires, SurfaceTy.toWire_canonical, Param.toWires_canonical ps]
-theorem Stmt.toWires_canonical : (ss : List Stmt) → Wire.CanonicalAll (Stmt.toWires ss)
+theorem Stmt.toWires_canonical : (ss : List (Stmt At)) → Wire.CanonicalAll (Stmt.toWires ss)
   | [] => trivial
   | .let_ pos p ann v :: ss => by
     cases ann <;> simp [Stmt.toWires, SurfaceTy.toWire_canonical, Pat.toWire_canonical p,
@@ -252,7 +261,7 @@ theorem Stmt.toWires_canonical : (ss : List Stmt) → Wire.CanonicalAll (Stmt.to
       cases ann <;> simp [usePatToWire, SurfaceTy.toWire_canonical, Pat.toWire_canonical p]
     simp [Stmt.toWires, hp, Expr.toWire_canonical c, Stmt.toWires_canonical ss]
   | .expr v :: ss => by simp [Stmt.toWires, Expr.toWire_canonical v, Stmt.toWires_canonical ss]
-theorem Clause.toWires_canonical : (cs : List Clause) → Wire.CanonicalAll (Clause.toWires cs)
+theorem Clause.toWires_canonical : (cs : List (Clause At)) → Wire.CanonicalAll (Clause.toWires cs)
   | [] => trivial
   | .mk alts g b :: cs => by
     have hb := Expr.toWire_canonical b

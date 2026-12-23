@@ -268,9 +268,9 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((UnresolvedSpec.illegal (specOf [loop] []) [] [] (fun _ _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.kind == .unknownHandle)).isEmpty

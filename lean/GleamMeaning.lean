@@ -17,7 +17,7 @@ structure CaseList where
 
 def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl, rfl⟩, ⟨"strings", .str, fun _ => rfl, rfl⟩, ⟨"bools", .bool, fun _ => rfl, rfl⟩]
 
-def lines (p : Load.Definitions) (module : String) (l : CaseList) : Except String (List String) := do
+def lines (p : Load.Numbered) (module : String) (l : CaseList) : Except String (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
   let ⟨_, prog⟩ ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))
@@ -32,7 +32,7 @@ def main (args : List String) : IO UInt32 := do
   let text ← IO.FS.readFile path
   let result : Except String (List String) := do
     let w ← Wire.parse text
-    let p ← (Load.read w).mapError (·.message)
+    let p ← (Load.read w >>= Load.number).mapError (·.message)
     return (← caseLists.mapM (lines p module)).flatten
   match result with
   | .ok ls => ls.forM IO.println; return 0
