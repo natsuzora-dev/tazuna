@@ -73,14 +73,14 @@ def _root_.Tazuna.Ir.SendSite.kinds (es : List Ty) (P : List (AnySite T)) (H : L
     List ((e : Ty) × OwnKind T e) :=
   (w.handlesIn H).flatMap (handleKinds es (w.sitesIn P))
 
-/-! Order keys. They read what a type or a site says and not its place in the program, so two services that say the same
-order alike. -/
+/-! Order keys. They read what a type says and what a site is named, not a place in the program, so an edit to a body
+moves none. -/
 
 section
 variable {v : ServiceV T} (lf : LayoutFacts v)
 
 def _root_.Tazuna.Ir.SiteOf.order {t : Ty} (s : SiteOf T t) : String :=
-  Canonical.tys lf.table s.1 (Canonical.atom (toString s.2.site.name.ordinal) "") ++ (T.info s.2.site).digest ++ " "
+  Canonical.siteName lf.table s.2.site.name
 
 def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (SiteOf T) i o j → String
   | _, .command => "-"

@@ -12,6 +12,8 @@ def ty (T : TypeTable) (t : Ty) (out : String) : String := TypeText.render (Type
 
 def tys (T : TypeTable) (ts : List Ty) (out : String) : String := TypeText.render (TypeText.wordsAll T.fingerprint ts) out
 
+def siteName (T : TypeTable) (s : SiteName) : String := atom (toString s.ordinal) (tys T s.global.args (atom s.global.name ""))
+
 def binOp {a b c : Ty} : BinOp T a b c → String → String
   | .add, out => atom "+" out
   | .sub, out => atom "-" out

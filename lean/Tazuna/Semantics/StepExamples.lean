@@ -179,12 +179,6 @@ def body : Handwritten.Bodies TypeTable.empty lawful
   | ⟨32, _⟩, n, _ => .lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)
   | ⟨_ + 33, h⟩, _, _ => absurd h (by simp [signatures, siteTys])
 
-abbrev Contents := Handwritten.Contents body
-
-def holds (example_ : [Contents] → Bool) : Bool := Handwritten.holds body example_
-
-variable [Contents]
-
 abbrev T : Program := Handwritten.program body
 
 def closed (i : Nat) {t : Ty} (h : signatures[i]? = some (.site (siteAt i) [] t) := by rfl) (ht : t.isStructureFree T = true := by rfl) :
@@ -283,28 +277,28 @@ def after (s : State svc) (is : List (Input svc)) : State svc := (run svc s is).
 def wait (advance : Nat) : Input svc := .clock advance
 def ring : Input svc := .timer ⟨⟨0, Nat.succ_pos _⟩, (0 : Int)⟩
 
-#guard holds <| summary s0 (cmd 2 5) == "invalid callers"
-#guard holds <| summary s0 (cmd 1 500) == "invalid rules [small]"
-#guard holds <| summary s0 (cmd 1 0) == "rejected"
-#guard holds <| summary s0 (cmd 1 5) == "accepted"
-#guard holds <| summary s0 (cmd 1 60) == "fault invariant [under 50]"
-#guard holds <| I (step svc s0 (cmd 1 60)).state.data == 0
-#guard holds <| summary (after s0 [cmd 1 5]) (.query ⟨0, Nat.succ_pos _⟩ (1 : Int) (0 : Int)) == "resolved"
-#guard holds <| I (after s0 [.event ⟨0, Nat.succ_pos _⟩ (7 : Int)]).data == 7
-#guard holds <| let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).isSome) == [[false]]
-#guard holds <| let s := after s0 [cmd 1 5, cmd 1 1]
+#guard summary s0 (cmd 2 5) == "invalid callers"
+#guard summary s0 (cmd 1 500) == "invalid rules [small]"
+#guard summary s0 (cmd 1 0) == "rejected"
+#guard summary s0 (cmd 1 5) == "accepted"
+#guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
+#guard I (step svc s0 (cmd 1 60)).state.data == 0
+#guard summary (after s0 [cmd 1 5]) (.query ⟨0, Nat.succ_pos _⟩ (1 : Int) (0 : Int)) == "resolved"
+#guard I (after s0 [.event ⟨0, Nat.succ_pos _⟩ (7 : Int)]).data == 7
+#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).isSome) == [[false]]
+#guard let s := after s0 [cmd 1 5, cmd 1 1]
   s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).map (·.1)) == [[some 10]]
-#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
-#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
-#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
-#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "notEnabled timerLate"
-#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
-#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
-#guard holds <| (after s0 [wait 5, wait 4]).now == 9
-#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
+#guard summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "notEnabled timerLate"
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
+#guard (after s0 [wait 5, wait 4]).now == 9
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
   "accepted"
-#guard holds <| summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
-#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
+#guard summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 def again : ReactionV T .int .int :=
   { name := "again", react := closedRequest 19, ref := default }
 def loop : ServiceV T := { svc with declarations := [.command add, .query total, .ownCommand grow], reactions := [again] }
@@ -341,10 +335,10 @@ instance runnable_loop : Runnable loop := Runnable.of_requests (by
       | tail _ h => cases h
     · cases heff)
 def ev (x : Int) : Input loop := .event ⟨0, Nat.succ_pos _⟩ x
-#guard holds <| I (step loop (State.init loop) (ev 7)).state.data == 9
-#guard holds <| ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
-#guard holds <| (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
-#guard holds <| (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
+#guard I (step loop (State.init loop) (ev 7)).state.data == 9
+#guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
+#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
+#guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 /-- An example's spec names only types its checks evaluate to be within the table. -/
 def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T :=
   let unresolved (v : ServiceV T) : UnresolvedService T :=
@@ -354,21 +348,21 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       cascadeLimit := (v.cascadeLimit : Int)
       declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] (fun _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
+#guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] (fun _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
-#guard holds <| ((pingE (n := 1) (Γ := [])).collect handlesV).map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
+#guard ((pingE (n := 1) (Γ := [])).collect handlesV).map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
+#guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard holds <| ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard holds <| ((UnresolvedSpec.illegal (specOf [loop] []) [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [loop] []) [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] (fun _ => [])) |>.filter
   fun f => f.broken matches .nameNotLiteral .. | .unknownHandle ..).isEmpty
 def asking : ServiceV T :=
   { svc with machines := [{ watch with entry := closedRequest 20 }],
@@ -389,8 +383,8 @@ instance runnable_asking : Runnable asking := Runnable.of_requests (by
 def askingUntil : List (Input asking) :=
   [.command ⟨0, Nat.succ_pos _⟩ (1 : Int) (5 : Int), .command ⟨0, Nat.succ_pos _⟩ (1 : Int) (1 : Int),
     .clock 10, .timer ⟨⟨0, Nat.succ_pos _⟩, (0 : Int)⟩]
-#guard holds <| last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == some "notEnabled responseBreaks"
-#guard holds <| last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == some "accepted"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == some "notEnabled responseBreaks"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == some "accepted"
 def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
   let d : ServiceDecl T :=
     { svc.toServiceOf with
@@ -398,11 +392,11 @@ def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
       deadlines := []
       cascadeLimit := (svc.cascadeLimit : Int) }
   Prim.spec.den (T := T) default [] rfl ([d], xs, ())
-#guard holds <| ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
+#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
-#guard holds <| ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
-#guard holds <| ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] (fun _ => [])) |>.filter (·.broken matches .unknownTopic ..)).length == 1
-#guard holds <| (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
+#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
+#guard ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] (fun _ => [])) |>.filter (·.broken matches .unknownTopic ..)).length == 1
+#guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 def perKey : MachineV T (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := closed 22, initial := (0 : Int),
@@ -430,8 +424,8 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
 def asked (r : Stepped keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Stepped keyed :=
   step keyed { s with data := keys } (.event ⟨0, Nat.succ_pos _⟩ (0 : Int))
-#guard holds <| asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
-#guard holds <| asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
-#guard holds <| asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]
+#guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
+#guard asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
+#guard asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]
 
 end Tazuna.Ir.StepExamples

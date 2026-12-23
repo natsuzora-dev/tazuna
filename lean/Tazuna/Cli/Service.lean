@@ -66,19 +66,19 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def responseStep {ds : List (String × ExternalDeclaredV T)} {e : Ty} (shs : List (PendingShape T ds e)) (k : Fin shs.length) :
-    InputStep :=
+def responseStep (I : T.code.SiteInfos) {ds : List (String × ExternalDeclaredV T)} {e : Ty} (shs : List (PendingShape T ds e))
+    (k : Fin shs.length) : InputStep :=
   let base (sh : PendingShape T ds e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.2.site).label)
-  let dig (sh : PendingShape T ds e) : String := (T.info sh.onResponse.2.site).digest
+    (sh.external, sh.name, requesterText sh.requester, (I.of sh.onResponse.2.site).label)
+  let dig (sh : PendingShape T ds e) : String := (I.of sh.onResponse.2.site).digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
 /-- Prove asks none of a query, whose step changes no state. -/
-def _root_.Tazuna.Ir.StepKind.step {v : ServiceV T} (lf : LayoutFacts v) : (k : StepKind v) → k.writes = true → InputStep
+def _root_.Tazuna.Ir.StepKind.step (I : T.code.SiteInfos) {v : ServiceV T} (lf : LayoutFacts v) : (k : StepKind v) → k.writes = true → InputStep
   | .command i, _ => .command (v.commands.get i).name
-  | .response k, _ => responseStep lf.shapes (lf.shapeAt k)
+  | .response k, _ => responseStep I lf.shapes (lf.shapeAt k)
   | .event i, _ => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
   | .clock, _ => .clock
   | .timer j _, _ => .timer (v.machines.get j).name

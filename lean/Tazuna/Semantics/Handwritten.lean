@@ -46,21 +46,9 @@ def code : Code (signatures X h) where
     | .global .., e => e
     | .site .., e => ⟨default, e⟩
 
-/-- An example computes it as it runs (`run`): the kernel hashes no name. -/
-class Contents where
-  infos : Vector (Option SiteInfo) (signatures X h).size
-  infos_eq : (code b).infos = .ok infos
+abbrev program : Program := ⟨signatures X h, code b⟩
 
-def run {α : Type} (f : [Contents b] → α) : Option α :=
-  match h : (code b).infos with
-  | .ok infos => some (@f ⟨infos, h⟩)
-  | .error _ => none
-
-def holds (example_ : [Contents b] → Bool) : Bool := run b example_ == some true
-
-abbrev program [Contents b] : Program := ⟨signatures X h, code b, Contents.infos b, Contents.infos_eq⟩
-
-theorem site_body [Contents b] {n : Nat} (name : SiteName) (i : Nat) {Γ : List Ty} {t : Ty} (hs : ss[i]? = some (.site name Γ t))
+theorem site_body {n : Nat} (name : SiteName) (i : Nat) {Γ : List Ty} {t : Ty} (hs : ss[i]? = some (.site name Γ t))
     (hi : i < n) (ρ : Ty.dens (signatures X h) Γ) :
     ((program b).code.site (site (h := h) name i hs hi)).body.eval (program b).look ρ =
       (bodyAt b i hs i (Nat.le_refl i)).eval (program b).look ρ := by

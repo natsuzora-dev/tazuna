@@ -37,8 +37,6 @@ def signatures : Signatures := ⟨types, .empty⟩
 def T : Program where
   toSignatures := signatures
   code := ⟨fun k _ h => absurd h (by simp [signatures, SignatureTable.empty])⟩
-  infos := #v[]
-  infos_eq := rfl
 
 theorem altsAt_shape : TypeDecl.altsAt T (.declared shapeName) [] = shapeAlts :=
   (TypeDecl.altsAt_push recDecl (by decide) _).trans

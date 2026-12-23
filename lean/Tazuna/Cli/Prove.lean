@@ -270,7 +270,7 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 /-- Each prove step and its fault questions, in the steps' order. -/
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := inp.kind.step sv.lf (mem_proveInputs.1 hinp).1.1
+    let step := inp.kind.step c.loaded.infos sv.lf (mem_proveInputs.1 hinp).1.1
     let a := stepAsk sv.L sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp
     { inp, index := k, step,
       ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L sv.v sv.senv inp a, rfl⟩ }

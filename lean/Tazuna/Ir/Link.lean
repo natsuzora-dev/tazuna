@@ -85,9 +85,9 @@ def _root_.Tazuna.Ir.DefName.owner : DefName → GlobalName
   | .global n => n
   | .site s => s.global
 
-def State.infos : Except (LoadError W) {infos // st.code.infos = .ok infos} :=
-  match st.code.infos with
-  | .ok infos => .ok ⟨infos, rfl⟩
+def State.infos : Except (LoadError W) st.code.SiteInfos :=
+  match h : st.code.infos with
+  | .ok infos => .ok ⟨infos, h⟩
   | .error k => .error (tooDeep st.table.signatures[k].name.owner Content.depth)
 
 variable {st}

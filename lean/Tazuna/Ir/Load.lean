@@ -835,14 +835,15 @@ def loadRoot (ty : Ty) {p : Surface.Program} (n : Numbered p) (root : String) (m
     let pr ← prepare n.definitions root
     let ⟨(st, name), _, hname⟩ ← one <| demandRoot .empty root ty
     let ms ← demandModels models st
-    let ⟨infos, h⟩ ← one ms.st.infos
+    let infos ← one ms.st.infos
     return {
-      program := ⟨ms.st.toSignatures, ms.st.code, infos, h⟩
+      program := ⟨ms.st.toSignatures, ms.st.code⟩
       loaded :=
         { declared := pr.declared.map fun (d, ref) => (d, ref.ref)
           declared_eq := by rw [List.map_map]; exact pr.declared_eq
           table := pr.c.typesOk
-          ok := ms.st.code_ok }
+          ok := ms.st.code_ok
+          infos }
       placed := ⟨ms.st.code_placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
       root := ⟨name, (ms.has _ hname).at_⟩
       models := ms.models.map fun (x, m) => (x, ⟨m.1, m.2.at_⟩) }

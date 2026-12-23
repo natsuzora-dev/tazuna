@@ -271,4 +271,11 @@ theorem Code.infos_isSome {D : Code T} {xs : Vector (Option SiteInfo) T.size} (h
     have := Array.getElem?_eq_some_iff.1 s.2.getElem?_place
     simp [this.2]
 
+structure Code.SiteInfos (D : Code T) where
+  infos : Vector (Option SiteInfo) T.size
+  infos_eq : D.infos = .ok infos
+
+def Code.SiteInfos.of {D : Code T} (I : D.SiteInfos) {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : SiteInfo :=
+  (I.infos[s.2.place]'s.2.lt_size.place_lt).get (Code.infos_isSome I.infos_eq s)
+
 end Tazuna.Ir

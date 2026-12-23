@@ -7,19 +7,15 @@ namespace Tazuna.Ir
 /-- A value's type rests on the signatures alone; running a value takes the program, so a value has one meaning. -/
 structure Program extends Signatures where
   code : Code toSignatures
-  infos : Vector (Option SiteInfo) toSignatures.size
-  infos_eq : code.infos = .ok infos
 
 instance : Coe Program Signatures := ⟨Program.toSignatures⟩
-
-def Program.info (T : Program) {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : SiteInfo :=
-  (T.infos[s.2.place]'s.2.lt_size.place_lt).get (Code.infos_isSome T.infos_eq s)
 
 structure Loaded (T : Program) where
   declared : List (Declaration × NodeRef)
   declared_eq : declared.map (·.1) = T.declarations
   table : TableOk T
   ok : T.code.All (Ty.Ok T true)
+  infos : T.code.SiteInfos
 
 structure Loaded.Placed {T : Program} (W : NodeRef → Prop) (p : Loaded T) : Prop where
   code : T.code.Placed W

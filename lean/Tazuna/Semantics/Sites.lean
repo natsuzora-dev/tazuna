@@ -1,3 +1,4 @@
+import Tazuna.Ir.Canonical
 import Tazuna.Semantics.TyPredicates
 import Tazuna.Semantics.Uses
 
@@ -6,7 +7,7 @@ namespace Tazuna.Ir
 variable {T : Program}
 
 def sitesOf (sites : List (AnySite T)) (t : Ty) : List (SiteOf T t) :=
-  byName (fun x => (T.info x.2.site).digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ =>
+  byName (fun x => Canonical.siteName T x.2.site.name) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ =>
       (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 theorem mem_sitesOf {sites : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
