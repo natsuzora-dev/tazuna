@@ -137,7 +137,7 @@ def stepQuestions (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) 
     (case : StepCase f.v senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
   have : Runnable f.v := f.c.runnable f.hv
   let inp : SymInput f.lf senv.nT := ⟨case, stateWidth f.v⟩
-  let a := stepAsk L f.T.sites f.v senv (f.c.checked f.v f.hv) coded inp
+  let a := stepAsk L f.v senv (f.c.checked f.v f.hv) coded inp
   let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.kind.sorts senv.inputs) false
     (List.range (stateTys f.v ++ inp.tys).length) a.kind.tab
   let tctx := a.kind.val.context ++ [a.kind.val.side, a.kind.val.held, a.kind.val.cond]

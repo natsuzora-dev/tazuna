@@ -10,7 +10,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T)
 
 /-- Whether each machine's instances function fits at the data. -/
 def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -30,7 +30,7 @@ def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV T d e)) (dat : d
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {L : Layout T}
 open TermTable
 
 theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermTable} :
@@ -86,7 +86,7 @@ instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := Fin
 abbrev FinishIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := FinishOut L v lf) FinishOut.Valid
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T)
 
 /-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
 the instances' checks and fittings and the written bounds. -/
@@ -129,7 +129,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 structure EndVals (v : ServiceV T) where
   data : v.data.den0 T
@@ -183,7 +183,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 open TermTable in
-theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeFinish_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
@@ -191,7 +191,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s0 : State v) (a r1 : Step.Acc v), a.own = [] → X.den M now.id = .int a.state.now →
         PendingRel L lf (X.den M pending.id) a.state.pending → AccRel X M L lf a o.val fresh.tm 0 (.ok r1) →
-        Step.PendingInv P r1.state → Step.QueueOk P r1 → J r1 →
+        J r1 →
         (X.Holds M r.2.tm ↔ finishFits L.count L.written r1) ∧
         (X.Holds M r.2.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
   unfold encodeFinish
@@ -215,7 +215,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
   obtain ⟨pT, cp⟩ := pp
   obtain ⟨⟨rules, rih⟩, ci⟩ := ri
   obtain ⟨⟨checks, rkh⟩, ck⟩ := rk
-  refine ⟨⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hinv1 hq1 hJ1 => ?_⟩
+  refine ⟨⟨_, rfl⟩, fun M hfA hfI hcx s0 a r1 hown hnow hpend hacc hJ1 => ?_⟩
   obtain ⟨⟨dat1, ms1, fr1, evs1, reqs1, os1⟩, hw1⟩ := hacc
   have e5 := hw1.news
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
@@ -224,7 +224,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
   subst hra
   have hf0X : X.den M f0.id = .bool false := hf0 X (by le_chain) M
   obtain ⟨-, hset⟩ := hsc X (by le_chain) M hfA hcx
-  have hS := hset _ hinv1 hq1 hJ1 (show OwnRel X M L o.val.owns _ 0 by simpa [hown] using hw1.owns) hf0X
+  have hS := hset _ hJ1 (show OwnRel X M L o.val.owns _ 0 by simpa [hown] using hw1.owns) hf0X
     ⟨hnow, hw1.fresh, ⟨hw1.data, hw1.machines⟩, by simpa [hown, hl1] using hw1.counts⟩
   have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
   have hcond : X.Holds M c.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.tm → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
@@ -316,12 +316,6 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
           ((hcb X (by le_chain)) M dat2 ms2 f1 f2).1 hcbH⟩
         · simp [EndVals.result, hl1, hl2, Nat.add_assoc]
         · rw [f4.nextId]; simp [hl1, hl2, Nat.add_assoc]
-
-theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
-    (a : Step.Acc v)
-    (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List (v.event.den0 T)) :
-    Step.PendingInv P (Step.applyEvents a evs).state ∧ Step.QueueOk P (Step.applyEvents a evs) :=
-  ⟨Step.applyEvents_inv hv evs a hinv, Step.applyEvents_queue hv evs a hinv (by simp [Step.QueueOk, hown])⟩
 
 end
 

@@ -608,7 +608,7 @@ def PairFound [Runnable v] (w : Written) (sc : Tries T) (a b : InputKind) (path 
     (step v n.state x).outcome = .accepted ∧ (move w n x).next = some n' ∧ n'.key ≠ n.key ∧
     ∃ y ∈ inputsOf sc n', inputKind v n'.state y = some b ∧ (step v n'.state y).outcome.taken = true
 
-theorem bfs_pairs [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (hv : v.Equivariant)
+theorem bfs_pairs [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant)
     (h0 : w.state (State.init v) = true)
     {depth cap : Nat} {a b : InputKind} {s : NodeStep v}
     (h : (bfs v w sc depth cap).pairs.get? (a, b) = some s) : PairFound w sc a b s.path s.input := by
@@ -618,20 +618,20 @@ theorem bfs_pairs [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (ch
   obtain ⟨ys, m, hm, hmkey, y, hy, hkb, hty⟩ := hwit.pairOut _ _ hout
   have hrn' := (Tried.snoc hw.tried hx hn).reach (.init h0)
   have hrm := hm.tried.reach (.init h0)
-  have hl := key_link chk hv (Reach.inv chk.reach hrm) (Reach.inv chk.reach hrn')
+  have hl := key_link chk hv (Reach.inv hrm) (Reach.inv hrn')
     (hmkey.trans hkey.symm)
   obtain ⟨y', hy', -, -, -, -, -, hk', ht'⟩ :=
-    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv chk.reach hrm) hy
+    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv hrm) hy
   exact ⟨n, n', hw, hx, hka, hacc, hn, hkey ▸ hne, y', hy', hk' ▸ hkb, ht' ▸ hty⟩
 
 end Witnessed
 
 section PairRuns
 
-def ChangesNode [Runnable v] (P : List (AnySite T)) (w : Written) (ys : List (Input v)) (x : Input v) : Prop :=
-  ∃ n n', ys.foldlM (fun n z => (move w n z).next) (Node.init v) = some n ∧ (move w n x).next = some n' ∧ ¬ Sim P n n'
+def ChangesNode [Runnable v] (w : Written) (ys : List (Input v)) (x : Input v) : Prop :=
+  ∃ n n', ys.foldlM (fun n z => (move w n z).next) (Node.init v) = some n ∧ (move w n x).next = some n' ∧ ¬ Sim n n'
 
-structure PairRun (v : ServiceV T) [Runnable v] (P : List (AnySite T)) (w : Written) (a b : InputKind) where
+structure PairRun (v : ServiceV T) [Runnable v] (w : Written) (a b : InputKind) where
   ys : List (Input v)
   x : Input v
   y : Input v
@@ -639,13 +639,13 @@ structure PairRun (v : ServiceV T) [Runnable v] (P : List (AnySite T)) (w : Writ
   known : knownRun [] (State.init v) (ys ++ [x, y]) = true
   first : inputKind v (run v (State.init v) ys).1 x = some a
   accepted : (step v (run v (State.init v) ys).1 x).outcome = .accepted
-  changes : ChangesNode P w ys x
+  changes : ChangesNode w ys x
   second : inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
-theorem PairFound.node [Runnable v] {P : List (AnySite T)} (hf : IdFacts v) {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
+theorem PairFound.node [Runnable v] (hf : IdFacts v) {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
     {m : Node v} (hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) = some m) :
     ∃ n, Walk w sc path.reverse n ∧ (step v n.state x).outcome = .accepted ∧ inputKind v n.state x = some a ∧
-      Walk w sc (path.reverse ++ [x]) m ∧ m.state = (step v n.state x).state ∧ ChangesNode P w path.reverse x ∧
+      Walk w sc (path.reverse ++ [x]) m ∧ m.state = (step v n.state x).state ∧ ChangesNode w path.reverse x ∧
       ∃ y ∈ inputsOf sc m, inputKind v m.state y = some b ∧ (step v m.state y).outcome.taken = true := by
   obtain ⟨n, n', hw, hx, hka, hacc, hn, hne, hy⟩ := h
   rw [(Tried.snoc hw.tried hx hn).foldlM] at hm
@@ -653,15 +653,15 @@ theorem PairFound.node [Runnable v] {P : List (AnySite T)} (hf : IdFacts v) {a b
   exact ⟨n, hw, hacc, hka, hw.snoc hf hx hn (by rw [hacc]; rfl), move_next_state hn,
     ⟨n, _, hw.tried.foldlM, hn, fun hs => hne hs.key.symm⟩, hy⟩
 
-theorem PairFound.run [Runnable v] {P : List (AnySite T)} (hf : IdFacts v) {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
+theorem PairFound.run [Runnable v] (hf : IdFacts v) {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
     {m : Node v} (hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) = some m)
     {y : Input v} (hy : y ∈ inputsOf sc m) (hkb : inputKind v m.state y = some b)
     (hty : (step v m.state y).outcome.taken = true) :
     TakenRun (State.init v) (path.reverse ++ [x, y]) ∧ knownRun [] (State.init v) (path.reverse ++ [x, y]) = true ∧
       inputKind v (run v (State.init v) path.reverse).1 x = some a ∧
-      (step v (run v (State.init v) path.reverse).1 x).outcome = .accepted ∧ ChangesNode P w path.reverse x ∧
+      (step v (run v (State.init v) path.reverse).1 x).outcome = .accepted ∧ ChangesNode w path.reverse x ∧
       inputKind v (step v (run v (State.init v) path.reverse).1 x).state y = some b := by
-  obtain ⟨n, hw, hacc, hka, hwm, hms, hch, -⟩ := h.node (P := P) hf hm
+  obtain ⟨n, hw, hacc, hka, hwm, hms, hch, -⟩ := h.node hf hm
   have e : path.reverse ++ [x, y] = path.reverse ++ [x] ++ [y] := by simp
   rw [e, ← hw.state, ← hms]
   exact ⟨hwm.taken_snoc hty, hwm.known_snoc hy, hka, hacc, hch, hkb⟩
@@ -671,8 +671,8 @@ theorem or_head_mem {α : Type} {p : α → Bool} {l : List α} {y : α} (h : (l
   | some z => rw [hf] at h; cases h; exact List.mem_of_find?_eq_some hf
   | none => rw [hf] at h; exact List.mem_of_mem_head? h
 
-def Found.pairRun [Runnable v] (P : List (AnySite T)) (hf : IdFacts v) (w : Written) (sc : Tries T) (a b : InputKind)
-    (path : List (Input v)) (x : Input v) (h : PairFound w sc a b path x) : PairRun v P w a b :=
+def Found.pairRun [Runnable v] (hf : IdFacts v) (w : Written) (sc : Tries T) (a b : InputKind)
+    (path : List (Input v)) (x : Input v) (h : PairFound w sc a b path x) : PairRun v w a b :=
   match hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) with
   | none => False.elim (by obtain ⟨n, n', hw, hx, -, -, hn, -, -⟩ := h; rw [(Tried.snoc hw.tried hx hn).foldlM] at hm; cases hm)
   | some m =>
@@ -682,7 +682,7 @@ def Found.pairRun [Runnable v] (P : List (AnySite T)) (hf : IdFacts v) (w : Writ
       | none => true
     match hy : (moves.find? changes).or moves.head? with
     | none => False.elim (by
-        obtain ⟨-, -, -, -, -, -, -, y, hy', hkb, hty⟩ := h.node (P := P) hf hm
+        obtain ⟨-, -, -, -, -, -, -, y, hy', hkb, hty⟩ := h.node hf hm
         have hmem : y ∈ moves := List.mem_filter.2 ⟨hy', by simp [hkb, hty]⟩
         cases hmv : moves with
         | nil => rw [hmv] at hmem; cases hmem
@@ -692,7 +692,7 @@ def Found.pairRun [Runnable v] (P : List (AnySite T)) (hf : IdFacts v) (w : Writ
     | some y =>
       have hmem := List.mem_filter.1 (or_head_mem hy)
       have hc : inputKind v m.state y = some b ∧ (step v m.state y).outcome.taken = true := by simpa using hmem.2
-      have hr := h.run (P := P) hf hm hmem.1 hc.1 hc.2
+      have hr := h.run hf hm hmem.1 hc.1 hc.2
       ⟨path.reverse, x, y, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2⟩
 
 end PairRuns

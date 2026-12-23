@@ -32,19 +32,16 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
 
 namespace Step
 
-variable (P : List (AnySite T)) {W : NodeRef → Prop} {v : ServiceV T}
+variable {v : ServiceV T}
 
-structure PendingInv (s : State v) : Prop where
-  reach : ∀ p ∈ s.pending, (RequestV.external p.request).Reach P
-  shaped : ∀ p ∈ s.pending, AtShapes (shapes v) p
+/-- Every pending request is of one of the service's shapes. A step keeps it. -/
+def PendingInv (s : State v) : Prop := ∀ p ∈ s.pending, AtShapes (shapes v) p
 
-variable {P}
+theorem PendingInv.congr {s s' : State v} (h : PendingInv s) (hp : s'.pending = s.pending) : PendingInv s' :=
+  fun p hm => h p (hp ▸ hm)
 
-theorem PendingInv.congr {s s' : State v} (h : PendingInv P s) (hp : s'.pending = s.pending) : PendingInv P s' :=
-  ⟨hp ▸ h.reach, hp ▸ h.shaped⟩
-
-theorem init_inv : PendingInv P (State.init v) :=
-  ⟨by simp [State.init], by simp [State.init]⟩
+theorem init_inv : PendingInv (State.init v) :=
+  by simp [PendingInv, State.init]
 
 def RequestsReach (P : List (AnySite T)) {e : Ty} (reqs : List (Requester T × RequestV T e)) : Prop := ∀ x ∈ reqs, x.2.Reach P
 
@@ -64,52 +61,23 @@ theorem reaction_from {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) 
   exact .inr ⟨x, hx, rfl⟩
 
 theorem start_inv (a : Acc v) (reqs : List (Requester T × RequestV T v.event))
-    (hok : ∀ x ∈ reqs, ReqOk v x.2) (ha : PendingInv P a.state) (he : RequestsReach P reqs) (hf : RequestsFrom v reqs) :
-    PendingInv P (start a reqs hok).state := by
+    (hok : ∀ x ∈ reqs, ReqOk v x.2) (ha : PendingInv a.state) (hf : RequestsFrom v reqs) :
+    PendingInv (start a reqs hok).state := by
   induction reqs generalizing a with
   | nil => exact ha
   | cons x reqs ih =>
     obtain ⟨snd, req⟩ := x
-    have hx : req.Reach P := he (snd, req) (by simp)
     have hsnd : FromRequester v (snd, req) := hf (snd, req) (by simp)
-    have he' : RequestsReach P reqs := fun y hy => he y (by simp [hy])
     have hf' : RequestsFrom v reqs := fun y hy => hf y (by simp [hy])
     cases req with
     | external r =>
       simp only [start]
-      refine ih _ _ ⟨fun p hp => ?_, fun p hp => ?_⟩ he' hf'
-      · rcases List.mem_append.1 hp with hp | hp
-        · exact ha.reach p hp
-        · simp only [List.mem_singleton] at hp; subst hp; exact hx
-      · rcases List.mem_append.1 hp with hp | hp
-        · exact ha.shaped p hp
-        · simp only [List.mem_singleton] at hp; subst hp
-          exact atShapes_start hsnd (Option.eq_some_of_isSome _) _
-    | own => exact ih _ _ ha he' hf'
-
-theorem enter_reach {d e : Ty} (m : MachineV T d e) (hm : m.Reach P W) (data : d.den0 T) (now : Int)
-    (key : m.key.den0 T) (st : m.state.den0 T) : RequestsReach P (enter m data now key st).2 := by
-  intro x hx
-  simp only [enter, List.mem_map] at hx
-  obtain ⟨req, heff, rfl⟩ := hx
-  exact MachineV.reach_entryAt P m hm.entry.used key st data now req heff
-
-theorem reactKey_reach {d e : Ty} (m : MachineV T d e) (hm : m.Reach P W) (insts : List (Instance m))
-    (data : d.den0 T) (now : Int) (ev : e.den0 T) (k : m.key.den0 T) : RequestsReach P (reactKey m insts data now ev k).2 := by
-  unfold reactKey
-  split
-  · split
-    · exact enter_reach m hm _ _ _ _
-    · intro x hx; cases hx
-  · exact enter_reach m hm _ _ _ _
-
-theorem machineStep_reach {d e : Ty} (data : d.den0 T) (now : Int) (ev : e.den0 T)
-    (m : MachineV T d e) (insts : Instances m) (hm : m.Reach P W) : RequestsReach P
-    (machineStep data now ev m insts).2 := by
-  intro x hx
-  simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
-  obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
-  exact reactKey_reach m hm insts.1 data now ev k x hx
+      refine ih _ _ (fun p hp => ?_) hf'
+      rcases List.mem_append.1 hp with hp | hp
+      · exact ha p hp
+      · simp only [List.mem_singleton] at hp; subst hp
+        exact atShapes_start hsnd (Option.eq_some_of_isSome _) _
+    | own => exact ih _ _ ha hf'
 
 theorem reactMachines_toSigma {d e : Ty} (data : d.den0 T) (now : Int) (ev : e.den0 T) :
     {ms : List (MachineV T d e)} → (xs : Machines ms) →
@@ -147,32 +115,22 @@ theorem machineStep_from (data : v.data.den0 T) (now : Int) (ev : v.event.den0 T
     · intro hx; cases hx
   · exact enter_from hm _ _ _ _ x
 
-theorem react_inv (hv : v.Reach P W) (s : State v) (ev : v.event.den0 T) (hs : PendingInv P s) :
-    PendingInv P (react s ev).1 ∧ RequestsReach P (react s ev).2 ∧ RequestsFrom v (react s ev).2 := by
-  let data := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
-  have hm := mem_reactMachines_effs data s.now ev s.machines
-  refine ⟨⟨hs.reach, hs.shaped⟩, fun x hx => ?_, fun x hx => ?_⟩ <;>
-    rcases List.mem_append.1 hx with h | h
-  · obtain ⟨sm, hsm, h⟩ := hm x h
-    exact machineStep_reach data s.now ev sm.1 sm.2 (hv.machines _ (PerMachine.fst_mem hsm)) x h
+theorem react_from (s : State v) (ev : v.event.den0 T) : RequestsFrom v (react s ev).2 := by
+  intro x hx
+  rcases List.mem_append.1 hx with h | h
+  · obtain ⟨sm, hsm, h⟩ := mem_reactMachines_effs _ s.now ev s.machines x h
+    exact machineStep_from _ s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x h
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact ReactionV.reach_requestsAt P y (hv.reactions y hy).react.used ev data s.now req heff
-  · obtain ⟨sm, hsm, h⟩ := hm x h
-    exact machineStep_from data s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x h
-  · simp only [List.mem_flatMap, List.mem_map] at h
-    obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact reaction_from hy (ReactionV.reach_requestsAt _ y (fun _ h => h) ev data s.now
-      req heff)
+    exact reaction_from hy (ReactionV.reach_requestsAt _ y (fun _ h => h) ev _ s.now req heff)
 
-theorem applyEvents_inv [Runnable v] (hv : v.Reach P W) (events : List (v.event.den0 T)) :
-    (a : Acc v) → PendingInv P a.state → PendingInv P (applyEvents a events).state := by
+theorem applyEvents_inv [Runnable v] (events : List (v.event.den0 T)) :
+    (a : Acc v) → PendingInv a.state → PendingInv (applyEvents a events).state := by
   induction events with
   | nil => intro a ha; exact ha
   | cons ev events ih =>
     intro a ha
-    obtain ⟨hs, he, hf⟩ := react_inv hv a.state ev ha
-    exact ih _ (start_inv _ _ _ hs he hf)
+    exact ih _ (start_inv _ _ _ (ha.congr rfl) (react_from _ _))
 
 theorem execCommand_acc [Runnable v] (a : Acc v) {side : Side} (x : CommandEntry T v.data v.event side)
     (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
@@ -186,61 +144,60 @@ theorem execCommand_acc [Runnable v] (a : Acc v) {side : Side} (x : CommandEntry
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inr ⟨_, rfl⟩
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inl rfl
 
-theorem execCommand_inv [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv P a.state)
+theorem execCommand_inv [Runnable v] (a : Acc v) (ha : PendingInv a.state)
     {side : Side} (x : CommandEntry T v.data v.event side) (cx : (side.commandContext v.data x.payload).den0 T) {r : Ran v x.rejection}
     (h : execCommand a x cx = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
-    PendingInv P a'.state := by
+    PendingInv a'.state := by
   rcases execCommand_acc a x cx h a' ha' with rfl | ⟨_, rfl⟩
   · exact PendingInv.congr ha rfl
-  · exact applyEvents_inv hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (PendingInv.congr ha rfl)
+  · exact applyEvents_inv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (PendingInv.congr ha rfl)
 
-theorem runCommand_inv [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv P a.state)
+theorem runCommand_inv [Runnable v] (a : Acc v) (ha : PendingInv a.state)
     (x : OwnCommandV T v.data v.event) (payload : x.payload.den0 T)
     (onResponse : Fun T (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
-    (h : runCommand a x payload onResponse = .ok a') : PendingInv P a'.state := by
+    (h : runCommand a x payload onResponse = .ok a') : PendingInv a'.state := by
   simp only [runCommand, bind, Except.bind] at h
   split at h
   · cases h
   split at h
   · cases h
   · rename_i r hr
-    have hi := execCommand_inv hv a ha x _ hr
+    have hi := execCommand_inv a ha x _ hr
     split at h
-    · cases h; exact applyEvents_inv hv _ _ (hi _ (.inl rfl))
-    · cases h; exact applyEvents_inv hv _ _ (hi _ (.inr ⟨_, rfl⟩))
+    · cases h; exact applyEvents_inv _ _ (hi _ (.inl rfl))
+    · cases h; exact applyEvents_inv _ _ (hi _ (.inr ⟨_, rfl⟩))
 
-theorem runQuery_inv [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv P a.state)
+theorem runQuery_inv [Runnable v] (a : Acc v) (ha : PendingInv a.state)
     (x : OwnQueryV T v.data) (payload : x.payload.den0 T)
     (onResponse : Fun T (Ty.fn [x.result] (.list v.event))) {a' : Acc v}
-    (h : runQuery a x payload onResponse = .ok a') : PendingInv P a'.state := by
+    (h : runQuery a x payload onResponse = .ok a') : PendingInv a'.state := by
   simp only [runQuery] at h
   split at h
   · cases h
-  · cases h; exact applyEvents_inv hv _ a ha
+  · cases h; exact applyEvents_inv _ a ha
 
-theorem runOwn_inv [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv P a.state)
-    (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : PendingInv P a'.state := by
+theorem runOwn_inv [Runnable v] (a : Acc v) (ha : PendingInv a.state)
+    (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : PendingInv a'.state := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
   rcases h with ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩ | ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩
-  · exact runCommand_inv hv a ha x _ _ h
-  · exact runQuery_inv hv a ha x _ _ h
+  · exact runCommand_inv a ha x _ _ h
+  · exact runQuery_inv a ha x _ _ h
 
-theorem finish_inv [Runnable v] (hv : v.Reach P W) (s0 : State v) (hs : PendingInv P s0)
-    (a0 : Acc v)
-    (ha0 : PendingInv P a0.state) : PendingInv P (finish s0 a0).state := by
+theorem finish_inv [Runnable v] (s0 : State v) (hs : PendingInv s0) (a0 : Acc v)
+    (ha0 : PendingInv a0.state) : PendingInv (finish s0 a0).state := by
   unfold finish ended
   split
   · exact hs
   · rename_i a ha
     split
     · exact hs
-    · exact settle_keeps (fun a => PendingInv P a.state)
-        (fun a req rest _ ha b h => runOwn_inv hv { a with own := rest } ha req h) _ a0 ha0 _ ha
+    · exact settle_keeps (fun a => PendingInv a.state)
+        (fun a req rest _ ha b h => runOwn_inv { a with own := rest } ha req h) _ a0 ha0 _ ha
 
 def QueueOk (P : List (AnySite T)) (a : Acc v) : Prop := ∀ x ∈ a.own, x.1.Reach P
 
-theorem start_queue (a : Acc v) (reqs : List (Requester T × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2)
+theorem start_queue {P : List (AnySite T)} (a : Acc v) (reqs : List (Requester T × RequestV T v.event)) (hok : ∀ x ∈ reqs, ReqOk v x.2)
     (ha : QueueOk P a) (he : RequestsReach P reqs) : QueueOk P (start a reqs hok) := by
   induction reqs generalizing a with
   | nil => exact ha
@@ -256,103 +213,48 @@ theorem start_queue (a : Acc v) (reqs : List (Requester T × RequestV T v.event)
       · exact ha y hy
       · simp only [List.mem_singleton] at hy; subst hy; exact hx
 
-theorem applyEvents_queue [Runnable v] (hv : v.Reach P W) (events : List (v.event.den0 T)) :
-    (a : Acc v) → PendingInv P a.state → QueueOk P a → QueueOk P (applyEvents a events) := by
-  induction events with
-  | nil => intro a _ hq; exact hq
-  | cons ev events ih =>
-    intro a ha hq
-    obtain ⟨hs, he, hf⟩ := react_inv hv a.state ev ha
-    exact ih _ (start_inv _ _ _ hs he hf) (start_queue _ _ _ hq he)
+theorem fire_from {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester T × RequestV T v.event)}
+    (h : fire s t = some r) : RequestsFrom v r.2 := fun y hy => by
+  obtain ⟨ms, hms, k, st, hy⟩ := mem_fire_eff h y hy
+  exact enter_from (PerMachine.fst_mem hms) _ _ _ _ y hy
 
-theorem runOwn_queue [Runnable v] (hv : v.Reach P W) (a : Acc v) (ha : PendingInv P a.state)
-    (hq : QueueOk P a) (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : QueueOk P a' := by
-  have hcmd : ∀ (x : OwnCommandV T v.data v.event) payload onResponse,
-      runCommand a x payload onResponse = .ok a' → QueueOk P a' := by
-    intro x payload onResponse h
-    simp only [runCommand, bind, Except.bind] at h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    · rename_i r hr
-      have hq1 : ∀ a1, (r = .accepted a1 ∨ ∃ j, r = .rejected a1 j) → PendingInv P a1.state ∧ QueueOk P a1 := by
-        intro a1 ha1
-        refine ⟨execCommand_inv hv a ha x _ hr a1 ha1, ?_⟩
-        rcases execCommand_acc a x _ hr a1 ha1 with rfl | ⟨_, rfl⟩
-        · exact hq
-        · exact applyEvents_queue hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } }
-            (PendingInv.congr ha rfl) hq
-      split at h
-      · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inl rfl); exact applyEvents_queue hv _ _ h1 h2
-      · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inr ⟨_, rfl⟩); exact applyEvents_queue hv _ _ h1 h2
-  have hqry : ∀ (x : OwnQueryV T v.data) payload onResponse,
-      runQuery a x payload onResponse = .ok a' → QueueOk P a' := by
-    intro x payload onResponse h
-    simp only [runQuery] at h
-    split at h
-    · cases h
-    · cases h; exact applyEvents_queue hv _ a ha hq
-  obtain ⟨req, _⟩ := req
-  replace h := runOwn_cases h
-  rcases h with ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩ | ⟨x, _, _, _, _, ⟨_, rfl⟩, h⟩
-  · exact hcmd _ _ _ h
-  · exact hqry _ _ _ h
-
-theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P W) (s : State v) (hs : PendingInv P s) (t : Option (TimerRef v))
-    {r : State v × List (Requester T × RequestV T v.event)} :
-    fire s t = some r → PendingInv P r.1 ∧ RequestsReach P r.2 ∧ RequestsFrom v r.2 := by
-  intro h
-  have hfx := mem_fire_eff h
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 (fire_eq s t ▸ h)
-  refine ⟨⟨hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
-  · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
-    exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
-  · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
-    exact enter_from (PerMachine.fst_mem hms) _ _ _ _ y hy
+theorem fire_inv {s : State v} (hs : PendingInv s) {t : Option (TimerRef v)}
+    {r : State v × List (Requester T × RequestV T v.event)} (h : fire s t = some r) : PendingInv r.1 := by
+  obtain ⟨x, -, rfl⟩ := Option.map_eq_some_iff.1 (fire_eq s t ▸ h)
+  exact hs.congr rfl
 
 end Step
 
 open Step
 
-theorem Step.begins_stepInv {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hv : v.Reach P W) {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v}
+theorem Step.begins_stepInv {v : ServiceV T} [Runnable v]
+    {s : State v} (hs : PendingInv s) {x : Input v} {a : Acc v}
     (h : begins s x = some a) :
-    PendingInv P a.state := by
+    PendingInv a.state := by
   have hi := begins_inv h
-  have tick_inv : ∀ time t, TickStarts s time t a → PendingInv P a.state := fun time t hi => by
+  have tick_inv : ∀ time t, TickStarts s time t a → PendingInv a.state := fun time t hi => by
     obtain ⟨s', reqs, -, hf, h⟩ := hi
-    have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) t hf
     rw [← h]
-    exact start_inv { state := s' } reqs _ hf'.1 hf'.2.1 hf'.2.2
+    exact start_inv { state := s' } reqs _ (fire_inv (s := { s with now := time }) (hs.congr rfl) hf) (fire_from hf)
   cases x with
   | query => exact hi.elim
-  | command i caller payload => exact execCommand_inv hv _ hs _ _ hi.2 a (.inl rfl)
+  | command i caller payload => exact execCommand_inv _ hs _ _ hi.2 a (.inl rfl)
   | response to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi
     rw [← happ]
-    refine applyEvents_inv hv _ _ ?_
-    exact ⟨fun p hp => hs.reach p (List.mem_filter.1 hp).1, fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
-  | event i value => rw [← hi]; exact applyEvents_inv hv _ _ hs
+    refine applyEvents_inv _ _ ?_
+    exact fun p hp => hs p (List.mem_filter.1 hp).1
+  | event i value => rw [← hi]; exact applyEvents_inv _ _ hs
   | clock advance => exact tick_inv _ _ hi
   | timer t => exact tick_inv _ _ hi
 
-theorem step_inv {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hv : v.Reach P W) (s : State v)
-    (hs : PendingInv P s) (i : Input v) : PendingInv P (step v s i).state :=
-  step_keeps (PendingInv P) hs (PendingInv.congr hs rfl) fun s0 e h0 hb =>
-    finish_inv hv s0 h0 e (Step.begins_stepInv hv hs (begins_of_cascade hb))
+theorem step_inv {v : ServiceV T} [Runnable v] (s : State v) (hs : PendingInv s) (i : Input v) : PendingInv (step v s i).state :=
+  step_keeps PendingInv hs (PendingInv.congr hs rfl) fun s0 e h0 hb =>
+    finish_inv s0 h0 e (Step.begins_stepInv hs (begins_of_cascade hb))
 
-theorem run_inv {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hv : v.Reach P W) :
-    (s : State v) → PendingInv P s → (is : List (Input v)) → PendingInv P (run v s is).1
+theorem run_inv {v : ServiceV T} [Runnable v] : (s : State v) → PendingInv s → (is : List (Input v)) → PendingInv (run v s is).1
   | _, hs, [] => hs
-  | s, hs, i :: is => run_inv hv _ (step_inv hv s hs i) is
-
-theorem Step.PendingInv.filterPending {P : List (AnySite T)} {v : ServiceV T} {s : State v} (h : Step.PendingInv P s) (q : Step.Pending T v.event → Bool) :
-    Step.PendingInv P (s.filterPending q) :=
-  ⟨fun p hp => h.reach p ((List.mem_filter.1 hp).1),
-    fun p hp => h.shaped p ((List.mem_filter.1 hp).1)⟩
+  | s, hs, i :: is => run_inv _ (step_inv s hs i) is
 
 end Tazuna.Ir

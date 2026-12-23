@@ -9,7 +9,7 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
-variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v]
+variable {v : ServiceV T} [Runnable v]
 
 /-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
 trace wrote, so its trace is written without a check; `Claim` holds of it. -/
@@ -19,10 +19,10 @@ structure Witness (v : ServiceV T) [Runnable v] (Claim : List (Input v) → Prop
   known : knownRun [] (State.init v) run = true
   claim : Claim run
 
-def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked P W v) (m : Witness v Claim) : TraceFile :=
+def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked v) (m : Witness v Claim) : TraceFile :=
   traceOf chk m.run m.taken
 
-theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked P W v) (hv : v.Equivariant)
+theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked v) (hv : v.Equivariant)
     (m : Witness v Claim) :
     Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
   ⟨traceOf_reads chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ m.taken m.known, m.claim⟩
@@ -35,9 +35,9 @@ def Violates (deadline : DeadlineV T Nat v.data v.event) (xs : List (Input v)) :
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
 node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
-def TakesPair (v : ServiceV T) [Runnable v] (P : List (AnySite T)) (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
+def TakesPair (v : ServiceV T) [Runnable v] (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
   ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
-    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode P w ys x ∧
+    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode w ys x ∧
     inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
 /-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
@@ -51,10 +51,10 @@ structure Broken (v : ServiceV T) [Runnable v] (g : FaultTarget) where
   faults : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)
   covers : g.covers f = true
 
-def Broken.trace {g : FaultTarget} (chk : Ir.Checked P W v) (m : Broken v g) : TraceFile :=
+def Broken.trace {g : FaultTarget} (chk : Ir.Checked v) (m : Broken v g) : TraceFile :=
   faultTrace chk m.ys m.x m.taken m.faults
 
-theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked P W v) (hv : v.Equivariant) (m : Broken v g) :
+theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked v) (hv : v.Equivariant) (m : Broken v g) :
     TakenRun (State.init v) m.ys ∧ (step v (run v (State.init v) m.ys).1 m.x).outcome = .halted (.fault m.f) ∧
       g.covers m.f = true ∧
       FaultReads v m.f (State.init v) {} (m.trace chk).numbered :=
@@ -96,11 +96,11 @@ def exploreAssumes (firing : List Assumed) (pair : Bool) : List Assumed :=
 namespace BfsRun
 
 section
-variable {P : List (AnySite T)} {v : ServiceV T} [Runnable v] (e : BfsRun v)
+variable {v : ServiceV T} [Runnable v] (e : BfsRun v)
 
 def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.coverage.stopped = .exhausted
 
-theorem unreached_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : BehaviorTarget}
+theorem unreached_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : BehaviorTarget}
     (h : ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) (ys ++ [x])) →
@@ -115,7 +115,7 @@ theorem unreached_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : Behav
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).1 c hc
   exact h hit (hgc ▸ hh)
 
-theorem notBroken_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : FaultTarget}
+theorem notBroken_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : FaultTarget}
     (h : ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) (ys ++ [x])) →
@@ -130,7 +130,7 @@ theorem notBroken_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : Fault
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).2 f hf
   exact h _ hh
 
-theorem deadlineNotViolated_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {j : Nat}
+theorem deadlineNotViolated_sound (chk : Ir.Checked v) (hv : v.Equivariant) {j : Nat}
     {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
@@ -141,12 +141,12 @@ theorem deadlineNotViolated_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) 
   obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
 
-theorem pairUncovered_sound (chk : Ir.Checked P W v) (hv : v.Equivariant) {a b : InputKind}
+theorem pairUncovered_sound (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind}
     (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
       ∀ y ∈ inputsOf e.sc n', e.Covers (ys.length + 2) →
       (∀ as ∈ exploreAssumes firing true, as.Holds (State.init v) (ys ++ [x, y])) →
-      inputKind v n.state x = some a → (step v n.state x).outcome = .accepted → ¬ Sim P n n' →
+      inputKind v n.state x = some a → (step v n.state x).outcome = .accepted → ¬ Sim n n' →
       inputKind v n'.state y ≠ some b := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx n' hn y hy hcov has ha hacc hch hb
@@ -203,12 +203,12 @@ def violated {j : Nat} {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadl
     obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
-def pairCovered (chk : Ir.Checked P W v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
-    (hm : e.found.pairs.get? (a, b) = some s) : Witness v (TakesPair v P e.w a b) :=
-  let r := Found.pairRun P e.facts e.w e.sc a b s.path s.input (bfs_pairs chk hv e.init (e.eq ▸ hm))
+def pairCovered (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
+    (hm : e.found.pairs.get? (a, b) = some s) : Witness v (TakesPair v e.w a b) :=
+  let r := Found.pairRun e.facts e.w e.sc a b s.path s.input (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
 
-theorem reached_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
+theorem reached_trace (chk : Ir.Checked v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
     (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
@@ -216,7 +216,7 @@ theorem reached_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {g c : Behav
   obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
 
-theorem broken_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : FaultTarget} {f : Fault} {h : Hit v}
+theorem broken_trace (chk : Ir.Checked v) (hv : v.Equivariant) {g : FaultTarget} {f : Fault} {h : Hit v}
     (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       TakenRun (State.init v) h.path.reverse ∧
@@ -226,7 +226,7 @@ theorem broken_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {g : FaultTar
   obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
 
-theorem violated_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {j : Nat}
+theorem violated_trace (chk : Ir.Checked v) (hv : v.Equivariant) {j : Nat}
     {deadline : DeadlineV T Nat v.data v.event}
     (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
@@ -235,11 +235,11 @@ theorem violated_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {j : Nat}
   obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-theorem pairCovered_trace (chk : Ir.Checked P W v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
+theorem pairCovered_trace (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
     (hm : e.found.pairs.get? (a, b) = some s) :
     (∃ n, Tried e.w e.sc (Node.init v) s.path.reverse n ∧ s.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
-        ((e.pairCovered chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairCovered chk hv hm).run := by
+        ((e.pairCovered chk hv hm).trace chk).numbered ∧ TakesPair v e.w a b (e.pairCovered chk hv hm).run := by
   obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairCovered chk hv hm)⟩
 

@@ -60,7 +60,7 @@ def requestHitT (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTa
     G.andT ⟨p.flag.id, (hN p hp).1.le (by le_chain)⟩ c
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (g : BehaviorTarget)
+variable (L : Layout T) {v : ServiceV T} (g : BehaviorTarget)
 
 def responseHitT {lf : LayoutFacts v} {t : TermTable} : (k : StepKind v) → StepOutIn L v lf k t →
     Build t (TmIn · .bool)
@@ -217,7 +217,7 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (vs : List (Alt Ty)) →
     (h : Ty.isStructureFreess T vs = true) → (x : (Ty.semAltsWith Dsl.base T vs).1) → {w : Val} →
@@ -992,10 +992,10 @@ theorem unrollRun_last [Runnable v] {lf : LayoutFacts v} {hc : v.caller.isStruct
 
 /-- No run from the initial state whose steps take the picks hits the target with its last step, where every model
 of a chain of those steps sorted for its constants breaks one of its assertions or the goal. -/
-theorem searchGoal_unreached [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
-    (chk : Checked P W v)
+theorem searchGoal_unreached [Runnable v] {lf : LayoutFacts v}
+    (chk : Checked v)
     (senv : ServiceEnv L v lf) (hX : senv.tab.Le X) {g : BehaviorTarget} {fs : List (Option (PickKind v))}
-    {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 fs r)
+    {r : UnrollPart L v lf senv.nT} (h : OneChain X chk.callerStructureFree senv senv.init [] 0 0 fs r)
     {q : Tm .bool} (hq : HitsGoal X chk.callerStructureFree g r.steps q)
     (hun : ∀ M : SolverModel, (∀ n (h : n < r.tys.length), VarSorted L lf.table r.tys[n] (M.vars n)) →
       LayoutSorted L lf.table r.tys M → ∃ a ∈ r.asserts ++ [q], ¬ X.Holds M a)

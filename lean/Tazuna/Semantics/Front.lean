@@ -128,9 +128,6 @@ theorem begins_front [Runnable v] {s : State v} {x : Input v} : begins (s.front 
       simp only [begins, begin, hf, hf', hs]
   | _ => rfl
 
-theorem front_inv {P : List (AnySite T)} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
-  exact ⟨fun q hq => h.reach q (front_mem hq), fun q hq => h.shaped q (front_mem hq)⟩
-
 theorem front_supp {s : State v} (h : StateBelowCounter s) (x : Input v) : StateBelowCounter (s.front x) := by
   obtain ⟨h1, h2, -, h4, -⟩ := front_fields s x
   exact h.sub h1 h2 (fun _ hq => front_mem hq) (by rw [h4]; exact Nat.le_refl _)

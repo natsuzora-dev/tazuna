@@ -8,7 +8,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem placeCases_at : (cs : List (StepCase v n)) → (b : Nat) →
     (placeCases lf cs b).2 = b + ((placeCases lf cs b).1.flatMap SymInput.tys).length ∧

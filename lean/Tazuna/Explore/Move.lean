@@ -522,8 +522,8 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
 
-theorem inputsOf_rel {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (ho : Ordered v)
-    (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
+theorem inputsOf_rel (chk : Ir.Checked v) (ho : Ordered v)
+    (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
   have hcaller := hw _ Trace.caller_wire
@@ -541,7 +541,7 @@ theorem inputsOf_rel {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Che
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Renaming.query i hc hx)
       (cands_rel hd _ _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
-    have htys := Trace.atShapes_tys (ha.shaped p hp)
+    have htys := Trace.atShapes_tys (ha p hp)
     obtain ⟨id, snd, ext, xr⟩ := p
     obtain ⟨id', snd', ext', xr'⟩ := q
     obtain ⟨hid, -, hext, hreq⟩ := hpq
@@ -833,9 +833,9 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (ho : Ordered v)
+theorem link_move [Runnable v] (chk : Ir.Checked v) (ho : Ordered v)
     (w : Written)
-    (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
+    (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧

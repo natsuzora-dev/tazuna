@@ -264,7 +264,7 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
 
 end Node
 
-theorem Sim.key {P : List (AnySite T)} {a b : Node v} (h : Sim P a b) : a.key = b.key := by
+theorem Sim.key {a b : Node v} (h : Sim a b) : a.key = b.key := by
   induction h with
   | refl => rfl
   | tail _ hl ih => exact ih.trans (link_key hl.1)

@@ -81,9 +81,9 @@ theorem wfPending_isSome {lf : LayoutFacts v} (hh : LayoutTypes.HasWith L D lf.t
 end
 
 section
-variable {W : NodeRef → Prop} {v : ServiceV T} {bnd : BoundsV T Nat v.data}
+variable {v : ServiceV T} {bnd : BoundsV T Nat v.data}
 
-theorem stepTys_has (hk : Checked T.sites W v) (lf : LayoutFacts v) :
+theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
     ∀ t ∈ stepTys v, (Layout.ofService lf bnd).Has lf.table t := by
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hev := lf.sorted_state (by simp [ServiceIn.stateTys]) hee
@@ -115,7 +115,7 @@ instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (State
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has lf.table t)
     ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
-theorem stateCoded_ofService (hk : Checked T.sites W v) (lf : LayoutFacts v) : StateCoded
+theorem stateCoded_ofService (hk : Checked v) (lf : LayoutFacts v) : StateCoded
     (Layout.ofService lf bnd) lf :=
   ⟨hk.stateTysOk, stepTys_has hk lf⟩
 
@@ -131,7 +131,7 @@ theorem wf_isSome {L : Layout T} (lf : LayoutFacts v) (coded : StateCoded L lf) 
     (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩))
   simp [StateIn.wf, hfd, hfp, hfm]
 
-theorem embedState_ofService (hk : Checked T.sites W v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
+theorem embedState_ofService (hk : Checked v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
     (embedState (Layout.ofService lf bnd) s pv).isSome ↔
       FitsV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
         FitsV (T := lf.table) (Layout.ofService lf bnd) pendingTable pv ∧

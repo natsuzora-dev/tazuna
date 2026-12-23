@@ -76,12 +76,12 @@ end
 end
 
 /-- Search's run of each length it built. -/
-abbrev DepthBases (L : Layout T) (P : List (AnySite T)) (v : ServiceV T) [Runnable v]
+abbrev DepthBases (L : Layout T) (v : ServiceV T) [Runnable v]
     {lf : LayoutFacts v} (senv : ServiceEnv L v lf) :=
-  (j : Nat) → Option {B : BaseIn L v senv // depthChain L P v senv j = B}
+  (j : Nat) → Option {B : BaseIn L v senv // depthChain L v senv j = B}
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v] {chk : Checked P W v}
+variable {L : Layout T} {v : ServiceV T} [Runnable v] {chk : Checked v}
     {lf : LayoutFacts v}
   {senv : ServiceEnv L v lf}
 
@@ -90,7 +90,7 @@ inductive CubeLeaf where
   | settled
   | asks
 
-def cubeLeaf (cube : CubeFn L v senv) (base : DepthBases L P v senv) (d : Nat)
+def cubeLeaf (cube : CubeFn L v senv) (base : DepthBases L v senv) (d : Nat)
     (ps : List (PickKind v)) : CubeLeaf :=
   match base (d - ps.length) with
   | none => .missing
@@ -102,7 +102,7 @@ def cubeLeaf (cube : CubeFn L v senv) (base : DepthBases L P v senv) (d : Nat)
       | some _ => .asks
     | _ => .missing
 
-def depthOk (cube : CubeFn L v senv) (dead : PickKind v → Bool) (base : DepthBases L P v senv) (d : Nat)
+def depthOk (cube : CubeFn L v senv) (dead : PickKind v → Bool) (base : DepthBases L v senv) (d : Nat)
     (c : CoverCert) : Bool :=
   match base d with
   | some _ =>
@@ -110,19 +110,19 @@ def depthOk (cube : CubeFn L v senv) (dead : PickKind v → Bool) (base : DepthB
       (fun ps => cubeLeaf cube base d ps matches .asks) []
   | none => false
 
-def certOk (cube : CubeFn L v senv) (dead : PickKind v → Bool) (base : DepthBases L P v senv) :
+def certOk (cube : CubeFn L v senv) (dead : PickKind v → Bool) (base : DepthBases L v senv) :
     Nat → List CoverCert → Bool
   | _, [] => true
   | d, c :: cs => depthOk cube dead base d c && certOk cube dead base (d + 1) cs
 
-def CubeAnswered (cube : CubeFn L v senv) (base : DepthBases L P v senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def CubeAnswered (cube : CubeFn L v senv) (base : DepthBases L v senv) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∀ Bj Bd C q, base (d - ps.length) = some Bj → base d = some Bd →
     cube Bj.1 ps = some C → C.val.goal = some q → Unsat L lf.table (cubeAsk Bj.1 Bd.1.val.val C q)
 
 theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L v senv} {dead : PickKind v → Bool}
-    {base : DepthBases L P v senv} {d : Nat}
+    {base : DepthBases L v senv} {d : Nat}
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
-    (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d (CubeClosed L P cube d) Dead [] := by
+    (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d (CubeClosed L cube d) Dead [] := by
   unfold depthOk at hok
   split at hok
   case h_2 => cases hok
@@ -141,10 +141,10 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L v senv} {dea
       · rename_i C hC
         exact ⟨Bj, C, hBj, hC, rfl⟩
       · exact absurd rfl hl
-  have hleaf : ∀ ps (Bj : {B // depthChain L P v senv (d - ps.length) = B}) C,
+  have hleaf : ∀ ps (Bj : {B // depthChain L v senv (d - ps.length) = B}) C,
       base (d - ps.length) = some Bj → cube Bj.1 ps = some C →
       (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj.1 Bd.1.val.val C q)) →
-      CubeClosed L P cube d ps := fun ps Bj C _ hC hq => ⟨Bj.1, Bd.1, C, Bj.2, Bd.2, hC, hq⟩
+      CubeClosed L cube d ps := fun ps Bj C _ hC hq => ⟨Bj.1, Bd.1, C, Bj.2, Bd.2, hC, hq⟩
   refine CoverCert.cover (Answered := CubeAnswered cube base d) (fun ps hl hs => ?_) (fun ps hl ha hu => ?_) c []
     hok hans
   · rcases Bool.or_eq_true _ _ ▸ hs with hd | hs
@@ -163,10 +163,10 @@ theorem depthOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L v senv} {dea
       exact .leaf hl (hleaf ps Bj C hBj hC (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
 
 theorem certOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L v senv}
-    {dead : PickKind v → Bool} {base : DepthBases L P v senv} (hdead : ∀ k, dead k = true → Dead k) :
+    {dead : PickKind v → Bool} {base : DepthBases L v senv} (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
     (∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered cube base (d + i) ps) →
-    ∀ i < cs.length, Cover v (d + i) (CubeClosed L P cube (d + i)) Dead []
+    ∀ i < cs.length, Cover v (d + i) (CubeClosed L cube (d + i)) Dead []
   | _, [], _, _, i, hi => by simp at hi
   | d, c :: cs, h, hans, i, hi => by
     simp only [certOk, Bool.and_eq_true] at h
@@ -181,35 +181,35 @@ theorem certOk_cover {Dead : PickKind v → Prop} {cube : CubeFn L v senv}
 end
 
 section
-variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v] (chk : Checked P W v)
+variable (L : Layout T) (v : ServiceV T) [Runnable v] (chk : Checked v)
     {lf : LayoutFacts v}
     (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
 
 structure KindAsk where
   inp : SymInput lf senv.nT
   ask : StepAsk L v lf inp.kind
-  eq : stepAsk L P v senv chk coded inp = ask
+  eq : stepAsk L v senv chk coded inp = ask
 
-def kindAsks : List (KindAsk L P v chk senv coded) :=
+def kindAsks : List (KindAsk L v chk senv coded) :=
   (stepInputs v lf senv.nT (stateWidth v)).map fun inp => ⟨inp, _, rfl⟩
 
-variable {L P v chk senv coded}
+variable {L v chk senv coded}
 
-def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v chk senv coded) (any brk : Bool) : Bool :=
+def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L v chk senv coded) (any brk : Bool) : Bool :=
   !any && !e.ask.breakFolds g && !brk
 
 /-- `kindAsks`, built once, then for each whether its step breaks no target (`any`) and whether it breaks no target of
 `g` (`brk`). -/
-abbrev KindAnswers (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+abbrev KindAnswers (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) :=
-  {xs : List (KindAsk L P v chk senv coded) // xs = kindAsks L P v chk senv coded} × List Bool × List Bool
+  {xs : List (KindAsk L v chk senv coded) // xs = kindAsks L v chk senv coded} × List Bool × List Bool
 
-def KindsAnswered (g : FaultTarget) : KindAnswers L P v chk senv coded → Prop
+def KindsAnswered (g : FaultTarget) : KindAnswers L v chk senv coded → Prop
   | (xs, any, brk) => ∀ e a b, (e, a, b) ∈ xs.1.zip (any.zip brk) →
     (a = true → Unsat L lf.table (e.ask.script .breaksAny)) ∧ (b = true → Unsat L lf.table (e.ask.script (.breaks g)))
 
-def breakDead (g : FaultTarget) : KindAnswers L P v chk senv coded → PickKind v → Bool
+def breakDead (g : FaultTarget) : KindAnswers L v chk senv coded → PickKind v → Bool
   | (xs, any, brk), k => xs.1.length == any.length && xs.1.length == brk.length &&
     (xs.1.zip (any.zip brk)).all fun (e, a, b) => e.inp.kind.pick != k || !e.mayBreak g a b
 
@@ -219,7 +219,7 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
   exact ⟨ys[i]'(hl ▸ hi), List.mem_iff_getElem.2 ⟨i, by simp [hi, ← hl], by simp⟩⟩
 
 theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L lf = true) {g : FaultTarget} {asks : KindAnswers L P v chk senv coded}
+    (h0 : initFits L lf = true) {g : FaultTarget} {asks : KindAnswers L v chk senv coded}
     (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) :
     BreakDead L chk senv coded g k := by
   match asks, hans, h with
@@ -227,8 +227,8 @@ theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State
     simp only [breakDead, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
     obtain ⟨⟨hla, hlb⟩, hall⟩ := h
     refine ⟨he, hinit, h0, fun inp hinp => ?_⟩
-    let e : KindAsk L P v chk senv coded := ⟨inp, _, rfl⟩
-    have hex : e ∈ kindAsks L P v chk senv coded := List.mem_map_of_mem hinp
+    let e : KindAsk L v chk senv coded := ⟨inp, _, rfl⟩
+    have hex : e ∈ kindAsks L v chk senv coded := List.mem_map_of_mem hinp
     refine ⟨e.ask, e.eq, fun (hk : e.inp.kind.pick = k) => ?_⟩
     obtain ⟨⟨a, b⟩, hab⟩ := mem_zip_of_length (ys := any.zip brk) hex
       (by rw [List.length_zip, ← hla, ← hlb, Nat.min_self])
@@ -244,19 +244,19 @@ theorem breakDead_dead (he : v.Equivariant) (hinit : Step.invariants (Step.State
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 
 theorem breakCube_some {lf : LayoutFacts v} [Runnable v] {senv : ServiceEnv L v lf}
     {g : FaultTarget} {ps : List (PickKind v)} (hps : ps ≠ []) (Bj : BaseIn L v senv) :
-    ∃ C, breakCube L P v senv g Bj ps = some C := by
+    ∃ C, breakCube L v senv g Bj ps = some C := by
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (List.getLast?_isSome.2 hps)
   rw [breakCube, hk]
   exact ⟨_, rfl⟩
 
-theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
-    {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
-    (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
+theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
+    {g : BehaviorTarget} {base : DepthBases L v senv} {cs : List CoverCert}
+    (hok : certOk (reachCube L v senv g) (fun _ => false) base 1 cs = true)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L v senv g) base (1 + i) ps)
     {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L v chk.callerStructureFree (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
@@ -266,13 +266,13 @@ theorem reachCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) 
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 
-theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
+theorem breakCert_sound {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf} (hv : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) {g : FaultTarget}
-    {base : DepthBases L P v senv} {asks : KindAnswers L P v chk senv coded}
+    {base : DepthBases L v senv} {asks : KindAnswers L v chk senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
-    (hok : certOk (breakCube L P v senv g) (breakDead g asks) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L P v senv g) base (1 + i) ps)
+    (hok : certOk (breakCube L v senv g) (breakDead g asks) base 1 cs = true)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L v senv g) base (1 + i) ps)
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ cs.length)
     (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofBreaks, a.Holds (Step.State.init v) (ys ++ [x])) {f : Fault}

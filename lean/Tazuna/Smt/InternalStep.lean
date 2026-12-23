@@ -19,7 +19,7 @@ structure OwnQueryOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exten
   responded : EventsOut L v lf
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 theorem up_nil (h : Ty.nil.isStructureFree T = true) :
     Ty.up (T := T) Ty.nil h (.inl () : Ty.nil.den0 T) =
@@ -67,7 +67,7 @@ def ownDecidedFits (S : Ty → Nat) (s : State v) (x : OwnCommandV T v.data v.ev
   | .inr (.inr e) => e.elim
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- An own request's answer `ac`: its `on_response` at the captures `σ`, and the events it returns applied to the
 state's terms, with the conditions that the closure fits, that its application does and that the events do. -/
@@ -82,7 +82,7 @@ def encodeOwnAnswer {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : S
 
 end
 
-theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {r : Ty} (hr : r.isStructureFree T = true) {Γ : List Ty} {site : StructureFreeSite T Γ (Ty.fn [r] (.list v.event))}
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     (σ : CodesIn L Γ t) (ac : CodeIn L r t) (now : TmIn t .int) (R : RunningIn L v t) :
@@ -127,7 +127,7 @@ abbrev OwnCommandIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : 
   In (α := OwnCommandOut L v lf rej) OwnCommandOut.Valid
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- An own command's step: its admission, its decision and what its request's `on_response` makes of the answer, and its
 condition. -/
@@ -167,7 +167,7 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
 end
 
 open TermTable in
-theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (D : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
@@ -395,7 +395,7 @@ theorem OwnQueryOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v
 abbrev OwnQueryIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnQueryOut L v lf) OwnQueryOut.Valid
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- An own query's step: its admission and what its request's `on_response` makes of the answer, and its condition. -/
 def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
@@ -417,10 +417,10 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 open TermTable in
-theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) (σ : CodesIn L Γ t)

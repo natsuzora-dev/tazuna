@@ -2,20 +2,20 @@ import Tazuna.Semantics.Reach
 
 namespace Tazuna.Ir
 
-variable {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {T : Program} {W : NodeRef → Prop}
 
 theorem mem_of_laterDups {α : Type} {key : α → String} {a : α} : {xs : List α} → a ∈ laterDups key xs → a ∈ xs
   | _ :: _, h => (List.mem_append.1 h).elim (fun h => List.mem_cons_of_mem _ (List.mem_filter.1 h).1) fun h =>
     List.mem_cons_of_mem _ (mem_of_laterDups h)
 
-theorem DeclaredV.Reach.written {d e c : Ty} : {x : DeclaredV T d e c} → x.Reach P W → W x.ref
-  | .command _, h => CommandEntry.Reach.ref h
-  | .query _, h => QueryEntry.Reach.ref h
-  | .ownCommand _, h => CommandEntry.Reach.ref h
-  | .ownQuery _, h => QueryEntry.Reach.ref h
+theorem DeclaredV.Placed.written {d e c : Ty} : {x : DeclaredV T d e c} → x.Placed W → W x.ref
+  | .command _, h => CommandEntry.Placed.ref h
+  | .query _, h => QueryEntry.Placed.ref h
+  | .ownCommand _, h => CommandEntry.Placed.ref h
+  | .ownQuery _, h => QueryEntry.Placed.ref h
   | .externalCommand .., h | .externalQuery .., h | .topic .., h => h
 
-theorem ServiceIn.Reach.lineTypesAt {O N : Type} {v : ServiceIn T O N} (h : v.Reach P W) :
+theorem UnresolvedService.Placed.lineTypesAt {v : UnresolvedService T} (h : v.Placed W) :
     ∀ x ∈ v.lineTypesAt, W x.ref := by
   have hv := h.ref
   have hc := fun x hx => (h.commands x hx).ref
@@ -26,14 +26,14 @@ theorem ServiceIn.Reach.lineTypesAt {O N : Type} {v : ServiceIn T O N} (h : v.Re
   simp only [ServiceIn.lineTypesAt, List.mem_append, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hx
   grind
 
-theorem ServiceIn.Reach.topicsAt {O N : Type} {v : ServiceIn T O N} (h : v.Reach P W) :
+theorem UnresolvedService.Placed.topicsAt {v : UnresolvedService T} (h : v.Placed W) :
     ∀ x ∈ v.topicsAt, W x.ref := by
   intro x hx
   obtain ⟨d, hd, hx⟩ := List.mem_filterMap.1 hx
   obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 hx
   exact (h.declarations d hd).written
 
-theorem ServiceIn.Reach.stateTypesAt {O N : Type} {v : ServiceIn T O N} (h : v.Reach P W) :
+theorem UnresolvedService.Placed.stateTypesAt {v : UnresolvedService T} (h : v.Placed W) :
     ∀ x ∈ v.stateTypesAt, W x.ref := by
   intro x hx
   rcases List.mem_cons.1 hx with rfl | hx
@@ -41,7 +41,7 @@ theorem ServiceIn.Reach.stateTypesAt {O N : Type} {v : ServiceIn T O N} (h : v.R
   · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx
     exact (h.machines m hm).ref
 
-theorem ServiceIn.Reach.declaredNames {O N : Type} {v : ServiceIn T O N} (h : v.Reach P W) :
+theorem UnresolvedService.Placed.declaredNames {v : UnresolvedService T} (h : v.Placed W) :
     ∀ x ∈ v.declaredNames, W x.2 := by
   have hc := fun x hx => (h.commands x hx).ref
   have hq := fun x hx => (h.queries x hx).ref
@@ -49,8 +49,8 @@ theorem ServiceIn.Reach.declaredNames {O N : Type} {v : ServiceIn T O N} (h : v.
   have hoq := fun x hx => (h.ownQueries x hx).ref
   have hm := fun x hx => (h.machines x hx).ref
   have hd := fun x hx => (h.declarations x hx).written
-  have hr := fun x hx => (h.reactions x hx).ref
-  have hl := fun x hx => (h.deadlines x hx).ref
+  have hr := fun x hx => h.reactions x hx
+  have hl := fun x hx => h.deadlines x hx
   intro x hx
   simp only [ServiceIn.declaredNames, ServiceIn.requestNames, List.mem_append, List.mem_map, List.mem_filterMap,
     Option.map_eq_some_iff] at hx
@@ -61,27 +61,27 @@ theorem FlooredNumber.mem_of_below {rows : List FlooredNumber} {r : FlooredNumbe
   split at h <;> cases h
   exact hx
 
-theorem UnresolvedService.leasts_placed {v : UnresolvedService T} (h : v.Reach P W) : ∀ r ∈ v.leasts, W r.ref := by
+theorem UnresolvedService.leasts_placed {v : UnresolvedService T} (h : v.Placed W) : ∀ r ∈ v.leasts, W r.ref := by
   intro r hr
   simp only [UnresolvedService.leasts, List.cons_append, List.mem_cons, List.mem_append, List.mem_filterMap, List.mem_map] at hr
   rcases hr with rfl | ⟨m, hm, hr⟩ | ⟨x, hx, rfl⟩
   · exact h.ref
   · split at hr <;> cases hr
     rename_i ht
-    exact ((h.machines m hm).timers _ ht).lateness
-  · exact (h.deadlines x hx).ref
+    exact (h.machines m hm).timers _ ht
+  · exact h.deadlines x hx
 
-theorem UnresolvedService.findings_placed {v : UnresolvedService T} (h : v.Reach P W) :
+theorem UnresolvedService.findings_placed {v : UnresolvedService T} (h : v.Placed W) :
     ∀ f ∈ v.findings.all, W f.ref := by
   have hv := h.ref
   have hm := fun x hx => (h.machines x hx).ref
   have hc := fun x hx => (h.commands x hx).ref
   have hoc := fun x hx => (h.ownCommands x hx).ref
-  have hs := fun x hx => (h.subscriptions x hx).ref
-  have hl := ServiceIn.Reach.lineTypesAt h
-  have ht := ServiceIn.Reach.topicsAt h
-  have hst := ServiceIn.Reach.stateTypesAt h
-  have hn := ServiceIn.Reach.declaredNames h
+  have hs := fun x hx => h.subscriptions x hx
+  have hl := UnresolvedService.Placed.lineTypesAt h
+  have ht := UnresolvedService.Placed.topicsAt h
+  have hst := UnresolvedService.Placed.stateTypesAt h
+  have hn := UnresolvedService.Placed.declaredNames h
   have hle := UnresolvedService.leasts_placed h
   intro f hf
   simp only [ServiceFindings.all, ServiceFindings.rules, UnresolvedService.findings, List.flatMap_cons, List.flatMap_nil,
@@ -119,7 +119,7 @@ theorem ExternalV.findings_placed {x : ExternalV T} (h : x.Placed W) : ∀ f ∈
     · cases hf
   · exact h.declarations d hd.1
 
-theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Reach P W) (hP : T.code.Placed W)
+theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Placed W) (hP : T.code.Placed W)
     {handles : List (NodeRef × HandleSite)} (hh : ∀ x ∈ handles, W x.1)
     {sent : UnresolvedService T → List HandleSite} :
     ∀ f ∈ s.illegal handles sent, W f.ref := by
@@ -143,7 +143,7 @@ theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Reach P W) (
   · split at hf <;> cases hf
     exact (hP.2 _).1
 
-theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Reach P W) : ∀ r ∈ m.leasts, W r.ref := by
+theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Placed W) : ∀ r ∈ m.leasts, W r.ref := by
   intro r hr
   simp only [ModelV.leasts, List.cons_append, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
     List.nil_append, List.not_mem_nil, or_false] at hr
@@ -156,11 +156,11 @@ theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Reach P W) : ∀ r ∈ m.
     have := hs.exploreRef
     have := hs.searchRef
     have := hs.values
-    have := fun x hx => (hs.except x hx).ref
+    have := fun x hx => hs.except x hx
     have := fun x hx => (hs.valuesExcept x hx).values
     grind
 
-theorem ModelV.scopeFor_placed {m : ModelV T Int} (h : m.Reach P W) {service : String} {data : Ty} {f : ModelFinding}
+theorem ModelV.scopeFor_placed {m : ModelV T Int} (h : m.Placed W) {service : String} {data : Ty} {f : ModelFinding}
     (hf : m.scopeFor service data = .error f) : W f.ref := by
   unfold ModelV.scopeFor at hf
   split at hf
@@ -179,7 +179,7 @@ theorem ScopeV.boundsAt_placed {N : Type} {sc : ScopeV T N} {d : Ty} (hd : sc.da
   subst hd
   exact h
 
-theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.Reach P W) :
+theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.Placed W) :
     ∀ f ∈ m.illegal spec, W f.ref := by
   intro f hf
   simp only [ModelV.illegal, List.mem_append, List.mem_map, List.mem_filter, List.mem_flatMap] at hf
@@ -192,7 +192,7 @@ theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : 
       exact ModelV.scopeFor_placed h hs
     · rename_i sc hd hs
       have hs := h.scopes sc (ModelV.scopeFor_mem hs)
-      have hb := ScopeV.boundsAt_placed hd fun x hx => (hs.except x hx).ref
+      have hb := ScopeV.boundsAt_placed hd fun x hx => hs.except x hx
       simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_filterMap] at hf
       rcases hf with (⟨vs, hvs, rfl⟩ | ⟨vs, hvs, rfl⟩) | (⟨⟨n, pl⟩, hx, rfl⟩ | ⟨⟨c, n⟩, hx, hf⟩) | ⟨pl, hx, rfl⟩
       · exact (hs.valuesExcept vs hvs.1).ref
@@ -207,13 +207,13 @@ theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : 
         split <;> exact this
       · exact hs.notCollections pl hx
 
-theorem UnresolvedService.ruleNameRules_placed {v : UnresolvedService T} (h : v.Reach P W) :
+theorem UnresolvedService.ruleNameRules_placed {v : UnresolvedService T} (h : v.Placed W) :
     ∀ f ∈ v.ruleNameRules, W f.ref := by
-  have hr {t : Ty} {rs : List (RuleV T t)} (hrs : ∀ r ∈ rs, r.Reach P W) :
+  have hr {t : Ty} {rs : List (RuleV T t)} (hrs : ∀ r ∈ rs, W r.ref) :
       ∀ f ∈ (laterDups (·.name.1) rs).map fun r => Finding.mk r.ref (.duplicateName .ruleList r.name.1), W f.ref := by
     intro f hf
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hf
-    exact (hrs r (mem_of_laterDups hr)).ref
+    exact hrs r (mem_of_laterDups hr)
   intro f hf
   simp only [UnresolvedService.ruleNameRules, List.mem_append, List.mem_flatMap] at hf
   rcases hf with (((((hf | ⟨m, hm, hf⟩) | ⟨c, hc, hf | hf⟩) | ⟨q, hq, hf⟩) | ⟨c, hc, hf | hf⟩) | ⟨q, hq, hf⟩)
@@ -241,12 +241,12 @@ theorem nameCharacterRules_placed {names : List (String × NodeRef)} (h : ∀ x 
   split at hf <;> cases hf
   exact h _ hx
 
-theorem UnresolvedSpec.givenNames_placed {s : UnresolvedSpec T} (h : s.Reach P W) : ∀ x ∈ s.givenNames, W x.2 := by
-  have hr {t : Ty} {rs : List (RuleV T t)} (hrs : ∀ r ∈ rs, r.Reach P W) :
+theorem UnresolvedSpec.givenNames_placed {s : UnresolvedSpec T} (h : s.Placed W) : ∀ x ∈ s.givenNames, W x.2 := by
+  have hr {t : Ty} {rs : List (RuleV T t)} (hrs : ∀ r ∈ rs, W r.ref) :
       ∀ x ∈ rs.map fun r => (r.name.1, r.ref), W x.2 := by
     intro x hx
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hx
-    exact (hrs r hr).ref
+    exact hrs r hr
   intro x hx
   rcases List.mem_append.1 hx with hx | hx
   · obtain ⟨v, hv, hx⟩ := List.mem_flatMap.1 hx
@@ -255,8 +255,8 @@ theorem UnresolvedSpec.givenNames_placed {s : UnresolvedSpec T} (h : s.Reach P W
     rcases hx with rfl | (((((hx | hx) | hx) | hx) | ⟨m, hm, hx⟩) | ⟨c, hc, hx | hx⟩) | ⟨q, hq, hx⟩
     · exact h.ref
     · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx; exact (h.machines m hm).ref
-    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx; exact (h.reactions m hm).ref
-    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx; exact (h.deadlines m hm).ref
+    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx; exact h.reactions m hm
+    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hx; exact h.deadlines m hm
     · exact hr h.invariants x hx
     · exact hr (h.machines m hm).invariants x hx
     · exact hr (h.commands c hc).validates x hx

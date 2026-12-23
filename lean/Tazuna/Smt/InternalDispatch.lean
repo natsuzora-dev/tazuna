@@ -85,7 +85,7 @@ def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
 theorem fault_command {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
@@ -346,7 +346,7 @@ abbrev OwnKindMeans [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
 end
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
@@ -392,10 +392,10 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeOwnKind_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
     (req : TmIn t (.dt senv.requests.d)) (k : Nat × OwnKind T v.event) (hk : k ∈ L.requests.owns v.event) :
     (encodeOwnKind L senv hs0 now fresh R req k hk).Keeps fun X r =>
@@ -576,7 +576,7 @@ theorem filter_tests {α : Type} {l : List (Nat × α)} (hl : l.Pairwise fun a b
 end
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- A kind's test and its step are in `u`. -/
 def KindTested {v : ServiceV T} {lf : LayoutFacts v} (u : TermTable) (y : Tm .bool × Encoded (OwnKindStep L v lf)) :
@@ -620,10 +620,10 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeOwnStep_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int)
     (R : RunningIn L v t) (req : TmIn t (L.sort (.dsl .request [v.event]))) :
     (encodeOwnStep L senv live hs0 now fresh R req).Keeps fun X r =>

@@ -217,7 +217,7 @@ theorem Runnable.of_requests : Runnable v := by
 end
 
 section
-variable {s : SpecV T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (chk : Checked P W v)
+variable {s : SpecV T} {v : ServiceV T} (chk : Checked v)
     (hv : v ∈ s.services)
   (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.row (T.code.reached handlesC), h.Named s)
 

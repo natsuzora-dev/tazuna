@@ -640,24 +640,23 @@ theorem decode_embedState (b : Nat) {lf : LayoutFacts v} (s : State v)
   simp only [hpv']
   exact dite_eq_left_of_eq_true (eq_true s.pending_lt)
 
-theorem decode_reachable (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} (s : State v)
-    (hinv : Step.PendingInv S s) (hkeys : Step.KeysOk s) :
+theorem decode_reachable (b : Nat) (lf : LayoutFacts v) (s : State v)
+    (hinv : Step.PendingInv s) (hkeys : Step.KeysOk s) :
     ∃ pv : PendingVal lf, pendingList lf pv = s.pending ∧ ∀ vals, embedState L s pv = some vals →
       ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X b → Sy.decode X M L lf = some s := by
-  obtain ⟨pv, hpv⟩ := exists_pendingVal lf s.pending (lf.shapes_eq ▸ hinv.shaped) s.pending_nodup
+  obtain ⟨pv, hpv⟩ := exists_pendingVal lf s.pending (lf.shapes_eq ▸ hinv) s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM X Sy hS =>
     decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM hS⟩
 
-theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} {W : NodeRef → Prop}
-    (hv : v.Reach S W) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
+theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal lf, pendingList lf pv = (run v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →
       ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X b →
           Sy.decode X M L lf = some (run v (Step.State.init v) is).1 :=
-  decode_reachable b lf _ (run_inv hv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
+  decode_reachable b lf _ (run_inv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
 
 theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {sms : Step.Machines ms} →

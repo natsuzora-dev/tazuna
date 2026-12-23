@@ -12,13 +12,13 @@ def cubeChunk : Nat := 4
 
 /-- Search's base of `d` steps with its table, `depthChain`'s. -/
 structure DepthBase {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends BaseIn s.L s.v s.senv where
-  eq : depthChain s.L T.sites s.v s.senv d = toBuild
+  eq : depthChain s.L s.v s.senv d = toBuild
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
 it, each held in that shorter base's table. -/
 structure DepthRun {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends DepthBase s d where
   prefixes : Vector ((t : TermTable) × SentPrefix t) d
-  prefixes_tab : ∀ j : Fin d, prefixes[j.1].1 = (depthChain s.L T.sites s.v s.senv j).tab
+  prefixes_tab : ∀ j : Fin d, prefixes[j.1].1 = (depthChain s.L s.v s.senv j).tab
 
 /-- A depth's run: built once, by the first job that needs it, which claims it; any other job waits for it. -/
 structure DepthCell {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) where
@@ -32,11 +32,11 @@ variable (solver : Solver) {c : CheckedSpec T W} (s : CheckedService c)
 
 /-- The base of `d` steps: the base of one step fewer with a step added in a fork of that base's table. -/
 def depthBase : (d : Nat) → ((j : Fin d) → DepthRun s j) → DepthBase s d
-  | 0, _ => ⟨depthChain s.L T.sites s.v s.senv 0, rfl⟩
+  | 0, _ => ⟨depthChain s.L s.v s.senv 0, rfl⟩
   | d + 1, shorter =>
     let p := (shorter ⟨d, by omega⟩).toDepthBase
-    ⟨BaseIn.extend s.L T.sites s.v s.senv p.toBuild,
-      congrArg (BaseIn.extend s.L T.sites s.v s.senv) p.eq⟩
+    ⟨BaseIn.extend s.L s.v s.senv p.toBuild,
+      congrArg (BaseIn.extend s.L s.v s.senv) p.eq⟩
 
 /-- The script of the base `Bj`'s assertions with the declarations of the base `Bd`, held in `Bj`'s table. -/
 def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) : Script Bj.tab :=
@@ -113,7 +113,7 @@ def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxSteps + 1
     pure fun j => Fin.lastCases (motive := fun j => DepthRun s j) r shorter j
 
 def depthBases (rs : (j : Fin (s.b.maxSteps + 1)) → DepthRun s j) :
-    DepthBases s.L T.sites s.v s.senv := fun j =>
+    DepthBases s.L s.v s.senv := fun j =>
   if h : j < s.b.maxSteps + 1 then
     let r := rs ⟨j, h⟩
     some ⟨r.toBuild, r.eq⟩
@@ -126,7 +126,7 @@ cubes of each length, and the check that they cover each length. -/
 structure NoModel {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv)
     (dead : PickKind s.v → Bool)
     where
-  base : DepthBases s.L T.sites s.v s.senv
+  base : DepthBases s.L s.v s.senv
   certs : List CoverCert
   ok : certOk cube dead base 1 certs = true
 
@@ -147,7 +147,7 @@ section
 variable {c : CheckedSpec T W} {s : CheckedService c}
 
 theorem NoModel.reach_sound {g : BehaviorTarget}
-    (nm : NoModel s (reachCube s.L T.sites s.v s.senv g) (fun _ => false))
+    (nm : NoModel s (reachCube s.L s.v s.senv g) (fun _ => false))
     (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
     (hin : RunIn s.L s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
@@ -157,8 +157,8 @@ theorem NoModel.reach_sound {g : BehaviorTarget}
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
 theorem NoModel.break_sound {g : FaultTarget}
-    {asks : KindAnswers s.L T.sites s.v (c.checked s.v s.mem) s.senv s.coded}
-    (nm : NoModel s (breakCube s.L T.sites s.v s.senv g) (breakDead g asks))
+    {asks : KindAnswers s.L s.v (c.checked s.v s.mem) s.senv s.coded}
+    (nm : NoModel s (breakCube s.L s.v s.senv g) (breakDead g asks))
     (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
     (hin : RunIn s.L s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
@@ -294,10 +294,10 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-def breakAnyDead {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    {chk : Checked P W v} {lf : LayoutFacts v}
+def breakAnyDead {L : Layout T} {v : ServiceV T} [Runnable v]
+    {chk : Checked v} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
-    (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v chk senv coded)) :
+    (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L v chk senv coded)) :
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => do
     let q := e.ask.toQuestionEnv
@@ -309,10 +309,10 @@ def breakAnyDead {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v
 behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
 builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
-  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L T.sites s.v s.senv g)
+  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
-  | brk (g : FaultTarget) (asks : KindAnswers s.L T.sites s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L s.v s.senv}
-    {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L T.sites s.v s.senv g) (hd : dead = breakDead g asks)
+  | brk (g : FaultTarget) (asks : KindAnswers s.L s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L s.v s.senv}
+    {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
 def Searched.target {c : CheckedSpec T W} {s : CheckedService c} : Searched s → Target
@@ -364,8 +364,8 @@ def searchStage (r : Session) (p : Proven r.spec.checked) (e : Explored r.spec.c
         { toAimed := ⟨res.target, o⟩, flow := .searched p e l, testInput := tr.map (file, ·) }
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
       -- The kinds' steps, built once for the service's fault targets.
-      let ks : {xs // xs = kindAsks L _ v (c.checked sv.v sv.mem) sv.senv sv.coded} :=
-          ⟨kindAsks L _ v (c.checked sv.v sv.mem) sv.senv sv.coded, rfl⟩
+      let ks : {xs // xs = kindAsks L v (c.checked sv.v sv.mem) sv.senv sv.coded} :=
+          ⟨kindAsks L v (c.checked sv.v sv.mem) sv.senv sv.coded, rfl⟩
       let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String (List Bool))) ←
         if hf : taken.any (·.target matches .fault _) then do
           let t ← pool.start (breakAnyDead solver inputs si ks.1)
@@ -374,11 +374,11 @@ def searchStage (r : Session) (p : Proven r.spec.checked) (e : Explored r.spec.c
       let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (JudgedTarget v)) :=
         match t, ht with
         | ⟨⟨.behavior g, o⟩, .toSearch p _ e, _⟩, _ => do
-          return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L _ v sv.senv g)
+          return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L v sv.senv g)
               (fun _ _ => ⟨_, rfl⟩) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
         | ⟨⟨.fault g, o⟩, .toSearch p h' e, _⟩, ht =>
-          let asks : IO (Except String (KindAnswers L _ v (c.checked sv.v sv.mem) sv.senv sv.coded)) := do
+          let asks : IO (Except String (KindAnswers L v (c.checked sv.v sv.mem) sv.senv sv.coded)) := do
             match ← IO.ofExcept (← IO.wait (anyDead (List.any_eq_true.2 ⟨_, List.mem_filter.2 ⟨ht, rfl⟩, rfl⟩))) with
             | .error m => return .error m
             | .ok any =>
@@ -399,7 +399,7 @@ def searchStage (r : Session) (p : Proven r.spec.checked) (e : Explored r.spec.c
             match ← asks with
             | .error m => pure (.error m)
             | .ok asks =>
-              let res ← searchDepths solver sv (Target.fault g).idInService builders ds (breakCube L _ v sv.senv g)
+              let res ← searchDepths solver sv (Target.fault g).idInService builders ds (breakCube L v sv.senv g)
                 (fun B ps => breakCube_some ps.2 B) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)

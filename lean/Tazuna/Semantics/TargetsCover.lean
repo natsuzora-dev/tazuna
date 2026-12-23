@@ -19,12 +19,12 @@ constructor of its rejection type and its invalid targets; per query its resolve
 event per variant a step can write (`writtenVariants`); a request per external command or query some requester can send
 (`shapes`), once however many requesters can. Targets are responses to request lines, so a request only the service
 sends has none. -/
-def targets (P : List (AnySite T)) (v : ServiceV T) (rules : RuleNames) : List BehaviorTarget :=
+def targets (v : ServiceV T) (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
     .accepted x.name :: (variantsOf T x.rejection).map (.rejected x.name) ++
       invalidTargets rules .command x.name v.caller x.callers.1) ++
   (v.queries.flatMap fun q => .resolved q.name :: invalidTargets rules .query q.name v.caller q.callers.1) ++
-  (writtenVariants P v).map .event ++
+  (writtenVariants v).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
 theorem invalidCaller_covered {rules : RuleNames} {of : CallKind} {name : String} {c : Ty} {callers : List (c.den0 T)}
@@ -42,10 +42,10 @@ theorem invalidRule_covered {rules : RuleNames} {of : CallKind} {name n : String
   simp only [invalidTargets]
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
-theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hv : v.Reach P W) {rules : RuleNames} (hr : RulesListed v rules) {s : State v}
-    (hs : Step.PendingInv P s)
-    (x : Input v) : ∀ c ∈ classes v x (step v s x), c ∈ targets P v rules := by
+theorem classes_covered {v : ServiceV T} [Runnable v]
+    {rules : RuleNames} (hr : RulesListed v rules) {s : State v}
+    (hs : Step.PendingInv s)
+    (x : Input v) : ∀ c ∈ classes v x (step v s x), c ∈ targets v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
   rcases hc with (hc | ⟨ev, hev, rfl⟩) | ⟨o, ho, rfl⟩
@@ -54,7 +54,7 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
       obtain ⟨hinv, hrej⟩ := step_command_outcome s i caller payload
       have inCmd : ∀ g, g ∈ (BehaviorTarget.accepted (v.commands.get i).name ::
             (variantsOf T (v.commands.get i).rejection).map (.rejected (v.commands.get i).name)) ++
-          invalidTargets rules .command (v.commands.get i).name v.caller (v.commands.get i).callers.1 → g ∈ targets P v rules :=
+          invalidTargets rules .command (v.commands.get i).name v.caller (v.commands.get i).callers.1 → g ∈ targets v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       cases ho : (step v s (.command i caller payload)).outcome with
@@ -89,7 +89,7 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
     | query i caller payload =>
       have inQ : ∀ g, g ∈ BehaviorTarget.resolved (v.queries.get i).name ::
           invalidTargets rules .query (v.queries.get i).name v.caller (v.queries.get i).callers.1 →
-          g ∈ targets P v rules := fun g hg =>
+          g ∈ targets v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       cases ho : (step v s (.query i caller payload)).outcome with
@@ -116,17 +116,17 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
             exact inQ _ (List.mem_cons_of_mem _ (invalidRule_covered (hr.2 i payload n hn)))
         | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [responseClasses] at hc
     | response _ _ | event _ _ | clock _ | timer _ => simp [responseClasses] at hc
-  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, step_written hv hs x ev hev, rfl⟩))
+  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, step_written s x ev hev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
-    obtain ⟨y, hy⟩ := (step_inv hv s hs x).shaped p hp
+    obtain ⟨y, hy⟩ := (step_inv s hs x) p hp
     obtain ⟨sh, hsh, fx, h⟩ := pendingOf_mem (shapes v) p.id y
     rw [hy] at h
     rw [h]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
-theorem targets_cover {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hv : v.Reach P W) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
-    ∀ c ∈ classes v x (step v s x), c ∈ targets P v (ruleNamesOf v) :=
-  classes_covered hv (rulesListed_ofIr v) hs x
+theorem targets_cover {v : ServiceV T} [Runnable v]
+    {s : State v} (hs : Step.PendingInv s) (x : Input v) :
+    ∀ c ∈ classes v x (step v s x), c ∈ targets v (ruleNamesOf v) :=
+  classes_covered (rulesListed_ofIr v) hs x
 
 end Tazuna.Ir

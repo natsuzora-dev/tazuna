@@ -43,18 +43,18 @@ def KindStatus.Reads (L : Layout T) (k : KindStatus) (qs : List (Question L v lf
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L lf.table q.ask) ∧
     ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L lf.table q.ask ∨ q.goalFalse = true)
 
-def StatusesRead (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+def StatusesRead (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (ks : List (SymInput lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
-    ∀ p ∈ ks, ∃ gs qs, questions L P v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
+    ∀ p ∈ ks, ∃ gs qs, questions L v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
 
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
-  [Runnable v] {chk : Checked P W v}
+  [Runnable v] {chk : Checked v}
   {coded : StateCoded L lf}
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
@@ -78,10 +78,10 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
   | skipped => exact absurd rfl (hskip _ hst)
 
 theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
-      questions L P v senv chk coded inp = (gs, qs) ∧ k.Reads L qs ∧
+      questions L v senv chk coded inp = (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true := by
   have hall := faultVerdict_open h
   intro inp hinp
@@ -95,10 +95,10 @@ theorem faultVerdict_obligations {g : FaultTarget} {fits : Bool}
     List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, by simp [hm]⟩, rfl⟩⟩
 
 theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L P v chk senv coded ks)
+    {ks : List (SymInput lf senv.nT × KindStatus)} (hr : StatusesRead L v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
     fits = true ∧ ∀ inp ∈ proveInputs v lf senv.nT
-    (stateWidth v), FaultObligation L P v chk senv coded g False inp := by
+    (stateWidth v), FaultObligation L v chk senv coded g False inp := by
   have hb : fits = true ∧ (ks.map (·.2)).all (·.bound == .unsat) = true := by
     unfold faultVerdict at h
     simp only at h
@@ -122,7 +122,7 @@ theorem faultVerdict_proved_obligations {g : FaultTarget} {fits : Bool}
 
 theorem faultVerdict_proved (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput lf senv.nT × KindStatus)}
-    (hr : StatusesRead L P v chk senv coded ks) (h0 : initFits L lf = true)
+    (hr : StatusesRead L v chk senv coded ks) (h0 : initFits L lf = true)
     (h : faultVerdict g (inputsFit L lf) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
@@ -133,7 +133,7 @@ theorem faultVerdict_proved (he : v.Equivariant)
 
 theorem faultVerdict_within (he : v.Equivariant)
     {g : FaultTarget} {fits : Bool} {ks : List (SymInput lf senv.nT × KindStatus)}
-    (hr : StatusesRead L P v chk senv coded ks)
+    (hr : StatusesRead L v chk senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)

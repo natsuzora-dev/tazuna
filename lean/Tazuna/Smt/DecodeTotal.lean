@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {M : SolverModel} {L : Layout T} 
 
 theorem sorted_of_varSorted {T : TypeTable} {t : Ty} {w : Val} (ht : t.isStructureFree T = true)
     (h : VarSorted L T t w) : Sorted L T t w := by
@@ -98,19 +98,19 @@ theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {X : TermTab
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 
 /-- Where a step question's context holds and its variables are in their sorts, the step's state variables and its input
 variables decode. -/
-theorem questions_decode [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem questions_decode [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     (hbase : inp.base = stateWidth v) {gs : List FaultTarget}
-    {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs))
+    {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n))
     (hctx : ∀ a ∈ q.ask.contextScript.tree.asserts, Holds M a) :
-    ∃ s x, (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
+    ∃ s x, (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x := by
   have htys := questions_tys hq q hqm
   rw [htys] at hM
@@ -119,11 +119,11 @@ theorem questions_decode [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v}
   have hip := sorted_append_right hM fun t ht => lf.isStructureFree_push (inp.kind.tys_within t ht) (hin t ht)
   have hip' : ∀ n (h : n < inp.tys.length), Sorted L T inp.tys[n] (M.vars ((stateTys v).length + n)) := fun n h =>
     (lf.Sorted_push _ (inp.kind.tys_within _ (List.getElem_mem h)) _).1 (hip n h)
-  have K := stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)
+  have K := stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
   have hctx' := (q.ask.contextScript.holds_iff M).1 hctx
-  have hX : ∀ c ∈ (stepAsk L P v senv chk coded inp).kind.val.context,
-      (stepAsk L P v senv chk coded inp).kind.tab.Holds M c := by
+  have hX : ∀ c ∈ (stepAsk L v senv chk coded inp).kind.val.context,
+      (stepAsk L v senv chk coded inp).kind.tab.Holds M c := by
     rcases mem_questions hq hqm with rfl | ⟨j, g, f, -, rfl⟩
     · exact hctx'
     · exact fun c h => hctx' c (List.mem_append_left _ h)

@@ -13,10 +13,6 @@ variable {T : Program}
 section
 variable (P : List (AnySite T))
 
-structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : Prop where
-  site : f.asSite ∈ P
-  used : ∀ s ∈ f.row (T.code.reached sitesC), s ∈ P
-
 def OwnRequestV.Reach {e : Ty} : OwnRequestV T e → Prop
   | .command _ _ _ _ onResponse _ | .query _ _ _ _ onResponse _ => onResponse.asSite ∈ P
 
@@ -26,125 +22,86 @@ def RequestV.Reach {e : Ty} : RequestV T e → Prop
 
 variable (W : NodeRef → Prop)
 
-structure RuleV.Reach {t : Ty} (r : RuleV T t) : Prop where
-  holds : r.holds.asSite ∈ P
-  ref : W r.ref
-
-structure CommandEntry.Reach {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
-  validates : ∀ r ∈ x.validates, r.Reach P W
-  decide : x.decide.asSite ∈ P
-  ensures : ∀ r ∈ x.ensures, r.Reach P W
+structure CommandEntry.Placed {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop where
+  validates : ∀ r ∈ x.validates, W r.ref
+  ensures : ∀ r ∈ x.ensures, W r.ref
   ref : W x.ref
 
-structure QueryEntry.Reach {d : Ty} {s : Side} (x : QueryEntry T d s) : Prop where
-  validates : ∀ r ∈ x.validates, r.Reach P W
-  resolve : x.resolve.asSite ∈ P
+structure QueryEntry.Placed {d : Ty} {s : Side} (x : QueryEntry T d s) : Prop where
+  validates : ∀ r ∈ x.validates, W r.ref
   ref : W x.ref
 
-def DeclaredV.Reach {d e c : Ty} : DeclaredV T d e c → Prop
-  | .command x => x.Reach P W
-  | .query x => x.Reach P W
-  | .ownCommand x => x.Reach P W
-  | .ownQuery x => x.Reach P W
+def DeclaredV.Placed {d e c : Ty} : DeclaredV T d e c → Prop
+  | .command x => x.Placed W
+  | .query x => x.Placed W
+  | .ownCommand x => x.Placed W
+  | .ownQuery x => x.Placed W
   | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => W pl
 
 def LatenessV.Placed : LatenessV → Prop
   | .lateByAtMost _ pl => W pl
   | .unbounded => True
 
-structure TimersV.Reach {k s d : Ty} (t : TimersV T k s d) : Prop where
-  due : t.due.asSite ∈ P
-  lateness : t.lateness.Placed W
-
-structure MachineV.Reach {d e : Ty} (m : MachineV T d e) : Prop where
-  entry : m.entry.Reach P
-  instances : m.instances.asSite ∈ P
-  on : m.on.asSite ∈ P
-  timers : ∀ t ∈ m.timers, t.Reach P W
-  invariants : ∀ r ∈ m.invariants, r.Reach P W
+structure MachineV.Placed {d e : Ty} (m : MachineV T d e) : Prop where
+  timers : ∀ t ∈ m.timers, t.lateness.Placed W
+  invariants : ∀ r ∈ m.invariants, W r.ref
   ref : W m.ref
 
-structure ReactionV.Reach {d e : Ty} (x : ReactionV T d e) : Prop where
-  react : x.react.Reach P
-  ref : W x.ref
-
-structure DeadlineV.Reach {N : Type} {d e : Ty} (x : DeadlineV T N d e) : Prop where
-  after : x.after.asSite ∈ P
-  then_ : x.then_.asSite ∈ P
-  at_ : x.at_.asSite ∈ P
-  ref : W x.ref
-
-structure SubscriptionDecl.Reach {e : Ty} (x : SubscriptionDecl T e) : Prop where
-  wrap : x.wrap.asSite ∈ P
-  ref : W x.ref
-
-structure ServiceOf.Reach {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) :
+structure ServiceOf.Placed {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) :
     Prop where
-  machines : ∀ m ∈ v.machines, m.Reach P W
-  reactions : ∀ x ∈ v.reactions, x.Reach P W
-  apply : v.apply.asSite ∈ P
-  invariants : ∀ r ∈ v.invariants, r.Reach P W
-  declarations : ∀ d ∈ v.declarations, d.Reach P W
-  subscriptions : ∀ x ∈ v.subscriptions, (sub x).Reach P W
-  deadlines : ∀ r ∈ v.deadlines, r.Reach P W
+  machines : ∀ m ∈ v.machines, m.Placed W
+  reactions : ∀ x ∈ v.reactions, W x.ref
+  invariants : ∀ r ∈ v.invariants, W r.ref
+  declarations : ∀ d ∈ v.declarations, d.Placed W
+  subscriptions : ∀ x ∈ v.subscriptions, W (sub x).ref
+  deadlines : ∀ r ∈ v.deadlines, W r.ref
   ref : W v.ref
 
 section
-variable {P W} {Sub : Ty → Type} {N : Type} {sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e} {v : ServiceOf T Sub N}
-  (h : v.Reach P W sub)
+variable {W} {Sub : Ty → Type} {N : Type} {sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e} {v : ServiceOf T Sub N}
+  (h : v.Placed W sub)
 include h
 
-theorem ServiceOf.Reach.commands : ∀ x ∈ v.commands, x.Reach P W := fun _ hx => by
+theorem ServiceOf.Placed.commands : ∀ x ∈ v.commands, x.Placed W := fun _ hx => by
   obtain ⟨d, hd, hx⟩ := List.mem_filterMap.1 hx
   cases d <;> cases hx
   exact h.declarations _ hd
 
-theorem ServiceOf.Reach.queries : ∀ x ∈ v.queries, x.Reach P W := fun _ hx => by
+theorem ServiceOf.Placed.queries : ∀ x ∈ v.queries, x.Placed W := fun _ hx => by
   obtain ⟨d, hd, hx⟩ := List.mem_filterMap.1 hx
   cases d <;> cases hx
   exact h.declarations _ hd
 
-theorem ServiceOf.Reach.ownCommands : ∀ x ∈ v.ownCommands, x.Reach P W := fun _ hx => by
+theorem ServiceOf.Placed.ownCommands : ∀ x ∈ v.ownCommands, x.Placed W := fun _ hx => by
   obtain ⟨d, hd, hx⟩ := List.mem_filterMap.1 hx
   cases d <;> cases hx
   exact h.declarations _ hd
 
-theorem ServiceOf.Reach.ownQueries : ∀ x ∈ v.ownQueries, x.Reach P W := fun _ hx => by
+theorem ServiceOf.Placed.ownQueries : ∀ x ∈ v.ownQueries, x.Placed W := fun _ hx => by
   obtain ⟨d, hd, hx⟩ := List.mem_filterMap.1 hx
   cases d <;> cases hx
   exact h.declarations _ hd
 end
 
-abbrev ServiceDecl.Reach (v : ServiceDecl T) : Prop := ServiceOf.Reach P W (fun s => s) v
+abbrev ServiceDecl.Placed (v : ServiceDecl T) : Prop := ServiceOf.Placed W (fun s => s) v
 
-abbrev ServiceIn.Reach {O N : Type} (v : ServiceIn T O N) : Prop := ServiceOf.Reach P W
-    (·.toSubscriptionDecl) v.toServiceOf
+abbrev UnresolvedService.Placed (v : UnresolvedService T) : Prop := ServiceOf.Placed W (·.toSubscriptionDecl) v.toServiceOf
 
 structure ExternalV.Placed (x : ExternalV T) : Prop where
   declarations : ∀ d ∈ x.declarations, W d.ref
   ref : W x.ref
 
-structure UnresolvedSpec.Reach (s : UnresolvedSpec T) : Prop where
-  services : ∀ v ∈ s.services, v.Reach P W
+structure UnresolvedSpec.Placed (s : UnresolvedSpec T) : Prop where
+  services : ∀ v ∈ s.services, v.Placed W
   externals : ∀ x ∈ s.externals, x.Placed W
 
-def CollectionV.Reach {d : Ty} : CollectionV T d → Prop
-  | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
-  | .instances .. => True
-
-structure BoundV.Reach {N : Type} {d : Ty} (x : BoundV T N d) : Prop where
-  of : x.of.Reach P
-  ref : W x.ref
-
-def BoundV.ReachAt {d : Ty} : NodeRef ⊕ BoundV T Int d → Prop
+def BoundV.PlacedAt {d : Ty} : NodeRef ⊕ BoundV T Int d → Prop
   | .inl pl => W pl
-  | .inr x => x.Reach P W
+  | .inr x => W x.ref
 
-theorem BoundV.ofField_reach {d : Ty} {most : Int} {ref : NodeRef} (hp : W ref) : {c : Ty} →
-    {f : Fun T (Ty.fn [d] c)} →
-    f.asSite ∈ P → BoundV.ReachAt P W (BoundV.ofField most ref c f) := by
-  intro c f hf
-  cases c <;> first | exact hp | exact ⟨hf, hp⟩
+theorem BoundV.ofField_placed {d : Ty} {most : Int} {ref : NodeRef} (hp : W ref) {c : Ty} {f : Fun T (Ty.fn [d] c)} :
+    BoundV.PlacedAt W (BoundV.ofField most ref c f) := by
+  cases c <;> exact hp
 
 structure ValuesForV.Placed {N : Type} (x : ValuesForV T N) : Prop where
   values : W x.values.ref
@@ -155,8 +112,8 @@ structure ExploreV.Placed {N : Type} (x : ExploreV T N) : Prop where
   valuesExcept : ∀ y ∈ x.valuesExcept, y.Placed W
   ref : W x.ref
 
-structure ScopeV.Reach {N : Type} (sc : ScopeV T N) : Prop where
-  except : ∀ x ∈ sc.except, x.Reach P W
+structure ScopeV.Placed {N : Type} (sc : ScopeV T N) : Prop where
+  except : ∀ x ∈ sc.except, W x.ref
   notCollections : ∀ pl ∈ sc.notCollections, W pl
   values : W sc.values.ref
   valuesExcept : ∀ y ∈ sc.valuesExcept, y.Placed W
@@ -165,8 +122,8 @@ structure ScopeV.Reach {N : Type} (sc : ScopeV T N) : Prop where
   exploreRef : W sc.exploreRef
   searchRef : W sc.searchRef
 
-structure ModelV.Reach {N : Type} (m : ModelV T N) : Prop where
-  scopes : ∀ sc ∈ m.scopes, sc.Reach P W
+structure ModelV.Placed {N : Type} (m : ModelV T N) : Prop where
+  scopes : ∀ sc ∈ m.scopes, sc.Placed W
   budgets : ∀ b ∈ m.budgets, W b.ref
   ref : W m.ref
 
@@ -179,34 +136,33 @@ def Ty.entries {T : Signatures} {k v : Ty} (x : (Ty.table k v).den T) : List (k.
 def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .closure, [t], f => (f : Fun T t).asSite ∈ P
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
-  | .rule, [_], x => (x : RuleV T _).Reach P W
+  | .rule, [_], x => W (x : RuleV T _).ref
   | .request, [_], x => RequestV.Reach P x
-  | .requestClosure, [.fn _ _], f => RequestFun.Reach P f
-  | .command, [_, _, _, _, _], x => CommandEntry.Reach P W x.1
-  | .query, [_, _, _, _], x => QueryEntry.Reach P W x.1
-  | .ownCommand, [_, _, _, _], x => CommandEntry.Reach P W x.1
-  | .ownQuery, [_, _, _], x => QueryEntry.Reach P W x.1
-  | .declared, [_, _, _], d => DeclaredV.Reach P W d
-  | .subscription, [_], x => SubscriptionDecl.Reach P W x
-  | .deadline, [_, _], r => DeadlineV.Reach P W r
-  | .bound, [_], x => BoundV.ReachAt P W x
+  | .command, [_, _, _, _, _], x => CommandEntry.Placed W x.1
+  | .query, [_, _, _, _], x => QueryEntry.Placed W x.1
+  | .ownCommand, [_, _, _, _], x => CommandEntry.Placed W x.1
+  | .ownQuery, [_, _, _], x => QueryEntry.Placed W x.1
+  | .declared, [_, _, _], d => DeclaredV.Placed W d
+  | .subscription, [_], x => W (x : SubscriptionDecl T _).ref
+  | .deadline, [_, _], r => W (r : DeadlineV T Int _ _).ref
+  | .bound, [_], x => BoundV.PlacedAt W x
   | .bounds, [_], x =>
-    (∀ c ∈ (x : Int × List (NodeRef ⊕ BoundV T Int _) × NodeRef).2.1, BoundV.ReachAt P W c) ∧ W x.2.2
+    (∀ c ∈ (x : Int × List (NodeRef ⊕ BoundV T Int _) × NodeRef).2.1, BoundV.PlacedAt W c) ∧ W x.2.2
   | .explore, _, x => (x : ExploreV T Int).Placed W
   | .search, _, x => W (x : Int × NodeRef).2
   | .values, _, x => W (x : ValuesV Int).ref
   | .valuesFor, _, x => (x : ValuesForV T Int).Placed W
   | .budgets, _, x => ∀ b ∈ (show List (BudgetV Int) from x), W b.ref
-  | .scope, _, sc => (sc : ScopeV T Int).Reach P W
-  | .model, _, m => (m : ModelV T Int).Reach P W
-  | .machine, [_, _], m => MachineV.Reach P W m
+  | .scope, _, sc => (sc : ScopeV T Int).Placed W
+  | .model, _, m => (m : ModelV T Int).Placed W
+  | .machine, [_, _], m => MachineV.Placed W m
   | .lateness, _, x => (x : LatenessV).Placed W
-  | .timers, [r, k, s], x => ∀ t ∈ (show Option (TimersV T k s r) from x), t.Reach P W
-  | .reaction, [_, _], x => ReactionV.Reach P W x
+  | .timers, [r, k, s], x => ∀ t ∈ (show Option (TimersV T k s r) from x), t.lateness.Placed W
+  | .reaction, [_, _], x => W (x : ReactionV T _ _).ref
   | .external, _, x => (x : ExternalV T).Placed W
-  | .service, [_], v => ServiceDecl.Reach P W v.1
-  | .anyService, _, v => ServiceDecl.Reach P W v
-  | .spec, _, s => (s : UnresolvedSpec T).Reach P W
+  | .service, [_], v => ServiceDecl.Placed W v.1
+  | .anyService, _, v => ServiceDecl.Placed W v
+  | .spec, _, s => (s : UnresolvedSpec T).Placed W
   | _, _, _ => True
 
 /-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of `P`,
@@ -483,26 +439,21 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     exact Prim.tableLookup_ind (Reach P W _) t k rej next
       (fun e he => Reach_fn.1 hn (e.2, ()) ⟨(Reach_table.1 ht e he).2, trivial⟩) (Reach_adt.2 ⟨hr, trivial⟩)
   case machine =>
-    rintro ⟨inst, init, on, tm, req, inv, ⟨⟩⟩ ⟨hi, -, ho, ht, he, hv, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 he, Reach_dsl.1 hi, Reach_dsl.1 ho, Reach_dsl.1 ht, reach_dsls P W hv, hpl⟩
+    rintro ⟨inst, init, on, tm, req, inv, ⟨⟩⟩ ⟨-, -, -, ht, -, hv, -⟩
+    exact Reach_dsl.2 ⟨Reach_dsl.1 ht, reach_dsls P W hv, hpl⟩
   case timers =>
-    rintro ⟨f, late, ⟨⟩⟩ ⟨hf, hl, -⟩
+    rintro ⟨f, late, ⟨⟩⟩ ⟨-, hl, -⟩
     refine Reach_dsl.2 fun t ht => ?_
     obtain rfl := Option.some.inj ht
-    exact ⟨Reach_dsl.1 hf, Reach_dsl.1 hl⟩
+    exact Reach_dsl.1 hl
   case noTimers => intro _ _; exact Reach_dsl.2 fun t ht => by cases ht
   case anyService =>
     rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩
-    have h' : ServiceDecl.Reach P W _ := Reach_dsl.1 hv
+    have h' : ServiceDecl.Placed W _ := Reach_dsl.1 hv
     exact Reach_dsl.2 h'
-  case reaction => rintro ⟨react, ⟨⟩⟩ ⟨hr, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hr, hpl⟩
-  case deadline =>
-    rintro ⟨after, then_, within, at_, ⟨⟩⟩ ⟨ha, ht, -, hd, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 ha, Reach_dsl.1 ht, Reach_dsl.1 hd, hpl⟩
   case bound =>
-    rintro ⟨f, maxItems, ⟨⟩⟩ ⟨hf, -⟩
-    exact Reach_dsl.2 (BoundV.ofField_reach P W hpl (Reach_dsl.1 hf))
-  case instancesBound => intro _ _; exact Reach_dsl.2 (show BoundV.Reach P W _ from ⟨trivial, hpl⟩)
+    rintro ⟨f, maxItems, ⟨⟩⟩ -
+    exact Reach_dsl.2 (BoundV.ofField_placed W hpl)
   case valuesFor => rintro ⟨input, vs, ⟨⟩⟩ ⟨-, hv, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hv, hpl⟩
   case explore =>
     rintro ⟨maxDepth, maxStates, advances, vs, except, ⟨⟩⟩ ⟨-, -, -, hv, he, -⟩
@@ -517,7 +468,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     rintro ⟨v, b, ex, search, ⟨⟩⟩ ⟨-, hb, he, hs, -⟩
     have hb := Reach_dsl.1 hb
     have he : ExploreV.Placed W ex := Reach_dsl.1 he
-    refine Reach_dsl.2 (show ScopeV.Reach P W _ from ⟨fun x hx => ?_, fun x hx => ?_, he.values, he.valuesExcept, hpl, hb.2,
+    refine Reach_dsl.2 (show ScopeV.Placed W _ from ⟨fun x hx => ?_, fun x hx => ?_, he.values, he.valuesExcept, hpl, hb.2,
       he.ref, Reach_dsl.1 hs⟩)
     all_goals
       obtain ⟨c, hc, hx⟩ := List.mem_filterMap.1 hx
@@ -529,23 +480,21 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
   case model =>
     rintro ⟨resourceLimit, tryLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hb, hc, -⟩
     exact Reach_dsl.2 ⟨reach_dsls P W hc, Reach_dsl.1 hb, hpl⟩
-  case rule => rintro ⟨name, holds, ⟨⟩⟩ ⟨-, hh, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hh, hpl⟩
   case command =>
-    rintro ⟨callers, validates, decide, ensures, ⟨⟩⟩ ⟨-, ha, hd, he, -⟩
-    exact Reach_dsl.2 ⟨reach_dsls P W ha, Reach_dsl.1 hd, reach_dsls P W he, hpl⟩
+    rintro ⟨callers, validates, decide, ensures, ⟨⟩⟩ ⟨-, ha, -, he, -⟩
+    exact Reach_dsl.2 ⟨reach_dsls P W ha, reach_dsls P W he, hpl⟩
   case query =>
-    rintro ⟨callers, validates, resolve, ⟨⟩⟩ ⟨-, ha, hr, -⟩
-    exact Reach_dsl.2 ⟨reach_dsls P W ha, Reach_dsl.1 hr, hpl⟩
+    rintro ⟨callers, validates, resolve, ⟨⟩⟩ ⟨-, ha, -⟩
+    exact Reach_dsl.2 ⟨reach_dsls P W ha, hpl⟩
   case ownCommand =>
-    rintro ⟨validates, decide, ensures, ⟨⟩⟩ ⟨ha, hd, he, -⟩
-    exact Reach_dsl.2 ⟨reach_dsls P W ha, Reach_dsl.1 hd, reach_dsls P W he, hpl⟩
+    rintro ⟨validates, decide, ensures, ⟨⟩⟩ ⟨ha, -, he, -⟩
+    exact Reach_dsl.2 ⟨reach_dsls P W ha, reach_dsls P W he, hpl⟩
   case ownQuery =>
-    rintro ⟨validates, resolve, ⟨⟩⟩ ⟨ha, hr, -⟩
-    exact Reach_dsl.2 ⟨reach_dsls P W ha, Reach_dsl.1 hr, hpl⟩
+    rintro ⟨validates, resolve, ⟨⟩⟩ ⟨ha, -⟩
+    exact Reach_dsl.2 ⟨reach_dsls P W ha, hpl⟩
   case declareCommand | declareQuery | declareOwnCommand | declareOwnQuery =>
     rintro ⟨x, ⟨⟩⟩ ⟨hx, -⟩
     have h' := Reach_dsl.1 hx; exact Reach_dsl.2 h'
-  case subscribe => rintro ⟨name, wrap, ⟨⟩⟩ ⟨-, hw, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hw, hpl⟩
   case external =>
     rintro ⟨name, declarations, ⟨⟩⟩ ⟨-, hd, -⟩
     refine Reach_dsl.2 ⟨fun d hd' => ?_, hpl⟩
@@ -553,15 +502,15 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     have := reach_dsls P W hd x hx
     cases x <;> cases hd' <;> exact this
   case service =>
-    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, deadline, limit, ⟨⟩⟩ ⟨-, -, ha, hd, hs, hm, hx, hi, hr, -, -⟩
-    exact Reach_dsl.2 ⟨reach_dsls P W hm, reach_dsls P W hx, Reach_dsl.1 ha, reach_dsls P W hi, reach_dsls P W hd,
-      reach_dsls P W hs, reach_dsls P W hr, hpl⟩
+    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, deadline, limit, ⟨⟩⟩ ⟨-, -, -, hd, hs, hm, hx, hi, hr, -, -⟩
+    exact Reach_dsl.2 ⟨reach_dsls P W hm, reach_dsls P W hx, reach_dsls P W hi, reach_dsls P W hd, reach_dsls P W hs,
+      reach_dsls P W hr, hpl⟩
   case spec =>
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, he, -⟩
     refine Reach_dsl.2 ⟨fun v hv => ?_, reach_dsls P W he⟩
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
-    have h : ServiceDecl.Reach P W w := Reach_dsl.1 (Reach_list.1 hs w hw)
-    refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.declarations, fun x hx => ?_, h.deadlines, h.ref⟩
+    have h : ServiceDecl.Placed W w := Reach_dsl.1 (Reach_list.1 hs w hw)
+    refine ⟨h.machines, h.reactions, h.invariants, h.declarations, fun x hx => ?_, h.deadlines, h.ref⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h.subscriptions y hy
   case externalQuery =>
@@ -602,7 +551,7 @@ abbrev GlobalsReach (gs : List ((t : Ty) × T.GlobalBelow k t)) : Prop :=
   ∀ g ∈ gs, ∀ s ∈ g.2.found.row (T.code.reached sitesC), s ∈ P
 
 abbrev SitesReach (ss : List (SomeSite (T.SiteBelow k))) : Prop :=
-  ∀ r ∈ ss, (⟨r.Γ, r.t, r.site.any⟩ : AnySite T) ∈ P ∧ ∀ s ∈ r.site.found.row (T.code.reached sitesC), s ∈ P
+  ∀ r ∈ ss, (⟨r.Γ, r.t, r.site.any⟩ : AnySite T) ∈ P
 
 mutual
 theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → e.Placed W →
@@ -634,8 +583,8 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → e.Placed 
   | .not _, _, _, _, _, _ => reach_isStructureFree P W _ rfl _
   | .neg _, _, _, _, _, _ => by simp only [Reach]
   | .prim p args h pl, hp, _, _, _, _ => Prim.reach P W p pl hp args h
-  | .close _ _ _, _, hs, _, _, _ => Reach_dsl.2 (hs _ List.mem_cons_self).1
-  | .closeRequest _ _ _ _, _, hs, _, _, _ => Reach_dsl.2 ⟨(hs _ List.mem_cons_self).1, (hs _ List.mem_cons_self).2⟩
+  | .close _ _ _, _, hs, _, _, _ => Reach_dsl.2 (hs _ List.mem_cons_self)
+  | .closeRequest _ _ _ _, _, _, _, _, _ => Reach_dsl.2 trivial
 theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs T k Γ ts) → es.Placed W → SitesReach P (ExprsAt.sites es) →
     GlobalsReach P (ExprsAt.globals es) → (ρ : Ty.dens T Γ) → Reaches P W Γ ρ →
     Reaches P W ts (ExprsAt.eval look es ρ)
@@ -685,7 +634,7 @@ end
 
 theorem uses_split {k : Nat} {Γ : List Ty} {t : Ty} {e : Expr T k Γ t}
     (h : ∀ s ∈ e.reachedWith sitesC (·.row (T.code.reached sitesC)), s ∈ P) : SitesReach P e.sites ∧ GlobalsReach P e.globals :=
-  ⟨fun r hr => ⟨sub_l (sub_l h) _ (List.mem_map.2 ⟨r, hr, rfl⟩), fun s hs => sub_r h s (List.mem_flatMap.2 ⟨r, hr, hs⟩)⟩,
+  ⟨fun r hr => sub_l (sub_l h) _ (List.mem_map.2 ⟨r, hr, rfl⟩),
     fun g hg s hs => sub_r (sub_l h) s (List.mem_flatMap.2 ⟨g, hg, hs⟩)⟩
 
 theorem Program.reach_look (hp : T.code.Placed W) {k : Nat} {t : Ty} (g : T.GlobalBelow k t)
@@ -716,16 +665,5 @@ theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV T d e)
   fun req hr => Reach_dsl.1 (Reach_list.1 (RequestFun.reach_apply P x.react hx ((.inl (data, now, ()), ev, ()))) req hr)
 
 end
-
-theorem shapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
-    {sh : PendingShape T v.declared v.event} (h : sh ∈ shapes v) : sh.InSites P := by
-  obtain ⟨S, hS, hin⟩ := mem_shapes.1 h
-  have hSP : ∀ s ∈ S, s ∈ P := by
-    generalize sh.requester = r at hS
-    simp only [requesterShapes, List.mem_append, List.mem_map] at hS
-    rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · exact (hv.machines m hm).entry.used
-    · exact (hv.reactions x hx).react.used
-  exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
 
 end Tazuna.Ir

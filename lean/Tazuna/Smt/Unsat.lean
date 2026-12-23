@@ -194,13 +194,13 @@ theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken 
 end
 
 section
-variable {T : Ir.Program} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {T : Ir.Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
 
 /-- A question about a target whose goal folds to `false` fails in every model. -/
-theorem questions_goalFalse [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
+theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L P v senv chk coded inp = (gs, qs)) :
+    (hq : questions L v senv chk coded inp = (gs, qs)) :
     ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.Refuted M := by
   intro q hq' hd M
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, hj, rfl⟩

@@ -161,11 +161,6 @@ theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) (x : Reques
   obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 hok
   exact ⟨o, ho, fun id => lf.shapes_eq ▸ atShapes_start hx ho id⟩
 
-theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
-    (hv : v.Reach P W) :
-    ∀ sh ∈ lf.shapes, sh.InSites P :=
-  fun _ h => shapes_inSites hv (lf.mem_shapes h)
-
 end
 
 section

@@ -23,7 +23,7 @@ theorem _root_.Tazuna.Ir.StepKind.isOf_of_pick {x : Input v} {k : StepKind v} (h
     (hr : k.pick ≠ .response) : k.isOf lf x = true := by
   cases k <;> cases x <;> simp_all [StepKind.isOf, Input.pick, StepKind.pick]
 
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 def unrollVals (hc : v.caller.isStructureFree T = true) : Input v → Option (List Val)
   | .query i caller payload => (embedV (T := T) L v.caller (Ty.up _ hc caller)).bind fun c =>
@@ -47,7 +47,7 @@ noncomputable def kindVals (lf : LayoutFacts v) (hc : v.caller.isStructureFree T
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
     {lf : LayoutFacts v}
 
 /-- Where a response's slot holds the request it names, of the shape `k`, the state has that request, of the shape's
@@ -106,7 +106,7 @@ theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem placeCases_split : (cs : List (StepCase v n)) → (b : Nat) →
     ∀ x ∈ (placeCases lf cs b).1, ∃ pre post, (placeCases lf cs b).1 = pre ++ x :: post ∧
@@ -128,7 +128,7 @@ theorem placeCases_mem : (cs : List (StepCase v n)) → (b : Nat) → ∀ c ∈ 
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
     {lf : LayoutFacts v}
 
 theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0 T}
@@ -254,7 +254,7 @@ theorem decode_of_isOf {n : Nat} {inp : SymInput lf n} {x : Input v} {vs : List 
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     (hc : v.caller.isStructureFree T = true)
 
 def SortedIf {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
@@ -300,7 +300,7 @@ theorem kindVals_sorted (k : StepKind v) (x : Input v) :
 end
 
 section
-variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+variable (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v)
     (hc : v.caller.isStructureFree T = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
@@ -320,9 +320,9 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
     rw [h a (by simp), length_flatMap_congr l fun b hb => h b (by simp [hb])]
 
 section
-variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
-    {W : NodeRef → Prop}
-  (chk : Checked P W v) (senv : ServiceEnv L v lf)
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
+    
+  (chk : Checked v) (senv : ServiceEnv L v lf)
 open TermTable
 
 /-- A step part covers a step that takes `x`: where its constants take `x`'s values (`stepVals`) and the goal holds of
@@ -331,9 +331,9 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
     {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {f : Option (PickKind v)} {o : StepPart L v lf senv.nT}
-    (h : OneClaim (P := P) X chk.callerStructureFree senv G S shown i b f o)
+    (h : OneClaim X chk.callerStructureFree senv G S shown i b f o)
     {s : State v} {seen : List IdV} (hR : StateRel X M L lf S s)
-    (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact (T := T) X M L shown seen)
+    (h0 : i = 0 → s.pending = []) (hs : IdsExact (T := T) X M L shown seen)
     {x : Input v} (hvs : (unrollVals L chk.callerStructureFree x).isSome) (hxb : L.written.input x = true)
     (hfit : StepFits L v s x) (hsh : x.Shown seen s)
     (hnu : ∀ w, (step v s x).outcome ≠ .halted (.notEnabled w))
@@ -418,12 +418,12 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
     rw [hkinds]; exact List.mem_filter.2 ⟨hi0, by rw [hpe0]; exact hf⟩
   obtain ⟨k0, hk0, rfl⟩ := List.mem_map.1 hm0
   have hpk0 : X.Holds M k0.picks := (h.picks k0 hk0 M).2 ⟨by rw [hb, hpe0], hhit0⟩
-  exact h.cover M s seen x hR hinv hs ⟨k0, hk0, hpk0⟩ hpicked hxb hfit hsh hgoal
+  exact h.cover M s seen x hR hs ⟨k0, hk0, hpk0⟩ hpicked hxb hfit hsh hgoal
 
 end
 
 section
-variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+variable (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v)
     (hc : v.caller.isStructureFree T = true)
 
 def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
@@ -463,15 +463,15 @@ theorem forall2_sorted_of {L : Layout T} : {tys : List Ty} → {ws : List Val} �
   | _ :: _, _ :: _, ⟨h1, h2⟩, he => ⟨h1 (he _ (by simp)), forall2_sorted_of h2 fun t ht => he t (by simp [ht])⟩
 
 section
-variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
-    {W : NodeRef → Prop}
-  (chk : Checked P W v) (senv : ServiceEnv L v lf)
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
+    
+  (chk : Checked v) (senv : ServiceEnv L v lf)
 open TermTable
 
 theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
     {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
+    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim X hc senv G S shown i b f o)
     (x : Input v) :
     Forall2 (SortedIf L T) o.tys (stepVals L v lf hc senv.nT i b x) ∧ ∀ t ∈ o.tys, t.isStructureFree T = true := by
   rw [h.tys]
@@ -485,13 +485,13 @@ theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFre
 theorem OneClaim.next_vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
     {G : TermTable → (inp : SymInput lf senv.nT) → StepOut L v lf inp.kind → StepAfter L v →
       Tm .bool → Prop} {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim (P := P) X hc senv G S shown i b f o)
+    {f : Option (PickKind v)} {o : StepPart L v lf senv.nT} (h : OneClaim X hc senv G S shown i b f o)
     (x : Input v) : o.next = b + (stepVals L v lf hc senv.nT i b x).length := by
   rw [h.next_eq, forall2_length (h.vals senv x).1]
 
 theorem OneChain.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
     {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
-    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X hc senv S shown i b fs r) :
+    {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT} (h : OneChain X hc senv S shown i b fs r) :
     ∀ {xs : List (Input v)}, fs.length = xs.length →
     Forall2 (SortedIf L T) r.tys (runVals L v lf hc senv.nT i b xs) ∧ ∀ t ∈ r.tys, t.isStructureFree T = true := by
   induction h with
@@ -514,9 +514,9 @@ hold, they are the run, their last state is the run's and the ids they show are 
 theorem OneChain.covers [Runnable v] {X : TermTable}
     {S : SymState L v} {shown : List (Tm .bool × Tm (L.sort .id))} {i b : Nat}
     {fs : List (Option (PickKind v))} {r : UnrollPart L v lf senv.nT}
-    (h : OneChain (P := P) X chk.callerStructureFree senv S shown i b fs r) :
+    (h : OneChain X chk.callerStructureFree senv S shown i b fs r) :
     ∀ {xs : List (Input v)} {s : State v} {seen : List IdV}, PicksFit fs xs → StateRel X M L lf S s →
-    Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact (T := T) X M L shown seen →
+    (i = 0 → s.pending = []) → IdsExact (T := T) X M L shown seen →
     RunFits L v chk.callerStructureFree seen s xs →
     (∀ q (h : q < (runVals L v lf chk.callerStructureFree senv.nT i b xs).length),
       M.vars (b + q) = (runVals L v lf chk.callerStructureFree senv.nT i b xs)[q]) →
@@ -525,14 +525,14 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
       IdsExact (T := T) X M L (shown ++ r.steps.flatMap (·.shows)) (runSeen v seen s xs) := by
   induction h with
   | nil =>
-    intro xs s seen hpk hR _ _ hs _ _
+    intro xs s seen hpk hR _ hs _ _
     cases xs with
     | nil =>
       simp only [UnrollRun, run, runSeen, List.flatMap_nil, List.append_nil]
       exact ⟨nofun, trivial, hR, hs⟩
     | cons => exact hpk.elim
   | @cons S shown i b p fs o r ho _ ih =>
-    intro xs s seen hpk hR hinv h0 hs hfits hvars
+    intro xs s seen hpk hR h0 hs hfits hvars
     cases xs with
     | nil => exact hpk.elim
     | cons x xs =>
@@ -545,10 +545,10 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
         rw [hvars q (by simp; omega)]
         exact List.getElem_append_left h
       obtain ⟨hvs, hxb, hfit1, hsh, hno⟩ := hfit
-      have hc1 := ho.covers chk senv hR hinv h0 hs hvs hxb hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
+      have hc1 := ho.covers chk senv hR h0 hs hvs hxb hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
         (fun _ _ _ hdec a g haf hg hrel => hg ▸ (haf M s x hR hdec hrel).1.2 hno) hf hvars1
-      obtain ⟨hat, -, hshows⟩ := ho.at_ hR hinv hs hc1.1 hc1.2
-      have ih' := ih hfs hat.2.2.1 (step_inv chk.reach s hinv x) (fun h => by omega) (hs.append hshows)
+      obtain ⟨hat, -, hshows⟩ := ho.at_ hR hs hc1.1 hc1.2
+      have ih' := ih hfs hat.2.2.1 (fun h => by omega) (hs.append hshows)
         hfits fun q h => by
           have e : o.next + q = b + ((stepVals L v lf chk.callerStructureFree senv.nT i b x).length + q) := by omega
           rw [e, hvars _ (by simp; omega), List.getElem_append_right (by omega)]
@@ -577,7 +577,7 @@ theorem coverModel_sorted {dts : List Datatype} (hd : L.datatypes? lf.table = so
 /-- A run that fits and whose steps take the picks has a model of the unrolled steps from the initial state: its
 constants are sorted and the steps are the run. -/
 theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : List (Option (PickKind v))}
-    {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 fs r)
+    {r : UnrollPart L v lf senv.nT} (h : OneChain X chk.callerStructureFree senv senv.init [] 0 0 fs r)
     {xs : List (Input v)} (hpk : PicksFit fs xs)
     (hfits : RunFits L v chk.callerStructureFree [] (Step.State.init v) xs) :
     ∃ M : SolverModel, (∀ n (h : n < r.tys.length), VarSorted L lf.table r.tys[n] (M.vars n)) ∧
@@ -586,7 +586,7 @@ theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : Lis
   have hv := h.vals senv (forall2_length hpk)
   have hsrt : ∀ t ∈ r.tys, (L.sort? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [h.sorts]; rfl)
   have hc := h.covers (M := coverModel L lf.table (runVals L v lf chk.callerStructureFree senv.nT 0 0 xs))
-    chk senv hpk ((senv.ok.init.2 _).le hX senv.ok.init.1) Step.init_inv (fun _ => rfl) IdsExact.nil hfits fun q h => by
+    chk senv hpk ((senv.ok.init.2 _).le hX senv.ok.init.1) (fun _ => rfl) IdsExact.nil hfits fun q h => by
       rw [Nat.zero_add]
       exact coverModel_vars (List.getElem?_eq_getElem h)
   obtain ⟨hM, hS⟩ := coverModel_sorted senv.hdatatypes hv.1 hv.2

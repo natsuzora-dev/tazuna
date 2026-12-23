@@ -363,8 +363,7 @@ theorem sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = tru
   | .fn .., he | .param _, he | .dsl .., he => by simp at he
 termination_by t => t.size T
 
-theorem _root_.Tazuna.Ir.Checked.termTys {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : TermTys v := by
+theorem _root_.Tazuna.Ir.Checked.termTys {v : ServiceV T} (hk : Checked v) : TermTys v := by
   have hs := stateTysOk_iff.1 hk.stateTysOk
   have hw : ∀ t ∈ v.wireTys, t.termCoded = true := fun t ht => by
     have h := hk.wire
@@ -431,7 +430,7 @@ theorem shape_within {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shap
   exact ((c.within v hv).decl.machines m hm).1
 
 theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
-  shapes_ground (c.ok v hv) (fun x _ => (c.loaded.ok.2 x.site).1.below rfl) (c.checked v hv).reach
+  shapes_ground (c.ok v hv) fun x => (c.loaded.ok.2 x.site).1.below rfl
 
 /-- The service's record, built once per service: its pending shapes and its layout table. -/
 def LayoutFacts.ofService (U : ProgramUses T) : LayoutFacts v :=
@@ -562,8 +561,6 @@ theorem ownCommandTys_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v
 
 theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) :
     CommandOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v x := by
-  have chk := c.checked v hv
-  have hr := chk.reach.commands x hx
   have hx' := root_command hx
   have ha : ∀ t ∈ [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.after v.data v.caller x.payload], Avail (Layout.ofService lf bnd) T t :=
@@ -579,8 +576,6 @@ theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈
 
 theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
     CommandOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v x := by
-  have chk := c.checked v hv
-  have hr := chk.reach.ownCommands x hx
   have hx' := root_ownCommand hx
   have ha : ∀ t ∈ [Ty.ownCommandContext v.data x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.ownAfter v.data x.payload], Avail (Layout.ofService lf bnd) T t :=
@@ -596,12 +591,10 @@ theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.
 
 theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
     QueryOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v q := by
-  have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.queryContext v.data v.caller q.payload, q.result, q.payload],
       t ∈ useTys lf (requestKinds lf) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inl (.inl (.inr ⟨q, hq, ht⟩)))))
-  have hr := chk.reach.queries q hq
   have hq' := root_query hq
   exact ⟨ruleCodes_sound (avail_use hv (hu _ (by simp))) fun r h =>
     Fun.body_ofService c hv _ (hq'.1 r h),
@@ -612,12 +605,10 @@ theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) 
 
 theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
     QueryOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v q := by
-  have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.ownQueryContext v.data q.payload, q.result, q.payload],
       t ∈ useTys lf (requestKinds lf) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inr ⟨q, hq, ht⟩)))
-  have hr := chk.reach.ownQueries q hq
   have hq' := root_ownQuery hq
   exact ⟨ruleCodes_sound (avail_use hv (hu _ (by simp))) fun r h =>
     Fun.body_ofService c hv _ (hq'.1 r h),
@@ -721,7 +712,6 @@ theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.declare
     lf.got_pull (got_adt (entry_ofService (bnd := bnd) hv lf) a (by rw [lf.altsAt]; exact ha) t (by rw [hat]; exact ht))
   simp only [PendingShape.fields, ExternalKind.fields] at hf
   have hs := lf.mem_shapes hsh
-  have hin := shapes_inSites (c.checked v hv).reach hs
   obtain ⟨r, hr, hr1⟩ := shapes_root hs
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),
     avail_use hv (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inr ⟨_, hsh, rfl⟩)),
@@ -730,7 +720,6 @@ theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.declare
 
 theorem timerDefine_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
     ∀ {t : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) t}, GapsOk W (m.timerDefine gs) := by
-  have hr := (c.checked v hv).reach.machines m hm
   have hg := machineGot_ofService (lf := lf) (bnd := bnd) hv hm
   intro _
   unfold MachineV.timerDefine
@@ -762,8 +751,7 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
     fun m hm => ?_, fun x hx => ?_, fun x hx => commandOk_ofService hv hx, fun q hq => queryOk_ofService hv hq,
     fun x hx => ownCommandOk_ofService hv hx, fun q hq => ownQueryOk_ofService hv hq,
     fun i => ?_, fun key hk => ownOk_ofService hv hk⟩
-  · have hr := chk.reach.machines m hm
-    have hkey : m.key.sorted T = true := by
+  · have hkey : m.key.sorted T = true := by
       have ht := sorted_of_embeddable _ (hms m hm).1
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at ht; exact ht.1
     have hm' := root_machine hm
@@ -860,8 +848,7 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
       exact Closure.define_sound hw.2 (by simpa using hw.1) (avail_of_got hg.event)
     · have hx := hg.reactions x hx
       exact Closure.define_sound hx.code (by simpa using ⟨hx.context, avail_of_got hg.event⟩) (avail_of_got hx.requests)
-    · have hreach := chk.reach.deadlines x hd
-      have hroot := root_deadline hd
+    · have hroot := root_deadline hd
       have hev := avail_of_got hg.event
       have hopt : Avail (Layout.ofService lf bnd) T (Ty.option (.point .ms)) :=
         avail_use hv (by simp [useTys])

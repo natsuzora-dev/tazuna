@@ -33,7 +33,7 @@ theorem anyDue_den {X : TermTable} : {ts : List (Tm .bool)} → {os : List (Opti
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 open TermTable
 
 theorem dues_rel (m : MachineV T d e) {X : TermTable} (dat : d.den0 T) {now : Tm .int} {tnow : Int}
@@ -143,7 +143,7 @@ def timelyT {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) : B
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 def timersFit (S : Ty → Nat) {d e : Ty} (dat : d.den0 T) : {ms : List (MachineV T d e)} → Step.Machines ms → Prop
   | _, .nil => True
@@ -177,7 +177,7 @@ theorem timely_iff_lates (s : State v) (time : Int) :
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- Each machine's timer reads: its slots view its table, and each read of an occupied slot is its instance's timer. -/
@@ -298,7 +298,7 @@ theorem timelyT_keeps {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .b
 end
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {d e : Ty}
+variable (L : Layout T) {d e : Ty}
 
 /-- What a round of timer firings sends: its pending entries and own requests, each with how many they are. -/
 structure RoundIn (L : Layout T) (e : Ty) (t : TermTable) where
@@ -340,7 +340,7 @@ def roundStarts {v : ServiceV T} (lf : LayoutFacts v)
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- What the round sent for `reqs`, numbered from `n0` and `q0`, and how many. -/
@@ -461,7 +461,7 @@ theorem fired_done {lf : LayoutFacts v} (s : State v) (time : Int) {X : TermTabl
 end
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {d e : Ty}
+variable (L : Layout T) {d e : Ty}
 
 variable {L} in
 def splitTerm {m : MachineV T d e} {ms : List (MachineV T d e)} :
@@ -573,7 +573,7 @@ def clockFit {v : ServiceV T} (s : State v) (t : Option (TimerRef v)) : Prop :=
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 /-- What `foundT` reads in `X`: the selected machine's hit, or true when no timer is selected. -/
@@ -707,7 +707,7 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
 end
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- A tick's step from `S` at `time`, firing the timer `tm` names if any: its timeliness, whether the timer is due,
 the second half, and its condition. -/
@@ -753,7 +753,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 open TermTable
 
 def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v)
@@ -763,13 +763,13 @@ def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV 
     else r = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩
   else r = ⟨s, .halted (.notEnabled .timerLate), [], []⟩
 
-theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     (encodeClock L senv live h0 S time tm).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
-      ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (t : Int) (tr : Option (TimerRef v)),
+      ∀ (s : State v), StateRel X M L lf S.val s → ∀ (t : Int) (tr : Option (TimerRef v)),
         X.den M time.id = .int t → TimerDen X M L v.machines (tm.map fun k => ⟨k.1, k.2.tm⟩) tr →
         (∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) → J (Step.start { state := s' } reqs hok)) →
         let r' := (Step.tick s t tr).finish s
@@ -800,7 +800,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   obtain ⟨⟨os, rfh⟩, cf⟩ := rf
   obtain ⟨news, n, owns, no⟩ := R
   obtain ⟨⟨fo, hfoV⟩, cfin⟩ := fr
-  intro M hfA hfI hcfx s hinv hR t tr htime htm hJ
+  intro M hfA hfI hcfx s hR t tr htime htm hJ
   have x12 : t12.Le X := h13.trans hX
   have x11 : t11.Le X := h12.trans x12
   have x10 : t10.Le X := h11.trans x11
@@ -822,14 +822,13 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   have htls := htl X x9
   have hz0 : X.den M z.id = .int ((0 : Nat) : Int) := hz X x4 M
   have ET := hTs M s.data s.machines hR.data hR.machines
-  have hinv0 : Step.PendingInv P ({ s with now := t } : State v) := hinv.congr rfl
   have parts : X.Holds M ct.tm → X.Holds M cf.tm →
       match Step.fire { s with now := t } tr with
       | none => foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = false
       | some (s', reqs) => foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true ∧
           (∀ hok, AccRel X M L lf { state := { s with now := t } } ⟨⟨S.val.data, os.map (·.table), nid.tm, no.tm⟩, news.val, owns.val, []⟩
             S.val.fresh 0 (.ok (Step.start { state := s' } reqs hok))) ∧
-          Step.PendingInv P s' ∧ Step.RequestsReach P reqs ∧ Step.RequestsFrom v reqs := by
+          Step.RequestsFrom v reqs := by
     intro hct hcf
     have hm := (hFs M s.data t S.val.machines s.machines tr hR.data htime hR.machines (ET.2 hct) htm).2 hcf
     have hfire : Step.fire { s with now := t } tr = (Step.fireOpt s.data t tr s.machines).map fun x =>
@@ -843,26 +842,23 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
       rintro ⟨hfb, hrel, reqss, hst', hfl⟩
       have hf : Step.fire { s with now := t } tr = some ({ s with now := t, machines := sms' }, reqs) := by
         rw [hfire, hsel]; rfl
-      obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 tr hf
+      have hfrom := Step.fire_from hf
       obtain ⟨hcnt, hnews, hcntO, hown⟩ := hRSs M reqss hst'
         (fun x hx => hshp x (hfrom x (hfl ▸ hx)) (Runnable.fire _ _ _ hf x (hfl ▸ hx))) s.nextId 0 hR.nextId hz0
       rw [hfl] at hcnt hnews hcntO hown
       have hn' : X.den M nid.id = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int) := by
         rw [hnid X x7 M, TmIn.lift_id]; erw [hR.nextId, hcnt]; simp [Val.toInt]
       have hq : X.den M no.id = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int) := by rw [hcntO]; simp
-      exact ⟨hfb, fun hok => fired_done (lf := lf) s t rfl ⟨hR.data, hrel⟩ hR.fresh ⟨hn', hq⟩ hnews hown hok, hinv', hreach,
-        hfrom⟩
-  have fin : ∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) → Step.PendingInv P s' →
-      Step.RequestsReach P reqs → Step.RequestsFrom v reqs →
+      exact ⟨hfb, fun hok => fired_done (lf := lf) s t rfl ⟨hR.data, hrel⟩ hR.fresh ⟨hn', hq⟩ hnews hown hok, hfrom⟩
+  have fin : ∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) →
       AccRel X M L lf { state := { s with now := t } } ⟨⟨S.val.data, os.map (·.table), nid.tm, no.tm⟩, news.val, owns.val, []⟩ S.val.fresh 0
         (.ok (Step.start { state := s' } reqs hok)) →
       (X.Holds M cfin.tm ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
       (X.Holds M cfin.tm → Finished X M L lf fo s { state := { s with now := t } }
         (Step.finish s (Step.start { state := s' } reqs hok))) :=
-    fun s' reqs hok hfire hinv' hreach hfrom hdone =>
+    fun s' reqs hok hfire hdone =>
       hfins M hfA hfI hcfx s { state := { s with now := t } } _ rfl htime hR.pending hdone
-        (Step.start_inv { state := s' } reqs hok hinv' hreach hfrom)
-        (Step.start_queue { state := s' } reqs hok (by simp [Step.QueueOk]) hreach) (hJ s' reqs hok hfire)
+        (hJ s' reqs hok hfire)
   have ec : X.Holds M cond.tm ↔ X.Holds M ct.tm ∧ X.Holds M cf.tm ∧ X.Holds M ci.tm :=
     (hcond X hX M).trans (and_congr Iff.rfl (hc2 X x12 M))
   have eci : X.Holds M ci.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin.tm) := by
@@ -879,8 +875,8 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
       refine ⟨⟨htf, FE.1.1 hcf⟩, fun s' reqs hfire hok => ?_⟩
       have hm := parts (ET.1.2 htf) hcf
       rw [hfire] at hm
-      obtain ⟨hfb, hdone, hinv', hreach, hfrom⟩ := hm
-      exact ((fin s' reqs hok hfire hinv' hreach hfrom (hdone hok)).1).1 (hrest hfb)
+      obtain ⟨hfb, hdone, -⟩ := hm
+      exact ((fin s' reqs hok hfire (hdone hok)).1).1 (hrest hfb)
     · rintro ⟨⟨htf, hff⟩, hfit⟩
       have FE := hFs M s.data t S.val.machines s.machines tr hR.data htime hR.machines (ET.2 (ET.1.2 htf)) htm
       have hcf := FE.1.2 hff
@@ -891,8 +887,8 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
       | none => intro hm; rw [hm] at hfb; cases hfb
       | some p =>
         obtain ⟨s', reqs⟩ := p
-        rintro ⟨-, hdone, hinv', hreach, hfrom⟩
-        exact ((fin s' reqs (Runnable.fire _ _ _ hfire) hfire hinv' hreach hfrom (hdone _)).1).2
+        rintro ⟨-, hdone, -⟩
+        exact ((fin s' reqs (Runnable.fire _ _ _ hfire) hfire (hdone _)).1).2
           (hfit s' reqs hfire _)
   · obtain ⟨hct, hcf, hci'⟩ := ec.1 hc
     obtain ⟨dos, hF, hP⟩ := hLs M s.data t s.machines htime hR.machines (ET.2 hct)
@@ -918,7 +914,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
         Step.haltState]
     | some p =>
       obtain ⟨s', reqs⟩ := p
-      rintro ⟨hfb, hdone, hinv', hreach, hfrom⟩
+      rintro ⟨hfb, hdone, -⟩
       rw [hfb]
       simp only [toBool_bool, ite_true]
       have hr : (Step.tick s t tr).finish s = Step.finish s (Step.start { state := s' } reqs (Runnable.fire _ _ _ hfire)) := by
@@ -930,7 +926,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
           cases hfire
           rfl
       rw [hr]
-      exact (fin s' reqs _ hfire hinv' hreach hfrom (hdone _)).2 (eci.1 hci' hfb)
+      exact (fin s' reqs _ hfire (hdone _)).2 (eci.1 hci' hfb)
   · obtain ⟨hct, hcf, -⟩ := ec.1 hc
     have hm := parts hct hcf
     rw [hfire] at hm

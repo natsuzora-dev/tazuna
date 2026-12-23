@@ -14,7 +14,7 @@ structure DecideOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : 
   ensures : List (String × Tm .bool)
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 theorem _root_.Tazuna.Ir.Side.commandContext_termCoded {d i : Ty} (s : Side) :
     (s.commandContext d i).termCoded = true := by
@@ -24,7 +24,7 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {X : TermTable}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {X : TermTable}
 open TermTable
 
 def EventsRel (X : TermTable) (M : SolverModel) (L : Layout T) (S : List (Slot [L.sort v.event]))
@@ -113,7 +113,7 @@ theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded h.owns
 
-theorem encodeEvents_acc [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeEvents_acc [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (S : List (Slot [L.sort v.event])) {t : TermTable} (h0 : senv.tab.Le t) (hSv : SlotsValid t S) (now : TmIn t .int)
     (R : RunningIn L v t) :
     (encodeEvents L senv S h0 hSv now R).Keeps fun X r => r.1.val.events = S ∧
@@ -268,7 +268,7 @@ theorem DecideOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
     EventsIn L v lf t := ⟨d.val.after, d.valid.after⟩
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- A command's decision at the context `ctx`: whether it accepts, its rejection, its events applied and its ensures at the
 state after them, and its condition. -/
@@ -298,10 +298,10 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 open TermTable in
-theorem encodeDecide_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeDecide_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int) (R : RunningIn L v t) :

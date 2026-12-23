@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : Ir.Program}
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {M : SolverModel} {L : Layout T} 
 
 /-- The `j`th slot of a table's value. -/
 theorem sel_slotsVal (d dt : Nat) {sv : List (Bool × List Val)} {j : Nat} (hj : j < sv.length) :
@@ -69,7 +69,7 @@ def pendingHit (M : SolverModel) (d dt dP k i : Nat) (w to : Val) : Bool :=
   (pendingSlotV M d dt i w).1.toBool && ((pendingSlotV M d dt i w).2.1 == to && (pendingSlotV M d dt i w).2.2.is dP k)
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {v : ServiceV T}
 
 /-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
 and the condition its run fits the bounds under. A request without one holds. -/
@@ -90,7 +90,7 @@ def ensuresTerm {i o : Ty} (hi : i.termCoded = true) {X0 : TermTable} : {j : Opt
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 theorem filter_pendingList {v : ServiceV T} (lf : LayoutFacts v) (to : Nat)
     (xs : List (Nat × pendingEntry.den lf.table)) :
@@ -192,7 +192,7 @@ theorem ResponseOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v
 abbrev ResponseIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
@@ -280,7 +280,7 @@ def ResponseOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : Servic
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C : Prop}
@@ -288,7 +288,7 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
     (X.Holds M c ↔ (X.Holds M h → B)) ∧ (X.Holds M c → X.Holds M h → C) :=
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
-theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (k : Fin (shapes v).length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
         (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
@@ -297,7 +297,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
       (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j
         (X.den M S.val.pending.id) (X.den M request.id))) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
-      ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (to : Nat)
+      ∀ (s : State v), StateRel X M L lf S.val s → ∀ (to : Nat)
         (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
         RelV (T := T) L _ (Ty.up _ (lf.shape k).response_isStructureFree value) (X.den M answer.id) →
         (∀ env : (Ty.tuple (lf.shape k).responseΓ).den0 T,
@@ -384,7 +384,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have x2 : t2.Le X := by le_chain
   have x1 : t1.Le X := by le_chain
   have x0 : t.Le X := by le_chain
-  refine ⟨fun M => ?_, fun M hfA hfI hcfx s hsinv hR to value hto hval hJ => ?_⟩
+  refine ⟨fun M => ?_, fun M hfA hfI hcfx s hR to value hto hval hJ => ?_⟩
   · have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
         pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
     simp only [pendingSlotV, Prod.mk.injEq] at hD
@@ -516,8 +516,6 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
     exact ⟨tbl', hrel, (List.Perm.of_eq (filter_pendingList lf to tbl.1)).trans (hlist.filter _)⟩
   let s' : State v := s.filterPending (·.id != to)
   have EV := fun sv hS evs hev => (heo X x12).2 M hfA { state := s' } sv hS evs hev hR.now ⟨hR.data, hR.machines⟩
-  have hinv' : Step.PendingInv P s' := hsinv.filterPending _
-  have hok' := applyEvents_ok chk.reach { state := s' } rfl hinv'
   have hb : X.Holds M c3.tm → (X.Holds M holds.tm ↔
       ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true) := fun hc3 => by
     exact iff_of_eq (congrArg (· = true) (hens.2 hc3))
@@ -543,7 +541,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
       refine imp_congr_right fun _ => ?_
       rw [ha4H]
       have e4 := (EV svl hSl _ hhl).1
-      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem ((EV svl hSl _ hhl).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc4).1 (hok' _).1 (hok' _).2 (hJ _)).1
+      have ef := fun hc4 => (FN { state := s' } _ rfl hR.now hrem ((EV svl hSl _ hhl).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc4).1 (hJ _)).1
       constructor
       · rintro ⟨hc4, hcf⟩
         exact ⟨e4.1 hc4, (ef hc4).1 hcf⟩
@@ -601,7 +599,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
       | true =>
       simp only [ite_true]
       obtain ⟨hcf, hdone⟩ := hnil hhb
-      exact (FN { state := s' } _ rfl hR.now hrem hdone (hok' _).1 (hok' _).2 (hJ _)).2 hcf
+      exact (FN { state := s' } _ rfl hR.now hrem hdone (hJ _)).2 hcf
     · rw [hfind] at hp
       cases hp
       exact (hnil hhold).2.queueCoded rfl _ rfl

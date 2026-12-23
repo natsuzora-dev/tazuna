@@ -137,20 +137,20 @@ def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 open TermTable
 
 /-- What a step's terms mean (`encodeStep_keeps`): its codes' condition is exact for the input kind's handlers fitting
 and its sites' for the own requests' fitting; where both hold and the case holds, its condition is exact for the step
 fitting and, where it holds, the terms read off are the step's and a step that begins a cascade begins it with a coded
 queue. -/
-abbrev StepMeans [Runnable v] (P : List (AnySite T)) (X : TermTable) {n : Nat} (S : SymState L v) (inp : SymInput lf n)
+abbrev StepMeans [Runnable v] (X : TermTable) {n : Nat} (S : SymState L v) (inp : SymInput lf n)
     (t : EncodedStep L v lf inp.kind) : Prop :=
   ∀ M, (X.Holds M t.codes ↔ inp.kind.pick.codesFit L.count) ∧
     (X.Holds M t.sites ↔ match inp.kind with
       | .query _ => True
       | _ => SitesFit L v) ∧
-    ∀ (s : State v) (x : Input v) hc, StateRel X M L lf S s → Step.PendingInv P s → inp.decode M L hc = some x →
+    ∀ (s : State v) (x : Input v) hc, StateRel X M L lf S s → inp.decode M L hc = some x →
       X.Holds M t.codes → X.Holds M t.sites → t.out.Hit X M →
       (X.Holds M t.cond ↔ stepFits L.count L.written s x) ∧
       (X.Holds M t.cond → t.out.Rel X M L lf s x (step v s x)) ∧
@@ -162,7 +162,7 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput l
   | ⟨⟨.response k, j⟩, b⟩ => pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (M.vars b)
   | _ => true
 
-variable (L P v) in
+variable (L v) in
 /-- The step of the input `inp` from the state `S`: its output and condition, and the conditions that the handlers' and the
 own requests' codes fit. -/
 def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
@@ -173,7 +173,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     have hce := senv.ok.code.commands _ (PerItem.get_mem _ i)
     (G.var (L.sort v.caller) b).bind fun {t1} h1 sc =>
     (G.var (L.sort (v.commands.get i).payload) (b + 1)).bind fun {t2} h2 si =>
-    (encodeCommand L senv i (inp.kind.live lf P) (by le_chain) (S.lift (by le_chain)) (sc.lift h2)
+    (encodeCommand L senv i (inp.kind.live lf) (by le_chain) (S.lift (by le_chain)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
     (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (by le_chain)⟩ ff).bind
@@ -195,7 +195,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
   | ⟨⟨.response k, j⟩, b⟩ =>
     (G.var .int b).bind fun {t1} h1 tT =>
     (G.var (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection)) (b + 1)).bind fun {t2} h2 vT =>
-    (encodeResponse L senv k j (inp.kind.live lf P) (by le_chain) (S.lift (by le_chain)) (tT.lift h2)
+    (encodeResponse L senv k j (inp.kind.live lf) (by le_chain) (S.lift (by le_chain)) (tT.lift h2)
       vT).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
@@ -204,7 +204,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
   | ⟨⟨.event i, _⟩, b⟩ =>
     have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
     (G.var (L.sort (v.subscriptions.get i).event) b).bind fun {t1} h1 vT =>
-    (encodeEvent L senv i (inp.kind.live lf P) (by le_chain) (S.lift h1) vT).bind fun {t2} h2 oc =>
+    (encodeEvent L senv i (inp.kind.live lf) (by le_chain) (S.lift h1) vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
     (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.built.fits.le (by le_chain)⟩ ff).bind
       fun {t4} h4 cd =>
@@ -214,7 +214,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
   | ⟨⟨.clock, _⟩, b⟩ =>
     (G.var .int b).bind fun {t1} h1 aT =>
     (G.add (S.now.lift h1) aT).bind fun {t2} h2 tT =>
-    (encodeClock L senv (inp.kind.live lf P) (by le_chain) (S.lift (by le_chain)) tT none).bind
+    (encodeClock L senv (inp.kind.live lf) (by le_chain) (S.lift (by le_chain)) tT none).bind
       fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
@@ -222,7 +222,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
       sT.valid⟩
   | ⟨⟨.timer j _, _⟩, b⟩ =>
     (G.var (L.sort (v.machines.get j).key) b).bind fun {t1} h1 kT =>
-    (encodeClock L senv (inp.kind.live lf P) (by le_chain) (S.lift h1) (S.now.lift h1)
+    (encodeClock L senv (inp.kind.live lf) (by le_chain) (S.lift h1) (S.now.lift h1)
       (some ⟨j, kT⟩)).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
     (sitesT senv (by le_chain)).bind fun {t4} h4 sT =>
@@ -233,12 +233,12 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
 /-- A step: its codes' condition is exact for the input kind's handlers fitting and its sites' for the own requests'
 fitting; where both hold and the case holds, its condition is exact for the step fitting and, where it holds, the
 terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
-theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
+theorem encodeStep_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) :
-    (encodeStep L P v senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
+    (encodeStep L v senv inp h0 S).Keeps fun X e => StepMeans X S.val inp e.val ∧
       ∀ M, (e.val.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := by
   have hfin := senv.ok.code.service
-  have hJ : CascadeInv (inp.kind.live lf P) (inp.kind.LiveJ lf P) := ⟨fun _ hb => liveJ_site hb, fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h⟩
+  have hJ : CascadeInv (inp.kind.live lf) (inp.kind.LiveJ lf) := ⟨fun _ hb => liveJ_site hb, fun _ o _ hb ho h => liveJ_run hb o ho h⟩
   obtain ⟨⟨kd, slot⟩, b⟩ := inp
   cases kd with
   | command i =>
@@ -256,12 +256,12 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
     have hcodes : ∀ M, (X.Holds M cd.tm ↔
         (PickKind.command i).codesFit L.count) := fun M => by
       rw [hcd X (h6.trans hX) M, TmIn.tm_mk, hceX.2.2 M, hff X (h5.trans (h6.trans hX)) M]; exact Iff.rfl
-    refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hinv hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
+    refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨caller, payload, rfl, hscR, hsiR⟩ := decode_command hx
     obtain ⟨⟨hfV, hfD, hfE⟩, hfA, hfI⟩ := (hcodes M).1 hcd'
-    have ex := hoX M hfV hfD hfE hfA hfI ((hsT X hX M).1 hsT') s hinv hR caller payload
+    have ex := hoX M hfV hfD hfE hfA hfI ((hsT X hX M).1 hsT') s hR caller payload
       (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by rw [hsi X (by le_chain) M]; exact hsiR)
-      (fun _ hdec => liveJ_command chk.reach i s _ payload hdec rfl)
+      (fun _ hdec => liveJ_command i s _ payload hdec rfl)
     exact ⟨ex.1, ex.2.1, fun hcond a hb => ex.2.2 hcond a (Step.begins_inv hb).1 (Step.begins_inv hb).2⟩
   | query i =>
     unfold encodeStep
@@ -274,7 +274,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
       |>.queries _ (PerItem.get_mem _ i)
     have hoX := hoc X (h4.trans hX)
     refine ⟨fun M => ⟨hqeX.2.2 M, iff_of_true ((htT X hX M).2 rfl) trivial,
-      fun s x hc hR hinv hx hcq _ _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
+      fun s x hc hR hx hcq _ _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨caller, payload, rfl, hscR, hsiR⟩ := decode_query hx
     have ex := hoX M ((hqeX.2.2 M).1 hcq) s caller payload hR
       (by dsimp only [TmIn.lift_id]; rw [hsc X (by le_chain) M]; exact hscR) (by rw [hsi X (by le_chain) M]; exact hsiR)
@@ -288,7 +288,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
-    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites hhit => ?_⟩,
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hx hcodes hsites hhit => ?_⟩,
       fun M => ?_⟩
     rotate_right
     · show X.Holds M oc.1.val.hit ↔ _
@@ -297,9 +297,9 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
     have hx' : decodeResponse M L (responseTy (lf.shape k).result (lf.shape k).rejection) b = some x := hx
     obtain ⟨_, to, value, rfl, hto, hval⟩ := decode_response hx'
     obtain ⟨hfA, hfI⟩ := (hff X (h5.trans hX) M).1 hcodes
-    have ex := hoX.2 M hfA hfI ((hsT X hX M).1 hsites) s hinv hR to value
+    have ex := hoX.2 M hfA hfI ((hsT X hX M).1 hsites) s hR to value
       (by erw [htT X (by le_chain) M]; exact hto) (by erw [hvT X (by le_chain) M]; exact hval)
-      (fun env => liveJ_response chk.reach (lf.inSites chk.reach _ (List.getElem_mem _)).1 _ value env rfl)
+      (fun env => liveJ_response _ value env rfl)
     refine ⟨by rw [ex.1]; exact ⟨fun h => h hhit, fun h _ => h⟩, fun hcond => (ex.2 hcond hhit).1,
       fun hcond a hb => ?_⟩
     obtain ⟨p, h, hp, hhold, rfl⟩ := Step.begins_inv hb
@@ -319,11 +319,11 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
         (PickKind.event i).codesFit L.count) :=
       fun M => by rw [hcd X (h5.trans hX) M, TmIn.tm_mk, (hwX.means M).1, hff X (h4.trans (h5.trans hX)) M]; exact Iff.rfl
     obtain ⟨f, y, rest, hev, hf⟩ := hoX.1
-    refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hinv hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
+    refine ⟨fun M => ⟨hcodes M, hsT X hX M, fun s x hc hR hx hcd' hsT' _ => ?_⟩, fun M => iff_of_true trivial rfl⟩
     obtain ⟨value, rfl, hsv⟩ := decode_event hx
     obtain ⟨hfW, hfA, hfI⟩ := (hcodes M).1 hcd'
-    have ex := hoX.2 M hfW hfA hfI ((hsT X hX M).1 hsT') s hinv hR value
-      (by rw [hvT X (by le_chain) M]; exact hsv) (liveJ_event chk.reach i s value rfl)
+    have ex := hoX.2 M hfW hfA hfI ((hsT X hX M).1 hsT') s hR value
+      (by rw [hvT X (by le_chain) M]; exact hsv) (liveJ_event i s value rfl)
     refine ⟨ex.1, fun hcond => ⟨⟨f, y, rest, hev, hf M⟩, ex.2.1 hcond⟩, fun hcond a hb => ?_⟩
     obtain rfl := Step.begins_inv hb
     exact ex.2.2 hcond
@@ -336,14 +336,14 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
-    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩
     obtain ⟨n, rfl, ha⟩ := decode_clock hx
     obtain ⟨hfA, hfI⟩ := (hff X (by le_chain) M).1 hcodes
     have htime : X.den M tT.id = .int (s.now + n) := by
       rw [htT X (by le_chain) M, TmIn.lift_id, show X.den M S.now.id = _ from hR.now, haT X (by le_chain) M, ha]; rfl
-    have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hinv hR (s.now + n) none htime trivial
-      (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok)
+    have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hR (s.now + n) none htime trivial
+      (fun _ _ hok hf => liveJ_clock rfl _ _ hf hok)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     obtain ⟨s', reqs, -, hf, rfl⟩ := Step.begins_inv hb
     exact ex.2.2 hcond s' reqs hf _
@@ -355,13 +355,13 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h4 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
     have hoX := hoc X (by le_chain)
-    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hinv hx hcodes hsites _ => ?_⟩,
+    refine ⟨fun M => ⟨hff X (by le_chain) M, hsT X hX M, fun s x hc hR hx hcodes hsites _ => ?_⟩,
       fun M => iff_of_true trivial rfl⟩
     obtain ⟨tm, rfl, htm, hkey⟩ := decode_timer hx
     obtain ⟨hfA, hfI⟩ := (hff X (by le_chain) M).1 hcodes
-    have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hinv hR s.now (some tm) hR.now
+    have ex := hoX M hfA hfI ((hsT X hX M).1 hsites) s hR s.now (some tm) hR.now
       ⟨htm.symm, by rw [show kT.tm.id = kT.id from rfl, hkT X (by le_chain) M]; exact hkey⟩
-      (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok)
+      (fun _ _ hok hf => liveJ_clock rfl _ _ hf hok)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
     obtain ⟨s', reqs, -, hf, rfl⟩ := Step.begins_inv hb
     exact ex.2.2 hcond s' reqs hf _

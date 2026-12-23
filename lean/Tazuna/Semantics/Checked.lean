@@ -38,8 +38,7 @@ as its equality (`Ty.comparable`), so a value written reads back as the same val
 def _root_.Tazuna.Ir.ServiceIn.wireOk {O N : Type} (v : ServiceIn T O N) : Bool :=
   v.wireTys.all fun t => t.encodes T && t.comparable T
 
-structure Checked (P : List (AnySite T)) (W : NodeRef → Prop) (v : ServiceV T) : Prop where
-  reach : v.Reach P W
+structure Checked (v : ServiceV T) : Prop where
   keys : ∀ m ∈ v.machines, m.key.orderable T = true
   outputs : ∀ x ∈ v.queries, x.result.isFn = false
   ownOutputs : ∀ x ∈ v.ownQueries, x.result.isFn = false
@@ -65,14 +64,13 @@ structure Checked (P : List (AnySite T)) (W : NodeRef → Prop) (v : ServiceV T)
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
   initHolds : Step.broken (rulesAt v.invariants v.initial) = []
 
-theorem Checked.wireTys_isPlain {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (hk : Checked P W v) :
+theorem Checked.wireTys_isPlain {v : ServiceV T} (hk : Checked v) :
     ∀ t ∈ v.wireTys, t.isPlain T = true :=
   fun t ht => Ty.isPlain_of_encodes t (by
     have := List.all_eq_true.1 hk.wire t ht
     simp only [Bool.and_eq_true] at this; exact this.1)
 
-theorem Checked.stateTysOk {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : v.stateTysOk = true := by
+theorem Checked.stateTysOk {v : ServiceV T} (hk : Checked v) : v.stateTysOk = true := by
   have hl := hk.loaded
   obtain ⟨hr, hm, hpk⟩ := hk.keysKeyable
   simp only [ServiceIn.loadedTys, ServiceIn.stateTys, List.all_eq_true] at hl
@@ -95,19 +93,14 @@ theorem stateTysOk_iff {v : ServiceV T} : v.stateTysOk = true ↔
       (v.event.embeddable T = true ∧ v.event.keysKeyable T = true) ∧ (v.caller.embeddable T = true ∧ v.caller.keysKeyable T = true) := by
   simp [ServiceIn.stateTysOk, ServiceIn.stateTys, forall_and, and_assoc]
 
-theorem Checked.machines {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : ∀ m ∈ v.machines, m.Reach P W := hk.reach.machines
-
-theorem Checked.dataComparable {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : v.data.comparable T = true := by
+theorem Checked.dataComparable {v : ServiceV T} (hk : Checked v) : v.data.comparable T = true := by
   exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).1.1
 
-theorem Checked.keyComparable {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : ∀ m ∈ v.machines, m.key.comparable T = true :=
+theorem Checked.keyComparable {v : ServiceV T} (hk : Checked v) : ∀ m ∈ v.machines, m.key.comparable T = true :=
   fun m hm => comparable_of_orderable _ (hk.keys m hm)
 
-theorem Checked.machinesComparable {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (hk : Checked P W v) : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true := fun m hm => by
+theorem Checked.machinesComparable {v : ServiceV T} (hk : Checked v) : ∀ m ∈ v.machines, m.key.comparable T = true ∧
+    m.state.comparable T = true := fun m hm => by
   refine ⟨hk.keyComparable m hm, ?_⟩
   have hm' := ((stateTysOk_iff.1 hk.stateTysOk).2.1 m hm).1
   simp only [MachineV.table, Ty.embeddable_table, Bool.and_eq_true] at hm'
@@ -121,11 +114,9 @@ structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   /-- The program holds the model functions beside it. -/
   root : T.Global (.fn [] Ty.spec)
   spec : SpecV T
-  sites : List (AnySite T)
-  sites_eq : sites = root.2.row (T.code.reached sitesC)
-  reach : ∀ v ∈ spec.services, v.Reach sites W
+  placedServices : ∀ v ∈ spec.services, W v.ref
   placed : T.code.Placed W
-  checked : ∀ v ∈ spec.services, Checked T.sites W v
+  checked : ∀ v ∈ spec.services, Checked v
   handles : ∀ h ∈ T.code.collect handlesC, h.Named spec
   self : ∀ R : ValRen, ∀ v ∈ spec.services, v.Self R
   /-- Every type each service's structure names is a ground type of the table, as evaluation keeps `TysIn`
@@ -239,10 +230,9 @@ theorem wireTys_keysKeyable (h : UnresolvedSpec.illegal s handles sent = []) :
       (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => (⟨m.key, m.ref, .key, m.name⟩ : TypeAt)) hm)))
 end
 
-theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)} {P : List (AnySite T)}
-    {W : NodeRef → Prop}
+theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
     {sent : UnresolvedService T → List HandleSite} (h : UnresolvedSpec.illegal s handles sent = []) {v : UnresolvedService T}
-    (hv : v ∈ s.services) (hreach : v.Reach P W) : ∀ t ∈ pendingTys v, t.keysKeyable T = true := by
+    (hv : v ∈ s.services) : ∀ t ∈ pendingTys v, t.keysKeyable T = true := by
   have hcap : ∀ x ∈ structureFreeSites T.sites, (Ty.tuple x.1).keysKeyable T = true := fun ⟨Γ, t, site⟩ hx =>
     none_of_ite (List.filterMap_eq_nil_iff.1
       (spec_nil h (r := SpecFindings.capturedKeys) (by simp [SpecFindings.rules])) ⟨Γ, t, site⟩ hx)
@@ -260,7 +250,6 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef
   refine Ty.keysKeyables_iff.1 (?_ : Ty.keysKeyables T sh.fields = true) t ht
   obtain ⟨d, hxd, hd⟩ := sh.declared
   have hi : sh.payload ∈ d.wireTypes := by simp [hd]
-  have hin := shapes_inSites hreach hsh
   have hk : (Ty.tuple sh.requester.fields).keysKeyable T = true := by
     simp only [Ty.keysKeyable_tuple, Ty.keysKeyables_iff]
     intro t ht
@@ -268,7 +257,7 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef
     exact keysKeyable_of_isKeyable _ (Ty.isKeyable_of_orderable _ (none_of_ite (hkeys m hm)))
   have hens : (Ty.tuple sh.ensuresΓ).keysKeyable T = true := by
     show (Ty.tuple sh.ensures.capturedΓ).keysKeyable T = true
-    rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
+    rcases sh.ensures.capturedΓ_cases with he | ⟨es, -, he⟩
     · rw [he]; simp
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
   have hans := hcap ⟨sh.responseΓ, _, sh.onResponse.2⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
@@ -325,14 +314,12 @@ theorem wireOk_of {T : Program} {s : UnresolvedSpec T} {handles : List (NodeRef 
 
 /-- Each pending shape's fields are ground: a machine's key, a request's payload and the captured context of a site are,
 so the pending declaration needs no parameter. -/
-theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} {W : NodeRef → Prop}
-    (hw : v.TysWithin (Ty.Ok T true))
-    (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true) (hreach : v.Reach P W) :
+theorem shapes_ground {O N : Type} {v : ServiceIn T O N}
+    (hw : v.TysWithin (Ty.Ok T true)) (hsites : ∀ x : AnySite T, (Ty.tuple x.Γ).paramsBelow 0 = true) :
     ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true := by
   intro sh hsh t ht
   obtain ⟨d, hxd, hd⟩ := sh.declared
   have hi : sh.payload ∈ d.wireTypes := by simp [hd]
-  have hin := shapes_inSites hreach hsh
   simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with rfl | rfl | rfl | rfl
   · simp only [Ty.paramsBelow, Ty.paramsBelows_iff]
@@ -341,25 +328,24 @@ theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} 
     exact (hw.decl.machines m hm).1.below rfl
   · exact (DeclaredV.TysWithin.wire (hw.declared _ hxd) _ hi).below rfl
   · show (Ty.tuple sh.ensures.capturedΓ).paramsBelow 0 = true
-    rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
+    rcases sh.ensures.capturedΓ_cases with he | ⟨es, -, he⟩
     · rw [he]; rfl
-    · rw [he]; exact hsites _ (hin.2 es hes)
-  · exact hsites _ hin.1
+    · rw [he]; exact hsites es.2.any
+  · exact hsites sh.onResponse.2.any
 
 theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
-    {P : List (AnySite T)} {W : NodeRef → Prop}
     {sent : UnresolvedService T → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles sent = [])
-    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true) {v : UnresolvedService T}
-    (hv : v ∈ s.services) (hreach : v.Reach P W) : ∀ t ∈ pendingTys v, t.embeddable T = true := by
+    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x : AnySite T, (Ty.tuple x.Γ).paramsBelow 0 = true ∧
+        (Ty.tuple x.Γ).declOk T.decl = true) {v : UnresolvedService T}
+    (hv : v ∈ s.services) : ∀ t ∈ pendingTys v, t.embeddable T = true := by
   have hw := hQ.services v hv
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
   have hfield : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.holdsFn T = false ∧ t.declOk T.decl = true := by
     intro sh hsh t ht
     obtain ⟨d, hxd, hd⟩ := sh.declared
     have hi : sh.payload ∈ d.wireTypes := by simp [hd]
-    have hin := shapes_inSites hreach hsh
-    have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
-      fun x hx => ⟨x.site.hF, (hsites x hx).2⟩
+    have hsite : ∀ x : AnySite T, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
+      fun x => ⟨x.site.hF, (hsites x).2⟩
     simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
     · refine ⟨(Ty.isStructureFree_of_isPlain (.tuple _) (?_ : Ty.isPlains T _ = true)).2, ?_⟩
@@ -378,21 +364,20 @@ theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : Li
       simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hext
       exact ⟨(Ty.isStructureFree_of_isPlain _ (hext _ hi)).2, (DeclaredV.TysWithin.wire (hw.declared _ hxd) _ hi).decl⟩
     · show (Ty.tuple sh.ensures.capturedΓ).holdsFn T = false ∧ (Ty.tuple sh.ensures.capturedΓ).declOk T.decl = true
-      rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
+      rcases sh.ensures.capturedΓ_cases with he | ⟨es, -, he⟩
       · rw [he]; exact ⟨rfl, rfl⟩
-      · rw [he]; exact hsite _ (hin.2 es hes)
-    · exact hsite _ hin.1
+      · rw [he]; exact hsite es.2.any
+    · exact hsite sh.onResponse.2.any
   intro t ht
   obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
   have hs := Ty.isStructureFrees_iff.1 (by simpa using sh.fields_isStructureFree) t ht
   obtain ⟨hf, hd⟩ := hfield sh hsh t ht
-  exact Ty.embeddable_of_ground hT hs hf (shapes_ground hw (fun x hx => (hsites x hx).1) hreach sh hsh t ht) hd
+  exact Ty.embeddable_of_ground hT hs hf (shapes_ground hw (fun x => (hsites x).1) sh hsh t ht) hd
 
 theorem loadedTys_of {T : Program} {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
-    {P : List (AnySite T)} {W : NodeRef → Prop}
     {sent : UnresolvedService T → List HandleSite} (hT : TableOk T) (h : UnresolvedSpec.illegal s handles sent = [])
-    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x ∈ P, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true)
-    (hreach : ∀ v ∈ s.services, v.Reach P W) : ∀ v ∈ s.services, v.loadedTys = true := by
+    (hQ : s.TysWithin (Ty.Ok T true)) (hsites : ∀ x : AnySite T, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true) :
+    ∀ v ∈ s.services, v.loadedTys = true := by
   intro v hv
   have hw := hQ.services v hv
   have hstate := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.stateTypes) (by simp [ServiceFindings.rules]))
@@ -411,7 +396,7 @@ theorem loadedTys_of {T : Program} {s : UnresolvedSpec T} {handles : List (NodeR
       Ty.embeddable_of_isPlain hT (none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
           (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm))))
         ((hw.decl.machines m hm).2.below rfl) (hw.decl.machines m hm).2.decl⟩
-  · exact pendingTys_embeddable hT h hQ hsites hv (hreach v hv) t ht
+  · exact pendingTys_embeddable hT h hQ hsites hv t ht
   · exact Ty.embeddable_of_isPlain hT (hline "event" _ (by simp [ServiceIn.lineTypes])) (hw.decl.event.below rfl)
       hw.decl.event.decl
   · exact Ty.embeddable_of_isPlain hT (hline "caller" _ (by simp [ServiceIn.lineTypes])) (hw.decl.caller.below rfl)
@@ -436,14 +421,6 @@ theorem UnresolvedService.mem_deadlines_resolve {x : DeadlineV T Nat u.data u.ev
     (hx : x ∈ (u.resolve hu).deadlines) : ∃ y ∈ u.deadlines, x = { y with within := y.within.toNat } := by
   obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
   exact ⟨y, hy, rfl⟩
-
-theorem UnresolvedService.reach_resolve {P : List (AnySite T)} {W : NodeRef → Prop} (h : u.Reach P W) :
-    (u.resolve hu).Reach P W := by
-  refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.declarations, fun x hx => ?_, fun r hr => ?_, h.ref⟩
-  · obtain ⟨y, hy, he⟩ := UnresolvedService.mem_subscriptions_resolve hx
-    exact he ▸ h.subscriptions y hy
-  · obtain ⟨y, hy, rfl⟩ := UnresolvedService.mem_deadlines_resolve hr
-    exact ⟨(h.deadlines y hy).after, (h.deadlines y hy).then_, (h.deadlines y hy).at_, (h.deadlines y hy).ref⟩
 
 theorem UnresolvedService.self_resolve {R : ValRen} (h : u.Self R) : (u.resolve hu).Self R := by
   refine ⟨h.initial, h.apply, fun x hx => ?_, h.commands, h.queries, h.ownCommands, h.ownQueries, h.machines,
@@ -485,13 +462,13 @@ abbrev UnresolvedSpec.resolveChecked {s : UnresolvedSpec T} {handles : List (Nod
     {sent : UnresolvedService T → List HandleSite} (h : UnresolvedSpec.illegal s handles sent = []) : SpecV T :=
   s.resolve fun _ hv => topicsDeclared_of h hv
 
-theorem check_ok {T : Program} {W : NodeRef → Prop} (p : Loaded T) {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
-    (hreach : ∀ v ∈ s.services, v.Reach T.sites W) (hQ : s.TysWithin (Ty.Ok T true))
+theorem check_ok {T : Program} (p : Loaded T) {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite)}
+    (hQ : s.TysWithin (Ty.Ok T true))
     (h : UnresolvedSpec.illegal s handles (·.sentHandles T.uses) = []) :
-    ∀ v ∈ (UnresolvedSpec.resolveChecked h).services, Checked T.sites W v := by
-  have hsites : ∀ x ∈ T.sites, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
-    fun x _ => ⟨(p.sitesOk x).below rfl, (p.sitesOk x).decl⟩
-  have hloaded := loadedTys_of p.table h hQ hsites hreach
+    ∀ v ∈ (UnresolvedSpec.resolveChecked h).services, Checked v := by
+  have hsites : ∀ x : AnySite T, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
+    fun x => ⟨(p.sitesOk x).below rfl, (p.sitesOk x).decl⟩
+  have hloaded := loadedTys_of p.table h hQ hsites
   have hok := wireOk_of p.table h hQ
   intro w hw
   obtain ⟨v, hv, rfl⟩ := UnresolvedSpec.mem_resolve hw
@@ -505,8 +482,8 @@ theorem check_ok {T : Program} {W : NodeRef → Prop} (p : Loaded T) {s : Unreso
   simp only [ServiceIn.declaredNames, List.map_append] at hnames
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
-  refine ⟨UnresolvedService.reach_resolve (hreach v hv), fun m hm => ?_, fun q hq => ?_, fun q hq => ?_,
-    ⟨?_, fun m hm => ?_⟩, ⟨?_, fun m hm => ?_⟩, fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_keysKeyable h hv (hreach v hv)⟩,
+  refine ⟨fun m hm => ?_, fun q hq => ?_, fun q hq => ?_,
+    ⟨?_, fun m hm => ?_⟩, ⟨?_, fun m hm => ?_⟩, fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_keysKeyable h hv⟩,
     UnresolvedService.wireTys_resolve ▸ wireTys_keysKeyable h v hv, ?_, ?_, ?_, ?_,
     ?_, fun m hm => ?_, ?_⟩
   · exact none_of_ite (hkeys m hm)
@@ -583,8 +560,7 @@ theorem handles_ok {s : UnresolvedSpec T} {handles : List (NodeRef × HandleSite
   · show (!x.kind.isExternal || _) = true
     rw [hd]; exact hb
 
-theorem Checked.callerStructureFree {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
-    (chk : Checked P W v) : v.caller.isStructureFree T = true :=
+theorem Checked.callerStructureFree {v : ServiceV T} (chk : Checked v) : v.caller.isStructureFree T = true :=
   isStructureFree_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1
 
 end Tazuna.Ir

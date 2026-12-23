@@ -179,8 +179,8 @@ theorem sorts_inhabited (hL : SortedLayout L T) (hd : L.datatypes? T = some dts)
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
 
-theorem stepAsk_sorts {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop} {L : Layout T} {v : ServiceV T}
-    [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v}
+theorem stepAsk_sorts {T : Program} {L : Layout T} {v : ServiceV T}
+    [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
     (hL : SortedLayout L lf.table) {senv : ServiceEnv L v lf} (coded : StateCoded L lf) {inp : SymInput lf senv.nT} :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
   obtain ⟨q, hq, -, -⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl

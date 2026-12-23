@@ -34,11 +34,11 @@ theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
 
 end Inverse
 
-structure PendingKeyable (P : List (AnySite T)) {e : Ty} (p : Pending T e) : Prop where
+structure PendingKeyable {e : Ty} (p : Pending T e) : Prop where
   requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable T = true
   payload : p.request.payload.comparable T = true
-  ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable T = true
-  onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable T = true
+  ensures : ∀ f ∈ p.request.ensures.get?, (Ty.tuple f.Γ).comparable T = true
+  onResponse : (Ty.tuple p.request.onResponse.Γ).comparable T = true
 
 theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0 T} : (r : RequesterShape T) →
     (y : (Ty.tuple r.fields).den0 T) → (Ty.tuple r.fields).comparable T = true → r.requester y = .machine n ⟨t, k⟩ →
@@ -56,16 +56,14 @@ theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (SiteOf T
   | .command, _, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
-theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
-    {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
+theorem keyable (chk : Ir.Checked v)
+    {s : State v} (hs : PendingInv s) : ∀ p ∈ s.pending, PendingKeyable p := by
   intro p hp
-  have hreach := hs.reach p hp
   have hemb := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
-  obtain ⟨x, hx⟩ := hs.shaped p hp
+  obtain ⟨x, hx⟩ := hs p hp
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e
-  rw [e] at hreach ⊢
-  obtain ⟨hon, hens⟩ := hreach
+  rw [e]
   have hc : ∀ t ∈ sh.fields, t.comparable T = true := fun t ht =>
     Ir.comparable_of_embeddable _ (hemb t (List.mem_flatMap.2 ⟨sh, hsh, ht⟩)).1
   have hks := hc (.tuple sh.requester.fields) (by simp [PendingShape.fields])
@@ -73,7 +71,7 @@ theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked 
   have hens' := hc (.tuple sh.ensuresΓ) (by simp [PendingShape.fields, ExternalKind.fields])
   have hans := hc (.tuple sh.responseΓ) (by simp [PendingShape.fields, ExternalKind.fields])
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
-    fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩
+    fun f hf => ensuresFn_comparable sh.ensures _ hens' f hf, hans⟩
 
 section Read
 variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} {R : Renaming}
@@ -94,9 +92,9 @@ theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.c
     exact .reaction n
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterKey] at h
 
-theorem pendingKey_read {P : List (AnySite T)} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
+theorem pendingKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
-    {p q : Pending T e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
+    {p q : Pending T e} (hp : PendingKeyable p) (hq : PendingKeyable q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
     (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
   obtain ⟨id, snd, ext, ⟨md, name⟩, payload, result, rej, value, ens, onA⟩ := p
@@ -123,9 +121,9 @@ theorem pendingKey_read {P : List (AnySite T)} (hR : ∀ c c', A c → B c' → 
     | query f => cases ens' with
       | query g =>
         simp only [ensuresKey] at hens
-        exact .query (funKey_read hR hsh (hp.ensures f rfl).2
+        exact .query (funKey_read hR hsh (hp.ensures f rfl)
           (fun c h => hx c (.inl (.inr ⟨f, by simp [Ensures.get?], h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp [Ensures.get?], h⟩))) hens)
-  · exact funKey_read hR hsh hp.onResponse.2 (fun c h => hx c (.inr h))
+  · exact funKey_read hR hsh hp.onResponse (fun c h => hx c (.inr h))
       (fun c h => hy c (.inr h)) hon
 
 theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
@@ -181,8 +179,7 @@ theorem ctrs_watch {trs : List (v.event.den0 T × Int)} (htrs : trs ∈ n.watch)
 
 end Ctrs
 
-theorem comparable_data {P : List (AnySite T)} {W : NodeRef → Prop}
-    (chk : Ir.Checked P W v) : v.data.comparable T = true ∧ v.event.comparable T = true := by
+theorem comparable_data (chk : Ir.Checked v) : v.data.comparable T = true ∧ v.event.comparable T = true := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.1.1⟩
 
@@ -191,8 +188,8 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
   rw [ite_eq_right_iff.2 (fun h => absurd h (by omega))]
   omega
 
-theorem key_link {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
-    (hv : v.Equivariant) {a b : Node v} (ha : PendingInv P a.state) (hb : PendingInv P b.state) (h : a.key = b.key) : Link a b := by
+theorem key_link (chk : Ir.Checked v)
+    (hv : v.Equivariant) {a b : Node v} (ha : PendingInv a.state) (hb : PendingInv b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh
   have hcb := belowOf_sorted b.ctrs b.state.fresh
   have hwa := belowOf_sorted (a.state.pending.map (·.id)) a.state.nextId

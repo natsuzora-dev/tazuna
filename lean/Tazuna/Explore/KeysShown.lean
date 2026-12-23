@@ -240,7 +240,7 @@ structure IdFacts (v : ServiceV T) : Prop where
   event : v.event.encodes T = true
   inputs : ∀ i : Fin v.subscriptions.length, (v.subscriptions.get i).event.encodes T = true
 
-theorem IdFacts.of {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v) (hv : v.Equivariant) :
+theorem IdFacts.of (chk : Ir.Checked v) (hv : v.Equivariant) :
     IdFacts v := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   refine ⟨hv.self, isStructureFree_of_embeddable _ hty.1.1, holdsFn_of_sorted _ (sorted_of_embeddable _ hty.1.1),

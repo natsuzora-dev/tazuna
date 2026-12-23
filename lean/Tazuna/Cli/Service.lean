@@ -91,8 +91,8 @@ def _root_.Tazuna.Smt.Unencodable.text : Unencodable → String
   | .unsortable t => s!"a value of {Elab.showTy t} holds a structure value or a type variable, which the solver has no value for"
   | .slots t => s!"a value of {Elab.showTy t} the spec writes holds more items than the scope's bounds give"
 
-def foundTrace {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (chk : Ir.Checked P W v) (xs : List (Input v)) : Except String TraceFile :=
+def foundTrace {v : ServiceV T} [Runnable v]
+    (chk : Ir.Checked v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun (State.init v) xs then
     if knownRun [] (State.init v) xs then .ok (traceOf chk xs hnf)
     else .error "carries an id no earlier out line showed"
@@ -101,8 +101,8 @@ def foundTrace {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [R
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-theorem foundTrace_reads {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    {chk : Ir.Checked P W v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
+theorem foundTrace_reads {v : ServiceV T} [Runnable v]
+    {chk : Ir.Checked v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads v (State.init v) {} tr.numbered := by
   unfold foundTrace at h
   split at h
@@ -131,12 +131,12 @@ def lastHits [Runnable v] (xs : List (Input v)) : Bool :=
   | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
-def reachTrace [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v) (xs : List (Input v)) :
+def reachTrace [Runnable v] (chk : Checked v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits v g xs then .ok tr else .error "misses the target"
 
-theorem reach_trace [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} {chk : Checked P W v} (hv : v.Equivariant)
+theorem reach_trace [Runnable v] {chk : Checked v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace v g chk xs = .ok tr) :
     Reads v (State.init v) {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
@@ -161,7 +161,7 @@ theorem reach_trace [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} {
 end
 
 section
-variable {v : ServiceV T} {P : List (AnySite T)} (chk : Ir.Checked P W v)
+variable {v : ServiceV T} (chk : Ir.Checked v)
 
 /-- The run on `ys` and then `x` as a trace, where `x`'s step faults: the lines of `ys`, then `x`'s line. It rests on
 a theorem (`faultTrace_reads`), not on replaying the trace: the run that writes the trace binds its names to the ids,
@@ -177,7 +177,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
     (hkn : knownRun [] (State.init v) (ys ++ [x]) = true) :
     FaultReads v f (State.init v) {}
       (faultTrace chk ys x hnf ho).numbered := by
-  have hsim : Sim P ({ state := State.init v } : Recording v) (State.init v) [] :=
+  have hsim : Sim ({ state := State.init v } : Recording v) (State.init v) [] :=
     ⟨⟨PartialBinding.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
     rw [runOf_state]; exact ho

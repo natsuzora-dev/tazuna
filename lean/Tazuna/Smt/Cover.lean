@@ -12,7 +12,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {v : ServiceV T}
 
 def Within {v : ServiceV T} (lf : LayoutFacts v) (s : State v) : Prop :=
   (∃ pv : PendingVal lf, (pendingList lf pv) = s.pending ∧ (embedState L s pv).isSome) ∧ L.written.state s = true
@@ -56,7 +56,7 @@ theorem selectorSorted_coverModel {S : Signatures} (L : Layout S) (T : TypeTable
   exact hs ▸ hw
 
 section
-variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 theorem sorted_of_embed {T : Signatures} {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : Sorted L T t w :=
   decode_sorted _ _ _ (decode_embed _ _ _ h)
@@ -321,7 +321,7 @@ end
 
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
   {coded : StateCoded L lf}
 
@@ -435,32 +435,32 @@ theorem _root_.Tazuna.Ir.StepKind.inputKind_listed (k : StepKind v) : ∃ K ∈ 
 
 /-- A model of the step `inp`'s variables, the extra values `ws` of the types `etys` after them, sorted, where the
 step's state variables (`StepAsk.S`) decode to `s`, its input variables to `x`, and its case holds. -/
-def CoveredWith (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v}
+def CoveredWith (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v) {lf : LayoutFacts v}
     (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (etys : List Ty) (ws : List Val) (inp : SymInput lf senv.nT)
     (s : State v) (x : Input v) : Prop :=
   ∃ (hc : v.caller.isStructureFree T = true) (M : SolverModel),
     (∀ j (h : j < (stateTys v ++ inp.tys ++ etys).length),
       Sorted L lf.table (stateTys v ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L lf.table (stateTys v ++ inp.tys ++ etys) M ∧
-    (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s ∧
+    (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf = some s ∧
     inp.decode M L hc = some x ∧
-    (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M ∧
+    (stepAsk L v senv chk coded inp).t.val.out.Hit (stepAsk L v senv chk coded inp).kind.tab M ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
-abbrev Covered (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v}
+abbrev Covered (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v) {lf : LayoutFacts v}
     (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) (s : State v) (x : Input v) :
     Prop :=
-  CoveredWith L P v chk senv coded [] [] inp s x
+  CoveredWith L v chk senv coded [] [] inp s x
 
-theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {s : State v}
+theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
     (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
-      inp.kind.Of lf s x ∧ CoveredWith L P v chk senv coded etys ws inp s x) ∨
+      inp.kind.Of lf s x ∧ CoveredWith L v chk senv coded etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
@@ -481,12 +481,12 @@ theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v l
   have hext : ∀ j (hj : j < ws.length), M.vars (stateWidth v + ivs.length + j) = ws[j] := fun j hj =>
     coverModel_vars (by rw [List.getElem?_append_right (by simp; omega), List.length_append, hlen,
       Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj])
-  have hS : ∀ inp, (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf =
+  have hS : ∀ inp, (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf =
       some s := fun inp =>
-    decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst (stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).vars
+    decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst (stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).vars
   have hcase : ∀ inp : SymInput lf senv.nT, (∀ k, inp.kind ≠ .response k) →
-      (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M := fun inp hr =>
-    ((stepAsk_means L P v senv chk coded inp (TermTable.Le.refl _)).hit M).2 (by
+      (stepAsk L v senv chk coded inp).t.val.out.Hit (stepAsk L v senv chk coded inp).kind.tab M := fun inp hr =>
+    ((stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).hit M).2 (by
       obtain ⟨⟨kd, _⟩, _⟩ := inp
       cases kd <;> first | rfl | exact absurd rfl (hr _))
   have hsorted := embedState_sorted lf hvals
@@ -632,19 +632,19 @@ theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v l
             fun h => by simp [StepCase.atFirst, hj0 h], ⟨_, _, fx, rfl, hf⟩, hc, M,
             hinS _ ⟨Sorted_int _, sorted_of_embed hw, trivial⟩,
         hinT _ ⟨inTypeSort_int (Sorted_int _), embedV_inTypeSort hw, trivial⟩, hS _, ?_,
-            ((stepAsk_means L P v senv chk coded _ (TermTable.Le.refl _)).hit M).2 (by
+            ((stepAsk_means L v senv chk coded _ (TermTable.Le.refl _)).hit M).2 (by
               simp only [SymInput.hits]
-              rw [((stepAsk_means L P v senv chk coded _ (TermTable.Le.refl _)).vars M).2.2.2.2.1, hden, h0]
+              rw [((stepAsk_means L v senv chk coded _ (TermTable.Le.refl _)).vars M).2.2.2.2.1, hden, h0]
               exact hhit),
             fun j hj => by simpa [SymInput.tys, StepKind.tys, StepKind.values] using hext j hj⟩
           simp [SymInput.decode, decodeResponse, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx
 
-theorem covered [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {s : State v}
+theorem covered [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) :
-    (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), Covered L P v chk senv coded inp s x) ∨
+    (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), Covered L v chk senv coded inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
@@ -683,13 +683,13 @@ theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ 
   · have hr := Step.step_notEnabled (ho.symm.trans (congrArg Stepped.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
-theorem covered_front_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
+theorem covered_front_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     {s : State v} (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
     (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of lf (s.front x) x ∧
-      CoveredWith L P v chk senv coded etys ws inp (s.front x) x) ∨
+      CoveredWith L v chk senv coded etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) := by
@@ -703,11 +703,11 @@ theorem covered_front_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv
     · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat (Step.front_front s x)⟩, hk, hcov⟩
     · exact .inr (alt_front hfr h)
 
-theorem covered_front [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {s : State v}
+theorem covered_front [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L lf s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) :
     (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of lf (s.front x) x ∧
-      Covered L P v chk senv coded inp (s.front x) x) ∨
+      Covered L v chk senv coded inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) := by
@@ -715,15 +715,14 @@ theorem covered_front [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v 
 
 /-- A model where the step `inp` starts from the reachable state `s` (`StepAsk.S` decodes to it) on the input `x`, in
 its case, that no unsatisfiable question about the step's variables has. -/
-structure ReachedAt (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v)
+structure ReachedAt (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v)
     {lf : LayoutFacts v} (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (inp : SymInput lf senv.nT)
     (M : SolverModel) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isStructureFree T = true
-  state : (stepAsk L P v senv chk coded inp).S.val.decode (stepAsk L P v senv chk coded inp).kind.tab M L lf = some s
+  state : (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf = some s
   input : inp.decode M L caller = some x
-  case : (stepAsk L P v senv chk coded inp).t.val.out.Hit (stepAsk L P v senv chk coded inp).kind.tab M
-  inv : Step.PendingInv P s
+  case : (stepAsk L v senv chk coded inp).t.val.out.Hit (stepAsk L v senv chk coded inp).kind.tab M
   supp : Step.StateBelowCounter s
   keys : Step.KeysOk s
   held : Step.invariants s = []
@@ -732,9 +731,9 @@ structure ReachedAt (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop}
   unsat : ∀ q : TypedScript, q.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.datatypes →
     q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → q.Refuted M
 
-theorem ReachedAt.ask [Runnable v] {chk : Checked P W v} {inp : SymInput lf senv.nT} {M : SolverModel} {s : State v}
-    {x : Input v} (r : ReachedAt L P v chk senv coded inp M s x) {a : StepAsk L v lf inp.kind}
-    (ha : stepAsk L P v senv chk coded inp = a) (hu : Unsat L lf.table a.bound) :
+theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT} {M : SolverModel} {s : State v}
+    {x : Input v} (r : ReachedAt L v chk senv coded inp M s x) {a : StepAsk L v lf inp.kind}
+    (ha : stepAsk L v senv chk coded inp = a) (hu : Unsat L lf.table a.bound) :
     a.bound.Refuted M := by
   subst ha
   obtain ⟨q, hq, -, hqa⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
@@ -744,37 +743,37 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked P W v} {inp : SymInput lf senv
   rw [hqa] at ht hd hv
   exact r.unsat _ ht hd hv hu
 
-theorem reached_kind [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {s : State v}
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk s)
+theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
+    (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk s)
     (hs : Within L lf s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
     (hxb : L.written.input x = true) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ M, ReachedAt L P v chk senv coded inp M (s.front x) x) ∨
+    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), ∃ M, ReachedAt L v chk senv coded inp M (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) := by
   refine (covered_front chk senv (coded := coded) hkeys hs x hx).imp_left fun ⟨inp, hmem, _, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
   simp only [List.append_nil] at hM hsel
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
-  exact ⟨inp, hmem, M, hc, hS, hxd, hcase, Step.front_inv hinv x, Step.front_supp hsupp x, Step.KeysOk.congr hkeys hm hr,
+  exact ⟨inp, hmem, M, hc, hS, hxd, hcase, Step.front_supp hsupp x, Step.KeysOk.congr hkeys hm hr,
     by rw [Step.front_invariants]; exact hheld, by simpa [Written.state, hr, hm] using hs.2, hxb,
     fun q ht hd hv hu => hu.refutes_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
-def FaultObligation (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+def FaultObligation (L : Layout T) (v : ServiceV T) [Runnable v]
+    (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput lf senv.nT) : Prop :=
-  (∃ gs qs, questions L P v senv chk coded inp = (gs, qs) ∧
+  (∃ gs qs, questions L v senv chk coded inp = (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
-    BoundObligation L P v chk senv coded F inp
+    BoundObligation L v chk senv coded F inp
 
-theorem kind_fault [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) (g : FaultTarget) (f : Fault)
-    (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
+theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g : FaultTarget) (f : Fault)
+    (hf : g.covers f = true) {s : State v} (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput lf senv.nT)
-    (hq : FaultObligation L P v chk senv coded g (StepFits L v s x) inp)
-    (hcov : Covered L P v chk senv coded inp (s.front x) x) :
+    (hq : FaultObligation L v chk senv coded g (StepFits L v s x) inp)
+    (hcov : Covered L v chk senv coded inp (s.front x) x) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, hor⟩ := hq
-  have ha : stepAsk L P v senv chk coded inp = _ := rfl
+  have ha : stepAsk L v senv chk coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
   have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → q.ask.Refuted M := fun q hq' hu =>
@@ -783,7 +782,7 @@ theorem kind_fault [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
       (fun hd => questions_goalFalse hqs q hq' hd M)
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   rw [← (Step.step_front _ x).1]
-  refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)
+  refine question_fault chk senv inp hqs ha hS (Step.front_supp hsupp x)
     (Step.KeysOk.congr hkeys hm hr) (by rw [Step.front_invariants]; exact hheld) hxd hcase
     (by simpa [Written.state, hr, hm] using hsb) hxb ?_ g f hf
     fun q hq' hg => hno q hq' (htg q hq' hg)
@@ -794,29 +793,28 @@ theorem kind_fault [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
     exact .inl hn
   · exact .inr (stepFits_front.2 hfit)
 
-theorem run_state [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
+theorem run_state [Runnable v] (chk : Checked v) (he : v.Equivariant)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) :
-    Step.PendingInv P (run v (Step.State.init v) is).1 ∧ Step.StateBelowCounter (run v (Step.State.init v) is).1 ∧
+    Step.StateBelowCounter (run v (Step.State.init v) is).1 ∧
       Step.KeysOk (run v (Step.State.init v) is).1 ∧ Step.invariants (run v (Step.State.init v) is).1 = [] := by
   have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  exact ⟨run_inv chk.reach _ Step.init_inv is,
-    Step.run_supp he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
+  exact ⟨Step.run_supp he _ (Step.init_supp he) is hvalid,
     run_keys _ (Step.init_keys hord chk.idle) is, Tazuna.Ir.run_invariants _ is hinit⟩
 
 
-theorem fault_sound [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
+theorem fault_sound [Runnable v] (chk : Checked v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v),
-      FaultObligation L P v chk senv coded g (StepFits L v (run v (Step.State.init v) is).1 x) inp)
+      FaultObligation L v chk senv coded g (StepFits L v (run v (Step.State.init v) is).1 x) inp)
     (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
+  obtain ⟨hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, -, hcov⟩ | h
-  · exact kind_fault chk senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp (hq inp hmem) hcov
+  · exact kind_fault chk senv g f hf hsupp hkeys hheld hs.2 x hxb inp (hq inp hmem) hcov
   · exact h.1 f
 end
 

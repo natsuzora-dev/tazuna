@@ -42,7 +42,7 @@ theorem SettleIn.faultT_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts 
   G.or_holds _ _
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- The cascade from queue place `k` of the queue `S`, at most `fuel` own steps, from the terms `tm`: each step with
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
@@ -80,7 +80,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
     {live : Option (List SiteName)}
   {X : TermTable}
 
@@ -120,7 +120,7 @@ structure CascadeInv [Runnable v] (live : Option (List SiteName)) (J : Step.Acc 
   run : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b'
 
 open TermTable in
-theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeSettle_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {J : Step.Acc v → Prop} (hJ : CascadeInv live J) :
     (fuel k : Nat) → {t : TermTable} → (hs0 : senv.tab.Le t) → (now : TmIn t .int) → (S : OwnsIn L v.event t) →
     (tm : StepTermsIn L v lf t) →
@@ -128,7 +128,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
       ∀ M, (v.apply.toClosure.fits L.count).1 →
         (fuel ≠ 0 → ∀ k ∈ L.requests.owns v.event, ownCodesFit L.count k.2) →
         (X.den M tm.val.fault.id = .bool true → X.Holds M r.2.tm ∧ X.den M r.1.val.terms.fault.id = .bool true) ∧
-        ∀ a : Step.Acc v, Step.PendingInv P a.state → Step.QueueOk P a → J a →
+        ∀ a : Step.Acc v, J a →
           OwnRel X M L S.val (a.own.map (·.1)) 0 → X.den M tm.val.fault.id = .bool false →
           tm.val.done.At X M L now.tm tm.val.fresh a.state a.own.length →
           (X.Holds M r.2.tm ↔ settleFits L.count fuel k a) ∧
@@ -146,7 +146,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
     refine Build.Keeps.bind (G.lit_holds _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Build.pure]
     intro M _ _
-    refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ _ _ hS htf hat => ?_⟩
+    refine ⟨fun htf => ⟨(hc X hX M).2 rfl, htf⟩, fun a _ hS htf hat => ?_⟩
     have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hovd : X.den M ov.tm.id = .bool (decide (k < a.own.length)) := by
@@ -188,7 +188,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
         X.Holds M rc.2.tm := by
       rw [hcc X hX M, hit X (by le_chain) M, and_assoc]; exact Iff.rfl
     have htbX : X.Holds M tb.tm := (htb X (by le_chain) M).2 rfl
-    refine ⟨fun htf => ?_, fun a hinv hqok hJa hS htf hat => ?_⟩
+    refine ⟨fun htf => ?_, fun a hJa hS htf hat => ?_⟩
     · have hactF : X.den M act.id = .bool false := by rw [hactd, htf]; rfl
       have hag := ((ht1X M).2 hactF).1
       obtain ⟨hc', hfl⟩ := hrX.1 (hag.fault.trans htf)
@@ -239,8 +239,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
           obtain ⟨a1, hrun0⟩ := hA1.ok
           obtain ⟨os0, he⟩ := (hrun0 ▸ hA1).ends
           have hff : (X.den M oc.1.val.terms.fault.id).toBool = false := by rw [hfault, hof]; rfl
-          obtain ⟨E, R⟩ := hrX.2 a1 (Step.runOwn_inv chk.reach a hinv _ hrun0)
-            (Step.runOwn_queue chk.reach a hinv hqok _ hrun0) (hJ.run a _ a1 hJa hmem hrun0)
+          obtain ⟨E, R⟩ := hrX.2 a1 (hJ.run a _ a1 hJa hmem hrun0)
             (by rw [he.own, List.map_append]; exact ownRel_append hS (by simpa using he.owns))
             (by rw [hag.fault, hfault, hof]; rfl) (by rw [he.own, List.length_append]; exact he.at hat.now)
           rw [settle_fault_skip (t' := rc.1.val.terms) (by simp [TmIn.tm, hactT, hff])]
@@ -270,7 +269,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
       have hq1 := hq1 hquiet
       have hS1 : OwnRel X M L (S.val ++ t1.val.done.owns) (a.own.map (·.1)) 0 := by
         simpa using ownRel_append hS (hq1.2.1 (0 + (a.own.map (·.1)).length))
-      obtain ⟨E, R⟩ := hrX.2 a hinv hqok hJa hS1 (hag.fault.trans htf) (hag.at hat)
+      obtain ⟨E, R⟩ := hrX.2 a hJa hS1 (hag.fault.trans htf) (hag.at hat)
       have hc' := E.2 (settleFits_none _ f (k + 1) a hnone1)
       have hcc' : X.Holds M cc.tm := hcond.2 ⟨fun h => by simp [Holds, TmIn.tm, hactF] at h, fun _ => htbX, hc'⟩
       refine ⟨iff_of_true hcc' (settleFits_none _ _ k a hnone), fun _ => ?_⟩
@@ -296,7 +295,7 @@ def SitesFit (L : Layout T) (v : ServiceV T) : Prop :=
   v.cascadeLimit ≠ 0 → ∀ k ∈ L.requests.owns v.event, ownCodesFit L.count k.2
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 
 theorem ownCodes_exact {lf : LayoutFacts v} {senv : ServiceEnv L v lf} {k : Nat × OwnKind T v.event}
     {hk : k ∈ L.requests.owns v.event} {X : TermTable} (hX : senv.tab.Le X) :

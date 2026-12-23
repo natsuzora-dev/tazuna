@@ -17,7 +17,7 @@ def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
 /-- Search's run of `d` steps (`depthChain`), its goal true. -/
 def unroll (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (d : Nat) : Except String AnyScript :=
   have : Runnable f.v := f.c.runnable f.hv
-  let p := depthChain L f.T.sites f.v senv d
+  let p := depthChain L f.v senv d
   let U := p.val.val
   let goal := G.lit true (t := p.tab.fork)
   Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) goal.tab (U.asserts ++ [goal.val.tm])

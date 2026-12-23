@@ -42,12 +42,10 @@ theorem move_next_state [Runnable v] {n n' : Node v} {x : Input v} (h : (move w 
     · cases h; rfl
     · cases h
 
-theorem Reach.inv [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
-    {k : Nat} {n : Node v}
-    (h : Reach w sc k n) : PendingInv P n.state := by
+theorem Reach.inv [Runnable v] {k : Nat} {n : Node v} (h : Reach w sc k n) : PendingInv n.state := by
   induction h with
   | init => exact init_inv
-  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv hv _ ih _
+  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv _ ih _
 
 structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes v x (move w n x).result, st.classes.has c = true
@@ -316,22 +314,21 @@ theorem level_spec [Runnable v] {cap k : Nat} {st : BfsState v} (hg : Good w sc 
 end Visit
 
 section Sim
-variable {P : List (AnySite T)} {W : NodeRef → Prop}
 
-def LinkInv (P : List (AnySite T)) (a b : Node v) : Prop := Link a b ∧ PendingInv P a.state ∧ PendingInv P b.state
+def LinkInv (a b : Node v) : Prop := Link a b ∧ PendingInv a.state ∧ PendingInv b.state
 
-inductive Sim (P : List (AnySite T)) : Node v → Node v → Prop
-  | refl (a : Node v) : Sim P a a
-  | tail {a b c : Node v} : Sim P a b → LinkInv P b c → Sim P a c
+inductive Sim : Node v → Node v → Prop
+  | refl (a : Node v) : Sim a a
+  | tail {a b c : Node v} : Sim a b → LinkInv b c → Sim a c
 
-theorem LinkInv.symm {a b : Node v} (h : LinkInv P a b) : LinkInv P b a := ⟨h.1.symm, h.2.2, h.2.1⟩
+theorem LinkInv.symm {a b : Node v} (h : LinkInv a b) : LinkInv b a := ⟨h.1.symm, h.2.2, h.2.1⟩
 
-theorem Sim.trans {a b c : Node v} (h1 : Sim P a b) (h2 : Sim P b c) : Sim P a c := by
+theorem Sim.trans {a b c : Node v} (h1 : Sim a b) (h2 : Sim b c) : Sim a c := by
   induction h2 with
   | refl => exact h1
   | tail _ hl ih => exact .tail ih hl
 
-theorem Sim.symm {a b : Node v} (h : Sim P a b) : Sim P b a := by
+theorem Sim.symm {a b : Node v} (h : Sim a b) : Sim b a := by
   induction h with
   | refl => exact .refl _
   | tail _ hl ih => exact (Sim.tail (.refl _) hl.symm).trans ih
@@ -340,11 +337,11 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
   | none => .none
   | some a => .some (hr a)
 
-theorem sim_move [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {a b : Node v} (h : Sim P a b) {x : Input v}
+theorem sim_move [Runnable v] (chk : Ir.Checked v) (ho : Ordered v) {a b : Node v} (h : Sim a b) {x : Input v}
     (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
-      (move w a x).broken = (move w b x').broken ∧ Option.Rel (Sim P) (move w a x).next (move w b x').next ∧
+      (move w a x).broken = (move w b x').broken ∧ Option.Rel (Sim) (move w a x).next (move w b x').next ∧
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind v a.state x = inputKind v b.state x' ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
@@ -355,10 +352,10 @@ theorem sim_move [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {a b : N
     obtain ⟨xc, hxc, f1, f2, f3, f4, f5, f6, f8⟩ := link_move chk ho w sc hl.1 hl.2.1 hxb
     refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
       e8.trans f8⟩
-    have hb' : ∀ n', (move w b xb).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv chk.reach _ hl.2.1 _
-    have hc' : ∀ n', (move w c xc).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv chk.reach _ hl.2.2 _
+    have hb' : ∀ n', (move w b xb).next = some n' → PendingInv n'.state := fun n' hn => by
+      rw [move_next_state hn]; exact step_inv _ hl.2.1 _
+    have hc' : ∀ n', (move w c xc).next = some n' → PendingInv n'.state := fun n' hn => by
+      rw [move_next_state hn]; exact step_inv _ hl.2.2 _
     revert e4 f4 hb' hc'
     generalize (move w a x).next = na
     generalize (move w b xb).next = nb
@@ -370,14 +367,14 @@ theorem sim_move [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {a b : N
       cases f4 with
       | some hl' => exact .some (.tail hs ⟨hl', hb' _ rfl, hc' _ rfl⟩)
 
-theorem sim_step [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
+theorem sim_step [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
     {i : Nat}
     (hi : i < st.nodes.size)
     (hcl : ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move w (st.nodes[i]).1 x).next = some n' →
       st.seen.contains n'.key = true)
-    {m0 m : Node v} (hs : Sim P m0 (st.nodes[i]).1) {x : Input v}
+    {m0 m : Node v} (hs : Sim m0 (st.nodes[i]).1) {x : Input v}
     (hx : x ∈ inputsOf sc m0) (hn : (move w m0 x).next = some m) :
-    ∃ i' : Nat, ∃ h : i' < st.nodes.size, Sim P m (st.nodes[i']).1 := by
+    ∃ i' : Nat, ∃ h : i' < st.nodes.size, Sim m (st.nodes[i']).1 := by
   have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
   obtain ⟨x', hx', -, -, -, hrel, -⟩ := sim_move chk ho hs hx
   rw [hn] at hrel
@@ -391,14 +388,14 @@ theorem sim_step [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st 
     obtain ⟨k, hk⟩ := hg.reach i hi
     obtain ⟨k', hk'⟩ := hg.reach i' hi'
     have hn'' : Reach w sc (k + 1) n'' := .step hk hx' hnext
-    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.reach) (hk'.inv chk.reach) hkey.symm,
-      hn''.inv chk.reach, hk'.inv chk.reach⟩⟩
+    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv) (hk'.inv) hkey.symm,
+      hn''.inv, hk'.inv⟩⟩
 
-theorem closed_all [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
+theorem closed_all [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move w (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
-    (h0 : w.state (State.init v) = true → ∃ i, ∃ h : i < st.nodes.size, Sim P (Node.init v) (st.nodes[i]).1) :
-    ∀ {j : Nat} {m : Node v}, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1 := by
+    (h0 : w.state (State.init v) = true → ∃ i, ∃ h : i < st.nodes.size, Sim (Node.init v) (st.nodes[i]).1) :
+    ∀ {j : Nat} {m : Node v}, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim m (st.nodes[i]).1 := by
   intro j m hm
   induction hm with
   | init h => exact h0 h
@@ -409,30 +406,30 @@ theorem closed_all [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {s
 def Closed [Runnable v] (w : Written) (sc : Tries T) (st : BfsState v) (n : Node v) : Prop :=
   ∀ x ∈ inputsOf sc n, Recorded w st n x
 
-def Covers [Runnable v] (P : List (AnySite T)) (w : Written) (sc : Tries T) (st : BfsState v) (covered : Nat)
+def Covers [Runnable v] (w : Written) (sc : Tries T) (st : BfsState v) (covered : Nat)
     (stopped : Stopped) : Prop :=
   Good w sc st ∧
-  (∀ j m, Reach w sc j m → (j < covered ∨ stopped = .exhausted) → ∃ e ∈ st.nodes, Sim P m e.1 ∧ Closed w sc st e.1) ∧
+  (∀ j m, Reach w sc j m → (j < covered ∨ stopped = .exhausted) → ∃ e ∈ st.nodes, Sim m e.1 ∧ Closed w sc st e.1) ∧
   (∀ j m, Reach w sc j m → (j + 1 < covered ∨ stopped = .exhausted) →
-    ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1 ∧ Closed w sc st (st.nodes[i]).1 ∧
+    ∃ i, ∃ h : i < st.nodes.size, Sim m (st.nodes[i]).1 ∧ Closed w sc st (st.nodes[i]).1 ∧
       ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move w (st.nodes[i]).1 x).next = some n' →
         ∃ i', ∃ h' : i' < st.nodes.size, (st.nodes[i']).1.key = n'.key ∧ Closed w sc st (st.nodes[i']).1)
 
-theorem stop_case [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
+theorem stop_case [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
     (hg : Good w sc st) (hhi : hi = st.nodes.size) (hpl : pl ≤ lo)
     (hC : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
       Recorded w st (st.nodes[i]).1 x ∧
         ∀ n', (move w (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
     (hT : ∀ i (h : i < st.nodes.size), i < pl → ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move w (st.nodes[i]).1 x).next = some n' → ∃ i', ∃ h' : i' < st.nodes.size, i' < lo ∧ (st.nodes[i']).1.key = n'.key)
-    (hE : ∀ j, j + 1 < k → ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < pl ∧ Sim P m (st.nodes[i]).1)
-    (hD1 : ∀ j < k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < lo ∧ Sim P m (st.nodes[i]).1)
-    (hD2 : ∀ j ≤ k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1)
-    {e : Stopped} (he : e = .exhausted → lo = hi) : Covers P w sc st k e := by
+    (hE : ∀ j, j + 1 < k → ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < pl ∧ Sim m (st.nodes[i]).1)
+    (hD1 : ∀ j < k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < lo ∧ Sim m (st.nodes[i]).1)
+    (hD2 : ∀ j ≤ k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim m (st.nodes[i]).1)
+    {e : Stopped} (he : e = .exhausted → lo = hi) : Covers w sc st k e := by
   have hcl : ∀ i (h : i < st.nodes.size), i < lo → Closed w sc st (st.nodes[i]).1 :=
     fun i h hi x hx => (hC i h hi x hx).1
   have hall : e = .exhausted → (∀ i (h : i < st.nodes.size), i < lo) ∧
-      ∀ {j : Nat} {m : Node v}, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1 := by
+      ∀ {j : Nat} {m : Node v}, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim m (st.nodes[i]).1 := by
     intro he'
     have hlh := he he'
     have ha : ∀ i (h : i < st.nodes.size), i < lo := fun i h => by omega
@@ -456,7 +453,7 @@ theorem stop_case [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st
       obtain ⟨i', hi', hk⟩ := hg.seen _ ((hC i hi (ha i hi) x hx).2 n' hn)
       exact ⟨i', hi', hk, hcl i' hi' (ha i' hi')⟩
 
-theorem levels_spec [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {depth cap : Nat} :
+theorem levels_spec [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {depth cap : Nat} :
     (fuel k : Nat) → (st : BfsState v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
     Good w sc st → hi = st.nodes.size → pl ≤ lo → lo ≤ hi →
     (∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
@@ -465,10 +462,10 @@ theorem levels_spec [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {
     (∀ i (h : i < st.nodes.size), i < pl → ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move w (st.nodes[i]).1 x).next = some n' →
         ∃ i', ∃ h' : i' < st.nodes.size, i' < lo ∧ (st.nodes[i']).1.key = n'.key) →
-    (∀ j, j + 1 < k → ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < pl ∧ Sim P m (st.nodes[i]).1) →
-    (∀ j < k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < lo ∧ Sim P m (st.nodes[i]).1) →
-    (∀ j ≤ k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim P m (st.nodes[i]).1) →
-    Covers P w sc (levels w sc depth cap k st lo hi sizes).st (levels w sc depth cap k st lo hi sizes).covered
+    (∀ j, j + 1 < k → ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < pl ∧ Sim m (st.nodes[i]).1) →
+    (∀ j < k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, i < lo ∧ Sim m (st.nodes[i]).1) →
+    (∀ j ≤ k, ∀ m, Reach w sc j m → ∃ i, ∃ h : i < st.nodes.size, Sim m (st.nodes[i]).1) →
+    Covers w sc (levels w sc depth cap k st lo hi sizes).st (levels w sc depth cap k st lo hi sizes).covered
       (levels w sc depth cap k st lo hi sizes).stopped := by
   intro fuel
   induction fuel with
@@ -573,16 +570,16 @@ theorem Reach.initWithin [Runnable v] {k : Nat} {n : Node v} : Reach w sc k n �
   | .init h0 => h0
   | .step h _ _ => h.initWithin
 
-theorem levels_spec_init [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem levels_spec_init [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant)
     (depth cap : Nat) (h0 : w.state (State.init v) = true) :
-    Covers P w sc (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+    Covers w sc (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
         #[(BfsState.init v).nodes.size]).st
       (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
         #[(BfsState.init v).nodes.size]).covered
       (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
         #[(BfsState.init v).nodes.size]).stopped :=
-  levels_spec (P := P) chk hv (depth := depth) (cap := cap) depth 0 (BfsState.init v) 0 0
+  levels_spec chk hv (depth := depth) (cap := cap) depth 0 (BfsState.init v) 0 0
     (BfsState.init v).nodes.size #[(BfsState.init v).nodes.size]
     (by omega) (good_init h0) rfl (Nat.le_refl _) (by omega) (fun i _ h => absurd h (Nat.not_lt_zero _))
     (fun i _ h => absurd h (Nat.not_lt_zero _)) (fun j h => absurd h (by omega))
@@ -591,17 +588,17 @@ theorem levels_spec_init [Runnable v] {P : List (AnySite T)} {W : NodeRef → Pr
       cases hm with
       | init h0 => exact ⟨0, by simp [BfsState.init], by simpa [BfsState.init, h0] using .refl _⟩)
 
-theorem bfs_covers [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem bfs_covers [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant) (sc : Tries T) (depth cap : Nat)
     (h0 : w.state (State.init v) = true) :
     ∃ st, st = (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
         #[(BfsState.init v).nodes.size]).st ∧
-      Covers P w sc st (bfs v w sc depth cap).coverage.depth (bfs v w sc depth cap).coverage.stopped ∧
+      Covers w sc st (bfs v w sc depth cap).coverage.depth (bfs v w sc depth cap).coverage.stopped ∧
       (bfs v w sc depth cap).classes = st.classes.toList ∧
       (bfs v w sc depth cap).faults = st.faults.toList ∧
       (bfs v w sc depth cap).deadlines = st.deadlines.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
       (bfs v w sc depth cap).pairs = kindPairs st := by
-  have hl := levels_spec_init (P := P) (w := w) chk hv (sc := sc) depth cap h0
+  have hl := levels_spec_init (w := w) chk hv (sc := sc) depth cap h0
   unfold bfs
   dsimp only
   revert hl
@@ -610,7 +607,7 @@ theorem bfs_covers [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (c
   obtain ⟨st, sizes, covered, stopped⟩ := r
   exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl⟩
 
-theorem explore_covers [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem explore_covers [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant)
     (sc : Tries T) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
@@ -619,7 +616,7 @@ theorem explore_covers [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop
       (∀ f, (move w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs v w sc depth cap).faults) ∧
       (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines) := by
   have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
-  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
+  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hdata⟩ := hc2 j m hm hcov
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
@@ -630,7 +627,7 @@ theorem explore_covers [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop
   · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.deadlines r (e3 ▸ hr'))
     exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
-theorem explore_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem explore_sound [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant)
     (sc : Tries T) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
@@ -726,7 +723,7 @@ theorem Tried.state [Runnable v] {n n' : Node v} {xs : List (Input v)} (h : Trie
   | nil => rfl
   | cons _ hm _ ih => rw [ih, move_next_state hm]; simp [run]
 
-theorem tried_breaks [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem tried_breaks [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant)
     (sc : Tries T) (depth cap : Nat) {deadline : DeadlineV T Nat v.data v.event} {r : Nat}
     (hr : v.deadlines[r]? = some deadline) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
@@ -778,7 +775,7 @@ theorem tried_breaks [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} 
         simp only [watchNext, List.getElem?_map, hsteps]
         rfl
 
-theorem explore_deadline_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem explore_deadline_sound [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant) (sc : Tries T) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     {n : Node v} (hp : Tried w sc (Node.init v) xs n) (hcov : xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
     {r : Nat} {deadline : DeadlineV T Nat v.data v.event}
@@ -864,16 +861,16 @@ theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) 
     exact foldl_contains_of_mem _ (fun acc b' k h => (kindPairs_step e.kind b' e.step acc k).1 h) (y := b)
       (fun acc => (kindPairs_step e.kind b e.step acc (e.kind, b)).2) _ hout acc
 
-theorem explore_pairs_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked P W v)
+theorem explore_pairs_sound [Runnable v] (chk : Ir.Checked v)
     (hv : v.Equivariant) (sc : Tries T) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j + 1 < (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) {a : InputKind} (ha : inputKind v m.state x = some a)
     (hacc : (move w m x).result.outcome = .accepted) {m' : Node v} (hn : (move w m x).next = some m')
-    (hch : ¬ Sim P m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
+    (hch : ¬ Sim m m') {y : Input v} (hy : y ∈ inputsOf sc m') {b : InputKind}
     (hb : inputKind v m'.state y = some b) (htk : (move w m' y).result.outcome.taken = true) :
     (bfs v w sc depth cap).pairs.contains (a, b) = true := by
   have ho : Ordered v := ⟨hv, fun m hm => chk.keyComparable m hm⟩
-  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, hp⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
+  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, hp⟩ := bfs_covers chk hv sc depth cap hm.initWithin
   rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
   obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx
@@ -886,15 +883,15 @@ theorem explore_pairs_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef →
     rename_i n''
     obtain ⟨i', hi', hkey, hcl'⟩ := htg x' hx' n'' hnext
     obtain ⟨k0, hk0⟩ := hg.reach i hi
-    have hinv'' := (Reach.step hk0 hx' hnext).inv chk.reach
-    have hinvi := hk0.inv chk.reach
+    have hinv'' := (Reach.step hk0 hx' hnext).inv
+    have hinvi := hk0.inv
     have hne : n''.key ≠ (st.nodes[i]).1.key := fun he =>
       hch (hs.trans (Sim.tail hsim ⟨key_link chk hv hinv'' hinvi he, hinv'', hinvi⟩).symm)
     obtain ⟨⟨a', s0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
     cases hea
     obtain ⟨k1, hk1⟩ := hg.reach i' hi'
-    have hinvi' := hk1.inv chk.reach
-    have hs' : Sim P m' (st.nodes[i']).1 :=
+    have hinvi' := hk1.inv
+    have hs' : Sim m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
     obtain ⟨y', hy', -, -, -, -, -, hk2, ht2⟩ := sim_move chk ho hs' hy
     have hout := (hcl' y' hy').pairOut b (hk2.symm.trans hb) (ht2.symm.trans htk)

@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) 
 
 /-- An outside event's step: the second half after the event as the service's own, and its condition. -/
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
@@ -31,7 +31,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 def eventStepFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (i : Fin v.subscriptions.length)
@@ -40,7 +40,7 @@ def eventStepFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (i :
   (v.subscriptions.get i).wrap.appFits S (value, ()) ∧ eventsFit S s [ev] ∧
     finishFits S w (Step.applyEvents { state := s } [ev])
 
-theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+theorem encodeEvent_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.subscriptions.length) {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J)
         {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
@@ -48,7 +48,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
       (∃ f y rest, r.1.val.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
         RuleV.fits L.count v.invariants → SitesFit L v →
-      ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ value,
+      ∀ (s : State v), StateRel X M L lf S.val s → ∀ value,
         RelV (T := T) L _ (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (X.den M sv.id) →
         J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]) →
         let ev := (v.subscriptions.get i).wrap.fn (value, ())
@@ -77,7 +77,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   have hfrX := hfr X x5
   obtain ⟨rest, hrest⟩ := hfrX.1
   refine ⟨⟨f.tm, et.tm, rest, by rw [In.lift_val, hrest, (heo X x4).1]; rfl, hf X x2⟩,
-    fun M hfW hfA hfI hcfx s hinv hR value hsv hJ => ?_⟩
+    fun M hfW hfA hfI hcfx s hR value hsv hJ => ?_⟩
   let ev := (v.subscriptions.get i).wrap.fn (value, ())
   have ew := hwr X x1 M (((senv.ok.code.wraps _ (PerItem.get_mem _ i)).means M).1.2 hfW) (value, ())
     ⟨_, _, rfl, relV_up _ _ _ _ hsv, rfl⟩
@@ -91,9 +91,8 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   have e2 : ∀ hcw : X.Holds M cw.tm, (X.Holds M c.tm ↔ eventsFit L.count s [ev]) := fun hcw => (he hcw).1
   have hacc := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     ((he hcw).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc).1
-  have hok := applyEvents_ok chk.reach { state := s } rfl hinv [ev]
   have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
-    hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
+    hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hJ
   rw [hcond X hX M, ha X x6 M]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,
     fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl _ rfl⟩

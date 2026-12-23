@@ -16,7 +16,7 @@ theorem mem_unrollCases {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {respons
   exact ⟨fun ⟨_, ⟨_, h⟩, e⟩ => e ▸ h, fun h => ⟨_, ⟨c.kind.mem_all, h⟩, rfl⟩⟩
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def placeCases (lf : LayoutFacts v) : List (StepCase v n) → Nat → List (SymInput lf n) × Nat
   | [], b => ([], b)
@@ -169,7 +169,7 @@ def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
     .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
 
 section
-variable (L : Layout T) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
+variable (L : Layout T) {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} (fresh : TmIn t .int) :
@@ -342,7 +342,7 @@ structure UnrollPart (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : N
   last : SymState L v
 
 section
-variable (L : Layout T) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+variable (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
 
 def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], senv.init⟩
 
