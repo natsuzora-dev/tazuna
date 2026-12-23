@@ -6,7 +6,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure CommandCode (L : Layout) {d e : Ty} {s : Side} (x : CommandEntry T d e s) where
+structure CommandCode (L : Layout T) {d e : Ty} {s : Side} (x : CommandEntry T d e s) where
   validates : RulesCode L x.payload
   decide : HandlerDef L [s.commandContext d x.payload] (Ty.result (.list e) x.rejection)
   ensures : RulesCode L (s.after d x.payload)
@@ -46,7 +46,7 @@ theorem CommandStructureFree.after : (s.after d x.payload).isStructureFree T = t
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 /-- What a command's handlers built in `X` mean: its validations', its decision's and its ensures'. -/
@@ -63,11 +63,11 @@ theorem CommandCode.Ok.le {X X' : TermTable} {d e : Ty} {s : Side} {x : CommandE
 abbrev _root_.Tazuna.Ir.CommandEntry.fits (S : Ty → Nat) {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Prop :=
   RuleV.fits S x.validates ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
 
-instance {L : Layout} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {φ : Prop} : Stays fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
+instance {L : Layout T} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {φ : Prop} : Stays fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 /-- A command's handlers, each its function, with a condition exact for all their fittings. -/
-def CommandCode.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d e : Ty} {s : Side}
+def CommandCode.of {L : Layout T} {t : TermTable} (gs : GlobalTable L t) {d e : Ty} {s : Side}
     (x : CommandEntry T d e s) (hp : x.payload.termCoded = true) :
     BuildE t (In fun X (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2) :=
   bindE (RuleV.codes gs hp x.validates) fun h0 a => bindE (x.decide.define (gs.lift h0) (by cases s <;> rfl) rfl) fun h1 dx =>

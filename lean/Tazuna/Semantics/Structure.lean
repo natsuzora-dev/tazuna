@@ -26,6 +26,14 @@ abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun T t) : StructureFreeSite T f.Γ
 def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0 T) : Fun T t :=
   ⟨⟨Γ, s.site, env⟩, s.ht⟩
 
+/-- A site of type `t`, with the types of what it captures. -/
+abbrev SiteOf (T : Signatures) (t : Ty) := (Γ : List Ty) × StructureFreeSite T Γ t
+
+instance {n : Nat} {Γ : List Ty} {t : Ty} : DecidableEq (T.SiteBelow n Γ t) := fun a b =>
+  decidable_of_iff (a.name = b.name) ⟨fun h => by cases a; cases b; cases h; rfl, fun h => h ▸ rfl⟩
+
+deriving instance DecidableEq for StructureFreeSite
+
 abbrev AnySite (T : Signatures) := SomeSite T.Site
 
 def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.site⟩
@@ -43,6 +51,9 @@ theorem AnySite.eq_of_name {a b : AnySite T} (h : a.site.name = b.site.name) : a
   obtain rfl : i = j := Option.some.inj (hi'.symm.trans hj')
   cases hi.symm.trans hj
   rfl
+
+instance : DecidableEq (AnySite T) := fun a b =>
+  decidable_of_iff (a.site.name = b.site.name) ⟨AnySite.eq_of_name, fun h => h ▸ rfl⟩
 
 def _root_.Tazuna.Ir.Signatures.sites (T : Signatures) : List (AnySite T) :=
   T.signatures.toList.attach.filterMap fun
@@ -94,6 +105,10 @@ structure RuleV (T : Signatures) (t : Ty) where
 inductive Ensures (F : Ty → Type) (payload result : Ty) : Option Ty → Type where
   | command {rejection : Ty} : Ensures F payload result (some rejection)
   | query (f : F (Ty.fn [payload, result] .bool)) : Ensures F payload result none
+
+instance {F : Ty → Type} [∀ t, DecidableEq (F t)] {i o : Ty} {j : Option Ty} : DecidableEq (Ensures F i o j)
+  | .command, .command => isTrue rfl
+  | .query a, .query b => if h : a = b then isTrue (h ▸ rfl) else isFalse fun e => by cases e; exact h rfl
 
 def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i o j →
     Option (F (Ty.fn [i, responseTy o j] .bool))

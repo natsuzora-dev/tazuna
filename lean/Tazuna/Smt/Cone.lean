@@ -14,7 +14,7 @@ def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteName
   | .query _ _ _ _ f _ => f.site.name
 
 section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def _root_.Tazuna.Ir.StepKind.isClock : StepKind v → Bool
   | .clock | .timer .. => true
@@ -46,7 +46,7 @@ def _root_.Tazuna.Ir.StepKind.LiveJ (lf : LayoutFacts v) (P : List (AnySite T)) 
 end
 
 section
-variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout}
+variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout T}
 
 theorem responseEvs_some {P : List (AnySite T)} {name : DeclaredName} {t : Ty} {ns : List Nat}
     (h : responseEvs P v name t = some ns) :

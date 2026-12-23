@@ -7,36 +7,36 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure FoundColl (L : Layout) (T : Signatures) (t : Ty) (items : List Ty) where
+structure FoundColl (L : Layout T) (t : Ty) (items : List Ty) where
   d : Nat
   n : Nat
   dt : Nat
   h : collD L T t items = .ok (d, n, dt)
 
-def FoundColl.of (L : Layout) (T : Signatures) (t : Ty) (items : List Ty) : Except EncodeGaps (FoundColl L T t items) :=
+def FoundColl.of (L : Layout T) (t : Ty) (items : List Ty) : Except EncodeGaps (FoundColl L t items) :=
   match h : collD L T t items with
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
 
 /-- A type's default value, built once. -/
-structure FoundDefault (L : Layout) (t : Ty) where
+structure FoundDefault (L : Layout T) (t : Ty) where
   term : Tm (L.sort t)
 
-def FoundDefault.of (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} : BuildE t (In fun X (d : FoundDefault L a) => d.term.Valid X) :=
+def FoundDefault.of (L : Layout T) (a : Ty) {t : TermTable} : BuildE t (In fun X (d : FoundDefault L a) => d.term.Valid X) :=
   bindE (orGap (lacks T a) (G.defaultT L T a)) fun _ x => .pure (.ok ⟨⟨x.tm⟩, x.valid⟩)
 
-def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
+def Found.ofSome {L : Layout T} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
   match e : L.find? t, h with
   | some (d, n), _ => ⟨d, n, e⟩
   | none, h => absurd h (by simp)
 
-def Found.all (L : Layout) (T : TypeTable) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGaps (∀ x ∈ xs, Found L (t x)) :=
+def Found.all (L : Layout T) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGaps (∀ x ∈ xs, Found L (t x)) :=
   match h : xs.find? fun x => (L.find? (t x)).isNone with
   | some x => .error (lacks T (t x))
   | none => .ok fun x hx => Found.ofSome (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx))
 
-theorem Found.all_of {L : Layout} {α : Type} {t : α → Ty} {xs : List α}
-    (h : ∀ x ∈ xs, (L.find? (t x)).isSome = true) : ∃ f, Found.all L T t xs = .ok f := by
+theorem Found.all_of {L : Layout T} {α : Type} {t : α → Ty} {xs : List α}
+    (h : ∀ x ∈ xs, (L.find? (t x)).isSome = true) : ∃ f, Found.all L t xs = .ok f := by
   unfold Found.all
   split
   · rename_i x hx
@@ -45,8 +45,8 @@ theorem Found.all_of {L : Layout} {α : Type} {t : α → Ty} {xs : List α}
     simp_all
   · exact ⟨_, rfl⟩
 
-theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L T t items = .ok (d, n, dt)) :
-    FoundColl.of L T t items = .ok ⟨d, n, dt, h⟩ := by
+theorem FoundColl.of_eq {L : Layout T} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L T t items = .ok (d, n, dt)) :
+    FoundColl.of L t items = .ok ⟨d, n, dt, h⟩ := by
   unfold FoundColl.of
   split
   · rename_i h'
@@ -55,7 +55,7 @@ theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (
   · simp_all
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 structure AdmitOut where
   callerOk : Tm .bool
@@ -117,7 +117,7 @@ noncomputable def AdmitOut.invalid (X : TermTable) (M : SolverModel) (o : AdmitO
   else some .callers
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 theorem up_ctx {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T = true) (hi : i.isStructureFree T = true)
     (hc : c.isStructureFree T = true) (h : (Ty.commandContext d c i).isStructureFree T = true) (s : State v) (data : d.den0 T)
@@ -222,7 +222,7 @@ theorem up_ownQueryContext {v : ServiceV T} {d i : Ty} (hd : d.isStructureFree T
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 theorem brokenIn_nil (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) :

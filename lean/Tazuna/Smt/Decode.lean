@@ -7,7 +7,7 @@ variable {T : Ir.Signatures}
 open Tazuna.Ir
 
 section
-variable (L : Layout)
+variable (L : LayoutTypes)
 
 def slotsView (dt w : Nat) : List Val → Option (List (Bool × List Val))
   | [] => some []
@@ -203,7 +203,7 @@ abbrev embedAlts (d k : Nat) (vs : List (Alt Ty)) (x : Ty.alts T vs) : Option Va
 end
 
 section
-variable {L : Layout}
+variable {L : LayoutTypes}
 
 theorem slotsView_eq {dt w : Nat} : {vals : List Val} → {sv : List (Bool × List Val)} → slotsView dt w vals = some sv →
     vals = sv.map (fun (b, vs) => .ctor dt 0 (.bool b :: vs)) ∧ ∀ p ∈ sv, p.2.length = w
@@ -319,7 +319,7 @@ theorem decodeAltsMem_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v 
   | _, _ :: _, .int _, _, _, _, _, h | _, _ :: _, .bool _, _, _, _, _, h | _, _ :: _, .str _, _, _, _, _, h => by
     simp [decodeAltsMem] at h
 
-theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den T) → decodeV L t v = some x → RelV L t x v
+theorem decode_rel {L : Layout T} : (t : Ty) → (v : Val) → (x : t.den T) → decodeV L t v = some x → RelV L t x v
   | .int, v, x, h => by
     cases v <;> simp only [decodeV, reduceCtorEq] at h
     cases h; exact (RelWith_int L).2 rfl
@@ -574,7 +574,7 @@ theorem decode_embed : (t : Ty) → (x : t.den T) → (v : Val) → embedV L t x
   | .fn _ _, x, v, h | .param _, x, v, h => by simp [embedV] at h
 termination_by t => t.size T
 
-theorem embed_rel (t : Ty) (x : t.den T) (v : Val) (h : embedV L t x = some v) : RelV L t x v :=
+theorem embed_rel {L : Layout T} (t : Ty) (x : t.den T) (v : Val) (h : embedV L t x = some v) : RelV L t x v :=
   decode_rel t v x (decode_embed t x v h)
 
 end

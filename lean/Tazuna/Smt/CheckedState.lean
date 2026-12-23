@@ -20,6 +20,11 @@ theorem entry_embeddable (he : ∀ t ∈ pendingTys v, t.embeddable T = true) :
     (he t (lf.mem_pendingTys ha ht)))
 
 include lf in
+theorem entry_isStructureFree : pendingEntry.isStructureFree lf.table = true := by
+  rw [pendingEntry, Ty.isStructureFree_adt, lf.altsAt, lf.isStructureFreess_push lf.fields_within]
+  exact lf.structureFree_spec
+
+include lf in
 theorem entry_keysKeyable (hk : ∀ t ∈ pendingTys v, t.keysKeyable T = true) :
     pendingEntry.keysKeyable lf.table = true := by
   simp only [pendingEntry, Ty.keysKeyable_adt, List.all_eq_true]
@@ -33,16 +38,16 @@ theorem sorted_state {t : Ty} (ht : t ∈ v.stateTys) (he : t.embeddable T = tru
 
 include lf in
 /-- What the layout holds of a state type under its table, it holds under the spec's table. -/
-theorem has_state {L : Layout} {D : Dsl → List Ty → Prop} {t : Ty} (ht : t ∈ v.stateTys)
-    (h : Layout.HasWith L D lf.table t) : Layout.HasWith L D T t :=
-  (Layout.HasWith_push lf.decl t (lf.within t ht)).1 (lf.toPush (motive := fun T => Layout.HasWith L D T.toTypeTable t) h)
+theorem has_state {L : Layout T} {D : Dsl → List Ty → Prop} {t : Ty} (ht : t ∈ v.stateTys)
+    (h : LayoutTypes.HasWith L D lf.table t) : LayoutTypes.HasWith L D T t :=
+  (LayoutTypes.HasWith_push lf.decl t (lf.within t ht)).1 (lf.toPush (motive := fun T => LayoutTypes.HasWith L D T.toTypeTable t) h)
 
 /-- What the layout holds under its layout table, it holds under the spec's table. -/
-theorem has_pull {L : Layout} {t : Ty} (h : L.Has lf.table t) : L.Has T t :=
+theorem has_pull {L : Layout T} {t : Ty} (h : L.Has lf.table t) : L.Has T t :=
   Layout.Has_pull lf.decl (lf.toPush (motive := fun T => L.Has T.toTypeTable t) h)
 
 /-- A layout sorted under the layout table is sorted under the spec's table. -/
-theorem sortedLayout_pull {L : Layout} (h : SortedLayout L lf.table) : SortedLayout L T :=
+theorem sortedLayout_pull {L : Layout T} (h : SortedLayout L lf.table) : SortedLayout L T :=
   (lf.toPush (motive := fun T => SortedLayout L T.toTypeTable) h).pull
 
 end LayoutFacts
@@ -55,7 +60,7 @@ theorem table_mem_stateTys {v : ServiceV T} {m : MachineV T v.data v.event} (hm 
   exact List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem hm)))
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} {v : ServiceV T}
+variable {L : Layout T} {D : Dsl → List Ty → Prop} {v : ServiceV T}
 
 theorem embeddable_pending {T' : TypeTable} (he : pendingEntry.embeddable T' = true) :
     pendingTable.embeddable T' = true := by
@@ -63,16 +68,16 @@ theorem embeddable_pending {T' : TypeTable} (he : pendingEntry.embeddable T' = t
 
 
 /-- The pending table's well-formedness check has terms. -/
-theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table pendingTable)
+theorem wfPending_isSome {lf : LayoutFacts v} (hh : LayoutTypes.HasWith L D lf.table pendingTable)
     (he : pendingEntry.embeddable lf.table = true) (hk : pendingEntry.keysKeyable lf.table = true)
     {b : TermTable} : (atomsT (b := b) L .wf lf.table pendingTable).isSome := by
-  obtain ⟨-, hw, hf1, hf2⟩ := Layout.HasWith_table.1 hh
+  obtain ⟨-, hw, hf1, hf2⟩ := LayoutTypes.HasWith_table.1 hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
   obtain ⟨pw, hpw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (b := b) (W := .wf) _ hw he fun _ => hk)
   show (atomsT (b := b) L .wf lf.table (.table (.dsl .fresh []) pendingEntry)).isSome
   rw [atomsT]
-  simp [Layout.coll?_of hd hdt, hpw, atomsT, Ty.eqable_dsl]
+  simp [LayoutTypes.coll?_of hd hdt, hpw, atomsT, Ty.eqable_dsl]
 end
 
 section
@@ -102,11 +107,11 @@ theorem stepTys_has (hk : Checked T.sites W v) (lf : LayoutFacts v) :
 
 /-- The layout `L` codes the service's state: its types have SMT values (`ok`) and `L` holds each step type under
 the service's layout table (`has`). -/
-structure StateCoded (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Prop where
+structure StateCoded (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Prop where
   ok : v.stateTysOk = true
   has : ∀ t ∈ stepTys v, L.Has lf.table t
 
-instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCoded L lf) :=
+instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCoded L lf) :=
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has lf.table t)
     ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
@@ -114,7 +119,7 @@ theorem stateCoded_ofService (hk : Checked T.sites W v) (lf : LayoutFacts v) : S
     (Layout.ofService lf bnd) lf :=
   ⟨hk.stateTysOk, stepTys_has hk lf⟩
 
-theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
+theorem wf_isSome {L : Layout T} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
     (S.wf L lf).isSome := by
   have hs := coded.has
   obtain ⟨⟨her, hkr⟩, hms, hep, -⟩ := stateTysOk_iff.1 coded.ok

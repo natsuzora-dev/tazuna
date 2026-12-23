@@ -25,19 +25,21 @@ def AltsRelMem (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWit
 end
 
 section
-variable {T : Ir.TypeTable} {L : Layout}
+variable {T : Ir.Signatures}
 
 /-- The terms a DSL code holds are in `X`. -/
-def DslCoding.Valid (X : TermTable) {s : SmtSort} : (c : DslCoding) → c.Code s → Prop
-  | .closure, cc => AllIn ArgValid X cc.env
+def DslCoding.Valid (X : TermTable) {a : List Ty} {s : SmtSort} : (c : DslCoding) → c.Code T a s → Prop
+  | .closure, c => match a, c with
+    | [_], c => AllIn ArgValid X c.env
   | .name, _ => True
-  | .nameEnsures, (_, cc) => AllIn ArgValid X cc.env
+  | .nameEnsures, (_, c) => match a, c with
+    | [_, _], c => AllIn ArgValid X c.env
   | .term, x => x.Valid X
 
 end
 
 section
-variable (X : TermTable) (M : SolverModel) (L : Layout)
+variable (X : TermTable) (M : SolverModel) (L : LayoutTypes)
 
 section
 variable {T : Ir.TypeTable}
@@ -134,33 +136,18 @@ end
 
 variable {T : Ir.Signatures}
 
-def CapRel {t : Ty} (f : Fun T t) (v : Val) : Prop :=
-  ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelStructureFrees L f.Γ f.env vals
+/-- The request is one of the kind, at what the constructor's fields `vals` stand for. -/
+def _root_.Tazuna.Ir.RequestKind.Holds {e : Ty} (k : RequestKind T e) (r : RequestV T e) (vals : List Val) : Prop :=
+  ∃ x, r = k.request x ∧ RelStructureFrees L k.fields x vals
 
-def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV T e) (vals : List Val) : Prop :=
-  r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
-    r.rejection = key.rejection ∧ r.onResponse.site.name = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
-    ∃ vi ve va, vals = [vi, ve, va] ∧ RelStructureFree L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
-    match r.ensures.get?, key.ensures.get? with
-    | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
-    | some f, some sk => f.site.name = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
-    | _, _ => False
+end
 
-def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV T e → List Val → Prop
-  | .command _ name i j a, .command name' i' j' value onResponse _, vals =>
-      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.site.name = a.site ∧ onResponse.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
-  | .query _ name i o a, .query name' i' o' value onResponse _, vals =>
-      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.site.name = a.site ∧ onResponse.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
-  | _, _, _ => False
+section
+variable (X : TermTable) (M : SolverModel) {T : Ir.Signatures} (L : Layout T)
 
-def RequestRel {e : Ty} (req : RequestV T e) (v : Val) : Prop :=
-  ∃ d n, L.find? (.dsl .request [e]) = some (d, n) ∧
-    match req with
-    | .external r => ∃ k key vals, (L.externalsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
-    | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.externalsOf e).length + k) vals ∧
-        key.Holds L o vals
+def RequestRel {e : Ty} (r : RequestV T e) (v : Val) : Prop :=
+  ∃ d n i k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ (L.requestsOf e)[i]? = some k ∧ v = .ctor d i vals ∧
+    k.Holds L r vals
 
 def RelDsl.val : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
@@ -173,8 +160,8 @@ abbrev RelVs : (ts : List Ty) → Ty.dens T ts → List Val → Prop := RelWiths
 abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs → Val → Prop :=
   RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 
-def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode) : Prop :=
-  AllIn ArgValid X c.env ∧ f.site.name = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
+def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode T t) : Prop :=
+  AllIn ArgValid X c.env ∧ ∃ env, f = c.site.2.fn env ∧ RelStructureFrees L c.site.1 env (X.dens M c.env)
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel X M L f c
@@ -212,7 +199,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k 
 end
 
 section
-variable {T : Ir.Signatures} {M : SolverModel} {L : Layout}
+variable {T : Ir.Signatures} {M : SolverModel} {L : Layout T}
 
 theorem map_down_up (t : Ty) (ht : t.isStructureFree T = true) (xs : List (t.den0 T)) :
     (xs.map (Ty.up (T := T) t ht)).map (Ty.down t ht) = xs := by
@@ -366,7 +353,7 @@ A type within `T` means the same carrier under `T.push d` (`Ty.semWith_push`); `
 `relWith_pull` says the encoding relation does not see the cast. -/
 
 section push
-variable {T : Ir.TypeTable} {L : Layout} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.has)
+variable {T : Ir.TypeTable} {L : LayoutTypes} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.has)
 
 /-- A value read under `T` as the same value read under `T.push d`. -/
 def Ty.pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) : (Ty.semWith D (T.push d) t).1 :=
@@ -556,20 +543,22 @@ termination_by t => t.size T
 end push
 
 section
-variable {T : Ir.Signatures} {M : SolverModel} {L : Layout} {X : TermTable}
+variable {T : Ir.Signatures} {M : SolverModel} {L : Layout T} {X : TermTable}
 open TermTable
 
-theorem DslCoding.Valid.le {X' : TermTable} (hle : X.Le X') {s : SmtSort} : {c : DslCoding} → {x : c.Code s} →
-    c.Valid X x → c.Valid X' x
-  | .closure, _, h => AllIn.le (V := ArgValid) h hle
+theorem DslCoding.Valid.le {X' : TermTable} (hle : X.Le X') {a : List Ty} {s : SmtSort} : {c : DslCoding} →
+    {x : c.Code T a s} → c.Valid X x → c.Valid X' x
+  | .closure, x, h => match a, x, h with
+    | [_], _, h => AllIn.le (V := ArgValid) h hle
   | .name, _, _ => trivial
-  | .nameEnsures, (_, _), h => AllIn.le (V := ArgValid) h hle
+  | .nameEnsures, (_, x), h => match a, x, h with
+    | [_, _], _, h => AllIn.le (V := ArgValid) h hle
   | .term, _, h => Tm.Valid.le h hle
 
-theorem closureRel_le {X' : TermTable} {t : Ty} {f : Fun T t} {c : ClosureCode} (hle : X.Le X')
+theorem closureRel_le {X' : TermTable} {t : Ty} {f : Fun T t} {c : ClosureCode T t} (hle : X.Le X')
     (h : ClosureRel X M L f c) : ClosureRel X' M L f c := by
-  obtain ⟨hv, h1, h2, h3⟩ := h
-  refine ⟨hv.le hle, h1, h2, ?_⟩
+  obtain ⟨hv, env, h1, h3⟩ := h
+  refine ⟨hv.le hle, env, h1, ?_⟩
   have : X'.dens M c.env = X.dens M c.env := by
     simp only [TermTable.dens]
     exact List.map_congr_left fun x hx => den_le hle M (hv x hx).1
@@ -605,7 +594,7 @@ theorem dslRel_le {X' : TermTable} (hle : X.Le X') : {k : Dsl} → {a : List Ty}
 end
 
 section
-variable {M : SolverModel} {L : Layout} {X : TermTable}
+variable {M : SolverModel} {L : LayoutTypes} {X : TermTable}
 
 theorem holds_of_true {X : TermTable} {c : Tm .bool} (h : ∀ M, X.den M c.id = .bool true) : ∀ M, X.Holds M c :=
   fun M => by simp only [TermTable.Holds, h M]; rfl

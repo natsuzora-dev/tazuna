@@ -9,34 +9,33 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 /-- Whether a request is the service's own. -/
-def isOwnT {L : Layout} {e : Ty} (K : RequestKeys L e) {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) :
+def isOwnT {L : Layout T} {e : Ty} (K : RequestKeys L e) {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) :
     Build t (TmIn · .bool) :=
-  G.anyMap (List.range K.owns.length) fun h k _ =>
-    G.is K.d (K.externals.length + k) ((x.lift h).cast (by rw [K.hd]))
+  G.anyMap K.owns fun h k _ => G.is K.d k.1 ((x.lift h).cast (by rw [K.hd]))
 
-structure OwnSlot (L : Layout) (e : Ty) where
+structure OwnSlot (L : Layout T) (e : Ty) where
   flag : Tm .bool
   place : Tm .int
   request : Tm (L.sort (.dsl .request [e]))
 
-def OwnSlot.slot {L : Layout} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .request [e])] := (s.flag, s.place, s.request, ())
+def OwnSlot.slot {L : Layout T} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .request [e])] := (s.flag, s.place, s.request, ())
 
 /-- Own requests' slots whose terms are in `u`: the plain slots with one proof. -/
-abbrev OwnsIn (L : Layout) (e : Ty) := SlotsBy (OwnSlot.slot (L := L) (e := e))
+abbrev OwnsIn (L : Layout T) (e : Ty) := SlotsBy (OwnSlot.slot (L := L) (e := e))
 
 /-- The own requests `S`, each flag also requiring `f`. -/
-def gateOwns {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) : Build t (OwnsIn L e) :=
+def gateOwns {L : Layout T} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) : Build t (OwnsIn L e) :=
   G.gate OwnSlot.slot (fun s g => { s with flag := g }) (fun _ _ => rfl) f S
 
-theorem gateOwns_keeps {L : Layout} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) :
+theorem gateOwns_keeps {L : Layout T} {e : Ty} {t : TermTable} (f : TmIn t .bool) (S : OwnsIn L e t) :
     (gateOwns f S).Keeps fun X r => Gated X f.tm (S.val.map OwnSlot.slot) (r.val.map OwnSlot.slot) :=
   G.gate_keeps _ _ _ f S
 
 /-- A step's request slots in `t`. -/
-abbrev RequestsIn (L : Layout) (e : Ty) (t : TermTable) := SlotsIn t [L.sort (.dsl .request [e])]
+abbrev RequestsIn (L : Layout T) (e : Ty) (t : TermTable) := SlotsIn t [L.sort (.dsl .request [e])]
 
 /-- Own requests' slots numbered from `q`, and the number after them. -/
-def ownSlots {L : Layout} {e : Ty} : {t : TermTable} → (S : List (Slot [L.sort (.dsl .request [e])])) → SlotsValid t S →
+def ownSlots {L : Layout T} {e : Ty} : {t : TermTable} → (S : List (Slot [L.sort (.dsl .request [e])])) → SlotsValid t S →
     TmIn t .int → Build t (fun u => OwnsIn L e u × TmIn u .int)
   | _, [], _, q => .pure (⟨[], AllIn.nil⟩, q)
   | _, (f, x, ()) :: S, hS, q =>
@@ -47,7 +46,7 @@ def ownSlots {L : Layout} {e : Ty} : {t : TermTable} → (S : List (Slot [L.sort
       AllIn.cons_iff.2 ⟨⟨hv.1.1.le (by le_chain), q.valid.le (by le_chain), hv.1.2.1.le (by le_chain), trivial⟩, r.1.valid⟩⟩, r.2)
 
 /-- The slots, each flag also requiring its request to be of the side `own` names: the service's own, or external. -/
-def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTable} (S : RequestsIn L e t) :
+def gateOwn {L : Layout T} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTable} (S : RequestsIn L e t) :
     Build t (RequestsIn L e) :=
   G.mapT (V := SlotValid) (F := (SlotIn · _)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
     fun h sl hsl =>
@@ -58,19 +57,19 @@ def gateOwn {L : Layout} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTa
       .pure ⟨g, ⟨sl.2, hv.2.le (by le_chain)⟩⟩
 
 /-- The slots' external requests, and the service's own. -/
-def splitItems {L : Layout} {e : Ty} (K : RequestKeys L e) {t : TermTable} (S : RequestsIn L e t) :
+def splitItems {L : Layout T} {e : Ty} (K : RequestKeys L e) {t : TermTable} (S : RequestsIn L e t) :
     Build t (fun u => RequestsIn L e u × RequestsIn L e u) :=
   if K.owns.isEmpty then .pure (S, ⟨[], AllIn.nil⟩) else
     (gateOwn K false S).bind fun h1 A => (gateOwn K true (S.lift h1)).bind fun h2 B => .pure (A.lift h2, B)
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
-def EOwn (L : Layout) (e : Ty) : RequestV T e × Nat → List Val → Prop :=
+def EOwn (L : Layout T) (e : Ty) : RequestV T e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .request [e]) x.1 zx
 
 /-- The own requests `xs`, each with its queue place, are those of the slots `S` in `X`. -/
-def OwnAt (X : TermTable) (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (xs : List (RequestV T e × Nat)) :
+def OwnAt (X : TermTable) (M : SolverModel) (L : Layout T) (S : List (OwnSlot L e)) (xs : List (RequestV T e × Nat)) :
     Prop :=
   ∃ sv zs, SlotsDen X M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
 
@@ -107,34 +106,24 @@ end
 /-- Whether a request is the service's own: the value of `isOwnT` at a request related to it. -/
 theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
-    ((List.range K.owns.length).any fun k => z.is K.d (K.externals.length + k)) = !x.isExternal := by
+    (K.owns.any fun k => z.is K.d k.1) = !x.isExternal := by
   obtain ⟨_, rfl, _, rfl, _, rfl⟩ := K
-  obtain ⟨d, n, hd, h⟩ : RequestRel L x z := (RelWith_dsl L).1 h
+  obtain ⟨d, n, i, k, vals, hd, hk, rfl, y, rfl, -⟩ : RequestRel L x z := (RelWith_dsl L).1 h
   obtain rfl : dE = d := find_det hE hd
-  cases x with
-  | external =>
-    obtain ⟨k, key, vals, hk, hz, -⟩ := h
-    have hlt : k < (L.externalsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    subst hz
-    simp only [RequestV.isExternal, Bool.not_true, Layout.dtOf_eq hE, Val.is]
-    rw [List.any_eq_false]
-    intro j _
-    simp only [beq_self_eq_true, Bool.true_and, beq_iff_eq]
-    omega
-  | own =>
-    obtain ⟨k, key, vals, hk, hz, -⟩ := h
-    have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    subst hz
-    simp only [RequestV.isExternal, Bool.not_false, Layout.dtOf_eq hE, Val.is]
-    rw [List.any_eq_true]
-    exact ⟨k, List.mem_range.2 hlt, by simp⟩
+  simp only [LayoutTypes.dtOf_eq hE, Val.is, beq_self_eq_true, Bool.true_and]
+  cases k with
+  | external k =>
+    refine List.any_eq_false.2 fun ⟨j, o⟩ ho he => ?_
+    obtain rfl : i = j := beq_iff_eq.1 he
+    exact nomatch hk.symm.trans (Layout.mem_ownsOf.1 ho)
+  | own k => exact List.any_eq_true.2 ⟨(i, k), Layout.mem_ownsOf.2 hk, beq_self_eq_true i⟩
 
 theorem isOwnT_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) : (isOwnT K x).Keeps fun X r => ∀ M (y : RequestV T e),
       RelV L (.dsl .request [e]) y (X.den M x.id) → X.den M r.id = .bool !y.isExternal := by
   unfold isOwnT G.anyMap
   refine .bind (G.mapT_keeps (R := fun k X (a : Tm .bool) => ∀ M,
-    X.den M a.id = .bool ((X.den M x.id).is K.d (K.externals.length + k))) _ _ fun _ _ _ _ => G.is_keeps _)
+    X.den M a.id = .bool ((X.den M x.id).is K.d k.1)) _ _ fun _ _ _ _ => G.is_keeps _)
     fun _ as has X hX M y hy => ?_
   rw [G.anyT_keeps _ _ X hX M, ← isOwn_den K hE hy]
   exact congrArg _ (forall2_any (fun k a hk => by rw [hk M]; rfl) (has X ((Build.le _).trans hX))).symm
@@ -313,7 +302,7 @@ theorem OwnsIn.at_keeps {t : TermTable} (S : OwnsIn L e t) (dflt : TmIn t (L.sor
     rw [hzeq] at this
     exact this
 
-abbrev OwnRel (X : TermTable) (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnRequestV T e))
+abbrev OwnRel (X : TermTable) (M : SolverModel) (L : Layout T) (S : List (OwnSlot L e)) (os : List (OwnRequestV T e))
     (q0 : Nat) : Prop :=
   OwnAt X M L S ((os.map RequestV.own).zipIdx q0)
 
@@ -335,12 +324,10 @@ end
 
 theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
     x.isExternal = true := by
-  cases x with
+  obtain ⟨-, -, i, k, -, -, hk, -, y, rfl, -⟩ : RequestRel L x z := (RelWith_dsl L).1 h
+  cases k with
   | external => rfl
-  | own o =>
-    have h : RequestRel L (RequestV.own o) z := (RelWith_dsl L).1 h
-    obtain ⟨d, n, hd, k, key, vals, hk, -, -⟩ := h
-    rw [ho] at hk; cases hk
+  | own k => exact nomatch ho ▸ Layout.mem_ownsOf.2 hk
 
 
 end

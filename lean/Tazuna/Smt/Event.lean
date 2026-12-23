@@ -7,10 +7,10 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- An outside event's step: the second half after the event as the service's own, and its condition. -/
-def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
@@ -31,7 +31,7 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
 def eventStepFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (i : Fin v.subscriptions.length)
@@ -40,14 +40,14 @@ def eventStepFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (i :
   (v.subscriptions.get i).wrap.appFits S (value, ()) ∧ eventsFit S s [ev] ∧
     finishFits S w (Step.applyEvents { state := s } [ev])
 
-theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.subscriptions.length) {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J)
         {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     (encodeEvent L senv i live h0 S sv).Keeps fun X r =>
       (∃ f y rest, r.1.val.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
       ∀ M, ((v.subscriptions.get i).wrap.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
-        RuleV.fits L.count v.invariants → SitesFit L P v →
+        RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ value,
         RelV (T := T) L _ (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (X.den M sv.id) →
         J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]) →

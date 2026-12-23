@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE
 
 namespace G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable} {ss : List SmtSort}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {t : TermTable} {ss : List SmtSort}
 
 theorem collOf_keeps {α : Type} (E : α → List Val → Prop) {c : Ty} {item : List Ty} (S : SlotsIn t (item.map L.sort))
     {hs : L.sort c = .dt (L.dtOf c)} : KeepsOk (collOf L T c item S hs) fun X rc => (∀ sv ys,
@@ -60,7 +60,7 @@ theorem iteSlots_keeps : {t : TermTable} → (f : TmIn t .bool) → (S S' : List
   | _, _, [], _ :: _, _, _, h | _, _, _ :: _, [], _, _, h => by simp at h
 
 /-- The slots `S` stand for the table `x`, at `X`. -/
-def TabAt {k w : Ty} (M : SolverModel) (L : Layout) (X : TermTable) (S : List (Slot [L.sort k, L.sort w]))
+def TabAt {k w : Ty} (M : SolverModel) (L : Layout T) (X : TermTable) (S : List (Slot [L.sort k, L.sort w]))
     (x : (Ty.table k w).den T) : Prop :=
   ∃ sv ys, SlotsDen X M S sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ ys.Perm x.1 ∧ Holds2 (ETab L k w) ys sv
 
@@ -207,7 +207,7 @@ theorem listOf_keeps {a : Ty} (items : TmsIn (L.sort a) t) : KeepsOk (listOf L T
     exact ⟨fun _ _ h => (hno h).elim, ⟨fun h => (hno h).elim, fun h => (hle (hn ▸ h)).elim⟩⟩
 
 /-- Whether `key` is in the table `x`, and its value there, else some value. -/
-def lookupCode (L : Layout) (T : TypeTable) (k v : Ty) (x : TmIn t (L.sort (.table k v))) (key : TmIn t (L.sort k)) :
+def lookupCode {S : Signatures} (L : Layout S) (T : TypeTable) (k v : Ty) (x : TmIn t (L.sort (.table k v))) (key : TmIn t (L.sort k)) :
     BuildE t fun u => TmIn u .bool × TmIn u (L.sort v) :=
   look (collD L T (.table k v) [k, v]) fun (_, n, dt) _ =>
   bindE (eqFn L T k) fun h1 eq => bindE (orGap (lacks T v) (defaultT L T v)) fun h2 dv =>

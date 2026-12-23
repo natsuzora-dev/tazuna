@@ -12,9 +12,9 @@ def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
   r.tab.foldsFalse r.val.tm r.val.valid
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
 
-theorem stepAsk_breaks (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem stepAsk_breaks (chk : Checked P W v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
     {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :
     BreaksBy L (a.anyGoal p).tab g inp a.t.val.out (a.anyGoal p).val.tm := by
@@ -31,9 +31,9 @@ theorem stepAsk_breaks (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v} [Runnable v]
+variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v} [Runnable v]
     (chk : Checked P W v)
-  (senv : ServiceEnv L P v lf)
+  (senv : ServiceEnv L v lf)
 
 /-- The step after `U` that takes `k` and breaks `g`. -/
 -- Irreducible so that unifying the runs built on it does not evaluate it.
@@ -56,12 +56,12 @@ theorem breakAfter_keeps {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v
 end
 
 /-- A break cube's goal: the assertions `U` adds to `Bj`, and those of the breaking step, `brk`. -/
-def breakGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
+def breakGoal {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
     (G.allT brk fun a ha => (hb a ha).le hl).bind fun hl' b => G.andT (all.lift hl') b
 
-theorem breakGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
+theorem breakGoal_den {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t)
     (M : SolverModel) :
     ((breakGoal Bj U hU brk hb).den M).toBool =
@@ -77,14 +77,14 @@ theorem breakGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
 
 /-- The break cube's run after the base `Bj` extended to `U`: `U`'s steps and the breaking step `brk`, and the goal
 of both, none where it folds to false. -/
-def breakAt {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
+def breakAt {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : StepPart L v lf n) (hb : ∀ a ∈ brk.asserts, a.Valid t) :
     Build t (CubeRoots L v lf n) :=
   (breakGoal Bj U hU brk.asserts hb).bind fun _ q => .pure ⟨U.steps ++ [brk.step], q.unlessFalse⟩
 
 /-- A break cube's run has a goal that holds where `U`'s added assertions and the breaking step's do, none only where
 it holds in no model. -/
-theorem breakAt_means {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
+theorem breakAt_means {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : StepPart L v lf n)
     (hb : ∀ a ∈ brk.asserts, a.Valid t) :
     (breakAt Bj U hU brk hb).Sat fun {u} c => ∃ q, (∀ M, (∀ a ∈ U.asserts.drop Bj.asserts.length, u.Holds M a) →
@@ -100,12 +100,12 @@ theorem breakAt_means {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Na
     fun a ha => (TermTable.Holds.le hle (hb a ha).1).1 (hB a ha)⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 
 variable (L P v) in
 /-- The break cube of `g` from the base `Bj`: `Bj` extended by the picks `ps`, the step after it that takes `k` and
 breaks `g`, and `breakAt`, in a fork of `Bj`'s table. -/
-def breakRun [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) (Bj : BaseIn L P v senv)
+def breakRun [Runnable v] (senv : ServiceEnv L v lf) (g : FaultTarget) (Bj : BaseIn L v senv)
     (ps : List (PickKind v)) (k : PickKind v) : CubeRun Bj :=
   have hf := TermTable.le_fork Bj.tab
   have hs0 := Bj.le.trans hf
@@ -116,8 +116,8 @@ def breakRun [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) (Bj : B
 /-- A break cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, the claim of
 the breaking step `brk` after it, and a goal that holds where both their assertions do, none only where it holds in
 no model. -/
-theorem breakRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L P v lf} (g : FaultTarget)
-    (Bj : BaseIn L P v senv) (ps : List (PickKind v)) (k : PickKind v) {C : CubeRun Bj}
+theorem breakRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L v lf} (g : FaultTarget)
+    (Bj : BaseIn L v senv) (ps : List (PickKind v)) (k : PickKind v) {C : CubeRun Bj}
     (hC : breakRun L P v senv g Bj ps k = C) :
     ∃ (U : UnrollBase L v lf senv.nT) (brk : StepPart L v lf senv.nT), ∃ r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.val.last (Bj.val.val.steps.flatMap (·.shows))
         Bj.val.val.steps.length Bj.val.val.tys.length (ps.map some) r' ∧
@@ -146,23 +146,23 @@ theorem breakRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L P
 
 variable (L P v) in
 /-- The break cube of `g` from the base `Bj`: none for no picks, else `breakRun` of all but the last pick and the last. -/
-def breakCube [Runnable v] (senv : ServiceEnv L P v lf) (g : FaultTarget) : CubeFn L P v senv :=
+def breakCube [Runnable v] (senv : ServiceEnv L v lf) (g : FaultTarget) : CubeFn L v senv :=
   fun Bj ps => ps.getLast?.map (breakRun L P v senv g Bj ps.dropLast)
 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- A step's question of a goal built in a fork of its table is satisfiable where the step is taken and the goal
 holds wherever the step's out is the step. -/
-theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
     {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {M : SolverModel} {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) {hc : v.caller.isStructureFree T = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
-    (hxb : L.written.input x = true) (hb : StepFits L P v s x)
+    (hxb : L.written.input x = true) (hb : StepFits L v s x)
     (hM : ∀ n (h : n < (stateTys v ++ inp.tys).length), VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n))
     (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Build a.kind.tab (TmIn · .bool)}
     (hu : Unsat L lf.table (a.ask r)) (hhold : a.t.val.out.Rel r.tab M L lf s x (step v s x) → r.tab.Holds M r.val.tm) :
@@ -182,7 +182,7 @@ theorem stepAsk_goal_unsat [Runnable v] (chk : Checked P W v) (senv : ServiceEnv
 variable (L) in
 /-- No step that takes `k` breaks a target of `g`: for each input kind, its question of breaking `g` or of breaking
 any target is unsatisfiable, or its goal of breaking `g` folds to false. -/
-def BreakDead [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
+def BreakDead [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
     (g : FaultTarget)
     (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
@@ -191,9 +191,9 @@ def BreakDead [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (c
         a.breakFolds g = true)
 
 variable (L) in
-abbrev BreakCover [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (coded : StateCoded L lf)
+abbrev BreakCover [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
     (g : FaultTarget) (d : Nat) : List (PickKind v) → Prop :=
-  Cover v d (CubeClosed L (breakCube L P v senv g) d) (BreakDead L chk senv coded g)
+  Cover v d (CubeClosed L P (breakCube L P v senv g) d) (BreakDead L chk senv coded g)
 
 theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun seen s (ys ++ [x]) →
@@ -203,10 +203,10 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
     {g : FaultTarget} {d : Nat} (hc : BreakCover L chk senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
-    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
@@ -266,8 +266,8 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
     have hv := hfull.vals senv hflen
     have hvl : (runVals L v lf chk.callerStructureFree senv.nT 0 0 ys).length = (r.append r').tys.length :=
       (forall2_length hv.1).symm
-    have hfits : RunFits L P v chk.callerStructureFree [] (Step.State.init v) ys :=
-      runFits_shown L P v chk.callerStructureFree [] _ ys hinYs hshYs hno
+    have hfits : RunFits L v chk.callerStructureFree [] (Step.State.init v) ys :=
+      runFits_shown L v chk.callerStructureFree [] _ ys hinYs hshYs hno
     have hcov := hfull.covers (M := M) chk senv hpk ((senv.ok.init.2 _).le (Bj.le.trans hX) senv.ok.init.1)
       Step.init_inv (fun _ => rfl) IdsExact.nil hfits fun q h => by
         rw [Nat.zero_add]
@@ -370,10 +370,10 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
-theorem noModel_breaks_upto [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem noModel_breaks_upto [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover L chk senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
-    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=

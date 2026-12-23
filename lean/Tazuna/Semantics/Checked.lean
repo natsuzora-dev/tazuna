@@ -277,7 +277,7 @@ theorem pendingEntry_keysKeyable {s : UnresolvedSpec T} {handles : List (NodeRef
     · rw [he]; simp
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
   have hans := hcap ⟨sh.responseΓ, _, sh.onResponse⟩ (mem_structureFreeSites.2 (AnySite.mem_sites _))
-  simp only [PendingShape.fields, ExternalShape.fields, Ty.keysKeyables_cons, Ty.keysKeyables_nil, Bool.and_true,
+  simp only [PendingShape.fields, ExternalKind.fields, Ty.keysKeyables_cons, Ty.keysKeyables_nil, Bool.and_true,
     Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans⟩
 
@@ -337,7 +337,7 @@ theorem shapes_ground {O N : Type} {v : ServiceIn T O N} {P : List (AnySite T)} 
   intro sh hsh t ht
   obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
   have hin := shapes_inSites hreach hsh
-  simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+  simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with rfl | rfl | rfl | rfl
   · rw [hks]
     simp only [requesterShapes, List.mem_append, List.mem_map] at hS
@@ -364,7 +364,7 @@ theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : Li
     have hin := shapes_inSites hreach hsh
     have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
       fun x hx => ⟨x.site.hF, (hsites x hx).2⟩
-    simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+    simp only [PendingShape.fields, ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
     · rw [hks]
       simp only [requesterShapes, List.mem_append, List.mem_map] at hS

@@ -11,7 +11,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir TermTable
 
 section
-variable {L : Layout} {ps : List Ty} {r : Ty}
+variable {L : Layout T} {ps : List Ty} {r : Ty}
 
 /-- A handler's arguments as codes. -/
 def HandlerDef.codes (d : HandlerDef L ps r) {t : TermTable} (xs : ItemsIn t (ps.map L.sort)) : CodesIn L ps t := .ofItems ps d.hps xs
@@ -93,7 +93,7 @@ theorem holds_of_relV_bool {X : TermTable} {M : SolverModel} {x : Tm (L.sort Ty.
   rcases y with _ | _ | e <;> rfl
 end
 
-theorem G.keyQs_keeps {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {α : Type} {k : Ty}
+theorem G.keyQs_keeps {M : SolverModel} {L : Layout T} {ss : List SmtSort} {t : TermTable} {α : Type} {k : Ty}
     {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M L k eq.val) (S : SlotsIn t (L.sort k :: ss))
     (key : TmIn t (L.sort k)) {E : α → List Val → Prop} (π : α → k.den T)
     (hE : ∀ y vs, E y vs → ∃ z rest, vs = z :: rest ∧ RelV L k (π y) z) :

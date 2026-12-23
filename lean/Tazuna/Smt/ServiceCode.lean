@@ -7,13 +7,13 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure ServiceCode (L : Layout) (v : ServiceV T) where
+structure ServiceCode (L : Layout T) (v : ServiceV T) where
   apply : HandlerDef L [Ty.applyContext v.data, v.event] v.data
   invariants : RulesCode L v.data
   invariantsFits : Tm .bool
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- What the service's handlers built in `X` mean: `apply`'s, and its invariants' with their condition. -/
@@ -27,7 +27,7 @@ theorem ServiceCode.Ok.le {X X' : TermTable} {svc : ServiceCode L v} (h : svc.Ok
 
 instance : Stays fun X (c : ServiceCode L v) => c.Ok X := ⟨.le⟩
 
-def ServiceCode.of {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) :
+def ServiceCode.of {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T) (hd : v.data.termCoded = true) (he : v.event.termCoded = true) :
     BuildE t (In fun X (c : ServiceCode L v) => c.Ok X) :=
   bindE (v.apply.define gs (by simp [Ty.applyContext, he]; rfl) hd) fun h0 a => bindE (RuleV.codes (gs.lift h0) hd v.invariants) fun h i =>
   .pure (.ok ⟨⟨a.val, i.val.1, i.val.2⟩, a.valid.le h, i.valid.1, i.valid.2⟩)

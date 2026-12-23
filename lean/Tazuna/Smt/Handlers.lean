@@ -9,12 +9,12 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure CommandEnv (L : Layout) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) where
+structure CommandEnv (L : Layout T) (v : ServiceV T) (x : CommandV T v.data v.event v.caller) where
   code : CommandCode L x
   callers : List (Tm (L.sort v.caller))
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- What a command's once-built values mean in `X`: its definitions', and its callers' terms each built there and
@@ -29,7 +29,7 @@ theorem CommandEnv.Ok.le {X X' : TermTable} {x : CommandV T v.data v.event v.cal
 instance {x : CommandV T v.data v.event v.caller} {φ : Prop} : Stays fun X (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
-def CommandEnv.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T)
+def CommandEnv.of {L : Layout T} {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T)
     (x : CommandV T v.data v.event v.caller) (hp : x.payload.termCoded = true) :
     BuildE t (In fun X (e : CommandEnv L v x × Tm .bool) => e.1.Ok X ∧ Decides (x.fits L.count) X e.2) :=
   bindE (CommandCode.of gs x hp) fun _ cc => bindE (callersOf x.caller_isStructureFree x.callers) fun h ks =>
@@ -50,13 +50,13 @@ structure TermTys (v : ServiceV T) : Prop where
   shapes : ∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true
 
 /-- A deadline's functions, each defined once. -/
-structure DeadlineCode (L : Layout) {d e : Ty} (deadline : DeadlineV T Nat d e) where
+structure DeadlineCode (L : Layout T) {d e : Ty} (deadline : DeadlineV T Nat d e) where
   after : HandlerDef L [e] .bool
   then_ : HandlerDef L [e, e] .bool
   at_ : HandlerDef L [d, e] (.option (.point .ms))
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- What a deadline's definitions built in `X` mean: each its function's. -/
@@ -70,7 +70,7 @@ theorem DeadlineCode.Ok.le {X X' : TermTable} {d e : Ty} {deadline : DeadlineV T
 
 instance {d e : Ty} {deadline : DeadlineV T Nat d e} : Stays fun X (dc : DeadlineCode L deadline) => dc.Ok X := ⟨.le⟩
 
-def DeadlineCode.of {t : TermTable} (gs : GlobalTable L T t) {d e : Ty} (hd : d.termCoded = true)
+def DeadlineCode.of {t : TermTable} (gs : GlobalTable L t) {d e : Ty} (hd : d.termCoded = true)
     (he : e.termCoded = true) (deadline : DeadlineV T Nat d e) :
     Report t (In fun X (dc : DeadlineCode L deadline) => dc.Ok X) :=
   ((Report.one (deadline.after.define gs (by simp [he]) rfl)).both fun h => .one (deadline.then_.define (gs.lift h) (by simp [he]) rfl)).both
@@ -81,7 +81,7 @@ end
 
 /-- The service's handlers outside its machines, each defined once from its closure: a question reads their codes here,
 so a service's question set encodes each handler once. -/
-structure HandlerCodes (L : Layout) (v : ServiceV T) where
+structure HandlerCodes (L : Layout T) (v : ServiceV T) where
   service : ServiceCode L v
   commands : PerItem (fun x => CommandEnv L v x × Tm .bool) v.commands
   queries : PerItem (fun q => QueryEnv L q × Tm .bool) v.queries
@@ -92,7 +92,7 @@ structure HandlerCodes (L : Layout) (v : ServiceV T) where
   deadlines : PerItem (DeadlineCode L) v.deadlines
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- What the service's handlers outside its machines, built in `X`, mean: each its function's, each condition valid
@@ -117,7 +117,7 @@ instance : Stays fun X (hc : HandlerCodes L v) => hc.Ok X := ⟨.le⟩
 
 /-- Each handler defined, or the gap of each one whose body has no terms, in the order the service lists them: check's
 lines, whether or not a question calls the handler. -/
-def HandlerCodes.of {t : TermTable} (gs : GlobalTable L T t) (v : ServiceV T) (tys : TermTys v) :
+def HandlerCodes.of {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T) (tys : TermTys v) :
     Report t (In fun X (hc : HandlerCodes L v) => hc.Ok X) :=
   (((((((Report.one (ServiceCode.of gs v tys.data tys.event)).both
     fun h0 => .ofMemAll (P := fun X x (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)

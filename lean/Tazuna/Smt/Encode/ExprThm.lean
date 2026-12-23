@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.ExprSteps
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Program} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Program} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 section
 variable {k n : Nat} {hk : k ≤ n}
@@ -152,7 +152,7 @@ theorem itemTerms_rel {a : Ty} {xs : ItemCodes L a t} (h : ∀ x ∈ xs.val, a.t
         ih (fun y hy => hcs y (.tail _ hy)) (fun y hy => h y (.tail _ hy)) hv.2⟩
 
 mutual
-theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) → {gs : GlobalsIn L T n t} →
+theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) → {gs : GlobalsIn L n t} →
     GlobalsOk M gs → (σ : CodesIn L Γ t) →
     KeepsOk (encode hk e gs σ) (ExprOk M σ (ExprAt.eval T.look e) (ExprAt.fits L.count T.look (T.fits L.count) e))
   | .int n, _, _, _ => by rw [encode]; exact one_ok fun X hX => (RelWith_int L).2 (int_keeps n X hX M)
@@ -238,7 +238,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) 
     refine placed_keeps (.bind (encodes_ok env hg σ) fun h1 r hr => .needs fun hc => ?_)
     intro X hX o e
     cases e
-    exact (hr X hX).map (fun ρ h => ⟨(CodesIn.terms Γ' hc r.1).valid.le hX, rfl, rfl, relVs_up Γ' site.hΓ _ _ (by
+    exact (hr X hX).map (fun ρ h => ⟨(CodesIn.terms Γ' hc r.1).valid.le hX, _, rfl, relVs_up Γ' site.hΓ _ _ (by
       erw [Ty.up_down]; exact rels_terms hX h)⟩) fun _ => trivial
   | .closeRequest .., _, _, _ => by rw [encode]; exact fun _ _ _ h => nomatch h
   | @ExprAt.index _ _ _ _ _ ts e k pl, gs, hg, σ => by
@@ -294,7 +294,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) 
     exact (hr X h3X _ (Option.some_get _).symm ρ _ (hρ.le h1) hR (hcs.sound _)).along
         (fun φ => (φ, (ExprAt.fits L.count T.look (T.fits L.count) e ρ φ).2))
       fun φ hφ => ⟨hφ.1.le h1, hφ.2⟩
-theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T k Γ ts) → {gs : GlobalsIn L T n t} →
+theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T k Γ ts) → {gs : GlobalsIn L n t} →
     GlobalsOk M gs → (σ : CodesIn L Γ t) →
     KeepsOk (encodes hk es gs σ) (ExprsOk M σ (ExprsAt.eval T.look es) (ExprsAt.fits L.count T.look (T.fits L.count) es))
   | .nil, _, _, _ => by
@@ -304,7 +304,7 @@ theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T
     rw [encodes]
     refine bothE_keeps (encode_ok e hg σ) (fun h => KeepsOk.unlift (encodes_ok es (hg.lift h) (σ.lift h))) fun h1 x h2 xs hx hxs => and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     exact .and (hx X (by le_chain) ρ hρ) (hxs X (by le_chain) ρ hρ) hc
-theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T k Γ a) → {gs : GlobalsIn L T n t} →
+theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T k Γ a) → {gs : GlobalsIn L n t} →
     GlobalsOk M gs → (σ : CodesIn L Γ t) →
     KeepsOk (encodeItems hk es gs σ) (ItemsOk M σ (ItemsAt.eval T.look es) (ItemsAt.fits L.count T.look (T.fits L.count) es))
   | .nil, _, _, _ => by
@@ -315,7 +315,7 @@ theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T k
     refine bothE_keeps (encode_ok e hg σ) (fun h => KeepsOk.unlift (encodeItems_ok es (hg.lift h) (σ.lift h))) fun h1 x h2 xs hx hxs =>
       and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     exact ((hx X (by le_chain) ρ hρ).and (hxs X (by le_chain) ρ hρ) hc).map id .rfl (fun _ => .rfl) fun _ _ _ => trivial
-theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patch T k Γ ts) → {gs : GlobalsIn L T n t} →
+theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patch T k Γ ts) → {gs : GlobalsIn L n t} →
     GlobalsOk M gs → (σ : CodesIn L Γ t) →
     (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → KeepsOk (encodePatch hk p gs σ d x j)
         (PatchOk M σ d x.id j (PatchAt.eval T.look p) (PatchAt.fits L.count T.look (T.fits L.count) p))
@@ -348,7 +348,7 @@ theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patc
       rintro ⟨_, xs⟩ vals ev ⟨v, vs, e', _, hvs⟩
       exact ⟨_, _, rfl, p, q xs vals ev ((drop_eq_cons e').2 ▸ hvs)⟩
 theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} :
-    (cs : Clauses T k Γ a r sh ne) → {gs : GlobalsIn L T n t} →
+    (cs : Clauses T k Γ a r sh ne) → {gs : GlobalsIn L n t} →
     GlobalsOk M gs → (σ : CodesIn L Γ t) → (s : CodeIn L a t) →
     KeepsOk (encodeClauses hk cs gs σ s) (ArmsOk M σ s (ClausesAt.eval T.look cs) (ClausesAt.fits L.count T.look (T.fits L.count) cs))
   | .nil, _, _, _, _ => by rw [encodeClauses]; exact fun _ _ _ e _ h => by cases e; cases h

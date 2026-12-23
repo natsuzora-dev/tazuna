@@ -81,7 +81,7 @@ theorem coversOutside_sound : (c : Ty) → {callers : List (c.den0 T)} → cover
 
 end Origins
 
-inductive RequestKind where
+inductive CallKind where
   | command
   | query
 deriving DecidableEq, Repr, Hashable
@@ -89,8 +89,8 @@ deriving DecidableEq, Repr, Hashable
 inductive BehaviorTarget where
   | accepted (command : String)
   | rejected (command : String) (variant : Option String)
-  | invalidCallers (of : RequestKind) (request : String)
-  | invalidRules (of : RequestKind) (request : String) (rule : String)
+  | invalidCallers (of : CallKind) (request : String)
+  | invalidRules (of : CallKind) (request : String) (rule : String)
   | resolved (query : String)
   | event (variant : Option String)
   | request (external name : String)

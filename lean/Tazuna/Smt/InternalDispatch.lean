@@ -8,20 +8,20 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-def ownCodesFit {v : ServiceV T} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
-  | some (.command x _ _ _ _) => RuleV.fits S x.validates ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
-  | some (.query x _ _ _ _) => RuleV.fits S x.validates ∧ (x.resolve.fits S).1
+def ownCodesFit {v : ServiceV T} {k : OwnKind T v.event} (S : Ty → Nat) : Option (OwnShape v k) → Prop
+  | some (.command _ x _ _ _) => RuleV.fits S x.validates ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
+  | some (.query _ x _ _ _) => RuleV.fits S x.validates ∧ (x.resolve.fits S).1
   | none => True
 
-def ownCodesT (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Tm .bool :=
-  (senv.owns key hk).code.2
+def ownCodesT (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+    (k : Nat × OwnKind T v.event) (hk : k ∈ L.ownsOf v.event) : Tm .bool :=
+  (senv.owns hk).code.2
 
-inductive OwnKindOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+inductive OwnKindOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v lf rej)
   | query (name : String) (o : OwnQueryOut L v lf)
 
-noncomputable def OwnKindOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel) :
+noncomputable def OwnKindOut.fault? {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel) :
     OwnKindOut L v lf → Option Fault
   | .command name o =>
     match brokenIn X M o.rules with
@@ -35,29 +35,27 @@ noncomputable def OwnKindOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFa
     | n :: ns => some (.invalidOwnRequest name (n :: ns))
     | [] => none
 
-structure StepTerms (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure StepTerms (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   fault : Tm .bool
   done : EventsOut L v lf
   fresh : Tm .int
 
-structure OwnKindStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure OwnKindStep (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   kind : OwnKindOut L v lf
   terms : StepTerms L v lf
 
-structure OwnStepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure OwnStepOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   kinds : List (Tm .bool × OwnKindOut L v lf)
   terms : StepTerms L v lf
 
-noncomputable def OwnStepOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
+noncomputable def OwnStepOut.fault? {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
     (o : OwnStepOut L v lf) : Option Fault :=
   (o.kinds.find? fun k => (X.den M k.1.id).toBool).bind fun k => k.2.fault? X M
 
-section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+def ownLive {e : Ty} (live : Option (List SiteName)) (k : OwnKind T e) : Bool := live.all fun l => l.contains k.site.site.name
 
-def ownLive (live : Option (List SiteName)) (key : OwnKey) : Bool := live.all fun l => l.contains key.response.site
-
-end
+theorem OwnKind.site_request {e : Ty} (k : OwnKind T e) (y : (Ty.tuple k.fields).den0 T) : (k.request y).site = k.site.site.name := by
+  cases k <;> rfl
 
 section
 variable {v : ServiceV T}
@@ -90,17 +88,10 @@ def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
-
-theorem siteFor_of_mem {P : List (AnySite T)} {t : Ty} {s : (Γ : List Ty) × StructureFreeSite T Γ t} (h : s ∈ sitesOf P t) :
-    siteFor P t ⟨s.2.site.name, s.1⟩ ≠ none := by
-  intro hn
-  have := List.find?_eq_none.1 hn _ h
-  simp only [siteMatch, beq_self_eq_true, Bool.true_and, Ty_sames_self] at this
-  exact this trivial
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-theorem fault_command {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem fault_command {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     (name : String) {rej : Ty} (o : OwnCommandOut L v lf rej) (hc : X.den M o.callerOk.id = .bool true) :
     (¬ X.Holds M o.callerOk ∨ (¬ ∀ p ∈ o.rules, X.Holds M p.2) ∨
       (X.Holds M o.decided.ok ∧ ¬ ∀ p ∈ o.decided.ensures, X.Holds M p.2)) ↔
@@ -114,40 +105,40 @@ theorem fault_command {X : TermTable} {M : SolverModel} {L : Layout} {v : Servic
     cases h : (X.den M o.decided.ok.id).toBool <;> cases brokenIn X M o.decided.ensures <;> simp [Holds, h]
 
 open TermTable in
-theorem fault_query {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem fault_query {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     (name : String) (o : OwnQueryOut L v lf) (hc : X.den M o.callerOk.id = .bool true) :
     (¬ X.Holds M o.callerOk ∨ ¬ ∀ p ∈ o.rules, X.Holds M p.2) ↔ ((OwnKindOut.query name o).fault? X M).isSome := by
   have hok : X.Holds M o.callerOk := by simp [Holds, hc, Val.toBool]
   simp only [OwnKindOut.fault?, hok, not_true, false_or, ← brokenIn_nil]
   cases brokenIn X M o.rules <;> simp
 
-def OwnKindOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) : OwnKindOut L v lf → Prop
+def OwnKindOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) : OwnKindOut L v lf → Prop
   | .command _ o => o.Valid X
   | .query _ o => o.Valid X
 
-theorem OwnKindOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
+theorem OwnKindOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {k : OwnKindOut L v lf} (h : k.Valid X) (hle : X.Le X') : k.Valid X' := by
   cases k with
   | command _ o => exact OwnCommandOut.Valid.le h hle
   | query _ o => exact OwnQueryOut.Valid.le h hle
 
-structure StepTerms.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (t : StepTerms L v lf) : Prop where
+structure StepTerms.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (t : StepTerms L v lf) : Prop where
   fault : t.fault.Valid X
   done : t.done.Valid X
   fresh : t.fresh.Valid X
 
-theorem StepTerms.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable} {t : StepTerms L v lf}
+theorem StepTerms.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable} {t : StepTerms L v lf}
     (h : t.Valid X) (hle : X.Le X') : t.Valid X' :=
   ⟨h.fault.le hle, h.done.le hle, h.fresh.le hle⟩
 
-instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := StepTerms L v lf) StepTerms.Valid :=
+instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := StepTerms L v lf) StepTerms.Valid :=
   ⟨fun h hle => h.le hle⟩
 
 /-- A step's terms whose nodes are in `u`: the plain record with one proof. -/
-abbrev StepTermsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := StepTerms L v lf) StepTerms.Valid
+abbrev StepTermsIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := StepTerms L v lf) StepTerms.Valid
 
 namespace StepTermsIn
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (a : StepTermsIn L v lf t)
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (a : StepTermsIn L v lf t)
 
 @[inline] def fault : TmIn t .bool := ⟨a.val.fault.id, a.valid.fault⟩
 @[inline] def done : EventsIn L v lf t := ⟨a.val.done, a.valid.done⟩
@@ -155,25 +146,25 @@ variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (a :
 
 end StepTermsIn
 
-structure OwnKindStep.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (k : OwnKindStep L v lf) : Prop where
+structure OwnKindStep.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (k : OwnKindStep L v lf) : Prop where
   kind : k.kind.Valid X
   terms : k.terms.Valid X
 
-abbrev OwnKindIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnKindStep L v lf) OwnKindStep.Valid
+abbrev OwnKindIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnKindStep L v lf) OwnKindStep.Valid
 
-structure OwnStepOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnStepOut L v lf) : Prop where
+structure OwnStepOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : OwnStepOut L v lf) : Prop where
   kinds : ∀ k ∈ o.kinds, k.1.Valid X ∧ k.2.Valid X
   terms : o.terms.Valid X
 
-theorem OwnStepOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
+theorem OwnStepOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : OwnStepOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨fun k hk => ⟨(h.kinds k hk).1.le hle, (h.kinds k hk).2.le hle⟩, h.terms.le hle⟩
 
 /-- An own request's step whose terms are in `u`: the plain record with one proof. -/
-abbrev OwnStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnStepOut L v lf) OwnStepOut.Valid
+abbrev OwnStepIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := OwnStepOut L v lf) OwnStepOut.Valid
 
 /-- Two steps' terms agree in a model: what is related to `b`'s outputs is related to `a`'s. -/
-structure Agrees (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} {lf : LayoutFacts v}
+structure Agrees (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} {lf : LayoutFacts v}
     (a b : StepTerms L v lf) : Prop where
   fault : X.den M a.fault.id = X.den M b.fault.id
   fresh : X.den M a.fresh.id = X.den M b.fresh.id
@@ -183,17 +174,17 @@ structure Agrees (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
   owns : ∀ (os : List (OwnRequestV T v.event)) q0, OwnRel X M L b.done.owns os q0 → OwnRel X M L a.done.owns os q0
   events : ∀ evs : List (v.event.den0 T), EventsRel X M L b.done.events evs → EventsRel X M L a.done.events evs
 
-theorem Agrees.refl {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem Agrees.refl {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     (a : StepTerms L v lf) : Agrees X M L a a :=
   ⟨rfl, rfl, fun _ h => h, fun _ _ h => h, fun _ _ _ h => h, fun _ _ h => h, fun _ h => h⟩
 
-theorem Agrees.trans {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem Agrees.trans {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {a b c : StepTerms L v lf} (h : Agrees X M L a b) (h' : Agrees X M L b c) : Agrees X M L a c :=
   ⟨h.fault.trans h'.fault, h.fresh.trans h'.fresh, fun _ x => h.reads _ (h'.reads _ x),
     fun _ _ x => h.counts _ _ (h'.counts _ _ x), fun _ _ _ x => h.news _ _ _ (h'.news _ _ _ x),
     fun _ _ x => h.owns _ _ (h'.owns _ _ x), fun _ x => h.events _ (h'.events _ x)⟩
 
-theorem AccRel.congr {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem AccRel.congr {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {a b : StepTerms L v lf} (hab : Agrees X M L a b) {acc : Step.Acc v} {q0 : Nat} {r : Except Fault (Step.Acc v)}
     (h : AccRel X M L lf acc b.done b.fresh q0 r) : AccRel X M L lf acc a.done a.fresh q0 r := by
   obtain ⟨w, h⟩ := h
@@ -201,29 +192,29 @@ theorem AccRel.congr {X : TermTable} {M : SolverModel} {L : Layout} {v : Service
   exact ⟨w, h.run, hR.data, hR.machines, hab.fresh ▸ h.fresh, hab.counts _ _ h.counts, hab.news _ _ _ h.news,
     hab.owns _ _ h.owns, hab.events _ h.events⟩
 
-theorem Agrees.at {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem Agrees.at {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {a b : StepTerms L v lf} (hab : Agrees X M L a b) {now : Tm .int} {s : State v} {q : Nat}
     (h : b.done.At X M L now b.fresh s q) : a.done.At X M L now a.fresh s q :=
   ⟨h.now, hab.fresh.trans h.fresh, hab.reads _ h.reads, hab.counts _ _ h.counts⟩
 
 /-- Outputs that add no requests, owns or events. -/
-def StepTerms.Quiet (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} {lf : LayoutFacts v}
+def StepTerms.Quiet (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} {lf : LayoutFacts v}
     (t : StepTerms L v lf) : Prop :=
   (∀ ds n0, NewsRel X M L lf ds t.done.news [] n0) ∧
     (∀ q0, OwnRel X M L t.done.owns ([] : List (OwnRequestV T v.event)) q0) ∧
     EventsRel X M L t.done.events ([] : List (v.event.den0 T))
 
-theorem newsRel_nil {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+theorem newsRel_nil {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {ds : List (String × (ExternalDeclaredV T))} {n0 : Nat} : NewsRel X M L lf ds [] [] n0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 
-theorem quiet_quiet {X : TermTable} {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fault : Tm .bool}
+theorem quiet_quiet {X : TermTable} {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {fault : Tm .bool}
     {R : Running L v} {fresh : Tm .int} : StepTerms.Quiet X M L (lf := lf) ⟨fault, ⟨R, [], [], []⟩, fresh⟩ :=
   ⟨fun _ _ => newsRel_nil, ownRel_nil, eventsRel_nil⟩
 
 section
 open TermTable
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- The terms `a` with nothing added: their state, their fault and their counters. -/
 def StepTermsIn.bare {t : TermTable} (a : StepTermsIn L v lf t) : StepTermsIn L v lf t :=
@@ -342,12 +333,12 @@ theorem StepTermsIn.pickFirst_keeps {β : Type} {t : TermTable} (test : β → T
 
 end
 
-abbrev OwnKindMeans [Runnable v] (P : List (AnySite T)) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (now fresh : Tm .int) (R : Running L v) (req : Tm (.dt senv.dE)) (j : Nat) (key : OwnKey) (X : TermTable)
+abbrev OwnKindMeans [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
+    (now fresh : Tm .int) (R : Running L v) (req : Tm (.dt senv.dE)) (k : Nat × OwnKind T v.event) (X : TermTable)
     (r : Encoded (OwnKindStep L v lf)) : Prop :=
-  ∀ M, (v.apply.toClosure.fits L.count).1 → ownCodesFit L.count (ownShape v P key) →
-  ∀ (a : Step.Acc v) (q0 : Nat) (x : OwnSend v), ∀ vals,
-    X.den M req.id = .ctor senv.dE ((L.externalsOf v.event).length + j) vals → key.Holds L x.1 vals →
+  ∀ M, (v.apply.toClosure.fits L.count).1 → ownCodesFit L.count (ownShape v k.2) →
+  ∀ (a : Step.Acc v) (q0 : Nat) (x : OwnSend v), ∀ y vals, x.1 = k.2.request y → RelStructureFrees L k.2.fields y vals →
+    X.den M req.id = .ctor senv.dE k.1 vals →
     R.At X M L now fresh a.state q0 →
     (X.Holds M r.cond ↔ ownFits L.count a.state x) ∧
     (X.Holds M r.cond → X.den M r.out.terms.fault.id = .bool (r.out.kind.fault? X M).isSome ∧
@@ -358,20 +349,21 @@ abbrev OwnKindMeans [Runnable v] (P : List (AnySite T)) {lf : LayoutFacts v} (se
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
-def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
-    (req : TmIn t (.dt senv.dE)) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
+    (req : TmIn t (.dt senv.dE)) (k : Nat × OwnKind T v.event) (hk : k ∈ L.ownsOf v.event) :
     Build t (fun u => OwnKindIn L v lf u × TmIn u .bool) :=
-  match senv.owns key hk, senv.owns_ok key hk with
-  | ⟨.command x hx Γ site htys, _, code, d⟩, hok =>
-    let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.site.coded tup 0).bind fun {t2} h2 σ =>
-    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
+  let ⟨i, kind⟩ := k
+  match kind, senv.owns hk, senv.owns_ok hk, hk with
+  | _, ⟨.command _ x hx site _, _, _, _⟩, hok, hk =>
+    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])
+    (G.sel (s := .dt D.d) senv.dE i 1 req).bind fun {t1} h1 tup =>
+    (tupleCodes (L := L) site.1 site.2.site.coded tup 0).bind fun {t2} h2 σ =>
+    (G.sel (s := L.sort x.payload) senv.dE i 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
-    (encodeOwnCommand L senv x hx hok.code.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.onResponse
+    (encodeOwnCommand L senv x hx hok.code.1 (senv.own hk (by simp [OwnKind.stepTys])) (senv.own hk (by simp [OwnKind.stepTys])) hok.onResponse
       (by le_chain) (σ.lift h3) (now.lift (by le_chain)) (fresh.lift (by le_chain)) (R.lift (by le_chain)) si).bind fun {t4} h4 oc =>
     have ho := oc.1.valid
     (RulesIn.all ⟨oc.1.val.decided.ensures, fun p hp => ho.decided.ensures p hp⟩).bind fun {t5} h5 ae =>
@@ -387,11 +379,11 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     have hoX := ho.le (by le_chain)
     .pure (⟨⟨.command x.name oc.1.val, ⟨fl.tm, oc.1.val.done, f1.tm⟩⟩, hoX,
       fl.valid.le (by le_chain), hoX.done, f1.valid⟩, oc.2.lift (by le_chain))
-  | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
-    let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.site.coded tup 0).bind fun {t2} h2 σ =>
-    (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
+  | _, ⟨.query _ x hx site _, _, _, _⟩, hok, hk =>
+    let D : Found L (.tuple site.1) := senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])
+    (G.sel (s := .dt D.d) senv.dE i 1 req).bind fun {t1} h1 tup =>
+    (tupleCodes (L := L) site.1 site.2.site.coded tup 0).bind fun {t2} h2 σ =>
+    (G.sel (s := L.sort x.payload) senv.dE i 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
     (encodeOwnQuery L senv x hx hok.code.1 hok.onResponse (by le_chain) (σ.lift h3)
       (now.lift (by le_chain)) (R.lift (by le_chain)) si).bind fun {t4} h4 oc =>
@@ -403,26 +395,27 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int) (R : RunningIn L v t)
-    (req : TmIn t (.dt senv.dE)) (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) :
-    (encodeOwnKind L senv hs0 now fresh R req j key hk).Keeps fun X r =>
-      OwnKindMeans P senv now.tm fresh.tm R.val req.tm j key X ⟨r.1.val, r.2.tm⟩ := by
+    (req : TmIn t (.dt senv.dE)) (k : Nat × OwnKind T v.event) (hk : k ∈ L.ownsOf v.event) :
+    (encodeOwnKind L senv hs0 now fresh R req k hk).Keeps fun X r =>
+      OwnKindMeans senv now.tm fresh.tm R.val req.tm k X ⟨r.1.val, r.2.tm⟩ := by
+  obtain ⟨i, kind⟩ := k
   unfold encodeOwnKind OwnKindMeans
-  rw [← senv.requests.hexternals]
-  generalize senv.owns_ok key hk = hok
+  dsimp only [ownCodesFit]
+  generalize senv.owns_ok hk = hok
   revert hok
-  generalize senv.owns key hk = ent
+  generalize senv.owns hk = ent
   intro hok
   obtain ⟨sh, hsh, code, resp⟩ := ent
   cases sh with
-  | command x hx Γ site htys =>
+  | command n x hx site hcp =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.site.coded tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) site.1 site.2.site.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.code.1 _ _ hok.onResponse _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
@@ -440,7 +433,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
     have x3 : t3.Le X := by le_chain
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
-    intro M hfA hfit a q0 xo vals hreq hkey hat
+    intro M hfA hfit a q0 xo y vals hxo hy hreq hat
     replace hreq : X.den M req.id = _ := hreq
     rw [hsh] at hfit
     obtain ⟨hfV, hfD, hfE⟩ := hfit
@@ -457,48 +450,25 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
         ((hbad X (by le_chain) M).trans (and_congr_right fun _ =>
           (hne X (by le_chain) M).trans (not_congr (hae X (by le_chain) M))))))
     obtain ⟨xo, hxok⟩ := xo
-    cases key with
-    | query e name i oo a0 =>
-      simp only [ownShape] at hsh
-      split at hsh <;> (try split at hsh) <;> cases hsh
-    | command e name i jj a0 =>
-    cases xo with
-    | query => exact hkey.elim
-    | command name' i' j' value onResponse =>
-    obtain ⟨rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
-    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok
-    unfold ownShape at hsh
+    obtain ⟨value, oenv, ⟨⟩⟩ := y
+    obtain rfl : xo = _ := hxo
     unfold ownFits
-    dsimp only [Step.runOwn]
-    rw [Option.get_of_eq_some hxok exx]
-    simp only [exx] at hsh ⊢
-    obtain ⟨x', hmem, hi, hj⟩ := xx
-    subst hi hj
-    dsimp only at hsh ⊢
-    split at hsh
-    case h_2 => cases hsh
-    rename_i Γ' s' hsf
-    cases hsh
+    dsimp only [OwnKind.request, Step.runOwn]
+    rw [Option.get_of_eq_some hxok (ownShape_found hsh)]
     have hd := CommandEntry.structureFree x
-    obtain ⟨-, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, os, oenv⟩, oht⟩ := onResponse
-    dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn ⟨⟨oΓ, os, oenv⟩, oht⟩ site (hsite.trans hss.symm)
-    dsimp only at e hA
-    subst e
-    obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
+    obtain ⟨vi, _, rfl, hvi, va, _, rfl, hva, rfl⟩ := hy
+    obtain ⟨d', n', vals', hd', rfl, hrds⟩ := (RelWith_tuple L).1 hva
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
-    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.site.hΓ oenv) htup3 rfl
-      (relStructureFrees_up _ site.site.hΓ oenv vals' hrds)
+    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])).h
+    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.2.site.hΓ oenv) htup3 rfl
+      (relStructureFrees_up _ site.2.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi
     have E := hoX M hfV hfD hfE hfA a value oenv hσR f1.tm q0 hat hpay hf1d
-    simp only [cast_eq]
-    rw [show (⟨⟨oΓ, os, oenv⟩, oht⟩ : Fun T _) = site.fn oenv from hA]
+    simp only
     refine ⟨E.2.1, fun hc => ⟨hfault E.1, ?_⟩⟩
     have H := E.2.2 hc
     simp only [OwnKindOut.fault?]
@@ -521,10 +491,10 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
           · rfl
         rw [hnone]
         exact H
-  | query x hx Γ site htys =>
+  | query n x hx site hcp =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.site.coded tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) site.1 site.2.site.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.code.1 hok.onResponse _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
@@ -533,7 +503,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
     have x3 : t3.Le X := by le_chain
     obtain ⟨⟨o, hov⟩, c⟩ := oc
     have hoX := hoc X (by le_chain)
-    intro M hfA hfit a q0 xo vals hreq hkey hat
+    intro M hfA hfit a q0 xo y vals hxo hy hreq hat
     replace hreq : X.den M req.id = _ := hreq
     rw [hsh] at hfit
     obtain ⟨hfV, hfR⟩ := hfit
@@ -546,48 +516,25 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
       show b = true ↔ (X.den M fl.id).toBool = true
       rw [hb, toBool_bool]
     obtain ⟨xo, hxok⟩ := xo
-    cases key with
-    | command e name i jj a0 =>
-      simp only [ownShape] at hsh
-      split at hsh <;> (try split at hsh) <;> cases hsh
-    | query e name i oo a0 =>
-    cases xo with
-    | command => exact hkey.elim
-    | query name' i' o' value onResponse =>
-    obtain ⟨rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
-    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok
-    unfold ownShape at hsh
+    obtain ⟨value, oenv, ⟨⟩⟩ := y
+    obtain rfl : xo = _ := hxo
     unfold ownFits
-    dsimp only [Step.runOwn]
-    rw [Option.get_of_eq_some hxok exx]
-    simp only [exx] at hsh ⊢
-    obtain ⟨x', hmem, hi, hj⟩ := xx
-    subst hi hj
-    dsimp only at hsh ⊢
-    split at hsh
-    case h_2 => cases hsh
-    rename_i Γ' s' hsf
-    cases hsh
+    dsimp only [OwnKind.request, Step.runOwn]
+    rw [Option.get_of_eq_some hxok (ownShape_found hsh)]
     have hd := QueryEntry.structureFree x
-    obtain ⟨-, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, os, oenv⟩, oht⟩ := onResponse
-    dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn ⟨⟨oΓ, os, oenv⟩, oht⟩ site (hsite.trans hss.symm)
-    dsimp only at e hA
-    subst e
-    obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
+    obtain ⟨vi, _, rfl, hvi, va, _, rfl, hva, rfl⟩ := hy
+    obtain ⟨d', n', vals', hd', rfl, hrds⟩ := (RelWith_tuple L).1 hva
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
-    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.site.hΓ oenv) htup3 rfl
-      (relStructureFrees_up _ site.site.hΓ oenv vals' hrds)
+    obtain rfl := find_det hd' (senv.own hk (by simp [OwnKind.stepTys, OwnKind.site])).h
+    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.2.site.hΓ oenv) htup3 rfl
+      (relStructureFrees_up _ site.2.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi
     have E := hoX M hfV hfR hfA a value oenv hσR fresh.tm q0 hat hpay
-    simp only [cast_eq]
-    rw [show (⟨⟨oΓ, os, oenv⟩, oht⟩ : Fun T _) = site.fn oenv from hA]
+    simp only
     refine ⟨E.2.1, fun hc => ⟨hfault E.1, ?_⟩⟩
     have H := E.2.2 hc
     simp only [OwnKindOut.fault?]
@@ -615,25 +562,24 @@ theorem find_hit {X : TermTable} {M : SolverModel} {α : Type} {k : Nat} : (l : 
       rw [List.find?_cons, hz]
       exact find_hit (k := k) l (by simpa using hy) (fun i kk h => by simpa using ht (i + 1) kk (by simpa using h))
 
-/-- The live kinds are distinct positions: the request's kind `k`, where live, sits at one position `m` of them. -/
-theorem filter_tests {N : Nat} (p : Fin N → Bool) {k : Fin N} (hk : p k = true) :
-    ∃ m, ((List.finRange N).filter p)[m]? = some k ∧
-      ∀ (i : Nat) (z : Fin N), ((List.finRange N).filter p)[i]? = some z → (z = k ↔ i = m) := by
-  have hnd : ((List.finRange N).filter p).Nodup := List.Pairwise.filter p (List.nodup_finRange N)
-  obtain ⟨m, hm⟩ := List.mem_iff_getElem?.1 (List.mem_filter.2 ⟨List.mem_finRange k, hk⟩)
+/-- Among the items kept, those at the place of `k` are at one position `m`. -/
+theorem filter_tests {α : Type} {l : List (Nat × α)} (hl : l.Pairwise fun a b => a.1 ≠ b.1) (p : Nat × α → Bool)
+    {k : Nat × α} (hk : k ∈ l) (hp : p k = true) :
+    ∃ m, (l.filter p)[m]? = some k ∧ ∀ (i : Nat) (z : Nat × α), (l.filter p)[i]? = some z → (z.1 = k.1 ↔ i = m) := by
+  have hnd : ((l.filter p).map (·.1)).Nodup := List.nodup_iff_pairwise_ne.2 (List.pairwise_map.2 (hl.filter p))
+  obtain ⟨m, hm⟩ := List.mem_iff_getElem?.1 (List.mem_filter.2 ⟨hk, hp⟩)
   refine ⟨m, hm, fun i z hz => ⟨fun h => ?_, fun h => ?_⟩⟩
-  · subst h
-    obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.1 hz
-    exact (hnd.getElem?_inj hi).1 (hz.trans hm.symm)
+  · obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.1 hz
+    exact (hnd.getElem?_inj (by simpa using hi)).1 (by simp [hz, hm, h])
   · subst h
     rw [hm] at hz
-    exact (Option.some.inj hz).symm
+    exact congrArg _ (Option.some.inj hz).symm
 
 
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A kind's test and its step are in `u`. -/
 def KindTested {v : ServiceV T} {lf : LayoutFacts v} (u : TermTable) (y : Tm .bool × Encoded (OwnKindStep L v lf)) :
@@ -645,19 +591,19 @@ instance {v : ServiceV T} {lf : LayoutFacts v} : Stays (KindTested (L := L) (v :
 
 /-- The step of the queued own request `req`: the step of each own kind it may be of, each with whether it is, the terms
 after the one it is of, and its condition. -/
-def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int)
     (R : RunningIn L v t) (req : TmIn t (L.sort (.dsl .request [v.event]))) :
     Build t (fun u => OwnStepIn L v lf u × TmIn u .bool) :=
   have hrq : (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).Valid t := req.valid.cast _
   (G.mapT (F := In (KindTested (L := L) (v := v) (lf := lf))) (fun y => y)
-    ((List.finRange senv.requests.owns.length).filter fun k => ownLive live senv.requests.owns[k])
-    fun {u} hle k _ =>
-      (G.is senv.dE (senv.requests.externals.length + k)
+    (senv.requests.owns.filter fun k => ownLive live k.2)
+    fun {u} hle k hk =>
+      (G.is senv.dE k.1
         ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le hle⟩).bind fun h1 c =>
       (encodeOwnKind L senv (by le_chain) (now.lift (by le_chain)) (fresh.lift (by le_chain)) (R.lift (by le_chain))
-        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le (by le_chain)⟩ k senv.requests.owns[k]
-        (senv.requests.mem_owns k)).bind fun h2 kr =>
+        ⟨(Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm).id, hrq.le (by le_chain)⟩ k
+        (senv.requests.howns ▸ (List.mem_filter.1 hk).1)).bind fun h2 kr =>
       .pure ⟨(c.tm, ⟨kr.1.val, kr.2.tm⟩), c.valid.le h2, kr.1.valid.kind, kr.1.valid.terms, kr.2.valid⟩).bind fun {t1} h1 ls =>
   (G.lit true).bind fun {t2} h2 tb =>
   (StepTermsIn.pickFirst (fun k : Tm .bool × Encoded (OwnKindStep L v lf) => k.1) (fun k => k.2.out.terms) ls.val
@@ -677,14 +623,14 @@ def encodeOwnStep {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 open TermTable in
-theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) {t : TermTable} (hs0 : senv.tab.Le t) (now fresh : TmIn t .int)
     (R : RunningIn L v t) (req : TmIn t (L.sort (.dsl .request [v.event]))) :
     (encodeOwnStep L senv live hs0 now fresh R req).Keeps fun X r =>
-      ∀ M, (v.apply.toClosure.fits L.count).1 → (∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
+      ∀ M, (v.apply.toClosure.fits L.count).1 → (∀ k ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v k.2)) →
       ∀ (a : Step.Acc v) (q0 : Nat) (x : OwnSend v),
         RelV (T := T) L (.dsl .request [v.event]) (RequestV.own x.1) (X.den M req.id) →
         (∀ l, live = some l → x.1.site ∈ l) →
@@ -695,17 +641,16 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
           | some f => Step.runOwn a x = .error f
           | none => AccRel X M L lf a r.1.val.terms.done r.1.val.terms.fresh q0 (Step.runOwn a x)) := by
   unfold encodeOwnStep
-  refine Build.Keeps.bind (G.mapT_keeps (R := fun (k : Fin senv.requests.owns.length) X
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun (k : Nat × OwnKind T v.event) X
       (y : Tm .bool × Encoded (OwnKindStep L v lf)) =>
-      (∀ M, X.den M y.1.id = .bool ((X.den M req.id).is senv.dE ((L.externalsOf v.event).length + k))) ∧
-      OwnKindMeans P senv now.tm fresh.tm R.val (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm) k
-        senv.requests.owns[k] X y.2)
+      (∀ M, X.den M y.1.id = .bool ((X.den M req.id).is senv.dE k.1)) ∧
+      OwnKindMeans senv now.tm fresh.tm R.val (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req.tm) k X y.2)
     _ _ ?_) fun {t1} h1 ls hls => ?_
   · intro k _ u hle
     refine Build.Keeps.bind (G.is_keeps _) fun {u1} e1 c hc => ?_
-    refine Build.Keeps.bind (encodeOwnKind_keeps chk _ _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
+    refine Build.Keeps.bind (encodeOwnKind_keeps chk _ _ _ _ _ _ _ _) fun {u2} e2 kr hkr => fun X hX => ?_
     dsimp only [Build.pure] at hX ⊢
-    exact ⟨fun M => (hc X (by le_chain) M).trans (by rw [senv.requests.hexternals]; rfl), hkr X hX⟩
+    exact ⟨fun M => hc X (by le_chain) M, hkr X hX⟩
   refine Build.Keeps.bind (G.lit_keeps true) fun {t2} h2 tb htb => ?_
   refine Build.Keeps.bind (StepTermsIn.pickFirst_keeps _ _ _ _ _) fun {t3} h3 terms hterms => ?_
   refine Build.Keeps.bind (G.lit_keeps true) fun {t4} h4 tt htt => ?_
@@ -717,22 +662,24 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
   dsimp only [Build.pure]
   intro M hfA hfit a q0 x hx hlive hat
   have hlsX := hls X (by le_chain)
-  obtain ⟨d, nn, hd, k, key, vals, hk, heff, hkey⟩ := (RelWith_dsl L).1 hx
+  obtain ⟨d, nn, i, kind, vals, hd, hk, heff, z, hz, hzv⟩ : RequestRel L (RequestV.own x.1) (X.den M req.id) := (RelWith_dsl L).1 hx
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
-  rw [← senv.requests.howns] at hk
-  obtain ⟨hlt, hkk'⟩ := List.getElem?_eq_some_iff.1 hk
-  have hlk : ownLive live key = true := by
+  cases kind with
+  | external => cases hz
+  | own kind =>
+  replace hz : x.1 = kind.request z := RequestV.own.inj hz
+  change (Ty.tuple kind.fields).den0 T at z
+  have hmem : (i, kind) ∈ L.ownsOf v.event := Layout.mem_ownsOf.2 hk
+  have hlk : ownLive live kind = true := by
     unfold ownLive
     cases hl : live with
     | none => rfl
     | some l =>
-      have hs := hlive l hl
-      simp only [Option.all_some, List.contains_iff_mem]
-      generalize x.1 = y at hkey hs
-      cases key <;> cases y <;> simp only [OwnKey.Holds] at hkey <;>
-        first | exact hkey.elim | (obtain ⟨-, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnRequestV.site, hsite] using hs)
-  obtain ⟨m, hfm, hfu⟩ := filter_tests (fun k : Fin senv.requests.owns.length => ownLive live senv.requests.owns[k])
-    (k := ⟨k, hlt⟩) (by simpa [hkk'] using hlk)
+      have h := hlive l hl
+      rw [hz, OwnKind.site_request] at h
+      simpa using h
+  obtain ⟨m, hfm, hfu⟩ := filter_tests (senv.requests.howns ▸ L.ownsOf_places v.event) (fun k => ownLive live k.2)
+    (k := (i, kind)) (senv.requests.howns ▸ hmem) hlk
   obtain ⟨y, hy, hR⟩ := forall2_getElem? hlsX hfm
   have htests : ∀ (i : Nat) (z : Tm .bool × Encoded (OwnKindStep L v lf)), ls.val[i]? = some z →
       X.den M z.1.id = .bool (decide (i = m)) := fun i z hz => by
@@ -741,10 +688,10 @@ theorem encodeOwnStep_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
     simp only [Val.is, beq_self_eq_true, Bool.true_and]
     congr 1
     refine decide_eq_decide.2 ((Iff.trans ?_ (hfu i k' hk')))
-    exact ⟨fun h => Fin.ext (by dsimp only; omega), fun h => by subst h; rfl⟩
+    exact eq_comm
   have htm := htests m y hy
   simp only [decide_true] at htm
-  have KM := hR.2 M hfA (hfit _ (senv.requests.mem_owns _)) a q0 x vals heff (by rw [← hkk'] at hkey; exact hkey) hat
+  have KM := hR.2 M hfA (hfit _ hmem) a q0 x z vals hz hzv heff hat
   have hcsX := hcs X (by le_chain)
   have hal' : X.Holds M al.tm ↔ ∀ z ∈ cs.val, X.Holds M z := hal X hX M
   have hcm : X.Holds M al.tm → X.Holds M y.2.cond := fun h => by

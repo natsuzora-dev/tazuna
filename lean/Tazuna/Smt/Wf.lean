@@ -29,7 +29,7 @@ theorem embedAltsMem_sort {w : Val} {d : Nat} : (k : Nat) → (vs : List (Alt Ty
     simp only [embedAltsMem, Option.map_eq_some_iff] at hy; obtain ⟨_, _, rfl⟩ := hy; rfl
   | k, _ :: vs, .inr y, _, hy => embedAltsMem_sort (k + 1) vs y _ hy
 
-theorem embedV_sort {L : Layout} {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
+theorem embedV_sort {L : Layout T} {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
   cases t with
   | int | span | str | point | bool => rw [embedV] at h; simp only [Option.some.injEq] at h; subst h; rfl
   | dsl k a =>
@@ -39,46 +39,46 @@ theorem embedV_sort {L : Layout} {t : Ty} {x : t.den T} {w : Val} (h : embedV L 
   | id =>
     rw [embedV] at h; simp only [Option.map_eq_some_iff] at h
     obtain ⟨⟨d, n⟩, hf, rfl⟩ := h
-    cases x <;> simp [idVal, Val.sort, Layout.dtOf_eq hf]
+    cases x <;> simp [idVal, Val.sort, LayoutTypes.dtOf_eq hf]
   | adt i a =>
     rw [embedV] at h
     split at h
-    · rename_i d n hf; rw [embedAltsMem_sort _ _ _ _ h]; simp [Layout.dtOf_eq hf]
+    · rename_i d n hf; rw [embedAltsMem_sort _ _ _ _ h]; simp [LayoutTypes.dtOf_eq hf]
     · cases h
   | tuple ts =>
     rw [embedV] at h
     split at h
-    · rename_i d n hf; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h; simp [Val.sort, Layout.dtOf_eq hf]
+    · rename_i d n hf; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h; simp [Val.sort, LayoutTypes.dtOf_eq hf]
     · cases h
   | bag u | list u =>
     rw [embedV] at h
     split at h
     · rename_i d n dt hc; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp [slotsVal, Val.sort, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]
+      simp [slotsVal, Val.sort, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]
     · cases h
   | table k u =>
     rw [embedV] at h
     split at h
     · rename_i d n dt hc; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp [slotsVal, Val.sort, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]
+      simp [slotsVal, Val.sort, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]
     · cases h
   | _ => simp [embedV] at h
 
 /-- The value's term where the type has one: whether it has one is read off the value (`embedV`), the term is built and
 related to it. -/
-def embedT (L : Layout) (t : Ty) (x : t.den T) : Option (Make fun u => { y : TmIn u (L.sort t) // ∀ M, RelV L t x (y.den M) }) :=
+def embedT (L : Layout T) (t : Ty) (x : t.den T) : Option (Make fun u => { y : TmIn u (L.sort t) // ∀ M, RelV L t x (y.den M) }) :=
   match h : embedV L t x with
   | some w => some fun _ => (Val.term w).bind fun _ y => .pure ⟨y.1.cast (embedV_sort h), fun M => (y.2 M).symm ▸ embed_rel _ _ w h⟩
   | none => none
 
-theorem embedT_eq_none {L : Layout} {t : Ty} {x : t.den T} : embedT L t x = none ↔ embedV L t x = none := by
+theorem embedT_eq_none {L : Layout T} {t : Ty} {x : t.den T} : embedT L t x = none ↔ embedV L t x = none := by
   unfold embedT; split <;> simp_all
 
-theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den T} : (embedT L t x).isSome = (embedV L t x).isSome := by
+theorem embedT_isSome {L : Layout T} {t : Ty} {x : t.den T} : (embedT L t x).isSome = (embedV L t x).isSome := by
   unfold embedT; split <;> simp_all
 
 section
-variable (L : Layout)
+variable (L : LayoutTypes)
 
 /-- That two slots of flags `f` and `g` are not both occupied with keys `x` and `y` the same. -/
 def otherKeyT {s : SmtSort} {t : TermTable} (f g : TmIn t .bool) (x y : TmIn t s) : Build t (TmIn · .bool) :=
@@ -249,7 +249,7 @@ abbrev SortedAlts (T : TypeTable) (d k : Nat) (vs : List (Alt Ty)) (w : Val) : P
 end
 
 section
-variable {L : Layout}
+variable {L : LayoutTypes}
 
 theorem SortedVsMem_congr : (ts : List Ty) → (ws : List Val) → {r r' : (t : Ty) → t ∈ ts → Val → Prop} →
     (∀ t ht w, r t ht w ↔ r' t ht w) → (SortedVsMem ts ws r ↔ SortedVsMem ts ws r')
@@ -300,7 +300,7 @@ termination_by t => t.size T
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : LayoutTypes}
 
 theorem isSome_map {α β : Type} (f : α → β) (o : Option α) : (o.map f).isSome = o.isSome := by cases o <;> rfl
 
@@ -445,7 +445,7 @@ end
 
 section
 open TermTable
-variable {L : Layout}
+variable {L : LayoutTypes}
 
 /-- What the well-formedness check of a value of type `t` claims at `X`: in every model where the value `w` is in `t`'s
 sort, it holds exactly where the value decodes. -/
@@ -818,7 +818,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     rw [Sorted] at hs
     obtain ⟨d, m, hf', hw⟩ := hs
     rw [hf] at hf'; cases hf'
-    have hd := Layout.dtOf_eq hf
+    have hd := LayoutTypes.dtOf_eq hf
     simp only [hd]
     rcases hw with ⟨m', i', hm⟩ | ⟨s', hs'⟩
     · simp only [hm, Val.is, decodeV, hf, decodeId]
@@ -834,7 +834,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     obtain ⟨d, n, hf', hs⟩ := hs
     rw [hf] at hf'; cases hf'
     have e := hc M
-    rw [hy X ((Build.le _).trans hX) M trivial, Layout.dtOf_eq hf] at e
+    rw [hy X ((Build.le _).trans hX) M trivial, LayoutTypes.dtOf_eq hf] at e
     rw [e hs, decodeV]
     simp only [hf, Option.isSome_map]
   | .tuple ts, g, hg, _, h, x, w, hx => by
@@ -846,7 +846,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     rw [Sorted] at hs
     obtain ⟨d, n, vals, hf', hw, hs⟩ := hs
     rw [hf] at hf'; cases hf'
-    have e := hc M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hs)
+    have e := hc M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, LayoutTypes.dtOf_eq hf]) (by simpa using hs)
     simp only [List.drop_zero] at e
     rw [e, hw, decodeV]
     simp [hf]; rfl
@@ -863,7 +863,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     obtain ⟨hw, hn, hl⟩ := collView_eq hsv
     rw [decodeV]
     simp only [hco, hsv, Option.bind]
-    exact (hc M sv (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hn hl hQ fun _ => rfl).trans
+    exact (hc M sv (by rw [hw, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hn hl hQ fun _ => rfl).trans
       (mapM_isSome_iff _ _).symm
   | .table k v, g, hg, _, h, x, w, hx => by
     rw [atomsT] at hg
@@ -907,7 +907,7 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
     have hdec : (decodeV (T := T) L (.table k v) (w M)).isSome =
         (((occupied sv).mapM f2).bind (uniqueKeys (Ty.semWith (Dsl.val T) T k).2)).isSome := by
       rw [decodeV]; simp only [hco, hsv]; rfl
-    rw [hc M sv (occupied sv) (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hn hl (forall2_refl_of fun vs hvs => by
+    rw [hc M sv (occupied sv) (by rw [hw, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hn hl (forall2_refl_of fun vs hvs => by
       obtain ⟨zk, zv, rfl, h1, h2⟩ := two vs hvs
       exact ⟨zk, zv, rfl, ⟨rfl, h1⟩, rfl, h2⟩), hall, hdec, ← mapM_isSome_iff f2 (occupied sv)]
     simp only [AtomCheck.wf, forall_const]
@@ -926,8 +926,9 @@ theorem wfT_keeps {b : TermTable} : (t : Ty) → ∀ f, atomsT (b := b) L .wf T 
         (Ty.semWith (Dsl.val T) T k).2 b.1 a.1 = false) (fun e vs e' vs' ⟨zk, zv, h1, h2, _⟩ ⟨zk', zv', h1', h2', _⟩ => by
         subst h1 h1'
         simp only [List.head?_cons, Option.mem_def, Option.some.injEq, forall_eq']
-        rw [show (zk == zk') = Ty.deq T k e.1 e'.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2) (decode_rel _ _ _ h2'),
-          show (zk' == zk) = Ty.deq T k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) h2]
+        have hr := decode_rel (L := L.bare) k zk e.1 h2; have hr' := decode_rel (L := L.bare) k zk' e'.1 h2'
+        rw [show (zk == zk') = Ty.deq T k e.1 e'.1 from relV_beq k hk _ _ _ _ hr hr',
+          show (zk' == zk) = Ty.deq T k e'.1 e.1 from relV_beq k hk _ _ _ _ hr' hr]) h2]
       split <;> simp_all
 termination_by t => t.size T
 

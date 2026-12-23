@@ -6,7 +6,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure QueryCode (L : Layout) {d : Ty} {s : Side} (q : QueryEntry T d s) where
+structure QueryCode (L : Layout T) {d : Ty} {s : Side} (q : QueryEntry T d s) where
   validates : RulesCode L q.payload
   resolve : HandlerDef L [s.queryContext d q.payload] q.result
 
@@ -37,11 +37,11 @@ theorem QueryStructureFree.contextArgs : (Ty.tuple [s.queryContext d q.payload])
 end
 
 /-- What a query's definitions built in `X` mean: its rules', and its resolution's for its closure. -/
-structure QueryCode.Ok (X : TermTable) {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) : Prop where
+structure QueryCode.Ok (X : TermTable) {L : Layout T} {d : Ty} {s : Side} {q : QueryEntry T d s} (qc : QueryCode L q) : Prop where
   validates : RulesCode.Ok X q.validates qc.validates
   resolve : qc.resolve.Ok X q.resolve.toClosure
 
-theorem QueryCode.Ok.le {X X' : TermTable} {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s}
+theorem QueryCode.Ok.le {X X' : TermTable} {L : Layout T} {d : Ty} {s : Side} {q : QueryEntry T d s}
     {qc : QueryCode L q} (h : qc.Ok X) (hle : X.Le X') : qc.Ok X' :=
   ⟨h.validates.le hle, h.resolve.le hle⟩
 
@@ -49,56 +49,56 @@ theorem QueryCode.Ok.le {X X' : TermTable} {L : Layout} {d : Ty} {s : Side} {q :
 abbrev _root_.Tazuna.Ir.QueryEntry.fits (S : Ty → Nat) {d : Ty} {s : Side} (q : QueryEntry T d s) : Prop :=
   RuleV.fits S q.validates ∧ (q.resolve.fits S).1
 
-instance {L : Layout} {d : Ty} {s : Side} {q : QueryEntry T d s} {φ : Prop} : Stays fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
+instance {L : Layout T} {d : Ty} {s : Side} {q : QueryEntry T d s} {φ : Prop} : Stays fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides φ X c.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
 /-- A query's definitions, each its function, with a condition exact for all their fittings. -/
-def QueryCode.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d : Ty} {s : Side} (q : QueryEntry T d s)
+def QueryCode.of {L : Layout T} {t : TermTable} (gs : GlobalTable L t) {d : Ty} {s : Side} (q : QueryEntry T d s)
     (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) :
     BuildE t (In fun X (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2) :=
   bindE (RuleV.codes gs hq.1 q.validates) fun h0 a => bindE (q.resolve.define (gs.lift h0) (by cases s <;> rfl) hq.2) fun h1 x =>
   ofG ((Exact.and ⟨a.val.2, a.valid.2.le h1⟩ (DefIn.fits x)).bind fun h2 c =>
     .pure ⟨(⟨a.val.1, x.val⟩, c.val), ⟨a.valid.1.le (by le_chain), x.valid.le h2⟩, c.valid⟩)
 
-structure QueryEnv (L : Layout) {d c : Ty} (q : QueryV T d c) where
+structure QueryEnv (L : Layout T) {d c : Ty} (q : QueryV T d c) where
   code : QueryCode L q
   callers : List (Tm (L.sort c))
 
 /-- What a query's once-built values mean in `X`: its definitions', and its callers' terms each built there and
 related to its caller. -/
-structure QueryEnv.Ok (X : TermTable) {L : Layout} {d c : Ty} {q : QueryV T d c} (qe : QueryEnv L q) : Prop where
+structure QueryEnv.Ok (X : TermTable) {L : Layout T} {d c : Ty} {q : QueryV T d c} (qe : QueryEnv L q) : Prop where
   code : qe.code.Ok X
   callers : CallersOk q.caller_isStructureFree q.callers X qe.callers
 
-theorem QueryEnv.Ok.le {X X' : TermTable} {L : Layout} {d c : Ty} {q : QueryV T d c} {qe : QueryEnv L q}
+theorem QueryEnv.Ok.le {X X' : TermTable} {L : Layout T} {d c : Ty} {q : QueryV T d c} {qe : QueryEnv L q}
     (h : qe.Ok X) (hle : X.Le X') : qe.Ok X' := ⟨h.code.le hle, h.callers.le hle⟩
 
-instance {L : Layout} {d c : Ty} {q : QueryV T d c} {φ : Prop} : Stays fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides φ X e.2 :=
+instance {L : Layout T} {d c : Ty} {q : QueryV T d c} {φ : Prop} : Stays fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides φ X e.2 :=
   ⟨fun h hle => ⟨h.1.le hle, h.2.le hle⟩⟩
 
-def QueryEnv.of {L : Layout} {t : TermTable} (gs : GlobalTable L T t) {d c : Ty} (q : QueryV T d c)
+def QueryEnv.of {L : Layout T} {t : TermTable} (gs : GlobalTable L t) {d c : Ty} (q : QueryV T d c)
     (hq : q.payload.termCoded = true ∧ q.result.termCoded = true) :
     BuildE t (In fun X (e : QueryEnv L q × Tm .bool) => e.1.Ok X ∧ Decides (q.fits L.count) X e.2) :=
   bindE (QueryCode.of gs q hq) fun _ qc => bindE (callersOf q.caller_isStructureFree q.callers) fun h ks =>
   .pure (.ok ⟨(⟨qc.val.1, ks.val⟩, qc.val.2), ⟨qc.valid.1.le h, ks.valid⟩, qc.valid.2.le h⟩)
 
-structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
+structure QueryOut (L : Layout T) (out : Ty) extends AdmitOut where
   result : Tm (L.sort out)
 
 /-- A query's out lines are in `X`: its admission's terms and its result. -/
-structure QueryOut.Valid {L : Layout} {out : Ty} (X : TermTable) (o : QueryOut L out) : Prop where
+structure QueryOut.Valid {L : Layout T} {out : Ty} (X : TermTable) (o : QueryOut L out) : Prop where
   admit : o.toAdmitOut.Valid X
   result : o.result.Valid X
 
-theorem QueryOut.Valid.le {L : Layout} {out : Ty} {o : QueryOut L out} {X X' : TermTable} (h : o.Valid X)
+theorem QueryOut.Valid.le {L : Layout T} {out : Ty} {o : QueryOut L out} {X X' : TermTable} (h : o.Valid X)
     (hle : X.Le X') : o.Valid X' :=
   ⟨h.admit.le hle, h.result.le hle⟩
 
 /-- A query's out lines whose terms are in `u`: the plain record with one proof. -/
-abbrev QueryIn (L : Layout) (out : Ty) := In (α := QueryOut L out) QueryOut.Valid
+abbrev QueryIn (L : Layout T) (out : Ty) := In (α := QueryOut L out) QueryOut.Valid
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 /-- A query's step: its admission and its result, and its condition. -/
 def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
@@ -116,14 +116,14 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
 
 end
 
-def QueryOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isStructureFree T = true) {out : Ty} (o : QueryOut L out) : Outcome T → Prop
+def QueryOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {result : Ty} (hout : result.isStructureFree T = true) {out : Ty} (o : QueryOut L out) : Outcome T → Prop
   | .halted (.invalid w) => o.invalid X M = some w
   | .halted (.resolved ⟨t, y⟩) =>
     o.invalid X M = none ∧ ∃ h : t = result, RelV (T := T) L result (Ty.up _ hout (h ▸ y)) (X.den M o.result.id)
   | _ => False
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 def queryFits (S : Ty → Nat) {v : ServiceV T} (s : State v) (q : QueryV T v.data v.caller) (caller : v.caller.den0 T)
     (payload : q.payload.den0 T) : Prop :=

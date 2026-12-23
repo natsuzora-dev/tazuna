@@ -122,7 +122,7 @@ theorem soundG_needs {P : Prop} [Decidable P] {r : EncodeGap} {k : P → BuildE 
   · exact hk _
   · exact soundG_gap hr
 
-theorem soundG_termOf {L : Layout} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → BuildE t F}
+theorem soundG_termOf {L : Layout T} {a : Ty} {c : CodeIn L a t} {k : TmIn t (L.sort a) → BuildE t F}
     (hk : ∀ x, SoundG W p (k x)) : SoundG W p (termOf c k) := soundG_needs nofun fun _ => hk _
 
 theorem soundG_orGap {r : EncodeGap} {o : Option (Make F)} (h : o.isSome) : GapsOk W (orGap r o : BuildE t F) := by
@@ -243,13 +243,13 @@ theorem allReported_ofMemAll {β : α → Type} {P : TermTable → (x : α) → 
 
 end
 
-abbrev Avail (L : Layout) (T : TypeTable) (t : Ty) : Prop := t.sorted T = true → L.Has T t
+abbrev Avail {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (t : Ty) : Prop := t.sorted T = true → L.Has T t
 
 section
-variable {T : TypeTable} {L : Layout}
+variable {T : TypeTable} {Sg : Ir.Signatures} {L : Layout Sg}
 
 theorem sorted_of_find (hL : SortedLayout L T) {t : Ty} {x : Nat × Nat} (h : L.find? t = some x) : t.sorted T = true := by
-  simp only [Layout.find?_eq, Option.map_eq_some_iff] at h
+  simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at h
   obtain ⟨⟨⟨u, m⟩, j⟩, hfind, -⟩ := h
   have hs := List.find?_some hfind
   have hu := eq_of_same (by simpa using hs)
@@ -270,10 +270,10 @@ theorem has_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail L T t) {x : Nat
 end
 
 section
-variable (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+variable (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
 
-def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site.name = c.key.site ∧ s.1 = c.key.Γ
+def ClosureOk (t : Ty) (c : ClosureCode T t) : Prop := c.site ∈ sitesOf P t
 
 def Declares (h : HandleSite) : Prop :=
   ds.any (fun xd => h.declaredBy h.handle xd.2) = true
@@ -323,7 +323,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem codeOk_term : {a : Ty} → a.termCoded = true → Avail L T a →
     (c : (coded L a).Code) → CodeOk W L P ds H a c
@@ -375,14 +375,14 @@ end
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-theorem avail_int {T : TypeTable} : Avail L T .int := fun _ => by simp only [Layout.HasWith]
-theorem avail_str {T : TypeTable} : Avail L T .str := fun _ => by simp only [Layout.HasWith]
+theorem avail_int {T : TypeTable} : Avail L T .int := fun _ => by simp only [LayoutTypes.HasWith]
+theorem avail_str {T : TypeTable} : Avail L T .str := fun _ => by simp only [LayoutTypes.HasWith]
 
 end
 
-def DslDefaults (L : Layout) (T : TypeTable) (D : Dsl → List Ty → Prop)
+def DslDefaults {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (D : Dsl → List Ty → Prop)
     (dsl : (k : Dsl) → (a : List Ty) → Option (Make (TmIn · (L.sort (.dsl k a))))) (fx : Bool) : Prop :=
   ∀ k a, (Ty.dsl k a).sorted T = true → (fx = false → (Ty.dsl k a).isStructureFree T = true) → D k a → (dsl k a).isSome
 
@@ -397,7 +397,7 @@ theorem mapMemP_isSome {α : Type} : {xs : List α} →
     simp [G.mapMemP, hb, hbs]
 
 section
-variable {T : TypeTable} {L : Layout} {D : Dsl → List Ty → Prop}
+variable {T : TypeTable} {Sg : Ir.Signatures} {L : Layout Sg} {D : Dsl → List Ty → Prop}
     {dsl : (k : Dsl) → (a : List Ty) → Option (Make (TmIn · (L.sort (.dsl k a))))}
   {fx : Bool}
 
@@ -406,11 +406,11 @@ theorem defaultsWith_isSome_of {ts : List Ty} (h : ∀ t ∈ ts, (G.defaultWith 
     (G.defaultsWith L dsl T ts).isSome :=
   mapMemP_isSome fun t ht => by simpa using h t ht
 
-theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout.HasWith L D T t → t.sorted T = true →
+theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → LayoutTypes.HasWith L D T t → t.sorted T = true →
     (fx = false → t.isStructureFree T = true) → (G.defaultWith L dsl T t).isSome
   | .int, _, _, _ | .point _, _, _, _ | .str, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [G.defaultWith]
   | .adt i a, hh, hs, hx => by
-    obtain ⟨hv, hf⟩ := Layout.HasWith_adt.1 hh
+    obtain ⟨hv, hf⟩ := LayoutTypes.HasWith_adt.1 hh
     simp only [Ty.sorted_adt, List.all_eq_true] at hs
     have hx' : fx = false → ∀ v ∈ TypeDecl.altsAt T i a, ∀ t ∈ v.tys, t.isStructureFree T = true :=
       fun h => Ty.isStructureFree_adt_iff.1 (hx h)
@@ -426,7 +426,7 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
     rw [hfs]
     rfl
   | .tuple ts, hh, hs, hx => by
-    obtain ⟨hv, hf⟩ := Layout.HasWith_tuple.1 hh
+    obtain ⟨hv, hf⟩ := LayoutTypes.HasWith_tuple.1 hh
     simp only [Ty.sorted_tuple, Ty.sorteds_iff] at hs
     have hx' : fx = false → ∀ t ∈ ts, t.isStructureFree T = true :=
       fun h => Ty.isStructureFrees_iff.1 (by simpa using hx h)
@@ -440,24 +440,24 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
     rw [hfs]
     rfl
   | .id, hh, _, _ => by
-    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_id.1 hh)
+    obtain ⟨p, hp⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_id.1 hh)
     simp [G.defaultWith, hp]
   | .bag t, hh, hs, hx => by
-    obtain ⟨hv, ht, hf⟩ := Layout.HasWith_bag.1 hh
+    obtain ⟨hv, ht, hf⟩ := LayoutTypes.HasWith_bag.1 hh
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv (by simpa using hs) (by simpa using hx))
     rw [G.defaultWith]
-    simp [Layout.coll?_of hd' hdt, he]
+    simp [LayoutTypes.coll?_of hd' hdt, he]
   | .list t, hh, hs, hx => by
-    obtain ⟨hv, ht, hf⟩ := Layout.HasWith_list.1 hh
+    obtain ⟨hv, ht, hf⟩ := LayoutTypes.HasWith_list.1 hh
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv (by simpa using hs) (by simpa using hx))
     rw [G.defaultWith]
-    simp [Layout.coll?_of hd' hdt, he]
+    simp [LayoutTypes.coll?_of hd' hdt, he]
   | .table k w, hh, hs, hx => by
-    obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
+    obtain ⟨hk, hw, ht, hf⟩ := LayoutTypes.HasWith_table.1 hh
     simp only [Ty.sorted_table, Bool.and_eq_true] at hs
     have hx2 : fx = false → k.isStructureFree T = true ∧ w.isStructureFree T = true := fun h => by simpa using hx h
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
@@ -465,12 +465,12 @@ theorem defaultWith_isSome (hd : DslDefaults L T D dsl fx) : (t : Ty) → Layout
     obtain ⟨ek, hek⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd k hk hs.1 fun h => (hx2 h).1)
     obtain ⟨ew, hew⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd w hw hs.2 fun h => (hx2 h).2)
     rw [G.defaultWith]
-    simp [Layout.coll?_of hd' hdt, hek, hew]
-  | .dsl k a, hD, hs, hx => by rw [G.defaultWith]; exact hd k a hs hx (Layout.HasWith_dsl.1 hD)
+    simp [LayoutTypes.coll?_of hd' hdt, hek, hew]
+  | .dsl k a, hD, hs, hx => by rw [G.defaultWith]; exact hd k a hs hx (LayoutTypes.HasWith_dsl.1 hD)
   | .fn .., _, hs, _ | .param _, _, hs, _ => by simp at hs
 termination_by t => t.size T
 
-theorem defaultsWith_isSome (hd : DslDefaults L T D dsl fx) (ts : List Ty) (hh : Layout.HasWiths L D T ts)
+theorem defaultsWith_isSome (hd : DslDefaults L T D dsl fx) (ts : List Ty) (hh : LayoutTypes.HasWiths L D T ts)
     (hs : Ty.sorteds T ts = true) (hx : fx = false → Ty.isStructureFrees T ts = true) :
     (G.defaultsWith L dsl T ts).isSome := by
   simp only [Ty.sorteds_iff] at hs
@@ -480,14 +480,12 @@ theorem defaultsWith_isSome (hd : DslDefaults L T D dsl fx) (ts : List Ty) (hh :
 end
 
 section
-variable {T : TypeTable} {L : Layout}
+variable {T : TypeTable} {Sg : Ir.Signatures} {L : Layout Sg}
 
 theorem requestFields_sorted (hL : SortedLayout L T) {e : Ty} {fs : List Ty} (h : fs ∈ L.requestFields e) :
     Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true := by
-  simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map, List.mem_filter] at h
-  rcases h with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
-  · exact hL.externals k hk
-  · exact hL.owns k hk
+  obtain ⟨k, hk, rfl⟩ := List.mem_map.1 h
+  exact hL.requests _ (Layout.mem_requestsOf.1 hk)
 
 theorem sorted_dsl_isStructureFree {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isStructureFree T = true) : k = .fresh := by
   simpa using h
@@ -523,15 +521,27 @@ theorem defaultsS_isSome (hL : SortedLayout L T) : {item : List Ty} → (∀ t �
     obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL (item := ts) fun u hu => h u (by simp [hu]))
     simp [G.defaultsS, hb, hbs]
 
+/-- Structure-free types have their defaults in a layout without requests too. -/
+theorem defaultsS_isSome_isStructureFree {D : Dsl → List Ty → Prop} : {item : List Ty} →
+    (∀ t ∈ item, L.HasWith D T t ∧ t.sorted T = true ∧ t.isStructureFree T = true) → (G.defaultsS L T item).isSome
+  | [], _ => rfl
+  | t :: ts, h => by
+    obtain ⟨hh, hs, hf⟩ := h t (by simp)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (show (G.defaultT L T t).isSome from
+      defaultWith_isSome (fx := false) (fun k a _ hx _ => by obtain rfl := sorted_dsl_isStructureFree (hx rfl); rfl)
+        t hh hs fun _ => hf)
+    obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome_isStructureFree (item := ts) fun u hu => h u (by simp [hu]))
+    simp [G.defaultsS, hb, hbs]
+
 theorem gapsOk_foundDefault (hL : SortedLayout L T) {a : Ty} (h : L.Has T a) (hs : a.sorted T = true) {t : TermTable} :
     GapsOk W (orGap (lacks T a) (G.defaultT L T a) : BuildE t (TmIn · (L.sort a))) := soundG_orGap (defaultT_isSome hL h hs)
 
 end
 
 section
-variable {T : TypeTable} {L : Layout} {t : TermTable}
+variable {T : TypeTable} {Sg : Ir.Signatures} {L : Layout Sg} {t : TermTable}
 
-structure Got (L : Layout) (T : TypeTable) (t : Ty) : Prop where
+structure Got (L : Layout Sg) (T : TypeTable) (t : Ty) : Prop where
   has : L.Has T t
   sorted : t.sorted T = true
 
@@ -555,27 +565,27 @@ theorem tupleD_sound (hL : SortedLayout L T) {ts : List Ty} (ha : Avail L T (.tu
   · rename_i d n h; exact ⟨⟨n, h⟩, got_of_find hL ha h⟩
   · rename_i h
     exact reportable_one (lacks_placed (Bool.eq_false_iff.2 fun hs => by
-      have := (Layout.HasWith_tuple.1 (ha hs)).2; simp [h] at this))
+      have := (LayoutTypes.HasWith_tuple.1 (ha hs)).2; simp [h] at this))
 
 theorem variant_sound (hL : SortedLayout L T) {a : Ty} (ha : Avail L T a)
     (hf : L.Has T a → (L.find? a).isSome = true) {k : Nat}
     {fs : ArgsIn t} {hs : L.sort a = .dt (L.dtOf a)} : GapsOk W (variant T a k fs hs) :=
   soundG_look (foundOf_sound hL ha hf) fun _ _ _ => soundG_ofG trivial
 
-theorem has_adt {n : TypeName} {a : List Ty} (h : L.Has T (.adt n a)) : (L.find? (.adt n a)).isSome = true := (Layout.HasWith_adt.1 h).2
-theorem has_tuple {ts : List Ty} (h : L.Has T (.tuple ts)) : (L.find? (.tuple ts)).isSome = true := (Layout.HasWith_tuple.1 h).2
+theorem has_adt {n : TypeName} {a : List Ty} (h : L.Has T (.adt n a)) : (L.find? (.adt n a)).isSome = true := (LayoutTypes.HasWith_adt.1 h).2
+theorem has_tuple {ts : List Ty} (h : L.Has T (.tuple ts)) : (L.find? (.tuple ts)).isSome = true := (LayoutTypes.HasWith_tuple.1 h).2
 
 theorem has_bag_coll {a : Ty} (h : L.Has T (.bag a)) :
     (L.find? (.bag a)).isSome = true ∧ (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  ⟨(Layout.HasWith_bag.1 h).2.2, (Layout.HasWith_bag.1 h).2.1⟩
+  ⟨(LayoutTypes.HasWith_bag.1 h).2.2, (LayoutTypes.HasWith_bag.1 h).2.1⟩
 
 theorem has_list_coll {a : Ty} (h : L.Has T (.list a)) :
     (L.find? (.list a)).isSome = true ∧ (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  ⟨(Layout.HasWith_list.1 h).2.2, (Layout.HasWith_list.1 h).2.1⟩
+  ⟨(LayoutTypes.HasWith_list.1 h).2.2, (LayoutTypes.HasWith_list.1 h).2.1⟩
 
 theorem has_table_coll {k v : Ty} (h : L.Has T (.table k v)) :
     (L.find? (.table k v)).isSome = true ∧ (L.find? (.tuple [Ty.bool, k, v])).isSome = true :=
-  ⟨(Layout.HasWith_table.1 h).2.2.2, (Layout.HasWith_table.1 h).2.2.1⟩
+  ⟨(LayoutTypes.HasWith_table.1 h).2.2.2, (LayoutTypes.HasWith_table.1 h).2.2.1⟩
 
 theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avail L T c)
     (hf : L.Has T c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :
@@ -584,41 +594,41 @@ theorem collD_sound (hL : SortedLayout L T) {c : Ty} {item : List Ty} (ha : Avai
   cases hc : L.coll? c item with
   | some r =>
     obtain ⟨d, n, dt⟩ := r
-    have h := (Layout.coll?_eq.1 hc).1
+    have h := (LayoutTypes.coll?_eq.1 hc).1
     exact ⟨h, got_of_find hL ha h⟩
   | none =>
     exact reportable_one (lacks_placed (Bool.eq_false_iff.2 fun hs => by
-      have := Layout.coll?_isSome.2 (hf (ha hs))
+      have := LayoutTypes.coll?_isSome.2 (hf (ha hs))
       rw [hc] at this; cases this))
 
 theorem got_bag {a : Ty} (h : Got L T (.bag a)) : Got L T a ∧ (L.find? (.bag a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  have hh := Layout.HasWith_bag.1 h.1
+  have hh := LayoutTypes.HasWith_bag.1 h.1
   ⟨⟨hh.1, by simpa using h.2⟩, hh.2.2, hh.2.1⟩
 
 theorem got_list {a : Ty} (h : Got L T (.list a)) : Got L T a ∧ (L.find? (.list a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  have hh := Layout.HasWith_list.1 h.1
+  have hh := LayoutTypes.HasWith_list.1 h.1
   ⟨⟨hh.1, by simpa using h.2⟩, hh.2.2, hh.2.1⟩
 
 theorem got_table {k w : Ty} (h : Got L T (.table k w)) : Got L T k ∧ Got L T w ∧ (L.find? (.table k w)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, k, w])).isSome = true := by
   have hs := h.2
-  have hh := Layout.HasWith_table.1 h.1
+  have hh := LayoutTypes.HasWith_table.1 h.1
   simp only [Ty.sorted_table, Bool.and_eq_true] at hs
   exact ⟨⟨hh.1, hs.1⟩, ⟨hh.2.1, hs.2⟩, hh.2.2.2, hh.2.2.1⟩
 
-theorem got_mems {ts : List Ty} (h : Layout.HasWiths L (Layout.HasDsl L T) T ts)
+theorem got_mems {ts : List Ty} (h : LayoutTypes.HasWiths L (LayoutTypes.HasDsl L.requestFields L T) T ts)
     (hs : ∀ t ∈ ts, t.sorted T = true) : ∀ t ∈ ts, Got L T t :=
   fun t ht => ⟨h t ht, hs t ht⟩
 
 theorem got_tuple {ts : List Ty} (h : Got L T (.tuple ts)) : ∀ t ∈ ts, Got L T t :=
-  got_mems (Layout.HasWith_tuple.1 h.1).1 (by simpa [Ty.sorteds_iff] using h.2)
+  got_mems (LayoutTypes.HasWith_tuple.1 h.1).1 (by simpa [Ty.sorteds_iff] using h.2)
 
 theorem got_adt {n : TypeName} {a : List Ty} (h : Got L T (.adt n a)) :
     ∀ v ∈ TypeDecl.altsAt T n a, ∀ t ∈ v.tys, Got L T t := by
   obtain ⟨hh, hs⟩ := h
-  have hv := (Layout.HasWith_adt.1 hh).1
+  have hv := (LayoutTypes.HasWith_adt.1 hh).1
   simp only [Ty.sorted_adt, List.all_eq_true] at hs
   exact fun v hv' t ht => ⟨hv v hv' t ht, hs v hv' t ht⟩
 
@@ -646,7 +656,7 @@ theorem listOf_sound (hL : SortedLayout L T) {a : Ty} (items : TmsIn (L.sort a) 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 mutual
 theorem encodePat_sound (hL : SortedLayout L T) : {a : Ty} → {Δ : List Ty} → {t : TermTable} → (p : Pat T a Δ) → (s : CodeIn L a t) →
@@ -681,7 +691,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
 theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : ps.map L.sort = ss)
     (hps : ∀ a ∈ ps, Avail L T a)
@@ -815,23 +825,24 @@ theorem sitesOf_mono {S S' : List (AnySite T)} (h : ∀ s ∈ S, s ∈ S') {t : 
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
-structure Covers (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) : Prop where
+structure Covers (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) : Prop where
   sorted : SortedLayout L T
-  requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds T sh.key.fields = true →
-    (Ty.tuple sh.key.fields).isStructureFree T = true → sh.key ∈ L.externals
+  requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds T sh.fields = true → ⟨e, .external sh.toExternalKind⟩ ∈ L.requests
 
-def _root_.Tazuna.Ir.SendSite.CoversEntry (L : Layout) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : Prop :=
+def _root_.Tazuna.Ir.SendSite.CoversEntry (L : Layout T) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : Prop :=
   (∀ n r e i j, HandleSite.ownCommand n r e i j ∈ w.handlesIn H →
-    ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds T [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.command e n i j ⟨s.2.site.name, s.1⟩ ∈ L.owns) ∧
+    ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), ∀ hi, Ty.sorteds T [i, .tuple s.1] = true →
+      ⟨e, .own (.command n i j s hi)⟩ ∈ L.requests) ∧
   (∀ n r e i o, HandleSite.ownQuery n r i o ∈ w.handlesIn H →
-    ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds T [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.query e n i o ⟨s.2.site.name, s.1⟩ ∈ L.owns)
+    ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), ∀ hi, Ty.sorteds T [i, .tuple s.1] = true →
+      ⟨e, .own (.query n i o s hi)⟩ ∈ L.requests)
 
 theorem sitesIn_mono {w : SendSite T} {P P' : List (AnySite T)} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
   intro s hs
   unfold SendSite.sitesIn at hs ⊢
-  split at hs <;> simp_all [List.mem_filter]
+  split at hs
+  · exact List.mem_filter.2 ⟨h _ (List.mem_filter.1 hs).1, (List.mem_filter.1 hs).2⟩
+  · exact h _ hs
 
 theorem handlesIn_mono {w : SendSite T} {H H' : List HandleSite} (h : ∀ x ∈ H', x ∈ H) :
     ∀ x ∈ w.handlesIn H', x ∈ w.handlesIn H := by
@@ -845,27 +856,20 @@ theorem sitesIn_sub {w : SendSite T} {P : List (AnySite T)} {s : AnySite T} (h :
   · exact (List.mem_filter.1 h).1
   · exact h
 
-theorem SendSite.CoversEntry.mono {L : Layout} {P P' : List (AnySite T)} {H H' : List HandleSite} {w : SendSite T}
+theorem SendSite.CoversEntry.mono {L : Layout T} {P P' : List (AnySite T)} {H H' : List HandleSite} {w : SendSite T}
     (hw : w.CoversEntry L P H) (hP : ∀ s ∈ P', s ∈ P) (hH : ∀ x ∈ H', x ∈ H) : w.CoversEntry L P' H' :=
   ⟨fun n r e i j hh s hs => hw.1 n r e i j (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs),
     fun n r e i o hh s hs => hw.2 n r e i o (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs)⟩
 
 section
-variable {L : Layout} {t : TermTable}
+variable {L : Layout T} {t : TermTable}
 
-theorem tupleD_of_find {ts : List Ty} (h : (L.find? (.tuple ts)).isSome = true) : ∃ d, tupleD L T ts = .ok d := by
-  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h
-  exact ⟨d, by simp [tupleD, hd]⟩
-
-theorem lacksKind_named {name : String} {fields : List Ty}
-    (h : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → False) :
+theorem lacksKind_named {name : String} {fields : List Ty} (h : Ty.sorteds T fields = true → False) :
     (lacksKind T name fields).Placed W := by
   unfold lacksKind
   split
+  · rename_i hs; exact h hs
   · exact nofun
-  · split
-    · rename_i h1 h2; exact h h2 (by simpa using h1)
-    · exact nofun
 
 theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h : xs.findIdx? p = some k) :
     ∃ x ∈ xs, p x = true := by
@@ -875,43 +879,35 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
 theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).Placed W) :
     Sound W (fun a => o = some a) (needLazy r o) := by rw [needLazy_eq]; exact sound_need h
 
-theorem findIdx_lacksKind {α : Type} [BEq α] [ReflBEq α] {key : α} {xs : List α} {name : String} {fields : List Ty}
-    (hk : Ty.sorteds T fields = true → (Ty.tuple fields).isStructureFree T = true → key ∈ xs) (hn : xs.findIdx? (· == key) = none) :
-    (lacksKind T name fields).Placed W :=
-  lacksKind_named fun h1 h2 => by
-    have : (xs.findIdx? (· == key)).isSome = true := by
-      simpa [List.findIdx?_isSome, List.any_eq_true] using ⟨key, hk h1 h2, BEq.rfl⟩
-    simp [hn] at this
+/-- A request is encoded with no unplaced gap where the layout has its kind and its fields are. -/
+theorem requestT_sound {e : Ty} (k : RequestKind T e) {fields : BuildE t ArgsIn} (hL : SortedLayout L T)
+    (he : Avail L T (.dsl .request [e])) (hk : Ty.sorteds T k.fields = true → ⟨e, k⟩ ∈ L.requests)
+    (hf : k ∈ L.requestsOf e → LayoutTypes.HasWiths L (fun _ _ => True) T k.fields → GapsOk W fields) :
+    GapsOk W (requestT (L := L) k fields) := by
+  refine soundG_look (foundOf_sound hL he fun h => (LayoutTypes.HasWith_dsl.1 h).2) fun _ _ hd => soundG_look
+    (sound_needLazy fun hn => lacksKind_named fun hs => ?_) fun _ _ hi => ?_
+  · simpa using List.findIdx?_eq_none_iff.1 hn k (Layout.mem_requestsOf.2 (hk hs))
+  · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hi
+    obtain rfl := eq_of_beq hxs
+    exact soundG_bind (hf hx ((LayoutTypes.HasWith_dsl.1 hd.1).1 _ (List.mem_map_of_mem hx))) fun _ _ _ => soundG_ofG trivial
 
-theorem externalT_sound (hL : SortedLayout L T) (key : ExternalKey) (payload : TmIn t (L.sort key.payload)) (ens response : ArgsIn t)
-    (he : Avail L T (.dsl .request [key.event]))
-    (hk : Ty.sorteds T key.fields = true → (Ty.tuple key.fields).isStructureFree T = true → key ∈ L.externals) : GapsOk W (externalT T key payload ens response) := by
-  refine soundG_look (foundOf_sound hL he fun h => (Layout.HasWith_dsl.1 h).2) fun _ _ hd => soundG_look
-    (sound_needLazy (findIdx_lacksKind fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩))
-    fun k _ hk' => ?_
-  obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
-  obtain rfl := eq_of_beq hxs
-  have hf : Layout.HasWiths L (fun _ _ => True) T x.fields :=
-    (Layout.HasWith_dsl.1 hd.1).1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
-  obtain ⟨de, hde⟩ := tupleD_of_find (T := T) (Layout.HasWith_tuple.1 (hf (.tuple x.ensures.keyΓ) (by simp [ExternalKey.fields]))).2
-  obtain ⟨da, hda⟩ := tupleD_of_find (T := T) (Layout.HasWith_tuple.1 (hf (.tuple x.response.Γ) (by simp [ExternalKey.fields]))).2
-  exact soundG_look (P := fun _ => True) (by rw [hde]; trivial) fun _ _ _ =>
-    soundG_look (P := fun _ => True) (by rw [hda]; trivial) fun _ _ _ => soundG_ofG trivial
+theorem variant_tuple_sound {ts : List Ty} {fs : ArgsIn t} (h : L.HasWith (fun _ _ => True) T (.tuple ts)) :
+    GapsOk W (variant T (.tuple ts) 0 fs (L := L)) := by
+  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_tuple.1 h).2
+  exact soundG_look (P := fun _ => True) (by rw [Found.of_eq hd]; trivial) fun _ _ _ => soundG_ofG trivial
 
-theorem ownT_sound (hL : SortedLayout L T) (key : OwnKey) (payload : TmIn t (L.sort key.payload)) (response : ArgsIn t)
-    (he : Avail L T (.dsl .request [key.event]))
-    (hk : Ty.sorteds T key.fields = true → (Ty.tuple key.fields).isStructureFree T = true → key ∈ L.owns) : GapsOk W (ownT T key payload response) := by
-  refine soundG_look (foundOf_sound hL he fun h => (Layout.HasWith_dsl.1 h).2) fun _ _ hd => soundG_look
-    (sound_needLazy (findIdx_lacksKind fun h1 h2 => List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩))
-    fun k _ hk' => ?_
-  obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
-  obtain rfl := eq_of_beq hxs
-  have hf : Layout.HasWiths L (fun _ _ => True) T x.fields :=
-    (Layout.HasWith_dsl.1 hd.1).1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
-  have ha : (L.find? (.tuple x.response.Γ)).isSome = true := by
-    cases x <;> exact (Layout.HasWith_tuple.1 (hf _ (by simp [OwnKey.fields, OwnKey.response]))).2
-  obtain ⟨da, hda⟩ := tupleD_of_find (T := T) ha
-  exact soundG_look (P := fun _ => True) (by rw [hda]; trivial) fun _ _ _ => soundG_ofG trivial
+theorem externalT_sound (hL : SortedLayout L T) {e : Ty} (k : ExternalKind T e) (payload : TmIn t (L.sort k.payload))
+    (ens response : ArgsIn t) (he : Avail L T (.dsl .request [e]))
+    (hk : Ty.sorteds T k.fields = true → ⟨e, .external k⟩ ∈ L.requests) : GapsOk W (externalT k payload ens response) :=
+  requestT_sound _ hL he hk fun _ hf =>
+    soundG_bind (variant_tuple_sound (hf _ (by simp [RequestKind.fields, ExternalKind.fields]))) fun _ _ _ =>
+    soundG_bind (variant_tuple_sound (hf _ (by simp [RequestKind.fields, ExternalKind.fields]))) fun _ _ _ => soundG_pure trivial
+
+theorem ownT_sound (hL : SortedLayout L T) {e : Ty} (k : OwnKind T e) (payload : TmIn t (L.sort k.payload)) (response : ArgsIn t)
+    (he : Avail L T (.dsl .request [e]))
+    (hk : Ty.sorteds T k.fields = true → ⟨e, .own k⟩ ∈ L.requests) : GapsOk W (ownT k payload response) :=
+  requestT_sound _ hL he hk fun _ hf =>
+    soundG_bind (variant_tuple_sound (hf _ (by simp [RequestKind.fields, OwnKind.fields]))) fun _ _ _ => soundG_pure trivial
 
 end
 
@@ -941,43 +937,28 @@ theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQ
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨x, f, pl, hxd⟩
 
-theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
-    (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
-    (hStructureFree : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isStructureFree T = true) :
-    ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
+theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {s : SiteOf T (.fn [Ty.result o j] (.list e))}
+    (hd : Declares ds (.externalCommand n i o j)) (hs : s ∈ sitesOf P (.fn [Ty.result o j] (.list e)))
+    (hi : i.isStructureFree T = true) :
+    ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = ⟨n, i, o, some j, .command, s.1, s.2, hi⟩ := by
   obtain ⟨x, _, hx⟩ := declared_command hd
-  obtain ⟨⟨site, Γ⟩, env⟩ := oa
-  obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
-  simp only at hsite hΓ hStructureFree ⊢
-  subst hsite hΓ
-  refine ⟨⟨x, n, i, o, some j, .command, aΓ, a, hStructureFree⟩, ?_, rfl⟩
-  simp only [externalShapesAt, List.mem_flatMap]
-  refine ⟨_, hx, ?_⟩
-  simp only [List.mem_filterMap]
-  exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hStructureFree]⟩
+  exact ⟨⟨⟨n, i, o, some j, .command, s.1, s.2, hi⟩, x⟩,
+    List.mem_flatMap.2 ⟨_, hx, List.mem_filterMap.2 ⟨s, hs, by simp [hi]⟩⟩, rfl⟩
 
-theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
-    (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
-    (ho : ClosureOk P (.fn [o] (.list e)) oa) (hStructureFree : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isStructureFree T = true) :
-    ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
+theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {g : SiteOf T (.fn [i, o] .bool)}
+    {s : SiteOf T (.fn [o] (.list e))} (hd : Declares ds (.externalQuery n i o)) (hg : g ∈ sitesOf P (.fn [i, o] .bool))
+    (hs : s ∈ sitesOf P (.fn [o] (.list e))) (hi : i.isStructureFree T = true) :
+    ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = ⟨n, i, o, none, .query g, s.1, s.2, hi⟩ := by
   obtain ⟨x, f, _, hx⟩ := declared_query hd
-  obtain ⟨⟨site, Γ⟩, env⟩ := oa
-  obtain ⟨⟨esite, Γe⟩, eenv⟩ := ens
-  obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
-  obtain ⟨⟨eΓ, es⟩, hes, hesite, heΓ⟩ := hens
-  simp only at hsite hΓ hStructureFree hesite heΓ ⊢
-  subst hsite hΓ hesite heΓ
-  refine ⟨⟨x, n, i, o, none, .query ⟨eΓ, es⟩, aΓ, a, hStructureFree⟩, ?_, rfl⟩
-  simp only [externalShapesAt, List.mem_flatMap]
-  refine ⟨_, hx, ?_⟩
-  exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hStructureFree]⟩⟩
+  exact ⟨⟨⟨n, i, o, none, .query g, s.1, s.2, hi⟩, x⟩,
+    List.mem_flatMap.2 ⟨_, hx, List.mem_flatMap.2 ⟨g, hg, List.mem_filterMap.2 ⟨s, hs, by simp [hi]⟩⟩⟩, rfl⟩
 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
-theorem avail_bool {T : TypeTable} : Avail L T Ty.bool := fun _ => by simp only [Layout.HasWith]
+theorem avail_bool {T : TypeTable} : Avail L T Ty.bool := fun _ => by simp only [LayoutTypes.HasWith]
 
 theorem lookupCode_sound (hL : SortedLayout L T) {k v : Ty} (x : TmIn t (L.sort (.table k v))) (key : TmIn t (L.sort k))
     (h : Avail L T (.table k v)) : SoundG W (fun _ => Got L T (.table k v))
@@ -987,7 +968,7 @@ theorem lookupCode_sound (hL : SortedLayout L T) {k v : Ty} (x : TmIn t (L.sort 
 
 /-- The type of a result's error is there wherever the result's type is, its value's type being sorted. -/
 theorem avail_error {a e : Ty} (hr : Avail L T (Ty.result a e)) (ha : a.sorted T = true) : Avail L T e :=
-  fun he => (Layout.HasWith_adt.1 (hr (by simp [Ty.result, ha, he]))).1 ⟨"Error", [⟨none, e⟩]⟩ (by simp) e (by simp)
+  fun he => (LayoutTypes.HasWith_adt.1 (hr (by simp [Ty.result, ha, he]))).1 ⟨"Error", [⟨none, e⟩]⟩ (by simp) e (by simp)
 
 theorem pickCode_sound (hL : SortedLayout L T) {lt : {u : TermTable} → TmIn u .int → TmIn u .int → Build u (TmIn · .bool)} {a : Ty}
     {b : TmIn t (L.sort (.bag a))} {f : CodeIn L (.fn [a] .int) t} (hb : Avail L T (.bag a))
@@ -1005,7 +986,7 @@ theorem pickCode_sound (hL : SortedLayout L T) {lt : {u : TermTable} → TmIn u 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
 
 theorem ok_length {p : Prim} {args : List Ty} (h : p.ok T args = true) : args.length = p.sig.tvars.length :=
@@ -1015,36 +996,16 @@ def HandleOk (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
   h ∈ H ∧ (h.kind.isExternal = true → Declares ds h)
 
 theorem avail_bag_item {a : Ty} (h : Avail L T (.bag a)) : Avail L T a :=
-  fun hs => (Layout.HasWith_bag.1 (h (by simpa using hs))).1
+  fun hs => (LayoutTypes.HasWith_bag.1 (h (by simpa using hs))).1
 
 theorem avail_table_value {k v : Ty} (h : Avail L T (.table k v)) (hk : Got L T k) : Avail L T v :=
-  fun hs => (Layout.HasWith_table.1 (h (by simp [hk.sorted, hs]))).2.1
+  fun hs => (LayoutTypes.HasWith_table.1 (h (by simp [hk.sorted, hs]))).2.1
 
-theorem external_key (hC : Covers L P ds) {e : Ty} {key : ExternalKey} (h : ∃ sh ∈ externalShapesAt ds e P, sh.key = key)
-    (hs : Ty.sorteds T key.fields = true) (hd : (Ty.tuple key.fields).isStructureFree T = true) : key ∈ L.externals := by
+theorem external_mem (hC : Covers L P ds) {e : Ty} {k : ExternalKind T e}
+    (h : ∃ sh ∈ externalShapesAt ds e P, sh.toExternalKind = k) (hs : Ty.sorteds T k.fields = true) :
+    ⟨e, .external k⟩ ∈ L.requests := by
   obtain ⟨sh, hsh, rfl⟩ := h
-  exact hC.requests _ sh hsh hs hd
-
-/-- A request to an own command makes a key of the layout: its handle's declaration and its closure's site are covered. -/
-theorem ownCommand_key {w : SendSite T} (hw : w.CoversEntry L P H) {n : HandleName} {r e i j : Ty} {oa : ClosureCode}
-    (hn : HandleSite.ownCommand n r e i j ∈ w.handlesIn H) (ho : ClosureOk (w.sitesIn P) (.fn [Ty.result Ty.nil j] (.list e)) oa)
-    (hs : Ty.sorteds T (OwnKey.command e n i j oa.key).fields = true)
-    (hd : (Ty.tuple (OwnKey.command e n i j oa.key).fields).isStructureFree T = true) : OwnKey.command e n i j oa.key ∈ L.owns := by
-  obtain ⟨s, hs', hsite, hΓ⟩ := ho
-  obtain ⟨⟨site, Γ⟩, env⟩ := oa
-  simp only at hsite hΓ hs hd ⊢
-  subst hsite hΓ
-  exact hw.1 n r _ _ _ hn s hs' hs hd
-
-theorem ownQuery_key {w : SendSite T} (hw : w.CoversEntry L P H) {n : HandleName} {r e i o : Ty} {oa : ClosureCode}
-    (hn : HandleSite.ownQuery n r i o ∈ w.handlesIn H) (ho : ClosureOk (w.sitesIn P) (.fn [o] (.list e)) oa)
-    (hs : Ty.sorteds T (OwnKey.query e n i o oa.key).fields = true)
-    (hd : (Ty.tuple (OwnKey.query e n i o oa.key).fields).isStructureFree T = true) : OwnKey.query e n i o oa.key ∈ L.owns := by
-  obtain ⟨s, hs', hsite, hΓ⟩ := ho
-  obtain ⟨⟨site, Γ⟩, env⟩ := oa
-  simp only at hsite hΓ hs hd ⊢
-  subst hsite hΓ
-  exact hw.2 n r _ _ _ hn s hs' hs hd
+  exact hC.requests _ sh hsh hs
 
 theorem requestCommand_sound (hC : Covers L P ds) {w : SendSite T} {args : List Ty}
     (lit : Prim.requestCommand.Lit)
@@ -1057,7 +1018,7 @@ theorem requestCommand_sound (hC : Covers L P ds) {w : SendSite T} {args : List 
     (hr : Avail L T (Prim.requestCommand.sig.ret.inst args)) :
     SoundG W (fun o => CodeOk W L P ds H (Prim.requestCommand.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
-  exact soundG_mono (soundG_termOf (F := CondIn L _) fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownCommand_key hw hn ho)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
+  exact soundG_mono (soundG_termOf (F := CondIn L _) fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr fun hs => hw.1 _ _ _ _ _ hn _ ho _ hs) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
 
 theorem requestQuery_sound (hC : Covers L P ds) {w : SendSite T} {args : List Ty} (lit : Prim.requestQuery.Lit)
     (h : Prim.requestQuery.ok T args = true) (hw : w.CoversEntry L P H)
@@ -1069,7 +1030,7 @@ theorem requestQuery_sound (hC : Covers L P ds) {w : SendSite T} {args : List Ty
     (hr : Avail L T (Prim.requestQuery.sig.ret.inst args)) :
     SoundG W (fun o => CodeOk W L P ds H (Prim.requestQuery.sig.ret.inst args) o.1.val) (Fn.run c.val hu xs) := by
   cases hc
-  exact soundG_mono (soundG_termOf (F := CondIn L _) fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr (ownQuery_key hw hn ho)) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
+  exact soundG_mono (soundG_termOf (F := CondIn L _) fun _ => soundG_bind (ownT_sound hC.sorted _ _ _ hr fun hs => hw.2 _ _ _ _ _ hn _ ho _ hs) fun _ _ _ => soundG_ofG (p := fun _ => True) trivial) fun o _ => codeOk_term rfl hr o.1.val
 
 theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true)
     (hp : ∀ x ∈ handleOf p args lit, HandleOk ds H x) (hany : p.sends = true → (⟨none, none⟩ : SendSite T).CoversEntry L P H) :
@@ -1141,7 +1102,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
       soundG_bind (hx.2.2.2.1 _ _ (.cons (.ofTerm hv _) .nil) ⟨codeOk_term hv (avail_of_got (got_table hc).2.1) _, trivial⟩ hr) fun _ _ _ =>
       soundG_termOf fun _ => soundG_bind (variant_sound hL hr has_adt) fun _ _ _ => soundG_ofG trivial
   | .fresh, _, _ | .outsideId, _, _ =>
-    exact codeOk_closed fun _ _ hr => soundG_bind (variant_sound hL hr Layout.HasWith_id.1) fun _ _ _ => soundG_ofG trivial
+    exact codeOk_closed fun _ _ hr => soundG_bind (variant_sound hL hr LayoutTypes.HasWith_id.1) fun _ _ _ => soundG_ofG trivial
   | .externalCommand, args, h => match args, ok_length h with
     | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG ((hp _ rfl).2 rfl)
   | .externalQuery, args, h => match args, ok_length h with
@@ -1155,11 +1116,11 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
   | .ownQuery, args, h => match args, ok_length h with
     | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG (hp _ rfl).1
   | .requestExternalCommand, args, _ =>
-    exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs hd =>
-      external_key hC (requestExternalCommand_shape hx.1 hx.2.2.1 hd) hs hd) fun _ _ _ => soundG_ofG trivial
+    exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
+      external_mem hC (requestExternalCommand_shape hx.1 hx.2.2.1 _) hs) fun _ _ _ => soundG_ofG trivial
   | .requestExternalQuery, args, _ =>
-    exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs hd =>
-      external_key hC (requestExternalQuery_shape hx.1.1 hx.1.2 hx.2.2.1 hd) hs hd) fun _ _ _ => soundG_ofG trivial
+    exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
+      external_mem hC (requestExternalQuery_shape hx.1.1 hx.1.2 hx.2.2.1 _) hs) fun _ _ _ => soundG_ofG trivial
   | .requestCommand, args, h =>
     exact fun _ hu xs hx hr => requestCommand_sound hC lit h (hany rfl) rfl hu hx.1 hx.2.2.1 hr
   | .requestQuery, args, h =>
@@ -1177,10 +1138,10 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
 /-- A call: `R` is what the called code asks of the arguments' codes. -/
-theorem call_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L T n t) (σ : CodesIn L Γ t)
+theorem call_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L n t) (σ : CodesIn L Γ t)
     (f : Expr T k Γ (.fn ps r))
     (args : Exprs T k Γ ps) {R : (codeds L ps).Code → Prop}
     (hf : SoundG W (fun o => ∀ u (hu : o.1.val.ok u) (xs : CodesIn L ps u), R xs.val →
@@ -1190,14 +1151,14 @@ theorem call_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : G
   rw [encode]
   exact soundG_both hf hargs fun _ a h2 b ha hb => soundG_bind (ha _ (a.1.up h2).valid b.1 hb) fun _ _ hr => soundG_ofG hr
 
-theorem prim_placed {k n : Nat} {hk : k ≤ n} {Γ : List Ty} (gs : GlobalsIn L T n t) (σ : CodesIn L Γ t) {p : Prim} {args : List Ty}
+theorem prim_placed {k n : Nat} {hk : k ≤ n} {Γ : List Ty} (gs : GlobalsIn L n t) (σ : CodesIn L Γ t) {p : Prim} {args : List Ty}
     {hp : p.ok T args = true} {pl : PrimAt p} (hpl : W pl.ref) {c : CodeIn L (p.ty.inst args) t}
     (hc : primCode L p pl.lit args hp = .ok c) :
     SoundG W (fun o => o.1.val = (CodeIn.placed pl.ref _ c).val) (encode hk (.prim p args hp pl) gs σ) := by
   rw [encode]
   exact soundG_placed hpl (soundG_look (P := (· = c)) (by rw [hc]; rfl) fun _ _ h => by subst h; exact soundG_ofG rfl)
 
-theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L T n t)
+theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L n t)
     (σ : CodesIn L Γ t) (f : Expr T k Γ (.fn ps r))
     (args : Exprs T k Γ ps) (hf : f.Placed W) {h : HandleSite} (hh : handleAt f = some h)
     (hok : HandleOk ds H h)
@@ -1260,7 +1221,7 @@ theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
 
 theorem ExprAt.tys_head {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : t ∈ e.collect tysV := by
   cases e <;> simp
@@ -1295,7 +1256,7 @@ theorem ExprAt.sites_eq_collect {T : Signatures} {k : Nat} {Γ : List Ty} {t : T
     (motive_4 := fun _ _ p => p.sites = p.collect sitesV) (motive_5 := fun _ _ _ _ _ cs => cs.sites = cs.collect sitesV)
   all_goals walk_eq ExprAt.sites ExprsAt.sites ItemsAt.sites PatchAt.sites ClausesAt.sites
 
-structure CoversEntry (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+structure CoversEntry (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {n : Nat} {s : Signature} (h : T.At n s) : Prop where
   tys : ∀ u ∈ h.row (T.code.reached tysC), Avail L T u
   sites : ∀ x ∈ h.row (T.code.reached sitesC), x ∈ P
@@ -1307,18 +1268,18 @@ theorem CoversEntry.narrow {n : Nat} {s : Signature} {h : T.At n s} (hc : Covers
   ⟨hc.tys, hc.sites, fun x hx => ⟨hx, (hc.handles x hx).2⟩,
     fun w hw => SendSite.CoversEntry.mono (hc.sends w hw) (fun _ h => h) fun x hx => (hc.handles x hx).1⟩
 
-def CodesSound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
-    {n : Nat} (gs : GlobalCodes L T.toSignatures n) : Prop :=
+def CodesSound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+    {n : Nat} (gs : GlobalCodes L n) : Prop :=
   ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) (H : List HandleSite), CoversEntry L P ds H g.2 →
     Sound W (fun r => CodeOk W L P ds H a r.1) (gs.entry g.found hn)
 
 theorem sound_globalCode {n m : Nat} {a : Ty} {p : (coded L a).Code → Prop} (g : T.GlobalBelow m a) (hn : g.found.place < n)
-    (gs : GlobalsIn L T.toSignatures n t) (h : Sound W (fun r => p r.1) (gs.val.entry g.found hn)) :
+    (gs : GlobalsIn L n t) (h : Sound W (fun r => p r.1) (gs.val.entry g.found hn)) :
     Sound W (fun r => p r.1.val) (globalCode g hn gs) := by
   unfold globalCode
   split <;> rename_i e <;> rw [e] at h <;> exact h
 
-variable {k n : Nat} {hk : k ≤ n} {gs : GlobalsIn L T.toSignatures n t}
+variable {k n : Nat} {hk : k ≤ n} {gs : GlobalsIn L n t}
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps} {w : SendSite T}
     (h : sendAt (T.code.reachedOf handlesC) f args = some w) : sendPrim f = true ∧
@@ -1346,7 +1307,7 @@ theorem globalCall_code {Γ : List Ty} {a : Ty} (σ : CodesIn L Γ t) (n : Expr 
   · cases hi
 
 theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : CodesIn L Γ t) (oa : Expr T k Γ (.dsl .closure [u])) {s : AnySite T}
-    (hs : oa.closeSite? = some s) : KeepsOk (encode hk oa gs σ) fun _ o => (show ClosureCode from o.1.val).key.site = s.site.name := by
+    (hs : oa.closeSite? = some s) : KeepsOk (encode hk oa gs σ) fun _ o => (show ClosureCode T _ from o.1.val).site.2.any = s := by
   unfold ExprAt.closeSite? at hs
   split at hs
   · rename_i heq1 heq2
@@ -1358,11 +1319,11 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : CodesIn L Γ t) (oa : Expr 
     exact placed_keeps (.bind .trivial fun _ _ _ => .needs fun _ => fun _ _ _ h => by cases h; rfl)
   · cases hs
 
-theorem sitesOf_filter {P : List (AnySite T)} {a : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ a} (hx : x ∈ sitesOf P a)
-    (s : SiteName) (he : x.2.site.name = s) : x ∈ sitesOf (P.filter (·.site.name == s)) a :=
+theorem sitesOf_filter {P : List (AnySite T)} {a : Ty} {x : SiteOf T a} (hx : x ∈ sitesOf P a)
+    {s : AnySite T} (he : x.2.any = s) : x ∈ sitesOf (P.filter (· == s)) a :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
-theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T k Γ a} {es : Exprs T k Γ ts} {gs : GlobalsIn L T n t} {σ : CodesIn L Γ t}
+theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T k Γ a} {es : Exprs T k Γ ts} {gs : GlobalsIn L n t} {σ : CodesIn L Γ t}
     {p : (coded L a).Code → Prop} {q : (codeds L ts).Code → Prop} (he : KeepsOk (encode hk e gs σ) fun _ o => p o.1.val)
     (hes : ∀ {u} (h : t.Le u), KeepsOk (encodes hk es (gs.lift h) (σ.lift h)) fun _ o => q o.1.val) :
     KeepsOk (encodes hk (.cons e es) gs σ) fun _ o => p o.1.val.1 ∧ q o.1.val.2 := by
@@ -1371,12 +1332,12 @@ theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T k Γ a} {es : 
 
 /-- What the codes of a send's arguments say of where they are written: they fit, the name's code names handles that its
 global's code names, and the closure's code is the written closure's. -/
-def SendArgs (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × ExternalDeclaredV T))
+def SendArgs (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalDeclaredV T))
     (H : List HandleSite) {k : Nat}
     {Γ : List Ty} {a b c : Ty} (n : Expr T k Γ a) (oa : Expr T k Γ (.dsl .closure [c]))
         (x : (codeds L [a, b, .dsl .closure [c]]).Code) : Prop :=
   CodesOk W L P ds H _ x ∧ (∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.row (T.code.reached handlesC)) a x.1) ∧
-    ∀ s, oa.closeSite? = some s → (show ClosureCode from x.2.2.1).key.site = s.site.name
+    ∀ s, oa.closeSite? = some s → (show ClosureCode T _ from x.2.2.1).site.2.any = s
 
 theorem sendArgs_code {Γ : List Ty} {a b c : Ty} (σ : CodesIn L Γ t) (n : Expr T k Γ a) (i : Expr T k Γ b)
     (oa : Expr T k Γ (.dsl .closure [c])) (hgs : CodesSound W L P ds gs.val)
@@ -1385,22 +1346,20 @@ theorem sendArgs_code {Γ : List Ty} {a b c : Ty} (σ : CodesIn L Γ t) (n : Exp
     SoundG W (fun o => SendArgs W L P ds H (b := b) n oa o.1.val) (encodes hk (.cons n (.cons i (.cons oa .nil))) gs σ) :=
   soundG_and h (encodes_cons_keeps (p := fun x => ∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.row (T.code.reached handlesC)) a x)
     (q := fun x : (codeds L [b, .dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s →
-        (show ClosureCode from x.2.1).key.site = s.site.name)
+        (show ClosureCode T _ from x.2.1).site.2.any = s)
     (fun X hX o ho _ hq => (globalCall_code σ n hq hgs hg hn).keeps X hX o ho) fun _ =>
     (encodes_cons_keeps (p := fun _ => True)
-      (q := fun x : (codeds L [.dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x.1).key.site = s.site.name)
+      (q := fun x : (codeds L [.dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode T _ from x.1).site.2.any = s)
       .trivial fun _ => (encodes_cons_keeps (q := fun _ => True)
-        (p := fun x : (coded L (.dsl .closure [c])).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x).key.site = s.site.name)
+        (p := fun x : (coded L (.dsl .closure [c])).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode T _ from x).site.2.any = s)
         (fun X hX o ho _ hs => closeSite_code _ oa hs X hX o ho) fun _ => .trivial).mono fun _ _ _ h => h.1).mono fun _ _ _ h => h.2)
 
 /-- The site a send's closure is of is among those the send can name. -/
-theorem closureOk_sitesIn {a : Ty} {c : ClosureCode} (ho : ClosureOk P a c) {hs : Option (List HandleSite)} {site : Option (AnySite T)}
-    (h : ∀ s, site = some s → c.key.site = s.site.name) : ClosureOk (SendSite.sitesIn ⟨hs, site⟩ P) a c := by
-  obtain ⟨s, hs', hsite, hΓ⟩ := ho
-  refine ⟨s, ?_, hsite, hΓ⟩
+theorem closureOk_sitesIn {a : Ty} {c : ClosureCode T a} (ho : ClosureOk P a c) {hs : Option (List HandleSite)} {site : Option (AnySite T)}
+    (h : ∀ s, site = some s → c.site.2.any = s) : ClosureOk (SendSite.sitesIn ⟨hs, site⟩ P) a c := by
   cases site with
-  | none => simpa [SendSite.sitesIn] using hs'
-  | some sid => simp only [SendSite.sitesIn]; exact sitesOf_filter hs' sid.site.name (hsite.trans (h sid rfl))
+  | none => simpa [SendSite.sitesIn] using ho
+  | some s => exact sitesOf_filter ho (h s rfl)
 
 theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : CodesIn L Γ t)
     (f : Expr T k Γ (.fn ps r))
@@ -1443,7 +1402,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       | some k => simp only [SendSite.handlesIn, Option.map_some]; exact hqn k hgc
   · cases hsp
 
-structure NodesOk (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+structure NodesOk (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {k : Nat} (c : {α : Type} → Visit T k α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail L T u
   sites : ∀ s ∈ c sitesV, (⟨s.Γ, s.t, s.site.any⟩ : AnySite T) ∈ P
@@ -1461,7 +1420,7 @@ theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr T k Γ t} (h : NodesOk L P
 
 mutual
 theorem encode_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} → (e : Expr T k Γ a) →
-    (gs : GlobalsIn L T.toSignatures n t) → CodesSound W L P ds gs.val →
+    (gs : GlobalsIn L n t) → CodesSound W L P ds gs.val →
     (σ : CodesIn L Γ t) → CodesOk W L P ds H Γ σ.val → NodesOk L P ds H (ExprAt.collect · e) → e.Placed W →
     SoundG W (fun o => CodeOk W L P ds H a o.1.val) (encode hk e gs σ)
   | _, _, _, .int _, _, _, _, _, _, _ => by rw [encode]; exact soundG_ofG avail_int
@@ -1554,12 +1513,12 @@ theorem encode_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty
     rw [encode]
     exact soundG_placed (hD.2 site.any).1 (soundG_bind (encodes_sound hD hC env gs hgs σ hσ
         (hU.mono fun _ _ hx => by simp [hx]) h0) fun _ _ _ =>
-      soundG_needs nofun fun _ => soundG_pure ⟨⟨_, ⟨site.any, ht⟩⟩, mem_sitesOf.2 (hU.sites ⟨_, _, site⟩ (by simp)), rfl, rfl⟩)
+      soundG_needs nofun fun _ => soundG_pure (mem_sitesOf.2 (hU.sites ⟨_, _, site⟩ (by simp))))
   | _, _, _, .closeRequest site .., _, _, _, _, _, _ => by
     rw [encode]; exact soundG_gap fun _ h => Option.some.inj h ▸ (hD.2 site.any).1
 theorem encodes_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} →
     (es : Exprs T k Γ ts) →
-    (gs : GlobalsIn L T.toSignatures n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
+    (gs : GlobalsIn L n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
         CodesOk W L P ds H Γ σ.val → NodesOk L P ds H (ExprsAt.collect · es) → es.Placed W →
     SoundG W (fun o => CodesOk W L P ds H ts o.1.val) (encodes hk es gs σ)
   | _, _, _, .nil, _, _, _, _, _, _ => by rw [encodes]; exact soundG_ofG trivial
@@ -1570,7 +1529,7 @@ theorem encodes_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List T
       fun _ _ _ _ h h' => soundG_ofG ⟨h, h'⟩
 theorem encodeItems_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {a : Ty} → {t : TermTable} →
     (es : Items T k Γ a) →
-    (gs : GlobalsIn L T.toSignatures n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
+    (gs : GlobalsIn L n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
         CodesOk W L P ds H Γ σ.val → NodesOk L P ds H (ItemsAt.collect · es) → es.Placed W →
     GapsOk W (encodeItems hk es gs σ)
   | _, _, _, .nil, _, _, _, _, _, _ => by rw [encodeItems]; exact soundG_ofG trivial
@@ -1581,7 +1540,7 @@ theorem encodeItems_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : Li
       fun _ _ _ _ _ _ => soundG_ofG trivial
 theorem encodePatch_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → {t : TermTable} →
     (p : Patch T k Γ ts) →
-    (gs : GlobalsIn L T.toSignatures n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
+    (gs : GlobalsIn L n t) → CodesSound W L P ds gs.val → (σ : CodesIn L Γ t) →
         CodesOk W L P ds H Γ σ.val → NodesOk L P ds H (PatchAt.collect · p) → p.Placed W →
     (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → GapsOk W (encodePatch hk p gs σ d x j)
   | _, _, _, .nil, _, _, _, _, _, _, _, _, _ => by rw [encodePatch]; exact soundG_ofG trivial
@@ -1598,7 +1557,7 @@ theorem encodePatch_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : Li
       fun _ _ _ _ _ _ => soundG_ofG trivial
 theorem encodeClauses_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty} → {a r : Ty} → {sh : List Shape} →
     {ne : Bool} → {t : TermTable} →
-    (cs : Clauses T k Γ a r sh ne) → (gs : GlobalsIn L T.toSignatures n t) → CodesSound W L P ds gs.val →
+    (cs : Clauses T k Γ a r sh ne) → (gs : GlobalsIn L n t) → CodesSound W L P ds gs.val →
         (σ : CodesIn L Γ t) → CodesOk W L P ds H Γ σ.val →
     (s : CodeIn L a t) →
     CodeOk W L P ds H a s.val → NodesOk L P ds H (ClausesAt.collect · cs) → cs.Placed W →
@@ -1632,7 +1591,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
     NodesOk L P ds H (ExprAt.collect · (T.code.definition h.place s h.getElem?_place).body) := by
@@ -1644,7 +1603,7 @@ theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversE
     fun x hx => h4 x (.inl (.inl hx)), fun g hg => ⟨fun u hu => h1 u (.inl (.inr ⟨g, hg, hu⟩)),
       fun x hx => h2 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h3 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h4 x (.inl (.inr ⟨g, hg, hx⟩))⟩⟩
 
-def EntrySound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+def EntrySound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     {k : Nat} : (s : Signature) → s.Def T.toSignatures k → (entryCoded L s).Code → Prop
   | .global _ a, e, c => ∀ H, NodesOk L P ds H (ExprAt.collect · e) → e.Placed W → Sound W (fun r => CodeOk W L P ds H a r.1) c
   | .site .., _, _ => True
@@ -1652,7 +1611,7 @@ def EntrySound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : 
 variable (hD : T.code.Placed W) (hC : Covers L P ds)
 include hD hC
 
-theorem entryCode_sound {k : Nat} {t : TermTable} (gs : EncodedGlobals L T k t)
+theorem entryCode_sound {k : Nat} {t : TermTable} (gs : EncodedGlobals L k t)
     (hgs : CodesSound W L P ds gs.codes.val) : (s : Signature) → (d : s.Def T.toSignatures k) →
     EntrySound W L P ds s d (entryCode gs s d).val.1
   | .global _ a, e => by
@@ -1686,7 +1645,7 @@ theorem globalCodes_sound : (n : Nat) → (h : n ≤ T.size) → {t : TermTable}
       rw [GlobalCodes.entry_of (gs.push _ hs c) g.found hn Vector.getElem_push_eq]
       exact hent H hc.nodes (hD.1 g.any)
 
-theorem siteCode_sound {Γ : List Ty} {a : Ty} {t : TermTable} (gs : GlobalTable L T t) (s : T.Site Γ a)
+theorem siteCode_sound {Γ : List Ty} {a : Ty} {t : TermTable} (gs : GlobalTable L t) (s : T.Site Γ a)
     (σ : CodesIn L Γ t) (hσ : CodesOk W L P ds H Γ σ.val)
     (hc : CoversEntry L P ds H s.2) : SoundG W (fun o => CodeOk W L P ds H a o.1.val) (siteCode gs s σ) := by
   have hgs : CodesSound W L P ds gs.codes.val := by

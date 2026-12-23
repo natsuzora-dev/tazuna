@@ -5,10 +5,15 @@ import Tazuna.Smt.Encode.Prims
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Signatures} {L : Layout} {t : TermTable}
+variable {T : Signatures} {L : Layout T} {t : TermTable}
 
 /-- The `i`th type argument. -/
 abbrev argOf (args : List Ty) (i : Nat) : Ty := (Ty.param i).inst args
+
+/-- A built-in of plain type arguments has a plain `i`th one. -/
+theorem plainArg {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) (i : Nat) :
+    (argOf args i).isStructureFree T = true :=
+  (Ty.isStructureFree_inst (Prim.structureFreeOf h hp) (.param i)).trans rfl
 
 variable (L) in
 def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) : Except EncodeGaps (CodeIn L (p.ty.inst args) t) :=
@@ -100,18 +105,23 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
   | .externalQuery, n, _, _ => .ok <| closed fun xs => always (.pure ⟨(n, xs.hd.val), xs.hd.valid⟩)
   | .outside, _, _, _ => .ok <| closed fun _ => always (.pure ⟨(⟨"", ""⟩ : HandleName), trivial⟩)
   | .rule, _, _, _ => .ok <| closed fun _ => one (G.lit true)
-  | .requestExternalCommand, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
-    bindE (externalT T ⟨argOf args 0, xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, xs.tl.tl.hd.val.key⟩ x .nil
-      ⟨xs.tl.tl.hd.val.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
-  | .requestExternalQuery, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
-    bindE (externalT T ⟨argOf args 0, xs.hd.val.1, argOf args 1, argOf args 2, none, .query xs.hd.val.2.key, xs.tl.tl.hd.val.key⟩ x
-      ⟨xs.hd.val.2.env, xs.hd.valid⟩ ⟨xs.tl.tl.hd.val.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
-  | .requestCommand, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
-    bindE (ownT T (.command (argOf args 1) xs.hd.val (argOf args 2) (argOf args 3) xs.tl.tl.hd.val.key) x
-      ⟨xs.tl.tl.hd.val.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
-  | .requestQuery, _, args, _ => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
-    bindE (ownT T (.query (argOf args 1) xs.hd.val (argOf args 2) (argOf args 3) xs.tl.tl.hd.val.key) x
-      ⟨xs.tl.tl.hd.val.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
+  | .requestExternalCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
+    let f : ClosureCode T (.fn [Ty.result (argOf args 2) (argOf args 3)] (.list (argOf args 0))) := xs.tl.tl.hd.val
+    bindE (externalT ⟨xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, f.site.1, f.site.2, plainArg h rfl 1⟩ x .nil
+      ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
+  | .requestExternalQuery, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
+    let g : ClosureCode T (.fn [argOf args 1, argOf args 2] .bool) := xs.hd.val.2
+    let f : ClosureCode T (.fn [argOf args 2] (.list (argOf args 0))) := xs.tl.tl.hd.val
+    bindE (externalT ⟨xs.hd.val.1, argOf args 1, argOf args 2, none, .query g.site, f.site.1, f.site.2, plainArg h rfl 1⟩ x
+      ⟨g.env, xs.hd.valid⟩ ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
+  | .requestCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
+    let f : ClosureCode T (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) := xs.tl.tl.hd.val
+    bindE (ownT (.command xs.hd.val (argOf args 2) (argOf args 3) f.site (Prim.comparableOf h rfl)) x
+      ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
+  | .requestQuery, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
+    let f : ClosureCode T (.fn [argOf args 3] (.list (argOf args 1))) := xs.tl.tl.hd.val
+    bindE (ownT (.query xs.hd.val (argOf args 2) (argOf args 3) f.site (Prim.comparableOf h rfl)) x
+      ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | p@.spec, _, _, _ | p@.service, _, _, _ | p@.anyService, _, _, _ | p@.machine, _, _, _ | p@.timers, _, _, _
   | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.unbounded, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _
   | p@.topic, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareOwnCommand, _, _, _

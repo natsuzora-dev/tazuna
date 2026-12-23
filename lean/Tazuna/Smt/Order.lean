@@ -113,7 +113,7 @@ def idOrd (d : Nat) : OrdT (.dt d) := fun _ x y =>
 def boolIs {t : TermTable} (k : Nat) (x : TmIn t .bool) : Build t (TmIn · .bool) := if k = 0 then .pure x else G.not x
 
 section
-variable (L : Layout)
+variable (L : LayoutTypes)
 
 /-- The lexicographic order of datatype `d`'s fields from position `j`, the order of each field type by `o`. -/
 def ordFieldsBy (d : Nat) : (ts : List Ty) → ((t : Ty) → t ∈ ts → Option (OrdT (L.sort t))) → Nat → Option (OrdT (.dt d))
@@ -345,7 +345,7 @@ theorem idOrd_keeps {d : Nat} {t : TermTable} (x y : TmIn t (.dt d)) : (idOrd d 
       simp only [idVal, Val.is, beq_self_eq_true, Val.toBool, e.1, e.2]
       simp [Ty.cmp, Ty.erl, erl_compare, ErlangTerm.cmp_bin]
 
-theorem enum_rel (L : Layout) (d : Nat) : (k0 : Nat) → (vs : List (Alt Ty)) →
+theorem enum_rel (L : Layout T) (d : Nat) : (k0 : Nat) → (vs : List (Alt Ty)) →
     vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base T vs).1) → (h : Ty.isStructureFreess T vs = true) →
     (v : Val) → RelAlts (T := T) L d k0 vs (Ty.upAlts vs h x) v → v = .ctor d (k0 + (Alts.view x).1) []
   | _, [], _, x, _, _, _ => nomatch x
@@ -376,13 +376,13 @@ theorem variant_cmp_same (a : String) (xs ys : List ErlangTerm) (hl : xs.length 
 
 variable (T) in
 /-- An order's tests of any two terms are, for values related to them, those of the values' order. -/
-def OrdOk (L : Layout) (t : Ty) (o : OrdT (L.sort t)) : Prop :=
+def OrdOk (L : Layout T) (t : Ty) (o : OrdT (L.sort t)) : Prop :=
   ∀ (u : TermTable) (x y : TmIn u (L.sort t)), (o u x y).Keeps fun X p =>
     ∀ M (ht : t.isStructureFree T = true) (a b : t.den0 T),
       RelV (T := T) L t (Ty.up t ht a) (X.den M x.id) → RelV (T := T) L t (Ty.up t ht b) (X.den M y.id) →
       OrdDen X M p (Ty.cmp t a b)
 
-theorem ordFieldsBy_keeps (L : Layout) (d : Nat) : (ts : List Ty) → (o : (t : Ty) → t ∈ ts → Option (OrdT (L.sort t))) →
+theorem ordFieldsBy_keeps (L : Layout T) (d : Nat) : (ts : List Ty) → (o : (t : Ty) → t ∈ ts → Option (OrdT (L.sort t))) →
     (∀ t (ht : t ∈ ts) f, o t ht = some f → OrdOk T L t f) →
     (j : Nat) → (f : OrdT (.dt d)) → ordFieldsBy L d ts o j = some f → {u : TermTable} → (x y : TmIn u (.dt d)) →
     (f u x y).Keeps fun X p => ∀ M (hts : (Ty.tuple ts).isStructureFree T = true)
@@ -448,7 +448,7 @@ theorem enumAdt_keeps (d : Nat) (ats : List String) {t : TermTable} (x y : TmIn 
       have := hp M ⟨_, ex⟩ ⟨_, ey⟩ (by simp only [ex, ctorIdx]; exact hkx) (by simp only [ey, ctorIdx]; exact hky)
       simpa only [ex, ey, ctorIdx] using this
 
-theorem ordAltsBy_keeps (L : Layout) (d : Nat) (vs : List (Alt Ty))
+theorem ordAltsBy_keeps (L : Layout T) (d : Nat) (vs : List (Alt Ty))
     (o : (v : Alt Ty) → v ∈ vs → (t : Ty) → t ∈ v.tys → Option (OrdT (L.sort t)))
     (ih : ∀ v (hv : v ∈ vs) t (ht : t ∈ v.tys) f, o v hv t ht = some f → OrdOk T L t f)
     (f : OrdT (.dt d)) (hf : ordAltsBy L d vs o = some f) {u : TermTable}
@@ -516,7 +516,7 @@ theorem boolIs_keeps {t : TermTable} (x : TmIn t .bool) (k : Nat) (hk : k < 2) :
   | 0, _ => exact fun X _ M ⟨u, hu⟩ => by show X.den M x.id = _; rw [hu]; cases u <;> rfl
   | 1, _ => exact (G.not_keeps x).mono fun X _ hc M ⟨u, hu⟩ => by rw [hc M, hu]; cases u <;> rfl
 
-theorem ordOf_keeps (L : Layout) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf? L T t = some f → OrdOk T L t f
+theorem ordOf_keeps (L : Layout T) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf? L T t = some f → OrdOk T L t f
   | .int, f, h => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
     exact fun _ x y => (intOrd_keeps x y).mono fun X _ hp M _ a b ha hb => by
@@ -544,7 +544,7 @@ theorem ordOf_keeps (L : Layout) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf?
       obtain ⟨d, n, hf, ha⟩ := (RelWith_id L).1 ha
       obtain ⟨d', n', hf', hb⟩ := (RelWith_id L).1 hb
       rw [hf] at hf'; cases hf'
-      rw [← Layout.dtOf_eq hf] at ha hb
+      rw [← LayoutTypes.dtOf_eq hf] at ha hb
       exact hp M a b ha hb
   | .tuple ts, f, h => by
     rw [ordOf?] at h
@@ -554,7 +554,7 @@ theorem ordOf_keeps (L : Layout) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf?
         obtain ⟨d, n, xv, hf, hxv, ha⟩ := (RelWith_tuple L).1 ha
         obtain ⟨d', n', yv, hf', hyv, hb⟩ := (RelWith_tuple L).1 hb
         rw [hf] at hf'; cases hf'
-        rw [← Layout.dtOf_eq hf] at hxv hyv
+        rw [← LayoutTypes.dtOf_eq hf] at hxv hyv
         have hfo := hp M ht a b xv yv ha hb (ctor_sel hxv) (ctor_sel hyv)
         simp only [Ty.cmp]; rw [Ty.erl, Ty.erl]
         show OrdDen X M _ (ErlangTerm.cmp _ _)
@@ -581,7 +581,7 @@ theorem ordOf_keeps (L : Layout) : (t : Ty) → (f : OrdT (L.sort t)) → ordOf?
         obtain ⟨d, n, hf, ha⟩ := (RelWith_adt L).1 ha
         obtain ⟨d', n', hf', hb⟩ := (RelWith_adt L).1 hb
         rw [hf] at hf'; cases hf'
-        rw [← Layout.dtOf_eq hf] at ha hb
+        rw [← LayoutTypes.dtOf_eq hf] at ha hb
         rw [Ty.up_adt _ _ ht a, Adt.toAlts_ofAlts] at ha
         rw [Ty.up_adt _ _ ht b, Adt.toAlts_ofAlts] at hb
         have hfo := hp M _ _ _ ha hb

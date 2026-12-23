@@ -13,21 +13,18 @@ open Tazuna.Ir
 
 def _root_.Tazuna.Ir.AnySite.tys (s : AnySite T) : List Ty := s.1 ++ (T.code.site s.site).body.collect tysV
 
-def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
-    Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j → Ensures (fun _ => SiteKey) i o j
-  | _, .command => .command
-  | _, .query s => .query ⟨s.2.site.name, s.1⟩
-
-def _root_.Tazuna.Ir.ExternalShape.key {e : Ty} (sh : ExternalShape T e) : ExternalKey :=
-  ⟨e, sh.handle, sh.payload, sh.result, sh.rejection, sh.ensures.key, ⟨sh.onResponse.site.name, sh.responseΓ⟩⟩
-
-def ownKeys (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List OwnKey :=
+/-- The own kinds that name the handle and whose `on_response` is one of the sites `P`, each with its event type. -/
+def handleKinds (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List ((e : Ty) × OwnKind T e) :=
   match h with
   | .ownCommand n _ e i j =>
-    (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n i j ⟨s.2.site.name, s.1⟩
-  | .ownQuery n _ i o => es.flatMap fun e =>
-    (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site.name, s.1⟩
+    if h : i.comparable T = true then (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => ⟨e, .command n i j s h⟩
+    else []
+  | .ownQuery n _ i o =>
+    if h : i.comparable T = true then
+      es.flatMap fun e => (sitesOf P (Ty.fn [o] (.list e))).map fun s => ⟨e, .query n i o s h⟩
+    else []
   | _ => []
+
 def stepTys (v : ServiceV T) : List Ty :=
   [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable, .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
@@ -68,11 +65,12 @@ abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
 
 def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite T) (P : List (AnySite T)) : List (AnySite T) :=
   match w.site with
-  | some s => P.filter (·.site.name == s.site.name)
+  | some s => P.filter (· == s)
   | none => P
 
-def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : List OwnKey :=
-  (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
+def _root_.Tazuna.Ir.SendSite.kinds (es : List Ty) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) :
+    List ((e : Ty) × OwnKind T e) :=
+  (w.handlesIn H).flatMap (handleKinds es (w.sitesIn P))
 
 /-! Order keys. They read what a type or a site says and not its place in the program, so two services that say the same
 order alike. -/
@@ -80,51 +78,52 @@ order alike. -/
 section
 variable {v : ServiceV T} (lf : LayoutFacts v)
 
-def _root_.Tazuna.Ir.SiteKey.order (a : SiteKey) : String :=
-  Canonical.tys lf.table a.Γ (Canonical.atom (toString a.site.ordinal) "") ++ T.digest a.site ++ " "
+def _root_.Tazuna.Ir.SiteOf.order {t : Ty} (s : SiteOf T t) : String :=
+  Canonical.tys lf.table s.1 (Canonical.atom (toString s.2.site.name.ordinal) "") ++ (T.info s.2.site).digest ++ " "
 
-def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → String
+def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (SiteOf T) i o j → String
   | _, .command => "-"
-  | _, .query s => s.order lf
+  | _, .query s => SiteOf.order lf s
 
 /-- A handle's name as an order key: its name first, so handles order as their names do. -/
 def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
   s!"{n.name.length}:{n.name} {n.module.length}:{n.module}"
 
-def _root_.Tazuna.Smt.ExternalKey.order (k : ExternalKey) : String :=
-  s!"{k.name.order} " ++ Canonical.ty lf.table k.event (Canonical.ty lf.table k.payload
+def _root_.Tazuna.Ir.ExternalKind.order {e : Ty} (k : ExternalKind T e) : String :=
+  s!"{k.handle.order} " ++ Canonical.ty lf.table e (Canonical.ty lf.table k.payload
     (Canonical.ty lf.table k.result (Canonical.tys lf.table k.rejection.toList ""))) ++
-    k.ensures.order lf ++ " " ++ k.response.order lf
+    k.ensures.order lf ++ " " ++ SiteOf.order lf ⟨_, k.onResponse⟩
 
-def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
-  | .command e n i j a =>
-    s!"command {n.order} " ++ Canonical.tys lf.table [e, i, j] "" ++ a.order lf
-  | .query e n i o a => s!"query {n.order} " ++ Canonical.tys lf.table [e, i, o] "" ++ a.order lf
+def _root_.Tazuna.Ir.OwnKind.order {e : Ty} : OwnKind T e → String
+  | .command n i j s _ => s!"command {n.order} " ++ Canonical.tys lf.table [e, i, j] "" ++ SiteOf.order lf s
+  | .query n i o s _ => s!"query {n.order} " ++ Canonical.tys lf.table [e, i, o] "" ++ SiteOf.order lf s
 
 end
 
-/-- The external keys of the service `v` with the event types `es`, whose functions reach the sites `S`, in the order
-of their order keys under its layout's table; their fields read under that table, as every type of
-its layout. -/
-abbrev Layout.externalKeys {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty)
-    (S : List (AnySite T)) : List ExternalKey :=
-  byName (ExternalKey.order lf) (dedupBy (· == ·) ((es.flatMap fun e =>
-    (externalShapesAt v.declared e S).map (·.key)).filter fun k =>
-      Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
+/-- The kinds of external requests of the service `v` with the event types `es`, whose functions reach the sites `S`: those
+whose fields have sorts under the layout's table, in the order of their order keys. -/
+abbrev Layout.externalKinds {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty) (S : List (AnySite T)) :
+    List ((e : Ty) × ExternalKind T e) :=
+  byName (fun k => k.2.order lf) (dedupBy (· == ·) ((es.flatMap fun e =>
+    (externalShapesAt v.declared e S).map fun sh => ⟨e, sh.toExternalKind⟩).filter fun k => Ty.sorteds lf.table k.2.fields))
 
-/-- The own keys of the keys `keys` the service's functions send. -/
-abbrev Layout.ownKeys {v : ServiceV T} (lf : LayoutFacts v) (keys : List OwnKey) : List OwnKey :=
-  byName (OwnKey.order lf) (dedupBy (· == ·) (keys.filter fun k =>
-    Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
+/-- The own kinds of `ks` whose fields have sorts under the layout's table, in the order of their order keys. -/
+abbrev Layout.ownKinds {v : ServiceV T} (lf : LayoutFacts v) (ks : List ((e : Ty) × OwnKind T e)) : List ((e : Ty) × OwnKind T e) :=
+  byName (fun k => k.2.order lf) (dedupBy (· == ·) (ks.filter fun k => Ty.sorteds lf.table k.2.fields))
 
-def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
+def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout T :=
   let S := reachSites lf.uses v
   let es := eventTys v S
-  { externals := Layout.externalKeys lf es S,
-    owns := Layout.ownKeys lf ((rootFuns v).flatMap fun r =>
-        (r.2.row lf.uses.sends.1).flatMap (SendSite.keys es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1))) }
+  { requests := (Layout.externalKinds lf es S).map (fun k => ⟨k.1, .external k.2⟩) ++
+      (Layout.ownKinds lf ((rootFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
+        (SendSite.kinds es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1)))).map fun k => ⟨k.1, .own k.2⟩ }
 
-def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
+/-- The types a step meets in running a request of the kind; an external request runs outside the service. -/
+def _root_.Tazuna.Ir.RequestKind.stepTys {e : Ty} : RequestKind T e → List Ty
+  | .external _ => []
+  | .own k => k.stepTys
+
+def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout T) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionContext v.data, .list (.dsl .request [v.event])]) ++
     v.machines.flatMap (fun m => [Ty.machineContext v.data m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
@@ -137,7 +136,7 @@ def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
     v.ownQueries.flatMap (fun q => [Ty.ownQueryContext v.data q.payload, q.result, q.payload]) ++
     v.subscriptions.map (·.event) ++
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
-    K.owns.flatMap OwnKey.stepTys
+    K.requests.flatMap (·.2.stepTys)
 
 /-- The collection types a value of the type holds, the type's own first. -/
 def Ty.collections (T : TypeTable) : Ty → List Ty
@@ -174,119 +173,111 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
 
 /-- The types are read under the service's layout table, so the pending entry's variants are the service's pending
 shapes. -/
-def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
+def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout T :=
   let K := Layout.kindsOf lf
-  Layout.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) lf.table { K with written := b.written }
-    ((stepTys v ++ reachTys lf.uses v b ++ useTys lf K).filter (Ty.sortable lf.table))
+  { toLayoutTypes := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) K.requestFields lf.table {}
+      ((stepTys v ++ reachTys lf.uses v b ++ useTys lf K).filter (Ty.sortable lf.table))
+    requests := K.requests
+    written := b.written }
 
 theorem ofService_has {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) :
     ∀ t ∈ (stepTys v ++ reachTys lf.uses v b ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table),
       (Layout.ofService lf b).Has lf.table t :=
-  Layout.addTys_has _ _ _ _
+  LayoutTypes.addTys_has _ _ _ _ _
 
-theorem collD_of_has_list {T : TypeTable} {L : Layout} {t : Ty} (h : L.Has T (.list t)) : ∃ x, collD L T (.list t) [t] = .ok x := by
-  obtain ⟨-, ht, hc⟩ := Layout.HasWith_list.1 h
+theorem collD_of_has_list {T : TypeTable} {S : Signatures} {L : Layout S} {t : Ty} (h : L.Has T (.list t)) : ∃ x, collD L T (.list t) [t] = .ok x := by
+  obtain ⟨-, ht, hc⟩ := LayoutTypes.HasWith_list.1 h
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  exact ⟨(d, n, dt), by simp [collD, Layout.coll?_of hd hdt, need]⟩
+  exact ⟨(d, n, dt), by simp [collD, LayoutTypes.coll?_of hd hdt, need]⟩
 
-theorem collD_of_has_table {T : TypeTable} {L : Layout} {k w : Ty} (h : L.Has T (.table k w)) : ∃ x, collD L T
+theorem collD_of_has_table {T : TypeTable} {S : Signatures} {L : Layout S} {k w : Ty} (h : L.Has T (.table k w)) : ∃ x, collD L T
     (.table k w) [k, w] = .ok x := by
-  obtain ⟨-, -, ht, hc⟩ := Layout.HasWith_table.1 h
+  obtain ⟨-, -, ht, hc⟩ := LayoutTypes.HasWith_table.1 h
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  exact ⟨(d, n, dt), by simp [collD, Layout.coll?_of hd hdt, need]⟩
+  exact ⟨(d, n, dt), by simp [collD, LayoutTypes.coll?_of hd hdt, need]⟩
 
-def Slotted (S : Ty → Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.2 = S p.1) ∧ L.externals = K.externals ∧ L.owns = K.owns
+def Slotted (S : Ty → Nat) (L : LayoutTypes) : Prop := ∀ p ∈ L.types, p.2 = S p.1
 
 def NoSlots (S : Ty → Nat) : Prop := ∀ t, (∀ u, t ≠ .bag u) → (∀ u, t ≠ .list u) → (∀ k w, t ≠ .table k w) → S t = 0
 
-theorem slotted_push {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) (t : Ty) (n : Nat) (hn : n = S t) :
-    Slotted S K (L.push t n) := by
-  unfold Layout.push; split
+theorem slotted_push {S : Ty → Nat} {L : LayoutTypes} (h : Slotted S L) (t : Ty) (n : Nat) (hn : n = S t) :
+    Slotted S (L.push t n) := by
+  unfold LayoutTypes.push; split
   · exact h
-  · refine ⟨fun p hp => ?_, h.2⟩
+  · intro p hp
     rcases List.mem_append.1 hp with hp | hp
-    · exact h.1 p hp
+    · exact h p hp
     · simp only [List.mem_singleton] at hp; subst hp; exact hn
 
 section
-variable {S : Ty → Nat} {K : Layout} {dsl : Layout → Dsl → List Ty → Layout} {T : TypeTable}
+variable {S : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} {T : TypeTable}
 
-theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
-    (L : Layout) → Slotted S K L → (t : Ty) → Slotted S K (Layout.addTyWith S dsl T L t)
+theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S L → Slotted S (dsl L k a)) :
+    (L : LayoutTypes) → Slotted S L → (t : Ty) → Slotted S (LayoutTypes.addTyWith S dsl T L t)
   | L, h, .tuple ts => by
-    rw [Layout.addTyWith_tuple]
+    rw [LayoutTypes.addTyWith_tuple]
     exact slotted_push (foldlMem_inv ts L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) _ _
       (hS _ (by simp) (by simp) (by simp)).symm
   | L, h, .adt i a => by
-    rw [Layout.addTyWith_adt]
+    rw [LayoutTypes.addTyWith_adt]
     exact slotted_push (foldlMem_inv _ L _ (fun (v : Alt Ty) _ L h =>
       foldlMem_inv v.tys L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) h) _ _
       (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .id => by rw [Layout.addTyWith]; exact slotted_push h _ _ (hS _ (by simp) (by simp) (by simp)).symm
+  | L, h, .id => by rw [LayoutTypes.addTyWith]; exact slotted_push h _ _ (hS _ (by simp) (by simp) (by simp)).symm
   | L, h, .list t => by
-    rw [Layout.addTyWith]
+    rw [LayoutTypes.addTyWith]
     exact slotted_push (slotted_push (slotted_addTyWith hS hd L h t) _ _ (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
   | L, h, .bag t => by
-    rw [Layout.addTyWith]
+    rw [LayoutTypes.addTyWith]
     exact slotted_push (slotted_push (slotted_addTyWith hS hd L h t) _ _ (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
   | L, h, .table k v => by
-    rw [Layout.addTyWith]
+    rw [LayoutTypes.addTyWith]
     exact slotted_push (slotted_push (slotted_addTyWith hS hd _ (slotted_addTyWith hS hd L h k) v) _ _
       (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
   | L, h, .fn ps r => by
-    rw [Layout.addTyWith_fn]
+    rw [LayoutTypes.addTyWith_fn]
     exact slotted_addTyWith hS hd _ (foldlMem_inv ps L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) r
-  | L, h, .dsl k a => by rw [Layout.addTyWith]; exact hd L k a h
+  | L, h, .dsl k a => by rw [LayoutTypes.addTyWith]; exact hd L k a h
   | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ | _, h, .span | _, h, .bool => by
-    rw [Layout.addTyWith]; exact h
+    rw [LayoutTypes.addTyWith]; exact h
 termination_by _ _ t => t.size T
 
-theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a))
-    (L : Layout) (h : Slotted S K L) (ts : List Ty) : Slotted S K (Layout.addTysWith S dsl T L ts) :=
+theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S L → Slotted S (dsl L k a))
+    (L : LayoutTypes) (h : Slotted S L) (ts : List Ty) : Slotted S (LayoutTypes.addTysWith S dsl T L ts) :=
   foldlMem_inv ts L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h
 
 end
 
-theorem slotted_fold {S : Ty → Nat} {K : Layout} {T : TypeTable} (hS : NoSlots S) : (fss : List (List Ty)) →
-    (L : Layout) → Slotted S K L → Slotted S K (fss.foldl (fun L fs => Layout.addTysWith S (fun L _ _ => L) T L fs) L)
+theorem slotted_fold {S : Ty → Nat} {T : TypeTable} (hS : NoSlots S) : (fss : List (List Ty)) →
+    (L : LayoutTypes) → Slotted S L → Slotted S (fss.foldl (fun L fs => LayoutTypes.addTysWith S (fun L _ _ => L) T L fs) L)
   | [], _, h => h
   | fs :: fss, L, h => slotted_fold hS fss _ (slotted_addTysWith hS (fun _ _ _ h => h) L h fs)
 
-theorem requestSlots_kinds (S : Ty → Nat) {K L : Layout} (he : L.externals = K.externals) (ho : L.owns = K.owns) :
-    Layout.requestSlots S L = Layout.requestSlots S K := by
-  have : L.requestFields = K.requestFields := by
-    funext e; simp [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, he, ho]
-  funext t
-  unfold Layout.requestSlots
-  split <;> simp [this]
-
-theorem slotted_addTys {S : Ty → Nat} {L : Layout} {T : TypeTable} (hS : NoSlots (Layout.requestSlots S L))
-    (h : Slotted (Layout.requestSlots S L) L L) (ts : List Ty) :
-    Slotted (Layout.requestSlots S L) L (Layout.addTys S T L ts) := by
-  unfold Layout.addTys
+theorem slotted_addTys {S : Ty → Nat} {F : Ty → List (List Ty)} {L : LayoutTypes} {T : TypeTable}
+    (hS : NoSlots (LayoutTypes.requestSlots S F)) (h : Slotted (LayoutTypes.requestSlots S F) L) (ts : List Ty) :
+    Slotted (LayoutTypes.requestSlots S F) (LayoutTypes.addTys S F T L ts) := by
+  unfold LayoutTypes.addTys
   refine slotted_addTysWith hS ?_ L h ts
   intro L' k a h'
   split
   · rename_i e
-    show Slotted _ _ (Layout.addRequest (Layout.requestSlots S L') T L' e)
-    rw [requestSlots_kinds S h'.2.1 h'.2.2]
     exact slotted_push (slotted_fold hS _ _ h') _ _ (hS (.dsl .request [e]) (by simp) (by simp) (by simp)).symm
   · exact h'
 
-theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t : Ty} (hf : (L.find? t).isSome = true) :
+theorem count_of_slotted {S : Ty → Nat} {L : LayoutTypes} (h : Slotted S L) {t : Ty} (hf : (L.find? t).isSome = true) :
     L.count t = S t := by
   obtain ⟨⟨d, n⟩, hx⟩ := Option.isSome_iff_exists.1 hf
-  simp only [Layout.count, hx]
-  simp only [Layout.find?_eq, Option.map_eq_some_iff] at hx
+  simp only [LayoutTypes.count, hx]
+  simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at hx
   obtain ⟨⟨⟨u, m⟩, j⟩, hfind, he⟩ := hx
   cases he
   have hs := List.find?_some hfind
   simp only at hs
   have hu := eq_of_same hs
   subst hu
-  exact h.1 _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
+  exact h _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
 theorem stepSlots_noCollection (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat)) {t : Ty}
     (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) (hb : ∀ a, t ≠ .bag a) : stepSlots v b held lits caps t = 0 := by
@@ -299,16 +290,16 @@ theorem stepSlots_noCollection (v : ServiceV T) (b : BoundsV T Nat v.data) (held
 theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) {t : Ty}
     (hf : ((Layout.ofService lf b).find? t).isSome = true) :
     (Layout.ofService lf b).count t =
-      Layout.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) (Layout.kindsOf lf) t := by
-  have hS : NoSlots (Layout.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v))
-      { Layout.kindsOf lf with written := b.written }) := by
+      LayoutTypes.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) (Layout.kindsOf lf).requestFields t := by
+  have hS : NoSlots (LayoutTypes.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v))
+      (Layout.kindsOf lf).requestFields) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.requestSlots, stepSlots_noCollection v b (heldColls lf) (reachLits lf.uses v) (reachCaps v) ht hl hb]
-  exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
+    | _ => simp [LayoutTypes.requestSlots, stepSlots_noCollection v b (heldColls lf) (reachLits lf.uses v) (reachCaps v) ht hl hb]
+  exact count_of_slotted (slotted_addTys hS (fun _ hp => absurd hp List.not_mem_nil) _) hf
 
 theorem stepSlots_cap_ge (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat)) (t : Ty) :
     longestCap caps t ≤ stepSlots v b held lits caps t := by
@@ -318,7 +309,7 @@ theorem caps_le_ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T N
     (hf : ((Layout.ofService lf b).find? u).isSome = true) :
     longestCap (reachCaps v) u ≤ (Layout.ofService lf b).count u := by
   rw [ofService_count lf b hf]
-  unfold Layout.requestSlots
+  unfold LayoutTypes.requestSlots
   split
   · simp at hd
   · exact stepSlots_cap_ge v b _ _ _ u
@@ -344,9 +335,9 @@ theorem maxItems_le_count (v : ServiceV T) (b : BoundsV T Nat v.data) (held : Li
   · exact stepSlots_table_ge v b _ _ _ k w
 
 /-- Every machine table's atoms check has terms. -/
-theorem atomsMachinesT_isSome {L : Layout} {D : Dsl → List Ty → Prop} {b : TermTable} {W : AtomCheck b} {d e : Ty} :
+theorem atomsMachinesT_isSome {L : Layout T} {D : Dsl → List Ty → Prop} {b : TermTable} {W : AtomCheck b} {d e : Ty} :
     (ms : List (MachineV T d e)) →
-    (∀ m ∈ ms, Layout.HasWith L D T m.table ∧ m.table.embeddable T = true ∧ (W.keyed = true → m.table.keysKeyable T = true)) →
+    (∀ m ∈ ms, LayoutTypes.HasWith L D T m.table ∧ m.table.embeddable T = true ∧ (W.keyed = true → m.table.keysKeyable T = true)) →
     (atomsMachinesT L W ms).isSome
   | [], _ => rfl
   | m :: ms, h => by

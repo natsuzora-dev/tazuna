@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : Ir.Program}
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- The `j`th slot of a table's value. -/
 theorem sel_slotsVal (d dt : Nat) {sv : List (Bool × List Val)} {j : Nat} (hj : j < sv.length) :
@@ -69,7 +69,7 @@ def pendingHit (M : SolverModel) (d dt dP k i : Nat) (w to : Val) : Bool :=
   (pendingSlotV M d dt i w).1.toBool && ((pendingSlotV M d dt i w).2.1 == to && (pendingSlotV M d dt i w).2.2.is dP k)
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 /-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
 and the condition its run fits the bounds under. A request without one holds. -/
@@ -92,7 +92,7 @@ def ensuresTerm {e : Ty} (sh : PendingShape T e) (hi : sh.payload.termCoded = tr
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem filter_pendingList {v : ServiceV T} (lf : LayoutFacts v) (to : Nat)
     (xs : List (Nat × pendingEntry.den lf.table)) :
@@ -119,7 +119,7 @@ def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun T (Ty.fn [i, a] .bool)
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 theorem EnsuresOk.built {e : Ty} {sh : ExternalShape T e} {X : TermTable}
@@ -145,7 +145,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
         Smt.Rel (T := T) M L t _ (Ty.up _ hans a) vc.val →
         (X.Holds M r.2.tm ↔ ensuresFits L.count (sh.ensures.fn env).get? x a) ∧
         (X.Holds M r.2.tm → (X.den M r.1.id).toBool = ensuresHolds (sh.ensures.fn env).get? x a) := by
-  obtain ⟨⟨_, _, si, so, sj, ens, _, _, _⟩, _, _, _⟩ := sh
+  obtain ⟨⟨⟨_, si, so, sj, ens, _, _, _⟩, _⟩, _, _, _⟩ := sh
   cases ens with
   | command =>
     obtain rfl : ed = none := by
@@ -195,29 +195,29 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
 
 end
 
-structure ResponseOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure ResponseOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   hit : Tm .bool
   holds : Tm .bool
   finish : FinishOut L v lf
 
-structure ResponseOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ResponseOut L v lf) : Prop where
+structure ResponseOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : ResponseOut L v lf) : Prop where
   hit : o.hit.Valid X
   holds : o.holds.Valid X
   finish : o.finish.Valid X
 
-theorem ResponseOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {o : ResponseOut L v lf}
+theorem ResponseOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {o : ResponseOut L v lf}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.hit.le hle, h.holds.le hle, FinishOut.Valid.le h.finish hle⟩
 
 /-- A response's out lines whose terms are in `u`: the plain record with one proof. -/
-abbrev ResponseIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
+abbrev ResponseIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := ResponseOut L v lf) ResponseOut.Valid
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
-def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (k : Fin (shapes v).length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
@@ -227,8 +227,8 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
   have hans := (lf.shape k).response_isStructureFree
   have hd : (lf.shape k).payload.isStructureFree T = true ∧ (Ty.tuple (lf.shape k).ensuresΓ).isStructureFree T = true := by
-    have h := (lf.shape k).hfields
-    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
+    have h := (lf.shape k).toExternalKind.hfields
+    simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
       Bool.and_true] at h
     exact ⟨h.1, by rw [Ty.isStructureFree_tuple]; exact h.2.1⟩
   have hpv := S.valid.pending
@@ -295,13 +295,13 @@ def responseFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (s
 
 end
 
-def ResponseOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
+def ResponseOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v)
     (s : State v) (to : Nat) (o : ResponseOut L v lf) (r : Stepped v) : Prop :=
   if (X.den M o.holds.id).toBool then Finished X M L lf o.finish s { state := s.filterPending (·.id != to) } r
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
 theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C : Prop}
@@ -309,7 +309,7 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
     (X.Holds M c ↔ (X.Holds M h → B)) ∧ (X.Holds M c → X.Holds M h → C) :=
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
-theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (k : Fin (shapes v).length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
         (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
@@ -317,7 +317,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
       (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j
         (X.den M S.val.pending.id) (X.den M request.id))) ∧
-      ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
+      ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ (to : Nat)
         (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
         RelV (T := T) L _ (Ty.up _ (lf.shape k).response_isStructureFree value) (X.den M answer.id) →
@@ -340,8 +340,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have hans := sh.response_isStructureFree
   have hev0 : v.event.isStructureFree T = true := by
     have := sh.onResponse.ht; simp only [Ty.isStructureFree_fn, Bool.and_eq_true] at this; exact this.2
-  have hStructureFree := sh.hfields
-  simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
+  have hStructureFree := sh.toExternalKind.hfields
+  simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_eq_true,
     Bool.and_true] at hStructureFree
   obtain ⟨hd1, hd2, hd3⟩ := hStructureFree
   replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd2
@@ -361,7 +361,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   refine Build.Keeps.bind (G.int_keeps _) fun {t11} h11 q hq => ?_
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t12} h12 eo heo => ?_
   refine Build.Keeps.bind (.forall fun M => G.keepQs_keeps (T := lf.table) (M := M) (k := .dsl .fresh []) (eq := .made fun _ p => G.eq p.1 p.2)
-    (E := ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
+    (E := ETab (L.toLayoutTypes.bare (T := lf.table)) (.dsl .fresh []) pendingEntry) (G.eqMeans_eq rfl) _ _ Prod.fst G.etab_first) fun {t13} h13 qs hqs => ?_
   refine Build.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
   refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t16} h16 fr hfr => ?_
@@ -479,7 +479,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have hd0 : (Ty.tuple sh.ks).isStructureFree T = true := sh.hks
   have hdown : Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ()) =
       (Ty.down _ hd0 f0, Ty.down _ hd1 f1, Ty.down _ hd2 f2, Ty.down _ hd3 f3, ()) := by
-    simp only [PendingShape.fields, ExternalShape.fields]
+    simp only [PendingShape.fields, ExternalKind.fields]
     have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isStructureFree T = true := by
       simp [hd2, hd3]
     have e1 : (Ty.tuple [sh.payload, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isStructureFree T = true := by
@@ -520,7 +520,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   have FN := (hfr X x16).2 M hfA hfI hcfx s
   have hq0 : X.den M q.id = .int ((0 : Nat) : Int) := hq X x11 M
   have hrem : PendingRel L lf (X.den M pT.id) (s.pending.filter (·.id != to)) := by
-    have hkeyR : RelV (T := lf.table) L (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
+    have hkeyR : RelV (L.toLayoutTypes.bare (T := lf.table)) (.dsl .fresh []) (show (Ty.dsl .fresh []).den lf.table from to)
         (X.den M request.id) := (RelWith_dsl L).2 hto
     have hA := (hqs X x13 M).2 _ sv ys hkeyR ((hPS X x1).2 M sv hv hl hw) hh
     obtain ⟨sv', hS', hh', hsnd⟩ := (hkept X x14).2 M sv ys hA

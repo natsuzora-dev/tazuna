@@ -12,30 +12,30 @@ open Tazuna.Ir
 /-- The tree `c` holds in the model `M`: what a script's assertion means. -/
 def Holds (M : SolverModel) (c : Term .bool) : Prop := (c.denote M).toBool = true
 
-def RequestSorted (L : Layout) (T : TypeTable) (e : Ty) (w : Val) : Prop :=
+def RequestSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ w = .ctor d k vals ∧
     ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L T fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
 
-def VarSorted (L : Layout) (T : TypeTable) : Ty → Val → Prop
+def VarSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) : Ty → Val → Prop
   | .dsl .request [e], w => RequestSorted L T e w
   | t, w => Sorted L T t w
 
-theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L T t w) : VarSorted L T t w := by
+theorem varSorted_of_sorted {Sg : Ir.Signatures} {L : Layout Sg} {t : Ty} {w : Val} (h : Sorted L T t w) : VarSorted L T t w := by
   unfold VarSorted
   split
   · simp [Sorted] at h
   · exact h
 
-def LayoutSorted (L : Layout) (T : TypeTable) (tys : List Ty) (M : SolverModel) : Prop :=
+def LayoutSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (tys : List Ty) (M : SolverModel) : Prop :=
   ∀ dts vars, L.datatypes? T = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
 
-def SortsInhabited (L : Layout) (T : TypeTable) (tys : List Ty) : Prop :=
+def SortsInhabited {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (tys : List Ty) : Prop :=
   ∃ M : SolverModel, (∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) ∧ LayoutSorted L T tys M
 
-def VarsSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
+def VarsSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)
 
-def AbstractSorted (L : Layout) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
+def AbstractSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∃ M₀ c, VarsSorted L T q M₀ ∧
     (∀ n σ, q.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.datatypes c σ (M₀.vars n)) ∧
     ∀ n, q.vars.length ≤ n → ∃ i, M.vars n = .int i
@@ -54,7 +54,7 @@ theorem NoModel.none {t : TermTable} {s : Script t} {P : SolverModel → Prop} (
 
 /-- Z3's unsat answer to a question: no model of the question's script, or of a script that means an abstract variant
 of it. -/
-structure Unsat (L : Layout) (T : TypeTable) (q : TypedScript) : Prop where
+structure Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
     ∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ NoModel V (AbstractSorted L T q)
@@ -150,7 +150,7 @@ theorem Request.abs_text (r : Request) {a : AbstractPrefix r.prefixed.pre.exact.
 
 /-- Z3's unsat answer, read in the question's table: every model whose variables are in their sorts fails one of the
 question's assertions. -/
-theorem Unsat.refutes {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
+theorem Unsat.refutes {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} (h : Unsat L T q) (M : SolverModel)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
     q.Refuted M := by
   refine (q.refuted_iff M).2 (Classical.byContradiction fun hno => ?_)
@@ -163,7 +163,7 @@ theorem Unsat.refutes {L : Layout} {q : TypedScript} (h : Unsat L T q) (M : Solv
     obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
 
-theorem Unsat.refutes_at {L : Layout} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)
+theorem Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)
     (hd : L.datatypes? T = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
     (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) : q.Refuted M := by
   subst ht; exact h.refutes M hM (hS _ _ hd hv)
@@ -194,8 +194,8 @@ theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken 
 end
 
 section
-variable {T : Ir.Program} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
-    {senv : ServiceEnv L P v lf}
+variable {T : Ir.Program} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+    {senv : ServiceEnv L v lf}
 
 /-- A question about a target whose goal folds to `false` fails in every model. -/
 theorem questions_goalFalse [Runnable v] {chk : Checked P W v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}

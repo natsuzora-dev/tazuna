@@ -49,14 +49,12 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
       obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | command =>
-        have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isStructureFree T = true := by
-          have h1 := onA.site.hΓ; simp only [Ty.isStructureFree_tuple] at h1; simp [hin, h1]
-        let rq : ExternalShape T v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toStructureFreeSite, hf⟩
+        let rq : ExternalShape T v.event := ⟨⟨n, i, o, some j, .command, onA.Γ, onA.toStructureFreeSite, hin⟩, x⟩
         have hrq : rq ∈ externalShapes v P := by
           simp only [externalShapes, externalShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalCommand n i o j _), hd, ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, dite_eq_left hin⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ())) =
@@ -72,16 +70,13 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
       obtain ⟨-, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | query f =>
-        have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isStructureFree T = true := by
-          have h1 := onA.site.hΓ; have h2 := f.site.hΓ
-          simp only [Ty.isStructureFree_tuple] at h1 h2; simp [hin, h1, h2]
-        let rq : ExternalShape T v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toStructureFreeSite⟩, onA.Γ, onA.toStructureFreeSite, hf⟩
+        let rq : ExternalShape T v.event := ⟨⟨n, i, o, none, .query ⟨f.Γ, f.toStructureFreeSite⟩, onA.Γ, onA.toStructureFreeSite, hin⟩, x⟩
         have hrq : rq ∈ externalShapes v P := by
           simp only [externalShapes, externalShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalQuery n i o _ _), hd, ?_⟩
           refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toStructureFreeSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, dite_eq_left hin⟩
         have h := atShapes_of hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
             (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ())) =

@@ -6,47 +6,47 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-structure SettleOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure SettleOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   steps : List (Tm .bool × OwnStepOut L v lf)
   over : Tm .bool
   terms : StepTerms L v lf
 
-noncomputable def SettleOut.fault? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
+noncomputable def SettleOut.fault? {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (M : SolverModel)
     (o : SettleOut L v lf) : Option Fault :=
   match o.steps.find? fun s => (X.den M s.1.id).toBool && (X.den M s.2.terms.fault.id).toBool with
   | some s => s.2.fault? X M
   | none => if (X.den M o.over.id).toBool then some .cascadeLimit else none
 
-structure SettleOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop where
+structure SettleOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : SettleOut L v lf) : Prop where
   steps : ∀ s ∈ o.steps, s.1.Valid X ∧ s.2.Valid X
   over : o.over.Valid X
   terms : o.terms.Valid X
 
-theorem SettleOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
+theorem SettleOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : SettleOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨fun s hs => ⟨(h.steps s hs).1.le hle, (h.steps s hs).2.le hle⟩, h.over.le hle, h.terms.le hle⟩
 
-instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := SettleOut L v lf) SettleOut.Valid :=
+instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := SettleOut L v lf) SettleOut.Valid :=
   ⟨fun h hle => h.le hle⟩
 
 /-- A cascade's out lines whose terms are in `u`: the plain record with one proof. -/
-abbrev SettleIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := SettleOut L v lf) SettleOut.Valid
+abbrev SettleIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := SettleOut L v lf) SettleOut.Valid
 
 /-- Whether the cascade faults or is left with a queue when its fuel is out. -/
-def SettleIn.faultT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
+def SettleIn.faultT {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
     Build t (TmIn · .bool) :=
   G.or ⟨o.val.terms.fault.id, o.valid.terms.fault⟩ ⟨o.val.over.id, o.valid.over⟩
 
-theorem SettleIn.faultT_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
+theorem SettleIn.faultT_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : SettleIn L v lf t) :
     o.faultT.Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ X.Holds M o.val.terms.fault ∨ X.Holds M o.val.over) :=
   G.or_holds _ _
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- The cascade from queue place `k` of the queue `S`, at most `fuel` own steps, from the terms `tm`: each step with
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
-def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
     OwnsIn L v.event t → StepTermsIn L v lf t → Build t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, (tm : StepTermsIn L v lf _) =>
@@ -80,7 +80,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
     {live : Option (List SiteName)}
   {X : TermTable}
 
@@ -120,13 +120,13 @@ structure CascadeInv [Runnable v] (live : Option (List SiteName)) (J : Step.Acc 
   run : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b'
 
 open TermTable in
-theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {J : Step.Acc v → Prop} (hJ : CascadeInv live J) :
     (fuel k : Nat) → {t : TermTable} → (hs0 : senv.tab.Le t) → (now : TmIn t .int) → (S : OwnsIn L v.event t) →
     (tm : StepTermsIn L v lf t) →
     (encodeSettle L senv live fuel k hs0 now S tm).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 →
-        (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
+        (fuel ≠ 0 → ∀ k ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v k.2)) →
         (X.den M tm.val.fault.id = .bool true → X.Holds M r.2.tm ∧ X.den M r.1.val.terms.fault.id = .bool true) ∧
         ∀ a : Step.Acc v, Step.PendingInv P a.state → Step.QueueOk P a → J a →
           OwnRel X M L S.val (a.own.map (·.1)) 0 → X.den M tm.val.fault.id = .bool false →
@@ -292,35 +292,36 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
 
 end
 
-def SitesFit (L : Layout) (P : List (AnySite T)) (v : ServiceV T) : Prop :=
-  v.cascadeLimit ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
+def SitesFit (L : Layout T) (v : ServiceV T) : Prop :=
+  v.cascadeLimit ≠ 0 → ∀ k ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v k.2)
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
-theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L P v lf} {key : OwnKey}
-    {hk : key ∈ L.ownsOf v.event} {X : TermTable} (hX : senv.tab.Le X) :
-    (ownCodesT L P v senv key hk).Valid X ∧
-      ∀ M, (X.Holds M (ownCodesT L P v senv key hk) ↔ ownCodesFit L.count (ownShape v P key)) := by
-  have hok := ((senv.owns_ok key hk).code).le hX
+theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L v lf} {k : Nat × OwnKind T v.event}
+    {hk : k ∈ L.ownsOf v.event} {X : TermTable} (hX : senv.tab.Le X) :
+    (ownCodesT L v senv k hk).Valid X ∧
+      ∀ M, (X.Holds M (ownCodesT L v senv k hk) ↔ ownCodesFit L.count (ownShape v k.2)) := by
+  obtain ⟨i, k⟩ := k
+  have hok := ((senv.owns_ok hk).code).le hX
   unfold ownCodesT
-  generalize senv.owns key hk = ent at hok ⊢
+  generalize senv.owns hk = ent at hok ⊢
   obtain ⟨sh, hsh, code, resp⟩ := ent
   rw [hsh]
   cases sh with
   | command => exact ⟨hok.2.1, hok.2.2⟩
   | query => exact ⟨hok.2.1, hok.2.2⟩
 
-/-- The own requests' condition, built from `t`: each owned key's codes fitting, where the service cascades. -/
-def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
+/-- The own requests' condition, built from `t`: each own kind's codes fitting, where the service cascades. -/
+def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
     Build t (TmIn · .bool) :=
   if v.cascadeLimit = 0 then G.lit true
-  else G.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L P v senv k.1 k.2) fun y hy => by
+  else G.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L v senv k.1 k.2) fun y hy => by
     obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy
     exact (ownCodesT_exact hs0).1
 
-theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
-    (sitesT senv hs0).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ SitesFit L P v) := by
+theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
+    (sitesT senv hs0).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ SitesFit L v) := by
   unfold sitesT SitesFit
   split
   · exact (G.lit_holds true).mono fun X _ h M => (h M).trans (iff_of_true rfl fun h' => absurd ‹_› h')
@@ -328,7 +329,7 @@ theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) {t : Term
     have hX' := hs0.trans ((G.allT _ _).le.trans hX)
     rw [h M]
     simp only [List.mem_map]
-    exact ⟨fun h _ key hk => ((ownCodesT_exact hX').2 M).1 (h _ ⟨⟨key, hk⟩, List.mem_attach _ _, rfl⟩),
+    exact ⟨fun h _ k hk => ((ownCodesT_exact hX').2 M).1 (h _ ⟨⟨k, hk⟩, List.mem_attach _ _, rfl⟩),
       fun h _ ⟨k, _, he⟩ => he ▸ ((ownCodesT_exact hX').2 M).2 (h ‹_› k.1 k.2)⟩
 
 end

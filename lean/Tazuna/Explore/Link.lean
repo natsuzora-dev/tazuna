@@ -50,7 +50,7 @@ theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0 T} : {ks : L
     simpa using hc
   | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
-theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) →
+theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (SiteOf T) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0 T) → (Ty.tuple k.capturedΓ).comparable T = true →
     ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable T = true
   | .command, _, _, _, hf => by cases hf
@@ -69,9 +69,9 @@ theorem keyable {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked 
   have hc : ∀ t ∈ sh.fields, t.comparable T = true := fun t ht =>
     Ir.comparable_of_embeddable _ (hemb t (List.mem_flatMap.2 ⟨sh, hsh, ht⟩)).1
   have hks := hc (.tuple sh.ks) (by simp [PendingShape.fields])
-  have hin := hc sh.payload (by simp [PendingShape.fields, ExternalShape.fields])
-  have hens' := hc (.tuple sh.ensuresΓ) (by simp [PendingShape.fields, ExternalShape.fields])
-  have hans := hc (.tuple sh.responseΓ) (by simp [PendingShape.fields, ExternalShape.fields])
+  have hin := hc sh.payload (by simp [PendingShape.fields, ExternalKind.fields])
+  have hens' := hc (.tuple sh.ensuresΓ) (by simp [PendingShape.fields, ExternalKind.fields])
+  have hans := hc (.tuple sh.responseΓ) (by simp [PendingShape.fields, ExternalKind.fields])
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩
 

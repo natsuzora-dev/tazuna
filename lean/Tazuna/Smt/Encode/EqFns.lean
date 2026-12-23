@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 namespace G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
 
 /-- The `k`th occupied slot's item, counting on from `r`, else `dv`. -/
 def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List (Slot [s])) → SlotsValid t S → Build t (TmIn · s)
@@ -166,44 +166,44 @@ theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
 end G
 
 /-- The tests of a list of types. -/
-def EqFns (L : Layout) : List Ty → Type
+def EqFns (L : LayoutTypes) : List Ty → Type
   | [] => Unit
   | a :: ts => EqT (L.sort a) × EqFns L ts
 
 /-- `t` is a table the tests run in. -/
-def EqFns.Valid {L : Layout} : {ts : List Ty} → TermTable → EqFns L ts → Prop
+def EqFns.Valid {L : LayoutTypes} : {ts : List Ty} → TermTable → EqFns L ts → Prop
   | [], _, _ => True
   | _ :: _, t, (f, fs) => f.ok t ∧ fs.Valid t
 
-instance {L : Layout} {ts : List Ty} : Stays (α := EqFns L ts) EqFns.Valid := ⟨fun {_ _} fs h hle => by
+instance {L : LayoutTypes} {ts : List Ty} : Stays (α := EqFns L ts) EqFns.Valid := ⟨fun {_ _} fs h hle => by
   induction ts with
   | nil => trivial
   | cons a ts ih => exact ⟨fs.1.keep h.1 hle, ih _ h.2⟩⟩
 
-def EqFns.Means (T : Signatures) (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
+def EqFns.Means (T : Signatures) (M : SolverModel) (L : Layout T) : (ts : List Ty) → EqFns L ts → Prop
   | [], _ => True
   | a :: ts, (f, fs) => EqMeans (T := T) M L a f ∧ EqFns.Means T M L ts fs
 
 /-- The tests of each variant's fields. -/
-def EqFnss (L : Layout) : List (Alt Ty) → Type
+def EqFnss (L : LayoutTypes) : List (Alt Ty) → Type
   | [] => Unit
   | a :: vs => EqFns L a.tys × EqFnss L vs
 
-def EqFnss.Valid {L : Layout} : {vs : List (Alt Ty)} → TermTable → EqFnss L vs → Prop
+def EqFnss.Valid {L : LayoutTypes} : {vs : List (Alt Ty)} → TermTable → EqFnss L vs → Prop
   | [], _, _ => True
   | _ :: _, t, (f, fs) => f.Valid t ∧ fs.Valid t
 
-instance {L : Layout} {vs : List (Alt Ty)} : Stays (α := EqFnss L vs) EqFnss.Valid := ⟨fun {_ _} fs h hle => by
+instance {L : LayoutTypes} {vs : List (Alt Ty)} : Stays (α := EqFnss L vs) EqFnss.Valid := ⟨fun {_ _} fs h hle => by
   induction vs with
   | nil => trivial
   | cons a vs ih => exact ⟨Stays.le (V := EqFns.Valid) h.1 hle, ih _ h.2⟩⟩
 
-def EqFnss.Means (T : Signatures) (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
+def EqFnss.Means (T : Signatures) (M : SolverModel) (L : Layout T) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
   | [], _ => True
   | a :: vs, (fs, fss) => EqFns.Means T M L a.tys fs ∧ EqFnss.Means T M L vs fss
 
 namespace G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 /-- Whether the fields of `x` and `y` from the `j`th on, of the types `ts`, are equal. -/
 def fieldsEqT (d k : Nat) : {t : TermTable} → Nat → (ts : List Ty) → (fs : EqFns L ts) → fs.Valid t → TmIn t (.dt d) →

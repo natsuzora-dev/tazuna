@@ -10,7 +10,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind v → Type where
+inductive StepOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) : StepKind v → Type where
   | command {i : Fin v.commands.length} (o : CommandOut L v lf (v.commands.get i).rejection) : StepOut L v lf (.command i)
   | query {i : Fin v.queries.length} (o : QueryOut L (v.queries.get i).result) : StepOut L v lf (.query i)
   | response {k : Fin (shapes v).length} (o : ResponseOut L v lf) : StepOut L v lf (.response k)
@@ -19,7 +19,7 @@ inductive StepOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) : StepKind 
   | timer {j : Fin v.machines.length} {timed : (v.machines.get j).timers.isSome = true} (o : ClockOut L v lf) :
     StepOut L v lf (.timer j timed)
 
-structure EncodedStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) where
+structure EncodedStep (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) where
   out : StepOut L v lf k
   cond : Tm .bool
   codes : Tm .bool
@@ -52,7 +52,7 @@ def stepFits {v : ServiceV T} [Runnable v] (s : State v) : Input v → Prop
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 open TermTable
 
 def StepOut.Valid (X : TermTable) {k : StepKind v} : StepOut L v lf k → Prop
@@ -123,7 +123,7 @@ theorem StepOutIn.case_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v
   | clock => exact hlit
   | timer => exact hlit
 
-def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (s : State v)
+def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) (s : State v)
     {k : StepKind v} : StepOut L v lf k → Input v → Stepped v → Prop
   | .command o, .command i _ _, r => o.Rel X M L lf s i r
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel X M L ((v.queries.get i).structureFree).result r.outcome
@@ -137,7 +137,7 @@ def StepOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 open TermTable
 
 /-- What a step's terms mean (`encodeStep_keeps`): its codes' condition is exact for the input kind's handlers fitting
@@ -149,7 +149,7 @@ abbrev StepMeans [Runnable v] (P : List (AnySite T)) (X : TermTable) {n : Nat} (
   ∀ M, (X.Holds M t.codes ↔ inp.kind.pick.codesFit L.count) ∧
     (X.Holds M t.sites ↔ match inp.kind with
       | .query _ => True
-      | _ => SitesFit L P v) ∧
+      | _ => SitesFit L v) ∧
     ∀ (s : State v) (x : Input v) hc, StateRel X M L lf S s → Step.PendingInv P s → inp.decode M L hc = some x →
       X.Holds M t.codes → X.Holds M t.sites → t.out.Hit X M →
       (X.Holds M t.cond ↔ stepFits L.count L.written s x) ∧
@@ -165,7 +165,7 @@ def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput l
 variable (L P v) in
 /-- The step of the input `inp` from the state `S`: its output and condition, and the conditions that the handlers' and the
 own requests' codes fit. -/
-def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput lf senv.nT)
+def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) : Build t (EncodedIn L v lf inp.kind) :=
   have hfin := senv.ok.code.service
   match inp with
@@ -233,7 +233,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L P v lf) (inp : SymInput lf senv
 /-- A step: its codes' condition is exact for the input kind's handlers fitting and its sites' for the own requests'
 fitting; where both hold and the case holds, its condition is exact for the step fitting and, where it holds, the
 terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
-theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) (inp : SymInput lf senv.nT)
+theorem encodeStep_keeps [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) :
     (encodeStep L P v senv inp h0 S).Keeps fun X e => StepMeans P X S.val inp e.val ∧
       ∀ M, (e.val.out.Hit X M ↔ inp.hits senv.toStepEnv M (X.den M S.val.pending.id) = true) := by

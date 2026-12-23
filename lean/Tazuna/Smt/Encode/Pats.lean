@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Rels
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE
-variable {T : Signatures} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout T}
 
 theorem dens_sels {ts : List Ty} {d k : Nat} {t X : TermTable} {x : TmIn t (.dt d)} {r : SlotItems (ts.map L.sort)}
     (hr : ∀ M, r.dens X M = (List.range' 0 (ts.map L.sort).length).map fun i => M.sel d k i (X.den M x.id))
@@ -13,7 +13,7 @@ theorem dens_sels {ts : List Ty} {d k : Nat} {t X : TermTable} {x : TmIn t (.dt 
   rw [hr M, hx, sels_ctor M 0 _ (by simpa using hl), List.drop_zero]
 
 /-- What the match of a value on a pattern claims of the match's code. -/
-def Matches (M : SolverModel) (L : Layout) (X : TermTable) {Δ : List Ty} (δ : Option (Ty.dens T Δ)) {u : TermTable}
+def Matches (M : SolverModel) (L : Layout T) (X : TermTable) {Δ : List Ty} (δ : Option (Ty.dens T Δ)) {u : TermTable}
     (r : TmIn u .bool × CodesIn L Δ u) : Prop :=
   (X.Holds M r.1.tm ↔ δ.isSome) ∧ ∀ d, δ = some d → Rels M L X Δ d r.2.val
 

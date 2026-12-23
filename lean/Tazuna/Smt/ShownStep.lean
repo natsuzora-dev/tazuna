@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout) {e : Ty}
+variable (L : Layout T) {e : Ty}
 
 def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T e) → Nat → Build t (PairsIn L)
   | [], _ => .pure .nil
@@ -26,7 +26,7 @@ def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
 end
 
 section
-variable {M : SolverModel} {L : Layout} {e : Ty}
+variable {M : SolverModel} {L : Layout T} {e : Ty}
 
 theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : β → List γ} {c : γ}
     (hu : ∀ a b b', R a b → R a b' → (c ∈ g b ↔ c ∈ g b')) : {as : List α} → {bs : List β} → Forall2 R as bs →
@@ -69,9 +69,9 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
 
 theorem pending_ids {sh : PendingShape T e} (id : Nat) (fx : Ty.dens T sh.fields) (i : IdV) :
     i ∈ Ir.idsOf (sh.pending id fx).request.payload (sh.pending id fx).request.value ↔ i ∈ idsV sh.payload fx.2.1 := by
-  have hr : (Ty.tuple sh.toExternalShape.fields).isStructureFree T = true := sh.hfields
+  have hr : (Ty.tuple sh.toExternalKind.fields).isStructureFree T = true := sh.hfields
   have hin : sh.payload.isStructureFree T = true := by
-    simp only [ExternalShape.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hr; exact hr.1
+    simp only [ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hr; exact hr.1
   show i ∈ Ir.idsOf sh.payload (Ty.down (.tuple (.tuple sh.ks :: sh.payload :: [.tuple sh.ensuresΓ,
     .tuple sh.responseΓ])) sh.hStructureFree fx).2.1 ↔ _
   rw [down_snd_fst sh.hStructureFree hin fx]
@@ -80,7 +80,7 @@ theorem pending_ids {sh : PendingShape T e} (id : Nat) (fx : Ty.dens T sh.fields
 end
 
 section
-variable {L : Layout} {e : Ty}
+variable {L : Layout T} {e : Ty}
 open TermTable
 
 theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
@@ -145,7 +145,7 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
     Ir.idsOf (pendingOf lf.shapes z.1 (lf.entry z.2)).request.payload (pendingOf lf.shapes z.1 (lf.entry z.2)).request.value
   have hex : (newsIdsT L lf (slotsBy ⟨news, hn⟩)).Keeps fun X ps => ∀ M sv zs,
       SlotsDen X M (news.map PendingSlot.slot) sv →
-      Holds2 (ETab (T := lf.table) L (.dsl .fresh []) pendingEntry) zs sv →
+      Holds2 (ETab (L.toLayoutTypes.bare (T := lf.table)) (.dsl .fresh []) pendingEntry) zs sv →
       IdsExact (T := T) X M L ps.val (zs.flatMap f) := by
     unfold newsIdsT
     rcases hf : L.find? pendingEntry with _ | ⟨dP, nP⟩
@@ -159,7 +159,7 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
         | o :: os, ⟨⟨zk, zv, _, _, hr⟩, _⟩ =>
           obtain ⟨dP, nP, hf', _⟩ := (lf.relV_entry _ _).1 hr
           exact absurd (hf.symm.trans hf') (by simp)
-    have e := Layout.dtOf_eq hf
+    have e := LayoutTypes.dtOf_eq hf
     refine slotsIds_keeps _ _ fun xs => (entryIds_keeps lf.shapes 0 _).mono fun X _ h M z ⟨zk, zv, hz, _, hrv⟩ => ?_
     simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
     obtain ⟨dP', nP', hf', hra⟩ := (lf.relV_entry _ _).1 hrv

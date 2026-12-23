@@ -738,39 +738,9 @@ theorem allShapes_inSites {O N : Type} {v : ServiceIn T O N} {P : List (AnySite 
     · exact (hv.reactions x hx).react.used
   exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
 
-theorem shape_eq {e : Ty} {a b : PendingShape T e} (h : a.key = b.key) : a = b := by
-  obtain ⟨⟨x, n, i, o, j, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := a
-  obtain ⟨⟨x', n', i', o', j', ens', aΓ', ans', hf'⟩, ks', rq', hks'⟩ := b
-  simp only [PendingShape.key, ShapeKey.mk.injEq] at h
-  obtain ⟨hr, rfl, rfl, rfl, rfl, rfl, he, hs⟩ := h
-  have hrq : ks = ks' ∧ HEq rq rq' := by
-    cases rq <;> cases rq' <;> simp only [RequesterShape.key, Prod.mk.injEq, Option.some.injEq, reduceCtorEq,
-      and_false] at hr <;> obtain ⟨rfl, hr⟩ := hr <;> (try subst hr) <;> exact ⟨rfl, HEq.rfl⟩
-  obtain ⟨rfl, hrq⟩ := hrq
-  cases eq_of_heq hrq
-  have hsite : ∀ {Γ Γ' : List Ty} {t : Ty} {s : StructureFreeSite T Γ t} {s' : StructureFreeSite T Γ' t},
-      s.site.name = s'.site.name → (⟨Γ, s⟩ : (Γ : List Ty) × StructureFreeSite T Γ t) = ⟨Γ', s'⟩ := by
-    intro Γ Γ' t s s' h
-    have := AnySite.eq_of_name (a := s.any) (b := s'.any) h
-    simp only [SomeSite.mk.injEq] at this
-    obtain ⟨rfl, -, this⟩ := this
-    cases s; cases s'; cases eq_of_heq this; rfl
-  cases hsite hs
-  cases ens with
-  | command => cases ens'; rfl
-  | query s =>
-    cases ens' with
-    | query s' =>
-      obtain ⟨Γ, s⟩ := s
-      obtain ⟨Γ', s'⟩ := s'
-      simp only [Ensures.get?, Option.map_some, Option.some.injEq] at he
-      cases hsite he
-      rfl
-
 theorem mem_shapes {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ allShapes v) : sh ∈ shapes v := by
-  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape T v.event => decide (a.key = b.key))
-    (fun _ => decide_eq_true rfl) (fun _ _ e => decide_eq_true (of_decide_eq_true e).symm) h
-  rw [shape_eq (of_decide_eq_true hk)]
-  exact hy
+  obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape T v.event => a == b)
+    (fun _ => beq_self_eq_true _) (fun _ _ e => beq_iff_eq.2 (beq_iff_eq.1 e).symm) h
+  rwa [beq_iff_eq.1 hk]
 
 end Tazuna.Ir

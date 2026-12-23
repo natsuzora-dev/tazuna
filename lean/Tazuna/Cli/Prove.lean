@@ -220,7 +220,7 @@ def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout) {lf : LayoutFacts v} (senv : ServiceEnv L T.sites v lf)
+def stepAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (hc : v.caller.isStructureFree T = true)
     (here : InputStep) : (q : Question L v lf senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown (T := T) q.target))
   | ⟨inp, none, _, _, _⟩ => questionAnswerOf fun vs =>
@@ -239,8 +239,8 @@ def stepAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout) {lf : Layou
       | none => .ok (.model ((stepCex v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
-def deadlineAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout) {lf : LayoutFacts v}
-    (senv : ServiceEnv L T.sites v lf) (hc : v.caller.isStructureFree T = true)
+def deadlineAnswer [Runnable v] (chk : Checked T.sites W v) (L : Layout T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L v lf) (hc : v.caller.isStructureFree T = true)
     (deadline : DeadlineV T Nat v.data v.event) (here : InputStep) (inp : SymInput lf senv.nT) :
     Smt.Answer → Except String (QuestionAnswer (DeadlineShown T)) :=
   questionAnswerOf fun vs =>
@@ -276,7 +276,7 @@ def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
     let step := inp.kind.step sv.lf (mem_proveInputs.1 hinp).1.1
     let a := stepAsk sv.L T.sites sv.v sv.senv (c.checked sv.v sv.mem) sv.coded inp
     { inp, index := k, step,
-      ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L T.sites sv.v sv.senv inp a, rfl⟩ }
+      ask := ⟨a, rfl⟩, qs := ⟨questionsOf sv.L sv.v sv.senv inp a, rfl⟩ }
 
 theorem kindsOf_inputs (sv : CheckedService c) :
     (kindsOf c sv).map (·.inp) = proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v) :=
@@ -415,7 +415,7 @@ theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.Kind
     (f : Fault) (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
     (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hk : inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K)
-    (hfit : StepFits r.sv.L T.sites r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
+    (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L r.sv.lf (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
@@ -464,7 +464,7 @@ theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.
       ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome ∨
         step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
           ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩) →
-      (StepFits r.sv.L T.sites r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
+      (StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
         ∀ inp, r.Takes K inp → BoundObligation r.sv.L T.sites r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded False inp) →
       ((∀ tr, (embedV (T := T) r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome →
         DeadlineFits r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x tr) ∨

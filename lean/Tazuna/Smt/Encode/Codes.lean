@@ -18,47 +18,47 @@ abbrev FnCode (Args Res : TermTable → Type) := Fn Args fun u => Except EncodeG
 def term (s : SmtSort) : Coded := ⟨Tm s, fun t x => x.Valid t⟩
 def plain (α : Type) : Coded := ⟨α, fun _ _ => True⟩
 
-@[reducible] def dslCoded (s : SmtSort) (k : DslCoding) : Coded := ⟨k.Code s, fun t c => k.Valid t c⟩
+@[reducible] def dslCoded (T : Signatures) (a : List Ty) (s : SmtSort) (k : DslCoding) : Coded := ⟨k.Code T a s, fun t c => k.Valid t c⟩
 
 mutual
-@[reducible] def coded (L : Layout) : Ty → Coded
+@[reducible] def coded (L : Layout T) : Ty → Coded
   | .fn ps r => ⟨FnCode (In (codeds L ps).Valid) (In (coded L r).Valid), fun t f => f.ok t⟩
-  | .dsl k a => dslCoded (L.sort (.dsl k a)) k.coding
+  | .dsl k a => dslCoded T a (L.sort (.dsl k a)) k.coding
   | .bool => term .bool
   | .int | .point _ | .span => term .int
   | .str => term .str
   | t => term (L.sort t)
-@[reducible] def codeds (L : Layout) : List Ty → Coded
+@[reducible] def codeds (L : Layout T) : List Ty → Coded
   | [] => plain Unit
   | t :: ts => ⟨(coded L t).Code × (codeds L ts).Code, fun X c => (coded L t).Valid X c.1 ∧ (codeds L ts).Valid X c.2⟩
 end
 
 mutual
-theorem coded_le (L : Layout) : (t : Ty) → {X Y : TermTable} → {c : (coded L t).Code} → (coded L t).Valid X c → X.Le Y →
+theorem coded_le (L : Layout T) : (t : Ty) → {X Y : TermTable} → {c : (coded L t).Code} → (coded L t).Valid X c → X.Le Y →
     (coded L t).Valid Y c
   | .fn _ _, _, _, f, h, hle => f.keep h hle
   | .dsl k _, _, _, _, h, hle => DslCoding.Valid.le (c := k.coding) hle h
   | .bool, _, _, _, h, hle | .int, _, _, _, h, hle | .point _, _, _, _, h, hle | .span, _, _, _, h, hle
   | .str, _, _, _, h, hle | .list _, _, _, _, h, hle | .tuple _, _, _, _, h, hle | .adt .., _, _, _, h, hle
   | .param _, _, _, _, h, hle | .bag _, _, _, _, h, hle | .table .., _, _, _, h, hle | .id, _, _, _, h, hle => Tm.Valid.le h hle
-theorem codeds_le (L : Layout) : (ts : List Ty) → {X Y : TermTable} → {c : (codeds L ts).Code} → (codeds L ts).Valid X c →
+theorem codeds_le (L : Layout T) : (ts : List Ty) → {X Y : TermTable} → {c : (codeds L ts).Code} → (codeds L ts).Valid X c →
     X.Le Y → (codeds L ts).Valid Y c
   | [], _, _, _, _, _ => trivial
   | t :: ts, _, _, _, h, hle => ⟨coded_le L t h.1 hle, codeds_le L ts h.2 hle⟩
 end
-instance (L : Layout) (t : Ty) : Stays (coded L t).Valid := ⟨coded_le L t⟩
-instance (L : Layout) (ts : List Ty) : Stays (codeds L ts).Valid := ⟨codeds_le L ts⟩
+instance (L : Layout T) (t : Ty) : Stays (coded L t).Valid := ⟨coded_le L t⟩
+instance (L : Layout T) (ts : List Ty) : Stays (codeds L ts).Valid := ⟨codeds_le L ts⟩
 
-abbrev CodeIn (L : Layout) (t : Ty) := In (coded L t).Valid
-abbrev CodesIn (L : Layout) (ts : List Ty) := In (codeds L ts).Valid
+abbrev CodeIn (L : Layout T) (t : Ty) := In (coded L t).Valid
+abbrev CodesIn (L : Layout T) (ts : List Ty) := In (codeds L ts).Valid
 
-def CodesIn.append {L : Layout} {X : TermTable} : {a b : List Ty} → CodesIn L a X → CodesIn L b X → CodesIn L (a ++ b) X
+def CodesIn.append {L : Layout T} {X : TermTable} : {a b : List Ty} → CodesIn L a X → CodesIn L b X → CodesIn L (a ++ b) X
   | [], _, _, ys => ys
   | _ :: as, _, xs, ys => let r := CodesIn.append (a := as) ⟨xs.val.2, xs.valid.2⟩ ys; ⟨(xs.val.1, r.val), xs.valid.1, r.valid⟩
 
 
 section
-variable {L : Layout} {t : TermTable}
+variable {L : Layout T} {t : TermTable}
 
 /-- Where a type's codes are terms, they are its sort's. -/
 theorem coded_term : {a : Ty} → a.termCoded = true → coded L a = term (L.sort a)
@@ -114,10 +114,10 @@ theorem _root_.Tazuna.Smt.BuildE.KeepsOk.needs {t : TermTable} {F : TermTable �
   · exact fun _ _ _ h => nomatch h
 
 /-- A code and the condition under which it stands for its value. -/
-abbrev CondIn (L : Layout) (a : Ty) (t : TermTable) := CodeIn L a t × TmIn t .bool
+abbrev CondIn (L : Layout T) (a : Ty) (t : TermTable) := CodeIn L a t × TmIn t .bool
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 mutual
 /-- Whether `p` matches the code, and the codes it binds. -/

@@ -6,7 +6,7 @@ import Tazuna.Smt.Encode.Arith
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 theorem adt_keeps (M : SolverModel) {n : TypeName} {args : List Ty} {hs : L.sort (.adt n args) = .dt (L.dtOf (.adt n args))}
     (v : Fin (TypeDecl.altsAt T n args).length) {fs : ArgsIn t} :
@@ -16,32 +16,31 @@ theorem adt_keeps (M : SolverModel) {n : TypeName} {args : List Ty} {hs : L.sort
   (variant_keeps (M := M)).mono fun X _ x ⟨F, e⟩ y hy => (RelWith_adt L).2 ⟨F.d, F.n, F.h, by
     rw [Adt.toAlts_ofAlts, e]; simpa [RelAlts] using relAlts_inj (L := L) F.d 0 v y _ hy⟩
 
-theorem externalT_keeps {key : ExternalKey} {it : TmIn t (L.sort key.payload)} {ens ans : ArgsIn t} :
-    KeepsOk (externalT T key it ens ans) fun X x => ∃ d n k de da,
-      L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.externalsOf key.event)[k]? = some key ∧
-      (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧ (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
-      X.den M x.id = .ctor d k [X.den M it.id, .ctor de 0 (X.dens M ens.val), .ctor da 0 (X.dens M ans.val)] :=
-  .look fun F _ => .look fun k hk => .look fun de hde => .look fun da hda => .ofG <|
-    .bind (ctor_keeps _ _ _) fun h1 e he => .bind (ctor_keeps _ _ _) fun h2 a ha => .bind (ctor_keeps _ _ _) fun h3 x hx X hX => by
-      obtain ⟨hkk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (needLazy_ok.1 hk)
-      refine ⟨F.d, F.n, k, de, da, F.h, by rw [List.getElem?_eq_getElem hkk, eq_of_beq hsame], tupleD_ok hde, tupleD_ok hda, ?_⟩
-      refine (hx X hX M).trans ?_
-      simp only [TermTable.dens, List.map_cons, List.map_nil, ArgsIn.cons, ArgsIn.one, ArgsIn.nil]
-      rw [show X.den M (e.lift h2).tm.id = _ from he X (by le_chain) M, show X.den M a.tm.id = _ from ha X (by le_chain) M]
-      rfl
+theorem requestT_keeps {e : Ty} {k : RequestKind T e} {fields : BuildE t ArgsIn} {P : TermTable → (Ty.tuple k.fields).den0 T → Prop}
+    (hf : KeepsOk fields fun X xs => ∀ x, P X x → RelStructureFrees L k.fields x (X.dens M xs.val)) :
+    KeepsOk (requestT (L := L) k fields) fun X r => ∀ x, P X x → RequestRel L (k.request x) (X.den M r.id) :=
+  .look fun F _ => .look fun i hi => .bind hf fun h1 xs hxs => .ofG <| .bind (ctor_keeps _ _ _) fun h2 r hr X hX x hx => by
+    obtain ⟨hik, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (needLazy_ok.1 hi)
+    exact ⟨F.d, F.n, i, k, _, F.h, by rw [List.getElem?_eq_getElem hik, eq_of_beq hsame], hr X hX M, x, rfl,
+      hxs X (by le_chain) x hx⟩
 
-theorem ownT_keeps {key : OwnKey} {it : TmIn t (L.sort key.payload)} {ans : ArgsIn t} :
-    KeepsOk (ownT T key it ans) fun X x => ∃ d n k da,
-      L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
-      (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
-      X.den M x.id = .ctor d ((L.externalsOf key.event).length + k) [X.den M it.id, .ctor da 0 (X.dens M ans.val)] :=
-  .look fun F _ => .look fun k hk => .look fun da hda => .ofG <|
-    .bind (ctor_keeps _ _ _) fun h1 a ha => .bind (ctor_keeps _ _ _) fun h2 x hx X hX => by
-      obtain ⟨hkk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (needLazy_ok.1 hk)
-      refine ⟨F.d, F.n, k, da, F.h, by rw [List.getElem?_eq_getElem hkk, eq_of_beq hsame], tupleD_ok hda, ?_⟩
-      refine (hx X hX M).trans ?_
-      simp only [TermTable.dens, List.map_cons, List.map_nil, ArgsIn.cons, ArgsIn.one, ArgsIn.nil]
-      exact congrArg (fun a => Val.ctor F.d _ [_, a]) (ha X (by le_chain) M)
+theorem captured_keeps {Γ : List Ty} {env : ArgsIn t} :
+    KeepsOk (variant (L := L) T (.tuple Γ) 0 env) fun X r => ∀ x : (Ty.tuple Γ).den0 T, RelStructureFrees L Γ x (X.dens M env.val) →
+      RelStructureFree L (.tuple Γ) x (X.den M r.id) :=
+  (variant_keeps (M := M)).mono fun _ _ _ ⟨F, e⟩ _ hx => (RelWith_tuple _).2 ⟨F.d, F.n, _, F.h, e, hx⟩
+
+theorem externalT_keeps {e : Ty} {k : ExternalKind T e} {it : TmIn t (L.sort k.payload)} {ens ans : ArgsIn t} :
+    KeepsOk (externalT (L := L) k it ens ans) fun X r => ∀ x : (Ty.tuple k.fields).den0 T, RelStructureFree L k.payload x.1 (X.den M it.id) ∧
+      RelStructureFrees L k.ensuresΓ x.2.1 (X.dens M ens.val) ∧ RelStructureFrees L k.responseΓ x.2.2.1 (X.dens M ans.val) →
+      RequestRel L (.external (k.request x)) (X.den M r.id) :=
+  requestT_keeps (k := .external k) (.bind captured_keeps fun h1 e he => .bind captured_keeps fun h2 a ha =>
+    .ok fun X hX x ⟨hx, hx1, hx2⟩ => ⟨_, _, rfl, hx, _, _, rfl, he X (by le_chain) x.2.1 hx1, _, _, rfl, ha X (by le_chain) x.2.2.1 hx2, rfl⟩)
+
+theorem ownT_keeps {e : Ty} {k : OwnKind T e} {it : TmIn t (L.sort k.payload)} {ans : ArgsIn t} :
+    KeepsOk (ownT (L := L) k it ans) fun X r => ∀ x : (Ty.tuple k.fields).den0 T, RelStructureFree L k.payload x.1 (X.den M it.id) ∧
+      RelStructureFrees L k.site.Γ x.2.1 (X.dens M ans.val) → RequestRel L (.own (k.request x)) (X.den M r.id) :=
+  requestT_keeps (k := .own k) (.bind captured_keeps fun h1 a ha =>
+    .ok fun X hX x ⟨hx, hx1⟩ => ⟨_, _, rfl, hx, _, _, rfl, ha X (by le_chain) x.2.1 hx1, rfl⟩)
 
 section
 variable {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (wins : Int → Int → Bool) (key : α → Int)

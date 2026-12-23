@@ -9,7 +9,7 @@ open Tazuna.Ir
 section
 variable {v : ServiceV T}
 
-theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) →
+theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (SiteOf T) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0 T) → ∀ f ∈ (k.fn env).get?, ∃ s ∈ k.get?, f.asSite = s.2.any
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
@@ -29,7 +29,7 @@ theorem pendingOf_reach {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Re
   | _, sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _, _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
     {coded : StateCoded L lf}
 
 theorem decode_inv {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W) {X : TermTable} {S : SymState L v}
@@ -48,7 +48,7 @@ theorem decode_inv {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P
     exact key _ lf.shapes_eq _
 
 theorem ask_soundOf [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf)
+    (senv : ServiceEnv L v lf)
     {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L P v senv chk coded inp = a)
     {q : TypedScript} (hle : a.kind.tab.Le q.asked.tab) {goal : Tm .bool} {ctx : List (Tm .bool)}
     (hq : q.asked.val.context = a.kind.targetsContext ++ ctx ∧ q.asked.val.asserts = [goal])
@@ -84,7 +84,7 @@ theorem ask_soundOf [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (
       ((TermTable.Holds.le hX hv.sites.1).2 hsites) hhit).2.1 ((TermTable.Holds.le hX hv.cond.1).2 hcond)⟩
 
 theorem cti_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf)
+    (senv : ServiceEnv L v lf)
     (inp : SymInput lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L P v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)

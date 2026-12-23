@@ -6,7 +6,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-structure CommandOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) extends AdmitOut where
+structure CommandOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) extends AdmitOut where
   name : String
   decided : DecideOut L v lf rej
   finish : FinishOut L v lf
@@ -25,25 +25,25 @@ def decidedFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (s 
 
 end
 
-structure CommandOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+structure CommandOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : CommandOut L v lf rej) : Prop where
   admit : o.toAdmitOut.Valid X
   decided : o.decided.Valid X
   finish : o.finish.Valid X
 
-theorem CommandOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : CommandOut L v lf rej}
+theorem CommandOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : CommandOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.admit.le hle, h.decided.le hle, h.finish.le hle⟩
 
 /-- A command's out lines whose terms are in `u`: the plain record with one proof. -/
-abbrev CommandIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
+abbrev CommandIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
   In (α := CommandOut L v lf rej) CommandOut.Valid
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A command's step: its admission, its decision and the second half, and its condition. -/
-def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.commands.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
     Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
@@ -71,7 +71,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
 
 end
 
-def CommandOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (lf : LayoutFacts v)
+def CommandOut.Rel (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v)
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v lf rej) (r : Stepped v) : Prop :=
   o.name = (v.commands.get i).name ∧ if (X.den M o.callerOk.id).toBool then
     match brokenIn X M o.rules with
@@ -87,7 +87,7 @@ def CommandOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV 
   else r = ⟨s, .halted (.invalid .callers), [], []⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
 def commandFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (x : CommandV T v.data v.event v.caller)
@@ -98,14 +98,14 @@ def commandFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (x : C
     (Step.broken (rulesAt x.validates payload) = [] →
       x.decide.appFits S (ctx, ()) ∧ decidedFits S w { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
 
-theorem encodeCommand_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeCommand_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.commands.length) {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J)
         {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
     (encodeCommand L senv i live h0 S sc si).Keeps fun X r =>
       ∀ M, RuleV.fits L.count (v.commands.get i).validates → ((v.commands.get i).decide.toClosure.fits L.count).1 →
         RuleV.fits L.count (v.commands.get i).ensures → (v.apply.toClosure.fits L.count).1 →
-        RuleV.fits L.count v.invariants → SitesFit L P v →
+        RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s : State v), Step.PendingInv P s → StateRel X M L lf S.val s → ∀ caller payload,
         RelV (T := T) L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (X.den M sc.id) →
         RelV (T := T) L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).structureFree).payload payload)

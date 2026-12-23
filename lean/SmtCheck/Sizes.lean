@@ -15,7 +15,7 @@ def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
   return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] built.tab [r], base)
 
 /-- Search's run of `d` steps (`depthChain`), its goal true. -/
-def unroll (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (d : Nat) : Except String AnyScript :=
+def unroll (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (d : Nat) : Except String AnyScript :=
   have : Runnable f.v := f.c.runnable f.hv
   let p := depthChain L f.T.sites f.v senv d
   let U := p.val.val

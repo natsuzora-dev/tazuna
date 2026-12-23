@@ -56,11 +56,11 @@ def fieldT {s : SmtSort} (d j : Nat) : {t : TermTable} → TmIn t (.dt d) → Na
     (fieldT d j (x.lift (by le_chain)) (k + 1) n).bind fun h3 b => ite (c.lift (by le_chain)) (a.lift h3) b
 end G
 
-abbrev Found.termT {L : Layout} {a : Ir.Ty} {t : TermTable} (F : Found L a) (x : TmIn t (.dt F.d))
-    (hs : L.sort a = .dt (L.dtOf a) := by rfl) : TmIn t (L.sort a) := x.cast (by rw [hs, Layout.dtOf_eq F.h])
+abbrev Found.termT {L : LayoutTypes} {a : Ir.Ty} {t : TermTable} (F : Found L a) (x : TmIn t (.dt F.d))
+    (hs : L.sort a = .dt (L.dtOf a) := by rfl) : TmIn t (L.sort a) := x.cast (by rw [hs, LayoutTypes.dtOf_eq F.h])
 
 open Tazuna.Ir BuildE G
-variable {T : Signatures} {L : Layout} {t : TermTable}
+variable {T : Signatures} {L : Layout T} {t : TermTable}
 
 def CodesIn.hd {a : Ty} {ts : List Ty} (c : CodesIn L (a :: ts) t) : CodeIn L a t := ⟨c.val.1, c.valid.1⟩
 def CodesIn.tl {a : Ty} {ts : List Ty} (c : CodesIn L (a :: ts) t) : CodesIn L ts t := ⟨c.val.2, c.valid.2⟩
@@ -213,23 +213,24 @@ where
     (mapT TmIn.plain ks.val fun h k' hk => (lt (k.lift h) ⟨k'.id, (ks.valid k' hk).le h⟩).bind fun _ c => G.not c).bind fun h1 qs =>
     (G.countT (S.lift h1) qs).bind fun h2 n => (G.int 1).bind fun h3 o => G.eq (n.lift h3) o
 
-/-- An external request's term: its key's variant of the request type at the payload and both closures' environments. -/
-def externalT (T : TypeTable) (key : ExternalKey) (payload : TmIn t (L.sort key.payload)) (ens response : ArgsIn t) :
-    BuildE t (TmIn · (L.sort (.dsl .request [key.event]))) :=
-  look (Found.of L T (.dsl .request [key.event])) fun F _ =>
-  look (needLazy (fun _ => lacksKind T key.name.name key.fields) ((L.externalsOf key.event).findIdx? (· == key))) fun k _ =>
-  look (tupleD L T key.ensures.keyΓ) fun de _ => look (tupleD L T key.response.Γ) fun da _ =>
-  ofG ((ctor de 0 ens).bind fun h1 e => (ctor da 0 (response.lift h1)).bind fun h2 a =>
-    (ctor F.d k (.cons (payload.lift (by le_chain)) (.cons (e.lift h2) (.one a)))).bind fun _ x =>
-    .pure (F.termT x))
+/-- A request's term: its kind's constructor at the fields `fields` builds. -/
+def requestT {e : Ty} (k : RequestKind T e) (fields : BuildE t ArgsIn) :
+    BuildE t (TmIn · (L.sort (.dsl .request [e]))) :=
+  look (Found.of L T (.dsl .request [e])) fun F _ =>
+  look (needLazy (fun _ => lacksKind T k.handle.name k.fields) ((L.requestsOf e).findIdx? (· == k))) fun i _ =>
+  bindE fields fun _ xs => ofG ((ctor F.d i xs).bind fun _ x => .pure (F.termT x))
 
-/-- A request to the service itself: its key's variant at the payload and the response closure's environment. -/
-def ownT (T : TypeTable) (key : OwnKey) (payload : TmIn t (L.sort key.payload)) (response : ArgsIn t) :
-    BuildE t (TmIn · (L.sort (.dsl .request [key.event]))) :=
-  look (Found.of L T (.dsl .request [key.event])) fun F _ =>
-  look (needLazy (fun _ => lacksKind T key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))) fun k _ =>
-  look (tupleD L T key.response.Γ) fun da _ =>
-  ofG ((ctor da 0 response).bind fun h1 a => (ctor F.d ((L.externalsOf key.event).length + k) (.cons (payload.lift h1) (.one a))).bind fun _ x =>
-    .pure (F.termT x))
+/-- An external request at a payload and at what its two functions captured. -/
+def externalT {e : Ty} (k : ExternalKind T e) (payload : TmIn t (L.sort k.payload))
+    (ens response : ArgsIn t) : BuildE t (TmIn · (L.sort (.dsl .request [e]))) :=
+  requestT (.external k) <|
+    bindE (variant (L := L) T (.tuple k.ensuresΓ) 0 ens) fun h1 e =>
+    bindE (variant (L := L) T (.tuple k.responseΓ) 0 (response.lift h1)) fun h2 a =>
+    .pure (.ok (.cons (payload.lift (by le_chain)) (.cons (e.lift h2) (.one a))))
+
+/-- A request to the service itself at a payload and at what its `on_response` captured. -/
+def ownT {e : Ty} (k : OwnKind T e) (payload : TmIn t (L.sort k.payload))
+    (response : ArgsIn t) : BuildE t (TmIn · (L.sort (.dsl .request [e]))) :=
+  requestT (.own k) <| bindE (variant (L := L) T (.tuple k.site.Γ) 0 response) fun h1 a => .pure (.ok (.cons (payload.lift h1) (.one a)))
 
 end Tazuna.Smt

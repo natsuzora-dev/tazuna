@@ -16,7 +16,7 @@ theorem mem_unrollCases {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {respons
   exact ⟨fun ⟨_, ⟨_, h⟩, e⟩ => e ▸ h, fun h => ⟨_, ⟨c.kind.mem_all, h⟩, rfl⟩⟩
 
 section
-variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 def placeCases (lf : LayoutFacts v) : List (StepCase v n) → Nat → List (SymInput lf n) × Nat
   | [], b => ([], b)
@@ -30,7 +30,7 @@ abbrev placedInputs (i b : Nat) : List (SymInput lf n) × Nat :=
 end
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- The state `a` where `c` holds, else `b`. -/
@@ -69,12 +69,12 @@ theorem StateIn.ite_keeps (lf : LayoutFacts v) {t : TermTable} (c : TmIn t .bool
     exact fun h => ⟨e1 ▸ h.data, e2.trans h.now, e3.trans h.fresh, e4.trans h.nextId, e5 ▸ h.pending, e6 h.machines⟩
 end
 
-def FinishOut.state {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (fo : FinishOut L v lf) (now : Tm .int) : SymState L v :=
+def FinishOut.state {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (fo : FinishOut L v lf) (now : Tm .int) : SymState L v :=
   ⟨fo.settle.terms.done.data, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
 /-- Whether the cascade neither faults nor overflows, every invariant holds and no instance check is broken. -/
-def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
+def FinishIn.ok {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
     Build t (TmIn · .bool) :=
   (SettleIn.faultT ⟨fo.val.settle, fo.valid.settle⟩).bind fun h1 ft =>
   (G.not ft).bind fun h2 nf =>
@@ -84,7 +84,7 @@ def FinishIn.ok {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTabl
   G.andT (nf.lift (by le_chain)) r
 
 open TermTable in
-theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
+theorem FinishIn.ok_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
     fo.ok.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       ¬ (X.Holds M fo.val.settle.terms.fault ∨ X.Holds M fo.val.settle.over) ∧
         (∀ p ∈ fo.val.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.val.checks.toList, instBroken X M cs = []) := by
@@ -99,21 +99,21 @@ theorem FinishIn.ok_holds {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t 
   rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
     hck X (by le_chain) M]
 
-theorem FinishOut.state_valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
+theorem FinishOut.state_valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
   ⟨hf.settle.terms.done.data, hn, hf.settle.terms.fresh, hf.settle.terms.done.nextId, hf.pending, hf.settle.terms.done.tables⟩
 
-structure StepAfter (L : Layout) (v : ServiceV T) where
+structure StepAfter (L : Layout T) (v : ServiceV T) where
   taken : Tm .bool
   state : SymState L v
 
-structure StepAfter.Valid {L : Layout} {v : ServiceV T} (X : TermTable) (a : StepAfter L v) : Prop where
+structure StepAfter.Valid {L : Layout T} {v : ServiceV T} (X : TermTable) (a : StepAfter L v) : Prop where
   taken : a.taken.Valid X
   state : a.state.Valid X
 
-abbrev StepAfterIn (L : Layout) (v : ServiceV T) := In (α := StepAfter L v) StepAfter.Valid
+abbrev StepAfterIn (L : Layout T) (v : ServiceV T) := In (α := StepAfter L v) StepAfter.Valid
 
-@[inline] def StepAfterIn.of {L : Layout} {v : ServiceV T} {t : TermTable} (taken : TmIn t .bool) (state : StateIn L v t) :
+@[inline] def StepAfterIn.of {L : Layout T} {v : ServiceV T} {t : TermTable} (taken : TmIn t .bool) (state : StateIn L v t) :
     StepAfterIn L v t := ⟨⟨taken.tm, state.val⟩, taken.valid, state.valid⟩
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
@@ -121,7 +121,7 @@ notEnabled, `Outcome.taken`), and the state after it where it does. Where the st
 end's; a rejected command's is the state past one counter (`Step.haltState`); elsewhere it is Invalid, notEnabled, a
 fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
 enable are notEnabled, so no run takes them. -/
-def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
+def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
     (inp : SymInput lf n) → StepOutIn L v lf inp.kind t → Build t (StepAfterIn L v) :=
   fun inp o => match inp, o.val, o.valid with
   | ⟨⟨.command _, _⟩, _⟩, .command o, ho =>
@@ -169,7 +169,7 @@ def StepOut.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {
     .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
 
 section
-variable (L : Layout) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
+variable (L : Layout T) {P : List (AnySite T)} {v : ServiceV T} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} (fresh : TmIn t .int) :
@@ -206,14 +206,14 @@ end
 
 /-- A kind a step of an unrolled run may take: its input, its step's out lines, and whether the step takes it
 (`selectsT`). -/
-structure KindStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure KindStep (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   inp : SymInput lf n
   out : StepOut L v lf inp.kind
   picks : Tm .bool
 
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's
 terms, and the id positions its out lines show, each under the condition that the step takes the kind that shows it. -/
-structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure UnrollStep (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   sel : Tm .int
   before : SymState L v
   after : SymState L v
@@ -222,7 +222,7 @@ structure UnrollStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
 
 /-- Whether the selector `sel` takes the kind of `inp`, whose step has the terms `o`: it names the kind and the model
 is in the case the terms ask about (for a response, that its slot holds the request). -/
-def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
+def selectsT {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
     (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) : Build t (TmIn · .bool) :=
   (G.int inp.kind.pick.place).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
@@ -231,7 +231,7 @@ def selectsT {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : T
 
 open TermTable in
 /-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
-theorem selectsT_keeps {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
+theorem selectsT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
     (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) :
     (selectsT sel inp o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       X.den M sel.id = .int inp.kind.pick.place ∧ o.val.Hit X M) := by
@@ -305,7 +305,7 @@ theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps :
 
 /-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps,
 and the state its last step leaves (the initial state where it has none). -/
-structure UnrollBase (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure UnrollBase (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
@@ -320,12 +320,12 @@ inductive StepGoal where
   | taken
   | breaks (g : FaultTarget)
 
-structure KindPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure KindPart (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   kind : KindStep L v lf n
   assert : Tm .bool
   after : SymState L v
 
-structure StepPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure StepPart (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   tys : List Ty
   sorts : List SmtSort
   asserts : List (Tm .bool)
@@ -334,7 +334,7 @@ structure StepPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) 
 
 /-- What some steps add to an unrolled run: the types of their constants and their sorts, their assertions, the steps,
 and the state the last step leaves (the state they start from where there is none). -/
-structure UnrollPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure UnrollPart (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   tys : List Ty
   sorts : List SmtSort
   asserts : List (Tm .bool)
@@ -342,17 +342,17 @@ structure UnrollPart (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
   last : SymState L v
 
 section
-variable (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+variable (L : Layout T) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
 
 def initBase : UnrollBase L v lf senv.nT := ⟨senv.datatypes, [], [], [], [], senv.init⟩
 
 end
 
-def UnrollStep.taken {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel)
+def UnrollStep.taken {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel)
     (st : UnrollStep L v lf n) : Option (KindStep L v lf n) :=
   st.kinds.find? fun k => (X.denOf M k.picks.id).toBool
 
-def UnrollStep.decode {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel) (L : Layout)
+def UnrollStep.decode {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (X : TermTable) (M : SolverModel) (L : Layout T)
     (hc : v.caller.isStructureFree T = true) (st : UnrollStep L v lf n) : Option (Input v) := do
   let k ← st.taken X M
   k.inp.decode M L hc

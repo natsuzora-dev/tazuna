@@ -341,8 +341,8 @@ def termsIn {t : TermTable} (xs : List (TmIn t .bool)) : TmsIn .bool t :=
   ⟨xs.map (·.tm), fun _ h => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 h; exact x.valid⟩
 
 /-- The assertions `body` builds in a table of their own, with the variables `vars`, the first shown. -/
-def tableScript (L : Layout) (vars : List SmtSort) (body : BuildE TermTable.empty (TmsIn .bool)) :
-    Except String (Layout × AnyScript) := do
+def tableScript (L : Layout T) (vars : List SmtSort) (body : BuildE TermTable.empty (TmsIn .bool)) :
+    Except String (Layout T × AnyScript) := do
   let some dts := L.datatypes? T | throw "no datatypes"
   let asserts ← enc body.val
   pure (L, ← Script.ofNodes dts vars false [0] body.tab asserts.val)
@@ -350,8 +350,8 @@ def tableScript (L : Layout) (vars : List SmtSort) (body : BuildE TermTable.empt
 /-- The slots of a type: `base`'s, or more where a list literal of `lits` is longer. -/
 def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
-def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × AnyScript) := do
-  let L := Layout.addTys (listSlots slots (e.collect litsV)) T {} (e.collect tysV)
+def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout T × AnyScript) := do
+  let L : Layout T := (LayoutTypes.addTys (listSlots slots (e.collect litsV)) (fun _ => []) T {} (e.collect tysV)).bare
   let some srt := L.sort? t | throw "no sort"
   if h : t.termCoded = true then
     tableScript L [srt] <| .bindE (encode (L := L) (Nat.le_refl 0) e ⟨.nil, nofun⟩ ⟨(), trivial⟩) fun _ c =>
@@ -364,8 +364,8 @@ def noGlobals {t : Ty} (r : T.GlobalBelow 0 t) : t.den T := (r.2.elim fun k h =>
 def freshOf (label : Str) : Expr T 0 [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
-def freshScript (step : Nat) (index : Str) : Except String (Layout × AnyScript) := do
-  let L := Layout.addTys (fun _ => 3) T {} [.id]
+def freshScript (step : Nat) (index : Str) : Except String (Layout T × AnyScript) := do
+  let L : Layout T := (LayoutTypes.addTys (fun _ => 3) (fun _ => []) T {} [.id]).bare
   let some srt := L.sort? .id | throw "no sort"
   tableScript L [srt, .int] <| .bindE (.ofG (G.var (L.sort (.dsl .fresh [])) 1)) fun _ source =>
     .bindE (encode (L := L) (Nat.le_refl 0) (freshOf index) ⟨.nil, nofun⟩ (CodeIn.ofTerm (a := .dsl .fresh []) rfl source).single) fun h1 c =>
@@ -376,7 +376,9 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × AnyScript)
 /-- The names and responses' functions of the own requests the service `name`'s layout codes. -/
 def ownsOf (s : Steps) (name : String) : Except String (List (String × String)) := do
   let f ← s.service name
-  pure ((svcLayout f.lf 2).owns.map fun k => (k.name.name, k.response.site.global.name))
+  pure (((svcLayout f.lf 2).requests.filterMap fun
+    | ⟨_, .own k⟩ => some (k.handle.name, k.site.site.name.global.name)
+    | ⟨_, .external _⟩ => none))
 
 def ownKindsCheck (s : Steps) : IO Bool := do
   let mut ok := true

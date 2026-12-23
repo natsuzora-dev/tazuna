@@ -6,20 +6,19 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
-namespace Layout
+namespace LayoutTypes
 variable {T : TypeTable}
 
-/-- Every type of `L` has a sort under the table `T`, and `L`'s kinds are `K`'s. -/
-def AllSorted (K L : Layout) (T : TypeTable) : Prop :=
-  (∀ p ∈ L.types, p.1.sorted T = true) ∧ L.externals = K.externals ∧ L.owns = K.owns
+/-- Every type of `L` has a sort under the table `T`. -/
+def AllSorted (L : LayoutTypes) (T : TypeTable) : Prop := ∀ p ∈ L.types, p.1.sorted T = true
 
-theorem allSorted_push {K L : Layout} (h : AllSorted K L T) {t : Ty} (ht : t.sorted T = true) (n : Nat) :
-    AllSorted K (L.push t n) T := by
+theorem allSorted_push {L : LayoutTypes} (h : AllSorted L T) {t : Ty} (ht : t.sorted T = true) (n : Nat) :
+    AllSorted (L.push t n) T := by
   unfold push; split
   · exact h
-  · refine ⟨fun p hp => ?_, h.2⟩
+  · refine fun p hp => ?_
     rcases List.mem_append.1 hp with hp | hp
-    · exact h.1 p hp
+    · exact h p hp
     · simp only [List.mem_singleton] at hp; subst hp; exact ht
 
 theorem sortables_mem : {ts : List Ty} → Ty.sortables T ts = true → ∀ t ∈ ts, t.sortable T = true
@@ -27,22 +26,22 @@ theorem sortables_mem : {ts : List Ty} → Ty.sortables T ts = true → ∀ t �
   | _ :: _, h, t, .tail _ ht => by simp only [Ty.sortables, Bool.and_eq_true] at h; exact sortables_mem h.2 t ht
 
 section
-variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout} {K : Layout}
+variable {slots : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes}
 
-theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).sortable T = true → AllSorted K (dsl L k a) T) :
-    (L : Layout) → AllSorted K L T → (t : Ty) → t.sortable T = true → AllSorted K (addTyWith slots dsl T L t) T
+theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted L T → (Ty.dsl k a).sortable T = true → AllSorted (dsl L k a) T) :
+    (L : LayoutTypes) → AllSorted L T → (t : Ty) → t.sortable T = true → AllSorted (addTyWith slots dsl T L t) T
   | L, h, .tuple ts, ht => by
     have hs : Ty.sorteds T ts = true := by simpa [Ty.sortable] using ht
     have hm : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sorteds_iff] using hs
     rw [addTyWith_tuple]
-    exact allSorted_push (foldlMem_inv (P := (AllSorted K · T)) ts L _
+    exact allSorted_push (foldlMem_inv (P := (AllSorted · T)) ts L _
       (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm u hu))) h) (by simpa using hs) _
   | L, h, .adt i a, ht => by
     have hs : (Ty.adt i a).sorted T = true := by simpa [Ty.sortable] using ht
     have hm : ∀ v ∈ TypeDecl.altsAt T i a, ∀ u ∈ v.tys, u.sorted T = true := by simpa using hs
     rw [addTyWith_adt]
-    exact allSorted_push (foldlMem_inv (P := (AllSorted K · T)) _ L _ (fun v hv L h =>
-      foldlMem_inv (P := (AllSorted K · T)) v.tys L _
+    exact allSorted_push (foldlMem_inv (P := (AllSorted · T)) _ L _ (fun v hv L h =>
+      foldlMem_inv (P := (AllSorted · T)) v.tys L _
         (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm v hv u hu))) h) h) hs _
   | L, h, .id, _ => by rw [addTyWith]; exact allSorted_push h (by simp) _
   | L, h, .list t, ht => by
@@ -64,42 +63,39 @@ theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).so
   | L, h, .fn ps r, ht => by
     simp only [Ty.sortable, Bool.and_eq_true] at ht
     rw [addTyWith_fn]
-    exact allSorted_addTyWith hd _ (foldlMem_inv (P := (AllSorted K · T)) ps L _
+    exact allSorted_addTyWith hd _ (foldlMem_inv (P := (AllSorted · T)) ps L _
       (fun u hu L h => allSorted_addTyWith hd L h u (sortables_mem ht.1 u hu)) h) r ht.2
   | L, h, .dsl k a, ht => by rw [addTyWith]; exact hd L k a h ht
   | _, h, .int, _ | _, h, .str, _ | _, h, .point _, _ | _, h, .param _, _ | _, h, .span, _ | _, h, .bool, _ => by
     rw [addTyWith]; exact h
 termination_by _ _ t => t.size T
 
-theorem allSorted_addTysWith (hd : ∀ L k a, AllSorted K L T → (Ty.dsl k a).sortable T = true → AllSorted K (dsl L k a) T)
-    (L : Layout) (h : AllSorted K L T) (ts : List Ty) (ht : ∀ t ∈ ts, t.sortable T = true) :
-    AllSorted K (addTysWith slots dsl T L ts) T :=
-  foldlMem_inv (P := (AllSorted K · T)) ts L _ (fun u hu L h => allSorted_addTyWith hd L h u (ht u hu)) h
+theorem allSorted_addTysWith (hd : ∀ L k a, AllSorted L T → (Ty.dsl k a).sortable T = true → AllSorted (dsl L k a) T)
+    (L : LayoutTypes) (h : AllSorted L T) (ts : List Ty) (ht : ∀ t ∈ ts, t.sortable T = true) :
+    AllSorted (addTysWith slots dsl T L ts) T :=
+  foldlMem_inv (P := (AllSorted · T)) ts L _ (fun u hu L h => allSorted_addTyWith hd L h u (ht u hu)) h
 
 end
 
-theorem allSorted_fold {K : Layout} (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, Ty.sorteds T fs = true) →
-    (L : Layout) → AllSorted K L T → AllSorted K (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) T
+theorem allSorted_fold (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, Ty.sorteds T fs = true) →
+    (L : LayoutTypes) → AllSorted L T → AllSorted (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) T
   | [], _, _, h => h
   | fs :: fss, hf, L, h => allSorted_fold slots fss (fun fs' h' => hf fs' (by simp [h'])) _
       (allSorted_addTysWith (fun _ _ _ h _ => h) L h fs fun t ht =>
         sortable_of_sorted t (by have := hf fs (by simp); simp only [Ty.sorteds_iff] at this; exact this t ht))
 
-theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L T)
-    (hk : ∀ e, ∀ fs ∈ L.requestFields e, Ty.sorteds T fs = true) (ts : List Ty) (hts : ∀ t ∈ ts, t.sortable T = true) :
-    AllSorted L (addTys slots T L ts) T := by
+theorem allSorted_addTys (slots : Ty → Nat) (F : Ty → List (List Ty)) (L : LayoutTypes) (hL : AllSorted L T)
+    (hk : ∀ e, ∀ fs ∈ F e, Ty.sorteds T fs = true) (ts : List Ty) (hts : ∀ t ∈ ts, t.sortable T = true) :
+    AllSorted (addTys slots F T L ts) T := by
   unfold addTys
   refine allSorted_addTysWith ?_ L hL ts hts
   intro L' k a h' hka
   split
   · rename_i e
-    show AllSorted L (addRequest _ T L' e) T
-    have hf : L'.requestFields e = L.requestFields e := by
-      simp [requestFields, externalsOf, ownsOf, h'.2.1, h'.2.2]
-    exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable] using hka) _
+    exact allSorted_push (allSorted_fold _ _ (hk e) L' h') (by simpa [Ty.sortable] using hka) _
   · exact h'
 
-end Layout
+end LayoutTypes
 
 theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
@@ -129,65 +125,72 @@ theorem mem_eventTys {v : ServiceV T} {Γ : List Ty} {u e : Ty} {s : StructureFr
   rw [mem_dedupBy ty_same_iff]
   exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, h, rfl⟩)
 
-/-- The layout's kinds have sorted, structure-free fields under the service's layout table, which reads them. -/
-theorem kindsOf_fields {v : ServiceV T} (lf : LayoutFacts v) :
-    (∀ k ∈ (Layout.kindsOf lf).externals,
-      Ty.sorteds lf.table k.fields = true ∧ (Ty.tuple k.fields).isStructureFree lf.table = true) ∧
-    ∀ k ∈ (Layout.kindsOf lf).owns,
-      Ty.sorteds lf.table k.fields = true ∧ (Ty.tuple k.fields).isStructureFree lf.table = true := by
-  refine ⟨fun k hk => ?_, fun k hk => ?_⟩
-  · simp only [Layout.kindsOf] at hk
-    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
-    exact hk.2
-  · simp only [Layout.kindsOf] at hk
-    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
-    exact hk.2
+theorem Layout.external_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k : ExternalKind T e} :
+    ⟨e, .external k⟩ ∈ (Layout.kindsOf lf).requests ↔
+      (e ∈ eventTys v (reachSites lf.uses v) ∧
+        ∃ sh ∈ externalShapesAt v.declared e (reachSites lf.uses v), sh.toExternalKind = k) ∧
+      Ty.sorteds lf.table k.fields = true := by
+  have h : ⟨e, .external k⟩ ∈ (Layout.kindsOf lf).requests ↔
+      ⟨e, k⟩ ∈ Layout.externalKinds lf (eventTys v (reachSites lf.uses v)) (reachSites lf.uses v) := by
+    simp only [Layout.kindsOf, List.mem_append, List.mem_map]
+    constructor
+    · rintro (⟨x, hx, he⟩ | ⟨x, -, he⟩) <;> cases he
+      exact hx
+    · exact fun h => .inl ⟨_, h, rfl⟩
+  rw [h, mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, List.mem_flatMap]
+  refine and_congr_left fun _ => ⟨?_, fun ⟨he, sh, hsh, hk⟩ => ⟨e, he, List.mem_map.2 ⟨sh, hsh, by rw [hk]⟩⟩⟩
+  rintro ⟨e', he, hk⟩
+  obtain ⟨sh, hsh, hk⟩ := List.mem_map.1 hk
+  cases hk
+  exact ⟨he, sh, hsh, rfl⟩
 
-theorem allSorted_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} :
-    Layout.AllSorted (Layout.kindsOf lf) (Layout.ofService lf bnd) lf.table := by
-  obtain ⟨hK, hO⟩ := kindsOf_fields lf
-  exact Layout.allSorted_addTys (stepSlots v bnd (heldColls lf) (reachLits lf.uses v) (reachCaps v))
-    { Layout.kindsOf lf with written := bnd.written } ⟨(fun _ h => nomatch h), rfl, rfl⟩ (fun e fs hfs => by
-      simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
-        List.mem_filter] at hfs
-      rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
-      · exact (hK k hk).1
-      · exact (hO k hk).1)
-      ((stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table))
-      (fun t ht => (List.mem_filter.1 ht).2)
+theorem Layout.own_mem_kindsOf {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k : OwnKind T e} :
+    ⟨e, .own k⟩ ∈ (Layout.kindsOf lf).requests ↔
+      (∃ r ∈ rootFuns v, ∃ w ∈ r.2.row lf.uses.sends.1, ∃ h ∈ w.handlesIn (r.2.row lf.uses.handles.1),
+        ⟨e, k⟩ ∈ handleKinds (eventTys v (reachSites lf.uses v)) (w.sitesIn (r.2.row lf.uses.sites.1)) h) ∧
+      Ty.sorteds lf.table k.fields = true := by
+  have h : ⟨e, .own k⟩ ∈ (Layout.kindsOf lf).requests ↔
+      ⟨e, k⟩ ∈ Layout.ownKinds lf ((rootFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
+        (SendSite.kinds (eventTys v (reachSites lf.uses v)) (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1))) := by
+    simp only [Layout.kindsOf, List.mem_append, List.mem_map]
+    constructor
+    · rintro (⟨x, -, he⟩ | ⟨x, hx, he⟩) <;> cases he
+      exact hx
+    · exact fun h => .inr ⟨_, h, rfl⟩
+  rw [h, mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter]
+  simp only [List.mem_flatMap, SendSite.kinds]
 
-/-- The service's layout is sorted under its layout table (and so under the spec's, `SortedLayout.pull`). -/
-theorem sorted_ofService {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} :
-    SortedLayout (Layout.ofService lf bnd) lf.table := by
-  obtain ⟨hK, hO⟩ := kindsOf_fields lf
-  have hS := allSorted_ofService (bnd := bnd) lf
-  exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
+/-- The handle is one that the kind's requests are made of. -/
+def _root_.Tazuna.Ir.OwnKind.NamedBy {e : Ty} (h : HandleSite) : OwnKind T e → Prop
+  | .command n i j _ _ => ∃ r, h = .ownCommand n r e i j
+  | .query n i o _ _ => ∃ r, h = .ownQuery n r i o
 
-theorem stepEnv_ofService {v : ServiceV T} {bnd : BoundsV T Nat v.data}
-    {W W' : NodeRef → Prop} (hk : Checked T.sites W' v) (lf : LayoutFacts v) {t : TermTable} :
-    GapsOk W (StepEnv.of (Layout.ofService lf bnd) lf (t := t)) := by
-  have hs := stepTys_has (bnd := bnd) hk lf
-  have hL := sorted_ofService (bnd := bnd) lf
-  have hoh : (Layout.ofService lf bnd).Has lf.table (.dsl .request [v.event]) := hs _ (by simp [stepTys])
-  have hp : (Layout.ofService lf bnd).Has lf.table pendingTable := hs _ (by simp [stepTys])
-  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_dsl.1 hoh).2
-  have hpt := Layout.HasWith_table.1 hp
-  obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_adt.1 hpt.2.1).2
-  replace hPE : (Layout.ofService lf bnd).find? pendingEntry = some (dP, nP) := hPE
-  obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
-  obtain ⟨⟨her, -⟩, -, hep, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  have hd := defaultT_isSome (t := .dsl .request [v.event]) (lf.sortedLayout_pull hL) (lf.has_pull hoh)
-    (by simpa using sorted_of_embeddable _ hee)
-  rw [G.defaultT, G.defaultWith] at hd
-  have hpd := defaultT_isSome (t := pendingEntry) hL hpt.2.1
-    (sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1))
-  obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (Layout.HasWith_adt.1 (ofService_has lf bnd (Ty.option (.point .ms))
-    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2
-  unfold StepEnv.of
-  split
-  · exact soundG_bind (soundG_orGap hd) fun _ _ _ => soundG_bind (soundG_orGap hpd) fun _ _ _ =>
-      soundG_look (P := fun _ => True) (by rw [Found.of_eq (t := Ty.option (.point .ms)) hO]; trivial) fun _ _ _ => soundG_pure trivial
-  all_goals simp_all [pendingTable]
+/-- The service has the kind's command or query. -/
+def _root_.Tazuna.Ir.OwnKind.Listed (v : ServiceV T) {e : Ty} : OwnKind T e → Prop
+  | .command n i j _ _ => ∃ x ∈ v.ownCommands, x.handle = n ∧ x.payload = i ∧ x.rejection = j
+  | .query n i o _ _ => ∃ q ∈ v.ownQueries, q.handle = n ∧ q.payload = i ∧ q.result = o
+
+theorem of_mem_handleKinds {es : List Ty} {P : List (AnySite T)} {h : HandleSite} {e : Ty} {k : OwnKind T e}
+    (hk : ⟨e, k⟩ ∈ handleKinds es P h) : k.NamedBy h ∧ k.site ∈ P := by
+  unfold handleKinds at hk
+  split at hk
+  · split at hk
+    · obtain ⟨s, hs, he⟩ := List.mem_map.1 hk
+      cases he
+      exact ⟨⟨_, rfl⟩, mem_sitesOf.1 hs⟩
+    · cases hk
+  · split at hk
+    · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
+      obtain ⟨s, hs, he⟩ := List.mem_map.1 hk
+      cases he
+      exact ⟨⟨_, rfl⟩, mem_sitesOf.1 hs⟩
+    · cases hk
+  · cases hk
+
+theorem kindsOf_sorted {v : ServiceV T} (lf : LayoutFacts v) :
+    ∀ k ∈ (Layout.kindsOf lf).requests, Ty.sorteds lf.table k.2.fields = true
+  | ⟨_, .external _⟩, hk => (Layout.external_mem_kindsOf.1 hk).2
+  | ⟨_, .own _⟩, hk => (Layout.own_mem_kindsOf.1 hk).2
 
 theorem externalShapesAt_mono {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {S S' : List (AnySite T)} (h : ∀ s ∈ S, s ∈ S')
     {sh : ExternalShape T e} (hsh : sh ∈ externalShapesAt ds e S) : sh ∈ externalShapesAt ds e S' := by
@@ -205,71 +208,119 @@ theorem externalShapesAt_mono {ds : List (String × (ExternalDeclaredV T))} {e :
     exact List.mem_flatMap.2 ⟨es, sitesOf_mono h hes, List.mem_filterMap.2 ⟨a, sitesOf_mono h ha, he⟩⟩
   | command | query | ownCommand | ownQuery | topic => simp at hsh
 
-/-- An external key's fields are within the spec's table: the declared payload and the sites' captured types. -/
+/-- An external kind's fields are within the spec's table: the declared payload and the sites' captured types. -/
 theorem externalShapesAt_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {S : List (AnySite T)}
     {e : Ty} {sh : ExternalShape T e} (hsh : sh ∈ externalShapesAt v.declared e S) :
-    ∀ t ∈ sh.key.fields, t.within T.has = true := by
+    ∀ t ∈ sh.fields, t.within T.has = true := by
   have hw := c.within v hv
-  simp only [externalShapesAt, List.mem_flatMap] at hsh
-  obtain ⟨⟨x, d⟩, hd, hsh⟩ := hsh
-  have hdw := hw.declared _ hd
-  cases d with
-  | externalCommand n i o j =>
-    obtain ⟨⟨aΓ, a⟩, ha, hs⟩ := List.mem_filterMap.1 hsh
-    split at hs
-    · cases hs
-      intro t ht
-      simp only [ExternalKey.fields, ExternalShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
-        or_false] at ht
-      rcases ht with rfl | rfl | rfl
-      · exact hdw.1
-      · rfl
-      · exact a.site.captures.within
-    · cases hs
-  | externalQuery n i o f =>
-    obtain ⟨s, hs, hsh⟩ := List.mem_flatMap.1 hsh
-    obtain ⟨⟨aΓ, a⟩, ha, hq⟩ := List.mem_filterMap.1 hsh
-    split at hq
-    · cases hq
-      intro t ht
-      simp only [ExternalKey.fields, ExternalShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
-        or_false] at ht
-      rcases ht with rfl | rfl | rfl
-      · exact hdw.1
-      · exact s.2.site.captures.within
-      · exact a.site.captures.within
-    · cases hq
-  | command | query | ownCommand | ownQuery | topic => simp at hsh
+  have hp : sh.payload.within T.has = true := by
+    simp only [externalShapesAt, List.mem_flatMap] at hsh
+    obtain ⟨⟨x, d⟩, hd, hsh⟩ := hsh
+    have hdw := hw.declared _ hd
+    cases d with
+    | externalCommand n i o j =>
+      obtain ⟨⟨aΓ, a⟩, -, hs⟩ := List.mem_filterMap.1 hsh
+      split at hs <;> cases hs
+      exact hdw.1
+    | externalQuery n i o f =>
+      obtain ⟨s, -, hsh⟩ := List.mem_flatMap.1 hsh
+      obtain ⟨⟨aΓ, a⟩, -, hs⟩ := List.mem_filterMap.1 hsh
+      split at hs <;> cases hs
+      exact hdw.1
+    | command | query | ownCommand | ownQuery | topic => simp at hsh
+  intro t ht
+  simp only [ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with rfl | rfl | rfl
+  · exact hp
+  · rcases sh.ensures.capturedΓ_cases with he | ⟨s, -, he⟩ <;> simp only [ExternalKind.ensuresΓ] <;> rw [he]
+    · simp
+    · exact s.2.site.captures.within
+  · exact sh.onResponse.site.captures.within
 
-/-- The payload of an own handle a service's function sends is within the spec's table. -/
-theorem sentPayload_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
+/-- What a service's function sends to the service itself is one of the service's own commands or queries. -/
+theorem sent_own (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
     (hr : r ∈ rootFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
-    (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) :
-    (∀ n r' e i j, h = .ownCommand n r' e i j → i.within T.has = true) ∧
-      ∀ n r' i o, h = .ownQuery n r' i o → i.within T.has = true := by
+    (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) {e : Ty} : {k : OwnKind T e} → k.NamedBy h → k.Listed v := by
   rw [U.eq] at hw hh
   have hl := (c.checked v hv).sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
-  refine ⟨fun n r' e i j he => ?_, fun n r' i o he => ?_⟩ <;> subst he <;> simp only [ServiceIn.lists] at hl <;>
-    obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
-  · rw [← (HandleSite.names_ownCommand.1 hp).2.1]; exact ((c.within v hv).ownCommand hx).1
-  · rw [← (HandleSite.names_ownQuery.1 hp).2.1]; exact ((c.within v hv).ownQuery hx).1
+  rintro (_ | _) ⟨_, rfl⟩ <;> simp only [ServiceIn.lists] at hl <;> obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
+  · exact ⟨x, hx, HandleSite.names_ownCommand.1 hp⟩
+  · exact ⟨x, hx, HandleSite.names_ownQuery.1 hp⟩
 
-/-- The layout covers the external keys of the sites `S`. Its kinds are filtered under the layout table; a key the
-spec's table sorts is sorted there too, since its fields are within the spec's table (`Ty.keyFields_push`). -/
-theorem covers_uses {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} {S : List (AnySite T)}
-    (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v)
-    (hK : ∀ e, ∀ sh ∈ externalShapesAt v.declared e S, ∀ t ∈ sh.key.fields, t.within T.has = true) :
-    Covers (Layout.ofService lf bnd) S v.declared := by
-  have hS' := allSorted_ofService (bnd := bnd) lf
-  have hE : (Layout.ofService lf bnd).externals = (Layout.kindsOf lf).externals := hS'.2.1
-  refine ⟨lf.sortedLayout_pull (sorted_ofService lf), ?_⟩
-  intro e sh hsh hs hd
-  have hk := lf.keyFields_push (hK e sh hsh) ⟨hs, hd⟩
-  have hsh := externalShapesAt_mono hP hsh
-  rw [hE]
-  simp only [Layout.kindsOf]
-  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
-  exact ⟨List.mem_flatMap.2 ⟨e, mem_eventTys (externalShapesAt_site hsh), List.mem_map_of_mem hsh⟩, hk.1, hk.2⟩
+theorem sent_own_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {r : AnyClosure T}
+    (hr : r ∈ rootFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
+    (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) {e : Ty} {k : OwnKind T e} (hk : k.NamedBy h) :
+    ∀ t ∈ k.fields, t.within T.has = true := by
+  have hx := sent_own c hv hr hw hh hk
+  have hp : k.payload.within T.has = true := by
+    cases k <;> obtain ⟨x, hx, -, rfl, -⟩ := hx
+    · exact ((c.within v hv).ownCommand hx).1
+    · exact ((c.within v hv).ownQuery hx).1
+  intro t ht
+  simp only [OwnKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with rfl | rfl
+  · exact hp
+  · exact k.site.site.captures.within
+
+/-- The fields of the service's kinds are within the spec's table. -/
+theorem kindsOf_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) :
+    ∀ k ∈ (Layout.kindsOf lf).requests, ∀ t ∈ k.2.fields, t.within T.has = true
+  | ⟨_, .external _⟩, hk => by
+    obtain ⟨⟨-, sh, hsh, rfl⟩, -⟩ := Layout.external_mem_kindsOf.1 hk
+    exact externalShapesAt_within c hv hsh
+  | ⟨_, .own _⟩, hk => by
+    obtain ⟨⟨r, hr, w, hw, h, hh, hk⟩, -⟩ := Layout.own_mem_kindsOf.1 hk
+    exact sent_own_within c hv hr hw hh (of_mem_handleKinds hk).1
+
+/-- The service's layout is sorted under its layout table (and so under the spec's, `SortedLayout.pull`). -/
+theorem sorted_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} :
+    SortedLayout (Layout.ofService lf bnd) lf.table where
+  types := LayoutTypes.allSorted_addTys _ _ {} (fun _ h => absurd h List.not_mem_nil)
+    (fun e fs hfs => by
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
+      exact kindsOf_sorted lf _ (Layout.mem_requestsOf.1 hk))
+    _ fun t ht => (List.mem_filter.1 ht).2
+  requests k hk := by
+    have hs := k.2.hfields
+    simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at hs ⊢
+    exact ⟨kindsOf_sorted lf k hk, fun t ht => lf.isStructureFree_push (kindsOf_within c hv lf k hk t ht) (hs t ht)⟩
+
+theorem stepEnv_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {bnd : BoundsV T Nat v.data}
+    {W' : NodeRef → Prop} (lf : LayoutFacts v) {t : TermTable} :
+    GapsOk W' (StepEnv.of (Layout.ofService lf bnd) lf (t := t)) := by
+  have hk := c.checked v hv
+  have hs := stepTys_has (bnd := bnd) hk lf
+  have hL := sorted_ofService (bnd := bnd) c hv lf
+  have hoh : (Layout.ofService lf bnd).Has lf.table (.dsl .request [v.event]) := hs _ (by simp [stepTys])
+  have hp : (Layout.ofService lf bnd).Has lf.table pendingTable := hs _ (by simp [stepTys])
+  obtain ⟨⟨dE, nE⟩, hE⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_dsl.1 hoh).2
+  have hpt := LayoutTypes.HasWith_table.1 hp
+  obtain ⟨⟨dP, nP⟩, hPE⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_adt.1 hpt.2.1).2
+  replace hPE : (Layout.ofService lf bnd).find? pendingEntry = some (dP, nP) := hPE
+  obtain ⟨⟨dT, nT, dtT⟩, hT⟩ := collD_of_has_table hp
+  obtain ⟨⟨her, -⟩, -, hep, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 hk.stateTysOk
+  have hd := defaultT_isSome (t := .dsl .request [v.event]) (lf.sortedLayout_pull hL) (lf.has_pull hoh)
+    (by simpa using sorted_of_embeddable _ hee)
+  rw [G.defaultT, G.defaultWith] at hd
+  have hpd := defaultT_isSome (t := pendingEntry) hL hpt.2.1
+    (sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1))
+  obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_adt.1 (ofService_has lf bnd (Ty.option (.point .ms))
+    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2
+  unfold StepEnv.of
+  split
+  · exact soundG_bind (soundG_orGap hd) fun _ _ _ => soundG_bind (soundG_orGap hpd) fun _ _ _ =>
+      soundG_look (P := fun _ => True) (by rw [Found.of_eq (t := Ty.option (.point .ms)) hO]; trivial) fun _ _ _ => soundG_pure trivial
+  all_goals simp_all [pendingTable]
+
+/-- The layout covers the external kinds of the sites `S`. A kind the spec's table sorts is sorted under the layout's too,
+since its fields are within the spec's table (`Ty.sorted_push`). -/
+theorem covers_uses (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data} {S : List (AnySite T)}
+    (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v) :
+    Covers (Layout.ofService lf bnd) S v.declared where
+  sorted := lf.sortedLayout_pull (sorted_ofService c hv lf)
+  requests _ sh hsh hs :=
+    have hsh' := externalShapesAt_mono hP hsh
+    Layout.external_mem_kindsOf.2 ⟨⟨mem_eventTys (externalShapesAt_site hsh'), sh, hsh', rfl⟩, lf.sorteds_push (externalShapesAt_within c hv hsh) hs⟩
 
 theorem sends_covered (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} (hv : v ∈ c.spec.services)
     {bnd : BoundsV T Nat v.data}
@@ -277,34 +328,17 @@ theorem sends_covered (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v
     {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.row lf.uses.sites.1) (hH : ∀ h ∈ Hs, h ∈ r.2.row lf.uses.handles.1)
         (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v) :
     ∀ w ∈ r.2.row lf.uses.sends.1, w.CoversEntry (Layout.ofService lf bnd) S Hs := by
-  have hW : (Layout.ofService lf bnd).owns = (Layout.kindsOf lf).owns := (allSorted_ofService (bnd := bnd) lf).2.2
   intro w hw
-  have hfw : ∀ {u : Ty} (s : (Γ : List Ty) × StructureFreeSite T Γ u) (i : Ty),
-      i.within T.has = true → ∀ t ∈ [i, Ty.tuple s.1], t.within T.has = true := fun s i hi t ht => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-    rcases ht with rfl | rfl
-    · exact hi
-    · exact s.2.site.captures.within
-  refine ⟨fun n rt e i j hh s hs hso hd => ?_, fun n rt e i o hh s hs hso hd => ?_⟩
-  · have hk := lf.keyFields_push
-      (hfw s i ((sentPayload_within c hv hr hw (handlesIn_mono hH _ hh)).1 n rt e i j rfl)) ⟨hso, hd⟩
-    rw [hW]
-    simp only [Layout.kindsOf]
-    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
-    refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
-      hk.1, hk.2⟩
-    simp only [ownKeys]
+  have mem : ∀ {e : Ty} {k : OwnKind T e} {h : HandleSite}, h ∈ w.handlesIn Hs → k.NamedBy h →
+      ⟨e, k⟩ ∈ handleKinds (eventTys v (reachSites lf.uses v)) (w.sitesIn (r.2.row lf.uses.sites.1)) h →
+      Ty.sorteds T k.fields = true → ⟨e, .own k⟩ ∈ (Layout.ofService lf bnd).requests := fun hh hn hk hs =>
+    have hh := handlesIn_mono hH _ hh
+    Layout.own_mem_kindsOf.2 ⟨⟨r, hr, w, hw, _, hh, hk⟩, lf.sorteds_push (sent_own_within c hv hr hw hh hn) hs⟩
+  refine ⟨fun n rt e i j hh s hs hi hso => mem hh ⟨_, rfl⟩ ?_ hso, fun n rt e i o hh s hs hi hso => mem hh ⟨_, rfl⟩ ?_ hso⟩
+  · simp only [handleKinds, hi, ↓reduceDIte]
     exact List.mem_map.2 ⟨s, sitesOf_mono (sitesIn_mono hS) hs, rfl⟩
-  · have hk := lf.keyFields_push
-      (hfw s i ((sentPayload_within c hv hr hw (handlesIn_mono hH _ hh)).2 n rt i o rfl)) ⟨hso, hd⟩
-    rw [hW]
-    simp only [Layout.kindsOf]
-    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
-    refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
-      hk.1, hk.2⟩
-    simp only [ownKeys]
-    have hsP : ∀ x ∈ w.sitesIn S, x ∈ reachSites lf.uses v := fun x hx => hP x (sitesIn_sub hx)
-    exact List.mem_flatMap.2 ⟨e, mem_eventTys (mem_sitesOf.1 (sitesOf_mono hsP hs)),
+  · simp only [handleKinds, hi, ↓reduceDIte]
+    exact List.mem_flatMap.2 ⟨e, mem_eventTys (mem_sitesOf.1 (sitesOf_mono (fun x hx => hP x (sitesIn_sub hx)) hs)),
       List.mem_map.2 ⟨s, sitesOf_mono (sitesIn_mono hS) hs, rfl⟩⟩
 
 theorem handleOk_of_named {s : SpecV T} {v : ServiceV T} (hv : v ∈ s.services) {H : List HandleSite} {h : HandleSite}
@@ -324,7 +358,7 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P P' : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H H' : List HandleSite}
+variable {L : Layout T} {P P' : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H H' : List HandleSite}
 
 mutual
 theorem codeOk_free : (t : Ty) → t.siteAndHandleFree = true → (c : (coded L t).Code) →
@@ -354,7 +388,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
 theorem envCodes_sound {caps : List (Ty × Nat)}
     (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
@@ -386,11 +420,11 @@ theorem site_within (c : CheckedSpec T W) {Γ : List Ty} {t : Ty} (s : T.Site Γ
 
 /-- Restriction of `Avail` to the table before a push, for a type within it: the two tables sort it alike
 (`Ty.sorted_push`) and the layout's holding restricts (`Layout.Has_pull`). -/
-theorem Avail.pull {L : Layout} (d : CheckedDecl T.has) {u : Ty} (h : Avail L (T.push d) u)
+theorem Avail.pull {L : Layout T} (d : CheckedDecl T.has) {u : Ty} (h : Avail L (T.push d) u)
     (hw : u.within T.has = true) : Avail L T u :=
   fun hs => Layout.Has_pull d (h ((Ty.sorted_push d hw).trans hs))
 
-theorem LayoutFacts.avail_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout} {u : Ty}
+theorem LayoutFacts.avail_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout T} {u : Ty}
     (h : Avail L lf.table u) (hw : u.within T.has = true) : Avail L T u :=
   Avail.pull lf.decl (lf.toPush h) hw
 
@@ -415,10 +449,10 @@ theorem avail_scope {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v
 theorem root_scope {v : ServiceV T} {bnd : BoundsV T Nat v.data} {r : AnyClosure T} (hr : r ∈ rootFuns v) :
     r ∈ scopeFuns v bnd := List.mem_append_left _ hr
 
-def SiteCodeOk (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+def SiteCodeOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
     (s : AnySite T) : Prop :=
-  ∀ {X : TermTable} (gs : GlobalTable L T X) (σ : CodesIn L s.1 X), CodesOk W L P ds H s.1 σ.val →
+  ∀ {X : TermTable} (gs : GlobalTable L X) (σ : CodesIn L s.1 X), CodesOk W L P ds H s.1 σ.val →
     SoundG W (fun o => CodeOk W L P ds H s.t o.1.val) (siteCode gs s.site σ)
 
 section
@@ -501,7 +535,7 @@ theorem covered_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFac
         (s.site.found.row (T.code.reached handlesC)) s.site.found := by
   have hrS : ∀ x ∈ s.site.found.row (T.code.reached sitesC), x ∈ reachSites lf.uses v :=
     fun x hx => by unfold reachSites; rw [lf.uses.sites.2]; exact List.mem_flatMap.2 ⟨r, hr, hs sitesC x hx⟩
-  exact ⟨covers_uses (bnd := bnd) lf hrS fun _ _ hsh => externalShapesAt_within c hv hsh,
+  exact ⟨covers_uses (bnd := bnd) c hv lf hrS,
     fun u hu => avail_scope (root_scope hr) u (List.mem_append_right _ (hs tysC u hu)) (entry_within c _ u hu),
     fun _ h => h,
     fun x hx => handleOk_of_named hv hx (c.handles x (T.code.reached_sub handlesC _ x hx)),
@@ -511,7 +545,7 @@ theorem covered_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFac
 theorem AnySite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ rootFuns v)
     (hs : ∀ {α : Type} (f : Collect T.toSignatures α), ∀ x ∈ s.site.found.row (T.code.reached f), x ∈ r.2.row (T.code.reached f))
-    (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (gs : GlobalTable (Layout.ofService lf bnd) T X)
+    (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (gs : GlobalTable (Layout.ofService lf bnd) X)
         (σ : CodesIn (Layout.ofService lf bnd) s.1 X)
     (hσ : CodesOk W (Layout.ofService lf bnd) (s.site.found.row (T.code.reached sitesC)) v.declared
       (s.site.found.row (T.code.reached handlesC)) s.1 σ.val) :
@@ -532,7 +566,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec T W) {v : ServiceV T} 
 
 theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v}
     {bnd : BoundsV T Nat v.data} (hv : v ∈ c.spec.services) {t : Ty} (f : Closure T t)
-    (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) T X} :
+    (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) t o.1.val)
       (f.body gs) := by
   unfold Closure.body
@@ -545,7 +579,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : Servi
     AnySite.code_ofService c hv f.asSite hr (fun _ _ h => h) hfree _ σ.1 hσ
 
 theorem Fun.body_ofService (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v} {bnd : BoundsV T Nat v.data}
-    (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hr : f.any ∈ rootFuns v) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) T X} :
+    (hv : v ∈ c.spec.services) {t : Ty} (f : Fun T t) (hr : f.any ∈ rootFuns v) {X : TermTable} {gs : GlobalTable (Layout.ofService lf bnd) X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) t o.1.val)
       (f.body gs) :=
   f.toClosure.body_ofService c hv hr (siteAndHandleFree_of_isStructureFree t f.ht)

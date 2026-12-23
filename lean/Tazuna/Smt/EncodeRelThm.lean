@@ -8,7 +8,7 @@ variable {T : Ir.Signatures}
 open Tazuna.Ir
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 theorem relAlts_inj (d : Nat) : (k : Nat) → {vs : List (Alt Ty)} → (v : Fin vs.length) → (y : Ty.dens T (vs.get v).tys) →
     (vals : List Val) → RelVs L (vs.get v).tys y vals → RelAlts L d k vs (Alts.inj v y) (.ctor d (k + v.val) vals)
@@ -170,28 +170,28 @@ theorem tupleD_ok {ts : List Ty} {d : Nat} (h : tupleD L T ts = .ok d) : ∃ n, 
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
-def EBag (L : Layout) (t : Ty) : t.den T → List Val → Prop := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z
-def ETab (L : Layout) (k w : Ty) : k.den T × w.den T → List Val → Prop :=
+def EBag (L : Layout T) (t : Ty) : t.den T → List Val → Prop := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z
+def ETab (L : Layout T) (k w : Ty) : k.den T × w.den T → List Val → Prop :=
   fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv
 
 theorem need_ok {α : Type} {r : EncodeGap} {o : Option α} {a : α} : need r o = .ok a ↔ o = some a := by
   cases o <;> simp [need]
 
-theorem collD_coll {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) :
+theorem collD_coll {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) :
     L.coll? c item = some (d, n, dt) := need_ok.1 h
 
-theorem collD_ok {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) :
+theorem collD_ok {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) :
     L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) :=
-  Layout.coll?_eq.1 (collD_coll h)
+  LayoutTypes.coll?_eq.1 (collD_coll h)
 
-theorem collD_dtOf {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.dtOf c = d :=
-  Layout.dtOf_eq (collD_ok h).1
+theorem collD_dtOf {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.dtOf c = d :=
+  LayoutTypes.dtOf_eq (collD_ok h).1
 
-theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.count c = n := by
+theorem collD_count {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.count c = n := by
   obtain ⟨hf, -⟩ := collD_ok h
-  simp [Layout.count, hf]
+  simp [LayoutTypes.count, hf]
 
 theorem foldl_add (acc : Int) (l : List Int) : l.foldl (· + ·) acc = acc + l.sum := by
   induction l generalizing acc with
@@ -283,7 +283,7 @@ theorem eTab_rels {k w : Ty} (e : k.den T × w.den T) (vs : List Val) (h : ETab 
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 mutual
 theorem Val.beq_refl : (a : Val) → Val.beq a a = true
@@ -377,7 +377,7 @@ theorem onFirst_of {α β : Type} {P : β → Prop} {d : β} : {xs : List α} �
   | _ :: _, _, _, h => h _ _
 
 section
-variable {T : Signatures} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout T}
 
 theorem relV_beq : (t : Ty) → t.eqable T = true → (x y : t.den T) → (vx vy : Val) → RelV L t x vx → RelV L t y vy →
     Val.beq vx vy = t.deq T x y
@@ -455,7 +455,7 @@ theorem aligned_forall2 {α : Type} {E : α → List Val → Prop} {ss : List Sm
 end
 
 section
-variable {T : Signatures} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout T}
 
 /-- Whether a table entry's key is found in `y` with an equal value. -/
 abbrev entryIn {k v : Ty} (y : (Ty.table k v).den T) (e : k.den T × v.den T) : Bool :=
@@ -477,7 +477,7 @@ theorem items_ebag {X : TermTable} {t : Ty} : {xs : List (t.den T)} → {ts : Li
 
 end
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 theorem two_le_length {β : Type} {l : List β} {a b : β} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) : 2 ≤ l.length := by
   match l with
@@ -644,7 +644,7 @@ theorem alignedV_forall2q {ss : List SmtSort} {α : Type} {E : α → List Val �
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 /-- A record update's value, when its one variant `fs` stands for the alternatives `vs`, relates to the constructor of
 the updated fields `ys`. -/
@@ -661,7 +661,7 @@ theorem relAlts_single {d : Nat} {fs : Alt Ty} : {vs : List (Alt Ty)} → (hfs :
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 variable {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T) (gf : {t : Ty} → T.GlobalBelow k t → Prop × Fitting T t)
 

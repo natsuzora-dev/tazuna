@@ -8,7 +8,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {T : Signatures} {L : Layout}
+variable {T : Signatures} {L : Layout T}
 
 theorem embedsMem_of_rel : (ts : List Ty) → (x : Ty.dens T ts) → (vals : List Val) →
     (f : (t : Ty) → t ∈ ts → t.den T → Option Val) → (∀ t (h : t ∈ ts) y z, RelV L t y z → (f t h y).isSome) →
@@ -84,7 +84,7 @@ end
 variable {T : Program}
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0 T × m.state.den0 T)) :
     instEntries m (l.map fun (k, x) => instOf m k x) = l := by
@@ -221,13 +221,13 @@ def inputTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
   v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
-def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
+def collAtLeast (L : LayoutTypes) (u : Ty) (items : List Ty) : Option Nat → Bool
   | some n => match L.coll? u items with
     | some (_, k, _) => decide (n ≤ k)
     | none => false
   | none => false
 
-def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
+def fitsAll (L : LayoutTypes) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .int | .str | .point _ | .span | .bool => true
   | .id => (L.find? .id).isSome
   | .dsl k _ => k == .fresh
@@ -240,17 +240,17 @@ def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .fn .. | .param _ => false
 termination_by t => t.size T
 
-theorem fitsAll_adt {T : TypeTable} {L : Layout} {n : Option Nat} {m : TypeName} {a : List Ty} :
+theorem fitsAll_adt {T : TypeTable} {L : LayoutTypes} {n : Option Nat} {m : TypeName} {a : List Ty} :
     fitsAll L T n (.adt m a) = ((L.find? (.adt m a)).isSome &&
       (TypeDecl.altsAt T m a).all fun b => b.tys.all (fitsAll L T n)) := by
   rw [fitsAll]; simp
 
-theorem fitsAll_tuple {T : TypeTable} {L : Layout} {n : Option Nat} {ts : List Ty} :
+theorem fitsAll_tuple {T : TypeTable} {L : LayoutTypes} {n : Option Nat} {ts : List Ty} :
     fitsAll L T n (.tuple ts) = ((L.find? (.tuple ts)).isSome && ts.all (fitsAll L T n)) := by
   rw [fitsAll]; simp
 
 section
-variable {T : Signatures} {L : Layout}
+variable {T : Signatures} {L : Layout T}
 
 theorem collAtLeast_some {u : Ty} {items : List Ty} {n : Option Nat} (h : collAtLeast L u items n = true) :
     ∃ m d k dt, n = some m ∧ L.coll? u items = some (d, k, dt) ∧ m ≤ k := by
@@ -366,16 +366,16 @@ termination_by t => t.size T
 
 end
 
-def inputsFit (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
+def inputsFit (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
   (inputTys lf).all fun t => t.isStructureFree T && fitsAll L T L.written.maxItems t
 
 def noPending {v : ServiceV T} (lf : LayoutFacts v) : PendingVal lf := ⟨[], List.Pairwise.nil⟩
 
-def initFits (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
+def initFits (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
   (embedState L (Step.State.init v) (noPending lf)).isSome && L.written.state (Step.State.init v)
 
 section
-variable {L : Layout} {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
     {coded : StateCoded L lf}
 
 theorem within_init (h : initFits L lf = true) : Within L lf (Step.State.init v) := by
@@ -431,7 +431,7 @@ theorem inputs_fit [Runnable v] (chk : Checked P W v) (hin : inputsFit L lf = tr
       (v.machines.get t.machine).key_isStructureFree t.key hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-theorem within_step [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
+theorem within_step [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
     (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
@@ -450,7 +450,7 @@ theorem within_step [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v 
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-theorem run_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem run_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
     (hin : inputsFit L lf = true)
     (hb : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), BoundObligation L P v chk senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (is : List (Input v))
@@ -470,7 +470,7 @@ theorem run_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem proved_sound [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem proved_sound [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L lf = true) (hin : inputsFit L lf = true)
     (hq : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), FaultObligation L P v chk senv coded g False inp)

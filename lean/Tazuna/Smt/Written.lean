@@ -58,7 +58,7 @@ def bothItems {s1 s2 : SmtSort} (f : {u : TermTable} → Read u s1 → Build u (
   G.andT (a.lift h2) b
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 /-- The bound of each field `j, j + 1, …` of constructor `k` of `x`, by `f`; a field's selector is built only when its
 bound reads it. -/
@@ -175,7 +175,7 @@ where
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (y : (Ty.semAltsWith Dsl.base T vs).1) → (v : Val) →
     RelStructureFreeAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals
@@ -396,7 +396,7 @@ theorem listCap_keeps {t : Ty} {d k dt : Nat} (hc : L.coll? (.list t) [t] = some
     (P := fun e => P t e = true) top hx fun xs => item1_keeps hg xs).mono fun X _ hc' M xs hrel => ?_
   obtain ⟨d', k', dt', sv, hc2, hl, hv, hw, hh⟩ := (RelWith_list L).1 hrel
   rw [hc] at hc2; cases hc2
-  rw [hc' M sv xs (by rw [hv, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
+  rw [hc' M sv xs (by rw [hv, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
     ← all_perm (List.Perm.refl xs)]
 
 /-- The bound check over a bag's slots, from its items' checks `g`. -/
@@ -411,7 +411,7 @@ theorem bagCap_keeps {t : Ty} {d k dt : Nat} (hc : L.coll? (.bag t) [t] = some (
     (P := fun e => P t e = true) top hx fun xs => item1_keeps hg xs).mono fun X _ hc' M xs hrel => ?_
   obtain ⟨d', k', dt', sv, hc2, hl, hv, hw, ys, hp, hh⟩ := (RelWith_bag L).1 hrel
   rw [hc] at hc2; cases hc2
-  rw [hc' M sv ys (by rw [hv, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
+  rw [hc' M sv ys (by rw [hv, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
     ← all_perm hp, hp.length_eq]
 
 /-- The bound check over a table's slots, from its keys' checks `f` and values' checks `g`. -/
@@ -429,7 +429,7 @@ theorem tableCap_keeps {k w : Ty} {d m dt : Nat} (hc : L.coll? (.table k w) [k, 
       fun X _ hc' M tb hrel => ?_
   obtain ⟨d', m', dt', sv, hc2, hl, hv, hw, ys, hp, hh⟩ := (RelWith_table L).1 hrel
   rw [hc] at hc2; cases hc2
-  rw [hc' M sv ys (by rw [hv, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
+  rw [hc' M sv ys (by rw [hv, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]) hl (by simpa using hw) hh, Bool.and_eq_true,
     ← all_perm hp, hp.length_eq]
 
 theorem capT_caps (n : Option Nat) : (t : Ty) → Caps (T := T) L (fun t y => Ty.maxItemsOk n t y) t (capT L T n t)
@@ -460,7 +460,7 @@ theorem capT_caps (n : Option Nat) : (t : Ty) → Caps (T := T) L (fun t y => Ty
       obtain ⟨d', m', vals, hf', hv, hr⟩ := (RelWith_tuple L).1 hrel
       rw [hf] at hf'; cases hf'
       simp only [Ty.maxItemsOk_tuple]
-      exact hc M vals (by rw [hv, Layout.dtOf_eq hf]) y (by simpa using hr)
+      exact hc M vals (by rw [hv, LayoutTypes.dtOf_eq hf]) y (by simpa using hr)
   | .adt i a => fun _ x w hx => by
     dsimp only; rw [capT]
     rcases hf : L.find? _ with _ | ⟨d, m⟩
@@ -470,7 +470,7 @@ theorem capT_caps (n : Option Nat) : (t : Ty) → Caps (T := T) L (fun t y => Ty
       obtain ⟨d', m', hf', hr⟩ := (RelWith_adt L).1 hrel
       rw [hf] at hf'; cases hf'
       simp only [Ty.maxItemsOk_adt]
-      exact hc M (Adt.toAlts y) (by rw [Layout.dtOf_eq hf]; exact hr)
+      exact hc M (Adt.toAlts y) (by rw [LayoutTypes.dtOf_eq hf]; exact hr)
   | .int | .str | .point _ | .span | .bool | .id | .dsl .. | .fn .. | .param _ => fun _ _ _ _ => by
     simp only [capT]
     exact caps_true fun _ _ _ => by simp [Ty.maxItemsOk]
@@ -547,7 +547,7 @@ theorem dataT_caps (w : Written) : (t : Ty) → Caps (T := T) L (fun t y => w.da
     · refine (altsRT_keeps w _ 0 _ hx).mono fun X _ hc M y hrel => ?_
       obtain ⟨d', m', hf', hr⟩ := (RelWith_adt L).1 hrel
       rw [hf] at hf'; cases hf'
-      exact hc M (Adt.toAlts y) (by rw [Layout.dtOf_eq hf]; exact hr)
+      exact hc M (Adt.toAlts y) (by rw [LayoutTypes.dtOf_eq hf]; exact hr)
   | .tuple _ | .list _ | .bag _ | .table .. | .int | .str | .point _ | .span | .bool | .id | .dsl .. | .fn .. | .param _ =>
     fun _ _ _ hx => by
       simp only [dataT]

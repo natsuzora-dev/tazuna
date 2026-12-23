@@ -140,7 +140,7 @@ step lets go where it is waiting, and the parts it breaks. -/
 abbrev DeadlineShown (T : Signatures) : Type := LineOf.Cex T × Option Trace.CanonicalWire × List DeadlineV.Part
 
 /-- Whether prove asks a solver the question: not one about a target whose goal is false, which is unsat as asked. -/
-def solverAsks {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) :
+def solverAsks {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (q : Question L v lf n) :
     Bool :=
   q.target.isNone || !q.goalFalse
 
@@ -508,7 +508,7 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
     (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
-    (hfit : StepFits r.sv.L T.sites r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
+    (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L r.sv.lf (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
@@ -533,7 +533,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
-    (hfit : StepFits r.sv.L T.sites r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
+    (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L r.sv.lf (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :

@@ -11,19 +11,19 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 /-- The part of a state that events change: its data, its machines' tables, and how many requests are sent and queued. -/
-structure Running (L : Layout) (v : ServiceV T) where
+structure Running (L : Layout T) (v : ServiceV T) where
   data : Tm (L.sort v.data)
   tables : PerMachine (fun m => Tm (L.sort m.table)) v.machines
   nextId : Tm .int
   queued : Tm .int
 
-structure EventsOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) extends Running L v where
+structure EventsOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) extends Running L v where
   news : List (PendingSlot L T)
   owns : List (OwnSlot L v.event)
   events : List (Slot [L.sort v.event])
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 
 structure Running.Valid (X : TermTable) (R : Running L v) : Prop where
   data : R.data.Valid X
@@ -65,7 +65,7 @@ end RunningIn
   .of S.data S.tables S.nextId q
 
 /-- The data and the machines of `s`, as `R`'s terms mean them in `M`. -/
-structure Running.Reads (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T} (R : Running L v) (s : State v) : Prop where
+structure Running.Reads (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T} (R : Running L v) (s : State v) : Prop where
   data : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M R.data.id)
   machines : MachinesRel X M L v.machines R.tables s.machines
 
@@ -74,7 +74,7 @@ structure Running.Counts (X : TermTable) (M : SolverModel) (R : Running L v) (n 
   queued : X.den M R.queued.id = .int (q : Int)
 
 /-- `s` as the terms mean it in `M`: the time, the next fresh name, and what `R` says, with `q` own requests queued. -/
-structure Running.At (X : TermTable) (M : SolverModel) (L : Layout) (now fresh : Tm .int) (R : Running L v) (s : State v)
+structure Running.At (X : TermTable) (M : SolverModel) (L : Layout T) (now fresh : Tm .int) (R : Running L v) (s : State v)
     (q : Nat) : Prop where
   now : X.den M now.id = .int s.now
   fresh : X.den M fresh.id = .int (Int.ofNat s.fresh)
@@ -101,42 +101,42 @@ theorem RunningIn.ite_keeps {t : TermTable} (c : TmIn t .bool) (R R' : RunningIn
 end
 
 /-- Every term of the events' output is in `X`. -/
-structure EventsOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : EventsOut L v lf) : Prop
+structure EventsOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : EventsOut L v lf) : Prop
     extends o.toRunning.Valid X where
   news : AllIn (SlotOf PendingSlot.slot) X o.news
   owns : AllIn (SlotOf OwnSlot.slot) X o.owns
   events : SlotsValid X o.events
 
-theorem EventsOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
+theorem EventsOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable}
     {o : EventsOut L v lf} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.toValid.le hle, h.news.le hle, h.owns.le hle, h.events.le hle⟩
 
-instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := EventsOut L v lf) EventsOut.Valid :=
+instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := EventsOut L v lf) EventsOut.Valid :=
   ⟨fun h hle => h.le hle⟩
 
 /-- The events' output whose terms are in `u`: the plain record with one proof. -/
-abbrev EventsIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := EventsOut L v lf) EventsOut.Valid
+abbrev EventsIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := EventsOut L v lf) EventsOut.Valid
 
-@[inline] def EventsIn.news {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
+@[inline] def EventsIn.news {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
     SlotsBy (PendingSlot.slot (L := L) (T := T)) t := ⟨o.val.news, o.valid.news⟩
 
-@[inline] def EventsIn.owns {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
+@[inline] def EventsIn.owns {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
     OwnsIn L v.event t := ⟨o.val.owns, o.valid.owns⟩
 
-@[inline] def EventsIn.running {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
+@[inline] def EventsIn.running {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (o : EventsIn L v lf t) :
     RunningIn L v t := ⟨o.val.toRunning, o.valid.toValid⟩
 
 /-- The output of no events: `R` as it is. -/
 @[inline]
-def RunningIn.quiet {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (R : RunningIn L v t) : EventsIn L v lf t :=
+def RunningIn.quiet {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (R : RunningIn L v t) : EventsIn L v lf t :=
   ⟨⟨R.val, [], [], []⟩, R.valid, AllIn.nil, AllIn.nil, AllIn.nil⟩
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A request's `on_response` at the captured environment `σ` and the answer `ans`: the events it returns as slots,
 its environment's fitting condition, and its application's. -/
-def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
+def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) {X0 : TermTable}
     {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
     {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t) (ans : CodeIn L r t) :
     Build t (fun u => SlotsIn u [L.sort e] × TmIn u .bool × TmIn u .bool) :=
@@ -147,10 +147,10 @@ def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]
 end
 
 section
-variable {L : Layout} {M : SolverModel} {e : Ty} {X : TermTable} {ss : List SmtSort} {st : TermTable}
+variable {L : Layout T} {M : SolverModel} {e : Ty} {X : TermTable} {ss : List SmtSort} {st : TermTable}
 open TermTable
 
-theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.list e) [e]) {X0 : TermTable}
+theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) {X0 : TermTable}
     {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
     (he : e.isStructureFree T = true) (hr : r.isStructureFree T = true) {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t)
     (ans : CodeIn L r t) :
@@ -210,7 +210,7 @@ theorem ownRel_gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) {S S'
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 def eventFits (S : Ty → Nat) (s : State v) (ev : v.event.den0 T) : Prop :=
   v.apply.appFits S (.inl (s.data, s.now, ()), ev, ()) ∧
@@ -224,21 +224,21 @@ def eventsFit (S : Ty → Nat) : State v → List (v.event.den0 T) → Prop
 
 end
 
-structure EventStepIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
+structure EventStepIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (u : TermTable) where
   data : TmIn u (L.sort v.data)
   tables : TablesIn L v.machines u
-  sends : SendsIn L T v.event u
+  sends : SendsIn L v.event u
   applied : TmIn u .bool
   moved : TmIn u .bool
   reacted : TmIn u .bool
 
-@[inline] def EventStepIn.running {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (e : EventStepIn L v lf t) :
+@[inline] def EventStepIn.running {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (e : EventStepIn L v lf t) :
     RunningIn L v t := .of e.data e.tables e.sends.nextId e.sends.queued
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
-def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (ev : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
     Build t (EventStepIn L v lf) :=
   have hok := senv.ok
@@ -255,7 +255,7 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P
     sr.append h5 rr.1, rca.2.lift (by le_chain), oc.2.lift (by le_chain), rr.2⟩
 
 /-- The events the slots hold applied in order, and their condition. -/
-def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
+def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
     RunningIn L v t → Build t (fun u => EventsIn L v lf u × TmIn u .bool)
   | [], _, _, _, _, R => (G.lit true).bind fun h1 c => .pure (RunningIn.quiet (R.lift h1), c)
@@ -280,10 +280,10 @@ def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L P v 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 open TermTable
 
-theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {t : TermTable} (h0 : senv.tab.Le t) (now : TmIn t .int) (y : TmIn t (L.sort v.event)) (R : RunningIn L v t) :
     (encodeEventStep L senv h0 now y R).Keeps fun X o =>
       ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ (s : State v) (ev : v.event.den0 T),
@@ -331,7 +331,7 @@ theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv :
   rw [show (Step.react s ev).2 = reqss.toList.flatten ++ reactionRequests v.reactions ev dat' s.now by rw [hfls, hre]; rfl]
   exact .append h1 fun n1 q1 hn1 hq1 => (ER hca).2 (fun x hx req he => hshp _ (Step.reaction_from hx he)) n1 q1 hn1 hq1 hcr
 
-theorem encodeEvents_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
+theorem encodeEvents_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → (h0 : senv.tab.Le t) → (hS : SlotsValid t S) →
     (now : TmIn t .int) → (R : RunningIn L v t) →
     (encodeEvents L senv S h0 hS now R).Keeps fun X r =>

@@ -43,7 +43,7 @@ theorem When.test {d : Nat} {x : Read t (.dt d)} {E : SolverModel → Prop} {w :
 end Read
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 
 /-- A flag and an id, both in `X`. -/
 def PairValid (X : TermTable) (p : Tm .bool × Tm (L.sort .id)) : Prop := p.1.Valid X ∧ p.2.Valid X
@@ -86,7 +86,7 @@ def slotsIds {ss : List SmtSort} {t : TermTable} (S : SlotsIn t ss)
 end
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 /-- The ids `f` finds in the fields from position `j` of constructor `k` of datatype `d`, read through the branches
 and constructors `x` builds; `f` gets each field's membership, and reads the field only where it needs it. -/
@@ -190,12 +190,12 @@ def idsV : (t : Ty) → t.den T → List IdV
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => []
 termination_by t => t.size T
 
-def IdsExact (X : TermTable) (M : SolverModel) (L : Layout) (ps : List (Tm .bool × Tm (L.sort .id))) (l : List IdV) : Prop :=
+def IdsExact (X : TermTable) (M : SolverModel) (L : Layout T) (ps : List (Tm .bool × Tm (L.sort .id))) (l : List IdV) : Prop :=
   (∀ p ∈ ps, X.Holds M p.1 → ∃ i ∈ l, RelV (T := T) L .id i (X.den M p.2.id)) ∧
     ∀ i ∈ l, ∃ p ∈ ps, X.Holds M p.1 ∧ RelV (T := T) L .id i (X.den M p.2.id)
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {M : SolverModel} {L : Layout T}
 
 theorem IdsExact.nil {X : TermTable} : IdsExact (T := T) X M L [] [] := ⟨nofun, nofun⟩
 
@@ -302,7 +302,7 @@ theorem idsOf_down {t : Ty} (h : t.isStructureFree T = true) (x : t.den T) (i : 
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 /-- What an ids builder claims at `X` of the pairs `ps` it gives for a term of value `w`: in every model where `E`
@@ -477,7 +477,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
         fun X _ h M hE v hv => ?_
       obtain ⟨d', _, hf', hv⟩ := (RelWith_adt L).1 hv
       rw [idsV]
-      exact (h M hE).2 _ (by rw [Layout.dtOf_eq hf']; exact hv)
+      exact (h M hE).2 _ (by rw [LayoutTypes.dtOf_eq hf']; exact hv)
   | .tuple ts, t, x, E, w, hx => by
     rw [idsT]
     rcases hf : L.find? (.tuple ts) with _ | dn
@@ -486,7 +486,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
         fun X _ h M hE v hv => ?_
       obtain ⟨d', _, vals, hf', hw, hvs⟩ := (RelWith_tuple L).1 hv
       rw [idsV]
-      exact h M hE vals (by rw [hw, Layout.dtOf_eq hf']) v (by simpa using hvs)
+      exact h M hE vals (by rw [hw, LayoutTypes.dtOf_eq hf']) v (by simpa using hvs)
   | .bag s, t, x, E, w, hx => by
     rw [idsT]
     rcases hco : L.coll? (.bag s) [s] with _ | ⟨d, m, dt⟩
@@ -500,7 +500,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
       rw [hco] at hco'; cases hco'
       rw [idsV]
       exact (h M sv ys ((hS X l2).2 M sv (by rw [hy X (by le_chain) M hE, hw,
-        Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl) hh).congr fun i => mem_flatMap_perm hp i
+        LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl) hh).congr fun i => mem_flatMap_perm hp i
   | .list s, t, x, E, w, hx => by
     rw [idsT]
     rcases hco : L.coll? (.list s) [s] with _ | ⟨d, m, dt⟩
@@ -514,7 +514,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
       rw [hco] at hco'; cases hco'
       rw [idsV]
       exact h M sv v ((hS X l2).2 M sv (by rw [hy X (by le_chain) M hE, hw,
-        Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl) hh
+        LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl) hh
   | .table k u, t, x, E, w, hx => by
     rw [idsT]
     rcases hco : L.coll? (.table k u) [k, u] with _ | ⟨d, m, dt⟩
@@ -538,7 +538,7 @@ theorem ids_keeps : (s : Ty) → {t : TermTable} → {x : Read t (L.sort s)} →
       rw [hco] at hco'; cases hco'
       rw [idsV]
       exact (h M sv ys ((hS X l2).2 M sv (by rw [hy X (by le_chain) M hE, hw,
-        Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl) hh).congr fun i => mem_flatMap_perm hp i
+        LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl) hh).congr fun i => mem_flatMap_perm hp i
 termination_by s => s.size T
 
 theorem knownPairT_holds {t : TermTable} (shown : PairsIn L t) (c : TmIn t .bool) (i : TmIn t (L.sort .id)) :
@@ -589,7 +589,7 @@ theorem knownT_holds {t : TermTable} (shown : PairsIn L t) (s : Ty) (x : TmIn t 
     exact e
   have his : ∀ (i : IdV) (y : Tm (L.sort .id)), RelV (T := T) L .id i (X.den M y.id) →
       ((X.den M y.id).is (L.dtOf .id) 0 = true ↔ ∃ c n, i = .fresh c n) := fun i y hy => by
-    cases i <;> simp [hid _ _ hy, idVal, Val.is, Layout.dtOf_eq hd]
+    cases i <;> simp [hid _ _ hy, idVal, Val.is, LayoutTypes.dtOf_eq hd]
   constructor
   · intro h i hi
     obtain ⟨p, hp, hc, e⟩ := hx'.2 i hi

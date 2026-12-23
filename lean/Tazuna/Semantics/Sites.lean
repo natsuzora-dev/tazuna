@@ -1,10 +1,11 @@
+import Tazuna.Semantics.TyPredicates
 import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
 variable {T : Program}
 
-def sitesOf (sites : List (AnySite T)) (t : Ty) : List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
+def sitesOf (sites : List (AnySite T)) (t : Ty) : List (SiteOf T t) :=
   byName (fun x => (T.info x.2.site).digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ =>
       (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 theorem mem_sitesOf {sites : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t} :
@@ -34,77 +35,173 @@ variable {T : Signatures}
 inductive RequesterShape : List Ty → Type where
   | machine (name : String) (key : Ty) : RequesterShape [key]
   | reaction (name : String) : RequesterShape []
+deriving DecidableEq
 
 def RequesterShape.requester : {ks : List Ty} → RequesterShape ks → (Ty.tuple ks).den0 T → Requester T
   | _, .machine n k, (key, ()) => .machine n ⟨k, key⟩
   | _, .reaction n, () => .reaction n
 
-def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j → List Ty
+def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (SiteOf T) i o j → List Ty
   | _, .command => []
   | _, .query s => s.1
 
-def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) →
+def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (SiteOf T) i o j) →
     (Ty.tuple k.capturedΓ).den0 T → Ensures (Fun T) i o j
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
 
-structure ExternalShape (T : Signatures) (e : Ty) where
-  external : String
+/-- A kind of request to an external: a request is one at a payload and at what its functions captured. -/
+structure ExternalKind (T : Signatures) (e : Ty) where
   handle : HandleName
   payload : Ty
   result : Ty
   rejection : Option Ty
-  ensures : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) payload result rejection
+  ensures : Ensures (SiteOf T) payload result rejection
   responseΓ : List Ty
   onResponse : StructureFreeSite T responseΓ (Ty.fn [responseTy result rejection] (.list e))
-  hfields : (Ty.tuple [payload, .tuple ensures.capturedΓ, .tuple responseΓ]).isStructureFree T = true
+  structureFree : payload.isStructureFree T = true
+deriving DecidableEq
 
-abbrev ExternalShape.name {e : Ty} (sh : ExternalShape T e) : String := sh.handle.name
+abbrev ExternalKind.name {e : Ty} (sh : ExternalKind T e) : String := sh.handle.name
 
-theorem ExternalShape.response_isStructureFree {e : Ty} (sh : ExternalShape T e) : (responseTy sh.result sh.rejection).isStructureFree T = true := by
+theorem ExternalKind.response_isStructureFree {e : Ty} (sh : ExternalKind T e) : (responseTy sh.result sh.rejection).isStructureFree T = true := by
   have h := sh.onResponse.ht
   simp only [Ty.isStructureFree_fn, Ty.isStructureFrees_cons, Ty.isStructureFrees_nil, Bool.and_true,
     Bool.and_eq_true] at h
   exact h.1
 
-theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) :
+theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (SiteOf T) i o j) :
     k.capturedΓ = [] ∨ ∃ s ∈ k.get?, k.capturedΓ = s.1 := by
   cases k with
   | command => exact .inl rfl
   | query s => exact .inr ⟨s, rfl, rfl⟩
 
-theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j}
+theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (SiteOf T) i o j}
     {s : (Γ : List Ty) × StructureFreeSite T Γ (Ty.fn [i, responseTy o j] .bool)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
   cases k with
   | command => cases h
   | query f => cases h; rfl
 
-abbrev ExternalShape.ensuresΓ {e : Ty} (sh : ExternalShape T e) : List Ty := sh.ensures.capturedΓ
+abbrev ExternalKind.ensuresΓ {e : Ty} (sh : ExternalKind T e) : List Ty := sh.ensures.capturedΓ
 
-def ExternalShape.fields {e : Ty} (sh : ExternalShape T e) : List Ty := [sh.payload, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
+def ExternalKind.fields {e : Ty} (sh : ExternalKind T e) : List Ty := [sh.payload, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
+
+theorem ExternalKind.hfields {e : Ty} (k : ExternalKind T e) : (Ty.tuple k.fields).isStructureFree T = true := by
+  have hr := k.onResponse.site.hΓ
+  have he : (Ty.tuple k.ensures.capturedΓ).isStructureFree T = true := by
+    rcases k.ensures.capturedΓ_cases with h | ⟨s, -, h⟩ <;> rw [h]
+    · simp
+    · exact s.2.site.hΓ
+  simp only [Ty.isStructureFree_tuple] at hr he
+  simp [ExternalKind.fields, k.structureFree, hr, he]
+
+def ExternalKind.request {e : Ty} (k : ExternalKind T e) (x : (Ty.tuple k.fields).den0 T) : ExternalRequestV T e where
+  handle := k.handle
+  payload := k.payload
+  result := k.result
+  rejection := k.rejection
+  value := x.1
+  ensures := k.ensures.fn x.2.1
+  onResponse := k.onResponse.fn x.2.2.1
+  structureFree := k.structureFree
+
+theorem SiteOf.eq_of_fn {t : Ty} {s s' : SiteOf T t} {env : (Ty.tuple s.1).den0 T} {env' : (Ty.tuple s'.1).den0 T}
+    (h : s.2.fn env = s'.2.fn env') : s = s' :=
+  congrArg (fun f : Fun T t => (⟨f.Γ, f.toStructureFreeSite⟩ : SiteOf T t)) h
+
+theorem ExternalKind.eq_of_request {e : Ty} {k k' : ExternalKind T e} {x : (Ty.tuple k.fields).den0 T}
+    {x' : (Ty.tuple k'.fields).den0 T} (h : k.request x = k'.request x') : k = k' := by
+  obtain ⟨n, i, o, j, ens, Γ, s, hi⟩ := k
+  obtain ⟨n', i', o', j', ens', Γ', s', hi'⟩ := k'
+  simp only [ExternalKind.request, ExternalRequestV.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl, rfl, -, he, hs⟩ := h
+  cases SiteOf.eq_of_fn (s := ⟨_, s⟩) (s' := ⟨_, s'⟩) (eq_of_heq hs)
+  cases ens with
+  | command => cases ens'; rfl
+  | query f => cases ens' with
+    | query f' => cases SiteOf.eq_of_fn (Ensures.query.inj (eq_of_heq he)); rfl
+
+/-- A kind of request that runs an own command or own query of the service. -/
+inductive OwnKind (T : Signatures) (e : Ty) where
+  | command (handle : HandleName) (payload rejection : Ty) (onResponse : SiteOf T (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
+      (comparable : payload.comparable T = true)
+  | query (handle : HandleName) (payload result : Ty) (onResponse : SiteOf T (Ty.fn [result] (.list e)))
+      (comparable : payload.comparable T = true)
+deriving DecidableEq
+
+def OwnKind.handle {e : Ty} : OwnKind T e → HandleName
+  | .command n .. | .query n .. => n
+
+def OwnKind.payload {e : Ty} : OwnKind T e → Ty
+  | .command _ i .. | .query _ i .. => i
+
+def OwnKind.site {e : Ty} : OwnKind T e → AnySite T
+  | .command _ _ _ s _ | .query _ _ _ s _ => s.2.any
+
+def OwnKind.fields {e : Ty} (k : OwnKind T e) : List Ty := [k.payload, .tuple k.site.Γ]
+
+theorem OwnKind.comparable_payload {e : Ty} : (k : OwnKind T e) → k.payload.comparable T = true
+  | .command _ _ _ _ h | .query _ _ _ _ h => h
+
+theorem OwnKind.hfields {e : Ty} (k : OwnKind T e) : (Ty.tuple k.fields).isStructureFree T = true := by
+  have hr := k.site.site.hΓ
+  simp only [Ty.isStructureFree_tuple] at hr
+  simp [OwnKind.fields, Ty.isStructureFree_of_comparable _ k.comparable_payload, hr]
+
+def OwnKind.request {e : Ty} : (k : OwnKind T e) → (Ty.tuple k.fields).den0 T → OwnRequestV T e
+  | .command n i j s h, (x, env, ()) => .command n i j x (s.2.fn env) h
+  | .query n i o s h, (x, env, ()) => .query n i o x (s.2.fn env) h
+
+/-- The types a step meets in running a request of the kind: what its response is read from, and what the site captured. -/
+def OwnKind.stepTys {e : Ty} (k : OwnKind T e) : List Ty :=
+  match k with
+  | .command _ _ j _ _ => [Ty.nil, Ty.result Ty.nil j, .tuple k.site.Γ]
+  | .query .. => [.tuple k.site.Γ]
+
+/-- A kind of request the service makes. A request of the kind is coded by the constructor at the kind's place among
+those of its event type, whose fields are the payload and what each function captured. -/
+inductive RequestKind (T : Signatures) (e : Ty) where
+  | external (k : ExternalKind T e)
+  | own (k : OwnKind T e)
+deriving DecidableEq
+
+def RequestKind.fields {e : Ty} : RequestKind T e → List Ty
+  | .external k => k.fields
+  | .own k => k.fields
+
+theorem RequestKind.hfields {e : Ty} : (k : RequestKind T e) → (Ty.tuple k.fields).isStructureFree T = true
+  | .external k => k.hfields
+  | .own k => k.hfields
+
+def RequestKind.handle {e : Ty} : RequestKind T e → HandleName
+  | .external k => k.handle
+  | .own k => k.handle
+
+def RequestKind.request {e : Ty} : (k : RequestKind T e) → (Ty.tuple k.fields).den0 T → RequestV T e
+  | .external k, x => .external (k.request x)
+  | .own k, x => .own (k.request x)
+
+structure ExternalShape (T : Signatures) (e : Ty) extends ExternalKind T e where
+  external : String
+deriving DecidableEq
 
 structure PendingShape (T : Signatures) (e : Ty) extends ExternalShape T e where
   ks : List Ty
   requester : RequesterShape ks
   hks : (Ty.tuple ks).isStructureFree T = true
+deriving DecidableEq
 
-def PendingShape.fields {e : Ty} (sh : PendingShape T e) : List Ty := .tuple sh.ks :: sh.toExternalShape.fields
+def PendingShape.fields {e : Ty} (sh : PendingShape T e) : List Ty := .tuple sh.ks :: sh.toExternalKind.fields
 
 theorem PendingShape.hStructureFree {e : Ty} (sh : PendingShape T e) : (Ty.tuple sh.fields).isStructureFree T = true := by
   have h1 := sh.hks; have h2 := sh.hfields
-  simp only [PendingShape.fields, ExternalShape.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons,
+  simp only [PendingShape.fields, ExternalKind.fields, Ty.isStructureFree_tuple, Ty.isStructureFrees_cons,
     Bool.and_eq_true] at h1 h2 ⊢
   exact ⟨h1, h2⟩
 
 def PendingShape.pending {e : Ty} (sh : PendingShape T e) (id : Nat) (x : Ty.dens T sh.fields) : Step.Pending T e :=
   let y := Ty.down (.tuple sh.fields) sh.hStructureFree x
-  ⟨id, sh.requester.requester y.1, sh.external,
-    { handle := sh.handle, payload := sh.payload, result := sh.result, rejection := sh.rejection, value := y.2.1,
-      ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1,
-      structureFree := by
-        have h := sh.hfields
-        simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at h
-        exact h.1 }⟩
+  ⟨id, sh.requester.requester y.1, sh.external, sh.toExternalKind.request y.2⟩
 
 end
 
@@ -115,11 +212,11 @@ def requesterShapes {O N : Type} (v : ServiceIn T O N) : List ((ks : List Ty) ×
 
 def externalShapesAt (declared : List (String × (ExternalDeclaredV T))) (e : Ty) (sites : List (AnySite T)) : List (ExternalShape T e) :=
   declared.flatMap fun (x, d) =>
-    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j) :
+    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (SiteOf T) i o j) :
         List (ExternalShape T e) :=
       (sitesOf sites (Ty.fn [responseTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
-        if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isStructureFree T = true then
-          some ⟨x, name, i, o, j, ens, aΓ, a, h⟩
+        if h : i.isStructureFree T = true then
+          some ⟨⟨name, i, o, j, ens, aΓ, a, h⟩, x⟩
         else none
     match d with
     | .externalCommand n i o j _ => mk n i o (some j) .command
@@ -132,27 +229,9 @@ def allShapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event)
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isStructureFree T = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
-def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
-  | _, .machine n k => (n, some k)
-  | _, .reaction n => (n, none)
-
-structure ShapeKey where
-  requester : String × Option Ty
-  external : String
-  name : HandleName
-  payload : Ty
-  result : Ty
-  rejection : Option Ty
-  ensures : Option SiteName
-  response : SiteName
-deriving DecidableEq
-
-def PendingShape.key {e : Ty} (sh : PendingShape T e) : ShapeKey :=
-  ⟨sh.requester.key, sh.external, sh.handle, sh.payload, sh.result, sh.rejection,
-    sh.ensures.get?.map (·.2.site.name), sh.onResponse.site.name⟩
 
 def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
-  dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
+  dedupBy (· == ·) (allShapes v)
 theorem allShapes_of_mem {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
@@ -302,11 +381,11 @@ theorem shapes_from {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.ev
     obtain ⟨rq, hrq, rfl⟩ := h
     simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hrq
     obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
-    have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j),
+    have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (SiteOf T) i o j),
         (∀ s ∈ ens.get?, s.2.any ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [responseTy o j] (.list v.event))).filterMap
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × StructureFreeSite T Γ _) =>
-          if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isStructureFree T = true then
-            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : ExternalShape T v.event) else none),
+          if h : i.isStructureFree T = true then
+            some (⟨⟨name, i, o, j, ens, aΓ, a, h⟩, x⟩ : ExternalShape T v.event) else none),
         rq'.payload = i ∧ (rq'.onResponse.any : AnySite T) ∈ S ∧
           ∀ s ∈ rq'.ensures.get?, s.2.any ∈ S := by
       intro name i o j ens hens rq' hrq'

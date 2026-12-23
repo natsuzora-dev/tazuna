@@ -7,14 +7,14 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-structure DecideOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) where
+structure DecideOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) where
   ok : Tm .bool
   rejection : Tm (L.sort rej)
   after : EventsOut L v lf
   ensures : List (String × Tm .bool)
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem _root_.Tazuna.Ir.Side.commandContext_termCoded {d i : Ty} (s : Side) :
     (s.commandContext d i).termCoded = true := by
@@ -24,10 +24,10 @@ end
 
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {X : TermTable}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {X : TermTable}
 open TermTable
 
-def EventsRel (X : TermTable) (M : SolverModel) (L : Layout) (S : List (Slot [L.sort v.event]))
+def EventsRel (X : TermTable) (M : SolverModel) (L : Layout T) (S : List (Slot [L.sort v.event]))
     (evs : List (v.event.den0 T)) : Prop :=
   ∃ sv, SlotsDen X M S sv ∧ Holds2 (EBag (T := T) L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv
 
@@ -66,7 +66,7 @@ structure RunResult (v : ServiceV T) where
   requests : List (Requester T × RequestV T v.event)
   own : List (OwnSend v)
 
-structure AccMeans (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFacts v) (a : Step.Acc v)
+structure AccMeans (X : TermTable) (M : SolverModel) (L : Layout T) (lf : LayoutFacts v) (a : Step.Acc v)
     (o : EventsOut L v lf) (fresh : Tm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) (w : RunResult v) : Prop where
   run : ∀ ps, (hps : Forall2 (Step.Writes v.declared) (w.requests.zipIdx a.state.nextId) ps) →
     r = .ok { state := { a.state with data := w.data, machines := w.machines, fresh := w.fresh,
@@ -87,11 +87,11 @@ structure AccMeans (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFa
   events : EventsRel X M L o.events w.events
 
 /-- The output `o` with the fresh name `fresh` says what `r` adds to `a`, `q0` own requests being queued before. -/
-def AccRel (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFacts v) (a : Step.Acc v)
+def AccRel (X : TermTable) (M : SolverModel) (L : Layout T) (lf : LayoutFacts v) (a : Step.Acc v)
     (o : EventsOut L v lf) (fresh : Tm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ w, AccMeans X M L lf a o fresh q0 r w
 
-structure AccEnds (X : TermTable) (M : SolverModel) (L : Layout) {lf : LayoutFacts v} (a a' : Step.Acc v) (o : EventsOut L v lf)
+structure AccEnds (X : TermTable) (M : SolverModel) (L : Layout T) {lf : LayoutFacts v} (a a' : Step.Acc v) (o : EventsOut L v lf)
     (fresh : Tm .int) (q0 : Nat) (os : List (OwnSend v)) : Prop where
   own : a'.own = a.own ++ os
   now : a'.state.now = a.state.now
@@ -100,7 +100,7 @@ structure AccEnds (X : TermTable) (M : SolverModel) (L : Layout) {lf : LayoutFac
   fresh : X.den M fresh.id = .int (Int.ofNat a'.state.fresh)
   owns : OwnRel X M L o.owns (os.map (·.1)) q0
 
-def QueueCoded (L : Layout) (a : Step.Acc v) : Prop :=
+def QueueCoded (L : Layout T) (a : Step.Acc v) : Prop :=
   ∀ y ∈ a.own, ∃ z, RelV L (.dsl .request [v.event]) (RequestV.own y.1) z
 
 theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L v lf} {fresh : Tm .int}
@@ -113,7 +113,7 @@ theorem AccRel.queueCoded {lf : LayoutFacts v} {a : Step.Acc v} {o : EventsOut L
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded h.owns
 
-theorem encodeEvents_acc [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeEvents_acc [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (S : List (Slot [L.sort v.event])) {t : TermTable} (h0 : senv.tab.Le t) (hSv : SlotsValid t S) (now : TmIn t .int)
     (R : RunningIn L v t) :
     (encodeEvents L senv S h0 hSv now R).Keeps fun X r => r.1.val.events = S ∧
@@ -250,29 +250,29 @@ theorem result_view {e rej : Ty} (hle : (Ty.list e).isStructureFree T = true) (h
 
 end
 
-structure DecideOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
+structure DecideOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} (X : TermTable)
     (o : DecideOut L v lf rej) : Prop where
   ok : o.ok.Valid X
   rejection : o.rejection.Valid X
   after : o.after.Valid X
   ensures : ∀ p ∈ o.ensures, p.2.Valid X
 
-abbrev DecideIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
+abbrev DecideIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : Ty) :=
   In (α := DecideOut L v lf rej) DecideOut.Valid
 
-theorem DecideOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : DecideOut L v lf rej}
+theorem DecideOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {o : DecideOut L v lf rej}
     {X X' : TermTable} (h : o.Valid X) (hle : X.Le X') : o.Valid X' :=
   ⟨h.ok.le hle, h.rejection.le hle, h.after.le hle, fun p hp => (h.ensures p hp).le hle⟩
 
-@[inline] def DecideIn.after {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {t : TermTable} (d : DecideIn L v lf rej t) :
+@[inline] def DecideIn.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {rej : Ty} {t : TermTable} (d : DecideIn L v lf rej t) :
     EventsIn L v lf t := ⟨d.val.after, d.valid.after⟩
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A command's decision at the context `ctx`: whether it accepts, its rejection, its events applied and its ensures at the
 state after them, and its condition. -/
-def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
@@ -298,10 +298,10 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 open TermTable in
-theorem encodeDecide_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeDecide_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {side : Side} (x : CommandEntry T v.data v.event side) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int) (R : RunningIn L v t) :

@@ -13,16 +13,15 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {T : Signatures} {L : Layout} (hL : SortedLayout L T)
-include hL
+variable {T : Signatures} {L : Layout T}
 
 theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} (hc : (L.find? (.table k w)).isSome = true)
-    (ht : (L.find? (.tuple (Ty.bool :: [k, w]))).isSome = true) (hi : ∀ u ∈ [k, w], L.Has T u ∧ u.sorted T = true) :
-    (emptyTable L T k w hx).isSome := by
+    (ht : (L.find? (.tuple (Ty.bool :: [k, w]))).isSome = true) (hi : (G.defaultsS L T [k, w]).isSome = true) :
+    (emptyTable L k w hx).isSome := by
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
-  have hc := Layout.coll?_of hd hdt
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hi
+  have hc := LayoutTypes.coll?_of hd hdt
   unfold emptyTable
   split
   · rfl
@@ -32,7 +31,7 @@ theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} 
 end
 
 section
-variable {T : Program} {L : Layout} (hL : SortedLayout L T)
+variable {T : Program} {L : Layout T} (hL : SortedLayout L T)
 include hL
 
 theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
@@ -40,12 +39,12 @@ theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.ev
   | [], _ => rfl
   | m :: ms, h => by
     obtain ⟨hh, hs⟩ := h m (by simp)
-    obtain ⟨hk, hw, ht, hf⟩ := Layout.HasWith_table.1 hh
+    obtain ⟨hk, hw, ht, hf⟩ := LayoutTypes.HasWith_table.1 hh
     have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
       simpa [MachineV.table] using hs
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (emptyTable_isSome hL (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (emptyTable_isSome (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
       (hx := List.eq_nil_of_length_eq_zero (Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩))
-      hf ht (by simp [hk, hw, hst]))
+      hf ht (defaultsS_isSome hL (by simp [hk, hw, hst])))
     obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (noInstances_isSome ms fun m' hm' => h m' (by simp [hm']))
     simp [noInstances, hc, hcs]
 
@@ -59,18 +58,21 @@ theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutF
     (initState (Layout.ofService lf bnd) lf).isSome := by
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) hk lf
-  have hL := sorted_ofService (bnd := bnd) lf
+  have hL := sorted_ofService (bnd := bnd) c hv lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs pendingTable (by simp [stepTys]))
+  obtain ⟨-, hw1, ht1, hf1⟩ := LayoutTypes.HasWith_table.1 (hs pendingTable (by simp [stepTys]))
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
-  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry], (Layout.ofService lf bnd).Has lf.table u ∧ u.sorted lf.table = true := by
+  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry], (Layout.ofService lf bnd).Has lf.table u ∧
+      u.sorted lf.table = true ∧ u.isStructureFree lf.table = true := by
     intro u hu
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl
-    · exact ⟨Layout.HasWith_dsl.2 trivial, by simp⟩
-    · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1)⟩
+    · exact ⟨LayoutTypes.HasWith_dsl.2 trivial, by simp, by simp⟩
+    · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1),
+        lf.entry_isStructureFree⟩
   obtain ⟨pb, hpb⟩ := Option.isSome_iff_exists.1
-    (emptyTable_isSome hL (x := ⟨[], List.Pairwise.nil⟩) (hx := rfl) hf1 ht1 hi)
+    (emptyTable_isSome (L := (Layout.ofService lf bnd).toLayoutTypes.bare (T := lf.table)) (x := ⟨[], List.Pairwise.nil⟩) (hx := rfl)
+      hf1 ht1 (defaultsS_isSome_isStructureFree hi))
   obtain ⟨tb', htb⟩ := Option.isSome_iff_exists.1 (noInstances_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
     ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
   simp [initState, hy, hpb, htb]
@@ -202,7 +204,7 @@ def EncodeGap.reported : (r : EncodeGap) → r.Placed W → ReportedGap W
   | .unencodable l (some ref), h => ⟨l, some ⟨ref, h ref rfl⟩⟩
   | .layout _, h => h.elim
 
-theorem lacksType_named {L : Layout} {t : Ty} (ha : Avail L T t) (hk : t.keysKeyable T = true)
+theorem lacksType_named {L : Layout T} {t : Ty} (ha : Avail L T t) (hk : t.keysKeyable T = true)
     (hn : ¬ TyCoded L T t) :
     (lacksType T t).Placed W := by
   unfold lacksType

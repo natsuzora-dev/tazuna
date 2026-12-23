@@ -65,7 +65,7 @@ variable {v : ServiceV T} (lf : LayoutFacts v)
 @[elab_as_elim] theorem toPush {motive : Signatures → Prop} (h : motive lf.table) : motive (T.push lf.decl) :=
   lf.table_eq ▸ h
 
-theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.has = true) (w : Val) :
+theorem Sorted_push {L : Layout T} (t : Ty) (h : t.within T.has = true) (w : Val) :
     Sorted L lf.table t w ↔ Sorted L T t w :=
   lf.ofPush (Smt.Sorted_push lf.decl t h w)
 
@@ -77,10 +77,9 @@ theorem isStructureFreess_push {vs : List (Alt Ty)} (h : ∀ v ∈ vs, ∀ f ∈
     Ty.isStructureFreess lf.table vs = Ty.isStructureFreess T vs :=
   lf.ofPush (Ty.isStructureFreess_push lf.decl h)
 
-theorem keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true)
-    (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
-    Ty.sorteds lf.table fs = true ∧ (Ty.tuple fs).isStructureFree lf.table = true :=
-  lf.ofPush (Ty.keyFields_push (d := lf.decl) hw h)
+theorem sorteds_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true) (h : Ty.sorteds T fs = true) :
+    Ty.sorteds lf.table fs = true :=
+  lf.ofPush ((Ty.sorteds_push lf.decl hw).trans h)
 
 theorem sorted_pull (t : Ty) (h : Ty.sorted lf.table t = true) : Ty.sorted T t = true :=
   Ty.sorted_pull lf.decl t (lf.toPush (motive := fun T => Ty.sorted T.toTypeTable t = true) h)
@@ -181,7 +180,7 @@ def unentry (x : Ty.alts T (pendingAlts 0 lf.shapes)) : pendingEntry.den lf.tabl
 
 end LayoutFacts
 
-structure SymState (L : Layout) (v : ServiceV T) where
+structure SymState (L : Layout T) (v : ServiceV T) where
   data : Tm (L.sort v.data)
   now : Tm .int
   fresh : Tm .int
@@ -189,7 +188,7 @@ structure SymState (L : Layout) (v : ServiceV T) where
   pending : Tm (L.sort pendingTable)
   machines : PerMachine (fun m => Tm (L.sort m.table)) v.machines
 
-def tableTerms {L : Layout} {d e : Ty} : {ms : List (MachineV T d e)} → PerMachine (fun m => Tm (L.sort m.table)) ms →
+def tableTerms {L : Layout T} {d e : Ty} : {ms : List (MachineV T d e)} → PerMachine (fun m => Tm (L.sort m.table)) ms →
     List (Σ s, Tm s)
   | _, .nil => []
   | _, .cons x xs => ⟨_, x⟩ :: tableTerms xs
@@ -218,7 +217,7 @@ theorem StateField.getElem?_rest {α : Type} (g : StateField → α) (rest : Lis
   rw [List.getElem?_append_right (by simp)]; simp
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- Each of the state's terms names a node of `X`. -/
@@ -357,7 +356,7 @@ theorem pendingList_nodup (lf : LayoutFacts v) (tbl : PendingVal lf) :
 end
 
 section
-variable (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
+variable (X : TermTable) (M : SolverModel) (L : Layout T) {v : ServiceV T}
 
 def decodePending (lf : LayoutFacts v) (w : Val) : Option (List (Step.Pending T v.event)) :=
   (decodeV (T := lf.table) L pendingTable w).map (pendingList lf)
@@ -427,7 +426,7 @@ theorem TablesIn.ite_keeps {t : TermTable} (c : TmIn t .bool) : {ms : List (Mach
         (obtain ⟨⟨tbl, ht, he⟩, hm⟩ := h; exact ⟨⟨tbl, hx.symm ▸ ht, he⟩, hxs sms hm⟩)
 
 def PendingRel (lf : LayoutFacts v) (w : Val) (ps : List (Step.Pending T v.event)) : Prop :=
-  ∃ tbl : PendingVal lf, RelV L pendingTable tbl w ∧ (pendingList lf tbl).Perm ps
+  ∃ tbl : PendingVal lf, RelV L.toLayoutTypes.bare pendingTable tbl w ∧ (pendingList lf tbl).Perm ps
 
 structure StateRel (lf : LayoutFacts v) (S : SymState L v) (s : State v) : Prop where
   data : RelV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data) (X.den M S.data.id)
@@ -523,7 +522,7 @@ theorem natOf_eq {w : Val} {n : Nat} (h : natOf w = some n) : w = .int (Int.ofNa
   · cases h
 
 section
-variable {M : SolverModel} {L : Layout} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 theorem decode_pending (lf : LayoutFacts v) {w : Val} {ps : List (Step.Pending T v.event)}
     (h : decodePending L lf w = some ps) : PendingRel L lf w ps := by
@@ -723,7 +722,7 @@ theorem decode_response {t : Ty} {b : Nat} {x : Input v} (h : decodeResponse M L
     exact ⟨ht, n, _, rfl, natOf_eq h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
   · cases h
 
-def TimerDen (X : TermTable) (M : SolverModel) (L : Layout) {d e : Ty} (ms : List (MachineV T d e)) :
+def TimerDen (X : TermTable) (M : SolverModel) (L : Layout T) {d e : Ty} (ms : List (MachineV T d e)) :
     Option ((j : Fin ms.length) × Tm (L.sort (ms.get j).key)) → Option (TimerAt ms) → Prop
   | none, none => True
   | some ⟨j, k⟩, some t => j = t.machine ∧
@@ -734,7 +733,7 @@ end
 
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 theorem WfClaim.holds_of_decode {t : Ty} {w : SolverModel → Val} {X : TermTable} {c : Tm .bool}

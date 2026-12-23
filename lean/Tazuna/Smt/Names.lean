@@ -11,7 +11,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {M : SolverModel} {L : Layout} {N : Nat}
+variable {M : SolverModel} {L : Layout T} {N : Nat}
 
 theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b → r a a) {xs : List α} :
     Multi r xs xs ↔ ∀ y ∈ xs, r y y :=
@@ -28,7 +28,7 @@ theorem relV_self_below {t : Ty} (hc : t.comparable T = true) {x y : t.den T} (h
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 /-- What the names check of a value of type `t` claims at `X`: in every model it holds exactly where the value `w`
@@ -152,7 +152,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     have hev : X.den M e.id = M.sel (L.dtOf .id) 0 0 (w M) := by rw [he X (by le_chain) M, TmIn.lift_id, hyv]
     obtain ⟨d, _, hf', hxv⟩ := (RelWith_id L).1 hv
     rw [hf] at hf'; cases hf'
-    have hd := Layout.dtOf_eq hf
+    have hd := LayoutTypes.dtOf_eq hf
     rw [hc M, TmIn.lift_tm, hnn X (by le_chain) M, hiM, Ty.relV, Ty.relWith_id]
     cases v with
     | named s =>
@@ -178,7 +178,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     obtain ⟨d, _, hf', hv⟩ := (RelWith_adt L).1 hv
     rw [hf] at hf'; cases hf'
     rw [Ty.relV, Ty.relWith_adt]
-    exact hr M (by rw [hy X ((Build.le _).trans hX) M trivial, Layout.dtOf_eq hf]; exact hv)
+    exact hr M (by rw [hy X ((Build.le _).trans hX) M trivial, LayoutTypes.dtOf_eq hf]; exact hv)
   | .tuple ts, hc, g, hg, _, h, x, w, hx => by
     simp only [atomsT, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hg
     obtain ⟨dn, hf, p, hp, rfl⟩ := hg
@@ -188,7 +188,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
     obtain ⟨d, _, vals, hf', hw, hvs⟩ := (RelWith_tuple L).1 hv
     rw [hf] at hf'; cases hf'
     rw [Ty.relV, Ty.relWith_tuple]
-    exact hr M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, Layout.dtOf_eq hf]) (by simpa using hvs)
+    exact hr M vals (by rw [hy X ((Build.le _).trans hX) M trivial, hw, LayoutTypes.dtOf_eq hf]) (by simpa using hvs)
   | .bag t, hc, g, hg, _, h, x, w, hx => by
     simp only [Ty.comparable_bag] at hc
     rw [atomsT] at hg
@@ -202,7 +202,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
         hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_bag L).1 hv
     rw [hco] at hco'; cases hco'
-    rw [Ty.relV, Ty.relWith_bag, hr M sv ys (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl
+    rw [Ty.relV, Ty.relWith_bag, hr M sv ys (by rw [hw, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl
       (forall2_imp head_of_item hh)]
     refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (PartialBijection.below (n.bound M)) t)
       (fun _ _ h => relV_self_below (t := t) hc h) (xs := v)).symm
@@ -220,7 +220,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
         hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact hv)).mono fun X _ hr M v hv => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, hh⟩ := (RelWith_list L).1 hv
     rw [hco] at hco'; cases hco'
-    rw [Ty.relV, Ty.relWith_list, hr M sv v (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl
+    rw [Ty.relV, Ty.relWith_list, hr M sv v (by rw [hw, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl
       (forall2_imp head_of_item hh)]
     exact ⟨forall2_refl_of, forall2_self⟩
   | .table k v, hc, g, hg, _, h, x, w, hx => by
@@ -240,7 +240,7 @@ theorem namesT_keeps {b : TermTable} {n : TmIn b .int} : (t : Ty) → t.comparab
         hr M (by rw [← y.den_at ((Build.le _).trans hX) M]; exact he))).mono fun X _ hr M e he => ?_
     obtain ⟨d', m', dt', sv, hco', hm', hw, hl, ys, hp, hh⟩ := (RelWith_table L).1 he
     rw [hco] at hco'; cases hco'
-    rw [Ty.relV, Ty.relWith_table, hr M sv ys (by rw [hw, Layout.dtOf_eq (Layout.coll?_eq.1 hco).1]) hm' hl hh]
+    rw [Ty.relV, Ty.relWith_table, hr M sv ys (by rw [hw, LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hco).1]) hm' hl hh]
     refine Iff.trans ?_ (multi_self_iff
       (r := fun (e e' : k.den T × v.den T) => Ty.relV (PartialBijection.below (n.bound M)) k e.1 e'.1 ∧
         Ty.relV (PartialBijection.below (n.bound M)) v e.2 e'.2)
@@ -259,7 +259,7 @@ theorem names_rel0 {b : TermTable} {n : TmIn b .int} {t : Ty} (hc : t.comparable
 end
 
 section
-variable (L : Layout)
+variable (L : Layout T)
 
 def namesStateT {v : ServiceV T} {t : TermTable} (S : StateIn L v t) : Option (Build t (TmIn · .bool)) := do
   let f ← atomsT L (.names S.fresh) T v.data
@@ -271,7 +271,7 @@ def namesStateT {v : ServiceV T} {t : TermTable} (S : StateIn L v t) : Option (B
 end
 
 section
-variable {M : SolverModel} {L : Layout} {N : Nat} {d e : Ty}
+variable {M : SolverModel} {L : Layout T} {N : Nat} {d e : Ty}
 
 theorem instance_self {m : MachineV T d e} (hk : m.key.comparable T = true) (hs : m.state.comparable T = true)
     {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
@@ -317,7 +317,7 @@ theorem machines_names {b : TermTable} {n : TmIn b .int} {v : ServiceV T} : (ms 
 
 end
 
-theorem stateBelowCounter_names {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t}
+theorem stateBelowCounter_names {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {S : StateIn L v t}
     (hrc : v.data.comparable T = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable T = true ∧ m.state.comparable T = true) {b : Build t (TmIn · .bool)}
     (hb : namesStateT L S = some b) : b.Keeps fun X c => ∀ M (s : State v), StateRel X M L lf S.val s →

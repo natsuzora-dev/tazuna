@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty} {m : MachineV T d e} {t : TermTable}
+variable {L : Layout T} {M : SolverModel} {d e : Ty} {m : MachineV T d e} {t : TermTable}
 
 theorem beq_symm_isKeyable {t : Ty} (h : t.isKeyable T = true) (a b : t.den0 T) :
     (Ty.semWith Dsl.base T t).2 a b = (Ty.semWith Dsl.base T t).2 b a := by
@@ -229,7 +229,7 @@ def SlotReacts (X : TermTable) (M : SolverModel) (m : MachineV T d e) (tbl : m.t
         RelV L (.list (.dsl .request [e])) (startedOf m (instancesOf m tbl) dat tnow ev k) (X.den M o.1.2.id))
 
 /-- What `reactAt` gives of a key: its slot, the requests its entry starts, and its condition, in one table. -/
-abbrev ReactedIn (L : Layout) (m : MachineV T d e) (t : TermTable) :=
+abbrev ReactedIn (L : Layout T) (m : MachineV T d e) (t : TermTable) :=
   In (BothIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (@Tm.Valid (L.sort (.list (.dsl .request [e])))))
     (@Tm.Valid .bool)) t
 

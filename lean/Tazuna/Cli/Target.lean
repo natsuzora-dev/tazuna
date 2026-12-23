@@ -164,7 +164,7 @@ theorem _root_.Tazuna.Ir.InputKind.parts_separatorFree {a : InputKind} (h : ∀ 
   simp only [InputKind.names, Option.toList, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h <;>
   simp_all (config := {decide := true}) [InputKind.parts, InputKind.parts.variantPart] <;> exact h
 
-def _root_.Tazuna.Ir.RequestKind.word : RequestKind → List Char
+def _root_.Tazuna.Ir.CallKind.word : CallKind → List Char
   | .command => "command".toList
   | .query => "query".toList
 
@@ -205,12 +205,12 @@ def ExampleOf.names : ExampleOf → List String
   | .behavior (.request x n) => [x, n]
   | .pair a b => a.names ++ b.names
 
-theorem _root_.Tazuna.Ir.RequestKind.word_separatorFree (k : RequestKind) : SeparatorFree k.word := by
+theorem _root_.Tazuna.Ir.CallKind.word_separatorFree (k : CallKind) : SeparatorFree k.word := by
   cases k <;> decide
 
 theorem ExampleOf.levels_separatorFree {t : ExampleOf} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
     ∀ l ∈ t.levels, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
-  have kw := RequestKind.word_separatorFree
+  have kw := CallKind.word_separatorFree
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩
   case pair =>
     simp only [ExampleOf.names, List.mem_append] at h
@@ -231,7 +231,7 @@ theorem ExampleOf.levels_separatorFree {t : ExampleOf} (h : ∀ n ∈ t.names, S
 theorem ExampleOf.levels_inj {t t' : ExampleOf} (h : t.levels = t'.levels) : t = t' := by
   have pi : ∀ {a b : InputKind}, a.parts = b.parts ↔ a = b := ⟨InputKind.parts_inj, fun h => h ▸ rfl⟩
   have hd : ∀ a : InputKind, a.parts ≠ [] := fun a => by cases a <;> simp [InputKind.parts]
-  have wi : ∀ {a b : RequestKind}, a.word = b.word ↔ a = b := by intro a b; cases a <;> cases b <;> decide
+  have wi : ∀ {a b : CallKind}, a.word = b.word ↔ a = b := by intro a b; cases a <;> cases b <;> decide
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | (c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩) | ⟨a', b'⟩ <;>
   simp (config := {decide := true}) only [ExampleOf.levels, List.cons.injEq, List.cons_ne_nil,

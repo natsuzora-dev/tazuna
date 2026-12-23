@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir BuildE
 
 /-- Each rule's name and the definition of its function. -/
-abbrev RulesCode (L : Layout) (t : Ty) := List (String × HandlerDef L [t] .bool)
+abbrev RulesCode (L : Layout T) (t : Ty) := List (String × HandlerDef L [t] .bool)
 
 noncomputable def brokenIn (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool)) : List String :=
   rules.filterMap fun (n, b) => if (X.den M b.id).toBool then none else some n
@@ -32,11 +32,11 @@ def _root_.Tazuna.Ir.RuleV.appFits (S : Ty → Nat) {t : Ty} (rs : List (RuleV T
   ∀ r ∈ rs, r.holds.appFits S (x, ())
 
 /-- Each rule's definition, built in `X`, is its rule's by name and means its rule's function. -/
-def RulesCode.Ok (X : TermTable) {L : Layout} {t : Ty} (rs : List (RuleV T t)) (fs : RulesCode L t) : Prop :=
+def RulesCode.Ok (X : TermTable) {L : Layout T} {t : Ty} (rs : List (RuleV T t)) (fs : RulesCode L t) : Prop :=
   Forall2 (fun r f => r.name.1 = f.1 ∧ f.2.Ok X r.holds.toClosure) rs fs
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 open TermTable
 
 theorem RulesCode.Ok.le {X X' : TermTable} {t : Ty} {rs : List (RuleV T t)} {fs : RulesCode L t}
@@ -60,7 +60,7 @@ instance {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)} : Stays fun X (d : H
   ⟨d.val.fits, d.valid.built.fits, fun M => (d.valid.means M).1⟩
 
 /-- The rules' definitions, each its rule's function, with a condition exact for all the rules' fittings. -/
-def _root_.Tazuna.Ir.RuleV.codes {a : Ty} : {t : TermTable} → GlobalTable L T t → a.termCoded = true → (rs : List (RuleV T a)) →
+def _root_.Tazuna.Ir.RuleV.codes {a : Ty} : {t : TermTable} → GlobalTable L t → a.termCoded = true → (rs : List (RuleV T a)) →
     BuildE t (In fun X (r : RulesCode L a × Tm .bool) => RulesCode.Ok X rs r.1 ∧ Decides (RuleV.fits L.count rs) X r.2)
   | _, _, _, [] => ofG (Exact.true.bind fun _ c => .pure ⟨([], c.val), trivial, (c.of_iff (iff_of_true trivial fun _ h => nomatch h)).valid⟩)
   | _, gs, ha, r :: rs => bindE (r.holds.define gs (by simp [ha]) rfl) fun h f => bindE (Tazuna.Ir.RuleV.codes (gs.lift h) ha rs) fun h1 fs =>

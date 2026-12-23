@@ -6,7 +6,7 @@ import Tazuna.Smt.Encode.PrimCodeThm
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Program} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Program} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 /-- What a build under the condition `h` claims for values of fitting `f k` wherever `F k`: `R` where the condition holds,
 which is exactly where they fit, and then `E` of the fitting. -/
@@ -114,18 +114,18 @@ theorem encodeBin_keeps {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y 
     exact (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by rw [hn X hX M, hz X (by le_chain) v w hv hw, BinOp.eval_ne, toBool_ofBool]; rfl))
 
 /-- The globals' codes stand for their values, exactly where these fit. -/
-def GlobalsOk (M : SolverModel) {n : Nat} (gs : GlobalsIn L T n t) : Prop :=
+def GlobalsOk (M : SolverModel) {n : Nat} (gs : GlobalsIn L n t) : Prop :=
   ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) r, globalCode g hn gs = .ok r →
     Stands (fun _ : Unit => True) (fun _ => T.fits L.count g) (Rel M L t a (T.look g) r.1.val)
         (FRel M L t a (T.look g) · r.1.val) (t.Holds M r.2.tm)
 
 theorem globalCode_lift {u : TermTable} (h : t.Le u) {n m : Nat} {a : Ty} (g : T.GlobalBelow m a) (hn : g.found.place < n)
-    (gs : GlobalsIn L T n t) :
+    (gs : GlobalsIn L n t) :
     globalCode g hn (gs.lift h) = (globalCode g hn gs).map fun r => (r.1.up h, r.2.lift h) := by
   unfold globalCode
   split <;> rename_i h1 <;> split <;> rename_i h2 <;> cases h1.symm.trans h2 <;> rfl
 
-theorem GlobalsOk.lift {n : Nat} {gs : GlobalsIn L T n t} (hg : GlobalsOk M gs) {u : TermTable} (h : t.Le u) : GlobalsOk M (gs.lift h) := by
+theorem GlobalsOk.lift {n : Nat} {gs : GlobalsIn L n t} (hg : GlobalsOk M gs) {u : TermTable} (h : t.Le u) : GlobalsOk M (gs.lift h) := by
   intro m a g hn r e
   rw [globalCode_lift] at e
   cases e' : globalCode g hn gs with

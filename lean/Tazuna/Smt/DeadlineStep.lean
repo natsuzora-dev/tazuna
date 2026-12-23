@@ -15,7 +15,7 @@ section
 variable {v : ServiceV T} {n : Nat}
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- Whether the input comes in time: a clock step's time is timely and its timers fit; any other input always does. -/
 def kindTimelyT {lf : LayoutFacts v} {X0 : TermTable} {mes : PerMachine (MachineEnv L) v.machines}
@@ -35,7 +35,7 @@ end
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {n : Nat}
 open TermTable
 
 structure HitIn (t : TermTable) where
@@ -64,7 +64,7 @@ end
 
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 /-- The due time a deadline gives: whether there is one, the time, and whether its function's application fits. -/
 structure DueIn (t : TermTable) where
@@ -102,10 +102,10 @@ def pastT (k : StepKind v) {t : TermTable} (has : TmIn t .bool)
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {n : Nat}
 open TermTable
 
-def ClockFits (L : Layout) (s : State v) : Input v → Prop
+def ClockFits (L : Layout T) (s : State v) : Input v → Prop
   | .clock _ => timersFit L.count s.data s.machines
   | _ => True
 
@@ -116,7 +116,7 @@ def _root_.Tazuna.Ir.Input.nowAfter (now : Int) : Input v → Int
 
 /-- What `deadline` needs to fit at the step of `x` from `s` once it is accepted, with `tr` the waiting trigger: its
 functions at the step's events and at the trigger. -/
-def DeadlineAppFits [Runnable v] (L : Layout) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
+def DeadlineAppFits [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
     (tr : v.event.den0 T) : Prop :=
   (∀ ev ∈ (step v s x).events, deadline.after.appFits L.count (ev, ()) ∧
     (∀ ev' ∈ (step v s x).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
@@ -125,7 +125,7 @@ def DeadlineAppFits [Runnable v] (L : Layout) (deadline : DeadlineV T Nat v.data
   (∀ ev ∈ (step v s x).events, deadline.then_.appFits L.count (tr, ev, ())) ∧
   deadline.at_.appFits L.count ((step v s x).state.data, tr, ())
 
-def DeadlineFits [Runnable v] (L : Layout) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
+def DeadlineFits [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
     (tr : v.event.den0 T) : Prop :=
   (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1 ∧
     ((step v s x).outcome = .accepted → DeadlineAppFits L deadline s x tr)
@@ -394,7 +394,7 @@ theorem accepted_of_holds {lf : LayoutFacts v} [Runnable v] {X : TermTable} {M :
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {n : Nat}
 open TermTable
 
 theorem pastT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true) (inp : SymInput lf n)
@@ -442,11 +442,11 @@ theorem pastT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true
 end
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 
 /-- What a step's events are tested with: the deadline's `then_` after the trigger `tr`, or whether the event opens
 the deadline late at the step's end data `data` and time `now`. -/
-inductive HitPred (L : Layout) (v : ServiceV T) (t : TermTable) where
+inductive HitPred (L : Layout T) (v : ServiceV T) (t : TermTable) where
   | same (tr : TmIn t (L.sort v.event))
   | lateOpen (data : TmIn t (L.sort v.data)) (now : TmIn t .int)
 
@@ -577,7 +577,7 @@ def deadlineGoalT {n : Nat} (inp : SymInput lf n) (S : StateIn L v t0)
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {n : Nat}
   {deadline : DeadlineV T Nat v.data v.event} (O : Found L (Ty.option (.point .ms)))
   {dc : DeadlineCode L deadline} {lf : LayoutFacts v} {t0 : TermTable} (hdc : dc.Ok t0)
 open TermTable
@@ -945,7 +945,7 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 
 def trigVar {lf : LayoutFacts v} {n : Nat} (inp : SymInput lf n) : Nat :=
@@ -961,7 +961,7 @@ structure DeadlineGoalIn (t : TermTable) where
   target : TmIn t .bool
 
 def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf n)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (o : StepOutIn L v lf inp.kind t) :
     Build t DeadlineGoalIn :=
@@ -990,7 +990,7 @@ def deadlineGoal [Runnable v] {lf : LayoutFacts v} {n : Nat}
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {n : Nat}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {n : Nat}
 open TermTable
 
 /-- What a step's deadline goals built in `X` mean: the trigger's well-formedness check, and for the step of `x` from
@@ -1013,7 +1013,7 @@ def DeadlineGoalMeans [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructu
         (deadline.broken s x tv .movesLater = true ∨ deadline.broken s x tv .passes = true))))
 
 theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true)
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     {dc : DeadlineCode L deadline} (hdc : dc.Ok senv.tab) (inp : SymInput lf n)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (o : StepOutIn L v lf inp.kind t) :
     (deadlineGoal L senv deadline dc hdc inp h0 S o).Keeps fun X r =>
@@ -1113,12 +1113,12 @@ theorem deadlineGoal_keeps [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isSt
 end
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 /-- A step's deadline goals, built in a fork of the step's table. -/
 -- Irreducible, as is `Dead.showsHits`: types name it.
 @[irreducible] def deadlineGoals [Runnable v] {lf : LayoutFacts v} (chk : Checked P W v) (coded : StateCoded L lf)
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
     (a : StepAsk L v lf inp.kind) (ha : stepAsk L P v senv chk coded inp = a) :
     Build a.kind.tab DeadlineGoalIn :=
@@ -1128,7 +1128,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : Service
     (TermTable.le_fork _)
 
 theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked P W v) (coded : StateCoded L lf)
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
     (a : StepAsk L v lf inp.kind) (ha : stepAsk L P v senv chk coded inp = a) :
     (deadlineGoals L chk coded senv deadline dc hdc inp a ha).Keeps fun X r =>
@@ -1145,7 +1145,7 @@ structure DeadlineQuestions where
 /-- A step's deadline questions about its goals (`deadlineGoals`), each after the step's targets' prefix and the trigger's well-formedness,
 with the trigger's variable added. -/
 def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P W v) (coded : StateCoded L lf)
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
     (a : StepAsk L v lf inp.kind) (ha : stepAsk L P v senv chk coded inp = a) : DeadlineQuestions :=
   have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
@@ -1156,7 +1156,7 @@ def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked P W v) (c
 
 /-- The questions built after any copy of the step's ask are those built after the ask itself. -/
 theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked P W v) (coded : StateCoded L lf)
-    (senv : ServiceEnv L P v lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
     (a : StepAsk L v lf inp.kind) (ha : stepAsk L P v senv chk coded inp = a) :
     deadlineQuestions L chk coded senv deadline dc hdc inp a ha = deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl := by

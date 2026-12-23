@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem sorted_of_varSorted {T : TypeTable} {t : Ty} {w : Val} (ht : t.isStructureFree T = true)
     (h : VarSorted L T t w) : Sorted L T t w := by
@@ -98,12 +98,12 @@ theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {X : TermTab
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 
 /-- Where a step question's context holds and its variables are in their sorts, the step's state variables and its input
 variables decode. -/
-theorem questions_decode [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem questions_decode [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     (hbase : inp.base = stateWidth v) {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L P v senv chk coded inp = (gs, qs))

@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Picks
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 theorem length_ok : PrimOk T M L .length := by
   intro pl args hp t s h X; cases h

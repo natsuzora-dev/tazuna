@@ -70,17 +70,18 @@ instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
 abbrev E (t : Ty) := Expr T 0 [] t
 
 def svcLayout {T : Program} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat) (tys : List Ty := [])
-    (lits : List (Ty × Nat) := []) : Layout :=
+    (lits : List (Ty × Nat) := []) : Layout T :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
   let K := Layout.kindsOf lf
-  Layout.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v)) lf.table K
-    ((stepTys v ++ reachTys lf.uses v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
+  let types := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v))
+    K.requestFields lf.table {} ((stepTys v ++ reachTys lf.uses v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
+  { K with toLayoutTypes := types }
 
 def enc {α : Type} (x : Except EncodeGaps α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
 def encs {α : Type} (x : Except (List EncodeGaps) α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
-def codedOf {T : Program} (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) : Except String (PLift (StateCoded L lf)) :=
+def codedOf {T : Program} (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Except String (PLift (StateCoded L lf)) :=
   if h : StateCoded L lf then .ok ⟨h⟩ else .error s!"{v.name}: the layout does not code the state"
 
 /-- The spec of the step fixtures (gleam/dev/corpus/steps.gleam), read from its IR text and checked as the engine
@@ -110,8 +111,8 @@ def Steps.service (s : Steps) (name : String) : Except String Fixture :=
 
 abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService f.hv f.T.uses
 
-def Fixture.senv (f : Fixture) (L : Layout) : Except String (ServiceEnv L f.T.sites f.v f.lf) :=
-  encs (ServiceEnv.of L f.T.sites f.v (f.c.checked f.v f.hv).termTys f.lf)
+def Fixture.senv (f : Fixture) (L : Layout f.T) : Except String (ServiceEnv L f.v f.lf) :=
+  encs (ServiceEnv.of L f.v (f.c.checked f.v f.hv).termTys f.lf)
 
 def Fixture.event (f : Fixture) (i : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
   if h : i < f.v.subscriptions.length then pure ⟨.event ⟨i, h⟩, ()⟩ else throw s!"{f.v.name}: no subscription {i}"
@@ -132,7 +133,7 @@ def Fixture.response (f : Fixture) (k j : Nat) (slots : Nat) : Except String (St
 
 /-- A step's questions as prove asks them (`questionsOf`), read off prove's `stepAsk`: the bound's, then each
 target's, each with the context it is asked after and the script that adds its goal. -/
-def stepQuestions (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (coded : StateCoded L f.lf)
+def stepQuestions (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (coded : StateCoded L f.lf)
     (case : StepCase f.v senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
   have : Runnable f.v := f.c.runnable f.hv
   let inp : SymInput f.lf senv.nT := ⟨case, stateWidth f.v⟩
@@ -160,7 +161,7 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "clock"
   boundScript f slots (f.timer 0)
 
-def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (nl dlt : Nat) {t : TermTable}
+def eventsRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
@@ -175,7 +176,7 @@ def eventsRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf
     (slotsBy ⟨eo.1.val.news, eo.1.valid.news⟩)).bind fun h6 pp =>
   .pure (⟨S.val, hS4.le (h5.trans h6)⟩, ev.lift (by le_chain), eo.2.lift h6, pp.2)
 
-def stateScript (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) {t : TermTable} (S : StateIn L f.v t)
+def stateScript (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) {t : TermTable} (S : StateIn L f.v t)
     (vars : List SmtSort) (rest : {u : TermTable} → t.Le u → Except String (List (Tm .bool)) × TermTable) :
     Except String AnyScript := do
   let some wf := S.wf L f.lf | throw "no well-formedness"
@@ -207,9 +208,9 @@ def responseMScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
   boundScript f slots (f.response 0 0)
 
-/-- The own key of the layout `L` whose handle is `name`. -/
-def Fixture.ownKey (f : Fixture) (L : Layout) (name : String) : Except String { k // k ∈ L.ownsOf f.v.event } :=
-  match (L.ownsOf f.v.event).attach.find? (·.1.name.name == name) with
+/-- The own kind of the layout `L` whose handle is `name`. -/
+def Fixture.ownKind (f : Fixture) (L : Layout f.T) (name : String) : Except String { k // k ∈ L.ownsOf f.v.event } :=
+  match (L.ownsOf f.v.event).attach.find? (·.1.2.handle.name == name) with
   | some k => pure k
   | none => throw s!"{f.v.name}: the layout has no own request {name}"
 
@@ -219,12 +220,12 @@ def fives : (n : Nat) → {t : TermTable} → Build t ArgsIn
   | n + 1, _ => (G.int 5).bind fun _ x => (fives n).bind fun h xs => .pure (.cons (x.lift h) xs)
 
 /-- The request of the own command or query `name` at the payload 3, each value its response captures 5. -/
-def Fixture.ownRequest (f : Fixture) (L : Layout) (name : String) :
+def Fixture.ownRequest (f : Fixture) (L : Layout f.T) (name : String) :
     Except String ((t : TermTable) → BuildE t (TmIn · (L.sort (.dsl .request [f.v.event])))) := do
-  let ⟨key, _⟩ ← f.ownKey L name
-  if h : key.event = f.v.event ∧ key.payload = .int ∧ ∀ t ∈ key.response.Γ, t = .int then
-    pure fun _ => h.1 ▸ (G.int 3).bind fun _ x => (fives key.response.Γ.length).bind fun h2 ys =>
-      ownT f.T key ((x.lift h2).cast (by rw [h.2.1])) ys
+  let ⟨(_, k), _⟩ ← f.ownKind L name
+  if h : k.payload = .int ∧ ∀ t ∈ k.site.Γ, t = .int then
+    pure fun _ => (G.int 3).bind fun _ x => (fives k.site.Γ.length).bind fun h2 ys =>
+      ownT k ((x.lift h2).cast (by rw [h.1])) ys
   else throw s!"{f.v.name}: {name} is no own request of Int payload whose response captures Ints"
 
 /-- The requests `rs`, in order. -/
@@ -234,7 +235,7 @@ def requestsT {s : SmtSort} : (rs : List ((t : TermTable) → BuildE t (TmIn · 
     .pure (.ok ⟨x.tm :: xs.val, List.forall_mem_cons.2 ⟨x.valid.le h, xs.valid⟩⟩)
 
 /-- The own requests' queue at the places from `j`, each slot occupied. -/
-def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))) → (j : Nat) → {t : TermTable} →
+def queueOf {T : Program} {L : Layout T} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))) → (j : Nat) → {t : TermTable} →
     (∀ r ∈ rs, r.Valid t) → Build t (OwnsIn L e)
   | [], _, _, _ => .pure ⟨[], AllIn.nil⟩
   | r :: rs, j, _, hrs =>
@@ -247,7 +248,7 @@ def queueOf {L : Layout} {e : Ty} : (rs : List (Tm (L.sort (.dsl .request [e])))
 
 /-- The cascade rows' nodes, built from a table that keeps the service's and the requests `rs`: the state's
 variables, the requests' queue from place 0, the terms before the cascade, and the cascade over `fuel` own steps. -/
-def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) (fuel : Nat) {t : TermTable}
+def cascadeRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (fuel : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
     Build t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
@@ -264,7 +265,7 @@ def cascadeRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.l
       ff.valid.le h4, (RunningIn.quiet (StateIn.running (S.lift l24) n)).valid, hS4.fresh⟩).bind fun h5 sc =>
   .pure (⟨S.val, hS4.le h5⟩, sc.2.tm)
 
-def ownCommandRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
+def ownCommandRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) {x : OwnCommandV f.T f.v.data f.v.event}
     (hx : x ∈ f.v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection))
     {site : StructureFreeSite f.T [.int] (Ty.fn [Ty.result Ty.nil x.rejection] (.list f.v.event))}
@@ -287,19 +288,19 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "own"
   let L := svcLayout f.lf slots
   let senv ← f.senv L
-  let ⟨key, hk⟩ ← f.ownKey L "put_own"
-  show Except String AnyScript from match senv.owns key hk, senv.owns_ok key hk with
-  | ⟨.command x hx [.int] _ htys, _, code, _⟩, hok => do
+  let ⟨(_, k), hk⟩ ← f.ownKind L "put_own"
+  show Except String AnyScript from match k, senv.owns hk, senv.owns_ok hk, hk with
+  | _, ⟨.command _ x hx ⟨[.int], _⟩ _, _, code, _⟩, hok, hk => do
     let some vars := (stateTys f.v ++ [x.payload]).mapM L.sort? | throw "no sort"
-    let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.2
+    let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [OwnKind.stepTys])) (senv.own hk (by simp [OwnKind.stepTys])) hok.2
       (TermTable.le_fork senv.tab)
     let (S, cond) := r.val
     stateScript f L senv S vars fun {u} _ => (pure [code.2, senv.code.service.apply.fits, cond], u)
-  | _, _ => throw "own: put_own is no own command whose response captures one Int"
+  | _, _, _, _ => throw "own: put_own is no own command whose response captures one Int"
 
 /-- The own request row's nodes, built from a table that keeps the service's: the state's variables, the request's
 variable, and the request's own step. -/
-def dispRun (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
+def dispRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
     Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
   have : Runnable f.v := f.c.runnable f.hv
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>

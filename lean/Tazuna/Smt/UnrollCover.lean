@@ -23,7 +23,7 @@ theorem _root_.Tazuna.Ir.StepKind.isOf_of_pick {x : Input v} {k : StepKind v} (h
     (hr : k.pick ≠ .response) : k.isOf lf x = true := by
   cases k <;> cases x <;> simp_all [StepKind.isOf, Input.pick, StepKind.pick]
 
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 def unrollVals (hc : v.caller.isStructureFree T = true) : Input v → Option (List Val)
   | .query i caller payload => (embedV (T := T) L v.caller (Ty.up _ hc caller)).bind fun c =>
@@ -47,7 +47,7 @@ noncomputable def kindVals (lf : LayoutFacts v) (hc : v.caller.isStructureFree T
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
     {lf : LayoutFacts v}
 
 /-- Where a response's slot holds the request it names, of the shape `k`, the state has that request, of the shape's
@@ -106,7 +106,7 @@ theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem placeCases_split : (cs : List (StepCase v n)) → (b : Nat) →
     ∀ x ∈ (placeCases lf cs b).1, ∃ pre post, (placeCases lf cs b).1 = pre ++ x :: post ∧
@@ -128,7 +128,7 @@ theorem placeCases_mem : (cs : List (StepCase v n)) → (b : Nat) → ∀ c ∈ 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
     {lf : LayoutFacts v}
 
 theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0 T}
@@ -165,7 +165,7 @@ theorem kindVals_response {k : Fin (shapes v).length} {to : Nat} {w : WireVal T}
 
 /-- A kind the selector picks, in the case its step asks about, is the kind of the input `x` whose pick the selector
 holds, where the step takes `x` and the kind's variables take `x`'s values. -/
-theorem isOf_of_picks [Runnable v] (senv : ServiceEnv L P v lf) {inp : SymInput lf senv.nT} {s : State v} {w : Val}
+theorem isOf_of_picks [Runnable v] (senv : ServiceEnv L v lf) {inp : SymInput lf senv.nT} {s : State v} {w : Val}
     (hpend : PendingRel L lf w s.pending)
     {x : Input v} (hno : (step v s x).outcome ≠ .halted (.notEnabled .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
@@ -254,10 +254,10 @@ theorem decode_of_isOf {n : Nat} {inp : SymInput lf n} {x : Input v} {vs : List 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
     (hc : v.caller.isStructureFree T = true)
 
-def SortedIf (L : Layout) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
+def SortedIf {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (t : Ty) (w : Val) : Prop :=
   (∃ w', Sorted L T t w') → Sorted L T t w ∧ InTypeSort (T := T) L t w
 
 theorem someVal_sorted (t : Ty) : SortedIf L T t (someVal L T t) := fun h => by
@@ -300,14 +300,14 @@ theorem kindVals_sorted (k : StepKind v) (x : Input v) :
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
     (hc : v.caller.isStructureFree T = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.pick.place : Int) :: (placedInputs v lf n i b).1.flatMap fun inp => kindVals L lf hc x inp.kind
 
 def RunStep [Runnable v] (seen : List IdV) (s : State v) (x : Input v) : Prop :=
-  (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x ∧ x.Shown seen s ∧
+  (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L v s x ∧ x.Shown seen s ∧
     (step v s x).outcome.taken = true
 
 end
@@ -320,9 +320,9 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
     rw [h a (by simp), length_flatMap_congr l fun b hb => h b (by simp [hb])]
 
 section
-variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
     {W : NodeRef → Prop}
-  (chk : Checked P W v) (senv : ServiceEnv L P v lf)
+  (chk : Checked P W v) (senv : ServiceEnv L v lf)
 open TermTable
 
 /-- A step part covers a step that takes `x`: where its constants take `x`'s values (`stepVals`) and the goal holds of
@@ -335,7 +335,7 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
     {s : State v} {seen : List IdV} (hR : StateRel X M L lf S s)
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact (T := T) X M L shown seen)
     {x : Input v} (hvs : (unrollVals L chk.callerStructureFree x).isSome) (hxb : L.written.input x = true)
-    (hfit : StepFits L P v s x) (hsh : x.Shown seen s)
+    (hfit : StepFits L v s x) (hsh : x.Shown seen s)
     (hnu : ∀ w, (step v s x).outcome ≠ .halted (.notEnabled w))
     (hgoal : ∀ k ∈ o.step.kinds, X.Holds M k.picks → k.inp.decode M L chk.callerStructureFree = some x →
       ∀ a g, AfterMeans X chk.callerStructureFree S k.inp k.out a →
@@ -423,28 +423,28 @@ theorem OneClaim.covers [Runnable v] {X : TermTable}
 end
 
 section
-variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
+variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) (lf : LayoutFacts v)
     (hc : v.caller.isStructureFree T = true)
 
 def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
-  | seen, s, x :: xs => RunStep L P v hc seen s x ∧ RunFits (seen ++ (step v s x).shownIds x) (step v s x).state xs
+  | seen, s, x :: xs => RunStep L v hc seen s x ∧ RunFits (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 def runSeen [Runnable v] : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => runSeen (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 abbrev RunIn [Runnable v] : State v → List (Input v) → Prop :=
-  Step.EachStep fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x
+  Step.EachStep fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L v s x
 
-theorem runFits_shown [Runnable v] : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L P v hc s xs →
-    Step.ShownRun seen s xs → Step.TakenRun s xs → RunFits L P v hc seen s xs
+theorem runFits_shown [Runnable v] : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L v hc s xs →
+    Step.ShownRun seen s xs → Step.TakenRun s xs → RunFits L v hc seen s xs
   | _, _, [], _, _, _ => trivial
   | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2.1, hin.2.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
-theorem runFits_of [Runnable v] (s : State v) (xs : List (Input v)) (hin : RunIn L P v hc s xs)
-    (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds s xs) : RunFits L P v hc [] s xs :=
-  runFits_shown L P v hc [] s xs hin (hA .idsShownBeforeUse (by simp [Step.Assumption.ofRuns]))
+theorem runFits_of [Runnable v] (s : State v) (xs : List (Input v)) (hin : RunIn L v hc s xs)
+    (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds s xs) : RunFits L v hc [] s xs :=
+  runFits_shown L v hc [] s xs hin (hA .idsShownBeforeUse (by simp [Step.Assumption.ofRuns]))
     (hA .stepsTaken (by simp [Step.Assumption.ofRuns]))
 
 noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Val
@@ -457,15 +457,15 @@ end
 def PicksFit {v : ServiceV T} (fs : List (Option (PickKind v))) (xs : List (Input v)) : Prop :=
   Forall2 (fun f x => f.all (· == x.pick) = true) fs xs
 
-theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} → Forall2 (SortedIf L T) tys ws →
+theorem forall2_sorted_of {L : Layout T} : {tys : List Ty} → {ws : List Val} → Forall2 (SortedIf L T) tys ws →
     (∀ t ∈ tys, ∃ w, Sorted L T t w) → Forall2 (fun t w => Sorted L T t w ∧ InTypeSort (T := T) L t w) tys ws
   | [], [], _, _ => trivial
   | _ :: _, _ :: _, ⟨h1, h2⟩, he => ⟨h1 (he _ (by simp)), forall2_sorted_of h2 fun t ht => he t (by simp [ht])⟩
 
 section
-variable {M : SolverModel} {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
+variable {M : SolverModel} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)}
     {W : NodeRef → Prop}
-  (chk : Checked P W v) (senv : ServiceEnv L P v lf)
+  (chk : Checked P W v) (senv : ServiceEnv L v lf)
 open TermTable
 
 theorem OneClaim.vals [Runnable v] {X : TermTable} {hc : v.caller.isStructureFree T = true}
@@ -517,7 +517,7 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
     (h : OneChain (P := P) X chk.callerStructureFree senv S shown i b fs r) :
     ∀ {xs : List (Input v)} {s : State v} {seen : List IdV}, PicksFit fs xs → StateRel X M L lf S s →
     Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact (T := T) X M L shown seen →
-    RunFits L P v chk.callerStructureFree seen s xs →
+    RunFits L v chk.callerStructureFree seen s xs →
     (∀ q (h : q < (runVals L v lf chk.callerStructureFree senv.nT i b xs).length),
       M.vars (b + q) = (runVals L v lf chk.callerStructureFree senv.nT i b xs)[q]) →
     (∀ a ∈ r.asserts, X.Holds M a) ∧ UnrollRun L X M chk.callerStructureFree s r.steps xs ∧
@@ -579,7 +579,7 @@ constants are sorted and the steps are the run. -/
 theorem runs_covered [Runnable v] {X : TermTable} (hX : senv.tab.Le X) {fs : List (Option (PickKind v))}
     {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 fs r)
     {xs : List (Input v)} (hpk : PicksFit fs xs)
-    (hfits : RunFits L P v chk.callerStructureFree [] (Step.State.init v) xs) :
+    (hfits : RunFits L v chk.callerStructureFree [] (Step.State.init v) xs) :
     ∃ M : SolverModel, (∀ n (h : n < r.tys.length), VarSorted L lf.table r.tys[n] (M.vars n)) ∧
       LayoutSorted L lf.table r.tys M ∧ UnrollRun L X M chk.callerStructureFree (Step.State.init v) r.steps xs ∧
       ∀ a ∈ r.asserts, X.Holds M a := by

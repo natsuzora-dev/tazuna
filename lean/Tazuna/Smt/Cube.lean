@@ -10,31 +10,31 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 /-- A cube's goal: the assertions `U` adds to `Bj`, and `goal`. -/
-def cubeGoal {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
+def cubeGoal {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
     G.andT all (goal.lift hl)
 
-theorem cubeGoal_den {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
+theorem cubeGoal_den {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) (M : SolverModel) :
     ((cubeGoal Bj U hU goal).den M).toBool =
       ((U.asserts.drop Bj.asserts.length).all (fun a => (t.den M a.id).toBool) && (goal.den M).toBool) := by
   rw [cubeGoal, Build.bind_den, G.andT_den, Build.val_den, G.allT_den, TmIn.den_lift, toBool_bool]
 
 /-- A cube's run in the table `u`: its steps, and its goal, none where it folds to false. -/
-structure CubeRoots (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where
+structure CubeRoots (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where
   steps : List (UnrollStep L v lf n)
   goal : Option (TmIn u .bool)
 
 /-- A cube's run from the base `Bj`, in a table that keeps `Bj`'s. -/
-abbrev CubeRun {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    (Bj : BaseIn L P v senv) :=
+abbrev CubeRun {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L v lf}
+    (Bj : BaseIn L v senv) :=
   Build Bj.tab (CubeRoots L v lf senv.nT)
 
 /-- The question of the goal `q` of the cube run `C` from the base `Bj`: `Bj`'s assertions and `q`, with the
 declarations of `Bd`. -/
-def cubeAsk {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L P v lf}
-    (Bj : BaseIn L P v senv) (Bd : UnrollBase L v lf senv.nT) (C : CubeRun Bj) (q : TmIn C.tab .bool) : TypedScript :=
+def cubeAsk {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {senv : ServiceEnv L v lf}
+    (Bj : BaseIn L v senv) (Bd : UnrollBase L v lf senv.nT) (C : CubeRun Bj) (q : TmIn C.tab .bool) : TypedScript :=
   ⟨Bd.datatypes, Bd.tys, Bd.vars, .of C.tab ⟨Bj.val.val.asserts, [q.tm], fun x hx => by
     rcases List.mem_append.1 hx with hx | hx
     · exact (Bj.val.valid.asserts x hx).le C.le
@@ -43,8 +43,8 @@ def cubeAsk {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFac
 
 /-- An unsatisfiable cube question has, in each model whose constants are in their sorts, an assertion of `Bj` or the
 goal that does not hold. -/
-theorem cubeAsk_noModel {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
-    {senv : ServiceEnv L P v lf} {Bj : BaseIn L P v senv} {Bd : UnrollBase L v lf senv.nT} {C : CubeRun Bj}
+theorem cubeAsk_noModel {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
+    {senv : ServiceEnv L v lf} {Bj : BaseIn L v senv} {Bd : UnrollBase L v lf senv.nT} {C : CubeRun Bj}
     {q : TmIn C.tab .bool} (hu : Unsat L lf.table (cubeAsk Bj Bd C q)) (hd : L.datatypes? lf.table = some Bd.datatypes)
     (hv : Bd.tys.mapM L.sort? = some Bd.vars) (M : SolverModel)
     (hM : ∀ n (h : n < Bd.tys.length), VarSorted L lf.table Bd.tys[n] (M.vars n))
@@ -54,11 +54,11 @@ theorem cubeAsk_noModel {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf
 def cubeFilters {v : ServiceV T} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
   List.replicate (d - ps.length) none ++ ps.map some
 
-abbrev CubeFn (L : Layout) (P : List (AnySite T)) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :=
-  (Bj : BaseIn L P v senv) → List (PickKind v) → Option (CubeRun Bj)
+abbrev CubeFn (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v} (senv : ServiceEnv L v lf) :=
+  (Bj : BaseIn L v senv) → List (PickKind v) → Option (CubeRun Bj)
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
 
 variable (L) in
 /-- `q` holds where the assertions `U` adds to `Bj` hold and the last of `U`'s steps hits `g`. -/
@@ -114,7 +114,7 @@ theorem reachGoal_means [Runnable v] (hc : v.caller.isStructureFree T = true) (g
 variable (L P v) in
 /-- The reach cube of `g` from the base `Bj`: `Bj` extended by the picks `ps`, and `reachGoal`, in a fork of `Bj`'s
 table. -/
-def reachRun [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (Bj : BaseIn L P v senv)
+def reachRun [Runnable v] (senv : ServiceEnv L v lf) (g : BehaviorTarget) (Bj : BaseIn L v senv)
     (ps : List (PickKind v)) : CubeRun Bj :=
   have hf := TermTable.le_fork Bj.tab
   .weaken hf <| (extendBase L P v senv (Bj.le.trans hf) (Bj.val.lift hf) (ps.map some)).bind fun _ U =>
@@ -122,8 +122,8 @@ def reachRun [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (Bj 
 
 /-- A reach cube's run `C`, in its table: the base `Bj` extended by a chain of the picks `ps` to `U`, and a goal that means `CubeGoal`, none only where the last step shows nothing of `g` or the goal holds in no
 model. -/
-theorem reachRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L P v lf} (g : BehaviorTarget)
-    (Bj : BaseIn L P v senv) (ps : List (PickKind v)) {C : CubeRun Bj} (hC : reachRun L P v senv g Bj ps = C) :
+theorem reachRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L v lf} (g : BehaviorTarget)
+    (Bj : BaseIn L v senv) (ps : List (PickKind v)) {C : CubeRun Bj} (hC : reachRun L P v senv g Bj ps = C) :
     ∃ U r', OneChain (P := P) C.tab chk.callerStructureFree senv Bj.val.val.last (Bj.val.val.steps.flatMap (·.shows))
         Bj.val.val.steps.length Bj.val.val.tys.length (ps.map some) r' ∧
       U = ⟨Bj.val.val.datatypes, Bj.val.val.tys ++ r'.tys, Bj.val.val.vars ++ r'.sorts, Bj.val.val.asserts ++ r'.asserts,
@@ -145,13 +145,13 @@ theorem reachRun_means [Runnable v] (chk : Checked P W v) {senv : ServiceEnv L P
 
 variable (L P v) in
 /-- The reach cube of `g`: `reachRun` for every cube. -/
-def reachCube [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) : CubeFn L P v senv :=
+def reachCube [Runnable v] (senv : ServiceEnv L v lf) (g : BehaviorTarget) : CubeFn L v senv :=
   fun Bj ps => some (reachRun L P v senv g Bj ps)
 
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
     Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
@@ -164,10 +164,10 @@ theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} 
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-theorem within_fits [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf) {coded : StateCoded L lf}
+theorem within_fits [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L lf s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
-    (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L lf (step v s x).state := by
+    (hxb : L.written.input x = true) (hfit : StepFits L v s x) : Within L lf (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
@@ -176,14 +176,14 @@ theorem within_fits [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v 
       hW
   · rw [h.2.2.1]; exact hW
 
-theorem within_runIn [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L P v lf)
+theorem within_runIn [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf}
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true) (ys : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
+    (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L v chk.callerStructureFree (Step.State.init v) ys) :
     Within L lf (run v (Step.State.init v) ys).1 := by
   have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
   suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s →
-      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L P v chk.callerStructureFree s xs →
+      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L v chk.callerStructureFree s xs →
       Within L lf s → Within L lf (run v s xs).1 from
     h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hin (within_init h0)
   intro xs
@@ -213,19 +213,19 @@ inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
-variable (L) in
+variable (L P) in
 /-- A leaf of a cover at depth `d`: the cube `cube` of the picks `ps` from search's base of `d - ps.length` steps has
 no goal, or its question, with the declarations of the base of `d` steps, is unsatisfiable. -/
-def CubeClosed [Runnable v] {senv : ServiceEnv L P v lf} (cube : CubeFn L P v senv) (d : Nat)
+def CubeClosed [Runnable v] {senv : ServiceEnv L v lf} (cube : CubeFn L v senv) (d : Nat)
     (ps : List (PickKind v)) : Prop :=
   ∃ Bj Bd C, depthChain L P v senv (d - ps.length) = Bj ∧ depthChain L P v senv d = Bd ∧
     cube Bj ps = some C ∧
     (C.val.goal = none ∨ ∃ q, C.val.goal = some q ∧ Unsat L lf.table (cubeAsk Bj Bd.val.val C q))
 
-variable (L) in
-abbrev CubesCover [Runnable v] (senv : ServiceEnv L P v lf) (g : BehaviorTarget) (d : Nat) :
+variable (L P) in
+abbrev CubesCover [Runnable v] (senv : ServiceEnv L v lf) (g : BehaviorTarget) (d : Nat) :
     List (PickKind v) → Prop :=
-  Cover v d (CubeClosed L (reachCube L P v senv g) d) (fun _ => False)
+  Cover v d (CubeClosed L P (reachCube L P v senv g) d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
@@ -246,14 +246,14 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
 /-- A run of `d` steps whose cube cover at `d` holds does not hit `g` at its last step. -/
-theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
-    {g : BehaviorTarget} {d : Nat} (hc : CubesCover L senv g d [])
+theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
+    {g : BehaviorTarget} {d : Nat} (hc : CubesCover L P senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
-    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
-  suffices h : ∀ ps, CubesCover L senv g d ps →
+  suffices h : ∀ ps, CubesCover L P senv g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps →
       ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
@@ -303,7 +303,7 @@ theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P 
     rcases ho : C.val.goal with _ | q
     · rcases hnone ho with hrule | ⟨q, hG, hf⟩
       · intro hhit
-        obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hS0 hfull hpk (runFits_of _ _ _ _ _ _ hin has)
+        obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hS0 hfull hpk (runFits_of _ _ _ _ _ hin has)
         obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
         rw [← hsteps] at hlast
         unfold NoShowLast at hrule
@@ -336,10 +336,10 @@ theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-theorem noModel_upto [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P v lf)
+theorem noModel_upto [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v lf)
     {g : BehaviorTarget} {k : Nat}
-    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover L senv g d [])
-    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) xs)
+    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover L P senv g d [])
+    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L v chk.callerStructureFree (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by

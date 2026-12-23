@@ -90,18 +90,18 @@ open Tazuna.Ir Tazuna.Smt
 of the service read these. -/
 structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
   lf : LayoutFacts v
-  L : Layout
+  L : Layout T
   L_eq : L = Layout.ofService lf b
   /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
   each input type or initial state the layout does not code. -/
-  built : Except (List EncodeGaps) (ServiceEnv L T.sites v lf)
+  built : Except (List EncodeGaps) (ServiceEnv L v lf)
   errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
 
 def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (U : ProgramUses T) : ServiceAt c hv b :=
   let lf := LayoutFacts.ofService hv U
   let L := Layout.ofService lf b
-  ⟨lf, L, rfl, ServiceEnv.of L T.sites v (c.checked v hv).termTys lf, serviceEnv_ofService hv (inputs_ofService hv lf)⟩
+  ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService hv (inputs_ofService hv lf)⟩
 
 /-- Whether check passes the service: its environment is built, so every handler is defined. -/
 def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
@@ -109,7 +109,7 @@ def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.s
   s.built matches .ok _
 
 def ServiceAt.passed {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
-    (s : ServiceAt c hv b) (h : s.passes = true) : ServiceEnv s.L T.sites v s.lf :=
+    (s : ServiceAt c hv b) (h : s.passes = true) : ServiceEnv s.L v s.lf :=
   match hb : s.built with
   | .ok senv => senv
   | .error _ => False.elim (by simp [ServiceAt.passes, hb] at h)

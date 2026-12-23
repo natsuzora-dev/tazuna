@@ -10,7 +10,7 @@ open Step
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`: an origin
 it does not list unless every outside caller is listed (`coversOutside`), then each rule name. -/
-def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List (c.den0 T)) :
+def invalidTargets (rules : RuleNames) (of : CallKind) (request : String) (c : Ty) (callers : List (c.den0 T)) :
     List BehaviorTarget :=
   (if coversOutside c callers then [] else [.invalidCallers of request]) ++ (rules request).map (.invalidRules of request)
 
@@ -27,7 +27,7 @@ def targets (P : List (AnySite T)) (v : ServiceV T) (rules : RuleNames) : List B
   (writtenVariants P v).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
-theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List (c.den0 T)}
+theorem invalidCaller_covered {rules : RuleNames} {of : CallKind} {name : String} {c : Ty} {callers : List (c.den0 T)}
     {x : c.den0 T} (hany : callers.any ((Ty.semWith Dsl.base T c).2 x) = false) :
     .invalidCallers of name ∈ invalidTargets rules of name c callers := by
   have hc : coversOutside c callers = false := by
@@ -36,7 +36,7 @@ theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : Str
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   simp [invalidTargets, hc]
 
-theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List (c.den0 T)}
+theorem invalidRule_covered {rules : RuleNames} {of : CallKind} {name n : String} {c : Ty} {callers : List (c.den0 T)}
     (hn : n ∈ rules name) :
     .invalidRules of name n ∈ invalidTargets rules of name c callers := by
   simp only [invalidTargets]

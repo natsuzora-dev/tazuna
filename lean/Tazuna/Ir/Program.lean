@@ -15,12 +15,6 @@ instance : Coe Program Signatures := ⟨Program.toSignatures⟩
 def Program.info (T : Program) {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : SiteInfo :=
   (T.infos[s.2.place]'s.2.lt_size.place_lt).get (Code.infos_isSome T.infos_eq s)
 
-/-- Empty where the program has no site `s`. -/
-def Program.digest (T : Program) (s : SiteName) : String :=
-  match T.places[DefName.site s]?.bind (T.infos[·]?) with
-  | some (some i) => i.digest
-  | _ => ""
-
 structure Loaded (T : Program) where
   declared : List (Declaration × NodeRef)
   declared_eq : declared.map (·.1) = T.declarations

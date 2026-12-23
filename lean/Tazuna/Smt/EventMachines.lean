@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout) {d e : Ty}
+variable (L : Layout T) {d e : Ty}
 
 noncomputable def checksBroken (X : TermTable) (M : SolverModel) :
     (ms : List (MachineV T d e)) → PerMachine (fun _ => InstanceChecks) ms → List InvariantRule
@@ -33,7 +33,7 @@ theorem react_eq (s : State v) (ev : v.event.den0 T) :
 end
 
 section
-variable {L : Layout} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
 
 def instancesBroken (dat : v.data.den0 T) (tnow : Int) {ms : List (MachineV T v.data v.event)} (sms : Step.Machines ms) :
     List InvariantRule :=
@@ -44,7 +44,7 @@ def instancesBroken (dat : v.data.den0 T) (tnow : Int) {ms : List (MachineV T v.
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
 def machineFits (S : Ty → Nat) (sm : Step.MachineState T d e) (dat : d.den0 T) (tnow : Int) (ev : e.den0 T) : Prop :=
   ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.entry.fits S).1) ∧
@@ -63,7 +63,7 @@ def instChecksFit (S : Ty → Nat) (dat : d.den0 T) (now : Int) : {ms : List (Ma
 end
 
 section
-variable {L : Layout} {d e : Ty}
+variable {L : Layout T} {d e : Ty}
 open TermTable
 
 /-- A machine's reaction and the condition its handlers and their applications fit under. -/
@@ -140,7 +140,7 @@ def encodeMachines {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : Pe
 end
 
 section
-variable {L : Layout} {v : ServiceV T}
+variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
 /-- The machines' reactions: the condition is exact for every machine's fittings; where it holds, the new tables are

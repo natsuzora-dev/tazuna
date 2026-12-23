@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {d e : Ty}
+variable {L : Layout T} {d e : Ty}
 
 /-- Whether a table slot is free or its key is among the bag's. -/
 def inBagAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (SB : SlotsIn t [L.sort m.key])
@@ -59,7 +59,7 @@ def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachin
 end
 
 section
-variable {M : SolverModel} {L : Layout} {d e : Ty}
+variable {M : SolverModel} {L : Layout T} {d e : Ty}
 
 theorem deq_iff (m : MachineV T d e) (hpl : m.key.isKeyable T = true) (a b : m.key.den T) :
     Ty.deq T m.key a b = true ↔ a = b := by

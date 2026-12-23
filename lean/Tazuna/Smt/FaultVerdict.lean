@@ -39,12 +39,12 @@ def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List KindStatus) : FaultV
 section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v lf n)) : Prop :=
+def KindStatus.Reads (L : Layout T) (k : KindStatus) (qs : List (Question L v lf n)) : Prop :=
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L lf.table q.ask) ∧
     ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L lf.table q.ask ∨ q.goalFalse = true)
 
-def StatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
-    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def StatusesRead (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
+    (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (ks : List (SymInput lf senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv chk coded p.1 = (gs, qs) ∧ p.2.Reads L qs
@@ -52,8 +52,8 @@ def StatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v :
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
-    {senv : ServiceEnv L P v lf}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+    {senv : ServiceEnv L v lf}
   [Runnable v] {chk : Checked P W v}
   {coded : StateCoded L lf}
 
@@ -137,7 +137,7 @@ theorem faultVerdict_within (he : v.Equivariant)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
-    (hfit : StepFits L P v (run v (Step.State.init v) is).1 x)
+    (hfit : StepFits L v (run v (Step.State.init v) is).1 x)
     (hs : Within L lf (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by

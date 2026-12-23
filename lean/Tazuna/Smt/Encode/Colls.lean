@@ -59,6 +59,9 @@ theorem KeepsOk.look {α : Type} {x : Except EncodeGaps α} {k : (a : α) → x 
 theorem KeepsOk.forall {ι : Type} {x : BuildE t F} {Q : ι → {u : TermTable} → TermTable → F u → Prop} (h : ∀ i, KeepsOk x (Q i)) :
     KeepsOk x fun X a => ∀ i, Q i X a := fun X hX a e i => h i X hX a e
 
+theorem KeepsOk.ok {a : F t} {Q : {u : TermTable} → TermTable → F u → Prop} (h : ∀ X, t.Le X → Q X a) : KeepsOk (.pure (.ok a)) Q :=
+  fun X hX _ e => by cases e; exact h X hX
+
 theorem KeepsOk.trivial {x : BuildE t F} : KeepsOk x fun _ _ => True := fun _ _ _ _ => True.intro
 
 theorem KeepsOk.mono {x : BuildE t F} {Q Q' : {u : TermTable} → TermTable → F u → Prop} (h : KeepsOk x Q)
@@ -70,7 +73,7 @@ theorem KeepsOk.mono {x : BuildE t F} {Q Q' : {u : TermTable} → TermTable → 
 end BuildE
 
 namespace G
-variable (L : Layout) {t : TermTable}
+variable {S : Signatures} (L : Layout S) {t : TermTable}
 open BuildE
 
 def defaultItems (T : TypeTable) (item : List Ty) : BuildE t (ItemsIn · (item.map L.sort)) :=
@@ -113,7 +116,7 @@ end G
   ⟨⟨t.Le, .trans, f⟩, .refl _⟩
 
 /-- The tests of a list of types, each built by `f` (which may use the type's membership). -/
-def EqFns.build {L : Layout} {t : TermTable} : (ts : List Ty) →
+def EqFns.build {L : LayoutTypes} {t : TermTable} : (ts : List Ty) →
     ({u : TermTable} → (a : Ty) → a ∈ ts → BuildE u (EqIn (L.sort a))) → BuildE t (In (EqFns.Valid (L := L) (ts := ts)))
   | [], _ => .pure (.ok ⟨(), trivial⟩)
   | a :: ts, f => BuildE.bindE (f a List.mem_cons_self) fun _ g =>
@@ -121,7 +124,7 @@ def EqFns.build {L : Layout} {t : TermTable} : (ts : List Ty) →
         .pure (.ok ⟨(g.val, gs.val), g.val.keep g.valid h, gs.valid⟩)
 
 /-- The tests of each variant's fields. -/
-def EqFnss.build {L : Layout} {t : TermTable} : (vs : List (Alt Ty)) →
+def EqFnss.build {L : LayoutTypes} {t : TermTable} : (vs : List (Alt Ty)) →
     ({u : TermTable} → (a : Alt Ty) → a ∈ vs → BuildE u (In (EqFns.Valid (L := L) (ts := a.tys)))) →
     BuildE t (In (EqFnss.Valid (L := L) (vs := vs)))
   | [], _ => .pure (.ok ⟨(), trivial⟩)
@@ -130,8 +133,8 @@ def EqFnss.build {L : Layout} {t : TermTable} : (vs : List (Alt Ty)) →
         .pure (.ok ⟨(g.val, gs.val), Stays.le (V := EqFns.Valid) g.valid h, gs.valid⟩)
 
 /-- A term of a declared type, tuple or structure at its datatype. -/
-abbrev Found.viewT {L : Layout} {a : Ty} {t : TermTable} (F : Found L a) (x : TmIn t (L.sort a))
-    (hs : L.sort a = .dt (L.dtOf a) := by rfl) : TmIn t (.dt F.d) := x.cast (by rw [hs, Layout.dtOf_eq F.h])
+abbrev Found.viewT {L : LayoutTypes} {a : Ty} {t : TermTable} (F : Found L a) (x : TmIn t (L.sort a))
+    (hs : L.sort a = .dt (L.dtOf a) := by rfl) : TmIn t (.dt F.d) := x.cast (by rw [hs, LayoutTypes.dtOf_eq F.h])
 
 namespace G
 section
@@ -151,7 +154,7 @@ def listsEqT (dt n : Nat) (eq : EqIn s t) (dv : TmIn t s) (x y : TmIn t (.dt d))
   listEqT (eq.lift (by le_chain)) (dv.lift (by le_chain)) (A.lift h2) B'
 end
 
-variable (L : Layout)
+variable {S : Signatures} (L : Layout S)
 open BuildE
 
 /-- The test of a type's equality; its default values are built once, here. -/

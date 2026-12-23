@@ -8,7 +8,7 @@ open Tazuna.Ir BuildE
 variable {T : Signatures}
 
 section
-variable (M : SolverModel) (L : Layout)
+variable (M : SolverModel) (L : Layout T)
 
 mutual
 /-- A code stands for a value in `X`: a term's value there is related to it; a function's code, run in any table after
@@ -49,7 +49,7 @@ def FRels (X : TermTable) : (ts : List Ty) → Ty.dens T ts → Fittings T ts �
 end
 end
 
-variable {M : SolverModel} {L : Layout} {t X Y : TermTable}
+variable {M : SolverModel} {L : Layout T} {t X Y : TermTable}
 
 mutual
 theorem Rel.le (h : X.Le Y) : {a : Ty} → {x : a.den T} → {c : (coded L a).Code} → Rel M L X a x c → Rel M L Y a x c

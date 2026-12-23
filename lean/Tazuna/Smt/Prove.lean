@@ -393,7 +393,7 @@ def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (check
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 theorem _root_.Tazuna.Ir.StepKind.sorts_eq (h : InputsCoded L lf) (k : StepKind v) :
     (k.tys lf).mapM L.sort? = some (k.sorts h) := by
@@ -483,7 +483,7 @@ def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInp
 
 end
 
-def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
+def StepOutIn.reached {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
     (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .command co, ho =>
@@ -494,7 +494,7 @@ def StepOutIn.reached {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : St
   | .clock c, ho | .timer c, ho => ClockIn.taken ⟨c, ho⟩
   | .query _, _ | .event _, _ => G.lit true
 
-def StepOut.finish? {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} : StepOut L v lf k → Option (FinishOut L v lf)
+def StepOut.finish? {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} : StepOut L v lf k → Option (FinishOut L v lf)
   | .command o => some o.finish
   | .response o => some o.finish
   | .event o => some o
@@ -505,27 +505,27 @@ def machineChecks {v : ServiceV T} (name : String) (checks : PerMachine (fun _ =
     List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
-def StepOut.invTargets {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.invTargets {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
-def OwnKindOut.targets {L : Layout} {lf : LayoutFacts v} : OwnKindOut L v lf → List FaultTarget
+def OwnKindOut.targets {L : Layout T} {lf : LayoutFacts v} : OwnKindOut L v lf → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.ownRequest name]
   | .query name _ => [.ownRequest name]
 
-def SettleOut.targets {L : Layout} {lf : LayoutFacts v} (o : SettleOut L v lf) : List FaultTarget :=
+def SettleOut.targets {L : Layout T} {lf : LayoutFacts v} (o : SettleOut L v lf) : List FaultTarget :=
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
-def StepOut.topTargets {L : Layout} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.topTargets {L : Layout T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   match o with
   | .command co => (ruleNames co.decided.ensures).map (.ensures co.name)
   | .query _ | .response _ | .event _ | .clock _ | .timer _ => []
 
-def StepOut.targets {L : Layout} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
+def StepOut.targets {L : Layout T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   o.invTargets ++ o.topTargets ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
@@ -626,7 +626,7 @@ theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t
   rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M]; rfl
 
 section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
 /-- What `StepOutIn.reached` builds means: the step got past its admission, decision and ensures, or its response's
 case or its clock's advance. -/
@@ -990,7 +990,7 @@ inductive KindRequest where
   | breaks (g : FaultTarget)
   | breaksAny
 
-structure Question (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
+structure Question (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput lf n
   target : Option FaultTarget
   /-- Which of the step's questions it is (`QuestionEnv.script`), and so the prefix it is sent after. -/
@@ -1012,7 +1012,7 @@ structure StateContext (t : TermTable) where
   names : TmIn t .bool
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem stateTys_sorted (lf : LayoutFacts v) (coded : StateCoded L lf) : ∀ t ∈ stateTys v, (L.sort? t).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 coded.ok
@@ -1134,8 +1134,8 @@ structure QuestionEnv where
   kind : KindTable
 
 section
-variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
-    (senv : ServiceEnv L P v lf)
+variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L v lf)
 
 structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) extends QuestionEnv where
   t : EncodedIn L v lf k kind.tab
@@ -1456,8 +1456,8 @@ def prefixed : Request → Prefixed
 end Request
 
 section
-variable (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
-    (senv : ServiceEnv L P v lf)
+variable (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) {lf : LayoutFacts v}
+    (senv : ServiceEnv L v lf)
 
 def questionsOf (inp : SymInput lf senv.nT) (a : StepAsk L v lf inp.kind) :
     List FaultTarget × List (Question L v lf senv.nT) :=
@@ -1467,7 +1467,7 @@ def questionsOf (inp : SymInput lf senv.nT) (a : StepAsk L v lf inp.kind) :
 /-- Each step question of the input `inp`, its nodes built in a fork of the service's table. -/
 def questions [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     List FaultTarget × List (Question L v lf senv.nT) :=
-  questionsOf L P v senv inp (stepAsk L P v senv chk coded inp)
+  questionsOf L v senv inp (stepAsk L P v senv chk coded inp)
 
 theorem stepAsk_fields [Runnable v] (chk : Checked P W v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     (stepAsk L P v senv chk coded inp).datatypes = senv.datatypes ∧

@@ -10,7 +10,7 @@ open Tazuna.Ir
 def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Build t (TmIn · .bool) :=
   (brokenT r a.val.rules a.valid.rules).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le hl⟩ b
 
-def variantT (L : Layout) (T : TypeTable) {t : TermTable} :
+def variantT (L : LayoutTypes) (T : TypeTable) {t : TermTable} :
     (ty : Ty) → Option String → TmIn t (L.sort ty) → Build t (TmIn · .bool)
   | .bool, V, x => G.anyMap ((List.range 2).filter fun k => variantName Ty.boolAlts k == V) fun hle k _ =>
     (G.lit (k == 0)).bind fun hl l => G.eq ((x.lift hle).lift hl) l
@@ -24,14 +24,14 @@ section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
 /-- The term paired with the first kind whose pick holds, `dflt` where none does. -/
-def UnrollStep.pickedT {L : Layout} {t : TermTable} (dflt : TmIn t .bool) :
+def UnrollStep.pickedT {L : Layout T} {t : TermTable} (dflt : TmIn t .bool) :
     (ps : List (KindStep L v lf n × Tm .bool)) → (∀ p ∈ ps, p.1.picks.Valid t ∧ p.2.Valid t) → Build t (TmIn · .bool)
   | [], _ => .pure dflt
   | (k, c) :: ps, h => (UnrollStep.pickedT dflt ps fun p hp => h p (.tail _ hp)).bind fun hl r =>
     G.ite ⟨k.picks.id, (h _ (.head _)).1.le hl⟩ ⟨c.id, (h _ (.head _)).2.le hl⟩ r
 
 /-- What `h` builds of the kind the step takes, false where it takes none. -/
-def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (hk : ∀ k ∈ st.kinds, k.picks.Valid t)
+def UnrollStep.takenT {L : Layout T} {t : TermTable} (st : UnrollStep L v lf n) (hk : ∀ k ∈ st.kinds, k.picks.Valid t)
     (h : {u : TermTable} → t.Le u → (k : KindStep L v lf n) → k ∈ st.kinds → Build u (TmIn · .bool)) :
     Build t (TmIn · .bool) :=
   (G.lit false).bind fun h0 d => (G.mapT TmIn.plain st.kinds fun hle k hk' => h (by le_chain) k hk').bind fun h1 hs =>
@@ -40,12 +40,12 @@ def UnrollStep.takenT {L : Layout} {t : TermTable} (st : UnrollStep L v lf n) (h
 
 end
 
-def eventsHitT (L : Layout) (v : ServiceV T) {t : TermTable} (S : List (Slot [L.sort v.event])) (hS : SlotsValid t S)
+def eventsHitT (L : Layout T) (v : ServiceV T) {t : TermTable} (S : List (Slot [L.sort v.event])) (hS : SlotsValid t S)
     (V : Option String) : Build t (TmIn · .bool) :=
   G.anyMap S fun hle sl hsl => (variantT L T v.event V ⟨sl.2.1.id, (hS sl hsl).2.1.le hle⟩).bind fun hl c =>
     G.andT ⟨sl.1.id, (hS sl hsl).1.le (by le_chain)⟩ c
 
-def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {t : TermTable}
+def shapeIsT (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {t : TermTable}
     (x : TmIn t (L.sort pendingEntry)) : Build t (TmIn · .bool) :=
   match L.find? pendingEntry with
   | some (_, _) => G.anyMap ((List.range lf.shapes.length).filter fun k => match lf.shapes[k]? with
@@ -53,14 +53,14 @@ def shapeIsT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {
     | none => false) fun hle k _ => G.is (L.dtOf pendingEntry) k (x.lift hle)
   | none => G.lit false
 
-def requestHitT (L : Layout) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} (news : List (PendingSlot L T))
+def requestHitT (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable} (news : List (PendingSlot L T))
     (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) : Build t (TmIn · .bool) :=
   G.anyMap news fun hle p hp =>
     (shapeIsT L lf e n ⟨p.entry.id, (hN p hp).2.2.1.le hle⟩).bind fun hl c =>
     G.andT ⟨p.flag.id, (hN p hp).1.le (by le_chain)⟩ c
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (g : BehaviorTarget)
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (g : BehaviorTarget)
 
 def responseHitT {lf : LayoutFacts v} {t : TermTable} : (k : StepKind v) → StepOutIn L v lf k t →
     Build t (TmIn · .bool)
@@ -141,7 +141,7 @@ end
 
 
 section
-variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 open TermTable
 
 theorem UnrollStep.pickedT_keeps {t : TermTable} (dflt : TmIn t .bool) :
@@ -217,7 +217,7 @@ theorem UnrollStep.takenT_keeps (stp : UnrollStep L v lf n) {t : TermTable} (hk 
 end
 
 section
-variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
+variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (vs : List (Alt Ty)) →
     (h : Ty.isStructureFreess T vs = true) → (x : (Ty.semAltsWith Dsl.base T vs).1) → {w : Val} →
@@ -274,7 +274,7 @@ theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t 
       obtain ⟨vals, hv⟩ := altIndex_rel 0 _ _ (Adt.toAlts y) hra
       refine hc M ⟨altIndex _ (Adt.toAlts y), List.mem_filter.2 ⟨List.mem_range.2 (altIndex_lt _ _), ?_⟩, ?_⟩
       · rw [← hV]; simp [variantOf]
-      · simp [hv, Val.is, Layout.dtOf_eq hf']
+      · simp [hv, Val.is, LayoutTypes.dtOf_eq hf']
   | .bool, x =>
     simp only [variantT]
     refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id == .bool (k == 0)) = true) _ _
@@ -348,7 +348,7 @@ theorem writes_det {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {x : (
   simpa using this
 
 theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den lf.table × pendingEntry.den lf.table} {zv : Val}
-    (hz : RelV (T := lf.table) L pendingEntry z.2 zv) :
+    (hz : RelV (L.toLayoutTypes.bare (T := lf.table)) pendingEntry z.2 zv) :
     ∃ dP nP j sh fx vals, L.find? pendingEntry = some (dP, nP) ∧ lf.shapes[j]? = some sh ∧
       zv = .ctor dP j vals ∧ pendingOf lf.shapes z.1 (lf.entry z.2) = sh.pending z.1 fx := by
   obtain ⟨d, n, hf, hra⟩ := (lf.relV_entry _ _).1 hz
@@ -358,7 +358,7 @@ theorem entry_shape {lf : LayoutFacts v} {z : (Ty.dsl .fresh []).den lf.table ×
 end
 
 section
-variable {L : Layout} {v : ServiceV T} {X : TermTable} {M : SolverModel}
+variable {L : Layout T} {v : ServiceV T} {X : TermTable} {M : SolverModel}
 open TermTable
 
 theorem finished_outcome {lf : LayoutFacts v} {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v}
@@ -631,7 +631,7 @@ theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : T
     · cases hf'
       have hlt := (List.getElem?_eq_some_iff.1 hj).1
       refine hc M ⟨j, List.mem_filter.2 ⟨List.mem_range.2 hlt, by simp [hj, he, hn]⟩, ?_⟩
-      simp [hv, Val.is, Layout.dtOf_eq hf]
+      simp [hv, Val.is, LayoutTypes.dtOf_eq hf]
 
 /-- The request test holds where the slots hold requests written and one of them goes to the external and name. -/
 theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t : TermTable}
@@ -665,7 +665,7 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
 
 /-- What makes the response test `responseHitT` builds hold: the step's request was admitted and its response is of
 the target's class. -/
-def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout) (g : BehaviorTarget) {lf : LayoutFacts v} :
+def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout T) (g : BehaviorTarget) {lf : LayoutFacts v} :
     (k : StepKind v) → StepOut L v lf k → Prop
   | .command i, .command o =>
     let x := v.commands.get i
@@ -994,17 +994,17 @@ theorem unrollRun_last [Runnable v] {lf : LayoutFacts v} {hc : v.caller.isStruct
 of a chain of those steps sorted for its constants breaks one of its assertions or the goal. -/
 theorem searchGoal_unreached [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} {lf : LayoutFacts v}
     (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf) (hX : senv.tab.Le X) {g : BehaviorTarget} {fs : List (Option (PickKind v))}
+    (senv : ServiceEnv L v lf) (hX : senv.tab.Le X) {g : BehaviorTarget} {fs : List (Option (PickKind v))}
     {r : UnrollPart L v lf senv.nT} (h : OneChain (P := P) X chk.callerStructureFree senv senv.init [] 0 0 fs r)
     {q : Tm .bool} (hq : HitsGoal X chk.callerStructureFree g r.steps q)
     (hun : ∀ M : SolverModel, (∀ n (h : n < r.tys.length), VarSorted L lf.table r.tys[n] (M.vars n)) →
       LayoutSorted L lf.table r.tys M → ∃ a ∈ r.asserts ++ [q], ¬ X.Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
-    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   intro hhit
-  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hX h hpk (runFits_of _ _ _ _ _ _ hin has)
+  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hX h hpk (runFits_of _ _ _ _ _ hin has)
   obtain ⟨a, ha, hna⟩ := hun M hM hsel
   rcases List.mem_append.1 ha with ha | ha
   · exact hna (hA a ha)

@@ -5,11 +5,11 @@ import Tazuna.Smt.Encode.PrimCode
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout T} {t : TermTable}
 
 /-- What a run answers at `a`: where its condition holds its code stands for `y`, and, where the arguments fit as `φs`
 say, the condition holds exactly where the call fits. -/
-def Answers (M : SolverModel) (L : Layout) {r : Ty} (u : TermTable) (ps : List Ty) (a : Ty.dens T ps) (cs : (codeds L ps).Code)
+def Answers (M : SolverModel) (L : Layout T) {r : Ty} (u : TermTable) (ps : List Ty) (a : Ty.dens T ps) (cs : (codeds L ps).Code)
     (y : r.den T) (φ : Fittings T ps → Prop) (X : TermTable) {u' : TermTable} (o : CondIn L r u') : Prop :=
   (X.Holds M o.2.tm → Rel M L X r y o.1.val) ∧ ∀ φs, FRels M L u ps a φs cs → (X.Holds M o.2.tm ↔ φ φs)
 
@@ -55,7 +55,7 @@ theorem variant_keeps {a : Ty} {k : Nat} {fs : ArgsIn t} {hs : L.sort a = .dt (L
   .look fun F _ => .ofG (.bind (ctor_keeps F.d k fs) fun _ _ hx X hX => ⟨F, hx X hX M⟩)
 
 /-- What a slot's result answers for its items. -/
-def SlotAnswer (M : SolverModel) (L : Layout) (X : TermTable) {ps : List Ty} {r : Ty} {ss : List SmtSort} (g : (Ty.fn ps r).den T)
+def SlotAnswer (M : SolverModel) (L : Layout T) (X : TermTable) {ps : List Ty} {r : Ty} {ss : List SmtSort} (g : (Ty.fn ps r).den T)
     (Φ : Fitting T (.fn ps r) → Prop) (sl : Slot ss) (rc : Tm (L.sort r) × Tm .bool) : Prop :=
   ∀ y, RelVs L ps y (sl.2.dens X M) → (X.Holds M rc.2 → RelV L r (g y) (X.den M rc.1.id)) ∧
     ∀ φ, Φ φ → ∀ φs, (X.Holds M rc.2 ↔ (φ y φs).1)
@@ -86,7 +86,7 @@ def SlotsAt {α : Type} {ss : List SmtSort} (M : SolverModel) (X : TermTable) (E
   ∃ sv ys, SlotsDen X M S sv ∧ (∀ p ∈ sv, p.2.length = w) ∧ ys.Perm xs ∧ Holds2 E ys sv
 
 /-- `v` is a collection of `c` whose occupied slots hold `xs`. -/
-def CollAt {α : Type} (T : Signatures) (L : Layout) (E : α → List Val → Prop) (c : Ty) (item : List Ty) (v : Val) (xs : List α) : Prop :=
+def CollAt {α : Type} (T : Signatures) (L : Layout T) (E : α → List Val → Prop) (c : Ty) (item : List Ty) (v : Val) (xs : List α) : Prop :=
   ∃ d n dt sv ys, collD L T c item = .ok (d, n, dt) ∧ v = slotsVal (L.dtOf c) dt sv ∧ sv.length = n ∧
     (∀ p ∈ sv, p.2.length = item.length) ∧ ys.Perm xs ∧ Holds2 E ys sv
 
@@ -236,7 +236,7 @@ theorem at_keeps {s s1 s2 : SmtSort} {x : Build t (TmIn · s)} {a : TmIn t s1} {
     rw [ha X (x.le.trans hX), hb X (x.le.trans hX)]
 
 /-- A built-in's code stands for it, exactly where the call fits. -/
-def PrimOk (T : Signatures) (M : SolverModel) (L : Layout) (p : Prim) : Prop :=
+def PrimOk (T : Signatures) (M : SolverModel) (L : Layout T) (p : Prim) : Prop :=
   ∀ (pl : PrimAt p) (args : List Ty) (hp : p.ok T args = true) {t : TermTable} {s : CodeIn L (p.ty.inst args) t},
     primCode L p pl.lit args hp = .ok s → ∀ {X : TermTable},
       Rel M L X (p.ty.inst args) (p.den T pl args hp) s.val ∧ FRel M L X (p.ty.inst args) (p.den T pl args hp) (p.fits L.count args hp) s.val

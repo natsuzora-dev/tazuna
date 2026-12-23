@@ -28,20 +28,20 @@ def deadlineVerdict (rs : List DeadlineStatus) (fits : Bool) (ks : List KindStat
   else .withinBounds
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
-    {senv : ServiceEnv L P v lf}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+    {senv : ServiceEnv L v lf}
   {deadline : DeadlineV T Nat v.data v.event} {coded : StateCoded L lf}
 
-def DeadlineStatus.Reads (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} [Runnable v] (chk : Checked P W v)
-    (senv : ServiceEnv L P v lf)
+def DeadlineStatus.Reads (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} [Runnable v] (chk : Checked P W v)
+    (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf)
     (deadline : DeadlineV T Nat v.data v.event) (inp : SymInput lf senv.nT) (r : DeadlineStatus) : Prop :=
   (r.target = .unsat → DeadlineObligation L P chk senv coded deadline inp) ∧
     (r.bound = .unsat → DeadlineBoundUnsat L P chk senv coded deadline inp)
 
-def DeadlineStatusesRead (L : Layout) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
+def DeadlineStatusesRead (L : Layout T) (P : List (AnySite T)) {W : NodeRef → Prop} (v : ServiceV T) [Runnable v]
     (chk : Checked P W v) {lf : LayoutFacts v}
-    (senv : ServiceEnv L P v lf) (coded : StateCoded L lf) (deadline : DeadlineV T Nat v.data v.event)
+    (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (deadline : DeadlineV T Nat v.data v.event)
     (rs : List (SymInput lf senv.nT × DeadlineStatus)) : Prop :=
   rs.map (·.1) = proveInputs v lf senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P chk senv coded deadline p.1
 

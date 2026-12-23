@@ -11,7 +11,7 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 def cubeChunk : Nat := 4
 
 /-- Search's base of `d` steps with its table, `depthChain`'s. -/
-structure DepthBase {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends BaseIn s.L T.sites s.v s.senv where
+structure DepthBase {c : CheckedSpec T W} (s : CheckedService c) (d : Nat) extends BaseIn s.L s.v s.senv where
   eq : depthChain s.L T.sites s.v s.senv d = toBuild
 
 /-- Search's run of `d` steps: its base and the prefix of each shorter depth's base, as this depth's script shares
@@ -44,7 +44,7 @@ def DepthBase.cubeScript {j d : Nat} (Bj : DepthBase s j) (Bd : DepthBase s d) :
     asserts := Bj.val.val.asserts, valid := fun x hx => Bj.val.valid.1 x hx }
 
 /-- A cube's goal `q`, of its run `C` from the base `Bj`, as goals after a prefix held in `Bj`'s table. -/
-def cubeGoals {Bj : BaseIn s.L T.sites s.v s.senv} (t : TermTable) (ht : t = Bj.tab) (C : CubeRun Bj) (q : TmIn C.tab .bool) :
+def cubeGoals {Bj : BaseIn s.L s.v s.senv} (t : TermTable) (ht : t = Bj.tab) (C : CubeRun Bj) (q : TmIn C.tab .bool) :
     Goals t :=
   ⟨C.tab, ht ▸ C.le, [q.tm], fun _ hx => (List.mem_singleton.1 hx) ▸ q.valid⟩
 
@@ -123,7 +123,7 @@ end
 
 /-- A search that found no run within as many inputs as it has certificates: the depths' bases, a certificate of the
 cubes of each length, and the check that they cover each length. -/
-structure NoModel {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L T.sites s.v s.senv)
+structure NoModel {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv)
     (dead : PickKind s.v → Bool)
     where
   base : DepthBases s.L T.sites s.v s.senv
@@ -132,11 +132,11 @@ structure NoModel {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.
 
 /-- The answers the search read for its certificates' unsat cubes are Z3's: each means its cube's question has no
 model. -/
-def NoModel.Trusted {c : CheckedSpec T W} {s : CheckedService c} {cube : CubeFn s.L T.sites s.v s.senv}
+def NoModel.Trusted {c : CheckedSpec T W} {s : CheckedService c} {cube : CubeFn s.L s.v s.senv}
     {dead : PickKind s.v → Bool} (nm : NoModel s cube dead) : Prop :=
   ∀ i c, nm.certs[i]? = some c → ∀ ps ∈ c.unsats s.v [], CubeAnswered cube nm.base (1 + i) ps
 
-inductive SearchEnd {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L T.sites s.v s.senv)
+inductive SearchEnd {c : CheckedSpec T W} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv)
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
@@ -149,7 +149,7 @@ variable {c : CheckedSpec T W} {s : CheckedService c}
 theorem NoModel.reach_sound {g : BehaviorTarget}
     (nm : NoModel s (reachCube s.L T.sites s.v s.senv g) (fun _ => false))
     (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
-    (hin : RunIn s.L T.sites s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
+    (hin : RunIn s.L s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
     {ys zs : List (Input s.v)} {x : Input s.v} (he : xs = ys ++ x :: zs) :
     ¬ Hits s.v g x (step s.v (run s.v (Step.State.init s.v) ys).1 x) :=
@@ -161,7 +161,7 @@ theorem NoModel.break_sound {g : FaultTarget}
     (nm : NoModel s (breakCube s.L T.sites s.v s.senv g) (breakDead g asks))
     (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
-    (hin : RunIn s.L T.sites s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
+    (hin : RunIn s.L s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
     (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init s.v) (ys ++ [x])) {f : Fault}
     (hf : (step s.v (run s.v (Step.State.init s.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
   breakCert_sound (c.checked s.v s.mem) s.senv (c.equivariant s.v s.mem) s.initHolds s.init hkinds nm.ok ht hlen hin
@@ -204,7 +204,7 @@ variable (solver : Solver) {c : CheckedSpec T W} (s : CheckedService c)
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
 gives one for every cube (`hcube`). -/
 def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.maxSteps + 1))
-    (cube : CubeFn s.L T.sites s.v s.senv)
+    (cube : CubeFn s.L s.v s.senv)
     (hcube : ∀ B (ps : Cube s.v), ∃ C, cube B ps.1 = some C)
     (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchEnd s cube dead α)) := do
@@ -294,9 +294,9 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-def breakAnyDead {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
+def breakAnyDead {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
     {chk : Checked P W v} {lf : LayoutFacts v}
-    {senv : ServiceEnv L P v lf} {coded : StateCoded L lf}
+    {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
     (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v chk senv coded)) :
     IO (Except String (List Bool)) := do
   let ts ← xs.zipIdx.mapM fun (e, k) => do
@@ -309,9 +309,9 @@ def breakAnyDead {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v :
 behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
 builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
-  | reach (g : BehaviorTarget) {cube : CubeFn s.L T.sites s.v s.senv} (hc : cube = reachCube s.L T.sites s.v s.senv g)
+  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L T.sites s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
-  | brk (g : FaultTarget) (asks : KindAnswers s.L T.sites s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L T.sites s.v s.senv}
+  | brk (g : FaultTarget) (asks : KindAnswers s.L T.sites s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L s.v s.senv}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L T.sites s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 

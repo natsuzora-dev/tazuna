@@ -10,7 +10,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- Whether each machine's instances function fits at the data. -/
 def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -30,7 +30,7 @@ def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV T d e)) (dat : d
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop}
 open TermTable
 
 theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermTable} :
@@ -58,7 +58,7 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
 
 end
 
-structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
+structure FinishOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) where
   settle : SettleOut L v lf
   pending : Tm (L.sort pendingTable)
   events : List (Slot [L.sort v.event])
@@ -66,7 +66,7 @@ structure FinishOut (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) where
   invariants : List (String × Tm .bool)
   checks : PerMachine (fun _ => InstanceChecks) v.machines
 
-structure FinishOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (fo : FinishOut L v lf) : Prop where
+structure FinishOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (fo : FinishOut L v lf) : Prop where
   settle : fo.settle.Valid X
   pending : fo.pending.Valid X
   events : SlotsValid X fo.events
@@ -74,23 +74,23 @@ structure FinishOut.Valid {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (X 
   invariants : ∀ p ∈ fo.invariants, p.2.Valid X
   checks : ∀ p ∈ fo.checks.toSigma, AllIn InstanceCheck.Valid X p.2.slots
 
-theorem FinishOut.Valid.le {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {X X' : TermTable} (h : fo.Valid X) (hle : X.Le X') :
+theorem FinishOut.Valid.le {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf} {X X' : TermTable} (h : fo.Valid X) (hle : X.Le X') :
     fo.Valid X' :=
   ⟨h.settle.le hle, h.pending.le hle, h.events.le hle, h.news.le hle, fun p hp => (h.invariants p hp).le hle,
     fun p hp => (h.checks p hp).le hle⟩
 
-instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := FinishOut L v lf) FinishOut.Valid :=
+instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Stays (α := FinishOut L v lf) FinishOut.Valid :=
   ⟨fun h hle => h.le hle⟩
 
 /-- A step's second half whose terms are in `t`: the plain record with one proof. -/
-abbrev FinishIn (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) := In (α := FinishOut L v lf) FinishOut.Valid
+abbrev FinishIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α := FinishOut L v lf) FinishOut.Valid
 
 section
-variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
+variable (L : Layout T) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
 the instances' checks and fittings and the written bounds. -/
-def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
@@ -129,7 +129,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
+variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 structure EndVals (v : ServiceV T) where
   data : v.data.den0 T
@@ -149,7 +149,7 @@ def EndVals.result {v : ServiceV T} (e : EndVals v) (a : Step.Acc v)
                     Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
-structure Ended {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout) (lf : LayoutFacts v)
+structure Ended {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout T) (lf : LayoutFacts v)
     (fo : FinishOut L v lf) (a : Step.Acc v) (r : Stepped v) (e : EndVals v) : Prop where
   written : ∃ reqs : List (Requester T × RequestV T v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
@@ -164,7 +164,7 @@ structure Ended {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout) 
   fits : instFitsAt L.count v.machines e.data
   bounded : (L.written.data v.data e.data && L.written.instances v.machines e.machines) = true
 
-def Finished {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout)
+def Finished {v : ServiceV T} (X : TermTable) (M : SolverModel) (L : Layout T)
     (lf : LayoutFacts v) (fo : FinishOut L v lf) (s0 : State v) (a : Step.Acc v)
     (r : Stepped v) : Prop :=
   ((X.den M fo.settle.terms.fault.id).toBool || (X.den M fo.settle.over.id).toBool) = (fo.settle.fault? X M).isSome ∧
@@ -183,12 +183,12 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
       w.state a2.state = true
 
 open TermTable in
-theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
+theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
       (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
-      ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L P v →
+      ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s0 : State v) (a r1 : Step.Acc v), a.own = [] → X.den M now.id = .int a.state.now →
         PendingRel L lf (X.den M pending.id) a.state.pending → AccRel X M L lf a o.val fresh.tm 0 (.ok r1) →
         Step.PendingInv P r1.state → Step.QueueOk P r1 → J r1 →

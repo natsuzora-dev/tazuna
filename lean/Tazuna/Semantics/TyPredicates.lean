@@ -225,11 +225,8 @@ theorem Ty.isStructureFree_push {t : Ty} (hw : t.within T.has = true) (h : Ty.is
     Ty.isStructureFree (T.push d) t = true :=
   (TyAlg.foldBy_push d _ _ hw).trans h
 
-/-- A key's fields within the table before a push are sorted and structure-free after it when they are before it. -/
-theorem Ty.keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true)
-    (h : Ty.sorteds T fs = true ∧ (Ty.tuple fs).isStructureFree T = true) :
-    Ty.sorteds (T.push d) fs = true ∧ (Ty.tuple fs).isStructureFree (T.push d) = true :=
-  ⟨(Ty.sorted_push d (Ty.within_tuple.2 hw)).trans h.1, Ty.isStructureFree_push d (Ty.within_tuple.2 hw) h.2⟩
+theorem Ty.sorteds_push {ts : List Ty} (hw : ∀ t ∈ ts, t.within T.has = true) : Ty.sorteds (T.push d) ts = Ty.sorteds T ts := by
+  simpa using Ty.sorted_push d (Ty.within_tuple.2 hw)
 
 end push
 

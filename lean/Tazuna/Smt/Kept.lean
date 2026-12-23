@@ -46,7 +46,7 @@ theorem _root_.Tazuna.Ir.Signatures.SiteBelow.coded {n : Nat} {Γ : List Ty} {t 
 end
 
 section
-variable {L : Layout} {t : TermTable}
+variable {L : Layout T} {t : TermTable}
 
 /-- An environment's codes, or the gap of a value the layout holds no term of. -/
 def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → (ρ : Ty.dens T Γ) → {t : TermTable} →
@@ -58,10 +58,10 @@ def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFn
       fun M => ⟨(rel_ofTerm (.refl _)).2 ((y.1.den_at h M).symm ▸ y.2 M), ys.2 M⟩⟩)
 
 /-- A site's body at codes of its environment. -/
-def siteCode (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) : BuildE t (CondIn L a) :=
+def siteCode (gs : GlobalTable L t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) : BuildE t (CondIn L a) :=
   encode (Nat.le_of_lt s.found.place_lt) (T.code.site s).body gs.codes σ
 
-theorem siteCode_ok {M : SolverModel} (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) :
+theorem siteCode_ok {M : SolverModel} (gs : GlobalTable L t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) :
     KeepsOk (siteCode gs s σ) (ExprOk M σ (ExprAt.eval T.look (T.code.site s).body)
       (ExprAt.fits L.count T.look (T.fits L.count) (T.code.site s).body)) :=
   encode_ok (T.code.site s).body (gs.ok M) σ
@@ -80,10 +80,10 @@ def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → (i : Nat) →
       · rw [show i + 1 + j = i + (j + 1) by omega]; exact hp (j + 1) v hj⟩
 
 /-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
-def _root_.Tazuna.Ir.Closure.body (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) : BuildE t (CondIn L a) :=
+def _root_.Tazuna.Ir.Closure.body (gs : GlobalTable L t) {a : Ty} (f : Closure T a) : BuildE t (CondIn L a) :=
   bindE (envCodes f.Γ f.site.hΓ f.site.hF (Ty.up _ f.site.hΓ f.env)) fun h σ => siteCode (gs.lift h) f.site σ.1
 
-theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) (M : SolverModel) :
+theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L t) {a : Ty} (f : Closure T a) (M : SolverModel) :
     KeepsOk (f.body gs) fun X o => (X.Holds M o.2.tm ↔ (f.fits L.count).1) ∧
       (X.Holds M o.2.tm → Rel M L X a f.eval o.1.val ∧ FRel M L X a f.eval (f.fits L.count).2 o.1.val) :=
   .bind .trivial fun h σ _ => (siteCode_ok (M := M) (gs.lift h) f.site σ.1).mono fun _ _ _ h => by
@@ -94,7 +94,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L T t) {a : Ty} (f : 
 /-- A site's function as one definition of the script: its result, its environment's fitting condition and its
 application's, each a body over the environment's values as the first parameters and the arguments after them. A
 question calls it with a captured environment, so the body is encoded once however many requests capture one. -/
-structure SiteDef (T : Signatures) (L : Layout) (Γ ps : List Ty) (r : Ty) where
+structure SiteDef (T : Signatures) (L : Layout T) (Γ ps : List Ty) (r : Ty) where
   hΓ : termsCoded Γ
   hps : termsCoded ps
   hr : r.termCoded = true
@@ -103,11 +103,11 @@ structure SiteDef (T : Signatures) (L : Layout) (Γ ps : List Ty) (r : Ty) where
   appFits : Tm .bool
 
 /-- The last argument's constructor arms of a definition's result `out` and condition `fits`. -/
-def lastArms (L : Layout) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : TmIn t s) (fits : TmIn t .bool) :
+def lastArms (L : Layout T) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : TmIn t s) (fits : TmIn t .bool) :
     Build t (In (α := Option (LastArms ss out.tm fits.tm)) fun X o => ∀ A, o = some A → A.Ok X) :=
   match h : ss.getLast? with
   | some (.dt e) =>
-    match L.types[e]? >>= L.datatype? tt with
+    match L.types[e]? >>= L.datatype? L.requestFields tt with
     | some dt =>
       if 2 ≤ dt.ctors.length then
         (G.armsOf out ss.dropLast e dt.ctors).bind fun h1 o =>
@@ -121,7 +121,7 @@ def lastArms (L : Layout) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) 
 /-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
 body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
 can have no terms failed in building it, so a question applies it without failing. -/
-structure HandlerDef (L : Layout) (ps : List Ty) (r : Ty) where
+structure HandlerDef (L : Layout T) (ps : List Ty) (r : Ty) where
   hps : termsCoded ps
   hr : r.termCoded = true
   out : Tm (L.sort r)
@@ -205,7 +205,7 @@ theorem SiteDef.Ok.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {s : Structu
     rw [den_le hle _ hb.out.1]; exact (b (e1.1 h)).2 (e2.1 h')⟩⟩
 
 /-- The handler's definition: its closure's body encoded at the parameters' codes, or the gap it has. -/
-def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L T t) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
+def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L t) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
     (hr : r.termCoded = true) : BuildE t (In fun X (d : HandlerDef L ps r) => d.Ok X f) :=
   sure (bindE (f.body gs) fun _ s => (paramCodes ps hps 0).bind fun h1 xs => bindE ((s.1.up h1).app xs.1) fun _ o =>
       let out := o.1.term hr
@@ -223,7 +223,7 @@ def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L T t) {ps : List Ty} {r :
         exact ⟨e1, fun h => (rel_term hr _ (by le_chain)).1 (hR h)⟩)
 
 /-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
-def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
+def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L t) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
     (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : BuildE t (In fun X (d : SiteDef T L Γ ps r) => d.Ok X s) :=
   sure ((paramCodes Γ (all_termCoded_of_env s.site.hΓ s.site.hF) 0).bind fun h0 σ => bindE (siteCode (gs.lift h0) s.site σ.1) fun _ f =>
       (paramCodes ps hps Γ.length).bind fun h2 xs => bindE ((f.1.up h2).app xs.1) fun _ o =>
@@ -251,12 +251,12 @@ def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : 
         exact ⟨e1, fun h => (rel_term hr _ hX).1 (hR h)⟩)
 
 /-- A reaction's `react` defined once. -/
-abbrev ReactionDef (L : Layout) {d e : Ty} (_ : ReactionV T d e) := HandlerDef L [Ty.reactionContext d, e] (.list (.dsl .request [e]))
+abbrev ReactionDef (L : Layout T) {d e : Ty} (_ : ReactionV T d e) := HandlerDef L [Ty.reactionContext d, e] (.list (.dsl .request [e]))
 
 end
 
 section
-variable {L : Layout}
+variable {L : Layout T}
 
 theorem CodesIn.terms_sorts : {ts : List Ty} → {h : termsCoded ts} → {t : TermTable} → {c : CodesIn L ts t} →
     (c.terms ts h).val.map (·.1) = ts.map L.sort

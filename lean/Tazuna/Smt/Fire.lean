@@ -8,7 +8,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
 def _root_.Tazuna.Ir.MachineV.timerFits (S : Ty → Nat) (m : MachineV T d e) : Prop :=
   match m.timers with
@@ -51,7 +51,7 @@ def dueT {s : SmtSort} {t : TermTable} (r : In (TimerRead.Valid (s := s)) t) (no
   (G.le ⟨r.val.due.id, r.valid.due⟩ now).bind fun h1 l => G.andK ⟨r.val.isSet.id, r.valid.isSet.le h1⟩ l
 
 /-- What a timer read says of the instance's timer `a`. -/
-def TimerRel (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e) (a : (Ty.option (Ty.timer m.state)).den0 T)
+def TimerRel (X : TermTable) (M : SolverModel) (L : Layout T) (m : MachineV T d e) (a : (Ty.option (Ty.timer m.state)).den0 T)
     (r : TimerRead (L.sort m.state)) : Prop :=
   X.den M r.isSet.id = .bool (Step.timerVal a).isSome ∧
     ∀ dl tg, Step.timerVal a = some (dl, tg) →
@@ -60,7 +60,7 @@ def TimerRel (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e)
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 open TermTable
 
 /-- A related timer option's value: set exactly where the timer is, and then its time and target state. -/
@@ -216,48 +216,48 @@ theorem timer_terms {X : TermTable} (m : MachineV T d e) (dat : d.den0 T) (i : S
 end
 
 section
-variable (L : Layout) {d e : Ty}
+variable (L : Layout T) {d e : Ty}
 
 /-- A machine's instance slots, each with its timer's read, in one table. -/
-abbrev TimersIn (L : Layout) (m : MachineV T d e) :=
+abbrev TimersIn (L : Layout T) (m : MachineV T d e) :=
   In (AllIn (BothIn (SlotOf (InstanceSlot.slot (L := L) (m := m))) (TimerRead.Valid (s := L.sort m.state))))
 
 variable {L} in
 def TimersIn.slots {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t) : SlotsIn t [L.sort m.key, L.sort m.state] :=
   slotsBy (slot := fun p : InstanceSlot L m × TimerRead (L.sort m.state) => p.1.slot) ⟨St.val, fun p hp => (St.valid p hp).1⟩
 
-structure FireSlot (L : Layout) {d e : Ty} (m : MachineV T d e) where
+structure FireSlot (L : Layout T) {d e : Ty} (m : MachineV T d e) where
   entry : Tm (L.sort m.state)
   requests : Tm (L.sort (.list (.dsl .request [e])))
   cond : Tm .bool
   fires : Tm .bool
 
-structure FireOut (L : Layout) {d e : Ty} (m : MachineV T d e) where
+structure FireOut (L : Layout T) {d e : Ty} (m : MachineV T d e) where
   table : Tm (L.sort m.table)
   hit : Tm .bool
   starts : List (StartSlot L m)
 
-structure FireSlot.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireSlot L m) : Prop where
+structure FireSlot.Valid {L : Layout T} {m : MachineV T d e} (X : TermTable) (o : FireSlot L m) : Prop where
   entry : o.entry.Valid X
   requests : o.requests.Valid X
   cond : o.cond.Valid X
   fires : o.fires.Valid X
 
-instance {L : Layout} {m : MachineV T d e} : Stays (α := FireSlot L m) FireSlot.Valid :=
+instance {L : Layout T} {m : MachineV T d e} : Stays (α := FireSlot L m) FireSlot.Valid :=
   ⟨fun h hle => ⟨h.entry.le hle, h.requests.le hle, h.cond.le hle, h.fires.le hle⟩⟩
 
-structure FireOut.Valid {L : Layout} {m : MachineV T d e} (X : TermTable) (o : FireOut L m) : Prop where
+structure FireOut.Valid {L : Layout T} {m : MachineV T d e} (X : TermTable) (o : FireOut L m) : Prop where
   table : o.table.Valid X
   hit : o.hit.Valid X
   starts : AllIn (SlotOf StartSlot.slot) X o.starts
 
-instance {L : Layout} {m : MachineV T d e} : Stays (α := FireOut L m) FireOut.Valid :=
+instance {L : Layout T} {m : MachineV T d e} : Stays (α := FireOut L m) FireOut.Valid :=
   ⟨fun h hle => ⟨h.table.le hle, h.hit.le hle, h.starts.le hle⟩⟩
 
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
 def instOfD (m : MachineV T d e) (y : m.key.den T × m.state.den T) : Step.Instance m :=
   instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
@@ -288,7 +288,7 @@ theorem instancesOk_map (m : MachineV T d e) {l : List (Step.Instance m)} (h : I
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
 theorem perm_any {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.any p = l'.any p := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
@@ -306,11 +306,11 @@ def firedList (m : MachineV T d e) (dat : d.den0 T) (tnow : Int) (fires : Bool) 
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 open TermTable
 
 /-- A timer read of an occupied instance slot: the timer of the instance the slot holds. -/
-def TimerOk (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e) (dat : d.den0 T)
+def TimerOk (X : TermTable) (M : SolverModel) (L : Layout T) (m : MachineV T d e) (dat : d.den0 T)
     (sl : InstanceSlot L m) (r : TimerRead (L.sort m.state)) : Prop :=
   X.den M sl.flag.id = .bool true → ∀ y, ETab L m.key m.state y (sl.slot.2.dens X M) →
     TimerRel X M L m (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())) r
@@ -434,17 +434,17 @@ theorem encodeTimers_keeps {m : MachineV T d e} (me : MachineEnv L m) {X0 : Term
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 open TermTable
 
-def KeyCodeRel (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e) :
+def KeyCodeRel (X : TermTable) (M : SolverModel) (L : Layout T) (m : MachineV T d e) :
     Option (Tm (L.sort m.key)) → Option (m.key.den0 T) → Prop
   | none, none => True
   | some kt, some k => RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k) (X.den M kt.id)
   | _, _ => False
 
 /-- The key a clock step fires, if it fires one, in `t`. -/
-abbrev FireKeyIn (L : Layout) (m : MachineV T d e) := In (OptIn (@Tm.Valid (L.sort m.key)))
+abbrev FireKeyIn (L : Layout T) (m : MachineV T d e) := In (OptIn (@Tm.Valid (L.sort m.key)))
 
 /-- Whether an instance's timer fires: a key is asked and the instance has it, and the timer is due. -/
 def firesT {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (key : TmIn t (L.sort m.key))
@@ -485,7 +485,7 @@ theorem firesT_keeps {m : MachineV T d e} (ho : m.key.comparable T = true) {t : 
     simp only [Val.toBool, Step.firesOpt, Step.hitsKey, Ty.eqWith_eq]
 
 /-- What one instance slot's firing claims of the slot `p` and its built parts `o`. -/
-def FireAtOk (L : Layout) (m : MachineV T d e) (kt? : Option (Tm (L.sort m.key))) (data : Tm (L.sort d))
+def FireAtOk (L : Layout T) (m : MachineV T d e) (kt? : Option (Tm (L.sort m.key))) (data : Tm (L.sort d))
     (now : Tm .int) (nilT : Tm (L.sort (.list (.dsl .request [e])))) (p : InstanceSlot L m × TimerRead (L.sort m.state))
     (X : TermTable) (o : FireSlot L m) : Prop :=
   ∀ M, (m.entry.toClosure.fits L.count).1 → ∀ (dat : d.den0 T) (tnow : Int) k? y,

@@ -7,10 +7,10 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 /-- A start slot in `t`. -/
-abbrev StartIn (L : Layout) {d e : Ty} (m : MachineV T d e) := In (SlotOf (StartSlot.slot (L := L) (m := m)))
+abbrev StartIn (L : Layout T) {d e : Ty} (m : MachineV T d e) := In (SlotOf (StartSlot.slot (L := L) (m := m)))
 
 namespace StartIn
-variable {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable}
+variable {L : Layout T} {d e : Ty} {m : MachineV T d e} {t : TermTable}
 
 @[inline] def flag (s : StartIn L m t) : TmIn t .bool := ⟨s.val.flag.id, s.valid.1⟩
 @[inline] def key (s : StartIn L m t) : TmIn t (L.sort m.key) := ⟨s.val.key.id, s.valid.2.1⟩
@@ -20,17 +20,17 @@ variable {L : Layout} {d e : Ty} {m : MachineV T d e} {t : TermTable}
 end StartIn
 
 /-- A start's request slots, each flag also requiring the start's. -/
-def startItems {L : Layout} {d e : Ty} {m : MachineV T d e} (dt n : Nat) {t : TermTable} (s : StartIn L m t) :
+def startItems {L : Layout T} {d e : Ty} {m : MachineV T d e} (dt n : Nat) {t : TermTable} (s : StartIn L m t) :
     Build t (SlotsIn · [L.sort (.dsl .request [e])]) :=
   (G.knownSlots (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).bind fun h S =>
   G.gateSlots (s.flag.lift h) S
 
 /-- Start slots, each with a count, in `t`. -/
-abbrev CountsIn (L : Layout) {d e : Ty} (m : MachineV T d e) :=
+abbrev CountsIn (L : Layout T) {d e : Ty} (m : MachineV T d e) :=
   In (AllIn (BothIn (SlotOf (StartSlot.slot (L := L) (m := m))) (@Tm.Valid .int)))
 
 /-- `n` plus the counts of the starts of `all` whose keys are below `key`. -/
-def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (n : TmIn t .int)
+def rankBase {L : Layout T} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L m) {t : TermTable} (n : TmIn t .int)
     (all : CountsIn L m t) (key : TmIn t (L.sort m.key)) : Build t (TmIn · .int) :=
   (G.int 0).bind fun h1 z =>
   (G.mapT TmIn.plain all.val fun h p hp =>
@@ -40,7 +40,7 @@ def rankBase {L : Layout} {d e : Ty} {m : MachineV T d e} (mc : MachineChecks L 
   (G.sumT cs).bind fun h3 c => G.add (n.lift (by le_chain)) c
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 
 theorem sum_map_zero {α : Type} (f : α → Nat) : (l : List α) → (∀ a ∈ l, f a = 0) → (l.map f).sum = 0
   | [], _ => rfl
@@ -87,7 +87,7 @@ theorem zipIdx_once {α β : Type} (H : α → List β) :
 end
 
 section
-variable {L : Layout} {M : SolverModel} {d e : Ty}
+variable {L : Layout T} {M : SolverModel} {d e : Ty}
 open TermTable
 
 /-- The slots of a list's term hold the list's items. -/
@@ -134,7 +134,7 @@ theorem machineStep_requests (m : MachineV T d e) (hpl : m.key.isKeyable T = tru
   congr 1; funext k; rw [reactKey_requests m hpl]
 
 /-- A count of one start slot: `0` where its flag is off, `W` of the element its occupied slot holds. -/
-def CountOk (X : TermTable) (M : SolverModel) (L : Layout) (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T)
+def CountOk (X : TermTable) (M : SolverModel) (L : Layout T) (m : MachineV T d e) {α : Type} (κ : α → m.key.den0 T)
     (F : α → List (RequestV T e)) (W : α → Nat) (w : StartSlot L m) (c : Tm .int) : Prop :=
   (X.den M w.flag.id = .bool false → X.den M c.id = .int 0) ∧
     ∀ a, X.den M w.flag.id = .bool true → EList (L := L) m κ F a [X.den M w.key.id, X.den M w.requests.id] →

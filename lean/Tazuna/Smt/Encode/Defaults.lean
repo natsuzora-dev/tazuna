@@ -24,7 +24,7 @@ theorem freeSlotsTerm_keeps {ss : List SmtSort} {t : TermTable} {d dt n : Nat} (
   .bind (lit_keeps false) fun _ ff hff => (slotsTerm_keeps _).mono fun X hX hr M =>
     hr M _ (empty_den (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) xs.val n)
 
-variable (L : Layout)
+variable (L : LayoutTypes)
 
 section
 variable (dsl : (k : Dsl) → (a : List Ty) → Option (Make (TmIn · (L.sort (.dsl k a)))))
@@ -74,6 +74,8 @@ def freshDefault : (k : Dsl) → (a : List Ty) → Option (Make (TmIn · (L.sort
   | .fresh, _ => some fun _ => int 0
   | .rule, _ => some fun _ => lit false
   | _, _ => none
+
+variable {S : Signatures} (L : Layout S)
 
 def requestDefault (T : TypeTable) (e : Ty) : Option (Make (TmIn · (L.sort (.dsl .request [e])))) := do
   let _ ← L.find? (.dsl .request [e])
