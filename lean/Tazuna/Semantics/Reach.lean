@@ -17,7 +17,6 @@ structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : Pro
   site : f.asSite ∈ P
   used : ∀ s ∈ f.row (T.code.reached sitesC), s ∈ P
 
-/-- An own request's `on_response` is a site of `P`. -/
 def OwnRequestV.Reach {e : Ty} : OwnRequestV T e → Prop
   | .command _ _ _ _ onResponse _ | .query _ _ _ _ onResponse _ => onResponse.asSite ∈ P
 
@@ -176,8 +175,7 @@ def Ty.bagItems {T : Signatures} {t : Ty} (xs : (Ty.bag t).den T) : List (t.den 
 
 def Ty.entries {T : Signatures} {k v : Ty} (x : (Ty.table k v).den T) : List (k.den T × v.den T) := x.1
 
-/-- `Reach` of a value of a `tazuna` type: its kept functions are records of `P`, and `W` holds of each construct it
-names. Apart from `Reach`, as no case walks a value of another type. -/
+/-- Apart from `Reach`, as no case walks a value of another type. -/
 def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .closure, [t], f => (f : Fun T t).asSite ∈ P
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
@@ -600,11 +598,9 @@ include hg
 
 set_option linter.unusedSectionVars false
 
-/-- What the globals `gs` reach is in `P`. -/
 abbrev GlobalsReach (gs : List ((t : Ty) × T.GlobalBelow k t)) : Prop :=
   ∀ g ∈ gs, ∀ s ∈ g.2.found.row (T.code.reached sitesC), s ∈ P
 
-/-- The sites `ss` and what they reach are in `P`. -/
 abbrev SitesReach (ss : List (SomeSite (T.SiteBelow k))) : Prop :=
   ∀ r ∈ ss, (⟨r.Γ, r.t, r.site.any⟩ : AnySite T) ∈ P ∧ ∀ s ∈ r.site.found.row (T.code.reached sitesC), s ∈ P
 

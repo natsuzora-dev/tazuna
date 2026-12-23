@@ -61,14 +61,14 @@ end TreeParts
 /-- `wireAlts` finds the variant a value of variants is of, by its name, and reads its fields as `G` does. -/
 theorem wireAlts_view (kvs : List (String × Wire)) : {vs : List (Alt Ty)} → (vs.map (·.name)).Nodup →
     (x : (Ty.semAltsWith Dsl.base T vs).1) → {G : (v : Fin vs.length) → List String → Option (List (Tree Name))} →
-    kvs.length = (labelKeys (vs.get (Alts.view x).1).labels).length →
-    {ts : List (Tree Name)} → G (Alts.view x).1 (labelKeys (vs.get (Alts.view x).1).labels) = some ts →
+    kvs.length = (wireKeys (vs.get (Alts.view x).1).labels).length →
+    {ts : List (Tree Name)} → G (Alts.view x).1 (wireKeys (vs.get (Alts.view x).1).labels) = some ts →
     wireAlts kvs (vs.get (Alts.view x).1).name vs G = some (.seq (.atom (.bin (vs.get (Alts.view x).1).name) :: ts))
   | [], _, x, _, _, _, _ => nomatch x
   | ⟨n, fs⟩ :: _, _, .inl _, G, hlen, ts, hz => by
-    have hlen' : kvs.length = (labelKeys (Alt.labels ⟨n, fs⟩)).length := hlen
+    have hlen' : kvs.length = (wireKeys (Alt.labels ⟨n, fs⟩)).length := hlen
     show wireAlts kvs n (⟨n, fs⟩ :: _) G = some (.seq (.atom (.bin n) :: ts))
-    have hz'' : G 0 (labelKeys (Alt.labels ⟨n, fs⟩)) = some ts := hz
+    have hz'' : G 0 (wireKeys (Alt.labels ⟨n, fs⟩)) = some ts := hz
     rw [wireAlts, ite_eq_left rfl]
     simp [hlen', hz'']
   | ⟨n, fs⟩ :: vs, hnd, .inr y, G, hlen, ts, hz => by
@@ -147,14 +147,14 @@ theorem enc_tree : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name t x =
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨ws, hws, rfl⟩ := h
     have hnd := T.names_nodup i a
-    have hk := T.labelKeys_nodup i a _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
-    have hlen : (labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
-      rw [labelKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
+    have hk := T.wireKeys_nodup i a _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
+    have hlen : (wireKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
+      rw [wireKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
     obtain ⟨tes, tls, h1, h2, h3⟩ := encsBy_fieldTrees (g := fun t _ z => valTree t z)
       (k := fun t _ w => wireTree (T := T) t w) (fun t m z w hw => enc_tree t z w hw) _ ws hws _ _ hlen
       (keys_lookup hk ws hlen)
-    have hlen' : (sortKeys ((labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).zip
-        ws)).length = (labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length := by
+    have hlen' : (sortKeys ((wireKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).zip
+        ws)).length = (wireKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length := by
       rw [sortKeys, List.length_mergeSort, List.length_zip, hlen, Nat.min_self]
     refine ⟨.seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tes),
       .seq (.atom (.bin ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).name) :: tls), ?_, ?_, ?_⟩

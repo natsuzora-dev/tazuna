@@ -1,12 +1,9 @@
 import Tazuna.Semantics.InputKind
 
-/-! The kinds of step a run can take, each by what the service runs for it. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program}
 
-/-- A kind of step a run of `v` takes: a response's by the shape of the request it answers. -/
 inductive StepKind (v : ServiceV T) where
   | command (i : Fin v.commands.length)
   | query (i : Fin v.queries.length)
@@ -15,7 +12,7 @@ inductive StepKind (v : ServiceV T) where
   | clock
   | timer (j : Fin v.machines.length) (timed : (v.machines.get j).timers.isSome = true)
 
-/-- A step kind as search picks it: every response is one pick, as an input alone does not say which request it answers. -/
+/-- Every response is one pick, as an input alone does not say which request it answers. -/
 inductive PickKind (v : ServiceV T) where
   | command (i : Fin v.commands.length)
   | query (i : Fin v.queries.length)
@@ -44,7 +41,6 @@ def Input.pick : Input v → PickKind v
   | .clock _ => .clock
   | .timer t => .timer t.machine
 
-/-- Whether a step of the kind can change the state. -/
 def StepKind.writes : StepKind v → Bool
   | .query _ => false
   | .command _ | .response _ | .event _ | .clock | .timer .. => true

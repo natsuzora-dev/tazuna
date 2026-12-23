@@ -1,7 +1,5 @@
 import Tazuna.Ir.Link
 
-/-! Loading: the IR of the modules to a program, with the spec and the models its root module defines, or what refuses it. -/
-
 namespace Tazuna.Ir.Load
 
 variable {W : NodeRef → Prop} {T : TypeTable}
@@ -222,11 +220,11 @@ def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
 
 def buildVariants : (vs : List (String × List (Option String × Surface.SurfaceTy))) →
     Except (LoadError W) {ys : List (Alt Ty) // ys.map (fun a => (a.name, a.labels)) = vs.map (fun x => (x.1, x.2.map (·.1))) ∧
-      ∀ a ∈ ys, (∀ f ∈ a.fields, FieldOk T m f) ∧ (labelKeys a.labels).Nodup}
+      ∀ a ∈ ys, (∀ f ∈ a.fields, FieldOk T m f) ∧ (wireKeys a.labels).Nodup}
   | [] => pure ⟨[], rfl, fun _ h => by cases h⟩
   | (v, fields) :: vs => do
     if let some l := nodup (fields.filterMap (·.1)) then throw (err s!"{v} has the label {l} twice")
-    let ⟨hk⟩ ← match h : nodup (labelKeys (fields.map (·.1))) with
+    let ⟨hk⟩ ← match h : nodup (wireKeys (fields.map (·.1))) with
       | some key => throw (err s!"{v} has two fields keyed {key} on the wire")
       | none => pure (PLift.up (nodup_none h))
     let ⟨fs, hl, hfs⟩ ← buildFields T σ m hσ err fields
@@ -238,7 +236,6 @@ def buildVariants : (vs : List (String × List (Option String × Surface.Surface
 
 end Build
 
-/-- The definitions the IR writes, numbered. -/
 structure Definitions (W : NodeRef → Prop) where
   types : List (Surface.TypeDef (RefIn W))
   functions : List (Surface.FunDef (RefIn W))
@@ -296,7 +293,6 @@ where
     exact offPath_lt (List.mem_map.2 ⟨t, List.mem_of_find?_eq_some hf, by simpa using List.find?_some hf⟩)
       (by simpa using hp)
 
-/-- A type the spec declares, under its name. -/
 structure NamedType (W : NodeRef → Prop) where
   type : Surface.TypeDef (RefIn W)
   name : SpecTypeName
@@ -475,11 +471,9 @@ def Inferred.push {T : TypeTable} (acc : Inferred W T) (g : Written W) (sig : Op
       | .inr _, .ok _ => intro h; cases h
       | .inr _, .error _ => intro h; cases h }
 
-/-- The globals so far whose type inference did not find. -/
 def Inferred.untyped {T : TypeTable} (acc : Inferred W T) : List String :=
   acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
 
-/-- A global with no type has an error among the result's. -/
 theorem Inferred.untyped_nil {T : TypeTable} (acc : Inferred W T) {gs : Globals W T acc.prior.length}
     (h : acc.result = .inl gs) : acc.untyped = [] := by
   refine List.filterMap_eq_nil_iff.2 fun (n, s) hm => ?_
@@ -635,21 +629,18 @@ def read (j : Trace.Wire) : Except PlacedError Surface.Program :=
       | none => ""
     .bug (at_ ++ match e.global with | some g => s!"{g}: {e.message}" | none => e.message)
 
-/-- The definitions of one kind the program writes, each with its module's file, by name: Gleam gives top-level
-declarations no order, so nothing the engine prints or asks depends on the order the source writes them in. -/
+/-- By name: Gleam gives top-level declarations no order, so nothing the engine prints or asks depends on the order the
+source writes them in. -/
 def definitionsOf {D : Type → Type} [Surface.Definition D] (of : Surface.Module → List (D Surface.At))
     (p : Surface.Program) :
     List (String × D Surface.At) :=
   (p.modules.flatMap fun m => (of m).map (m.path, ·)).mergeSort fun a b =>
     (Surface.Definition.name a.2).text ≤ (Surface.Definition.name b.2).text
 
-/-- With each construct's name read as its place, the numbered definitions are the written ones, each construct at its
-place in its file. -/
 def ReadsBack {D : Type → Type} [Surface.Definition D] (places : SourceMap) (numbered : List (D (RefIn places.Writes)))
     (written : List (String × D Surface.At)) : Prop :=
   numbered.map (Surface.Definition.map places.at) = written.map fun (file, d) => Surface.Definition.map (·.inFile file) d
 
-/-- The definitions of the program `p`, numbered, and where each is written. -/
 structure Numbered (p : Surface.Program) where
   places : SourceMap
   definitions : Definitions places.Writes
@@ -730,7 +721,6 @@ def number (p : Surface.Program) : Except PlacedError (Numbered p) := do
     return ⟨places, ⟨ts, fs, cs, inj (List.nodup_append.1 hn).1, inj (List.nodup_append.1 hn).2.1⟩,
       ht ▸ hts, hf ▸ hfs, hc ▸ hcs⟩
 
-/-- The module's model functions in the order of their names in the module, each with its global's name. -/
 def models (p : Surface.Program) (module : String) : List (String × String) :=
   ((p.modules.flatMap (·.functions)).filterMap fun f =>
     match f.params, f.ret with
@@ -754,26 +744,26 @@ def one {α : Type} (e : Except (LoadError W) α) : Except (Errors (LoadError W)
 
 /-- The globals an error keeps from being checked, and the errors. -/
 structure Failed (W : NodeRef → Prop) where
-  names : List String
+  unchecked : List String
   errors : Errors (LoadError W)
 
-/-- Makes every global at its own type variables and keeps only the errors, so a global no root reaches is checked too; the
-roots' definitions (`demandRoot`) start again from none. `ordered` holds the globals as written. One that uses a global with
-an error is not checked: its errors could be that one's, said again. -/
+/-- Makes every global at its own type variables and keeps only the errors, so a global no root reaches is checked too;
+the roots' definitions (`demandRoot`) start again from none. One that uses a global with an error is not checked: its
+errors could be that one's, said again. -/
 def checkGlobals (c : LoadContext W) (ordered : List (Written W)) (h : c.globals.names = ordered.map (·.name)) :
     Except (Errors (LoadError W)) Unit :=
   let (_, failed) := (List.finRange c.n).foldl
     (init := ((State.empty : State c false), (none : Option (Failed W)))) fun (st, failed) i =>
       let written := ordered[i]'(by rw [← List.length_map (·.name), ← h, Globals.length_names]; exact i.isLt)
-      match failed.filter fun f => written.refs.any (f.names.contains ·.1) with
-      | some f => (st, some { f with names := written.name :: f.names })
+      match failed.filter fun f => written.refs.any (f.unchecked.contains ·.1) with
+      | some f => (st, some { f with unchecked := written.name :: f.unchecked })
       | none =>
       let own : Instance c false := ⟨i, i.isLt, (c.globals.get i i.isLt).sig.tvars.zipIdx.map fun (_, k) => .param k,
         fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact ⟨⟨rfl, rfl, fun h => nomatch h⟩, rfl⟩, by simp⟩
       match demand own st with
       | .ok ⟨st', _⟩ => (st', failed)
       | .error e => (st, some (match failed with
-        | some f => ⟨written.name :: f.names, f.errors.snoc e⟩
+        | some f => ⟨written.name :: f.unchecked, f.errors.snoc e⟩
         | none => ⟨[written.name], .one e⟩))
   match failed with
   | some f => .error f.errors
@@ -796,7 +786,6 @@ def prepare (p : Definitions W) (root : String) : Except (Errors (LoadError W)) 
   checkGlobals c ordered hnames
   return ⟨c, declared, hdeclared⟩
 
-/-- `st` with the root `name`, a function of the type `ty`, and all it reaches. -/
 def demandRoot {c : LoadContext W} (st : State c true) (name : String) (ty : Ty) :
     Except (LoadError W) {r : State c true × GlobalName // (∀ s, st.Has s → r.1.Has s) ∧ r.1.Has (.global r.2 ty)} := do
   let some i := c.globals.find name | throw (.bug s!"root {name} is not defined")
@@ -821,7 +810,6 @@ structure DemandedModels {c : LoadContext W} (before : State c true) where
   has : ∀ s, before.Has s → st.Has s
   models : List (String × {n : GlobalName // st.Has (.global n modelTy)})
 
-/-- `st` with the model functions of the list, or an error for each that is none. -/
 def demandModels {c : LoadContext W} : (models : List (String × String)) → (st : State c true) →
     Except (Errors (LoadError W)) (DemandedModels st)
   | [], st => .ok ⟨st, fun _ h => h, []⟩
@@ -834,7 +822,6 @@ def demandModels {c : LoadContext W} : (models : List (String × String)) → (s
       let r ← demandModels rest st1
       return ⟨r.st, fun s h => r.has s (h1 s h), (name, ⟨n, r.has _ hn⟩) :: r.models⟩
 
-/-- A program with a root of the type `ty` and the model functions beside it. -/
 structure Rooted (W : NodeRef → Prop) (ty : Ty) where
   program : Program
   loaded : Loaded program
@@ -860,7 +847,6 @@ def loadRoot (ty : Ty) {p : Surface.Program} (n : Numbered p) (root : String) (m
       root := ⟨name, (ms.has _ hname).at_⟩
       models := ms.models.map fun (x, m) => (x, ⟨m.1, m.2.at_⟩) }
 
-/-- The spec of a root module and its model functions, as one program. -/
 structure SpecLoad where
   places : SourceMap
   rooted : Rooted places.Writes (.fn [] Ty.spec)

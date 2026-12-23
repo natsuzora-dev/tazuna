@@ -47,8 +47,7 @@ structure Global (W : NodeRef → Prop) (T : TypeTable) (k : Nat) where
   typed : body.Typed T sigAt
   wf : body.Wf T sig.tvars
 
-/-- The globals in the order inference took them, each after every global it names: the `k`-th names only the `k`
-before it, so following names always ends. -/
+/-- The `k`-th names only the `k` before it, so following names always ends. -/
 inductive Globals (W : NodeRef → Prop) (T : TypeTable) : Nat → Type
   | nil : Globals W T 0
   | snoc {k : Nat} (gs : Globals W T k) (g : Global W T k) : Globals W T (k + 1)
@@ -132,7 +131,6 @@ structure LoadContext (W : NodeRef → Prop) where
   types : TypeTable
   typesOk : TableOk types
   globals : Globals W types n
-  /-- A global is found by its name, so no two share one. -/
   names : globals.names.Nodup
   aligned : ∀ i (hi : i < n) (j : Fin i), (globals.get i hi).sigAt j = some (globals.get j (by omega)).sig
 

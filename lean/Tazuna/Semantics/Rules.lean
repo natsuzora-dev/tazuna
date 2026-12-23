@@ -103,13 +103,13 @@ def Floor.int : Floor → Int
   | .one => 1
 
 /-- A number the spec or a model writes, with the construct that writes it and the name the DSL gives it. -/
-structure Least where
+structure FlooredNumber where
   ref : NodeRef
   name : String
   value : Int
   floor : Floor
 
-def Least.least (r : Least) : Int := r.floor.int
+def FlooredNumber.least (r : FlooredNumber) : Int := r.floor.int
 
 /-- What a name is one of within, for `Illegal.duplicateName`. -/
 inductive NameScope where
@@ -188,7 +188,6 @@ def _root_.Tazuna.Ir.Prim.bodyCall : (p : Prim) → p.namedByFunction = true →
   | .reaction, _ => .reaction
   | .deadline, _ => .deadline
 
-/-- A rule the spec breaks, with what the rule's line reports. -/
 inductive Broken where
   | duplicateName (within : NameScope) (name : String)
   | caseName (name other : String)
@@ -205,7 +204,6 @@ inductive Broken where
   | initialInvariant (service : String) (rules : List String)
   | minimum (number : String) (value : Int) (least : Floor)
 
-/-- A rule a model breaks. -/
 inductive ModelBroken where
   | minimum (number : String) (value : Int) (least : Floor)
   | scopePerService (service : String) (cause : ScopeCause)
@@ -221,7 +219,6 @@ structure ModelFinding where
   ref : NodeRef
   broken : ModelBroken
 
-/-- The items whose key an item before them in the list has: each name written a second time, by its own item. -/
 def laterDups {α : Type} (key : α → String) : List α → List α
   | [] => []
   | x :: xs => xs.filter (key · == key x) ++ laterDups key xs
@@ -322,7 +319,7 @@ def Ty.rejectable : Ty → Bool
   | _ => false
 
 def collectionFields (T : TypeTable) : Ty → List String
-  | .adt i args => (TypeDecl.altsAt T i args).flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
+  | .adt i args => (TypeDecl.altsAt T i args).flatMap fun a => ((wireKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key
     | _ => none
   | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .param _ | .bag _ | .table .. | .point _ | .span | .id
@@ -439,7 +436,6 @@ def handleAt {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (
   | .prim p ts _ pl => handleOf p ts pl.lit
   | _ => none
 
-/-- `handleAt`, with the built-in that makes the handle. -/
 def handleAtPlaced {T : Signatures} {k : Nat} {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) :
     Option (NodeRef × HandleSite) :=
   match f with
@@ -545,7 +541,6 @@ def ExprAt.constArg (look : {t : Ty} → T.GlobalBelow k t → Arg) {Γ : List T
 
 def Code.consts {T : Signatures} (D : Code T) : Vector Arg T.size := D.table fun e tbl => e.constArg (·.row tbl)
 
-/-- A built-in the program names: called with these arguments, or as a value. -/
 inductive PrimUse where
   | call (p : Prim) (args : List Arg) (ref : NodeRef)
   | value (p : Prim) (ref : NodeRef)
@@ -597,8 +592,7 @@ end
 
 end
 
-/-- Which definitions `root` reaches, itself among them. A definition names only earlier ones, so one pass from the
-last to the first marks them all. -/
+/-- A definition names only earlier ones, so one pass from the last to the first marks them all. -/
 def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : Vector Bool T.size :=
   (List.finRange T.size).foldr (fun k marks =>
       if marks[k.1]'k.2 then
@@ -608,14 +602,12 @@ def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : V
       else marks)
     ((Vector.replicate T.size false).set root.place true root.place_lt)
 
-/-- The built-ins `want` keeps that the definitions `among` keeps name. -/
 def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size → Bool) : List PrimUse :=
   let consts := T.code.consts
   (List.finRange T.size).flatMap fun (k : Fin T.size) =>
     if among k then (T.code.body k k.2).primUses (·.2.row consts) want else []
 
-/-- The built-ins `want` keeps that the spec function `spec` reaches: those only a model function reaches are not the
-spec's. -/
+/-- The built-ins only a model function reaches are not the spec's. -/
 def Program.specPrimUses (T : Program) (spec : T.Global (.fn [] Ty.spec)) (want : Prim → Bool) : List PrimUse :=
   let reached := T.reachedFrom spec.2
   T.primUses want (reached[·])
@@ -659,16 +651,16 @@ def ServiceIn.lists {O N : Type} (v : ServiceIn T O N) (h : HandleSite) : Bool :
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
   | .command .. | .query .. | .externalCommand .. | .externalQuery .. => true
 
-def Least.below (rows : List Least) : List Least :=
+def FlooredNumber.below (rows : List FlooredNumber) : List FlooredNumber :=
   rows.filterMap fun r => if r.value < r.least then some r else none
 
-theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
+theorem FlooredNumber.floors_of_below {rows : List FlooredNumber} (h : FlooredNumber.below rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
   intro r hr
   have := List.filterMap_eq_nil_iff.1 h r hr
   simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
   omega
 
-def UnresolvedService.leasts (v : UnresolvedService T) : List Least :=
+def UnresolvedService.leasts (v : UnresolvedService T) : List FlooredNumber :=
   ⟨v.ref, "cascade_limit", v.cascadeLimit, .zero⟩ ::
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
@@ -703,14 +695,12 @@ def ServiceIn.lineTypes {O N : Type} (v : ServiceIn T O N) : List (String × Ty)
 def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
   (List.finRange xs.length).find? fun i => p (xs.get i)
 
-/-- A type of the spec, the construct that writes it, what it is and whose it is. -/
 structure TypeAt where
   ty : Ty
   ref : NodeRef
   role : TypeRole
   name : String
 
-/-- The service's line types (`lineTypes`), each with the construct that writes it. -/
 def ServiceIn.lineTypesAt {O N : Type} (v : ServiceIn T O N) : List TypeAt :=
   [⟨v.caller, v.ref, .caller, v.name⟩, ⟨v.event, v.ref, .event, v.name⟩] ++
     v.commands.flatMap (fun c => [⟨c.payload, c.ref, .payload, c.name⟩, ⟨c.rejection, c.ref, .rejection, c.name⟩]) ++
@@ -744,8 +734,6 @@ def ServiceIn.requestNames {O N : Type} (v : ServiceIn T O N) : List (String × 
   v.commands.map (fun c => (c.name, c.ref)) ++ v.queries.map (fun q => (q.name, q.ref)) ++
     v.ownCommands.map (fun c => (c.name, c.ref)) ++ v.ownQueries.map fun q => (q.name, q.ref)
 
-/-- Every name a service declares, of any kind, with its declaration: its commands and queries, its
-machines, its topics, its reactions and its deadlines. -/
 def ServiceIn.declaredNames {O N : Type} (v : ServiceIn T O N) : List (String × NodeRef) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.ref)) ++
     ((v.declarations.filterMap fun d => d.topic?.map fun (n, _) => (n.name, d.ref)) ++
@@ -771,7 +759,7 @@ def UnresolvedService.findings {T : Program} (v : UnresolvedService T) : Service
     some ⟨c.ref, .rejectionType .ownCommand c.name⟩
   let keys := v.machines.filterMap fun m => if m.key.orderable T then none else
     some ⟨m.ref, .machineKey v.name m.name⟩
-  let minimums := (Least.below v.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
+  let minimums := (FlooredNumber.below v.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.ref, .key, m.name⟩ : TypeAt)).filterMap
     fun x => if x.ty.keysKeyable T then none else some ⟨x.ref, .tableKey x.role x.name⟩
   { inits, initialInvariants, names, subscriptionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, tableKeys }
@@ -869,7 +857,7 @@ def ValuesForV.owner {N : Type} (v : ServiceV T) (vs : ValuesForV T N) : Option 
 def ValuesForV.text {N : Type} (v : UnresolvedService T) (vs : ValuesForV T N) : String :=
   vs.input.kind.named (vs.ownerBy v id) vs.input.name
 
-def ModelV.leasts (m : ModelV T Int) : List Least :=
+def ModelV.leasts (m : ModelV T Int) : List FlooredNumber :=
   ⟨m.ref, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.ref, "try_limit", m.tryLimit, .one⟩ ::
     m.budgets.map (fun b => ⟨b.ref, b.measure.dslName, b.limit, .zero⟩) ++
     m.scopes.flatMap fun sc =>
@@ -906,7 +894,7 @@ variable {T : Program}
 
 def ModelV.illegal (spec : UnresolvedSpec T) (m : ModelV T Int) : List ModelFinding :=
   let services := spec.services.map (·.name)
-  let limit := (Least.below m.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
+  let limit := (FlooredNumber.below m.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     ⟨sc.ref, .scopePerService sc.service .unknown⟩
   let perService := spec.services.flatMap fun (v : UnresolvedService T) =>
@@ -933,14 +921,14 @@ def ModelV.illegal (spec : UnresolvedSpec T) (m : ModelV T Int) : List ModelFind
 theorem ModelV.floors_of_illegal {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
-  exact Least.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
+  exact FlooredNumber.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
 
 end
 
 theorem ModelV.resourceLimit_pos {m : ModelV T Int} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) :
     0 < m.toNat.resourceLimit := by
   have := hf _ List.mem_cons_self
-  simp only [Least.least, Floor.int] at this
+  simp only [FlooredNumber.least, Floor.int] at this
   simp only [ModelV.toNat]
   omega
 
@@ -978,7 +966,7 @@ def nameOk (s : String) : Bool :=
   | c :: cs => c.isLower && cs.all fun c => c.isLower || c.isDigit || c == '_'
   | [] => false
 
-/-- Every name the spec gives as a string, with the construct that gives it; a handle's name is its function's. -/
+/-- Handles are left out: a handle's name is its function's. -/
 def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × NodeRef) :=
   let rules {t : Ty} (rs : List (RuleV T t)) : List (String × NodeRef) := rs.map fun r => (r.name.1, r.ref)
   s.services.flatMap (fun v =>
@@ -991,7 +979,6 @@ def UnresolvedSpec.givenNames (s : UnresolvedSpec T) : List (String × NodeRef) 
 def nameCharacterRules (names : List (String × NodeRef)) : List Finding :=
   names.filterMap fun (n, pl) => if nameOk n then none else some ⟨pl, .nameCharacters n⟩
 
-/-- The label of a `fresh` call that is a string literal, at its call. -/
 def PrimUse.freshLabel? : PrimUse → Option (String × NodeRef)
   | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
   | _ => none

@@ -298,7 +298,6 @@ theorem lookupBy_mem {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : Li
     · cases h; exact ⟨_, List.mem_cons_self, rfl⟩
     · obtain ⟨e, he, rfl⟩ := lookupBy_mem f k rest h; exact ⟨e, List.mem_cons_of_mem _ he, rfl⟩
 
-/-- `Prim.tableGet` returns an entry's value, or the error. -/
 theorem Prim.tableGet_ind {args : List Ty} {pl : PrimAt .tableGet} {h : Prim.tableGet.ok T args = true}
     (Q : (((Ty.param 1).result Ty.nil).inst args).den T → Prop) (t : ((Ty.table (.param 0) (.param 1)).inst args).den T)
     (k : ((Ty.param 0).inst args).den T) (ok : ∀ e ∈ t.1, Q (Ty.ok (e := Ty.nil) e.2)) (error : Q (Ty.error (e := Ty.nil) (.inl ()))) :
@@ -310,7 +309,6 @@ theorem Prim.tableGet_ind {args : List Ty} {pl : PrimAt .tableGet} {h : Prim.tab
   | some v => obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl; exact ok e he
   | none => exact error
 
-/-- `Prim.tableLookup` goes on with an entry's value, or returns the rejection. -/
 theorem Prim.tableLookup_ind {args : List Ty} {pl : PrimAt .tableLookup} {h : Prim.tableLookup.ok T args = true}
     (Q : (((Ty.param 2).result (.param 3)).inst args).den T → Prop) (t : ((Ty.table (.param 0) (.param 1)).inst args).den T)
     (k : ((Ty.param 0).inst args).den T) (rej : ((Ty.param 3).inst args).den T)

@@ -5,12 +5,10 @@ namespace Tazuna.Ir
 
 variable {T : Signatures}
 
-/-- A site whose function's type is structure-free. -/
 structure StructureFreeSite (T : Signatures) (Γ : List Ty) (t : Ty) where
   site : T.Site Γ t
   ht : t.isStructureFree T = true
 
-/-- A kept function: the site it was written at and the values it captured there. -/
 structure Closure (T : Signatures) (t : Ty) where
   Γ : List Ty
   site : T.Site Γ t
@@ -34,7 +32,6 @@ def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.site�
 
 abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.site⟩
 
-/-- A site is its name: its signature, so what it captures and its type, is the program's. -/
 theorem AnySite.eq_of_name {a b : AnySite T} (h : a.site.name = b.site.name) : a = b := by
   obtain ⟨Γ, t, n, ha⟩ := a
   obtain ⟨Γ', t', n', hb⟩ := b
@@ -47,7 +44,6 @@ theorem AnySite.eq_of_name {a b : AnySite T} (h : a.site.name = b.site.name) : a
   cases hi.symm.trans hj
   rfl
 
-/-- Every site of a program. -/
 def _root_.Tazuna.Ir.Signatures.sites (T : Signatures) : List (AnySite T) :=
   T.signatures.toList.attach.filterMap fun
     | ⟨.global .., _⟩ => none
@@ -183,8 +179,7 @@ abbrev OwnCommandOf (T : Signatures) (d e i j : Ty) := { x : OwnCommandV T d e /
 
 abbrev OwnQueryOf (T : Signatures) (d i o : Ty) := { x : OwnQueryV T d // x.payload = i ∧ x.result = o }
 
-/-- A command or query a service sends itself. Its payload is comparable, so the order terms that tell two queues apart read
-it whole. -/
+/-- The payload is comparable, so the order terms that tell two queues apart read it whole. -/
 inductive OwnRequestV (T : Signatures) (e : Ty) where
   | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0 T)
       (onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e))) (comparable : payload.comparable T = true)

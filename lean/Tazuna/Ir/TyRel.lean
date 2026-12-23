@@ -71,7 +71,6 @@ theorem Prim.ty_headFree (p : Prim) : p.ty.headFree = true := by cases p <;> dec
 
 theorem opaque_owned : opaqueTypes.all (fun o => ownedByTazuna o.qualified) = true := by decide
 
-/-- A declared type's name is no built-in's. -/
 theorem TypeName.not_builtin (n : TypeName) :
     Elab.builtinName n.text = false ∧ ∀ args, opaqueTy? n.text args = none := by
     have hfind : opaqueTypes.find? (·.qualified == n.text) = none → ∀ args, opaqueTy? n.text args = none :=

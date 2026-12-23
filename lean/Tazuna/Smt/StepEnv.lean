@@ -285,7 +285,6 @@ inductive SlotRole where
   | int | value
 deriving DecidableEq
 
-/-- The types of a step's values, and how each is read. -/
 def _root_.Tazuna.Ir.StepKind.values (lf : LayoutFacts v) : StepKind v → List (Ty × SlotRole)
   | .command i => [(v.caller, .value), ((v.commands.get i).payload, .value)]
   | .query i => [(v.caller, .value), ((v.queries.get i).payload, .value)]
@@ -298,12 +297,10 @@ def _root_.Tazuna.Ir.StepKind.tys (lf : LayoutFacts v) (k : StepKind v) : List T
 
 def SymInput.tys (inp : SymInput lf n) : List Ty := inp.kind.tys lf
 
-/-- The solver's variables the input's values are. -/
 def SymInput.vars (inp : SymInput lf n) : List Nat := (List.range inp.tys.length).map (inp.base + ·)
 
 end
 
-/-- The sorts of the kind's values, total over coded input types. -/
 def _root_.Tazuna.Ir.StepKind.sorts {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} (h : InputsCoded L lf) :
     StepKind v → List SmtSort
   | .command i => [h.caller.sort, (h.command i).sort]

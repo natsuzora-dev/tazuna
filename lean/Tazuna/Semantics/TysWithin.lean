@@ -603,8 +603,6 @@ theorem Code.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) 
   obtain ⟨k, -, hx⟩ := List.mem_flatMap.1 hx
   exact hf _ (D.body_of (Q := fun e => e.All P) h.1 (fun s => (h.2 s).2) k k.2) x hx
 
-/-- Every type the program's expressions are at (`tysC`), and every type argument of a primitive they name, is within its
-type table. -/
 structure Code.TysWithin (D : Code T) : Prop where
   nodes : ArgsWithin T.has (D.collect tysC)
   args : ArgsWithin T.has (D.collect primArgsC)

@@ -1,7 +1,5 @@
 import Tazuna.Ir.TyWithin
 
-/-! A declaration of a type, and lists of them in which each names only types before it. -/
-
 namespace Tazuna.Ir
 
 structure Declaration where
@@ -10,16 +8,13 @@ structure Declaration where
 
 namespace Declaration
 
-/-- `N` with the name of `d`. -/
 def adding (N : DeclaredName → Bool) (d : Declaration) : DeclaredName → Bool := fun n => N n || d.name == n
 
-/-- After declarations with the names `N`, each of the list has a new name and its fields name only types before it, so no
-type contains itself and the declarations' meanings build one after another. -/
+/-- Each names only types before it, so no type contains itself and the declarations' meanings build in order. -/
 def Ordered (N : DeclaredName → Bool) : List Declaration → Prop
   | [] => True
   | d :: ds => N d.name = false ∧ d.decl.within N = true ∧ Ordered (d.adding N) ds
 
-/-- Whether a declaration of the list has the name. -/
 def names (l : List Declaration) (n : DeclaredName) : Bool := l.any (·.name == n)
 
 theorem names_append {l : List Declaration} {d : Declaration} : names (l ++ [d]) = d.adding (names l) := by
@@ -36,7 +31,6 @@ theorem within_of_ordered' {N : DeclaredName → Bool} : {l : List Declaration} 
     · exact TypeDecl.within_mono (fun n hn => by simp [hn]) h.2.1
     · exact TypeDecl.within_mono (fun n hn => by rw [adding_names]; exact hn) (within_of_ordered' h.2.2 d hd)
 
-/-- Each declaration's fields name only types of the list. -/
 theorem within_of_ordered {l : List Declaration} (h : Ordered (fun _ => false) l) :
     ∀ d ∈ l, d.decl.within (names l) = true := fun d hd => by simpa using within_of_ordered' h d hd
 
@@ -50,7 +44,6 @@ theorem ordered_append {l : List Declaration} (h : Ordered (fun _ => false) l) {
     (hf : names l d.name = false) (hd : d.decl.within (names l) = true) : Ordered (fun _ => false) (l ++ [d]) :=
   ordered_append' h (by simpa using hf) (by simpa using hd)
 
-/-- The declaration of the name `n` among `l`. -/
 def find (l : List Declaration) (n : DeclaredName) : Option TypeDecl := (l.find? (·.name == n)).map (·.decl)
 
 theorem find_append {l : List Declaration} {d : Declaration} (hf : names l d.name = false) (n : DeclaredName) :
@@ -78,22 +71,18 @@ theorem find_of_mem {l : List Declaration} (h : Ordered (fun _ => false) l) {d :
 end Declaration
 
 /-- The wire keys of a variant's fields: a labelled field's label, a positional field's place. -/
-def labelKeys (ls : List (Option String)) : List String :=
+def wireKeys (ls : List (Option String)) : List String :=
   ls.zipIdx.map fun
     | (some l, _) => l
     | (none, k) => toString k
 
-/-- A declaration's variants have distinct names and distinct atoms, and each variant's fields distinct labels: a
-value's wire form and the canonical order of its values rest on it. A table holds it of each declaration
-(`TypeTable.distinct`), checked once when the declaration is added. -/
+/-- A value's wire form and the canonical order of its values rest on these being distinct. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
   (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
-    ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
+    ∀ v ∈ d.variants, (wireKeys v.labels).Nodup
 
 instance (d : TypeDecl) : Decidable d.Distinct := by unfold TypeDecl.Distinct; infer_instance
 
-/-- A declaration a table with the names `N` can be extended by, with what the table holds of each, checked once when it
-is made (`TypeTable.push`): its name is new, and its fields name only types the table has. -/
 structure CheckedDecl (N : DeclaredName → Bool) extends Declaration where
   fresh : N name = false
   distinct : decl.Distinct
@@ -125,7 +114,6 @@ theorem atomName_go_lower : (b : Bool) → (l r : List Char) → (∀ c ∈ l, c
     rw [atomName_go_lower false l r (fun x hx => h x (List.mem_cons_of_mem _ hx))]
     simp
 
-/-- Two lists that agree from a character on agree before it, where neither holds it before. -/
 theorem append_sep {c : Char} : (l l' r r' : List Char) → c ∉ l → c ∉ l' → l ++ c :: r = l' ++ c :: r' → l = l'
   | [], [], _, _, _, _, _ => rfl
   | [], x :: l', _, _, _, h', h => by simp at h; exact absurd (h.1 ▸ List.mem_cons_self) h'
@@ -137,8 +125,7 @@ theorem append_sep {c : Char} : (l l' r r' : List Char) → c ∉ l → c ∉ l'
 theorem under_not_digit (k : Nat) : '_' ∉ (toString k).toList := fun h => by
   have := digits_isDigit k _ h; revert this; decide
 
-/-- The name `P<k>_<n>`: distinct for distinct `k` (`indexedName_inj`), and so is its atom (`atomName_indexedName_inj`),
-whatever `n` is. -/
+/-- Distinct for distinct `k` (`indexedName_inj`), and so is its atom (`atom_indexedName_inj`), whatever `n` is. -/
 def indexedName (k : Nat) (n : String) : String := "P" ++ toString k ++ "_" ++ n
 
 theorem indexedName_toList (k : Nat) (n : String) : (indexedName k n).toList = 'P' :: (toString k).toList ++ '_' :: n.toList := by
@@ -183,7 +170,7 @@ theorem map_mapIdx' {α β γ : Type} (g : Nat → α → β) (f : β → γ) : 
   | [] => rfl
   | a :: l => by simp [List.mapIdx_cons, map_mapIdx' _ f l]
 
-theorem labelKeys_none (n : Nat) : labelKeys (List.replicate n none) = (List.range n).map toString := by
-  apply List.ext_getElem <;> simp [labelKeys]
+theorem wireKeys_none (n : Nat) : wireKeys (List.replicate n none) = (List.range n).map toString := by
+  apply List.ext_getElem <;> simp [wireKeys]
 
 end Tazuna.Ir

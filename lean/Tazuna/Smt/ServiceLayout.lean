@@ -3,8 +3,7 @@ import Tazuna.Ir.Canonical
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
 
-/-! A service's layout: the kinds of its requests, and the datatypes of the types it meets. Each datatype is after the ones
-its fields use, as SMT-LIB's declarations need. -/
+/-! Each datatype is after the ones its fields use, as SMT-LIB's declarations need. -/
 
 namespace Tazuna.Smt
 
@@ -118,7 +117,6 @@ abbrev Layout.ownKeys {v : ServiceV T} (lf : LayoutFacts v) (keys : List OwnKey)
   byName (OwnKey.order lf) (dedupBy (· == ·) (keys.filter fun k =>
     Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
 
-/-- The kinds of requests the service `v` can have pending, and those it can send itself. -/
 def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
   let S := reachSites lf.uses v
   let es := eventTys v S
@@ -174,8 +172,8 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
     | t => boundSlots b t
   max bound (written t)
 
-/-- The layout of the service `v` in the bounds `b`. The types are read under the service's layout table, so the pending
-entry's variants are the service's pending shapes, and its kinds are ordered under it. -/
+/-- The types are read under the service's layout table, so the pending entry's variants are the service's pending
+shapes. -/
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout :=
   let K := Layout.kindsOf lf
   Layout.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) lf.table { K with written := b.written }

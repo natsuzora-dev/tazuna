@@ -1,9 +1,6 @@
 import Tazuna.Ir.Str
 import Tazuna.Enum
 
-/-! The names of declared types. What a name is allowed to be is part of its type: a prelude type is one of a fixed
-list, and a type of the spec has a qualified name that neither tazuna nor the prelude has. -/
-
 namespace Tazuna.Ir
 
 inductive DslModule where
@@ -48,9 +45,8 @@ def PreludeTy.name : PreludeTy → String
   | .ownAfter => "tazuna.OwnAfter"
   | .after => "tazuna.After"
 
-/-- Whether `n` is a name as Gleam qualifies a top-level declaration: a module path, a dot, and the declaration's own
-name, of letters, digits, `_`, `/` and `.` only. A type's text and a site's global are read back by these names, so
-none holds the parentheses, commas and spaces those texts are built with. -/
+/-- A type's text and a site's global are read back by these names, so none holds the parentheses, commas and spaces
+those texts are built with. -/
 def qualifiedName (n : String) : Bool :=
   n.toList.contains '.' && n.toList.all fun c => c.isAlphanum || c == '_' || c == '/' || c == '.'
 
@@ -58,7 +54,6 @@ def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => (m.name ++ "
 
 def isPreludeName (n : String) : Bool := PreludeTy.all.any (·.name == n)
 
-/-- The name of a type the spec declares. -/
 structure SpecTypeName where
   text : String
   qualified : qualifiedName text = true
@@ -111,7 +106,6 @@ theorem PreludeTy.name_ne_declared (p : PreludeTy) : (n : DeclaredName) → p.na
     cases p <;> exact absurd this (by decide)
   | .pending, h => by cases p <;> exact absurd h (by decide)
 
-/-- A type's name is told by its text. -/
 theorem TypeName.text_inj : {m n : TypeName} → m.text = n.text → m = n
   | .prelude _, .prelude _, h => congrArg _ (PreludeTy.name_inj h)
   | .declared _, .declared _, h => congrArg _ (DeclaredName.text_inj h)

@@ -1,9 +1,8 @@
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Table
 
-/-! Type text names a type: two types whose text is the same are the same type. A declared type's
-words are its name, which tells it, and its fingerprint, so equal text also means equal declarations across tables but
-for a hash collision. -/
+/-! A declared type's words are its name, which tells it, and its fingerprint, so equal text also means equal
+declarations across tables but for a hash collision. -/
 
 namespace Tazuna.Ir.TypeText
 
@@ -109,7 +108,6 @@ theorem named_mem : {t : Ty} → {n : String} → {args : List Ty} → t.head = 
   | .dsl k _, _, _, h => by cases h; simp [namedNames, Dsl.mem_all]
   | .adt .., _, _, h | .tuple _, _, _, h | .fn .., _, _, h | .param _, _, _, h => by cases h
 
-/-- The type a built-in type's name and arguments give. -/
 def fromNamed (n : String) (a : List Ty) : Ty :=
   if n = "Int" then .int else if n = "String" then .str else if n = "Bool" then .bool
   else if n = Opaque.date.type.qualified then .point .day else if n = Opaque.instant.type.qualified then .point .ms
@@ -282,7 +280,6 @@ theorem fingerprintsFrom_space : (ds : List Declaration) → {F : Fingerprints} 
 theorem fingerprint_space (T : TypeTable) (n : DeclaredName) : ' ' ∉ (T.fingerprint n).toList := by
   rw [T.fingerprint_eq]; exact fingerprintsFrom_space _ (fun _ => by decide) n
 
-/-- Type text names a type: two types whose text is the same are the same type. -/
 theorem ty_inj {T : TypeTable} {t u : Ty} (h : Canonical.ty T t "" = Canonical.ty T u "") :
     t = u := by
   have hF := fingerprint_space T

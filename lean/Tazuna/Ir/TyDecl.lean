@@ -121,7 +121,6 @@ end Ty
 /-- A declaration read at no arguments has its own variants. -/
 theorem TypeDecl.alts_nil (d : TypeDecl) : d.alts [] = d.variants := Ty.instss_nil d.variants
 
-/-- A type's declaration names only types of the table. -/
 theorem TypeTable.decl_within {T : TypeTable} : {n : TypeName} → {d : TypeDecl} → T.decl n = some d →
     ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within T.has = true
   | .prelude p, _, h => by
@@ -130,7 +129,6 @@ theorem TypeTable.decl_within {T : TypeTable} : {n : TypeName} → {d : TypeDecl
     exact TypeDecl.within_iff.1 (TypeDecl.within_mono (fun _ h => absurd h (by decide)) this)
   | .declared _, _, h => TypeDecl.within_iff.1 (Declaration.within_of_ordered T.ordered _ (TypeTable.mem_of_lookup h))
 
-/-- A declared type at arguments within the table has its fields within the table. -/
 theorem TypeDecl.altsAt_within {T : TypeTable} {n : TypeName} {args : List Ty} (h : ∀ t ∈ args, t.within T.has = true) :
     ∀ a ∈ TypeDecl.altsAt T n args, ∀ u ∈ a.tys, u.within T.has = true := by
   intro a hm u hu

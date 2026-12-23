@@ -6,8 +6,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-/-- The cases a step of an unrolled run can take, in the order its terms are built. A query writes nothing, but responds;
-a response that matches no request is notEnabled, so it is no case. -/
+/-- A query writes nothing, but responds; a response that matches no request is notEnabled, so it is no case. -/
 def unrollCases (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (responses : Bool) : List (StepCase v n) :=
   ((StepKind.all lf).filter fun k => responses || k.pick != .response).flatMap (·.cases n)
 
@@ -19,14 +18,12 @@ theorem mem_unrollCases {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {respons
 section
 variable {L : Layout} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-/-- The cases with their values at consecutive variables from `b` on, and the variable after the last. -/
 def placeCases (lf : LayoutFacts v) : List (StepCase v n) → Nat → List (SymInput lf n) × Nat
   | [], b => ([], b)
   | c :: cs, b => let (xs, e) := placeCases lf cs (b + (c.kind.tys lf).length); (⟨c, b⟩ :: xs, e)
 
 variable (v lf n) in
-/-- The cases step `i` of an unrolled run can take, their values from the variable after the selector's, `b`, on, and
-the variable after the last. No request waits in the initial state, so the first step takes no response. -/
+/-- The selector's variable is `b`. No request waits in the initial state, so the first step takes no response. -/
 abbrev placedInputs (i b : Nat) : List (SymInput lf n) × Nat :=
   placeCases lf (unrollCases v lf n (i != 0)) (b + 1)
 

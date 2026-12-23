@@ -493,7 +493,6 @@ theorem root_deadline {r : DeadlineV T Nat v.data v.event} (hr : r ∈ v.deadlin
 
 end
 
-/-- A site that a service's function reaches, or keeps, is covered by the service's layout with what the site reaches. -/
 theorem covered_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFacts v) (bnd : BoundsV T Nat v.data)
     (hv : v ∈ c.spec.services) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ rootFuns v)
     (hs : ∀ {α : Type} (f : Collect T.toSignatures α), ∀ x ∈ s.site.found.row (T.code.reached f), x ∈ r.2.row (T.code.reached f)) :

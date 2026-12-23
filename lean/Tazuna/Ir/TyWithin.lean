@@ -2,7 +2,7 @@ import Tazuna.Ir.Ty
 
 namespace Tazuna.Ir
 
-/-- Whether `N` holds the name, a prelude type's being in every table. -/
+/-- Every table has the prelude's types. -/
 def TypeName.within (N : DeclaredName → Bool) : TypeName → Bool
   | .prelude _ => true
   | .declared n => N n
@@ -18,7 +18,6 @@ theorem TypeName.within_mono {N M : DeclaredName → Bool} (h : ∀ n, N n = tru
 namespace Ty
 
 mutual
-/-- Whether `N` holds each declared type `t` names. A prelude type is in every table. -/
 def within (N : DeclaredName → Bool) : Ty → Bool
   | .adt n ts => n.within N && withins N ts
   | .list t | .bag t => within N t
@@ -233,7 +232,6 @@ theorem instss_nil : (vs : List (Alt Ty)) → instss [] vs = vs
 
 end Ty
 
-/-- Whether `N` holds each declared type the declaration's fields name. -/
 def TypeDecl.within (N : DeclaredName → Bool) (d : TypeDecl) : Bool := d.variants.all fun v => v.fields.all (·.ty.within N)
 
 theorem TypeDecl.within_iff {N : DeclaredName → Bool} {d : TypeDecl} :

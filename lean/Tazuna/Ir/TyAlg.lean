@@ -51,10 +51,8 @@ def Env.tys : Env α → List Ty → List Ty
 /-- What a declaration means: a function of its arguments, each with its meaning. -/
 abbrev Entry (α : Type u) := List (Ty × α) → α
 
-/-- The meanings of the declared types, by name. -/
 abbrev Entries (α : Type u) := TypeName → Entry α
 
-/-- The meanings of the types a table declares, by name. -/
 abbrev Decls (α : Type u) := DeclaredName → Entry α
 
 set_option linter.tazuna.silentDefault false in
@@ -90,34 +88,28 @@ def interpVariants (S : Entries α) (env : Env α) : List (Alt Ty) → List (Lis
 
 abbrev interpAlts (S : Entries α) (env : Env α) (vs : List (Alt Ty)) : α := A.alts (A.interpVariants S env vs)
 
-/-- A declaration's meaning, the meanings of the types its fields name at hand. -/
 def entry (S : Entries α) (d : TypeDecl) : Entry α := fun env => A.interpAlts S (some env) d.variants
 
-/-- A type without variants: what a name with no declaration means. -/
 def undeclared : Entry α := fun _ => A.alts []
 
-/-- A prelude type's meaning. A prelude declaration's fields name prelude types whose own fields name none, so two steps
-reach them all (`prelude_eq`), and the meaning computes whatever the table. -/
+/-- A prelude declaration's fields name prelude types whose own fields name none, so two steps reach them all
+(`prelude_eq`), and the meaning computes whatever the table. -/
 def prelude (p : PreludeTy) : Entry α :=
   A.entry (fun
     | .prelude q => A.entry (fun _ => A.undeclared) q.decl
     | .declared _ => A.undeclared) p.decl
 
-/-- The declared types' meanings with the prelude's. -/
 def withPrelude (S : Decls α) : Entries α
   | .prelude p => A.prelude p
   | .declared n => S n
 
-/-- The meanings `S` with `d`'s, read against them. -/
 def extend (S : Decls α) (d : Declaration) : Decls α := fun n =>
   if n = d.name then A.entry (A.withPrelude S) d.decl else S n
 
-/-- The meanings of `ds` after those of `S`, each read against those before it. -/
 def declsFrom (S : Decls α) : List Declaration → Decls α
   | [] => S
   | d :: ds => declsFrom (A.extend S d) ds
 
-/-- The meanings of the declarations `ds`. -/
 def declsOf (ds : List Declaration) : Decls α := A.declsFrom (fun _ => A.undeclared) ds
 
 variable {A}
@@ -186,7 +178,6 @@ include h
 -- The list theorems use `h` only through `interp_congr`, which the linter does not see across the mutual block.
 set_option linter.unusedSectionVars false in
 mutual
-/-- The meaning of a type reads only the meanings of the types it names. -/
 theorem interp_congr (env : Env α) : (t : Ty) → t.within N = true → A.interp S env t = A.interp S' env t
   | .int, _ | .str, _ | .bool, _ | .span, _ | .id, _ | .point _, _ | .param _, _ => rfl
   | .list t, ht | .bag t, ht => by simp only [interp, Ty.within] at ht ⊢; rw [interp_congr env t ht]
@@ -226,7 +217,6 @@ theorem entry_congr {d : TypeDecl} (hd : d.within N = true) : A.entry S d = A.en
 
 end
 
-/-- A prelude type means its declaration, whatever the table. -/
 theorem prelude_eq (S : Decls α) (p : PreludeTy) : A.prelude p = A.entry (A.withPrelude S) p.decl := by
   cases p <;> rfl
 
@@ -235,7 +225,6 @@ theorem withPrelude_congr {S S' : Decls α} {N : DeclaredName → Bool} (h : ∀
   | .prelude _, _ => rfl
   | .declared n, hn => h n hn
 
-/-- Declarations after `S` change the meaning of no name `S` had. -/
 theorem declsFrom_of_named {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
     ∀ n, N n = true → A.declsFrom S ds n = S n
   | _, [], _, _, _ => rfl
@@ -250,7 +239,6 @@ theorem declsFrom_of_not_declared : {S : Decls α} → {ds : List Declaration} �
     rw [declsFrom, declsFrom_of_not_declared fun e he => h e (List.mem_cons_of_mem _ he), extend,
       ite_eq_right fun e => h d List.mem_cons_self e.symm]
 
-/-- A declaration's meaning reads its fields in the finished table: those types were declared before it. -/
 theorem declsFrom_mem {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
     ∀ d ∈ ds, A.declsFrom S ds d.name = A.entry (A.withPrelude (A.declsFrom S ds)) d.decl
   | S, e :: ds, h, d, hd => by
@@ -320,7 +308,6 @@ theorem interpVariants_noParam (env env' : Env α) {d : TypeDecl} (h : d.noParam
 
 end
 
-/-- A declaration after `l` changes the meaning of no name of `l`. -/
 theorem declsOf_push {l : List Declaration} {d : Declaration} (hf : Declaration.names l d.name = false) :
     ∀ n, Declaration.names l n = true → A.declsOf (l ++ [d]) n = A.declsOf l n := fun n hn => by
   rw [declsOf, declsFrom_append]
@@ -336,7 +323,6 @@ def Meaning.entry : Meaning α → Entry α
   | .reads e => e
 
 variable (A) in
-/-- A declaration whose fields name no parameter reads no argument. -/
 def meaningOf (S : Entries α) (d : TypeDecl) : Meaning α :=
   if d.noParam then .const (A.interpAlts S none d.variants) else .reads (A.entry S d)
 
@@ -347,12 +333,10 @@ theorem meaningOf_entry (S : Entries α) (d : TypeDecl) : (A.meaningOf S d).entr
   · rfl
 
 variable (A) in
-/-- A declared type's meaning, `none` being a name with no declaration. -/
 def Meaning.orUndeclared : Option (Meaning α) → Meaning α
   | some m => m
   | none => .const (A.alts [])
 
-/-- The meanings in `A` of the declarations `l`, by name, built once per table. -/
 structure Memo (A : TyAlg α) (l : List Declaration) where
   map : Std.HashMap DeclaredName (Meaning α)
   map_eq : ∀ n, (Meaning.orUndeclared A map[n]?).entry = A.declsOf l n
@@ -373,7 +357,6 @@ theorem meaning_eq {l : List Declaration} (M : A.Memo l) :
 variable (A) in
 def empty : A.Memo [] := ⟨{}, fun n => by simp [Meaning.orUndeclared]; rfl⟩
 
-/-- The memo of `l` with `d` declared after it. -/
 def push {l : List Declaration} (M : A.Memo l) (d : Declaration) : A.Memo (l ++ [d]) :=
   ⟨M.map.insert d.name (A.meaningOf (fun n => (M.meaning n).entry) d.decl), fun n => by
     rw [declsOf, declsFrom_append, Std.HashMap.getElem?_insert, M.meaning_eq]
@@ -456,7 +439,6 @@ def envAt (env : Env α) (k : Nat) : α := match env with
   | none => A.param
   | some e => (e[k]?.map Prod.snd).getD A.param
 
-/-- Meanings of names that read only the arguments' meanings. -/
 def SndOnly {N : Type} (S : N → Entry α) : Prop := ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b
 
 section

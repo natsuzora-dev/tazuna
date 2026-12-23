@@ -117,14 +117,14 @@ end Tuple
 theorem decAlts_view (kvs : List (String × Wire)) : {vs : List (Alt Ty)} → (vs.map (·.name)).Nodup →
     (x : (Ty.semAltsWith Dsl.base T vs).1) →
     {G : (v : Fin vs.length) → List String → Option (Ty.semsWith Dsl.base T (vs.get v).tys).1} →
-    kvs.length = (labelKeys (vs.get (Alts.view x).1).labels).length →
+    kvs.length = (wireKeys (vs.get (Alts.view x).1).labels).length →
     {z : (Ty.semsWith Dsl.base T (vs.get (Alts.view x).1).tys).1} →
-    G (Alts.view x).1 (labelKeys (vs.get (Alts.view x).1).labels) = some z →
+    G (Alts.view x).1 (wireKeys (vs.get (Alts.view x).1).labels) = some z →
     ∃ y, decAlts kvs (vs.get (Alts.view x).1).name vs G = some y ∧ Alts.view y = ⟨(Alts.view x).1, z⟩
   | [], _, x, _, _, _, _ => nomatch x
   | ⟨n, fs⟩ :: _, _, .inl _, G, hlen, z, hz => by
-    have hlen' : kvs.length = (labelKeys (Alt.labels ⟨n, fs⟩)).length := hlen
-    have hz' : G ⟨0, by simp⟩ (labelKeys (Alt.labels ⟨n, fs⟩)) = some z := hz
+    have hlen' : kvs.length = (wireKeys (Alt.labels ⟨n, fs⟩)).length := hlen
+    have hz' : G ⟨0, by simp⟩ (wireKeys (Alt.labels ⟨n, fs⟩)) = some z := hz
     refine ⟨.inl z, ?_, rfl⟩
     show decAlts kvs n (⟨n, fs⟩ :: _) G = some (.inl z)
     rw [decAlts, ite_eq_left rfl]
@@ -214,13 +214,13 @@ theorem dec_enc : (t : Ty) → t.comparable T = true → (x : t.den0 T) → (w :
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨ws, hws, rfl⟩ := h
     have hnd := T.names_nodup i args
-    have hk := T.labelKeys_nodup i args _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
-    have hlen : (labelKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
-      rw [labelKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
+    have hk := T.wireKeys_nodup i args _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
+    have hlen : (wireKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
+      rw [wireKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
     obtain ⟨z, hz, ez⟩ := decFieldsBy_encsBy (g := fun t _ w => dec lookup t w) (e := fun t _ z => Ty.erl t z)
       (fun t m x w hw => dec_enc t (hfo _ (List.get_mem _ _) t m) x w hw) _ ws hws _ _ hlen (keys_lookup hk ws hlen)
-    have hlen' : (sortKeys ((labelKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).zip
-        ws)).length = (labelKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).length := by
+    have hlen' : (sortKeys ((wireKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).zip
+        ws)).length = (wireKeys ((TypeDecl.altsAt T i args).get (Alts.view (Adt.toAlts x)).1).labels).length := by
       rw [sortKeys, List.length_mergeSort, List.length_zip, hlen, Nat.min_self]
     obtain ⟨y, hy, hv⟩ := decAlts_view _ hnd (Adt.toAlts x) (G := fun _ ks => decFields lookup _ _ ks) hlen' hz
     refine ⟨Adt.ofAlts y, ?_, ?_⟩
@@ -370,11 +370,11 @@ theorem enc_canonical : (t : Ty) → (x : t.den0 T) → (w : Wire) → enc name 
     rw [enc_adt name hi] at h
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨ws, hws, rfl⟩ := h
-    have hnd := T.labelKeys_nodup i a _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
-    have hlen' : (labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
-      rw [labelKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
+    have hnd := T.wireKeys_nodup i a _ (List.get_mem _ (Alts.view (Adt.toAlts x)).1)
+    have hlen' : (wireKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).length = ws.length := by
+      rw [wireKeys_length, encsBy_length _ ws hws]; simp [Alt.tys, Alt.labels]
     have hp := List.mergeSort_perm
-      ((labelKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).zip ws) fun a b => decide (a.1 ≤ b.1)
+      ((wireKeys ((TypeDecl.altsAt T i a).get (Alts.view (Adt.toAlts x)).1).labels).zip ws) fun a b => decide (a.1 ≤ b.1)
     refine ⟨List.pairwise_singleton _ _, ⟨sortKeys_ascend ?_, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩, trivial⟩
     · rw [List.map_fst_zip (Nat.le_of_eq hlen')]; exact hnd
     · exact encsBy_canonical (fun t _ y w hw => enc_canonical t y w hw) _ ws hws kv.2

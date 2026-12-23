@@ -116,15 +116,11 @@ theorem Checked.machinesComparable {P : List (AnySite T)} {W : NodeRef → Prop}
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV T) (h : HandleSite) : Prop :=
   (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d) = true
 
-/-- A spec that passed check, each construct it names holding of `W`: the spec, and what check established of each of its
-services and of each handle the program makes; and that each service's parts relate to themselves under every
-renaming, as evaluating the spec's function relates it to itself (`Program.look_rel`). -/
 structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   loaded : Loaded T
-  /-- The function that returns the spec. The program holds the model functions beside it. -/
+  /-- The program holds the model functions beside it. -/
   root : T.Global (.fn [] Ty.spec)
   spec : SpecV T
-  /-- The sites the spec function reaches, which are all a service's values name. -/
   sites : List (AnySite T)
   sites_eq : sites = root.2.row (T.code.reached sitesC)
   reach : ∀ v ∈ spec.services, v.Reach sites W

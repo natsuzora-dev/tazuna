@@ -8,12 +8,11 @@ names and fingerprints, so it changes with anything the declaration means. -/
 
 namespace Tazuna.Ir
 
-/-- The fingerprint of each declaration of a table, by name. -/
 abbrev Fingerprints := DeclaredName → String
 
 namespace TypeText
 
-/-- The words that name a declared type. A prelude type's declaration is the same in every table, so its name says it. -/
+/-- A prelude type's declaration is the same in every table, so its name says it. -/
 def nameWords (F : Fingerprints) : TypeName → List String
   | .prelude p => [p.name, "prelude"]
   | .declared n => [n.text, F n]
@@ -46,20 +45,16 @@ def declWords (F : Fingerprints) (d : Declaration) : List String :=
       v.fields.flatMap fun f => (match f.label with | some l => ["label", l] | none => ["nolabel"]) ++ words F f.ty) ++
     ["."]
 
-/-- The fingerprint of the declaration `d`, those of the declarations before it at hand. -/
 def fingerprint (F : Fingerprints) (d : Declaration) : String := Sha256.hex (render (declWords F d) "").toUTF8
 
-/-- The fingerprints of `ds` after those of `F`, each read against those before it. -/
 def fingerprintsFrom (F : Fingerprints) : List Declaration → Fingerprints
   | [] => F
   | d :: ds => fingerprintsFrom (fun n => if n = d.name then fingerprint F d else F n) ds
 
-/-- A declaration's fingerprint as text writes it, `none` being a name with no declaration. -/
 def orUndeclared : Option String → String
   | some f => f
   | none => "undeclared"
 
-/-- The fingerprints of the declarations `ds`. -/
 def fingerprintsOf (ds : List Declaration) : Fingerprints := fingerprintsFrom (fun _ => orUndeclared none) ds
 
 theorem fingerprintsFrom_append (F : Fingerprints) : (ds ds' : List Declaration) →
@@ -67,7 +62,6 @@ theorem fingerprintsFrom_append (F : Fingerprints) : (ds ds' : List Declaration)
   | [], _ => rfl
   | _ :: ds, ds' => fingerprintsFrom_append _ ds ds'
 
-/-- The fingerprints with that of `d`, declared after `ds`. -/
 theorem fingerprintsOf_push (ds : List Declaration) (d : Declaration) (n : DeclaredName) :
     fingerprintsOf (ds ++ [d]) n =
       if n = d.name then fingerprint (fingerprintsOf ds) d else fingerprintsOf ds n := by

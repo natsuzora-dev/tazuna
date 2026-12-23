@@ -78,7 +78,6 @@ termination_by t => t.size T
 local macro "avail_fields" : tactic => `(tactic| (simp [Alt.tys] <;> and_intros <;>
   first | assumption | simp [Layout.HasWith, Layout.HasDsl]))
 
-/-- A declared type is available when it has a datatype and each field type is available. -/
 theorem avail_adt {n : TypeName} {a : List Ty} (hf : ∀ v ∈ TypeDecl.altsAt T n a, ∀ t ∈ v.tys, Avail L T t)
     (C : Found L (.adt n a)) : Avail L T (.adt n a) := fun hs => by
   simp only [Ty.sorted_adt, List.all_eq_true] at hs

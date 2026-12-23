@@ -10,7 +10,6 @@ open Step
 
 abbrev watchT : Ty := .tuple [.int, Ty.option (.point .ms)]
 
-/-- The type of each function the examples keep; none captures a value. -/
 def siteTys : List Ty := [
   .fn [Ty.result .int .str] (.list .int),
   .fn [.int] .bool,
@@ -54,7 +53,6 @@ theorem lawful : Handwritten.Lawful TypeTable.empty signatures where
   nodup := by decide +kernel
   captures := fun s hs => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hs; exact ⟨rfl, rfl, rfl⟩
 
-/-- The examples' types, the prelude alone, and the functions they keep. -/
 abbrev T0 : Signatures := Handwritten.signatures TypeTable.empty lawful
 
 def dataE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.commandContext .int .int .int)) : Expr T0 n Γ .int :=
@@ -123,7 +121,6 @@ def askKeyE {n : Nat} {Γ : List Ty} (key : Expr T0 n Γ .int) (hn : 8 < n := by
   .call (.prim .requestExternalQuery [.int, .int, .int] rfl default)
     (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, ⟨"examples", "ping"⟩⟩) (.cons (keptE 7) .nil))
       (.cons key (.cons (keptE 8) .nil)))
-/-- The functions' bodies, each naming only functions before it. -/
 def body : Handwritten.Bodies TypeTable.empty lawful
   | ⟨0, _⟩, n, _ => .lam (.case (.var .here)
     (.cons (.ctor ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil) default)

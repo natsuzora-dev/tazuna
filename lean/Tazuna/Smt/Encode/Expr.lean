@@ -17,14 +17,12 @@ gap of the two is reported. -/
     | .ok _, .error e => .pure (.error e)
     | .error e1, .error e2 => .pure (.error ⟨e1.first, e1.rest ++ e2.toList⟩)
 
-/-- What a table of codes holds for a definition: a global's code with its condition, or its gaps. A site's code is made
-where it is run, from the codes of what it captured. -/
+/-- A site's code is made where it is run, from the codes of what it captured. -/
 @[reducible] def entryCoded (L : Layout) : Signature → Coded
   | .global _ a => ⟨Except EncodeGaps ((coded L a).Code × Tm .bool), fun X e =>
       ∀ r, e = .ok r → (coded L a).Valid X r.1 ∧ r.2.Valid X⟩
   | .site .. => plain Unit
 
-/-- The first `n` definitions' codes, each at its definition's place. -/
 structure GlobalCodes (L : Layout) (T : Signatures) (n : Nat) where
   entries : Vector ((s : Signature) × (entryCoded L s).Code) n
   signature : ∀ (i : Nat) (h : i < n), T.signatures[i]? = some entries[i].1

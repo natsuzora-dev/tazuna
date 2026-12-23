@@ -75,7 +75,7 @@ def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
-/-- The step of a prove question's inputs. Prove asks none of a query, whose step changes no state. -/
+/-- Prove asks none of a query, whose step changes no state. -/
 def _root_.Tazuna.Ir.StepKind.step {v : ServiceV T} (lf : LayoutFacts v) : (k : StepKind v) → k.writes = true → InputStep
   | .command i, _ => .command (v.commands.get i).name
   | .response k, _ => responseStep lf.shapes (lf.shapeAt k)

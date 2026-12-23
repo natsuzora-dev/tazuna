@@ -28,7 +28,6 @@ structure EncodedStep (L : Layout) (v : ServiceV T) (lf : LayoutFacts v) (k : St
 section
 variable (S : Ty → Nat) (w : Written) {v : ServiceV T}
 
-/-- Whether the codes of the handlers a step of the kind runs fit. -/
 def _root_.Tazuna.Ir.PickKind.codesFit : PickKind v → Prop
   | .command i =>
     let x := v.commands.get i

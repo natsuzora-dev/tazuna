@@ -359,7 +359,6 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
         .pure <| termsIn [r, c.2.lift (h1.trans h2)])
   else throw "no term"
 
-/-- The cases name no global. -/
 def noGlobals {t : Ty} (r : T.GlobalBelow 0 t) : t.den T := (r.2.elim fun k h => Nat.not_lt_zero k h.1).elim
 
 def freshOf (label : Str) : Expr T 0 [.dsl .fresh []] .id :=

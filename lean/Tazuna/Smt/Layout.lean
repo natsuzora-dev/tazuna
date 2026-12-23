@@ -27,7 +27,6 @@ inductive LayoutGap where
   | instanceSlots (t : Ty)
 
 inductive EncodeGap where
-  /-- `ref` is the construct the gap comes from, where it comes from one (`EncodeGap.at`). -/
   | unencodable (l : Unencodable) (ref : Option NodeRef := none)
   | layout (g : LayoutGap)
 

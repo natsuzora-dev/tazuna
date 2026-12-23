@@ -4,8 +4,6 @@ import Tazuna.Smt.Arms
 import Tazuna.Smt.Errors
 import Tazuna.Semantics.Sites
 
-/-! A kept function's code, built once, and its calls with the condition they fit under. -/
-
 namespace Tazuna.Smt
 
 variable {T : Ir.Program}
@@ -42,7 +40,6 @@ theorem all_termCoded_of_env : {Γ : List Ty} → Ty.isStructureFrees T Γ = tru
 
 theorem termsCoded_of_all {ps : List Ty} (h : ps.all Ty.termCoded = true) : termsCoded ps := List.all_eq_true.1 h
 
-/-- What a kept function captures is coded as terms. -/
 theorem _root_.Tazuna.Ir.Signatures.SiteBelow.coded {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : termsCoded Γ :=
   termsCoded_of_all (all_termCoded_of_env s.hΓ s.hF)
 

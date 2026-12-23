@@ -239,7 +239,6 @@ def EnvAgree (D D' : Dsl → List Ty → Carrier) : Env Sem → Env Bool → Pro
 def EntryAgree (D D' : Dsl → List Ty → Carrier) (f : Entry Sem) (h : Entry Bool) : Prop :=
   ∀ a p, EnvAgree D D' (some a) (some p) → h p = true → f a D = f a D'
 
-/-- Every named type's do. -/
 def EntriesAgree (D D' : Dsl → List Ty → Carrier) (S : Entries Sem) (SP : Entries Bool) : Prop :=
   ∀ n, EntryAgree D D' (S n) (SP n)
 

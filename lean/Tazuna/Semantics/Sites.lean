@@ -108,7 +108,6 @@ def PendingShape.pending {e : Ty} (sh : PendingShape T e) (id : Nat) (x : Ty.den
 
 end
 
-/-- What starts a request, each with the sites it reaches. -/
 def requesterShapes {O N : Type} (v : ServiceIn T O N) : List ((ks : List Ty) × RequesterShape ks × List (AnySite T)) :=
   let S := T.code.reached sitesC
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.row S⟩) ++
@@ -165,7 +164,6 @@ def pendingAlts {e : Ty} (k : Nat) : List (PendingShape T e) → List (Alt Ty)
   | [] => []
   | sh :: shs => ⟨indexedName k sh.name, Fields.positional sh.fields⟩ :: pendingAlts (k + 1) shs
 
-/-- The pending-request type of a service with the request shapes `shs`. -/
 def pendingDeclOf {e : Ty} (shs : List (PendingShape T e)) : TypeDecl :=
   { params := [], variants := pendingAlts 0 shs }
 
@@ -229,7 +227,7 @@ theorem pendingDeclOf_distinct (shs : List (PendingShape T e)) : (pendingDeclOf 
   · obtain ⟨sh, -, hf⟩ := mem_pendingAlts ha
     have : a.labels = List.replicate sh.fields.length none := by
       rw [hf]; simp [Alt.labels, Fields.positional, Function.comp_def, List.map_const']
-    rw [this, labelKeys_none]
+    rw [this, wireKeys_none]
     exact List.Pairwise.map _ (fun _ _ hab he => hab (toString_inj he)) List.nodup_range
 
 end
@@ -242,8 +240,8 @@ def pendingDecl {e : Ty} {n : DeclaredName → Bool} (fresh : n .pending = false
   { name := .pending, decl := pendingDeclOf shs, fresh, distinct := pendingDeclOf_distinct _
     params := pendingDeclOf_params hg, within := pendingDeclOf_within h }
 
-/-- The type of a service's pending entries: the service's `pendingDecl` in the table its layout reads. Its meaning is read there; the semantics reads the entries' variants
-as `Ty.alts T (pendingAlts 0 (shapes v))` (`pendingOf`). -/
+/-- Its meaning is read in the table the service's layout reads, which holds the service's `pendingDecl`; the semantics
+reads the entries' variants as `Ty.alts T (pendingAlts 0 (shapes v))` (`pendingOf`). -/
 def pendingEntry : Ty := .adt (.declared .pending) []
 
 def pendingTable : Ty := .table (.dsl .fresh []) pendingEntry

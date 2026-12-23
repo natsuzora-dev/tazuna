@@ -37,8 +37,6 @@ def OpaqueType.qualified (o : OpaqueType) : String := o.module.name ++ "." ++ o.
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
   (opaqueTypes.find? (·.qualified == name)).bind (·.make args)
 
-/-- What a type is written as: a name with arguments, a declared type, or a tuple,
-function or type parameter, which have none. -/
 inductive TyHead where
   | named (name : String) (args : List Ty)
   | decl (n : TypeName) (args : List Ty)

@@ -355,8 +355,7 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
     firing := v.timerAssumptions }
 end
 
-/-- The prove steps that take inputs of the kind `K`: those whose `inputKind` is `K`'s, so each variant's line rests
-on every step of the command, query, response or event. -/
+/-- Up to `InputKind.unsplit`, so each variant's line rests on every step of the command, query, response or event. -/
 abbrev Answered.Takes (r : Answered T) (K : InputKind) (inp : SymInput r.sv.lf r.sv.senv.nT) :
     Prop :=
   inp ∈ r.Kinds ∧ inp.kind.inputKind r.sv.lf = K.unsplit
@@ -827,7 +826,6 @@ structure Session where
 
 abbrev Session.spec (r : Session) : SpecParts := r.checked.spec
 
-/-- The model's name, as the command names it. -/
 abbrev Session.name (r : Session) : String := r.cm.name
 
 abbrev Session.program (r : Session) : Ir.Program := r.spec.load.program

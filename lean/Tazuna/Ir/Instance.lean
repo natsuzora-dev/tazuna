@@ -13,7 +13,6 @@ open Elab
 
 variable {W : NodeRef → Prop} {c : LoadContext W} {g : Bool}
 
-/-- A global at type arguments. -/
 structure Instance (c : LoadContext W) (g : Bool) where
   global : Nat
   defined : global < c.n
@@ -49,7 +48,6 @@ theorem conv (a : Instance c g) (t : SurfaceTy) (h : WfTy c.types (· ∈ a.sour
     ∃ u, toTy c.types a.σ t = .ok u :=
   toTy_ok (fun _ hn => let ⟨u, _, h⟩ := Infer.lookup_zip_mem _ _ hn a.length.symm; ⟨u, h⟩) t h
 
-/-- A name an instance's body writes: a global before its own, with the type it has there. -/
 abbrev Below (a : Instance c g) (t : Ty) : Type := {b : Instance c g // b.global < a.global ∧ b.TypeAt t}
 
 end Instance
@@ -80,7 +78,7 @@ theorem scFits_written {T : TypeTable} {σ : List (String × Ty)} : {ps : List (
 
 namespace Instance
 
-abbrev Kept (a : Instance c g) := Lower.PieceIndex W c.types g a.Below
+abbrev Kept (a : Instance c g) := Lower.AddPieces W c.types g a.Below
 
 def context (a : Instance c g) : ElabContext W c.types g a.global a.Below a.Kept :=
   have hσ : ∀ p ∈ a.σ, Ty.Ok c.types g p.2 ∧ p.2.keptFree = true := fun p hp => a.ok p.2 (List.of_mem_zip hp).2
@@ -159,16 +157,13 @@ def elaborate (a : Instance c g) : E W (Out W c.types g a.Below a.Kept [] a.Type
 
 end Instance
 
-/-- A definition by its signature, naming others by name. -/
 abbrev Def (W : NodeRef → Prop) (T : TypeTable) : Type :=
   (s : Signature) × s.DefAt T (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W)
 
-/-- Each name the expression writes is of a definition before the `n`-th. -/
 def Names {T : TypeTable} (D : SignatureTable T) (n : Nat) {Γ : List Ty} {t : Ty}
     (e : ExprAt T (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W) Γ t) : Prop :=
   e.Refs (fun t a => Signatures.At ⟨T, D⟩ n (.global a t)) fun Γ t s => Signatures.At ⟨T, D⟩ n (.site s Γ t)
 
-/-- The definitions made so far, each after those it names. -/
 structure State (c : LoadContext W) (g : Bool) where
   table : SignatureTable c.types
   defs : List (Def W c.types)
@@ -184,10 +179,8 @@ def empty : State c g :=
   ⟨.empty, [], rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => (nomatch h), fun _ _ h => by simp [SignatureTable.empty] at h,
     fun _ _ _ h => by simp [SignatureTable.empty] at h⟩
 
-/-- `s` is the signature of a definition made. -/
 abbrev Has (st : State c g) (s : Signature) : Prop := s ∈ st.table.signatures
 
-/-- `st'` has the definitions of `st`, and other globals only from before the `n`-th. -/
 structure Grown (n : Nat) (st st' : State c g) : Prop where
   has : ∀ s, st.Has s → st'.Has s
   new : ∀ a t, st'.Has (.global a t) → st.Has (.global a t) ∨ ∃ b : Instance c g, b.name = a ∧ b.global < n
@@ -207,7 +200,6 @@ theorem has_type {st : State c g} {a : Instance c g} {t u : Ty} (h : st.Has (.gl
 
 end State
 
-/-- The positions in `ps`, in the order the source writes the constructs; two of one construct keep their order. -/
 def siteRanks (ps : List (RefIn W)) : List Nat :=
   ((ps.map (·.ref.node.index)).zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
 
@@ -227,7 +219,6 @@ theorem idxOf_inj {xs : List Nat} {i j : Nat} (hi : i ∈ xs) (hj : j ∈ xs) (h
 section
 variable (a : Instance c g) (ps : Lower.Pieces W c.types g a.Below)
 
-/-- A function `a`'s body keeps is named by `a` and its rank among them in the source. -/
 def siteName (i : Nat) : SiteName := ⟨a.name, (siteRanks (ps.pieces.toList.map (·.ref))).idxOf i + 1⟩
 
 theorem siteName_inj {i j : Nat} (hi : i < ps.size) (hj : j < ps.size) (h : siteName a ps i = siteName a ps j) : i = j := by
@@ -253,7 +244,6 @@ theorem named_ok {Γ : List Ty} {t : Ty} {e : ExprAt c.types a.Below Lower.Place
 
 end
 
-/-- The definitions of the instance `a`, whose body `ps` and `body` are, after those of `st`. -/
 def State.define (st : State c g) (a : Instance c g) (hnew : ∀ t, ¬ st.Has (.global a.name t)) {t : Ty} (ht : a.TypeAt t)
     (ps : Lower.Pieces W c.types g a.Below) (body : ExprAt c.types a.Below Lower.Place (RefIn W) [] t)
     (hbody : Lower.Within ps.pieces ps.size body) (ok : body.All (Ty.Ok c.types g))
@@ -388,7 +378,6 @@ section
 variable {n : Nat} (dem : (b : Instance c g) → b.global < n → (st : State c g) →
   Except (LoadError W) {st' : State c g // State.Grown n st st' ∧ ∃ t, st'.Has (.global b.name t)})
 
-/-- Demands each instance of the list, in order. -/
 def demandAll : (bs : List ((t : Ty) × {b : Instance c g // b.global < n ∧ b.TypeAt t})) → (st : State c g) →
     Except (LoadError W) {st' : State c g // State.Grown n st st' ∧ ∀ x ∈ bs, st'.Has (.global x.2.1.name x.1)}
   | [], st => pure ⟨st, .refl n st, fun _ h => nomatch h⟩
@@ -402,7 +391,6 @@ def demandAll : (bs : List ((t : Ty) × {b : Instance c g // b.global < n ∧ b.
 
 end
 
-/-- The state with the instance `a` and all it reaches. -/
 def demand (a : Instance c g) (st : State c g) :
     Except (LoadError W) {st' : State c g // State.Grown (a.global + 1) st st' ∧ ∃ t, st'.Has (.global a.name t)} :=
   match hp : st.table.places[DefName.global a.name]? with

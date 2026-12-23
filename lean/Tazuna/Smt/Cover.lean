@@ -336,7 +336,6 @@ theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (ca
   rw [hs]
   obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv hb <;> nofun
 
-/-- Whether the input's step from the state is of the kind. -/
 def _root_.Tazuna.Ir.StepKind.Of (lf : LayoutFacts v) (s : State v) (x : Input v) : StepKind v → Prop
   | .command i => ∃ c y, x = .command i c y
   | .query i => ∃ c y, x = .query i c y
@@ -416,7 +415,6 @@ theorem responseKindVariants_ne {T : TypeTable} (result : Ty) (rejection : Optio
     exact ⟨some "Ok", by simp [kindVariants, variantsOf, responseTy, Ty.result, variantName]; exact ⟨0, by decide, _, rfl, rfl⟩⟩
   · exact kindVariants_ne _
 
-/-- Every step kind takes inputs of a listed input kind, so a proof per input kind leaves no step's answer out. -/
 theorem _root_.Tazuna.Ir.StepKind.inputKind_listed (k : StepKind v) : ∃ K ∈ inputKinds v, k.inputKind lf = K.unsplit := by
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map]
   cases k with

@@ -102,7 +102,7 @@ end
 
 end
 
-/-- A global's value. Each reference to a constant builds it again. -/
+/-- Each reference to a constant builds it again. -/
 def Program.look (T : Program) {k : Nat} {t : Ty} (g : T.GlobalBelow k t) : t.den T :=
   (T.code.global g).eval (fun g' => T.look g') ()
 termination_by g.2.place

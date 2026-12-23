@@ -148,7 +148,6 @@ theorem HasWith_push {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable}
   | .int, _ | .str, _ | .point _, _ | .param _, _ | .span, _ | .bool, _ => by simp only [HasWith]
 termination_by t => t.size T
 
-/-- Restriction: `HasWith` of any type after a push holds before it (the pushed name has no variants before it). -/
 theorem HasWith_pull {L : Layout} {D : Dsl → List Ty → Prop} {T : TypeTable} (d : CheckedDecl T.has) :
     (t : Ty) → HasWith L D (T.push d) t → HasWith L D T t
   | .tuple ts, h => by

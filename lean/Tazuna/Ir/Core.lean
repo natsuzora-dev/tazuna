@@ -151,7 +151,7 @@ inductive ExprAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type
   | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T Gl S R Γ a) (r : ExprAt T Gl S R Γ b) (ref : R) : ExprAt T Gl S R Γ c
   | not {Γ} (e : ExprAt T Gl S R Γ .bool) : ExprAt T Gl S R Γ .bool
   | neg {Γ} (e : ExprAt T Gl S R Γ .int) : ExprAt T Gl S R Γ .int
-  /-- A built-in, where the spec names it: the structure values it builds carry that ref. -/
+  /-- The structure values it builds carry `ref`. -/
   | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok T args = true) (ref : PrimMark R p) : ExprAt T Gl S R Γ (p.ty.inst args)
   | close {Γ Γ' t} (site : S Γ' t) (env : ExprsAt T Gl S R Γ Γ') (ht : t.isStructureFree T = true) :
       ExprAt T Gl S R Γ (.dsl .closure [t])
@@ -175,14 +175,12 @@ inductive ClausesAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → T
       (rest : ClausesAt T Gl S R Γ t r sh ne) : ClausesAt T Gl S R Γ t r sh true
 end
 
-/-- A construct of the program's `k`-th definition: it names only definitions before that one. -/
 abbrev Expr (T : Signatures) (k : Nat) := ExprAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 abbrev Exprs (T : Signatures) (k : Nat) := ExprsAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 abbrev Items (T : Signatures) (k : Nat) := ItemsAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 abbrev Patch (T : Signatures) (k : Nat) := PatchAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 abbrev Clauses (T : Signatures) (k : Nat) := ClausesAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 
-/-- A site with the types it captures and its function's type. -/
 structure SomeSite (S : List Ty → Ty → Type) where
   Γ : List Ty
   t : Ty
@@ -192,7 +190,6 @@ section
 variable {Gl Gl' : Ty → Type} {S S' : List Ty → Ty → Type} {R R' : Type}
 
 mutual
-/-- The globals an expression names, in the order it writes them. -/
 def ExprAt.globals {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List ((t : Ty) × Gl t)
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => []
   | .global g => [⟨_, g⟩]
@@ -222,7 +219,6 @@ def ClausesAt.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
 end
 
 mutual
-/-- The sites an expression names, in the order it writes them. -/
 def ExprAt.sites {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List (SomeSite S)
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
   | .ctor _ es _ | .tuple es _ => ExprsAt.sites es
@@ -253,7 +249,6 @@ section
 variable (pg : (t : Ty) → Gl t → Prop) (ps : (Γ : List Ty) → (t : Ty) → S Γ t → Prop)
 
 mutual
-/-- Every global an expression names has `pg`, and every site `ps`. -/
 def ExprAt.Refs {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => True
   | .global g => pg _ g
@@ -285,7 +280,6 @@ variable (fg : {t : Ty} → (g : Gl t) → pg t g → Gl' t) (fs : {Γ : List Ty
   (fr : R → R')
 
 mutual
-/-- The expression over other references: `fg` and `fs` take each with the proof of what `Uses` says of it. -/
 def ExprAt.map {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl S R Γ t) → e.Refs pg ps → ExprAt T Gl' S' R' Γ t
   | .int n, _ => .int n
   | .str s, _ => .str s
@@ -333,14 +327,12 @@ structure SiteBodyAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → 
   ref : R
   body : ExprAt T Gl S R Γ t
 
-/-- What a definition is, by its signature. -/
 def Signature.DefAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : Signature → Type
   | .global _ t => ExprAt T Gl S R [] t
   | .site _ Γ t => SiteBodyAt T Gl S R Γ t
 
 abbrev SiteBody (T : Signatures) (k : Nat) := SiteBodyAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 
-/-- The program's `k`-th definition. -/
 abbrev Signature.Def (T : Signatures) (k : Nat) : Signature → Type := Signature.DefAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 
 def Signature.captured : Signature → List Ty
@@ -355,7 +347,6 @@ def Signature.DefAt.body {T : TypeTable} {Gl : Ty → Type} {S : List Ty → Ty 
   | .global .., e => e
   | .site .., d => SiteBodyAt.body d
 
-/-- A program's code: a definition for every signature, naming only definitions before it. -/
 structure Code (T : Signatures) where
   definition : (k : Nat) → (s : Signature) → T.signatures[k]? = some s → s.Def T k
 
@@ -367,14 +358,12 @@ def global {t : Ty} (g : T.GlobalBelow n t) : Expr T g.found.place [] t := D.def
 
 def site {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : SiteBody T s.found.place Γ t := D.definition s.found.place _ s.found.getElem?_place
 
-/-- The `k`-th definition's expression. -/
 def body (k : Nat) (h : k < T.size) : Expr T k T.signatures[k].captured T.signatures[k].ty :=
   (D.definition k _ (Array.getElem?_eq_getElem h)).body
 
 section
 variable {α : Type} (step : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → (Fin k → α) → α)
 
-/-- One row for each of the first `n` definitions, each made from its expression and the rows before it. -/
 def rows : (n : Nat) → n ≤ T.size → Vector α n
   | 0, _ => #v[]
   | n + 1, h =>
@@ -393,7 +382,6 @@ theorem rows_get : {n : Nat} → (h : n ≤ T.size) → (k : Nat) → (hk : k < 
         funext j; exact e j j.2
       rw [this]; simp only [rows, Vector.getElem_push_eq]
 
-/-- One row for each definition, each made from its expression and the rows before it (`table_get`). -/
 def table : Vector α T.size := D.rows step T.size (Nat.le_refl _)
 
 theorem table_get (k : Nat) (hk : k < T.size) : (D.table step)[k] = step (D.body k hk) fun j => (D.table step)[j] :=
@@ -403,11 +391,9 @@ end
 
 end Code
 
-/-- A definition's row in a table of the whole program. -/
 def Signatures.At.row {T : Signatures} {α : Type} {n : Nat} {s : Signature} (h : T.At n s) (tbl : Vector α T.size) : α :=
   tbl[h.place]'h.lt_size.place_lt
 
-/-- A global's row, and a site's, in a table of the definitions before the one that names it. -/
 def Signatures.GlobalBelow.row {T : Signatures} {α : Type} {n : Nat} {t : Ty} (g : T.GlobalBelow n t) (tbl : Fin n → α) : α :=
   tbl ⟨g.found.place, g.found.place_lt⟩
 
@@ -415,7 +401,6 @@ def Signatures.SiteBelow.row {T : Signatures} {α : Type} {n : Nat} {Γ : List T
     (tbl : Fin n → α) : α :=
   tbl ⟨s.found.place, s.found.place_lt⟩
 
-/-- A definition's row is made from its own expression and the rows of those it names. -/
 theorem Code.row_table {T : Signatures} (D : Code T) {α : Type}
     (step : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → (Fin k → α) → α) {n : Nat} {s : Signature} (h : T.At n s) :
     h.row (D.table step) = step (D.definition h.place s h.getElem?_place).body fun j =>
@@ -428,7 +413,6 @@ theorem Code.row_table {T : Signatures} (D : Code T) {α : Type}
     rfl
   exact congrFun (this s h.getElem?_place) _
 
-/-- What holds of every global's expression and every site's body holds of every definition's. -/
 theorem Code.body_of {T : Signatures} (D : Code T) {Q : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → Prop}
     (hg : ∀ {t : Ty} (g : T.Global t), Q (D.global g)) (hs : ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t), Q (D.site s).body)
     (k : Nat) (hk : k < T.size) : Q (D.body k hk) := by

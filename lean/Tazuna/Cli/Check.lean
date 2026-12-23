@@ -97,7 +97,6 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
   built : Except (List EncodeGaps) (ServiceEnv L T.sites v lf)
   errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
 
-/-- The service's layout and environment at the bounds `b`, with `U`, what the program's definitions use. -/
 def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (U : ProgramUses T) : ServiceAt c hv b :=
   let lf := LayoutFacts.ofService hv U
@@ -129,8 +128,7 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV T) (model : String) (bounds
 abbrev BuiltService (c : CheckedSpec T W) (bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data) : Type :=
   (x : {v // v ∈ c.spec.services}) × ServiceAt c x.2 (bounds x.1 x.2)
 
-/-- check's line for each gap of `gs`, gaps of the service `v`: the construct's kind and the gap's text, at the place of
-the construct the encoding meets it in, or at the service's for a gap in a step's own types, which no code writes. -/
+/-- A gap in a step's own types, which no code writes, is reported at the service's place. -/
 def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String) {v : ServiceV T}
     (hv : v ∈ c.spec.services) (boundsAt : RefIn W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Placed W) : List AnyLine :=
   gs.pmap (fun r hr =>
@@ -154,11 +152,9 @@ def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : St
 
 abbrev Refusal := List AnyLine
 
-/-- The lines, each once: two findings can be one line, as a generic function used at two types gives its own twice. -/
+/-- Two findings can be one line, as a generic function used at two types gives its own twice. -/
 def Refusal.distinct (lines : Refusal) : Refusal := lines.eraseDupsBy fun a b => (a.1.line a.2).1.print == (b.1.line b.2).1.print
 
-/-- check of the spec `s` that a function of the program evaluates to: the spec it resolves (`UnresolvedSpec.resolve`)
-when it has no finding. -/
 private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Placed places.Writes)
     (root : T.Global (.fn [] Ir.Ty.spec)) (s : Ir.UnresolvedSpec T)
     (reaches : ∀ P, (∀ x ∈ root.2.row (T.code.reached Ir.sitesC), x ∈ P) → s.Reach P places.Writes)
@@ -209,7 +205,6 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
       (fun hf => Ir.UnresolvedSpec.illegal_placed hreach hplaced.code (Ir.Code.placed_handles hplaced.code) f (h ▸ hf))
       (fun hf => hnames f (hn ▸ hf)))
 
-/-- The spec of the root module and its model functions, elaborated once as one program. -/
 def specLoadOf (j : Trace.Wire) (root : String) : Except Refusal Ir.Load.SpecLoad :=
   match Ir.Load.noSpec j root, Ir.Load.loadSpec j root with
   | .error e, _ => .error [invalidIrLine e]
@@ -222,11 +217,9 @@ abbrev _root_.Tazuna.Ir.Load.SpecLoad.program (s : Ir.Load.SpecLoad) : Ir.Progra
 section
 variable (s : Ir.Load.SpecLoad)
 
-/-- The spec before check: what `spec` returns, each of its lists in name order. -/
 def _root_.Tazuna.Ir.Load.SpecLoad.spec : Ir.UnresolvedSpec s.program :=
   Ir.UnresolvedSpec.canon (s.program.look s.rooted.root ())
 
-/-- What a model function returns. -/
 def _root_.Tazuna.Ir.Load.SpecLoad.model (root : s.program.Global Ir.Load.modelTy) : Ir.ModelV s.program Int := s.program.look root ()
 
 theorem _root_.Tazuna.Ir.Load.SpecLoad.model_reach (root : s.program.Global Ir.Load.modelTy) :
@@ -244,7 +237,6 @@ private def specOf : Except Refusal { c : Ir.CheckedSpec s.program s.places.Writ
 
 end
 
-/-- The spec of a load, checked. -/
 structure SpecParts where
   load : Ir.Load.SpecLoad
   checked : Ir.CheckedSpec load.program load.places.Writes
@@ -259,8 +251,6 @@ structure ModelParts (s : SpecParts) where
   /-- Each service of the spec at its scope's bounds, in the spec's order, as check built it. -/
   services : List (CheckedService s.checked)
 
-/-- check of the model function `name`, the definition `root` of the spec's program, with `U`, what the program's
-definitions use. -/
 def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : String)
     (root : s.load.program.Global Ir.Load.modelTy) : Except Refusal (ModelParts s) := do
   let c := s.checked
@@ -305,13 +295,11 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
   else
     throw (gapLines c places.at name built boundsAt)
 
-/-- check of the spec of the IR `j`, whose root module is `root`. -/
 def checkSpec (j : Trace.Wire) (root : String) : Except Refusal SpecParts := do
   let s ← specLoadOf j root
   let ⟨c, hc⟩ ← specOf s
   return ⟨s, c, hc⟩
 
-/-- A model function of the root module, by its name and the definition it is, with what check makes of it. -/
 structure CheckedModel (s : SpecParts) extends ModelParts s where
   name : String
   root : s.load.program.Global Ir.Load.modelTy
@@ -319,13 +307,11 @@ structure CheckedModel (s : SpecParts) extends ModelParts s where
   checkBuilt : ∃ j module, checkSpec j module = .ok s ∧
     checkModel s s.load.program.uses name root = .ok toModelParts
 
-/-- What check makes of an IR: the IR as JSON (`irWire`), the spec, and each model function of the root module. -/
 structure RootParts where
   ir : Trace.Wire
   spec : SpecParts
   models : List (CheckedModel spec)
 
-/-- check of the IR text `text` of the root module `root`, or the lines that refuse it. -/
 def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError Refusal.distinct do
   let j ← (irWire text).mapError fun e => [invalidIrLine e]
   match hs : checkSpec j root with
@@ -340,8 +326,7 @@ def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError
   if models.length = tried.length then return ⟨j, s, models⟩
   else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
-/-- A spec check passed: the root module and what check makes of its IR. Every subcommand runs on one
-(`CheckedRoot.run`). -/
+/-- Every subcommand that reads a spec runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot extends RootParts where
   root : String
   checkBuilt : ∃ text, checkRoot root text = .ok toRootParts

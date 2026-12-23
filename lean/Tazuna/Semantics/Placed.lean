@@ -1,8 +1,5 @@
 import Tazuna.Semantics.Uses
 
-/-! What an expression whose every construct has a place (`ExprAt.Placed`) passes on: the closures it writes and the
-handles it names have one too. -/
-
 namespace Tazuna.Ir
 
 variable {T : Signatures} {k : Nat} {W : NodeRef → Prop}

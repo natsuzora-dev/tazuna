@@ -6,7 +6,6 @@ code names one of these, so it cannot name code that is not there or that has an
 namespace Tazuna.Ir
 
 mutual
-/-- A declared type hashes by its name and arguments alone. -/
 def Ty.hash : Ty → UInt64
   | .int => 1
   | .str => 2
@@ -30,7 +29,7 @@ end
 
 instance : Hashable Ty := ⟨Ty.hash⟩
 
-/-- A function or constant the spec writes, by its name with its module, at type arguments. -/
+/-- `name` is qualified with its module. -/
 structure GlobalName where
   name : String
   args : List Ty
@@ -47,7 +46,6 @@ inductive DefName where
   | site (name : SiteName)
 deriving DecidableEq, Hashable
 
-/-- A global with its type, or a site with the types it captures and its function's type. -/
 inductive Signature where
   | global (name : GlobalName) (ty : Ty)
   | site (name : SiteName) (captured : List Ty) (ty : Ty)
@@ -56,7 +54,6 @@ def Signature.name : Signature → DefName
   | .global n _ => .global n
   | .site n _ _ => .site n
 
-/-- What a kept function captures, the types `Γ`, is data: no function and no structure value. -/
 structure Captured (T : TypeTable) (Γ : List Ty) : Prop where
   within : (Ty.tuple Γ).within T.has = true
   structureFree : (Ty.tuple Γ).isStructureFree T = true
@@ -66,8 +63,8 @@ def Signature.Captures (T : TypeTable) : Signature → Prop
   | .global .. => True
   | .site _ Γ _ => Captured T Γ
 
-/-- The signatures of definitions over the types `T`, found by name. A definition's body names only definitions before it
-(`Code`), so the order of `signatures` is the evidence that evaluation ends. -/
+/-- A definition's body names only definitions before it (`Code`), so the order of `signatures` is the evidence that
+evaluation ends. -/
 structure SignatureTable (T : TypeTable) where
   signatures : Array Signature
   nodup : (signatures.toList.map (·.name)).Nodup
@@ -106,7 +103,6 @@ def define (D : SignatureTable T) (s : Signature) (hn : ∀ x ∈ D.signatures, 
       simp [this]
     · simp [h]
 
-/-- The definitions `ss` after those of the table, in order. -/
 def append (D : SignatureTable T) : (ss : List Signature) → ((D.signatures.toList ++ ss).map (·.name)).Nodup →
     (∀ s ∈ ss, s.Captures T) → {D' : SignatureTable T // D'.signatures.toList = D.signatures.toList ++ ss}
   | [], _, _ => ⟨D, by simp⟩
@@ -129,7 +125,6 @@ theorem not_mem_of_place {D : SignatureTable T} {n : DefName} (h : D.places[n]? 
 
 end SignatureTable
 
-/-- A program's types and the signatures of its definitions. -/
 structure Signatures extends TypeTable, SignatureTable toTypeTable
 
 namespace Signatures
@@ -138,15 +133,12 @@ instance : Coe Signatures TypeTable := ⟨toTypeTable⟩
 
 abbrev size (T : Signatures) : Nat := T.signatures.size
 
-/-- The `k`-th signature is `s`, and `k` is before `n`. -/
 def At (T : Signatures) (n : Nat) (s : Signature) : Prop := ∃ k < n, T.signatures[k]? = some s
 
-/-- A global of type `t` among the first `n` definitions. -/
 structure GlobalBelow (T : Signatures) (n : Nat) (t : Ty) where
   name : GlobalName
   found : T.At n (.global name t)
 
-/-- A site among the first `n` definitions that captures `Γ` and whose function has the type `t`. -/
 structure SiteBelow (T : Signatures) (n : Nat) (Γ : List Ty) (t : Ty) where
   name : SiteName
   found : T.At n (.site name Γ t)
@@ -172,7 +164,6 @@ theorem places_of_getElem? {k : Nat} {s : Signature} (hs : T.signatures[k]? = so
   simp only [List.getElem_map] at this
   simpa [← he] using this
 
-/-- The place of a definition of the program. -/
 def At.place {n : Nat} {s : Signature} (h : T.At n s) : Nat :=
   T.places[s.name]?.get (by obtain ⟨k, -, hs⟩ := h; rw [places_of_getElem? hs]; rfl)
 
@@ -198,7 +189,6 @@ theorem SiteBelow.hΓ {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t)
 theorem SiteBelow.hF {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : (Ty.tuple Γ).holdsFn T = false :=
   s.captures.noFn
 
-/-- The definitions as they are, over a table with one more declaration. -/
 def push (T : Signatures) (d : CheckedDecl T.has) : Signatures where
   toTypeTable := T.toTypeTable.push d
   signatures := T.signatures

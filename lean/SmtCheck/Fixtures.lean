@@ -12,8 +12,6 @@ import Tazuna.Cli.Search
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-! The declarations the solver cases name beyond the prelude: a type of two variants, and two records. -/
-
 def shapeName : DeclaredName := .spec ⟨"fixtures.Shape", by decide, by decide, by decide⟩
 def pairName : DeclaredName := .spec ⟨"fixtures.Pair", by decide, by decide, by decide⟩
 def recName : DeclaredName := .spec ⟨"fixtures.Rec", by decide, by decide, by decide⟩
@@ -32,12 +30,10 @@ def recDecl : CheckedDecl ((TypeTable.empty.push shapeDecl).push pairDecl).has :
   { name := recName, decl := { params := [], variants := recAlts },
     fresh := by decide, distinct := by decide, params := by decide, within := by decide }
 
-/-- The fixtures' declaration table. -/
 def types : TypeTable := ((TypeTable.empty.push shapeDecl).push pairDecl).push recDecl
 
 def signatures : Signatures := ⟨types, .empty⟩
 
-/-- The solver cases' program: their types, and no function. -/
 def T : Program where
   toSignatures := signatures
   code := ⟨fun k _ h => absurd h (by simp [signatures, SignatureTable.empty])⟩
@@ -51,7 +47,7 @@ theorem altsAt_pair : TypeDecl.altsAt T (.declared pairName) [] = pairAlts :=
   (TypeDecl.altsAt_push recDecl (by decide) _).trans (TypeDecl.altsAt_push_self pairDecl _)
 theorem altsAt_rec : TypeDecl.altsAt T (.declared recName) [] = recAlts := TypeDecl.altsAt_push_self recDecl _
 
-/-- A constructor of a type whose variants are `alts`: the table is a map, so they are known by proof, not by unfolding. -/
+/-- The table is a map, so the variants are known by proof, not by unfolding. -/
 def ctorOf {Γ : List Ty} {n : TypeName} {args : List Ty} {alts : List (Alt Ty)} (h : TypeDecl.altsAt T n args = alts)
     (v : Fin alts.length) (es : Exprs T 0 Γ (alts.get v).tys) : Expr T 0 Γ (.adt n args) :=
   match alts, h with
@@ -148,7 +144,6 @@ def stepQuestions (f : Fixture) (L : Layout) (senv : ServiceEnv L f.T.sites f.v 
     (← a.kind.val.goals.mapM fun (g, x) => do
       pure (some g, ← base tctx, ← base (tctx ++ [x])))
 
-/-- The bound question of the step of `case`, at `slots` slots. -/
 def boundScript (f : Fixture) (slots : Nat)
     (case : (n : Nat) → Except String (StepCase f.v n)) : Except String AnyScript := do
   let L := svcLayout f.lf slots

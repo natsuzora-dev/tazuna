@@ -2,11 +2,8 @@ import Tazuna.Ir.TyAlg
 import Tazuna.Ir.TypeKey
 import Std.Data.HashMap
 
-/-! The table of the types a spec declares, and what the engine reads of a declared type at its arguments. -/
-
 namespace Tazuna.Ir
 
-/-- A declaration as the table keeps it, with whether its variants are the same at every argument, decided once. -/
 structure TableEntry where
   decl : TypeDecl
   noParam : Bool
@@ -25,11 +22,7 @@ theorem TableEntry.alts_eq (e : TableEntry) (args : List Ty) : e.alts args = e.d
     exact (TypeDecl.instss_noParam args (by simpa [TypeDecl.noParam] using h)).symm
   · rfl
 
-/-- The declaration table, checked once: each declaration has a name of its own and its fields name only types declared
-before it (`ordered`), it has distinct variant names, atoms and labels (`distinct`) and names only its own parameters
-(`params`). The order is the evidence that no type contains itself; nothing else reads it, and the prelude's types are
-in no table. What the engine reads of a declaration is kept by name with its defining equation: the declaration, its
-fingerprint, and its meaning in each fold the engine evaluates (`TyAlg.Memo`). -/
+/-- The order of `declarations` is the evidence that no type contains itself. The prelude's types are not among them. -/
 structure TypeTable where
   declarations : List Declaration
   ordered : Declaration.Ordered (fun _ => false) declarations
@@ -53,10 +46,8 @@ structure TypeTable where
 
 namespace TypeTable
 
-/-- Whether the table declares the name. -/
 abbrev has (T : TypeTable) : DeclaredName → Bool := Declaration.names T.declarations
 
-/-- The declaration named `n`. -/
 def lookup (T : TypeTable) (n : DeclaredName) : Option TypeDecl := T.byName[n]?.map (·.decl)
 
 theorem lookup_eq (T : TypeTable) (n : DeclaredName) : T.lookup n = Declaration.find T.declarations n := T.byName_eq n
@@ -77,7 +68,6 @@ theorem lookup_of_mem {T : TypeTable} {d : Declaration} (hd : d ∈ T.declaratio
 theorem has_of_lookup {T : TypeTable} {n : DeclaredName} {d : TypeDecl} (h : T.lookup n = some d) : T.has n = true := by
   rw [← lookup_isSome, h]; rfl
 
-/-- The declaration of a type a table can name: the prelude's, or the table's own. -/
 def decl (T : TypeTable) : TypeName → Option TypeDecl
   | .prelude p => some p.decl
   | .declared n => T.lookup n
@@ -86,7 +76,6 @@ theorem decl_isSome {T : TypeTable} : {n : TypeName} → (T.decl n).isSome = n.w
   | .prelude _ => rfl
   | .declared _ => lookup_isSome
 
-/-- The type a spec writes as `s`. -/
 def named (T : TypeTable) (s : String) : Option TypeName :=
   ((PreludeTy.all.find? (·.name == s)).map .prelude).or (T.byText[s]?.map .declared)
 
@@ -109,7 +98,6 @@ theorem named_iff {T : TypeTable} {s : String} {n : TypeName} : T.named s = some
 theorem named_text {T : TypeTable} {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) : T.named n.text = some n :=
   named_iff.2 ⟨rfl, by rw [← decl_isSome, hd]; rfl⟩
 
-/-- The type a spec writes as `s`, with its declaration. -/
 def namedDecl (T : TypeTable) (s : String) : Option {x : TypeName × TypeDecl // x.1.text = s ∧ T.decl x.1 = some x.2} :=
   (T.named s).pmap (fun n h => ⟨(n, (T.decl n).get (by rw [decl_isSome]; exact h.2)), h.1, by simp⟩)
     fun _ h => named_iff.1 h
@@ -118,12 +106,10 @@ theorem namedDecl_text {T : TypeTable} {n : TypeName} {d : TypeDecl} (hd : T.dec
     T.namedDecl n.text = some ⟨(n, d), rfl, hd⟩ := by
   simp [namedDecl, named_text hd, hd]
 
-/-- The fingerprint of each declaration. -/
 def fingerprint (T : TypeTable) : Fingerprints := fun n => TypeText.orUndeclared T.fingerprints[n]?
 
 theorem fingerprint_eq (T : TypeTable) : T.fingerprint = TypeText.fingerprintsOf T.declarations := funext T.fingerprints_eq
 
-/-- The table with no declaration, so with the prelude's types alone. -/
 def empty : TypeTable where
   declarations := []
   ordered := trivial
@@ -145,7 +131,6 @@ def empty : TypeTable where
   sorted := .empty _
   eqable := .empty _
 
-/-- The table with `d` declared after its declarations. -/
 def push (T : TypeTable) (d : CheckedDecl T.has) : TypeTable where
   declarations := T.declarations ++ [d.toDeclaration]
   ordered := Declaration.ordered_append T.ordered d.fresh d.within
@@ -196,9 +181,8 @@ theorem decl_push {n : TypeName} {e : TypeDecl} (h : T.decl n = some e) : (T.pus
 
 end TypeTable
 
-/-- The variants of the declared type `n` at the arguments `args`; a name with no declaration has none. A prelude type's
-reduce by definition at any table: what evaluation and the relational semantics do with a `Result` or an `Option` value
-(`Ty.relWith`, `Pat.match`, `enc`) then unfolds in proofs about an abstract table. -/
+/-- A prelude type's reduce by definition at any table: what evaluation and the relational semantics do with a `Result`
+or an `Option` value (`Ty.relWith`, `Pat.match`, `enc`) then unfolds in proofs about an abstract table. -/
 def TypeDecl.altsAt (T : TypeTable) (n : TypeName) (args : List Ty) : List (Alt Ty) := match n with
   | .prelude p => p.decl.alts args
   | .declared n => match T.byName[n]? with
@@ -214,13 +198,11 @@ theorem TypeDecl.altsAt_declared (T : TypeTable) (n : DeclaredName) (args : List
   | some e => exact e.alts_eq args
   | none => rfl
 
-/-- A declared type's variants are its declaration's at its arguments. -/
 theorem TypeDecl.altsAt_of_decl {T : TypeTable} : {n : TypeName} → {d : TypeDecl} → T.decl n = some d →
     (args : List Ty) → TypeDecl.altsAt T n args = d.alts args
   | .prelude _, _, h, _ => by cases h; rfl
   | .declared n, d, h, args => by simp only [TypeTable.decl] at h; simp only [altsAt_declared, h]
 
-/-- A declared type's variants, by whether the name has a declaration. -/
 theorem TypeDecl.altsAt_cases (T : TypeTable) (n : TypeName) (args : List Ty) :
     (∃ d, T.decl n = some d ∧ TypeDecl.altsAt T n args = d.alts args) ∨
       (T.decl n = none ∧ TypeDecl.altsAt T n args = []) := by
@@ -242,8 +224,6 @@ theorem TypeTable.decl_params {T : TypeTable} : {n : TypeName} → {d : TypeDecl
   | .prelude p, _, h => by cases h; cases p <;> decide
   | .declared _, _, h => T.params _ (mem_of_lookup h)
 
-/-- The variants of a declared type have distinct atoms: the table holds it of each declaration, and instantiating
-renames no variant. -/
 theorem TypeTable.atoms_nodup (T : TypeTable) (n : TypeName) (args : List Ty) :
     ((TypeDecl.altsAt T n args).map (atomName ·.name)).Nodup := by
   rcases TypeDecl.altsAt_cases T n args with ⟨d, hd, e⟩ | ⟨-, e⟩ <;> rw [e]
@@ -252,23 +232,20 @@ theorem TypeTable.atoms_nodup (T : TypeTable) (n : TypeName) (args : List Ty) :
     rw [TypeDecl.alts, this]; exact (decl_distinct hd).2.1
   · exact List.nodup_nil
 
-/-- The variants of a declared type have distinct names. -/
 theorem TypeTable.names_nodup (T : TypeTable) (n : TypeName) (args : List Ty) :
     ((TypeDecl.altsAt T n args).map (·.name)).Nodup := by
   rcases TypeDecl.altsAt_cases T n args with ⟨d, hd, e⟩ | ⟨-, e⟩ <;> rw [e]
   · rw [TypeDecl.alts, Ty.instss_names]; exact (decl_distinct hd).1
   · exact List.nodup_nil
 
-/-- Each variant of a declared type has distinct wire keys. -/
-theorem TypeTable.labelKeys_nodup (T : TypeTable) (n : TypeName) (args : List Ty) :
-    ∀ a ∈ TypeDecl.altsAt T n args, (labelKeys a.labels).Nodup := by
+theorem TypeTable.wireKeys_nodup (T : TypeTable) (n : TypeName) (args : List Ty) :
+    ∀ a ∈ TypeDecl.altsAt T n args, (wireKeys a.labels).Nodup := by
   rcases TypeDecl.altsAt_cases T n args with ⟨d, hd, e⟩ | ⟨-, e⟩ <;> rw [e]
   · intro a ha
     obtain ⟨v, hv, e⟩ := List.mem_map.1 (Ty.instss_labels args _ ▸ List.mem_map_of_mem (f := Alt.labels) ha)
     rw [← e]; exact (decl_distinct hd).2.2 v hv
   · nofun
 
-/-- A pushed declaration changes no earlier declaration's variants. -/
 theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl T.has) {n : TypeName} (hn : n.within T.has = true)
     (args : List Ty) : TypeDecl.altsAt (T.push d) n args = TypeDecl.altsAt T n args := by
   cases n with
@@ -292,7 +269,6 @@ theorem TypeDecl.mem_altsAt_pull {T : TypeTable} (d : CheckedDecl T.has) {n : Ty
   · exact e ▸ h
   · rw [e] at h; cases h
 
-/-- The pushed declaration's variants, read against the table before it. -/
 theorem TypeDecl.altsAt_push_self {T : TypeTable} (d : CheckedDecl T.has)
     (args : List Ty) : TypeDecl.altsAt (T.push d) (.declared d.name) args = d.decl.alts args :=
   altsAt_of_decl (by simp [TypeTable.decl, TypeTable.lookup_push]) args

@@ -46,12 +46,10 @@ theorem entry_of (gs : GlobalCodes L T n) {s : Signature} (h : T.At m s) (hn : h
 
 end GlobalCodes
 
-/-- The codes of the first `n` definitions, each global's standing for its value exactly where it fits. -/
 structure EncodedGlobals (L : Layout) (T : Program) (n : Nat) (t : TermTable) where
   codes : GlobalsIn L T.toSignatures n t
   ok : ∀ M, GlobalsOk (T := T) M codes
 
-/-- What a definition's code says at `X`: a global's stands for its value, exactly where it fits. -/
 def EntryOk (M : SolverModel) (X : TermTable) {k : Nat} : (s : Signature) → s.Def T.toSignatures k → (entryCoded L s).Code → Prop
   | .global _ a, e, c => ∀ r, c = .ok r →
       Stands (fun _ : Unit => True) (fun _ => ExprAt.fits L.count T.look (T.fits L.count) e () ())
@@ -105,7 +103,6 @@ def _root_.Tazuna.Ir.Program.globalCodes (T : Program) (L : Layout) : (n : Nat) 
     .pure ⟨⟨gs.codes.val.push _ hs c.1, GlobalCodes.valid_push (gs.codes.lift h1).valid c.2.1⟩, fun M =>
         ((gs.ok M).lift h1).push _ hs c.2.1 (c.2.2 M)⟩
 
-/-- What `gs` is in `X`: the codes of the program's own globals, built in a table that `X` keeps. A layout's handlers all read one table. -/
 def IsGlobalTable (L : Layout) (T : Program) (X : TermTable) (gs : GlobalCodes L T.toSignatures T.size) : Prop :=
   ∃ t0 : TermTable, (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).tab.Le X ∧
     gs = (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).val.codes.val

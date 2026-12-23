@@ -193,7 +193,6 @@ theorem kindAvail {lf : LayoutFacts v} (k : StepKind v) : KindAvail (bnd := bnd)
 
 end
 
-/-- A gap a line can report: its construct, when it is one the spec writes, has a place. -/
 structure ReportedGap (W : NodeRef → Prop) where
   lacks : Unencodable
   ref : Option (RefIn W)

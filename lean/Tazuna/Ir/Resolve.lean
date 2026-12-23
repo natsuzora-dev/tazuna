@@ -37,8 +37,8 @@ def strLit (pos : RefIn W) (text : String) : E W Str := do
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
-/-- Why an IR does not load, at a place given as `P`. A cause the spec's author meets holds its place, so none is
-without one; a converter bug names a place where it is about one definition. -/
+/-- A cause the spec's author meets holds its place, so none is without one; a converter bug names a place where it is
+about one definition. -/
 inductive LoadCause (P : Type) where
   | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : P)
   | converterBug (place : Option P)
@@ -50,7 +50,6 @@ structure LoadErrorAt (P : Type) where
   message : String
   cause : LoadCause P
 
-/-- An error of inference or elaboration, which see no place, at the construct it is about. -/
 abbrev LoadError (W : NodeRef → Prop) := LoadErrorAt (RefIn W)
 
 abbrev PlacedError := LoadErrorAt SpecPlace
@@ -85,7 +84,6 @@ def LoadErrorAt.map {P Q : Type} (f : P → Q) (e : LoadErrorAt P) : LoadErrorAt
     | .notFunctionBody place p h => .notFunctionBody (f place) p h
     | .engineLimit => .engineLimit⟩
 
-/-- What refuses an input: one error or more. -/
 abbrev Errors (α : Type) : Type := {es : List α // es ≠ []}
 
 def Errors.one {α : Type} (e : α) : Errors α := ⟨[e], List.cons_ne_nil _ _⟩
@@ -94,7 +92,6 @@ def Errors.cons {α : Type} (e : α) (es : Errors α) : Errors α := ⟨e :: es.
 
 def Errors.snoc {α : Type} (es : Errors α) (e : α) : Errors α := ⟨es.1 ++ [e], by simp⟩
 
-/-- The errors at their places, in the order the spec writes what they are about. -/
 def placedErrors (places : SourceMap) (es : Errors (LoadError places.Writes)) : Errors PlacedError :=
   ⟨(es.1.map (·.map places.at)).mergeSort LoadErrorAt.before, by
     rw [ne_eq, ← List.length_eq_zero_iff, List.length_mergeSort, List.length_map, List.length_eq_zero_iff]; exact es.2⟩
@@ -130,7 +127,6 @@ def boolName : String := "Bool"
 
 def boolDecl : TypeDecl := { params := [], variants := Ty.boolAlts }
 
-/-- A type as a message writes it, its declared types by their full names. -/
 def showTy (t : Ty) : String :=
   match t with
   | .dsl .closure [u] | .dsl .requestClosure [u] => showTy u
@@ -143,7 +139,6 @@ def showTy (t : Ty) : String :=
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
-/-- The name as a message writes it. -/
 def _root_.Tazuna.Ir.GlobalName.text (n : GlobalName) : String := applied n.name (n.args.map showTy)
 
 section
@@ -189,7 +184,6 @@ def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
 
 end
 
-/-- An argument as written: where, its label if it has one, and what it holds. -/
 structure Argument (W : NodeRef → Prop) (α : Type) where
   pos : RefIn W
   label : Option String

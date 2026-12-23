@@ -1,8 +1,5 @@
 import Tazuna.Semantics.Reach
 
-/-! Every finding of check is about a construct the IR writes: a value of the spec names only written constructs
-(`UnresolvedSpec.Reach`), and so does each closure and each definition a finding reads. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop}
@@ -59,7 +56,7 @@ theorem ServiceIn.Reach.declaredNames {O N : Type} {v : ServiceIn T O N} (h : v.
     Option.map_eq_some_iff] at hx
   grind
 
-theorem Least.mem_of_below {rows : List Least} {r : Least} (h : r ∈ Least.below rows) : r ∈ rows := by
+theorem FlooredNumber.mem_of_below {rows : List FlooredNumber} {r : FlooredNumber} (h : r ∈ FlooredNumber.below rows) : r ∈ rows := by
   obtain ⟨x, hx, h⟩ := List.mem_filterMap.1 h
   split at h <;> cases h
   exact hx
@@ -101,7 +98,7 @@ theorem UnresolvedService.findings_placed {v : UnresolvedService T} (h : v.Reach
   · split at hf <;> cases hf; exact hc x hx
   · split at hf <;> cases hf; exact hoc x hx
   · split at hf <;> cases hf; exact hm x hx
-  · exact hle x (Least.mem_of_below hx)
+  · exact hle x (FlooredNumber.mem_of_below hx)
   · split at hf <;> cases hf
     rcases hx with ((hx | hx) | hx) | ⟨m, hx, rfl⟩
     · exact hl x hx
@@ -187,7 +184,7 @@ theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : 
   intro f hf
   simp only [ModelV.illegal, List.mem_append, List.mem_map, List.mem_filter, List.mem_flatMap] at hf
   rcases hf with (⟨r, hr, rfl⟩ | ⟨sc, hsc, rfl⟩) | ⟨v, -, hf⟩
-  · exact ModelV.leasts_placed h r (Least.mem_of_below hr)
+  · exact ModelV.leasts_placed h r (FlooredNumber.mem_of_below hr)
   · exact (h.scopes sc hsc.1).ref
   · split at hf
     · rename_i hs

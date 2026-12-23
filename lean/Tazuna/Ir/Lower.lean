@@ -21,14 +21,12 @@ structure Piece (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (Gl : Ty → T
 
 variable {W : NodeRef → Prop} {T : TypeTable} {g : Bool} {Gl : Ty → Type}
 
-/-- The piece at `i`, before the `n`-th, captures `Γ`, and its function has the type `t`. -/
 def At (ps : Array (Piece W T g Gl)) (n : Nat) (Γ : List Ty) (t : Ty) (i : Place Γ t) : Prop :=
   i < n ∧ ∃ p, ps[i]? = some p ∧ p.captured = Γ ∧ p.ty = t
 
 def Within (ps : Array (Piece W T g Gl)) (n : Nat) {Γ : List Ty} {t : Ty} (e : ExprAt T Gl Place (RefIn W) Γ t) : Prop :=
   e.Refs (fun _ _ => True) (At ps n)
 
-/-- Pieces, each naming only pieces before it. -/
 structure Pieces (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (Gl : Ty → Type) where
   pieces : Array (Piece W T g Gl)
   ordered : ∀ (k : Nat) (h : k < pieces.size), Within pieces k pieces[k].body
@@ -71,7 +69,7 @@ theorem Pieces.le_push (a : Pieces W T g Gl) (p : Piece W T g Gl) (h : Within a.
     rw [Array.getElem?_push, ite_eq_right (Nat.ne_of_lt this)]; exact hq⟩
 
 /-- A kept function: what adds its pieces to those before them, with its place there. -/
-abbrev PieceIndex (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (Gl : Ty → Type) (Γ : List Ty) (t : Ty) : Type :=
+abbrev AddPieces (W : NodeRef → Prop) (T : TypeTable) (g : Bool) (Gl : Ty → Type) (Γ : List Ty) (t : Ty) : Type :=
   (a : Pieces W T g Gl) → {r : Pieces W T g Gl × Place Γ t // a.Le r.1 ∧ At r.1.pieces r.1.size Γ t r.2}
 
 /-- `F` made after the pieces `a`: more pieces, and an `F` that names them. -/
@@ -93,7 +91,7 @@ theorem Within.lift {Γ : List Ty} {t : Ty} {e : ExprAt T Gl Place (RefIn W) Γ 
 end
 
 mutual
-def expr (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ t) →
+def expr (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl (AddPieces W T g Gl) (RefIn W) Γ t) →
     Out a (ExprAt T Gl Place (RefIn W) Γ t) fun b e' => Within b.pieces b.size e' ∧ (e.Parts (Ty.Ok T g) → e'.Parts (Ty.Ok T g))
   | .int n => ⟨a, .refl a, .int n, trivial, fun h => h⟩
   | .str s => ⟨a, .refl a, .str s, trivial, fun h => h⟩
@@ -137,7 +135,7 @@ def expr (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl (Piece
     let ⟨(b, i), l1, hi⟩ := s a
     let ⟨c, l2, env, u, q⟩ := exprs b env
     ⟨c, l1.trans l2, .closeRequest i env hps hr, ⟨hi.lift l2, u⟩, q⟩
-def exprs (a : Pieces W T g Gl) {Γ ts : List Ty} : (es : ExprsAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ ts) →
+def exprs (a : Pieces W T g Gl) {Γ ts : List Ty} : (es : ExprsAt T Gl (AddPieces W T g Gl) (RefIn W) Γ ts) →
     Out a (ExprsAt T Gl Place (RefIn W) Γ ts) fun b es' =>
       es'.Refs (fun _ _ => True) (At b.pieces b.size) ∧ (es.All (Ty.Ok T g) → es'.All (Ty.Ok T g))
   | .nil => ⟨a, .refl a, .nil, trivial, fun h => h⟩
@@ -145,7 +143,7 @@ def exprs (a : Pieces W T g Gl) {Γ ts : List Ty} : (es : ExprsAt T Gl (PieceInd
     let ⟨b, l1, e, u1, q1⟩ := expr a e
     let ⟨c, l2, es, u2, q2⟩ := exprs b es
     ⟨c, l1.trans l2, .cons e es, ⟨u1.lift _ l2, u2⟩, fun h => ⟨⟨h.1.1, q1 h.1.2⟩, q2 h.2⟩⟩
-def items (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ t) →
+def items (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl (AddPieces W T g Gl) (RefIn W) Γ t) →
     Out a (ItemsAt T Gl Place (RefIn W) Γ t) fun b es' =>
       es'.Refs (fun _ _ => True) (At b.pieces b.size) ∧ (es.All (Ty.Ok T g) → es'.All (Ty.Ok T g))
   | .nil => ⟨a, .refl a, .nil, trivial, fun h => h⟩
@@ -153,7 +151,7 @@ def items (a : Pieces W T g Gl) {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl (Pi
     let ⟨b, l1, e, u1, q1⟩ := expr a e
     let ⟨c, l2, es, u2, q2⟩ := items b es
     ⟨c, l1.trans l2, .cons e es, ⟨u1.lift _ l2, u2⟩, fun h => ⟨⟨h.1.1, q1 h.1.2⟩, q2 h.2⟩⟩
-def patch (a : Pieces W T g Gl) {Γ ts : List Ty} : (p : PatchAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ ts) →
+def patch (a : Pieces W T g Gl) {Γ ts : List Ty} : (p : PatchAt T Gl (AddPieces W T g Gl) (RefIn W) Γ ts) →
     Out a (PatchAt T Gl Place (RefIn W) Γ ts) fun b p' =>
       p'.Refs (fun _ _ => True) (At b.pieces b.size) ∧ (p.All (Ty.Ok T g) → p'.All (Ty.Ok T g))
   | .nil => ⟨a, .refl a, .nil, trivial, fun h => h⟩
@@ -163,7 +161,7 @@ def patch (a : Pieces W T g Gl) {Γ ts : List Ty} : (p : PatchAt T Gl (PieceInde
     let ⟨c, l2, rest, u2, q2⟩ := patch b rest
     ⟨c, l1.trans l2, .set e rest, ⟨u1.lift _ l2, u2⟩, fun h => ⟨⟨h.1.1, q1 h.1.2⟩, q2 h.2⟩⟩
 def clauses (a : Pieces W T g Gl) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ t r sh ne) →
+    (cs : ClausesAt T Gl (AddPieces W T g Gl) (RefIn W) Γ t r sh ne) →
       Out a (ClausesAt T Gl Place (RefIn W) Γ t r sh ne) fun b cs' =>
         cs'.Refs (fun _ _ => True) (At b.pieces b.size) ∧ (cs.All (Ty.Ok T g) → cs'.All (Ty.Ok T g))
   | .nil => ⟨a, .refl a, .nil, trivial, fun h => h⟩
@@ -181,7 +179,7 @@ end
 
 def keep {Γ : List Ty} {t : Ty} (ref : RefIn W) (okΓ : Ty.Ok T g (.tuple Γ))
     (hΓ : (Ty.tuple Γ).isStructureFree T = true) (hF : (Ty.tuple Γ).holdsFn T = false)
-    (body : ExprAt T Gl (PieceIndex W T g Gl) (RefIn W) Γ t) (ok : body.All (Ty.Ok T g)) : PieceIndex W T g Gl Γ t := fun a =>
+    (body : ExprAt T Gl (AddPieces W T g Gl) (RefIn W) Γ t) (ok : body.All (Ty.Ok T g)) : AddPieces W T g Gl Γ t := fun a =>
   let ⟨b, l, body, u, q⟩ := expr a body
   let p : Piece W T g Gl := ⟨ref, Γ, t, okΓ, hΓ, hF, body, ok.1, q ok.2⟩
   ⟨(b.push p u, b.size), l.trans (b.le_push p u), by simp [Pieces.push, Pieces.size], p, by simp [Pieces.push], rfl, rfl⟩

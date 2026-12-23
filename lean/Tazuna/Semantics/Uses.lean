@@ -1,14 +1,13 @@
 import Tazuna.Semantics.Step
 
-/-! What a program's definitions use: the handles, sites, sends, types and list literals of each, with those of every
-definition it reaches. A `Visit` (`…V`) names what one expression uses, and a `Collect` (`…C`) gathers it over a body. -/
+/-! A `Visit` (`…V`) names what one expression uses, and a `Collect` (`…C`) gathers it over a body. -/
 
 namespace Tazuna.Ir
 
 variable {T : Signatures}
 
-/-- What to collect at one expression, `own`, and whether to enter the function a call names, `head`: a built-in called is
-collected with its arguments, at the call. -/
+/-- `head` is whether to enter the function a call names: a built-in called is collected with its arguments, at the
+call. -/
 structure Visit (T : Signatures) (k : Nat) (α : Type) where
   own : {Γ : List Ty} → {t : Ty} → Expr T k Γ t → List α
   head : {Γ ps : List Ty} → {r : Ty} → Expr T k Γ (.fn ps r) → Exprs T k Γ ps → Bool := fun _ _ => true
@@ -135,7 +134,6 @@ abbrev handlesV : Visit T k HandleSite where
     | _ => []
   head f _ := (handleAt f).isNone
 
-/-- `handlesV`, each handle with the built-in that makes it. -/
 abbrev handlesAtV : Visit T k (NodeRef × HandleSite) where
   own
     | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.ref, ·)
@@ -148,19 +146,16 @@ end
 macro "walk_eq " fs:ident* : tactic =>
   `(tactic| (intros <;> simp_all [$[$fs:ident],*]) <;> first | done | (split <;> split <;> simp_all))
 
-/-- What a walk collects of one expression. -/
 abbrev Collect (T : Signatures) (α : Type) := {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → List α
 
-/-- What `f` collects of an expression and of every definition it reaches, each definition's own from `tbl`. -/
 def ExprAt.reachedWith {α : Type} (f : Collect T α) {k : Nat} (tbl : {s : Signature} → T.At k s → List α) {Γ : List Ty} {t : Ty}
     (e : Expr T k Γ t) : List α :=
   f e ++ e.globals.flatMap (fun g => tbl g.2.found) ++ e.sites.flatMap fun s => tbl s.site.found
 
-/-- What `f` collects of each definition and of every one it reaches. -/
 def Code.reached {α : Type} (D : Code T) (f : Collect T α) : Vector (List α) T.size :=
   D.table fun e tbl => e.reachedWith f fun h => tbl ⟨h.place, h.place_lt⟩
 
-/-- The table `D.reached f`, held as a value: a table of another question or of other code has another type. -/
+/-- A table of another question or of other code has another type. -/
 abbrev Code.ReachedOf {α : Type} (D : Code T) (f : Collect T α) : Type := {tbl : Vector (List α) T.size // tbl = D.reached f}
 
 abbrev Code.reachedOf {α : Type} (D : Code T) (f : Collect T α) : D.ReachedOf f := ⟨D.reached f, rfl⟩
@@ -169,7 +164,6 @@ theorem Code.reached_row {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {
     h.row (D.reached f) = (D.definition h.place s h.getElem?_place).body.reachedWith f (·.row (D.reached f)) :=
   D.row_table _ h
 
-/-- What `f` collects of every definition. -/
 def Code.collect {α : Type} (D : Code T) (f : Collect T α) : List α :=
   (List.finRange T.size).flatMap fun (k : Fin T.size) => f (D.body k k.2)
 
@@ -270,7 +264,6 @@ abbrev sendsV {D : Code T} (H : D.ReachedOf handlesC) : Visit T k (SendSite T) w
 
 end
 
-/-- The sends of an expression, the handles of each read from the table `H` of every definition's (`Code.reached`). -/
 def sendsC {D : Code T} (H : D.ReachedOf handlesC) : Collect T (SendSite T) := fun e => e.collect (sendsV H)
 
 theorem Code.mem_collect {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {s : Signature} (h : T.At n s) {x : α}
@@ -294,7 +287,6 @@ theorem Code.reached_sub {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {
   · have := r.site.found.place_lt; exact D.reached_sub f r.site.found x hx
 termination_by h.place
 
-/-- What a definition reaches holds what each site it reaches does. -/
 theorem Code.reached_closed {α : Type} (D : Code T) (f : Collect T α) {n : Nat} {s : Signature} (h : T.At n s) :
     ∀ r ∈ h.row (D.reached sitesC), ∀ x ∈ r.site.found.row (D.reached f), x ∈ h.row (D.reached f) := by
   intro r hr x hx
@@ -310,7 +302,6 @@ abbrev AnyClosure (T : Signatures) := (t : Ty) × Closure T t
 
 abbrev Closure.any {t : Ty} (f : Closure T t) : AnyClosure T := ⟨t, f⟩
 
-/-- A kept function's row in a table of the program (`Code.reached`). -/
 abbrev Closure.row {α : Type} {t : Ty} (f : Closure T t) (tbl : Vector α T.size) : α := f.site.found.row tbl
 
 def RuleV.anys {t : Ty} (rs : List (RuleV T t)) : List (AnyClosure T) := rs.map (·.holds.any)
@@ -326,8 +317,8 @@ def rootFuns {O N : Type} (v : ServiceIn T O N) : List (AnyClosure T) :=
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
     v.deadlines.flatMap (fun r => [r.after.any, r.then_.any, r.at_.any])
 
-/-- `rootFuns` with every field of every declaration named, so one more field a declaration can keep a function in does not
-compile here (`rootFuns_eq`). -/
+/-- Every field of every declaration is named, so one more field a declaration can keep a function in does not compile
+here (`rootFuns_eq`). -/
 def keptFuns {O N : Type} : ServiceIn T O N → List (AnyClosure T)
   | ⟨⟨_name, _data, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascadeLimit, _place⟩, _declared⟩ =>
@@ -369,7 +360,6 @@ def ItemsAt.len {k : Nat} {Γ : List Ty} {t : Ty} : Items T k Γ t → Nat
   | .nil => 0
   | .cons _ es => ItemsAt.len es + 1
 
-/-- The length of each list an expression writes out, with its type. -/
 abbrev litsV {k : Nat} : Visit T k (Ty × Nat) where
   own {_ t} e := match e with
     | .list items _ => [(t, items.len)]
@@ -377,7 +367,6 @@ abbrev litsV {k : Nat} : Visit T k (Ty × Nat) where
 
 def litsC : Collect T (Ty × Nat) := fun e => e.collect litsV
 
-/-- What each definition and every one it reaches uses, one table for each question. -/
 structure ProgramUses (T : Program) where
   handles : T.code.ReachedOf handlesC
   sites : T.code.ReachedOf sitesC
@@ -392,17 +381,14 @@ def Program.uses (T : Program) : ProgramUses T :=
 theorem ProgramUses.eq {T : Program} (U : ProgramUses T) : U = T.uses := by
   obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := U; rfl
 
-/-- The handles the functions a service keeps send to. -/
 def ServiceIn.sentHandles {T : Program} (U : ProgramUses T) {O N : Type} (v : ServiceIn T O N) : List HandleSite :=
   (rootFuns v).flatMap fun r => (r.2.row U.sends.1).flatMap (·.handlesIn (r.2.row U.handles.1))
 
-/-- The labels each definition and every one it reaches calls `fresh` with. -/
 def Program.reachedLabels (T : Program) : Vector (List (String × NodeRef)) T.size :=
   let consts := T.code.consts
   T.code.reached fun e => (e.primUses (·.2.row consts) (· == .fresh)).filterMap (·.freshLabel?)
 
-/-- A command or an own command whose `decide` and `ensures` reach two `fresh` calls of one label: a label is one id of
-the command's run, so one call writes it. Two commands may each write the label. -/
+/-- A label is one id of the command's run, so one call writes it. Two commands may each write the label. -/
 def freshLabelRules {T : Program} (s : UnresolvedSpec T) : List Finding :=
   let labels := T.reachedLabels
   let dups {side : Side} {d e : Ty} (x : CommandEntry T d e side) : List Finding :=

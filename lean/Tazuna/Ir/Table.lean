@@ -9,13 +9,10 @@ def TypeDecl.FieldsOk (T : TypeTable) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.requestsOk = true ∧ f.ty.declOk T.decl = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
-/-- What loading checks of a spec's table beyond what every table holds (`TypeTable`): each field type is well
-formed, and the table lacks the name a service's layout adds. -/
 structure TableOk (T : TypeTable) : Prop where
   declared : ∀ d ∈ T.declarations, d.decl.FieldsOk T
   noPending : T.has .pending = false
 
-/-- The prelude's declarations, in every table. -/
 def preludeDecl : TypeName → Option TypeDecl
   | .prelude p => some p.decl
   | .declared _ => none

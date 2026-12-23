@@ -1,7 +1,5 @@
 import Tazuna.Ir.Instance
 
-/-! The definitions loading made, as a program. -/
-
 namespace Tazuna.Ir.Load
 
 open Elab
@@ -10,7 +8,6 @@ variable {W : NodeRef → Prop} {c : LoadContext W} {g : Bool} (st : State c g)
 
 abbrev State.toSignatures : Signatures := ⟨c.types, st.table⟩
 
-/-- An expression with its names as references to the definitions before the `k`-th. -/
 def State.refs {k : Nat} {Γ : List Ty} {t : Ty} (e : ExprAt c.types (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W) Γ t)
     (h : Names st.table k e) : Expr st.toSignatures k Γ t :=
   e.map _ _ (fun n h => ⟨n, h⟩) (fun n h => ⟨n, h⟩) (·.ref) h
@@ -20,7 +17,6 @@ def linkDef {k : Nat} : {s : Signature} → (d : s.DefAt c.types (fun _ => Globa
   | .global .., e, h => st.refs e h
   | .site .., d, h => ⟨(SiteBodyAt.ref d).ref, st.refs (SiteBodyAt.body d) h⟩
 
-/-- A definition of the program with its place and signature, as one table holds them. -/
 abbrev Linked : Type := (k : Nat) × (s : Signature) × s.Def st.toSignatures k
 
 def Linked.def : (x : Linked st) → {k : Nat} → {s : Signature} → x.1 = k → x.2.1 = s → s.Def st.toSignatures k
@@ -43,7 +39,6 @@ def State.code : Code st.toSignatures :=
       have e : linked[k] = st.linked k (st.signature h).1 := Array.getElem_ofFn _
       linked[k].def st (congrArg (·.1) e) ((congrArg (·.2.1) e).trans (st.signature h).2) }
 
-/-- What holds of every definition linked holds of every definition of the program. -/
 theorem State.code_of {P : {k : Nat} → {s : Signature} → s.Def st.toSignatures k → Prop}
     (h : ∀ (k : Nat) (hk : k < st.defs.length), P (linkDef st _ (st.names k hk))) {k : Nat} {s : Signature}
     (hs : st.table.signatures[k]? = some s) : P (st.code.definition k s hs) := by

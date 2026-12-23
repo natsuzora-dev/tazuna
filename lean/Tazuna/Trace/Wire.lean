@@ -64,7 +64,7 @@ the fields' wire values by `f`. -/
 def encAlts (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base T vs).1)
     (f : (v : Fin vs.length) → (Ty.semsWith Dsl.base T (vs.get v).tys).1 → Option (List Wire)) : Option Wire := do
   let ws ← f (Alts.view x).1 (Alts.view x).2
-  pure (.obj [((vs.get (Alts.view x).1).name, .obj (sortKeys ((labelKeys (vs.get (Alts.view x).1).labels).zip ws)))])
+  pure (.obj [((vs.get (Alts.view x).1).name, .obj (sortKeys ((wireKeys (vs.get (Alts.view x).1).labels).zip ws)))])
 
 def enc : (t : Ty) → t.den0 T → Option Wire
   | .int, n | .span, n => some (.num n)
@@ -145,7 +145,7 @@ def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) 
   | [], _ => none
   | ⟨n, fs⟩ :: vs, f =>
     if n = tag then do
-      let keys := labelKeys (Alt.labels ⟨n, fs⟩)
+      let keys := wireKeys (Alt.labels ⟨n, fs⟩)
       if kvs.length == keys.length then pure (.inl ((← f ⟨0, by simp⟩ keys))) else none
     else (decAlts kvs tag vs fun v => f v.succ).map .inr
 

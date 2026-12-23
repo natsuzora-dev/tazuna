@@ -412,7 +412,6 @@ theorem _root_.Tazuna.Ir.StepKind.tys_isStructureFree (hc : v.caller.isStructure
   · rfl
   · exact MachineV.key_isStructureFree _
 
-/-- Every type of a step's values is within `T`. -/
 theorem _root_.Tazuna.Ir.StepKind.tys_within (k : StepKind v) : ∀ t ∈ k.tys lf, t.within T.has = true := by
   cases k <;> simp only [StepKind.tys, StepKind.values, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
     or_false, forall_eq_or_imp, forall_eq]
@@ -431,7 +430,7 @@ theorem _root_.Tazuna.Ir.StepKind.mem_tys_of_valueTys {k : StepKind v} {t : Ty} 
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
-/-- Every kind of step, in the order questions are asked. -/
+/-- In the order questions are asked. -/
 def _root_.Tazuna.Ir.StepKind.all (lf : LayoutFacts v) : List (StepKind v) :=
   (List.finRange _).map .command ++ (List.finRange _).map .query ++
     (List.finRange lf.shapes.length).map (fun k => .response (k.cast lf.length_shapes)) ++
@@ -444,7 +443,6 @@ theorem _root_.Tazuna.Ir.StepKind.mem_all (k : StepKind v) : k ∈ StepKind.all 
   | timer j h => simp [StepKind.all]; exact h
   | _ => simp [StepKind.all]
 
-/-- The cases of a kind: a response's at each slot of the pending table. -/
 def _root_.Tazuna.Ir.StepKind.cases (n : Nat) : StepKind v → List (StepCase v n)
   | .response k => (List.finRange n).map fun j => ⟨.response k, j⟩
   | .command i => [⟨.command i, ()⟩]

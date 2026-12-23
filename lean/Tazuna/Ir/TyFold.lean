@@ -8,7 +8,6 @@ namespace TyAlg
 
 variable {α : Type u} (A : TyAlg α)
 
-/-- The meaning of each declared type in the table `T`. -/
 def meanings (T : TypeTable) : Entries α := A.withPrelude (A.declsOf T.declarations)
 
 /-- The meaning of `t` with the table `T`. -/
@@ -18,7 +17,6 @@ abbrev foldAlts (T : TypeTable) (vs : List (Alt Ty)) : α := A.interpAlts (A.mea
 
 variable {A}
 
-/-- A name means its declaration, read in the finished table. -/
 theorem meanings_of_decl {T : TypeTable} : {n : TypeName} → {d : TypeDecl} → T.decl n = some d →
     A.meanings T n = A.entry (A.meanings T) d
   | .prelude p, _, h => by cases h; exact prelude_eq _ p

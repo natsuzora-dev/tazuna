@@ -40,18 +40,15 @@ def build {v : ServiceV T} (uses : ProgramUses T) (fresh : T.has .pending = fals
   { uses, shapes := shs, shapes_eq := rfl, tys, shapesWithin := hs, shapesGround := hg, fresh,
     table := T.push (pendingDecl fresh shs (fun sh h => (hs sh h).1) hg), table_eq := rfl }
 
-/-- The service's pending declaration. -/
 abbrev decl {v : ServiceV T} (lf : LayoutFacts v) : CheckedDecl T.has :=
   pendingDecl lf.fresh lf.shapes (fun sh h => (lf.shapesWithin sh h).1) lf.shapesGround
 
 theorem length_shapes {v : ServiceV T} (lf : LayoutFacts v) : lf.shapes.length = (Ir.shapes v).length :=
   congrArg List.length lf.shapes_eq
 
-/-- A place among the service's request shapes, as one in the list kept here. -/
 abbrev shapeAt {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : Fin lf.shapes.length :=
   k.cast lf.length_shapes.symm
 
-/-- The request shape at a place among the service's (`Ir.shapes`). -/
 abbrev shape {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : PendingShape T v.event :=
   lf.shapes.get (lf.shapeAt k)
 
@@ -482,18 +479,14 @@ def embedState {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf) : Option 
   (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data)).bind fun r => (embedPending L pv).bind fun p =>
   (embedMachines L s.machines).map fun ms => StateField.all.map (StateField.val s r p) ++ ms
 
-/-- The slot of the pending table a step of the kind is about: a response's, where its request waits. -/
 @[reducible] def _root_.Tazuna.Ir.StepKind.Slot (slots : Nat) : StepKind v → Type
   | .response _ => Fin slots
   | .command _ | .query _ | .event _ | .clock | .timer .. => Unit
 
-/-- A step a script asks about: its kind, and the slot it is about. -/
 structure StepCase (v : ServiceV T) (slots : Nat) where
   kind : StepKind v
   slot : kind.Slot slots
 
-/-- A step's symbolic input: the values of a step of its case (`StepKind.values`) are the solver's variables from `base`
-on. -/
 structure SymInput (lf : LayoutFacts v) (slots : Nat) extends StepCase v slots where
   base : Nat
 

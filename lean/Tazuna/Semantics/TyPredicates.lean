@@ -11,7 +11,7 @@ table memo, so `TyAlg.foldBy_adt` states a declared type's case and `TyAlg.foldB
 included. -/
 def Ty.isPlain (T : TypeTable) (t : Ty) : Bool := Ty.plainAlg.foldBy T.plain t
 
-theorem labelKeys_length (ls : List (Option String)) : (labelKeys ls).length = ls.length := by simp [labelKeys]
+theorem wireKeys_length (ls : List (Option String)) : (wireKeys ls).length = ls.length := by simp [wireKeys]
 
 /-- Whether values of the type have a wire encoding (`Ty.encodesAlg`). -/
 def Ty.encodes (T : TypeTable) (t : Ty) : Bool := Ty.encodesAlg.foldBy T.encodes t

@@ -6,7 +6,6 @@ namespace Tazuna.Ir
 
 variable {T : Program}
 
-/-- Whether a value of the type can hold a value of the type declaration `name`. -/
 def Ty.mentions (T : TypeTable) (name : DeclaredName) : Ty → Bool
   | .adt n a => n == .declared name ||
       (TypeDecl.altsAt T n a).attach.any fun ⟨v, _⟩ => v.tys.attach.any fun ⟨t, _⟩ => Ty.mentions T name t
@@ -65,9 +64,9 @@ def RequestV.OkWith {e : Ty} (p : e.den T → Prop) : RequestV T e → Prop
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [o] (.list e)).den T) y), p z
 
 /-- Every value of the type declaration `name` that the value holds, or that a function returns at arguments for which
-this holds, is built with a constructor `okV` allows. A kept function is read by its meaning; a request by the events
-its `on_response` returns at any response of a type that cannot hold such a value. A request's `on_response` runs only in a
-later step, so a request is not read. -/
+this holds, is built with a constructor `okV` allows. A kept function is read by its meaning; an own request by the
+events its `on_response` returns at any response of a type that cannot hold such a value. An external request's
+`on_response` runs only in a later step, so it is not read. -/
 def Ok : (t : Ty) → t.den T → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Ok t x
@@ -127,7 +126,6 @@ theorem Ok_dsl_true {k : Dsl} {a : List Ty} {x : (Ty.dsl k a).den T}
   obtain ⟨h1, h2, h3⟩ := hk
   cases k <;> simp_all [Ok]
 
-/-- A structure type's values pass `Ok` when the types it holds cannot hold a value of `name`. -/
 theorem ok_dsl_of (k : Dsl) (a : List Ty) (x : (Ty.dsl k a).den T) (h : Ty.mentionss T name a = false)
     (ih : ∀ t ∈ a, Ty.mentions T name t = false → ∀ x : t.den T, Ok name okV t x)
     (ihr : ∀ ps r, Ty.fn ps r ∈ a → Ty.mentions T name r = false → ∀ x : r.den T, Ok name okV r x) : Ok name okV (.dsl k a) x := by
@@ -287,7 +285,7 @@ end
 end
 
 /-- Whether a function is `request_external_command` or `request_external_query`: the request's `on_response` runs in a later step. -/
-def requestPrim {T : Signatures} {k : Nat} {Γ ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) : Bool :=
+def externalRequestPrim {T : Signatures} {k : Nat} {Γ ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) : Bool :=
   match f with
   | .prim p _ _ _ => p == .requestExternalCommand || p == .requestExternalQuery
   | _ => false
@@ -298,7 +296,7 @@ variable {T : Signatures} {k : Nat} (name : DeclaredName) (tbl : {s : Signature}
 mutual
 /-- The constructors of the declaration `name` an expression can build when it runs, by `tbl` for each global and each
 kept function: those written in it (a record update builds the type's one constructor), nested functions included,
-except in the arguments of a request. -/
+except in the arguments of an external request. -/
 def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr T k Γ t → List Nat
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => tbl v.2
@@ -306,7 +304,7 @@ def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr T k Γ t → List Nat
   | .tuple es _ => ExprsAt.evs es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.evs e
   | @ExprAt.update _ _ _ _ _ n _ _ _ e p _ => (if n = .declared name then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
-  | .call f args => if requestPrim f then [] else ExprAt.evs f ++ ExprsAt.evs args
+  | .call f args => if externalRequestPrim f then [] else ExprAt.evs f ++ ExprsAt.evs args
   | .let_ e body | .bin _ e body _ => ExprAt.evs e ++ ExprAt.evs body
   | .case e cs _ _ => ExprAt.evs e ++ ClausesAt.evs cs
   | .list items _ => ItemsAt.evs items
@@ -329,7 +327,6 @@ end
 
 end
 
-/-- For each definition, the constructors of the declaration `name` its body can build when it runs. -/
 def Code.evs {T : Signatures} (D : Code T) (name : DeclaredName) : Vector (List Nat) T.size :=
   D.table fun e tbl => e.evs name fun h => tbl ⟨h.place, h.place_lt⟩
 
@@ -337,7 +334,6 @@ theorem Code.evs_row {T : Signatures} (D : Code T) (name : DeclaredName) {n : Na
     h.row (D.evs name) = (D.definition h.place s h.getElem?_place).body.evs name (·.row (D.evs name)) :=
   D.row_table _ h
 
-/-- The constructors of the declaration `name` a site's body can build. -/
 def AnySite.evs (name : DeclaredName) (s : AnySite T) : List Nat := s.site.found.row (T.code.evs name)
 
 abbrev Closure.evs {t : Ty} (name : DeclaredName) (f : Closure T t) : List Nat := f.asSite.evs name
@@ -457,9 +453,9 @@ end
 section
 variable {name : DeclaredName} {okV : Nat → Prop} {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T)
 
-theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) (hf : requestPrim f = true)
+theorem externalRequestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr T k Γ (.fn ps r)) (hf : externalRequestPrim f = true)
     (ρ : Ty.dens T Γ) (xs : Ty.dens T ps) : Ok name okV r (f.eval look ρ xs) := by
-  unfold requestPrim at hf
+  unfold externalRequestPrim at hf
   split at hf
   · rename_i _ _ q targs hq _
     cases q <;> (try (exfalso; revert hf; decide))
@@ -510,7 +506,7 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → (∀ i ∈ e
   | .call f args, hs, ρ, hρ => by
     simp only [ExprAt.evs] at hs
     split at hs
-    · exact requestPrim_ok T.look f (by assumption) ρ _
+    · exact externalRequestPrim_ok T.look f (by assumption) ρ _
     · exact Ok_fn.1 (ExprAt.ok f (sub_l hs) ρ hρ) _ (ExprsAt.ok args (sub_r hs) ρ hρ)
   | .lam body, hs, ρ, hρ => Ok_fn.2 fun xs hxs => ExprAt.ok body hs _ (Dens.ok_append xs ρ hxs hρ)
   | .let_ e body, hs, ρ, hρ => ExprAt.ok body (sub_r hs) _ ⟨ExprAt.ok e (sub_l hs) ρ hρ, hρ⟩
@@ -956,7 +952,6 @@ section
 variable (name : DeclaredName) (ok : Nat → Bool)
 
 mutual
-/-- Whether a pattern can match a value whose values of the declaration `name` are built with constructors `ok` allows. -/
 def Pat.live {t : Ty} {Δ : List Ty} : Pat T t Δ → Bool
   | @Pat.ctor _ n _ _ v ps => (n != .declared name || ok v.val) && Pats.live ps
   | .tuple ps => Pats.live ps

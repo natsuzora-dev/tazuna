@@ -80,7 +80,7 @@ def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty))
   | [], _ => none
   | ⟨n, fs⟩ :: vs, f =>
     if n = tag then do
-      let keys := labelKeys (Alt.labels ⟨n, fs⟩)
+      let keys := wireKeys (Alt.labels ⟨n, fs⟩)
       if kvs.length = keys.length then pure (.seq (.atom (.bin n) :: (← f ⟨0, by simp⟩ keys))) else none
     else wireAlts kvs tag vs fun v => f v.succ
 

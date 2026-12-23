@@ -239,7 +239,7 @@ def leafPaths (T : TypeTable) (path : List String) (p : Place) : Ty → List (Li
   | .adt i args => (TypeDecl.altsAt T i args).attach.flatMap fun ⟨a, _⟩ =>
     let names := match i with
       | .prelude _ => []
-      | .declared _ => (labelKeys a.labels).map fun key =>
+      | .declared _ => (wireKeys a.labels).map fun key =>
         if (TypeDecl.altsAt T i args).length > 1 then a.name ++ "." ++ key else key
     leafPathsIn path p (some i) names 0 a.tys fun t _ path q => leafPaths T path q t
   | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []

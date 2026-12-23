@@ -8,7 +8,6 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir BuildE
 
-/-- The gap is of a construct with no terms (no layout gap), and each place it names is one of the spec's. -/
 def EncodeGap.Placed (W : NodeRef → Prop) : EncodeGap → Prop
   | .unencodable _ pl => ∀ ref ∈ pl, W ref
   | .layout _ => False
@@ -244,7 +243,6 @@ theorem allReported_ofMemAll {β : α → Type} {P : TermTable → (x : α) → 
 
 end
 
-/-- A type an encoding may meet: in the layout where the solver has a sort for it. -/
 abbrev Avail (L : Layout) (T : TypeTable) (t : Ty) : Prop := t.sorted T = true → L.Has T t
 
 section
@@ -1297,7 +1295,6 @@ theorem ExprAt.sites_eq_collect {T : Signatures} {k : Nat} {Γ : List Ty} {t : T
     (motive_4 := fun _ _ p => p.sites = p.collect sitesV) (motive_5 := fun _ _ _ _ _ cs => cs.sites = cs.collect sitesV)
   all_goals walk_eq ExprAt.sites ExprsAt.sites ItemsAt.sites PatchAt.sites ClausesAt.sites
 
-/-- The layout covers what a definition and every one it reaches use. -/
 structure CoversEntry (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {n : Nat} {s : Signature} (h : T.At n s) : Prop where
   tys : ∀ u ∈ h.row (T.code.reached tysC), Avail L T u
@@ -1310,7 +1307,6 @@ theorem CoversEntry.narrow {n : Nat} {s : Signature} {h : T.At n s} (hc : Covers
   ⟨hc.tys, hc.sites, fun x hx => ⟨hx, (hc.handles x hx).2⟩,
     fun w hw => SendSite.CoversEntry.mono (hc.sends w hw) (fun _ h => h) fun x hx => (hc.handles x hx).1⟩
 
-/-- A table's code of each global the layout covers has only reportable gaps. -/
 def CodesSound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     {n : Nat} (gs : GlobalCodes L T.toSignatures n) : Prop :=
   ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) (H : List HandleSite), CoversEntry L P ds H g.2 →
@@ -1447,7 +1443,6 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       | some k => simp only [SendSite.handlesIn, Option.map_some]; exact hqn k hgc
   · cases hsp
 
-/-- The layout covers what an expression writes, and each global it names. -/
 structure NodesOk (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {k : Nat} (c : {α : Type} → Visit T k α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail L T u
@@ -1639,7 +1634,6 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
 
-/-- What the layout covers of a definition, it covers of the definition's own nodes and of each global it names. -/
 theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
     NodesOk L P ds H (ExprAt.collect · (T.code.definition h.place s h.getElem?_place).body) := by
   obtain ⟨h1, h2, h3, h4⟩ := hc
@@ -1650,7 +1644,6 @@ theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversE
     fun x hx => h4 x (.inl (.inl hx)), fun g hg => ⟨fun u hu => h1 u (.inl (.inr ⟨g, hg, hu⟩)),
       fun x hx => h2 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h3 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h4 x (.inl (.inr ⟨g, hg, hx⟩))⟩⟩
 
-/-- The gaps of a definition's code are reportable where the layout covers its body. -/
 def EntrySound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     {k : Nat} : (s : Signature) → s.Def T.toSignatures k → (entryCoded L s).Code → Prop
   | .global _ a, e, c => ∀ H, NodesOk L P ds H (ExprAt.collect · e) → e.Placed W → Sound W (fun r => CodeOk W L P ds H a r.1) c
@@ -1670,7 +1663,6 @@ theorem entryCode_sound {k : Nat} {t : TermTable} (gs : EncodedGlobals L T k t)
     cases e' : (encode (Nat.le_refl k) e gs.codes .nil).val <;> rw [e'] at h <;> exact h
   | .site .., _ => by exact trivial
 
-/-- The program's codes of its globals have only reportable gaps where the layout covers them. -/
 theorem globalCodes_sound : (n : Nat) → (h : n ≤ T.size) → {t : TermTable} →
     CodesSound W L P ds (T.globalCodes L n h (t := t)).val.codes.val
   | 0, _, _ => fun _ _ _ hn => nomatch hn

@@ -1,8 +1,7 @@
 import Tazuna.Ir.Place
 import Tazuna.Ir.Surface
 
-/-! Numbers a program's constructs, and keeps where each is written apart from the numbered program. What reads the
-numbered program cannot see a position, so a position reaches no typed value, key or script. -/
+/-! What reads the numbered program cannot see a position, so a position reaches no typed value, key or script. -/
 
 namespace Tazuna.Ir.Surface
 
@@ -79,22 +78,20 @@ def FunDef.map (d : FunDef α) : FunDef β := { d with pos := f d.pos, body := d
 def ConstDef.map (d : ConstDef α) : ConstDef β := { d with pos := f d.pos, value := d.value.map f }
 end
 
-/-- How a tree `F` over names of constructs renames them. -/
 abbrev Renames (F : Type → Type) := {α β : Type} → (α → β) → F α → F β
 
-/-- `written`, a piece of `definition`, numbered after the constructs at `before`. The piece is built last, when the
-places of the whole IR are known: its constructs' names then hold of whatever `W` holds of the places here. -/
+/-- The piece is built last, when the places of the whole IR are known: its constructs' names then hold of whatever `W`
+holds of the places here. -/
 structure NumberedAfter (definition : DefinitionName) (before : Array At) {F : Type → Type} (map : Renames F)
     (written : F At) where
   places : Array At
   grows : ∃ added, places = before ++ added
   build : (W : NodeRef → Prop) → (∀ i < places.size, W ⟨definition, ⟨i⟩⟩) → F (RefIn W)
-  /-- With each number read as the place at its index, the piece is the one written. -/
   build_written : ∀ W hW {β : Type} (read : RefIn W → β) (at_ : At → β),
     (∀ i h, read ⟨⟨definition, ⟨i⟩⟩, hW i h⟩ = at_ places[i]) → map read (build W hW) = map at_ written
 
-/-- Numbers a piece of `definition`, given the places of the constructs numbered so far. It fails at a construct written
-before the one numbered ahead of it: a number says where a construct stands in the text. -/
+/-- Fails at a construct written before the one numbered ahead of it: a number says where a construct stands in the
+text. -/
 def NumberM (definition : DefinitionName) {F : Type → Type} (map : Renames F) (written : F At) : Type :=
   (before : Array At) → Except At (NumberedAfter definition before map written)
 
@@ -224,7 +221,6 @@ def Clause.numberAll : (cs : List (Clause At)) → NumberM definition (F := fun 
       Clause.mk x.1 (some x.2.1) x.2.2.1 :: x.2.2.2
 end
 
-/-- A kind of top-level definition: its name, and its constructs numbered. -/
 class Definition (D : Type → Type) where
   name {α : Type} : D α → DefinitionName
   map : Renames D
@@ -252,13 +248,12 @@ namespace Tazuna.Ir
 
 def Surface.At.inFile (pos : Surface.At) (file : String) : SpecPlace := ⟨file, pos.line, pos.col⟩
 
-/-- Where one definition's constructs are written, each at the index its number is. -/
+/-- Each construct is at the index its number is. -/
 structure DefinitionPlaces where
   file : String
   constructs : Array Surface.At
 
-/-- Where each definition of the IR and its constructs are written. Only a line for the spec's author looks a place
-up. -/
+/-- Only a line for the spec's author looks a place up. -/
 structure SourceMap where
   entries : List (DefinitionName × DefinitionPlaces)
   once : (entries.map (·.1)).Nodup
@@ -272,7 +267,6 @@ def place (places : SourceMap) (ref : NodeRef) : Option SpecPlace := do
   let pos ← d.constructs[ref.node.index]?
   return pos.inFile d.file
 
-/-- `ref` names a construct the IR writes. -/
 def Writes (places : SourceMap) (ref : NodeRef) : Prop := (places.place ref).isSome = true
 
 def «at» (places : SourceMap) (ref : RefIn places.Writes) : SpecPlace := (places.place ref.ref).get ref.holds

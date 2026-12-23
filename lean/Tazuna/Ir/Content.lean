@@ -70,7 +70,6 @@ def awaitsResponse : Prim → Bool
   | .requestCommand | .requestQuery | .requestExternalCommand | .requestExternalQuery => true
   | _ => false
 
-/-- What a site captures and whether its function makes requests, as its content writes it. -/
 def capsText (T : TypeTable) (Γ : List Ty) (t : Ty) : String :=
   s!"{if t.isStructureFree T then "close" else "closeEffect"}{String.join (Γ.map (" " ++ tyText T ·))}"
 
@@ -215,7 +214,6 @@ def sendsOf {R : Type} : ContentTerm R → List (Send R R)
   | .close _ env body => env.flatMap sendsOf ++ sendsOf body
   | .var _ | .ref _ => []
 
-/-- A definition's content, reduced, and the requests it sends. -/
 structure Entry where
   content : ContentTerm Empty
   sends : List (Send Nat Empty)
@@ -236,7 +234,7 @@ variable {T : Signatures}
 
 open Content
 
-/-- One entry for each of the first `n` definitions, or the first whose content nests deeper than `depth`. -/
+/-- The error is the first definition whose content nests deeper than `depth`. -/
 def Code.entries (D : Code T) : (n : Nat) → n ≤ T.size → Except (Fin T.size) (Vector Entry n)
   | 0, _ => .ok #v[]
   | n + 1, h => do
@@ -255,7 +253,6 @@ def siteInfo (caps : String) (body : ContentTerm Empty) : Option (Send Nat Empty
         | ls => s!"({", ".intercalate ls})"
       digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 }
 
-/-- Each site's `SiteInfo`, by its place. -/
 def Code.infos (D : Code T) : Except (Fin T.size) (Vector (Option SiteInfo) T.size) := do
   let entries ← D.entries T.size (Nat.le_refl _)
   let sent : Std.HashMap Nat (Send Nat Empty) := entries.toList.foldl (init := {}) fun m e =>
