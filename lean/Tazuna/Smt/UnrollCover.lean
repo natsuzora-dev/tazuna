@@ -2,7 +2,7 @@ import Tazuna.Smt.UnrollDecode
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -687,7 +687,7 @@ theorem OneChain.covers [Runnable v] {X : TermTable}
       have hc1 := ho.covers chk senv hR hinv h0 hs hvs hxb hfit1 hsh (fun _ h => by rw [h] at hno; cases hno)
         (fun _ _ _ hdec a g haf hg hrel => hg ▸ (haf M s x hR hdec hrel).1.2 hno) hf hvars1
       obtain ⟨hat, -, hshows⟩ := ho.at_ hR hinv hs hc1.1 hc1.2
-      have ih' := ih hfs hat.2.2.1 (step_inv chk.sites chk.reach s hinv x) (fun h => by omega) (hs.append hshows)
+      have ih' := ih hfs hat.2.2.1 (step_inv chk.reach s hinv x) (fun h => by omega) (hs.append hshows)
         hfits fun q h => by
           have e : o.next + q = b + ((stepVals L v lf chk.callerStructureFree senv.nT i b x).length + q) := by omega
           rw [e, hvars _ (by simp; omega), List.getElem_append_right (by omega)]

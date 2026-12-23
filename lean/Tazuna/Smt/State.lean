@@ -5,7 +5,7 @@ import Tazuna.Semantics.Checked
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -22,7 +22,7 @@ structure LayoutFacts (v : ServiceV T) where
     (responseTy sh.result sh.rejection).within T.has = true
   shapesGround : ∀ sh ∈ shapes, ∀ t ∈ sh.fields, t.paramsBelow 0 = true
   fresh : T.has .pending = false
-  table : TypeTable
+  table : Signatures
   table_eq : table = T.push (pendingDecl fresh shapes (fun sh h => (shapesWithin sh h).1) shapesGround)
 
 namespace LayoutFacts
@@ -48,11 +48,11 @@ theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.
 variable {v : ServiceV T} (lf : LayoutFacts v)
 
 /-- What holds of the spec's table with the service's pending declaration pushed holds of the layout table. -/
-@[elab_as_elim] theorem ofPush {motive : TypeTable → Prop} (h : motive (T.push lf.decl)) : motive lf.table :=
+@[elab_as_elim] theorem ofPush {motive : Signatures → Prop} (h : motive (T.push lf.decl)) : motive lf.table :=
   lf.table_eq ▸ h
 
 /-- What holds of the layout table holds of the spec's table with the service's pending declaration pushed. -/
-@[elab_as_elim] theorem toPush {motive : TypeTable → Prop} (h : motive lf.table) : motive (T.push lf.decl) :=
+@[elab_as_elim] theorem toPush {motive : Signatures → Prop} (h : motive lf.table) : motive (T.push lf.decl) :=
   lf.table_eq ▸ h
 
 theorem Sorted_push {L : Layout} (t : Ty) (h : t.within T.has = true) (w : Val) :
@@ -73,7 +73,7 @@ theorem keyFields_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true)
   lf.ofPush (Ty.keyFields_push (d := lf.decl) hw h)
 
 theorem sorted_pull (t : Ty) (h : Ty.sorted lf.table t = true) : Ty.sorted T t = true :=
-  Ty.sorted_pull lf.decl t (lf.toPush h)
+  Ty.sorted_pull lf.decl t (lf.toPush (motive := fun T => Ty.sorted T.toTypeTable t = true) h)
 
 include lf in
 theorem pending_within {t : Ty} (ht : t ∈ pendingTys v) : t.within T.has = true := by
@@ -683,14 +683,14 @@ theorem decode_reachable (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} (
     decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM hS⟩
 
 theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) {S : List (AnySite T)} {W : NodeRef → Prop}
-    (hP : SitesUnique S) (hv : v.Reach S W) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
+    (hv : v.Reach S W) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal lf, pendingList lf pv = (run v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →
       ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X b →
           Sy.decode X M L lf = some (run v (Step.State.init v) is).1 :=
-  decode_reachable b lf _ (run_inv hP hv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
+  decode_reachable b lf _ (run_inv hv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
 
 theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {sms : Step.Machines ms} →

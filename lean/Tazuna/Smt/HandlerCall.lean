@@ -6,7 +6,7 @@ builders that call a service's functions. -/
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir TermTable
 

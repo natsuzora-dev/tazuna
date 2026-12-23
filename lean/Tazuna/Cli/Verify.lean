@@ -2,7 +2,7 @@ import Tazuna.Cli.Check
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace
@@ -25,7 +25,7 @@ def readTrace (spec : SpecV T) (text : String) :
 
 def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
   let some cm ← checked.model name | return
-  let c := cm.checked
+  let c := checked.spec.checked
   unless ← System.FilePath.isDir dir do
     return ← emit (LineOf.usageArguments s!"there is no directory {dir}, so verify has no trace to compare")
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort

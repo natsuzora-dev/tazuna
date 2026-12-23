@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 open BuildE
 
 theorem EqFns.build_keeps : {t : TermTable} → {ts : List Ty} →

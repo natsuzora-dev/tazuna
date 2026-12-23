@@ -6,7 +6,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 theorem mapM_rel {α β γ : Type} {f : α → Option β} {g : β → Option α} {e : α → γ}
     (h : ∀ x w, f x = some w → ∃ y, g w = some y ∧ e y = e x) :

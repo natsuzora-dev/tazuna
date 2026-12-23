@@ -3,7 +3,7 @@ import Tazuna.Trace.Candidates
 
 namespace Tazuna.Trace
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -146,7 +146,7 @@ theorem wireTree_adt {n : TypeName} (hi : n ≠ .prelude .nil) (a : List Ty) (w 
   rw [wireTree.eq_def]
   exact ite_eq_right hi
 
-variable (v : ServiceV T)
+variable {T : Ir.Program} (v : ServiceV T)
 
 inductive Expect where
   | responded (to : String) (outcome : Outcome T)
@@ -223,7 +223,7 @@ def Line.head : Line → Option (List ErlangTerm)
 
 section
 
-def Line.body (T : TypeTable) (ty : Option Ty) : Line → Option (List (Tree Name))
+def Line.body (T : Signatures) (ty : Option Ty) : Line → Option (List (Tree Name))
   | .responded _ .accepted => some []
   | .responded _ (.resolved w) | .responded _ (.rejected w) | .applied w =>
     ty.bind fun t => (wireTree (T := T) t w).map ([·])
@@ -232,10 +232,10 @@ def Line.body (T : TypeTable) (ty : Option Ty) : Line → Option (List (Tree Nam
   | .sent id _ _ w => ty.bind fun t => (wireTree (T := T) t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 
-def lineTree (T : TypeTable) (ty : Option Ty) (l : Line) : Option (Tree Name) := do
+def lineTree (T : Signatures) (ty : Option Ty) (l : Line) : Option (Tree Name) := do
   pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body T ty)])
 
-variable (v : ServiceV T)
+variable {T : Ir.Program} (v : ServiceV T)
 
 def TreeW (β : Key → Name) (e : Expect v) (l : Line) : Prop :=
   ∃ te tl, e.tree v = some te ∧ lineTree T (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl

@@ -3,15 +3,15 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
-abbrev Ty.sem (T : TypeTable) (t : Ty) : Carrier := Ty.semWith (Dsl.val T) T t
-abbrev Ty.den (T : TypeTable) (t : Ty) : Type := (t.sem T).1
-abbrev Ty.dens (T : TypeTable) (ts : List Ty) : Type := (Ty.semsWith (Dsl.val T) T ts).1
-abbrev Ty.alts (T : TypeTable) (vs : List (Alt Ty)) : Type := (Ty.semAltsWith (Dsl.val T) T vs).1
-abbrev Ty.deq (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := (t.sem T).2
+abbrev Ty.sem (T : Signatures) (t : Ty) : Carrier := Ty.semWith (Dsl.val T) T t
+abbrev Ty.den (T : Signatures) (t : Ty) : Type := (t.sem T).1
+abbrev Ty.dens (T : Signatures) (ts : List Ty) : Type := (Ty.semsWith (Dsl.val T) T ts).1
+abbrev Ty.alts (T : Signatures) (vs : List (Alt Ty)) : Type := (Ty.semAltsWith (Dsl.val T) T vs).1
+abbrev Ty.deq (T : Signatures) (t : Ty) : t.den T → t.den T → Bool := (t.sem T).2
 /-- `==` as evaluation runs it (`Ty.eqWith`), equal to `Ty.deq` (`eqV_eq`). -/
-abbrev Ty.eqV (T : TypeTable) (t : Ty) : t.den T → t.den T → Bool := Ty.eqWith (Dsl.val T) T t
+abbrev Ty.eqV (T : Signatures) (t : Ty) : t.den T → t.den T → Bool := Ty.eqWith (Dsl.val T) T t
 
 theorem Ty.eqV_eq (t : Ty) : Ty.eqV T t = Ty.deq T t := Ty.eqWith_eq _ T t
 

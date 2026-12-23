@@ -4,7 +4,7 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
@@ -167,7 +167,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     obtain rfl := eq_of_heq h
     simp only [ensuresTerm]
     refine .bind (G.sel_keeps _) fun {t1} h1 b2 hb2 => ?_
-    refine .bind (tupleCodes_keeps Γ' es.hΓ es.hF b2 0) fun {t2} h2 σe hσ => ?_
+    refine .bind (tupleCodes_keeps Γ' es.source.hΓ es.source.hF b2 0) fun {t2} h2 σe hσ => ?_
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
     refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 o ho => ?_
     refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
@@ -178,7 +178,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
       rw [← den_le l3X M (entry.valid.le l3).1]; exact hen
     obtain ⟨dn, nn, vals, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 henv
     obtain rfl := find_det hfe E.h
-    have hσe : Rels M L t3 Γ' (Ty.up _ es.hΓ env) σe.val := hσ t3 h3 M [] vals _
+    have hσe : Rels M L t3 Γ' (Ty.up _ es.source.hΓ env) σe.val := hσ t3 h3 M [] vals _
       (by rw [hb2 t3 (by le_chain) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
     have hic : Smt.Rel (T := T) M L t3 si (Ty.up _ hd1 x) (CodeIn.ofTerm hi b1).val :=
       (rel_ofTerm (.refl _)).2
@@ -218,7 +218,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 /-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
 shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
 def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin lf.shapes.length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
@@ -244,7 +244,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
-  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.hΓ lf.shapes[k].onResponse.hF b3 0).bind fun {t8} h8 σa =>
+  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.source.hΓ lf.shapes[k].onResponse.source.hF b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>
@@ -310,7 +310,8 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
 theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin lf.shapes.length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
+        (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy lf.shapes[k].result lf.shapes[k].rejection))) :
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
@@ -537,7 +538,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
   let s' : State v := s.filterPending (·.id != to)
   have EV := fun sv hS evs hev => (heo X x12).2 M hfA { state := s' } sv hS evs hev hR.now ⟨hR.data, hR.machines⟩
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
-  have hok' := applyEvents_ok chk.sites chk.reach { state := s' } rfl hinv'
+  have hok' := applyEvents_ok chk.reach { state := s' } rfl hinv'
   have hb : X.Holds M c3.tm → (X.Holds M holds.tm ↔
       ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true) := fun hc3 => by
     exact iff_of_eq (congrArg (· = true) (hens.2 hc3))

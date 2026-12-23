@@ -7,7 +7,7 @@ import Tazuna.Semantics.InputKind
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -58,7 +58,7 @@ theorem selectorSorted_coverModel (L : Layout) (T : TypeTable) (ws : List Val) {
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
-theorem sorted_of_embed {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : Sorted L T t w :=
+theorem sorted_of_embed {T : Signatures} {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : Sorted L T t w :=
   decode_sorted _ _ _ (decode_embed _ _ _ h)
 
 theorem LayoutFacts.entry_isStructureFree (lf : LayoutFacts v) :
@@ -91,7 +91,7 @@ theorem coverModel_vars {T' : TypeTable} {ws : List Val} {j : Nat} {w : Val} (h 
     (coverModel L T' ws).vars j = w := by
   simp [coverModel, h]
 
-theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? T = some dts → SelectorSorted dts M)
+theorem layoutSorted_of {T : TypeTable} {tys : List Ty} (hS : ∀ dts, L.datatypes? T = some dts → SelectorSorted dts M)
     (hv : ∀ n t, tys[n]? = some t → ∀ dts σ, L.datatypes? T = some dts → L.sort? t = some σ → Val.InSort dts σ (M.vars n)) :
     LayoutSorted L T tys M := by
   intro dts vars hd hvars
@@ -101,7 +101,7 @@ theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? T = some dts
   | none => simp [ht] at hn
   | some t => simp only [ht, Option.bind_some] at hn; exact hv n t ht dts σ hd hn
 
-theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (InTypeSort (T := T) L) tys ws)
+theorem layoutSorted_coverModel {T : TypeTable} {tys : List Ty} {ws : List Val} (h : Forall2 (InTypeSort (T := T) L) tys ws)
     (hd : ∀ t ∈ tys, t.isStructureFree T = true) : LayoutSorted L T tys (coverModel L T ws) :=
   layoutSorted_of (fun _ h => selectorSorted_coverModel L T ws h) fun n t ht dts σ hD hs => by
     obtain ⟨w, hw, hsw⟩ := forall2_getElem? h ht
@@ -128,7 +128,7 @@ theorem embedState_inTypeSort {v : ServiceV T} (lf : LayoutFacts v) {s : State v
     inTypeSort_int (Sorted_int _), inTypeSort_int (Sorted_int _), inTypeSort_int (Sorted_int _),
     embedV_inTypeSort hp, hm⟩
 
-theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den T} (hp : x.1.Perm y.1)
+theorem embed_table_perm {T : Signatures} {k w : Ty} {x y : (Ty.table k w).den T} (hp : x.1.Perm y.1)
     (h : (embedV L (.table k w) x).isSome) : (embedV L (.table k w) y).isSome := by
   revert h
   simp only [embedV]
@@ -256,13 +256,13 @@ theorem stepInputs_within {v : ServiceV T} {lf : LayoutFacts v} {n b : Nat} {inp
   · rintro t rfl; rfl
   · rintro t rfl; exact (lf.tys.machines _ (List.get_mem _ _)).1
 
-theorem forall2_sorted_vars {T' : TypeTable} {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L T) tys ws) :
+theorem forall2_sorted_vars {T T' : TypeTable} {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L T) tys ws) :
     ∀ j (hj : j < tys.length), Sorted L T tys[j] ((coverModel L T' ws).vars j) := by
   intro j hj
   obtain ⟨w, hw, hs⟩ := forall2_getElem? h (List.getElem?_eq_getElem hj)
   rw [coverModel_vars hw]; exact hs
 
-theorem embedV_table {T' : TypeTable} {k w : Ty} (x : (Ty.table k w).den T') :
+theorem embedV_table {T' : Signatures} {k w : Ty} (x : (Ty.table k w).den T') :
     embedV (T := T') L (.table k w) x = match L.coll? (.table k w) [k, w] with
       | some (d, n, dt) =>
         ((x.1.mapM fun e => (embedV (T := T') L k e.1).bind fun a => (embedV (T := T') L w e.2).map fun b => [a, b]).bind
@@ -445,7 +445,7 @@ theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v)
   · exact ⟨.clock b, mem _ (mem_stepInputs.2 (.inr (.inl rfl))) rfl, rfl⟩
   · exact ⟨.timer j b, mem _ (mem_stepInputs.2 (.inr (.inr ⟨j, hj, rfl⟩))) rfl, rfl⟩
 
-theorem kindVariants_ne (t : Ty) : ∃ k, k ∈ kindVariants T t := by
+theorem kindVariants_ne {T : TypeTable} (t : Ty) : ∃ k, k ∈ kindVariants T t := by
   unfold kindVariants
   split
   · rename_i h
@@ -454,7 +454,8 @@ theorem kindVariants_ne (t : Ty) : ∃ k, k ∈ kindVariants T t := by
     | cons k _ => exact ⟨k, List.mem_cons_self⟩
   · exact ⟨none, List.mem_singleton_self _⟩
 
-theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k ∈ responseKindVariants T result rejection := by
+theorem responseKindVariants_ne {T : TypeTable} (result : Ty) (rejection : Option Ty) : ∃ k,
+    k ∈ responseKindVariants T result rejection := by
   unfold responseKindVariants
   split
   · rename_i h
@@ -853,8 +854,8 @@ theorem run_state [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
     Step.PendingInv P (run v (Step.State.init v) is).1 ∧ Step.StateBelowCounter (run v (Step.State.init v) is).1 ∧
       Step.KeysOk (run v (Step.State.init v) is).1 ∧ Step.invariants (run v (Step.State.init v) is).1 = [] := by
   have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  exact ⟨run_inv chk.sites chk.reach _ Step.init_inv is,
-    Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
+  exact ⟨run_inv chk.reach _ Step.init_inv is,
+    Step.run_supp he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys _ (Step.init_keys hord chk.idle) is, Tazuna.Ir.run_invariants _ is hinit⟩
 
 

@@ -2,7 +2,7 @@ import Tazuna.Smt.EncodeRelThm
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir
 

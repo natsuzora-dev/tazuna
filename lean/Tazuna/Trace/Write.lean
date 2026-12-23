@@ -4,7 +4,7 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Trace
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -139,7 +139,7 @@ theorem step_writes [Runnable v] (chk : Ir.Checked P W v) {s : State v} (hinv : 
   event := wire_encodes chk (ServiceIn.wire_of_line (what := "event") (by simp [ServiceIn.lineTypes]))
   out o ho := by
     obtain ⟨p, hp, rfl⟩ := step_outsWait s x o ho
-    exact wire_encodes chk (atShapes_tys ((step_inv chk.sites chk.reach s hinv x).shaped p hp)).1
+    exact wire_encodes chk (atShapes_tys ((step_inv chk.reach s hinv x).shaped p hp)).1
 
 structure InLine where
   line : Line
@@ -221,21 +221,21 @@ def runOf [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → PendingI
     TakenRun w.state xs → Recording v
   | w, _, [], _ => w
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
-    runOf chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs
+    runOf chk (w.input chk hinv x hx) (step_inv chk.reach w.state hinv x) xs hxs
 
 theorem runOf_state [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → (hinv : PendingInv P w.state) →
     (xs : List (Input v)) →
     (h : TakenRun w.state xs) → (runOf chk w hinv xs h).state = (run v w.state xs).1
   | _, _, [], _ => by simp [runOf, run]
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
-    (runOf_state chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs).trans
+    (runOf_state chk (w.input chk hinv x hx) (step_inv chk.reach w.state hinv x) xs hxs).trans
       (by simp [run]; rfl)
 
 theorem runOf_inv [Runnable v] (chk : Ir.Checked P W v) : (w : Recording v) → (hinv : PendingInv P w.state) →
     (xs : List (Input v)) →
     (h : TakenRun w.state xs) → PendingInv P (runOf chk w hinv xs h).state
   | _, hinv, [], _ => hinv
-  | w, hinv, x :: xs, ⟨_, hxs⟩ => runOf_inv chk _ (step_inv chk.sites chk.reach w.state hinv x) xs hxs
+  | w, hinv, x :: xs, ⟨_, hxs⟩ => runOf_inv chk _ (step_inv chk.reach w.state hinv x) xs hxs
 
 def traceOf [Runnable v] (chk : Ir.Checked P W v) (xs : List (Input v)) (h : TakenRun (State.init v) xs) : TraceFile :=
   ⟨v.name, (runOf chk { state := State.init v } init_inv xs h).lines⟩

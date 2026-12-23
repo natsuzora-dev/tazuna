@@ -8,7 +8,7 @@ binaries by code points. -/
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 /-- A map holds its keys in ascending order and its values in key order. -/
 inductive ErlangTerm where
@@ -749,8 +749,8 @@ theorem sortBy_dedup_lt {t : Ty} (ht : t.comparable T = true) (xs : List (t.den0
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",
     .bin "\u00e9"]
-#guard Ty.cmp (T := TypeTable.empty) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
-#guard Ty.cmp (T := TypeTable.empty) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
+#guard Ty.cmp (T := Signatures.empty) (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
+#guard Ty.cmp (T := Signatures.empty) (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
 
 /-- The ids a value holds, in the order its wire form writes them. -/
 def idsOf : (t : Ty) → t.den0 T → List IdV

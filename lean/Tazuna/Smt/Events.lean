@@ -6,7 +6,7 @@ import Tazuna.Smt.Admit
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -155,7 +155,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
     (he : e.isStructureFree T = true) (hr : r.isStructureFree T = true) {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t)
     (ans : CodeIn L r t) :
     (encodeOnResponse L EL hd h0 σ ans).Keeps fun X o =>
-      ∀ M env (a : r.den0 T), Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ.val →
+      ∀ M env (a : r.den0 T), Rels (T := T) M L t Γ (Ty.up _ site.source.hΓ env) σ.val →
         Smt.Rel (T := T) M L t r (Ty.up _ hr a) ans.val →
         (X.Holds M o.2.1.tm ↔ ((site.fn env).fits L.count).1) ∧
         (X.Holds M o.2.1.tm → (X.Holds M o.2.2.tm ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
@@ -294,17 +294,16 @@ theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv :
           ∀ n0 q0 : Nat, R.val.Counts X M n0 q0 →
             SentAt X M lf v.declared o.sends (Step.react s ev).2 n0 q0) := by
   have hok := senv.ok
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
+  have hshp := lf.shapesHold
   have hcd := v.applyContext_isStructureFree
   unfold encodeEventStep
   refine .bind (applyContextT_keeps v.data_isStructureFree hcd _ _ _) fun h1 cT hcT => ?_
   refine .bind (HandlerDef.callIn_exact hok.code.service.apply v.data_isStructureFree _ _) fun h2 rca hrca => ?_
   refine .bind (.and (encodeMachines_keeps v.machines senv.machines hok.machines _ _ _ _ _ chk.keys)
     (machines_starts v.machines senv.machines hok.machines _ _ _ _ _ chk.keys)) fun h3 oc hoc => ?_
-  refine .bind (encodeStarts_keeps chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ _ _ _ _)
+  refine .bind (encodeStarts_keeps senv.owners senv.toStepEnv v.machines senv.machines _ _ _ _ _)
     fun h4 sr hsr => ?_
-  refine .bind (encodeReactions_keeps chk.sites hshs senv.owners senv.toStepEnv v.data_isStructureFree
+  refine .bind (encodeReactions_keeps senv.owners senv.toStepEnv v.data_isStructureFree
     v.event_isStructureFree v.reactions senv.code.reactions _ _ _ _ _ _ _ _ _) fun h5 rr hrr X hX => ?_
   intro M hfits s ev hevX hnow ⟨hdata, hms⟩
   have x5 := (Build.le _).trans hX
@@ -322,17 +321,15 @@ theorem encodeEventStep_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv :
     ⟨hca, (EM hca).1.2 p1, (ER hca).1.2 p2⟩⟩, fun ⟨hca, hcm, hcr⟩ => ⟨⟨by rw [hre]; exact hrt hca, by
       rw [hre]; exact (EM hca).2 hcm⟩, fun n0 q0 ⟨hn0, hq0⟩ => ?_⟩⟩
   obtain ⟨reqss, hstarts, hfls⟩ := (hoc X x3).2 M dat' s.now ev s.machines (hrt hca) hnow hevX hms hcm
-  have hsent : ∀ x ∈ reqss.toList.flatten, x.2.Reach P ∧ ShapedFrom lf.shapes v.declared x.1 x.2 := by
+  have hsent : ∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes v.declared x.1 x.2 := by
     intro x hx
     rw [hfls] at hx
     obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
     obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-    exact ⟨Step.machineStep_reach dat' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx,
-      hshp x (Step.machineStep_from dat' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)⟩
-  have h1 := hsr X x4 M reqss hstarts (fun x hx => (hsent x hx).1) (fun x hx => (hsent x hx).2) n0 q0 hn0 hq0
+    exact hshp x (Step.machineStep_from dat' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
+  have h1 := hsr X x4 M reqss hstarts hsent n0 q0 hn0 hq0
   rw [show (Step.react s ev).2 = reqss.toList.flatten ++ reactionRequests v.reactions ev dat' s.now by rw [hfls, hre]; rfl]
-  exact .append h1 fun n1 q1 hn1 hq1 => (ER hca).2 (fun x hx => (chk.reactions x hx).react)
-    (fun x hx req he => hshp _ (Step.reaction_from hx he)) n1 q1 hn1 hq1 hcr
+  exact .append h1 fun n1 q1 hn1 hq1 => (ER hca).2 (fun x hx req he => hshp _ (Step.reaction_from hx he)) n1 q1 hn1 hq1 hcr
 
 theorem encodeEvents_keeps (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → (h0 : senv.tab.Le t) → (hS : SlotsValid t S) →

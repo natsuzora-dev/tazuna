@@ -5,12 +5,10 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
-
 open Tazuna.Ir
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {T : Signatures} {L : Layout}
 
 theorem embedsMem_of_rel : (ts : List Ty) → (x : Ty.dens T ts) → (vals : List Val) →
     (f : (t : Ty) → t ∈ ts → t.den T → Option Val) → (∀ t (h : t ∈ ts) y z, RelV L t y z → (f t h y).isSome) →
@@ -80,6 +78,13 @@ theorem embed_of_relV : (t : Ty) → t.embeddable T = true → (x : t.den T) →
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
   | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable] at he
 termination_by t => t.size T
+
+end
+
+variable {T : Program}
+
+section
+variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem instEntries_instOf {d e : Ty} (m : MachineV T d e) (l : List (m.key.den0 T × m.state.den0 T)) :
     instEntries m (l.map fun (k, x) => instOf m k x) = l := by
@@ -235,17 +240,17 @@ def fitsAll (L : Layout) (T : TypeTable) (n : Option Nat) : Ty → Bool
   | .fn .. | .param _ => false
 termination_by t => t.size T
 
-theorem fitsAll_adt {L : Layout} {n : Option Nat} {m : TypeName} {a : List Ty} :
+theorem fitsAll_adt {T : TypeTable} {L : Layout} {n : Option Nat} {m : TypeName} {a : List Ty} :
     fitsAll L T n (.adt m a) = ((L.find? (.adt m a)).isSome &&
       (TypeDecl.altsAt T m a).all fun b => b.tys.all (fitsAll L T n)) := by
   rw [fitsAll]; simp
 
-theorem fitsAll_tuple {L : Layout} {n : Option Nat} {ts : List Ty} :
+theorem fitsAll_tuple {T : TypeTable} {L : Layout} {n : Option Nat} {ts : List Ty} :
     fitsAll L T n (.tuple ts) = ((L.find? (.tuple ts)).isSome && ts.all (fitsAll L T n)) := by
   rw [fitsAll]; simp
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {T : Signatures} {L : Layout}
 
 theorem collAtLeast_some {u : Ty} {items : List Ty} {n : Option Nat} (h : collAtLeast L u items n = true) :
     ∃ m d k dt, n = some m ∧ L.coll? u items = some (d, k, dt) ∧ m ≤ k := by
@@ -461,7 +466,7 @@ theorem run_within [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (senv
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ hib hW
-    exact ih _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
+    exact ih _ (step_inv chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 

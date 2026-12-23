@@ -4,7 +4,7 @@ import Tazuna.Semantics.Settle
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -87,7 +87,7 @@ theorem encodeOwnAnswer_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFac
     {d : SiteDef T L Γ [r] (.list v.event)} (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t)
     (σ : CodesIn L Γ t) (ac : CodeIn L r t) (now : TmIn t .int) (R : RunningIn L v t) :
     (encodeOwnAnswer L senv hd h0 σ ac now R).Keeps fun X o =>
-      ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ env y, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ.val →
+      ∀ M, (v.apply.toClosure.fits L.count).1 → ∀ env y, Rels (T := T) M L t Γ (Ty.up _ site.source.hΓ env) σ.val →
         Smt.Rel (T := T) M L t r (Ty.up _ hr y) ac.val →
         (∀ s : State v, X.den M now.id = .int s.now → R.val.Reads X M L s →
           (X.Holds M o.2.1.tm ∧ X.Holds M o.2.2.1.tm ∧ X.Holds M o.2.2.2.tm ↔
@@ -176,7 +176,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFa
     (si : TmIn t (L.sort x.payload)) :
     (encodeOwnCommand L senv x hx hcc N D hd h0 σ now fresh R si).Keeps fun X r =>
       ∀ M, RuleV.fits L.count x.validates → (x.decide.toClosure.fits L.count).1 → RuleV.fits L.count x.ensures →
-        (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ.val →
+        (v.apply.toClosure.fits L.count).1 → ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.source.hΓ env) σ.val →
         ∀ (f1 : Tm .int) (q0 : Nat),
         R.val.At X M L now.tm fresh.tm a.state q0 →
         RelV (T := T) L x.payload (Ty.up _ x.structureFree.payload payload) (X.den M si.id) →
@@ -427,7 +427,7 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFact
     (now : TmIn t .int) (R : RunningIn L v t) (si : TmIn t (L.sort x.payload)) :
     (encodeOwnQuery L senv x hx hqc hd h0 σ now R si).Keeps fun X r =>
       ∀ M, RuleV.fits L.count x.validates → (x.resolve.toClosure.fits L.count).1 → (v.apply.toClosure.fits L.count).1 →
-        ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.hΓ env) σ.val →
+        ∀ (a : Step.Acc v) payload env, Rels (T := T) M L t Γ (Ty.up _ site.source.hΓ env) σ.val →
         ∀ (fresh : Tm .int) (q0 : Nat),
         R.val.At X M L now.tm fresh a.state q0 →
         RelV (T := T) L x.payload (Ty.up _ x.structureFree.payload payload) (X.den M si.id) →

@@ -3,7 +3,7 @@ import Tazuna.Explore.KeysShown
 
 namespace Tazuna.Explore
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace
 
@@ -618,10 +618,10 @@ theorem bfs_pairs [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (ch
   obtain ⟨ys, m, hm, hmkey, y, hy, hkb, hty⟩ := hwit.pairOut _ _ hout
   have hrn' := (Tried.snoc hw.tried hx hn).reach (.init h0)
   have hrm := hm.tried.reach (.init h0)
-  have hl := key_link chk hv (Reach.inv chk.sites chk.reach hrm) (Reach.inv chk.sites chk.reach hrn')
+  have hl := key_link chk hv (Reach.inv chk.reach hrm) (Reach.inv chk.reach hrn')
     (hmkey.trans hkey.symm)
   obtain ⟨y', hy', -, -, -, -, -, hk', ht'⟩ :=
-    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv chk.sites chk.reach hrm) hy
+    link_move chk ⟨hv, fun m hm => chk.keyComparable m hm⟩ w sc hl (Reach.inv chk.reach hrm) hy
   exact ⟨n, n', hw, hx, hka, hacc, hn, hkey ▸ hne, y', hy', hk' ▸ hkb, ht' ▸ hty⟩
 
 end Witnessed

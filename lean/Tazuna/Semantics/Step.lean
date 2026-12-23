@@ -5,11 +5,11 @@ import Tazuna.Semantics.PerMachine
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 namespace Step
 
-theorem broken_rulesAt_eq {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) :
+theorem broken_rulesAt_eq {T : Program} {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) :
     broken (rulesAt rs x) = (rs.filter fun r => !Ty.toBool (r.holds.fn (x, ()))).map (·.name.1) := by
   induction rs with
   | nil => rfl
@@ -18,7 +18,7 @@ theorem broken_rulesAt_eq {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) :
     show List.filterMap _ ((r.name, r.holds.fn (x, ()), ()) :: List.map _ rs) = _
     cases h : Ty.toBool (r.holds.fn (x, ())) <;> simp only [List.filterMap, h, List.filter_cons] <;> simp <;> exact ih
 
-theorem broken_rulesAt {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) : ∀ n ∈ broken (rulesAt rs x), n ∈ RuleV.names rs := by
+theorem broken_rulesAt {T : Program} {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) : ∀ n ∈ broken (rulesAt rs x), n ∈ RuleV.names rs := by
   intro n hn
   rw [broken_rulesAt_eq] at hn
   obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hn
@@ -35,7 +35,7 @@ def _root_.Tazuna.Ir.instEntries {d e : Ty} (m : MachineV T d e) (insts : List (
 abbrev Instances {d e : Ty} (m : MachineV T d e) :=
   { insts : List (Instance m) // KeysUnique (Ty.semWith Dsl.base T m.key).2 (instEntries m insts) }
 
-abbrev MachineState (T : TypeTable) (d e : Ty) := (m : MachineV T d e) × Instances m
+abbrev MachineState (T : Signatures) (d e : Ty) := (m : MachineV T d e) × Instances m
 
 abbrev Machines {d e : Ty} (ms : List (MachineV T d e)) := PerMachine (fun m => Instances m) ms
 
@@ -54,7 +54,7 @@ theorem keysUnique_of_keys {d e : Ty} {m : MachineV T d e} {l l' : List (Instanc
     simp only [KeysUnique, instEntries, List.pairwise_map]
   rw [e] at hl ⊢; rw [h]; exact hl
 
-structure OutLine (T : TypeTable) where
+structure OutLine (T : Signatures) where
   id : Nat
   external : String
   name : String
@@ -62,7 +62,7 @@ structure OutLine (T : TypeTable) where
 
 abbrev Bag (α : Type) := List α
 
-structure Pending (T : TypeTable) (e : Ty) where
+structure Pending (T : Signatures) (e : Ty) where
   id : Nat
   requester : Requester T
   external : String
@@ -132,7 +132,7 @@ inductive Fault where
   | invalidOwnRequest (name : String) (rules : List String)
 deriving DecidableEq, Hashable
 
-inductive Halt (T : TypeTable) where
+inductive Halt (T : Signatures) where
   | resolved (result : WireVal T)
   | rejected (rejection : WireVal T)
   | invalid (why : Inadmissible)
@@ -156,7 +156,7 @@ def Halt.summary : Halt T → String
   | .fault .cascadeLimit => "fault cascadeLimit"
   | .fault (.invalidOwnRequest n rs) => s!"fault invalidOwnRequest {n} rules {rs}"
 
-inductive Outcome (T : TypeTable) where
+inductive Outcome (T : Signatures) where
   | accepted
   | halted (h : Halt T)
 
@@ -178,7 +178,7 @@ structure Stepped (v : ServiceV T) where
 
 namespace Step
 
-variable {v : ServiceV T}
+variable {T : Program} {v : ServiceV T}
 
 def State.init (v : ServiceV T) : State v :=
   { data := v.initial, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
@@ -665,6 +665,8 @@ def Begun.acc : Begun v → Option (Acc v)
   | .cascade a => some a
 
 end Step
+
+variable {T : Program}
 
 def step (v : ServiceV T) [Runnable v] (s : State v) (x : Input v) : Stepped v :=
   (Step.begin s x).finish s

@@ -3,43 +3,64 @@ import Tazuna.Enum
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
-structure Site (T : TypeTable) (Γ : List Ty) (t : Ty) where
-  site : SiteId
-  G : List Ty
-  defs : Defs T G
-  hΓ : (Ty.tuple Γ).isStructureFree T = true
-  hF : (Ty.tuple Γ).holdsFn T = false
-  body : Expr T G Γ t
-
-structure StructureFreeSite (T : TypeTable) (Γ : List Ty) (t : Ty) extends Site T Γ t where
+/-- A site whose function's type is structure-free. -/
+structure StructureFreeSite (T : Signatures) (Γ : List Ty) (t : Ty) where
+  source : T.Site Γ t
   ht : t.isStructureFree T = true
 
-structure Closure (T : TypeTable) (t : Ty) where
+/-- A kept function: the site it was written at and the values it captured there. -/
+structure Closure (T : Signatures) (t : Ty) where
   Γ : List Ty
-  source : Site T Γ t
+  source : T.Site Γ t
   env : (Ty.tuple Γ).den0 T
 
-structure Fun (T : TypeTable) (t : Ty) extends Closure T t where
+structure Fun (T : Signatures) (t : Ty) extends Closure T t where
   ht : t.isStructureFree T = true
 
-structure RequestFun (T : TypeTable) (ps : List Ty) (r : Ty) extends Closure T (.fn ps r) where
+structure RequestFun (T : Signatures) (ps : List Ty) (r : Ty) extends Closure T (.fn ps r) where
   hps : (Ty.tuple ps).isStructureFree T = true
   hr : r.isStructureFree T = false
 
 abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun T t) : StructureFreeSite T f.Γ t := ⟨f.source, f.ht⟩
 
-def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0 T) : Fun T t := ⟨⟨Γ, s.toSite, env⟩, s.ht⟩
+def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0 T) : Fun T t :=
+  ⟨⟨Γ, s.source, env⟩, s.ht⟩
 
-structure AnySite (T : TypeTable) where
+structure AnySite (T : Signatures) where
   Γ : List Ty
   t : Ty
-  source : Site T Γ t
+  source : T.Site Γ t
 
 def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.source⟩
 
-abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.toSite⟩
+abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.source⟩
+
+/-- A site is its name: its signature, so what it captures and its type, is the program's. -/
+theorem AnySite.eq_of_name {a b : AnySite T} (h : a.source.1 = b.source.1) : a = b := by
+  obtain ⟨Γ, t, n, ha⟩ := a
+  obtain ⟨Γ', t', n', hb⟩ := b
+  obtain rfl : n = n' := h
+  obtain ⟨i, -, hi⟩ := ha
+  obtain ⟨j, -, hj⟩ := hb
+  have hi' : T.places[DefName.site n]? = some i := Signatures.places_of_getElem? hi
+  have hj' : T.places[DefName.site n]? = some j := Signatures.places_of_getElem? hj
+  obtain rfl : i = j := Option.some.inj (hi'.symm.trans hj')
+  cases hi.symm.trans hj
+  rfl
+
+/-- Every site of a program. -/
+def _root_.Tazuna.Ir.Signatures.sites (T : Signatures) : List (AnySite T) :=
+  T.signatures.toList.attach.filterMap fun
+    | ⟨.global .., _⟩ => none
+    | ⟨.site n Γ t, h⟩ => some ⟨Γ, t, n, by
+      obtain ⟨k, hk, he⟩ := Array.getElem_of_mem (Array.mem_toList_iff.1 h)
+      exact ⟨k, hk, by rw [Array.getElem?_eq_getElem hk, he]⟩⟩
+
+theorem AnySite.mem_sites (s : AnySite T) : s ∈ T.sites := by
+  obtain ⟨Γ, t, n, h⟩ := s
+  exact List.mem_filterMap.2 ⟨⟨.site n Γ t, Array.mem_toList_iff.2 h.mem⟩, List.mem_attach _ _, rfl⟩
 
 def structureFreeSites (sites : List (AnySite T)) : List ((Γ : List Ty) × (t : Ty) × StructureFreeSite T Γ t) :=
   sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isStructureFree T then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
@@ -60,15 +81,15 @@ theorem mem_structureFreeSites {sites : List (AnySite T)} {x : (Γ : List Ty) ×
   · intro h
     exact ⟨_, h, by simp [ht]⟩
 
-abbrev WireVal (T : TypeTable) := (t : Ty) × t.den0 T
+abbrev WireVal (T : Signatures) := (t : Ty) × t.den0 T
 
-inductive Requester (T : TypeTable) where
+inductive Requester (T : Signatures) where
   | machine (name : String) (key : WireVal T)
   | reaction (name : String)
 
 /-- A named rule of a subject of type `t`: `holds` gives whether it holds. The name is a value of the structure, so it
 is known once the spec is built. -/
-structure RuleV (T : TypeTable) (t : Ty) where
+structure RuleV (T : Signatures) (t : Ty) where
   name : Str
   holds : Fun T (Ty.fn [t] .bool)
   ref : NodeRef
@@ -86,7 +107,7 @@ def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i 
   | _, .command => none
   | _, .query f => some f
 
-structure ExternalRequestV (T : TypeTable) (e : Ty) where
+structure ExternalRequestV (T : Signatures) (e : Ty) where
   handle : HandleName
   payload : Ty
   result : Ty
@@ -103,7 +124,7 @@ inductive Side where
 
 /-- Whom a command or query of the side admits: its outside callers, at least one as `outside(first, others)` gives,
 or none to list for the service itself. -/
-@[reducible] def Side.Callers (T : TypeTable) : Side → Type
+@[reducible] def Side.Callers (T : Signatures) : Side → Type
   | .outside c => { xs : List (c.den0 T) // xs ≠ [] }
   | .own => Unit
 
@@ -122,7 +143,7 @@ or none to list for the service itself. -/
   | .outside c => Ty.queryContext d c i
   | .own => Ty.ownQueryContext d i
 
-structure CommandEntry (T : TypeTable) (d e : Ty) (side : Side) where
+structure CommandEntry (T : Signatures) (d e : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   rejection : Ty
@@ -132,7 +153,7 @@ structure CommandEntry (T : TypeTable) (d e : Ty) (side : Side) where
   ensures : List (RuleV T (side.after d payload))
   ref : NodeRef
 
-structure QueryEntry (T : TypeTable) (d : Ty) (side : Side) where
+structure QueryEntry (T : Signatures) (d : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   result : Ty
@@ -141,13 +162,13 @@ structure QueryEntry (T : TypeTable) (d : Ty) (side : Side) where
   resolve : Fun T (Ty.fn [side.queryContext d payload] result)
   ref : NodeRef
 
-abbrev CommandV (T : TypeTable) (d e c : Ty) := CommandEntry T d e (.outside c)
+abbrev CommandV (T : Signatures) (d e c : Ty) := CommandEntry T d e (.outside c)
 
-abbrev QueryV (T : TypeTable) (d c : Ty) := QueryEntry T d (.outside c)
+abbrev QueryV (T : Signatures) (d c : Ty) := QueryEntry T d (.outside c)
 
-abbrev OwnCommandV (T : TypeTable) (d e : Ty) := CommandEntry T d e .own
+abbrev OwnCommandV (T : Signatures) (d e : Ty) := CommandEntry T d e .own
 
-abbrev OwnQueryV (T : TypeTable) (d : Ty) := QueryEntry T d .own
+abbrev OwnQueryV (T : Signatures) (d : Ty) := QueryEntry T d .own
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/
 abbrev ExternalRequestV.name {e : Ty} (x : ExternalRequestV T e) : String := x.handle.name
@@ -156,21 +177,21 @@ abbrev CommandEntry.name {d e : Ty} {s : Side} (x : CommandEntry T d e s) : Stri
 
 abbrev QueryEntry.name {d : Ty} {s : Side} (x : QueryEntry T d s) : String := x.handle.name
 
-abbrev CommandOf (T : TypeTable) (d e c i j : Ty) := { x : CommandV T d e c // x.payload = i ∧ x.rejection = j }
+abbrev CommandOf (T : Signatures) (d e c i j : Ty) := { x : CommandV T d e c // x.payload = i ∧ x.rejection = j }
 
-abbrev QueryOf (T : TypeTable) (d c i o : Ty) := { x : QueryV T d c // x.payload = i ∧ x.result = o }
+abbrev QueryOf (T : Signatures) (d c i o : Ty) := { x : QueryV T d c // x.payload = i ∧ x.result = o }
 
-abbrev OwnCommandOf (T : TypeTable) (d e i j : Ty) := { x : OwnCommandV T d e // x.payload = i ∧ x.rejection = j }
+abbrev OwnCommandOf (T : Signatures) (d e i j : Ty) := { x : OwnCommandV T d e // x.payload = i ∧ x.rejection = j }
 
-abbrev OwnQueryOf (T : TypeTable) (d i o : Ty) := { x : OwnQueryV T d // x.payload = i ∧ x.result = o }
+abbrev OwnQueryOf (T : Signatures) (d i o : Ty) := { x : OwnQueryV T d // x.payload = i ∧ x.result = o }
 
-inductive OwnRequestV (T : TypeTable) (e : Ty) where
+inductive OwnRequestV (T : Signatures) (e : Ty) where
   | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0 T)
       (onResponse : Fun T (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
   | query (handle : HandleName) (payload result : Ty) (value : payload.den0 T)
       (onResponse : Fun T (Ty.fn [result] (.list e)))
 
-inductive RequestV (T : TypeTable) (e : Ty) where
+inductive RequestV (T : Signatures) (e : Ty) where
   | external (x : ExternalRequestV T e)
   | own (x : OwnRequestV T e)
 
@@ -188,11 +209,11 @@ inductive LatenessV where
   | unbounded
 deriving DecidableEq
 
-structure TimersV (T : TypeTable) (key state d : Ty) where
+structure TimersV (T : Signatures) (key state d : Ty) where
   due : Fun T (Ty.fn [Ty.timerContext d key state] (Ty.option (Ty.timer state)))
   lateness : LatenessV
 
-structure MachineV (T : TypeTable) (d e : Ty) where
+structure MachineV (T : Signatures) (d e : Ty) where
   name : String
   key : Ty
   state : Ty
@@ -209,12 +230,12 @@ def MachineV.bound {d e : Ty} (m : MachineV T d e) : Option Int :=
   | some ⟨_, .lateByAtMost b _⟩ => some b
   | _ => none
 
-structure ReactionV (T : TypeTable) (d e : Ty) where
+structure ReactionV (T : Signatures) (d e : Ty) where
   name : String
   react : RequestFun T [Ty.reactionContext d, e] (.list (.dsl .request [e]))
   ref : NodeRef
 
-inductive DeclaredV (T : TypeTable) (d e c : Ty) where
+inductive DeclaredV (T : Signatures) (d e c : Ty) where
   | command (x : CommandV T d e c)
   | query (x : QueryV T d c)
   | ownCommand (x : OwnCommandV T d e)
@@ -239,7 +260,7 @@ def byNameThen {α β : Type} [Ord β] (name : α → String) (tie : α → β) 
 
 /-- What an external's declarations carry where a service's carry its data, event and caller: `External`, which a
 service's event and caller never are, as they are structure-free. -/
-abbrev ExternalDeclaredV (T : TypeTable) := DeclaredV T (.dsl .external []) (.dsl .external []) (.dsl .external [])
+abbrev ExternalDeclaredV (T : Signatures) := DeclaredV T (.dsl .external []) (.dsl .external []) (.dsl .external [])
 
 /-- The declaration as an external's. An external's list takes no command or query: either would need `External` as
 its event, which is not structure-free. -/
@@ -249,12 +270,12 @@ def DeclaredV.external? {d e c : Ty} : DeclaredV T d e c → Option (ExternalDec
   | .topic n t pl => some (.topic n t pl)
   | .command _ | .query _ | .ownCommand _ | .ownQuery _ => none
 
-structure ExternalV (T : TypeTable) where
+structure ExternalV (T : Signatures) where
   name : String
   declarations : List (ExternalDeclaredV T)
   ref : NodeRef
 
-structure SubscriptionDecl (T : TypeTable) (e : Ty) where
+structure SubscriptionDecl (T : Signatures) (e : Ty) where
   handle : HandleName
   event : Ty
   wrap : Fun T (Ty.fn [event] e)
@@ -264,10 +285,10 @@ abbrev SubscriptionDecl.name {e : Ty} (s : SubscriptionDecl T e) : String := s.h
 
 /-- A subscription with its topic's owner as `O`: `Option String` as `spec()` evaluates it, `none` where no service or
 external declares the topic, and `String` once check has found every owner (`UnresolvedService.resolve`). -/
-structure SubscriptionV (T : TypeTable) (O : Type) (e : Ty) extends SubscriptionDecl T e where
+structure SubscriptionV (T : Signatures) (O : Type) (e : Ty) extends SubscriptionDecl T e where
   declaredBy : O
 
-inductive CollectionV (T : TypeTable) (d : Ty) where
+inductive CollectionV (T : Signatures) (d : Ty) where
   | table (key value : Ty) (field : Fun T (Ty.fn [d] (.table key value)))
   | bag (item : Ty) (field : Fun T (Ty.fn [d] (.bag item)))
   | list (item : Ty) (field : Fun T (Ty.fn [d] (.list item)))
@@ -281,14 +302,14 @@ def CollectionV.ty {d : Ty} : CollectionV T d → Ty
 
 /-- A model's settings hold their counts as `N`: `Int` as the model function evaluates them, `Nat` once check has
 found each at least its floor (`ModelV.toNat`). -/
-structure BoundV (T : TypeTable) (N : Type) (d : Ty) where
+structure BoundV (T : Signatures) (N : Type) (d : Ty) where
   of : CollectionV T d
   maxItems : N
   ref : NodeRef
 
 def BoundV.toNat {d : Ty} (c : BoundV T Int d) : BoundV T Nat d := { c with maxItems := c.maxItems.toNat }
 
-structure BoundsV (T : TypeTable) (N : Type) (d : Ty) where
+structure BoundsV (T : Signatures) (N : Type) (d : Ty) where
   maxItems : N
   except : List (BoundV T N d)
   maxSteps : N
@@ -304,7 +325,7 @@ def BoundV.ofField {d : Ty} (most : Int) (ref : NodeRef) : (c : Ty) → Fun T (T
 
 
 /-- A deadline with its `within` as `N`: `Int` as evaluated, `Nat` once check has found it at least its floor, 0. -/
-structure DeadlineV (T : TypeTable) (N : Type) (d e : Ty) where
+structure DeadlineV (T : Signatures) (N : Type) (d e : Ty) where
   name : String
   after : Fun T (Ty.fn [e] Ty.bool)
   then_ : Fun T (Ty.fn [e, e] Ty.bool)
@@ -332,7 +353,7 @@ structure ValuesV (N : Type) where
 def ValuesV.toNat (vs : ValuesV Int) : ValuesV Nat := { vs with outsideIds := vs.outsideIds.toNat }
 
 /-- The values one input kind takes in place of its scope's. -/
-structure ValuesForV (T : TypeTable) (N : Type) where
+structure ValuesForV (T : Signatures) (N : Type) where
   data : Ty
   event : Ty
   caller : Ty
@@ -343,7 +364,7 @@ structure ValuesForV (T : TypeTable) (N : Type) where
 def ValuesForV.toNat (vs : ValuesForV T Int) : ValuesForV T Nat := { vs with values := vs.values.toNat }
 
 /-- `advances` are lengths of time, added to instants, so they stay `Int`. -/
-structure ExploreV (T : TypeTable) (N : Type) where
+structure ExploreV (T : Signatures) (N : Type) where
   maxDepth : N
   maxStates : N
   advances : List Int
@@ -351,7 +372,7 @@ structure ExploreV (T : TypeTable) (N : Type) where
   valuesExcept : List (ValuesForV T N)
   ref : NodeRef
 
-structure ScopeV (T : TypeTable) (N : Type) where
+structure ScopeV (T : Signatures) (N : Type) where
   service : String
   data : Ty
   maxItems : N
@@ -372,7 +393,7 @@ structure ScopeV (T : TypeTable) (N : Type) where
 
 /-- A service's parts with its subscriptions as `Sub` and its counts (`cascade_limit`, each deadline's `within`) as
 `N`. -/
-structure ServiceOf (T : TypeTable) (Sub : Ty → Type) (N : Type) where
+structure ServiceOf (T : Signatures) (Sub : Ty → Type) (N : Type) where
   name : String
   data : Ty
   event : Ty
@@ -388,7 +409,7 @@ structure ServiceOf (T : TypeTable) (Sub : Ty → Type) (N : Type) where
   cascadeLimit : N
   ref : NodeRef
 
-abbrev ServiceDecl (T : TypeTable) := ServiceOf T (SubscriptionDecl T) Int
+abbrev ServiceDecl (T : Signatures) := ServiceOf T (SubscriptionDecl T) Int
 
 def DeclaredV.command? {d e c : Ty} : DeclaredV T d e c → Option (CommandV T d e c)
   | .command x => some x
@@ -427,17 +448,17 @@ def ServiceOf.topics {Sub : Ty → Type} {N : Type} (v : ServiceOf T Sub N) : Li
 
 /-- A service with its subscriptions' owners as `O` and its counts as `N`, and the externals' declarations it may
 request. -/
-structure ServiceIn (T : TypeTable) (O N : Type) extends ServiceOf T (SubscriptionV T O) N where
+structure ServiceIn (T : Signatures) (O N : Type) extends ServiceOf T (SubscriptionV T O) N where
   declared : List (String × (ExternalDeclaredV T))
 
 /-- A service as `spec()` evaluates it: a subscription to a topic no service or external declares has no owner, and the
 counts are as the spec writes them. check refuses such a spec, and `UnresolvedService.resolve` gives the service it
 passes. -/
-abbrev UnresolvedService (T : TypeTable) := ServiceIn T (Option String) Int
+abbrev UnresolvedService (T : Signatures) := ServiceIn T (Option String) Int
 
 /-- A service check passed: each subscription's owner found, and each count at least its floor. Every stage after check
 reads this form. -/
-abbrev ServiceV (T : TypeTable) := ServiceIn T String Nat
+abbrev ServiceV (T : Signatures) := ServiceIn T String Nat
 
 def ServiceDecl.resolve (d : ServiceDecl T) (declared : List (String × (ExternalDeclaredV T)))
     (ownerOf : HandleName → Ty → Option String) : UnresolvedService T :=
@@ -468,7 +489,7 @@ def ExternalV.topicEntries (x : ExternalV T) : List (String × HandleName × Ty)
   x.declarations.filterMap fun d => d.topic?.map fun (n, t) => (x.name, n, t)
 
 /-- A spec as `spec()` evaluates it, with each subscription's owner where a service or external declares its topic. -/
-structure UnresolvedSpec (T : TypeTable) where
+structure UnresolvedSpec (T : Signatures) where
   services : List (UnresolvedService T)
   externals : List (ExternalV T)
   topicsDeclared : ∀ v ∈ services, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
@@ -559,7 +580,7 @@ def UnresolvedSpec.canon (s : UnresolvedSpec T) : UnresolvedSpec T where
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
 /-- A spec check passed: its services resolved (`UnresolvedService.resolve`) and its externals. -/
-structure SpecV (T : TypeTable) where
+structure SpecV (T : Signatures) where
   services : List (ServiceV T)
   externals : List (ExternalV T)
 
@@ -589,7 +610,7 @@ structure BudgetV (N : Type) where
   limit : N
   ref : NodeRef
 
-structure ModelV (T : TypeTable) (N : Type) where
+structure ModelV (T : Signatures) (N : Type) where
   scopes : List (ScopeV T N)
   resourceLimit : N
   tryLimit : N
@@ -610,7 +631,7 @@ def ScopeV.boundsAt {N : Type} (sc : ScopeV T N) {d : Ty} (h : sc.data = d) : Bo
   { maxItems := sc.maxItems, except := h ▸ sc.except, maxSteps := sc.maxSteps }
 
 
-def Dsl.val (T : TypeTable) : Dsl → List Ty → Carrier
+def Dsl.val (T : Signatures) : Dsl → List Ty → Carrier
   | .fresh, _ => Dsl.base .fresh []
   | k, args =>
     let carrier : Type := match k, args with

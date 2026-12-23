@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Puts
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE
-variable {T : TypeTable}
+variable {T : Signatures}
 
 /-- A type's codes and what it is for one's handles to be in a table. -/
 structure Coded where

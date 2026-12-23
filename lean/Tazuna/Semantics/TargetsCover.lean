@@ -4,7 +4,7 @@ import Tazuna.Semantics.Emits
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 open Step
 
@@ -43,7 +43,7 @@ theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : Str
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
 theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (hP : SitesUnique P) (hv : v.Reach P W) {rules : RuleNames} (hr : RulesListed v rules) {s : State v}
+    (hv : v.Reach P W) {rules : RuleNames} (hr : RulesListed v rules) {s : State v}
     (hs : Step.PendingInv P s)
     (x : Input v) : ∀ c ∈ classes v x (step v s x), c ∈ targets P v rules := by
   intro c hc
@@ -116,9 +116,9 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
             exact inQ _ (List.mem_cons_of_mem _ (invalidRule_covered (hr.2 i payload n hn)))
         | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [responseClasses] at hc
     | response _ _ | event _ _ | clock _ | timer _ => simp [responseClasses] at hc
-  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, step_written hP hv hs x ev hev, rfl⟩))
+  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, step_written hv hs x ev hev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
-    obtain ⟨y, hy⟩ := (step_inv hP hv s hs x).shaped p hp
+    obtain ⟨y, hy⟩ := (step_inv hv s hs x).shaped p hp
     obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y
     rw [hy] at hx hn
     have hl : BehaviorTarget.request sh.external sh.name = .request p.line.external p.line.name := by
@@ -129,6 +129,6 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
 theorem targets_cover {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked P W v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
     ∀ c ∈ classes v x (step v s x), c ∈ targets P v (ruleNamesOf v) :=
-  classes_covered chk.sites chk.reach (rulesListed_ofIr v) hs x
+  classes_covered chk.reach (rulesListed_ofIr v) hs x
 
 end Tazuna.Ir

@@ -2,7 +2,7 @@ import Tazuna.Trace.Verify
 
 namespace Tazuna.Trace
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 

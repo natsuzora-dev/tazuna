@@ -2,7 +2,7 @@ import Tazuna.Semantics.StepReorder
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 def PartialBijection.Fixes (P : PartialBijection) (n : Nat) : Prop := ∀ c < n, P.rel c c
 

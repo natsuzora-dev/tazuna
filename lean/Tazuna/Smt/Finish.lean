@@ -5,7 +5,7 @@ import Tazuna.Smt.HandlerCall
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -91,7 +91,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 /-- A step's second half from the events' output `o`: the cascade settled from it, the pending table, the invariants,
 the instances' checks and fittings and the written bounds. -/
 def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
+    (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hfin := senv.ok.code.service
@@ -184,7 +184,7 @@ def finishFits {v : ServiceV T} [Runnable v] (S : Ty → Nat) (w : Written) (a1 
 
 open TermTable in
 theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
+    {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJ : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
     (encodeFinish L senv live h0 now fresh pending o).Keeps fun X r =>
       (∃ rest, r.1.val.events = o.val.events ++ rest) ∧
@@ -317,11 +317,11 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
         · simp [EndVals.result, hl1, hl2, Nat.add_assoc]
         · rw [f4.nextId]; simp [hl1, hl2, Nat.add_assoc]
 
-theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hP : SitesUnique P) (hv : v.Reach P W)
+theorem applyEvents_ok [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
     (a : Step.Acc v)
     (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List (v.event.den0 T)) :
     Step.PendingInv P (Step.applyEvents a evs).state ∧ Step.QueueOk P (Step.applyEvents a evs) :=
-  ⟨Step.applyEvents_inv hP hv evs a hinv, Step.applyEvents_queue hP hv evs a hinv (by simp [Step.QueueOk, hown])⟩
+  ⟨Step.applyEvents_inv hv evs a hinv, Step.applyEvents_queue hv evs a hinv (by simp [Step.QueueOk, hown])⟩
 
 end
 

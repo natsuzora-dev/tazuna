@@ -3,7 +3,7 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -28,8 +28,9 @@ theorem LayoutFacts.relV_entry {L : Layout} {v : ServiceV T} (lf : LayoutFacts v
   have hy : Adt.toAlts (n := .declared .pending) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val lf.table) lf.table vs).1) lf.altsAt.symm)
         (Ty.upAlts (T := lf.table) _ hsf' (Ty.pullAlts lf.decl hw (cast e y))) := by
-    simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts, cast_cast]
-    rfl
+    simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts]
+    exact eq_of_heq ((cast_heq _ _).trans
+      ((cast_heq _ _).trans ((cast_heq _ _).trans ((cast_heq _ _).trans (cast_heq _ _)))).symm)
   have hent : lf.entry y = Ty.upAlts (T := T) _ hsf (cast e y) := by
     simp only [LayoutFacts.entry, Ty.upAlts, cast_cast]
   refine (RelWith_adt (m := .declared .pending) (a := []) L).trans (exists_congr fun dd => exists_congr fun n =>
@@ -52,7 +53,7 @@ section
 variable {e : Ty} {L : Layout}
 
 def siteMatch {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (k : SiteKey) : Bool :=
-  s.site == k.site && (Ty.sames Γ k.Γ).isSome
+  s.source.1 == k.site && (Ty.sames Γ k.Γ).isSome
 
 def requesterSame {ks ks' : List Ty} : RequesterShape ks → RequesterShape ks' → Bool
   | .machine n k, .machine n' k' => n == n' && (Ty.same k k').isSome
@@ -99,10 +100,10 @@ theorem machineKey_rel {d e : Ty} (m : MachineV T d e) (k : m.key.den0 T) {zk : 
     RelStructureFree L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   (RelWith_tuple L).2 ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩
 
-theorem fits_pending {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {sh : PendingShape T e}
-    (hsh : sh.InSites P) {ks : List Ty} {sd : RequesterShape ks} {key : ExternalKey} {x : String}
+theorem fits_pending {e : Ty} {sh : PendingShape T e}
+    {ks : List Ty} {sd : RequesterShape ks} {key : ExternalKey} {x : String}
     (hfit : sh.fits ⟨ks, sd⟩ key x = true)
-    {xr : ExternalRequestV T e} (hreach : (RequestV.external xr).Reach P) {vals : List Val}
+    {xr : ExternalRequestV T e} {vals : List Val}
     (hh : key.Holds L xr vals) (kv : (Ty.tuple ks).den0 T) {zkv : Val}
     (hK : RelStructureFree L (.tuple ks) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens T sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
@@ -110,7 +111,7 @@ theorem fits_pending {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {sh : 
   obtain ⟨⟨ext, name, payload, result, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
   obtain ⟨rname, rpayload, rresult, rrej, rvalue, rens, ronA⟩ := xr
   obtain ⟨kev, kname, kpayload, kresult, krej, kens, ⟨ksite, kΓ⟩⟩ := key
-  obtain ⟨⟨rΓ, ⟨rs, rG, rdefs, rhΓ, rbody⟩, renv⟩, rht⟩ := ronA
+  obtain ⟨⟨rΓ, rs, renv⟩, rht⟩ := ronA
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, rfl, hvi, hva, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6
   subst h1 h2 h3 h4
@@ -120,12 +121,10 @@ theorem fits_pending {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {sh : 
   · obtain rfl := eq_of_same hin
     obtain rfl := eq_of_same hout
     subst hrej
-    subst h5 h6 hans1
+    subst h6
     obtain rfl := eq_of_sames hans2
-    dsimp only at hvi hva hens hreach
-    obtain ⟨hrA, hrE, -⟩ := hreach
-    obtain ⟨hsA, hsE⟩ := hsh
-    obtain ⟨⟨⟩, hA⟩ := Fun.eq_siteFn hP _ onA hrA hsA rfl
+    dsimp only at hvi hva hens
+    obtain ⟨⟨⟩, hA⟩ := Fun.eq_siteFn ⟨⟨_, rs, renv⟩, rht⟩ onA (h5.trans hans1.symm)
     cases rens with
     | command =>
       cases kens
@@ -141,18 +140,18 @@ theorem fits_pending {P : List (AnySite T)} (hP : SitesUnique P) {e : Ty} {sh : 
         rw [hA]
         rfl
     | query f =>
-      obtain ⟨⟨fΓ, ⟨fs, fG, fdefs, fhΓ, fbody⟩, fenv⟩, fht⟩ := f
+      obtain ⟨⟨fΓ, fs, fenv⟩, fht⟩ := f
       cases kens with
       | query sk =>
         obtain ⟨sks, skΓ⟩ := sk
         cases ens with
         | query es =>
           obtain ⟨eΓ, es⟩ := es
-          obtain ⟨rfl, rfl, hve⟩ := hens
-          obtain ⟨hes, hesΓ⟩ : es.site = fs ∧ (Ty.sames eΓ fΓ).isSome = true := by
-            cases h : es.site == fs <;> simp_all [Ensures.get?]
+          obtain ⟨hfs, rfl, hve⟩ := hens
+          obtain ⟨hes, hesΓ⟩ : es.source.1 = sks ∧ (Ty.sames eΓ fΓ).isSome = true := by
+            cases h : es.source.1 == sks <;> simp_all [Ensures.get?]
           obtain rfl := eq_of_sames hesΓ
-          obtain ⟨⟨⟩, hE⟩ := Fun.eq_siteFn hP _ es (hrE _ rfl) (hsE ⟨eΓ, es⟩ rfl) hes.symm
+          obtain ⟨⟨⟩, hE⟩ := Fun.eq_siteFn ⟨⟨_, fs, fenv⟩, fht⟩ es (hfs.trans hes.symm)
           refine ⟨Ty.up (.tuple _) (PendingShape.hStructureFree _) (kv, rvalue, fenv, renv, ()),
             relStructureFrees_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, (RelWith_tuple L).2 hve, _, _, rfl, (RelWith_tuple L).2 hva, rfl⟩, ?_⟩
           simp only [PendingShape.pending]
@@ -281,18 +280,14 @@ theorem fits_of_atShapes {shs : List (PendingShape T e)} {ks : List Ty} {sd : Re
 def ShapesHold {v : ServiceV T} (shs : List (PendingShape T v.event)) (ds : List (String × (ExternalDeclaredV T))) : Prop :=
   ∀ x, Tazuna.Ir.FromRequester v x → ShapedFrom shs ds x.1 x.2
 
-theorem shapesHold_shapes {v : ServiceV T} {P : List (AnySite T)} {W : NodeRef → Prop} (hP : SitesUnique P)
-    (hv : v.Reach P W) :
-    ShapesHold (shapes v) v.declared := by
+theorem shapesHold_shapes {v : ServiceV T} : ShapesHold (shapes v) v.declared := by
   intro ⟨snd, req⟩ hf xr x h hx id
   dsimp only at h hf
   subst h
-  exact atShapes_start hP hv hf hx id
+  exact atShapes_start hf hx id
 
-theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
-    (hP : SitesUnique P)
-    (hv : v.Reach P W) : ShapesHold lf.shapes v.declared :=
-  lf.shapes_eq ▸ shapesHold_shapes hP hv
+theorem LayoutFacts.shapesHold {v : ServiceV T} (lf : LayoutFacts v) : ShapesHold lf.shapes v.declared :=
+  lf.shapes_eq ▸ shapesHold_shapes
 
 theorem LayoutFacts.inSites {v : ServiceV T} (lf : LayoutFacts v) {P : List (AnySite T)} {W : NodeRef → Prop}
     (hv : v.Reach P W) :
@@ -378,15 +373,15 @@ theorem entryT_keeps {t : TermTable} (dE dP dk : Nat) (dflt : TmIn t (.dt dP)) (
 
 /-- An external request's pending entry, as `entryT_keeps` gives its value `w`: related to the entry of the shape the
 request was made in, whose pending is the request's. -/
-theorem entry_rel {X : TermTable} {M : SolverModel} {Q : List (AnySite T)} (hQ : SitesUnique Q) {v : ServiceV T}
-    (lf : LayoutFacts v) {ks : List Ty} (sd : RequesterShape ks) (hshs : ∀ sh ∈ lf.shapes, sh.InSites Q)
+theorem entry_rel {X : TermTable} {M : SolverModel} {v : ServiceV T}
+    (lf : LayoutFacts v) {ks : List Ty} (sd : RequesterShape ks)
     {ds : List (String × (ExternalDeclaredV T))} {os : Owners L v.event ds} {js : List (Option Nat)}
     (hjs : shapeIdxs lf.shapes os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [v.event]) = some (dE, nE))
     (hPE : L.find? pendingEntry = some (dP, nP))
     (kv : (Ty.tuple ks).den0 T) {keyT : List (Σ s, Tm s)}
     (hK : RelStructureFree L (.tuple ks) kv (.ctor dk 0 (X.dens M keyT)))
-    {req : RequestV T v.event} (hr : req.Reach Q) (hat : ShapedFrom lf.shapes ds (sd.requester kv) req)
+    {req : RequestV T v.event} (hat : ShapedFrom lf.shapes ds (sd.requester kv) req)
     (hreq : req.isExternal = true) {reqT : Tm (.dt dE)}
     (heff : RelV L (.dsl .request [v.event]) req (X.den M reqT.id)) (id : Nat) {w : Val}
     (hw : ∀ vals i key j, X.den M reqT.id = .ctor dE (0 + i) vals →
@@ -407,7 +402,7 @@ theorem entry_rel {X : TermTable} {M : SolverModel} {Q : List (AnySite T)} (hQ :
     rw [hfind] at hj
     obtain ⟨hlt, hfit, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hfind
     have hsh : lf.shapes[j]? = some lf.shapes[j] := List.getElem?_eq_getElem hlt
-    obtain ⟨fx, hrel, hpend⟩ := fits_pending hQ (hshs _ (List.getElem_mem hlt)) hfit hr hh kv hK id
+    obtain ⟨fx, hrel, hpend⟩ := fits_pending hfit hh kv hK id
     refine ⟨xr, _, rfl, hown, lf.unentry (pendingInj lf.shapes j hsh fx), ?_, ?_⟩
     · obtain ⟨-, -, -, -, -, -, vi, ve, va, rfl, -⟩ := hh
       rw [hw [vi, ve, va] i key j (by rw [hz, Nat.zero_add]) (List.getElem?_zip_eq_some.2 ⟨hki, hj⟩)]

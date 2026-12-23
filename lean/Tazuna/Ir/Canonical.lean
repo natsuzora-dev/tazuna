@@ -43,7 +43,5 @@ def pats {ts Δ : List Ty} : Pats T ts Δ → String → String
   | .cons p ps, out => pats ps (pat p (atom "," out))
 end
 
-def siteId (s : SiteId) (out : String) : String := atom (toString s.ordinal) out
-
 end Tazuna.Ir.Canonical
 

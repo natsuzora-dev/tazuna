@@ -4,7 +4,7 @@ import Tazuna.Explore.Witness
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
@@ -251,7 +251,7 @@ end Tazuna.Cli
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
@@ -303,10 +303,10 @@ theorem explored_faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : Serv
   obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
-def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
+def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explored r.spec.checked)) := do
   let cm := r.cm
   let name := r.name
-  let c := cm.checked
+  let c := r.spec.checked
   let mut services : Array (ServiceTargets c) := #[]
   let mut states := 0
   let mut stepsRun := 0
@@ -320,7 +320,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
       services := services.push ⟨sv, runs⟩
       continue
     let sc := (cm.scope v sv.mem).1
-    let tries := triesOf c sc v
+    let tries := triesOf sc v
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
@@ -372,7 +372,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
                 rw [he]; simp)) h.depth
             | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.later path (·.trace chk) (fun _ => ()) looked
-      let flow : Flow r.table t := match met, r.stages with
+      let flow : Flow r.program t := match met, r.stages with
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
       judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }

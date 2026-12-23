@@ -2,7 +2,7 @@ import Tazuna.Semantics.Value
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 mutual
 /-- The values a pattern binds, the first binding innermost, when it matches. -/

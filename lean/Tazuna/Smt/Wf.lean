@@ -4,7 +4,7 @@ import Tazuna.Smt.Decode
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir
 
@@ -269,7 +269,7 @@ theorem SortedAltsMem_congr (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (
       (and_congr_right' (SortedAltsMem_congr d (k + 1) vs w fun b hb => h b _)))
 
 /-- Weakening: pushing a declaration keeps `Sorted` of a type within the table before it. -/
-theorem Sorted_push (d : CheckedDecl T.has) : (t : Ty) → t.within T.has = true → (w : Val) →
+theorem Sorted_push {T : Ir.TypeTable} (d : CheckedDecl T.has) : (t : Ty) → t.within T.has = true → (w : Val) →
     (Sorted L (T.push d) t w ↔ Sorted L T t w)
   | .tuple ts, h, w => by
     have hw := Ty.within_tuple.1 h

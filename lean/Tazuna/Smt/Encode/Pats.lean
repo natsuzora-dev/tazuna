@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Rels
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE
-variable {T : TypeTable} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout}
 
 theorem dens_sels {ts : List Ty} {d k : Nat} {t X : TermTable} {x : TmIn t (.dt d)} {r : SlotItems (ts.map L.sort)}
     (hr : ∀ M, r.dens X M = (List.range' 0 (ts.map L.sort).length).map fun i => M.sel d k i (X.den M x.id))

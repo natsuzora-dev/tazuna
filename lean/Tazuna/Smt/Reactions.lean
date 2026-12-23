@@ -2,7 +2,7 @@ import Tazuna.Smt.PendingStarts
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -106,23 +106,22 @@ theorem applyContextT_keeps (hrd : d.isStructureFree T = true) (h : (Ty.applyCon
 
 /-- What the reactions' slots and their condition claim, called on the data `dat`, the time and the event: the
 condition is exact for every reaction fitting there and, where it holds, the reactions' requests are sent. -/
-def ReactionsAt (X : TermTable) (M : SolverModel) (P : List (AnySite T)) {v : ServiceV T} (lf : LayoutFacts v)
+def ReactionsAt (X : TermTable) (M : SolverModel) {v : ServiceV T} (lf : LayoutFacts v)
     (ds : List (String × (ExternalDeclaredV T))) (xs : List (ReactionV T d v.event)) {t u : TermTable} (n q : TmIn t .int)
     (r : SendsIn L T v.event u × TmIn u .bool) (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T) : Prop :=
   (X.Holds M r.2.tm ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
-  ((∀ x ∈ xs, x.react.Reach P) →
-    (∀ x ∈ xs, ∀ req, req.Reach (x.react.uses sitesC) → ShapedFrom lf.shapes ds (.reaction x.name) req) →
+  ((∀ x ∈ xs, ∀ req, req.Reach (x.react.entry (T.code.uses sitesC)) → ShapedFrom lf.shapes ds (.reaction x.name) req) →
     ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → X.Holds M r.2.tm →
       SentAt X M lf ds r.1 (reactionRequests xs ev dat tnow) n0 q0)
 
-theorem ReactionsAt.nil {X : TermTable} {P : List (AnySite T)} {v : ServiceV T} {lf : LayoutFacts v}
+theorem ReactionsAt.nil {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v}
     {ds : List (String × (ExternalDeclaredV T))} {t u : TermTable} {n q : TmIn t .int} {h : t.Le u} {c : TmIn u .bool}
     (hc : X.den M c.id = .bool true) {dat : d.den0 T} {tnow : Int} {ev : v.event.den0 T} :
-    ReactionsAt (L := L) X M P lf ds [] n q (.none (n.lift h) (q.lift h), c) dat tnow ev :=
-  ⟨by simp [TermTable.Holds, show X.den M c.tm.id = .bool true from hc, Val.toBool], fun _ _ _ _ hn hq _ => .none hn hq⟩
+    ReactionsAt (L := L) X M lf ds [] n q (.none (n.lift h) (q.lift h), c) dat tnow ev :=
+  ⟨by simp [TermTable.Holds, show X.den M c.tm.id = .bool true from hc, Val.toBool], fun _ _ _ hn hq _ => .none hn hq⟩
 
-theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
+theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
+    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) (E : ReactionsEnv L T d v.event) {X0 : TermTable}
     (hctx : (Ty.reactionContext d).isStructureFree T = true) (hed : v.event.isStructureFree T = true) :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
@@ -132,7 +131,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     (reactionSlots L lf os senv E xs rcs hcs h0 cx evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L _ (Ty.up _ hctx (.inl (dat, tnow, ()))) (X.den M cx.id) →
-        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M P lf ds xs n q r dat tnow ev
+        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf ds xs n q r dat tnow ev
   | [], .nil, _, _, _, _, _, _, _, _ => .bind (G.lit_keeps _) fun _ _ hc X hX M _ _ _ _ _ => .nil (hc X hX M)
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, evT, dflt, n, q => by
     rw [reactionSlots]
@@ -140,9 +139,9 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
     refine .bind (HandlerDef.callOpenIn_apply hrc h0 _) fun h1 l hl => ?_
     refine .bind (G.knownList_keeps E.requests.h _) fun h2 LS hLS => ?_
     refine .bind (splitItems_keeps (T := T) senv.requests senv.hE _) fun h3 SP hSP => ?_
-    refine .bind (externalSlots_keeps senv hP (.reaction x.name) hshs rfl _ _ _ _ _ _) fun h4 N hN => ?_
+    refine .bind (externalSlots_keeps senv (.reaction x.name) rfl _ _ _ _ _ _) fun h4 N hN => ?_
     refine .bind (ownSlots_keeps (T := T) _ _ _) fun h5 O hO => ?_
-    refine .bind (reactionSlots_keeps hP hshs os senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
+    refine .bind (reactionSlots_keeps os senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
     refine .bind (G.andT_holds _ _) fun h7 c hc => .bind (G.andT_holds _ _) fun h8 c' hc' X hX => ?_
     intro M dat tnow ev hcx hev
     have x8 := (Build.le _).trans hX
@@ -161,7 +160,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
       ⟨_, _, rfl, relV_up _ _ _ _ hcx, _, _, rfl, relV_up _ _ _ _ hev, rfl⟩
     have hcH : X.Holds M c'.tm ↔ X.Holds M rc.fits ∧ X.Holds M l.2.tm ∧ X.Holds M r.2.tm := by
       rw [hc' X x8 M]; exact and_congr_right fun _ => hc X x7 M
-    refine ⟨?_, fun hreach hshaped n0 q0 hn0 hq0 hc => ?_⟩
+    refine ⟨?_, fun hshaped n0 q0 hn0 hq0 hc => ?_⟩
     · refine hcH.trans ?_
       rw [IH.1, hfX, hf0, List.forall_mem_cons]
       constructor
@@ -171,22 +170,21 @@ theorem reactionSlots_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesU
         exact ⟨p0, (hl' (hf0.2 p0)).1.2 p1, p2⟩
     obtain ⟨hc0, hc1, hc2⟩ := hcH.1 hc
     obtain ⟨sv, hSd, hh⟩ := hLS X x2 M (x.requestsAt ev dat tnow) ((hl' (hfX.1 hc0)).2 hc1)
-    have hr1 := ReactionV.reach_requestsAt P x (hreach x (by simp)).used ev dat tnow
     have hat1 : ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom lf.shapes ds (.reaction x.name) req := fun req he =>
       hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev dat tnow req he)
     obtain ⟨sv1, hd1, hh1⟩ := hSP X x3 M sv _ hSd hh false
     obtain ⟨sv2, hd2, hh2⟩ := hSP X x3 M sv _ hSd hh true
     obtain ⟨hn1, hnews1⟩ := hN X x4 M (.reaction x.name) sv1 _ n0 hd1 hh1
-      (fun y hy => hr1 y (List.mem_filter.1 hy).1) (fun y hy => hat1 y (List.mem_filter.1 hy).1)
+      (fun y hy => hat1 y (List.mem_filter.1 hy).1)
       (fun y hy => by simpa using (List.mem_filter.1 hy).2)
       (fun _ => ⟨(), rfl, (RelWith_tuple L).2 ⟨E.unit.d, E.unit.n, [], E.unit.h, rfl, rfl⟩⟩) (fun _ => hn0)
     obtain ⟨hq1, hown1⟩ := hO X x5 M sv2 _ q0 hd2 hh2 (fun _ => hq0)
     simp only [reactionRequests, List.flatMap_cons]
     exact SentAt.append (.of_sides ⟨hn1 hn0, hnews1⟩ ⟨hq1 hq0, hown1⟩) fun n1 q1 hn1 hq1 =>
-      IH.2 (fun y hy => hreach y (by simp [hy])) (fun y hy => hshaped y (by simp [hy])) n1 q1 hn1 hq1 hc2
+      IH.2 (fun y hy => hshaped y (by simp [hy])) n1 q1 hn1 hq1 hc2
 
-theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : SitesUnique P) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
+theorem encodeReactions_keeps {v : ServiceV T} {lf : LayoutFacts v}
+    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) {X0 : TermTable} (hrd : d.isStructureFree T = true)
     (hed : v.event.isStructureFree T = true) :
     (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
@@ -196,7 +194,7 @@ theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : Site
     (encodeReactions L lf os senv xs rcs hcs R h0 data now evT dflt n q).Keeps fun X r =>
       ∀ M (dat : d.den0 T) (tnow : Int) (ev : v.event.den0 T),
         RelV (T := T) L d (Ty.up _ hrd dat) (X.den M data.id) → X.den M now.id = .int tnow →
-        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M P lf ds xs n q r dat tnow ev
+        RelV (T := T) L v.event (Ty.up _ hed ev) (X.den M evT.id) → ReactionsAt X M lf ds xs n q r dat tnow ev
   | [], .nil, _, _, _, _, _, _, _, _, _, _ => by
     rw [encodeReactions]
     exact .bind (G.lit_keeps _) fun _ _ hc X hX M _ _ _ _ _ _ => .nil (hc X hX M)
@@ -206,7 +204,7 @@ theorem encodeReactions_keeps {v : ServiceV T} {P : List (AnySite T)} (hP : Site
       simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_cons, Bool.and_eq_true] at hps; exact hps.1
     rw [encodeReactions]
     refine .bind (reactionContextT_keeps hrd hctx _ _ _) fun h1 cx hcx => fun X hX M dat tnow ev hd hn he => ?_
-    exact reactionSlots_keeps hP hshs os senv _ hctx hed (x :: xs) rcs hcs _ _ _ _ _ _ X hX M dat tnow ev
+    exact reactionSlots_keeps os senv _ hctx hed (x :: xs) rcs hcs _ _ _ _ _ _ X hX M dat tnow ev
       (hcx X ((Build.le _).trans hX) M dat tnow hd hn) he
 
 end

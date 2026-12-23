@@ -3,17 +3,17 @@ import Tazuna.Smt.State
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
-structure FoundColl (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) where
+structure FoundColl (L : Layout) (T : Signatures) (t : Ty) (items : List Ty) where
   d : Nat
   n : Nat
   dt : Nat
   h : collD L T t items = .ok (d, n, dt)
 
-def FoundColl.of (L : Layout) (T : TypeTable) (t : Ty) (items : List Ty) : Except EncodeGaps (FoundColl L T t items) :=
+def FoundColl.of (L : Layout) (T : Signatures) (t : Ty) (items : List Ty) : Except EncodeGaps (FoundColl L T t items) :=
   match h : collD L T t items with
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r

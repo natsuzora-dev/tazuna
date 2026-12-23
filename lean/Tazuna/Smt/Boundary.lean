@@ -10,12 +10,10 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
-
 open Tazuna.Ir
 
 section
-variable {L : Layout} (hL : SortedLayout L T)
+variable {T : Signatures} {L : Layout} (hL : SortedLayout L T)
 include hL
 
 theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} (hc : (L.find? (.table k w)).isSome = true)
@@ -30,6 +28,12 @@ theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} 
   · rfl
   · rename_i hn
     exact absurd hb (hn _ _ _ _ hc)
+
+end
+
+section
+variable {T : Program} {L : Layout} (hL : SortedLayout L T)
+include hL
 
 theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
     (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (noInstances L ms).isSome
@@ -47,12 +51,14 @@ theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.ev
 
 end
 
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
+
 theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFacts v) {bnd : BoundsV T Nat v.data}
     (hv : v ∈ c.spec.services)
     (he : (embedV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
     (initState (Layout.ofService lf bnd) lf).isSome := by
   have hk := c.checked v hv
-  have hs := stepTys_has (bnd := bnd) c.program.defs hk lf
+  have hs := stepTys_has (bnd := bnd) hk lf
   have hL := sorted_ofService (bnd := bnd) lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨-, hw1, ht1, hf1⟩ := Layout.HasWith_table.1 (hs pendingTable (by simp [stepTys]))

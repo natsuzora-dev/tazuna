@@ -194,7 +194,7 @@ theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken 
 end
 
 section
-variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
+variable {T : Ir.Program} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L P v lf}
 
 /-- A question about a target whose goal folds to `false` fails in every model. -/

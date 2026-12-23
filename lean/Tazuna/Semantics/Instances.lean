@@ -2,7 +2,7 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 section
 variable {d e : Ty}

@@ -42,7 +42,7 @@ def pairsOf {α β : Type} (vs : List β) : List α → List (List (α × β))
   | [] => [[]]
   | k :: ks => vs.flatMap fun x => (pairsOf vs ks).map ((k, x) :: ·)
 
-variable {T : TypeTable}
+variable {T : Program}
 
 /-- Every tuple whose `k`-th value (counting from `k0`) is one of `f t _ k`, in order (the first value varies slowest). -/
 def tupleChoices {D : Dsl → List Ty → Carrier} : (ts : List Ty) →

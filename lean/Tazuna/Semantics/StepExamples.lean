@@ -1,154 +1,246 @@
-import Tazuna.Semantics.Builtin
+import Tazuna.Semantics.Handwritten
 import Tazuna.Semantics.Uses
 import Tazuna.Semantics.FaultSends
 
-namespace Tazuna.Ir
-
-variable {T : TypeTable}
-
-def Fun.closed {t : Ty} (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) : Fun T t := ⟨⟨[], ⟨⟨⟨⟨"", []⟩, 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
-
-def RequestFun.closed {ps : List Ty} {r : Ty} (body : Expr T [] [] (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree T = true := by rfl)
-    (hr : r.isStructureFree T = false := by rfl) : RequestFun T ps r :=
-  ⟨⟨[], ⟨⟨⟨⟨"", []⟩, 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
-
-end Tazuna.Ir
-
 namespace Tazuna.Ir.StepExamples
-
-/-- The examples' declaration table: the prelude alone. -/
-abbrev T : TypeTable := TypeTable.empty
 
 local instance : Coe String HandleName := ⟨fun s => ⟨"examples", s⟩⟩
 
 open Step
 
-private def I (x : Int) : Int := x
-private def ruleV {t : Ty} (n : String) (body : Expr T [] [t] Ty.bool) (h : inDomain n = true := by decide)
-    (ht : (Ty.fn [t] Ty.bool).isStructureFree T = true := by rfl) : RuleV T t :=
-  { name := ⟨n, h⟩, holds := .closed (.lam body) ht, ref := default }
-private def dataE {Γ : List Ty} (x : Expr T [] Γ (Ty.commandContext .int .int .int)) : Expr T [] Γ .int :=
+abbrev watchT : Ty := .tuple [.int, Ty.option (.point .ms)]
+
+/-- The type of each function the examples keep; none captures a value. -/
+def siteTys : List Ty := [
+  .fn [Ty.result .int .str] (.list .int),
+  .fn [.int] .bool,
+  .fn [Ty.ownCommandContext .int .int] (Ty.result (.list .int) .str),
+  .fn [Ty.ownAfter .int .int] .bool,
+  .fn [Ty.result Ty.nil .str] (.list .int),
+  .fn [.str, .int] .bool,
+  .fn [.int] (.list .int),
+  .fn [.int, .int] .bool,
+  .fn [.int] (.list .int),
+  .fn [.int] (.bag .int),
+  .fn [Ty.machineContext .int .int watchT, .int] (Ty.next watchT),
+  .fn [Ty.timerContext .int .int watchT] (Ty.option (Ty.timer watchT)),
+  .fn [Ty.machineContext .int .int watchT] (.list (.dsl .request [.int])),
+  .fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str),
+  .fn [Ty.after .int .int .int] .bool,
+  .fn [Ty.queryContext .int .int .int] .int,
+  .fn [Ty.applyContext .int, .int] .int,
+  .fn [.int] .int,
+  .fn [.int] .bool,
+  .fn [Ty.reactionContext .int, .int] (.list (.dsl .request [.int])),
+  .fn [Ty.machineContext .int .int watchT] (.list (.dsl .request [.int])),
+  .fn [.str, .int] .bool,
+  .fn [.bag .int] (.bag .int),
+  .fn [Ty.machineContext (.bag .int) .int .int, .int] (Ty.next .int),
+  .fn [Ty.machineContext (.bag .int) .int .int] (.list (.dsl .request [.int])),
+  .fn [Ty.applyContext (.bag .int), .int] (.bag .int),
+  .fn [.int, .int] (Ty.option (.point .ms)),
+  .fn [.int] .bool,
+  .fn [.int] .bool,
+  .fn [.int] .bool,
+  .fn [.int, .int] .bool,
+  .fn [.int, .int] .bool,
+  .fn [.int, .int] .bool]
+
+def siteAt (i : Nat) : SiteName := ⟨⟨"examples", []⟩, i⟩
+
+def signatures : List Signature := siteTys.zipIdx.map fun (t, i) => .site (siteAt i) [] t
+
+theorem lawful : Handwritten.Lawful TypeTable.empty signatures where
+  nodup := by decide +kernel
+  captures := fun s hs => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hs; exact ⟨rfl, rfl, rfl⟩
+
+/-- The examples' types, the prelude alone, and the functions they keep. -/
+abbrev T0 : Signatures := Handwritten.signatures TypeTable.empty lawful
+
+def dataE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.commandContext .int .int .int)) : Expr T0 n Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
-private def payloadE {Γ : List Ty} (x : Expr T [] Γ (Ty.commandContext .int .int .int)) : Expr T [] Γ .int :=
+def payloadE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.commandContext .int .int .int)) : Expr T0 n Γ .int :=
   .field (ft := .int) "payload" 2 (by simp) x default
-private def ownDataE {Γ : List Ty} (x : Expr T [] Γ (Ty.ownCommandContext .int .int)) : Expr T [] Γ .int :=
+def ownDataE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.ownCommandContext .int .int)) : Expr T0 n Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
-private def ownPayloadE {Γ : List Ty} (x : Expr T [] Γ (Ty.ownCommandContext .int .int)) : Expr T [] Γ .int :=
+def ownPayloadE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.ownCommandContext .int .int)) : Expr T0 n Γ .int :=
   .field (ft := .int) "payload" 1 (by simp) x default
-private def applyDataE {Γ : List Ty} {d : Ty} (x : Expr T [] Γ (Ty.applyContext d)) : Expr T [] Γ d :=
+def applyDataE {n : Nat} {Γ : List Ty} {d : Ty} (x : Expr T0 n Γ (Ty.applyContext d)) : Expr T0 n Γ d :=
   .field (ft := d) "data" 0 (by simp) x default
-private def queryDataE {Γ : List Ty} (x : Expr T [] Γ (Ty.queryContext .int .int .int)) : Expr T [] Γ .int :=
+def queryDataE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ (Ty.queryContext .int .int .int)) : Expr T0 n Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
 
-private def iteE {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (a b : Expr T [] Γ r) : Expr T [] Γ r :=
+def iteE {n : Nat} {Γ : List Ty} {r : Ty} (c : Expr T0 n Γ Ty.bool) (a b : Expr T0 n Γ r) : Expr T0 n Γ r :=
   .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
     ⟨4, rfl⟩ default
-private def mctxE {Γ : List Ty} {k st d : Ty} (label : String) (n : Fin 4) (x : Expr T [] Γ (Ty.machineContext d k st)) :
-    Expr T [] Γ ([d, k, st, .point .ms].get n) :=
-  .field label n.val (by intro fs h; simp at h; subst h; rcases n with ⟨_ | _ | _ | _ | n, hn⟩ <;> first | rfl | omega) x default
-private def tctxE {Γ : List Ty} {k st d : Ty} (label : String) (n : Fin 3) (x : Expr T [] Γ (Ty.timerContext d k st)) :
-    Expr T [] Γ ([d, k, st].get n) :=
-  .field label n.val (by intro fs h; simp at h; subst h; rcases n with ⟨_ | _ | _ | _ | n, hn⟩ <;> first | rfl | omega) x default
-private def enterE {Γ : List Ty} {st : Ty} (x : Expr T [] Γ st) : Expr T [] Γ (Ty.next st) :=
+def mctxE {n : Nat} {Γ : List Ty} {k st d : Ty} (label : String) (i : Fin 4) (x : Expr T0 n Γ (Ty.machineContext d k st)) :
+    Expr T0 n Γ ([d, k, st, .point .ms].get i) :=
+  .field label i.val (by intro fs h; simp at h; subst h; rcases i with ⟨_ | _ | _ | _ | i, hi⟩ <;> first | rfl | omega) x default
+def tctxE {n : Nat} {Γ : List Ty} {k st d : Ty} (label : String) (i : Fin 3) (x : Expr T0 n Γ (Ty.timerContext d k st)) :
+    Expr T0 n Γ ([d, k, st].get i) :=
+  .field label i.val (by intro fs h; simp at h; subst h; rcases i with ⟨_ | _ | _ | _ | i, hi⟩ <;> first | rfl | omega) x default
+def enterE {n : Nat} {Γ : List Ty} {st : Ty} (x : Expr T0 n Γ st) : Expr T0 n Γ (Ty.next st) :=
   .ctor ⟨1, by simp⟩ (.cons x .nil) default
-private def noTimersE {Γ : List Ty} {st : Ty} : Expr T [] Γ (Ty.option (Ty.timer st)) :=
+def noTimersE {n : Nat} {Γ : List Ty} {st : Ty} : Expr T0 n Γ (Ty.option (Ty.timer st)) :=
   .ctor ⟨1, by simp⟩ .nil default
-private def timerE {Γ : List Ty} {st : Ty} (d : Expr T [] Γ (.point .ms)) (x : Expr T [] Γ st) :
-    Expr T [] Γ (Ty.option (Ty.timer st)) :=
+def timerE {n : Nat} {Γ : List Ty} {st : Ty} (d : Expr T0 n Γ (.point .ms)) (x : Expr T0 n Γ st) :
+    Expr T0 n Γ (Ty.option (Ty.timer st)) :=
   .ctor ⟨0, by simp⟩ (.cons (.ctor ⟨0, by simp⟩
     (.cons d (.cons x .nil)) default) .nil) default
 
-private def someE {Γ : List Ty} {t : Ty} (x : Expr T [] Γ t) : Expr T [] Γ (Ty.option t) :=
+def someE {n : Nat} {Γ : List Ty} {t : Ty} (x : Expr T0 n Γ t) : Expr T0 n Γ (Ty.option t) :=
   .ctor ⟨0, by simp⟩ (.cons x .nil) default
-private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) :
-    Expr T [] Γ (.dsl .closure [t]) :=
-  .close ⟨⟨⟨"examples", []⟩, n⟩, "", "", default⟩ .nil rfl rfl ht body
+def keptE {n : Nat} {Γ : List Ty} {t : Ty} (i : Nat) (h : signatures[i]? = some (.site (siteAt i) [] t) := by rfl) (hi : i < n := by omega)
+    (ht : t.isStructureFree T0 = true := by rfl) : Expr T0 n Γ (.dsl .closure [t]) :=
+  .close (Handwritten.site (siteAt i) i h hi) .nil ht
 
-def pingE {Γ : List Ty} : Expr T [] Γ (.dsl .request [.int]) :=
+def pingE {n : Nat} {Γ : List Ty} (hn : 0 < n := by omega) : Expr T0 n Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalCommand [.int, .str, .int, .str] rfl default)
     (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl ⟨default, ⟨"examples", "ping"⟩⟩) .nil)
-      (.cons (.str (str! "hi"))
-        (.cons (keptE 1 (.lam (.case (.var .here)
-          (.cons (.ctor ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil) default)
-            (.cons (.ctor ⟨1, by decide⟩ (.cons .wild .nil)) (.list .nil default) .nil)) ⟨4, rfl⟩ default)))
-          .nil)))
+      (.cons (.str (str! "hi")) (.cons (keptE 0) .nil)))
 
-private abbrev watchT : Ty := .tuple [.int, Ty.option (.point .ms)]
-private def countE {Γ : List Ty} (x : Expr T [] Γ watchT) : Expr T [] Γ .int := .index x ⟨0, by decide⟩ default
-private def dueE {Γ : List Ty} (x : Expr T [] Γ watchT) : Expr T [] Γ (Ty.option (.point .ms)) := .index x ⟨1, by decide⟩ default
+def countE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ watchT) : Expr T0 n Γ .int := .index x ⟨0, by decide⟩ default
+def dueE {n : Nat} {Γ : List Ty} (x : Expr T0 n Γ watchT) : Expr T0 n Γ (Ty.option (.point .ms)) := .index x ⟨1, by decide⟩ default
 
-def watch : MachineV T .int .int :=
-  { name := "watch", key := .int, state := watchT,
-    instances := .closed (.lam (.call (.prim .bagFromList [.int] rfl default)
-      (.cons (iteE (.bin .lt (.int 0) (.var .here) default) (.list (.cons (.int 0) .nil) default) (.list .nil default)) .nil))),
-    initial := ((0 : Int), .inr (.inl ()), ()),
-    on := .closed (.lam (enterE (.tuple (.cons (.bin .add (countE (mctxE "state" 2 (.var .here))) (.int 1) default)
-      (.cons (someE (.call (.prim .instantAdd [] rfl default) (.cons (mctxE "now" 3 (.var .here)) (.cons (.call (.prim .durationMilliseconds [] rfl default) (.cons (.int 10) .nil)) .nil))))
-        .nil)) default))),
-    timers := some ⟨.closed (.lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 2 (.var .here))) (.int 1) default)
-      (.case (dueE (tctxE "state" 2 (.var .here)))
-        (.cons (.ctor ⟨0, by decide⟩ (.cons .bind .nil))
-          (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil)) default))
-          (.cons (.ctor ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩ default) noTimersE)),
-      .lateByAtMost 2 default⟩, entry := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons pingE .nil) default) (.list .nil default))),
-    invariants := [], ref := default }
+def ruleListE {k : Nat} {Γ : List Ty} {t : Ty} (n : String) (holds : Expr T0 k Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
+    (h : inDomain n = true := by decide) (hp : Prim.rule.ok T0 [t] = true := by rfl) : Expr T0 k Γ (.list (.dsl .rule [t])) :=
+  .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
 
-private def addValidates : Expr T [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100) default)
-private def addDecide : Expr T [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
-  .lam (.call (.prim .require [.list .int, .str] rfl default)
-    (.cons (.bin .lt (.int 0) (payloadE (.var .here)) default) (.cons (.str (str! "positive"))
-      (.cons (.lam (.ctor (i := .prelude .result) (args := [.list .int, .str]) ⟨0, by decide⟩
-        (.cons (.list (.cons (payloadE (.var .here)) .nil) default) .nil) default)) .nil))))
-private def addEnsures : Expr T [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
-  .lam (.bin .le (dataE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
-    (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
+def growE {k : Nat} {Γ : List Ty} (hk : 3 < k := by omega) : Expr T0 k Γ (.dsl .ownCommand [.int, .int, .int, .str]) :=
+  .call (.prim .ownCommand [.int, .int, .int, .str] rfl ⟨default, ⟨"examples", "grow"⟩⟩)
+    (.cons (ruleListE "small" (keptE 1)) (.cons (keptE 2)
+      (.cons (ruleListE "grows" (keptE 3)) .nil)))
 
-def add : CommandV T .int .int .int :=
-  { handle := "add", payload := .int, rejection := .str, callers := ⟨[(1 : Int)], by simp⟩,
-    validates := [{ name := str! "small", holds := .closed addValidates, ref := default }], decide := .closed addDecide,
-    ensures := [{ name := str! "grows", holds := .closed addEnsures, ref := default }], ref := default }
-
-private def growDecide : Expr T [] [] (Ty.fn [Ty.ownCommandContext .int .int] (Ty.result (.list .int) .str)) :=
-  .lam (.call (.prim .require [.list .int, .str] rfl default)
+def sendE {n : Nat} {Γ : List Ty} (amount : Int) (hn : 4 < n := by omega) : Expr T0 n Γ (.dsl .request [.int]) :=
+  .call (.prim .requestCommand [.int, .int, .int, .str] rfl default)
+    (.cons growE (.cons (.int amount) (.cons (keptE 4) .nil)))
+def rateE {n : Nat} {Γ : List Ty} (hn : 6 < n := by omega) : Expr T0 n Γ (.dsl .request [.int]) :=
+  .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
+    (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, ⟨"examples", "rate"⟩⟩)
+        (.cons (keptE 5) .nil))
+      (.cons (.str (str! "eur")) (.cons (keptE 6) .nil)))
+def askKeyE {n : Nat} {Γ : List Ty} (key : Expr T0 n Γ .int) (hn : 8 < n := by omega) : Expr T0 n Γ (.dsl .request [.int]) :=
+  .call (.prim .requestExternalQuery [.int, .int, .int] rfl default)
+    (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, ⟨"examples", "ping"⟩⟩) (.cons (keptE 7) .nil))
+      (.cons key (.cons (keptE 8) .nil)))
+/-- The functions' bodies, each naming only functions before it. -/
+def body : Handwritten.Bodies TypeTable.empty lawful
+  | ⟨0, _⟩, n, _ => .lam (.case (.var .here)
+    (.cons (.ctor ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil) default)
+      (.cons (.ctor ⟨1, by decide⟩ (.cons .wild .nil)) (.list .nil default) .nil)) ⟨4, rfl⟩ default)
+  | ⟨1, _⟩, n, _ => .lam (.bin .lt (.var .here) (.int 100) default)
+  | ⟨2, _⟩, n, _ => .lam (.call (.prim .require [.list .int, .str] rfl default)
     (.cons (.bin .lt (.int 0) (ownPayloadE (.var .here)) default) (.cons (.str (str! "positive"))
       (.cons (.lam (.ctor (i := .prelude .result) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (ownPayloadE (.var .here)) .nil) default) .nil) default)) .nil))))
-private def growEnsures : Expr T [] [] (Ty.fn [Ty.ownAfter .int .int] Ty.bool) :=
-  .lam (.bin .le (ownDataE (.field (ft := Ty.ownCommandContext .int .int) "ctx" 0 (by simp) (.var .here) default))
+  | ⟨3, _⟩, n, _ => .lam (.bin .le (ownDataE (.field (ft := Ty.ownCommandContext .int .int) "ctx" 0 (by simp) (.var .here) default))
     (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
+  | ⟨4, _⟩, n, _ => .lam (.list .nil default)
+  | ⟨5, _⟩, n, _ => .lam (.bin .lt (.int 0) (.var (.there .here)) default)
+  | ⟨6, _⟩, n, _ => .lam (.list (.cons (.var .here) .nil) default)
+  | ⟨7, _⟩, n, _ => .lam (.bin .lt (.int 0) (.int 1) default)
+  | ⟨8, _⟩, n, _ => .lam (.list .nil default)
+  | ⟨9, _⟩, n, _ => .lam (.call (.prim .bagFromList [.int] rfl default)
+      (.cons (iteE (.bin .lt (.int 0) (.var .here) default) (.list (.cons (.int 0) .nil) default) (.list .nil default)) .nil))
+  | ⟨10, _⟩, n, _ => .lam (enterE (.tuple (.cons (.bin .add (countE (mctxE "state" 2 (.var .here))) (.int 1) default)
+      (.cons (someE (.call (.prim .instantAdd [] rfl default) (.cons (mctxE "now" 3 (.var .here)) (.cons (.call (.prim .durationMilliseconds [] rfl default) (.cons (.int 10) .nil)) .nil))))
+        .nil)) default))
+  | ⟨11, _⟩, n, _ => .lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 2 (.var .here))) (.int 1) default)
+      (.case (dueE (tctxE "state" 2 (.var .here)))
+        (.cons (.ctor ⟨0, by decide⟩ (.cons .bind .nil))
+          (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil)) default))
+          (.cons (.ctor ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩ default) noTimersE)
+  | ⟨12, _⟩, n, (hn : 12 ≤ n) => .lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons pingE .nil) default) (.list .nil default))
+  | ⟨13, _⟩, n, _ => .lam (.call (.prim .require [.list .int, .str] rfl default)
+    (.cons (.bin .lt (.int 0) (payloadE (.var .here)) default) (.cons (.str (str! "positive"))
+      (.cons (.lam (.ctor (i := .prelude .result) (args := [.list .int, .str]) ⟨0, by decide⟩
+        (.cons (.list (.cons (payloadE (.var .here)) .nil) default) .nil) default)) .nil))))
+  | ⟨14, _⟩, n, _ => .lam (.bin .le (dataE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
+    (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
+  | ⟨15, _⟩, n, _ => .lam (queryDataE (.var .here))
+  | ⟨16, _⟩, n, _ => .lam (.bin .add (applyDataE (.var .here)) (.var (.there .here)) default)
+  | ⟨17, _⟩, n, _ => .lam (.var .here)
+  | ⟨18, _⟩, n, _ => .lam (.bin .lt (.var .here) (.int 50) default)
+  | ⟨19, _⟩, n, (hn : 19 ≤ n) => .lam
+      (let e : Expr T0 n ([Ty.reactionContext .int, .int] ++ []) .int := .var (.there .here)
+       let is (k : Int) : Expr T0 n ([Ty.reactionContext .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k) default
+       iteE (is 7) (.list (.cons (sendE 2) .nil) default) (iteE (is 1) (.list (.cons (sendE 1) .nil) default)
+         (iteE (is 3) (.list (.cons (sendE 500) .nil) default) (.list .nil default))))
+  | ⟨20, _⟩, n, (hn : 20 ≤ n) => .lam
+      (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons rateE .nil) default) (.list .nil default))
+  | ⟨21, _⟩, n, _ => .lam (.bin .lt (.int 0) (.int 1) default)
+  | ⟨22, _⟩, n, _ => .lam (.var .here)
+  | ⟨23, _⟩, n, _ => .lam (enterE (.int 1))
+  | ⟨24, _⟩, n, (hn : 24 ≤ n) => .lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil) default)
+  | ⟨25, _⟩, n, _ => .lam (applyDataE (.var .here))
+  | ⟨26, _⟩, n, _ => .lam (.ctor ⟨1, by simp⟩ .nil default)
+  | ⟨27, _⟩, n, _ => .lam (.bin (.eq rfl) (.var .here) (.int 1) default)
+  | ⟨28, _⟩, n, _ => .lam (.bin (.eq rfl) (.var .here) (.int 5) default)
+  | ⟨29, _⟩, n, _ => .lam (.bin (.eq rfl) (.var .here) (.var .here) default)
+  | ⟨30, _⟩, n, _ => .lam (.bin (.eq rfl) (.var (.there .here)) (.int 2) default)
+  | ⟨31, _⟩, n, _ => .lam (.bin (.eq rfl) (.var (.there .here)) (.int 99) default)
+  | ⟨32, _⟩, n, _ => .lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)
+  | ⟨_ + 33, h⟩, _, _ => absurd h (by simp [signatures, siteTys])
+
+abbrev Contents := Handwritten.Contents body
+
+def holds (example_ : [Contents] → Bool) : Bool := Handwritten.holds body example_
+
+variable [Contents]
+
+abbrev T : Program := Handwritten.program body
+
+def closed (i : Nat) {t : Ty} (h : signatures[i]? = some (.site (siteAt i) [] t) := by rfl) (ht : t.isStructureFree T = true := by rfl) :
+    Fun T t :=
+  ⟨⟨[], Handwritten.site (h := lawful) (siteAt i) i h (Handwritten.lt_size (h := lawful) h), ()⟩, ht⟩
+
+def closedRequest (i : Nat) {ps : List Ty} {r : Ty} (h : signatures[i]? = some (.site (siteAt i) [] (.fn ps r)) := by rfl)
+    (hps : (Ty.tuple ps).isStructureFree T = true := by rfl) (hr : r.isStructureFree T = false := by rfl) : RequestFun T ps r :=
+  ⟨⟨[], Handwritten.site (h := lawful) (siteAt i) i h (Handwritten.lt_size (h := lawful) h), ()⟩, hps, hr⟩
+
+theorem mem_apply (i : Nat) {ps : List Ty} {h : signatures[i]? = some (.site (siteAt i) [] (.fn ps (.list (.dsl .request [.int]))))}
+    {hps : (Ty.tuple ps).isStructureFree T = true} {xs : (Ty.tuple ps).den0 T} {req : RequestV T .int}
+    (hr : req ∈ (show List (RequestV T .int) from (closedRequest i h hps rfl).apply xs)) :
+    req ∈ (show List (RequestV T .int) from
+      (Handwritten.bodyAt body i h i (Nat.le_refl i)).eval T.look () (Ty.up _ hps xs)) :=
+  Eq.mp (congrArg (fun l : List (RequestV T .int) => req ∈ l)
+    (congrFun (Handwritten.site_body body (siteAt i) i h (Handwritten.lt_size (h := lawful) h) ()) (Ty.up _ hps xs))) hr
+
+def watch : MachineV T .int .int :=
+  { name := "watch", key := .int, state := watchT, instances := closed 9, initial := ((0 : Int), .inr (.inl ()), ()), on := closed 10,
+    timers := some ⟨closed 11, .lateByAtMost 2 default⟩, entry := closedRequest 12, invariants := [], ref := default }
+
+def I (x : Int) : Int := x
+
+def add : CommandV T .int .int .int :=
+  { handle := "add", payload := .int, rejection := .str, callers := ⟨[(1 : Int)], by simp⟩,
+    validates := [{ name := str! "small", holds := closed 1, ref := default }], decide := closed 13,
+    ensures := [{ name := str! "grows", holds := closed 14, ref := default }], ref := default }
 
 /-- The own command `again` requests: `add`'s rules for the service itself. -/
 def grow : OwnCommandV T .int .int :=
   { handle := "grow", payload := .int, rejection := .str, callers := (),
-    validates := [{ name := str! "small", holds := .closed addValidates, ref := default }], decide := .closed growDecide,
-    ensures := [{ name := str! "grows", holds := .closed growEnsures, ref := default }], ref := default }
-
-private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr T [] Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
-    (h : inDomain n = true := by decide) (hp : Prim.rule.ok T [t] = true := by rfl) : Expr T [] Γ (.list (.dsl .rule [t])) :=
-  .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
-
-private def growE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [.int, .int, .int, .str]) :=
-  .call (.prim .ownCommand [.int, .int, .int, .str] rfl ⟨default, ⟨"examples", "grow"⟩⟩)
-    (.cons (ruleListE "small" (keptE 2 addValidates)) (.cons (keptE 3 growDecide)
-      (.cons (ruleListE "grows" (keptE 4 growEnsures)) .nil)))
+    validates := [{ name := str! "small", holds := closed 1, ref := default }], decide := closed 2,
+    ensures := [{ name := str! "grows", holds := closed 3, ref := default }], ref := default }
 
 def total : QueryV T .int .int :=
   { handle := "total", payload := .int, result := .int, callers := ⟨[(1 : Int)], by simp⟩, validates := [],
-    resolve := .closed (.lam (queryDataE (.var .here))), ref := default }
+    resolve := closed 15, ref := default }
 
 def svc : ServiceV T :=
   { name := "sum", data := .int, event := .int, caller := .int, initial := (0 : Int),
-    apply := .closed (.lam (.bin .add (applyDataE (.var .here)) (.var (.there .here)) default)),
-    subscriptions := [{ declaredBy := "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), ref := default }],
+    apply := closed 16,
+    subscriptions := [{ declaredBy := "peer", handle := "moved", event := .int, wrap := closed 17, ref := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
-    invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], deadlines := [],
+    invariants := [{ name := str! "under 50", holds := closed 18, ref := default }], deadlines := [],
     cascadeLimit := 2, ref := default,
     declared := [("mail", .externalCommand "ping" .str .int .str default)] }
 
-theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (a b : Expr T [] Γ r) (ρ : Ty.dens T Γ) :
-    ExprAt.eval Defs.nil Defs.nil.get (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.get a ρ ∨
-      ExprAt.eval Defs.nil Defs.nil.get (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.get b ρ := by
+theorem iteE_cases {n : Nat} (look : {t : Ty} → T0.GlobalBelow n t → t.den T0) {Γ : List Ty} {r : Ty}
+    (c : Expr T0 n Γ Ty.bool) (a b : Expr T0 n Γ r) (ρ : Ty.dens T Γ) :
+    ExprAt.eval look (iteE c a b) ρ = ExprAt.eval look a ρ ∨
+      ExprAt.eval look (iteE c a b) ρ = ExprAt.eval look b ρ := by
   simp only [iteE, ExprAt.eval, ClausesAt.eval]
   split
   · exact .inl rfl
@@ -158,13 +250,21 @@ theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr T [] Γ Ty.bool) (a b : Exp
       simp only [Pat.match] at h1 h2
       split at h1 <;> split at h2 <;> simp_all
 
+theorem mem_iteE {n : Nat} {look : {t : Ty} → T0.GlobalBelow n t → t.den T0} {Γ : List Ty} {c : Expr T0 n Γ Ty.bool}
+    {a b : Expr T0 n Γ (.list (.dsl .request [.int]))} {ρ : Ty.dens T0 Γ} {req : RequestV T0 .int}
+    (h : req ∈ (show List (RequestV T0 .int) from ExprAt.eval look (iteE c a b) ρ)) :
+    req ∈ (show List (RequestV T0 .int) from ExprAt.eval look a ρ) ∨ req ∈ (show List (RequestV T0 .int) from ExprAt.eval look b ρ) := by
+  rcases iteE_cases look c a b ρ with e | e
+  · exact .inl (e ▸ h)
+  · exact .inr (e ▸ h)
+
 theorem watch_ok {v : ServiceV T} (hv : v.event = .int)
-    (hok : ∀ {Γ : List Ty} (ρ : Ty.dens T Γ), ReqOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.get pingE ρ))
+    (hok : ∀ {Γ : List Ty} (ρ : Ty.dens T Γ), ReqOk v (hv ▸ ExprAt.eval T.look (pingE (n := 12)) ρ))
     (key : watch.key.den0 T) (st : watch.state.den0 T) (data : Ty.int.den0 T) (now : Int) :
     ∀ req ∈ watch.entryAt key st data now, ReqOk v (hv ▸ req) := by
   intro req heff
-  simp only [MachineV.entryAt, watch, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
-  obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+  replace heff := mem_iteE (n := 12) (mem_apply 12 heff)
+  obtain heff | heff := heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
   · cases heff with
     | head => exact hok _
     | tail _ h => cases h
@@ -180,47 +280,40 @@ instance runnable_svc : Runnable svc := Runnable.of_requests (by
   (by intro x hx; cases hx)
 
 def s0 : State svc := State.init svc
-def cmd (caller amount : Int) : Input svc := .command ⟨0, by decide⟩ caller amount
+def cmd (caller amount : Int) : Input svc := .command ⟨0, Nat.succ_pos _⟩ caller amount
 def summary (s : State svc) (i : Input svc) : String := (step svc s i).outcome.summary
 def after (s : State svc) (is : List (Input svc)) : State svc := (run svc s is).1
 def wait (advance : Nat) : Input svc := .clock advance
-def ring : Input svc := .timer ⟨⟨0, by decide⟩, (0 : Int)⟩
+def ring : Input svc := .timer ⟨⟨0, Nat.succ_pos _⟩, (0 : Int)⟩
 
-#guard summary s0 (cmd 2 5) == "invalid callers"
-#guard summary s0 (cmd 1 500) == "invalid rules [small]"
-#guard summary s0 (cmd 1 0) == "rejected"
-#guard summary s0 (cmd 1 5) == "accepted"
-#guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
-#guard I (step svc s0 (cmd 1 60)).state.data == 0
-#guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "resolved"
-#guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).data == 7
-#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).isSome) == [[false]]
-#guard let s := after s0 [cmd 1 5, cmd 1 1]
+#guard holds <| summary s0 (cmd 2 5) == "invalid callers"
+#guard holds <| summary s0 (cmd 1 500) == "invalid rules [small]"
+#guard holds <| summary s0 (cmd 1 0) == "rejected"
+#guard holds <| summary s0 (cmd 1 5) == "accepted"
+#guard holds <| summary s0 (cmd 1 60) == "fault invariant [under 50]"
+#guard holds <| I (step svc s0 (cmd 1 60)).state.data == 0
+#guard holds <| summary (after s0 [cmd 1 5]) (.query ⟨0, Nat.succ_pos _⟩ (1 : Int) (0 : Int)) == "resolved"
+#guard holds <| I (after s0 [.event ⟨0, Nat.succ_pos _⟩ (7 : Int)]).data == 7
+#guard holds <| let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).isSome) == [[false]]
+#guard holds <| let s := after s0 [cmd 1 5, cmd 1 1]
   s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).map (·.1)) == [[some 10]]
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
-#guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
-#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
-#guard summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "notEnabled timerLate"
-#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
-#guard (after s0 [wait 5, wait 4]).now == 9
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
+#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
+#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
+#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
+#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "notEnabled timerLate"
+#guard holds <| (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
+#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
+#guard holds <| (after s0 [wait 5, wait 4]).now == 9
+#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
   "accepted"
-#guard summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
-private def sendE {Γ : List Ty} (n : Int) : Expr T [] Γ (.dsl .request [.int]) :=
-  .call (.prim .requestCommand [.int, .int, .int, .str] rfl default)
-    (.cons growE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
+#guard holds <| summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
+#guard holds <| summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 def again : ReactionV T .int .int :=
-  { name := "again", react := .closed (.lam
-      (let e : Expr T [] ([Ty.reactionContext .int, .int] ++ []) .int := .var (.there .here)
-       let is (k : Int) : Expr T [] ([Ty.reactionContext .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k) default
-       iteE (is 7) (.list (.cons (sendE 2) .nil) default) (iteE (is 1) (.list (.cons (sendE 1) .nil) default)
-         (iteE (is 3) (.list (.cons (sendE 500) .nil) default) (.list .nil default))))), ref := default }
+  { name := "again", react := closedRequest 19, ref := default }
 def loop : ServiceV T := { svc with declarations := [.command add, .query total, .ownCommand grow], reactions := [again] }
 
-private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens T Γ) :
-    ReqOk loop (ExprAt.eval Defs.nil Defs.nil.get (sendE n) ρ) := by
+theorem sendE_ok {Γ : List Ty} (amount : Int) (ρ : Ty.dens T Γ) :
+    ReqOk loop (ExprAt.eval T.look (sendE (n := 19) amount) ρ) := by
   simp only [sendE, growE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, OwnOk]
   rfl
 
@@ -234,27 +327,27 @@ instance runnable_loop : Runnable loop := Runnable.of_requests (by
   (by
     intro x hx ev data now req heff
     obtain rfl : x = again := List.mem_singleton.1 hx
-    simp only [ReactionV.requestsAt, again, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
-    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff
+    replace heff := mem_iteE (n := 19) (mem_apply 19 heff)
+    obtain heff | heff := heff
     · simp only [ExprAt.eval, ItemsAt.eval] at heff
       cases heff with
       | head => exact sendE_ok _ _
       | tail _ h => cases h
-    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff
+    obtain heff | heff := mem_iteE heff
     · simp only [ExprAt.eval, ItemsAt.eval] at heff
       cases heff with
       | head => exact sendE_ok _ _
       | tail _ h => cases h
-    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+    obtain heff | heff := mem_iteE heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
     · cases heff with
       | head => exact sendE_ok _ _
       | tail _ h => cases h
     · cases heff)
-def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
-#guard I (step loop (State.init loop) (ev 7)).state.data == 9
-#guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
-#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
-#guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
+def ev (x : Int) : Input loop := .event ⟨0, Nat.succ_pos _⟩ x
+#guard holds <| I (step loop (State.init loop) (ev 7)).state.data == 9
+#guard holds <| ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
+#guard holds <| (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
+#guard holds <| (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 /-- An example's spec names only types its checks evaluate to be within the table. -/
 def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T :=
   let unresolved (v : ServiceV T) : UnresolvedService T :=
@@ -264,36 +357,30 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       cascadeLimit := (v.cascadeLimit : Int)
       declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
-#guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] (fun _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   ((run v (State.init v) is).2.getLast?).map (·.outcome.summary)
-#guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
+#guard holds <| (pingE (n := 1) (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (n := 1) (Γ := [])).handles.map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : NodeRef), ·)) [] (fun _ _ => [])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (n := 1) (Γ := [])).handles.map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard ((UnresolvedSpec.illegal (specOf [loop] []) [] [] (fun _ _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [loop] []) [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ _ => [.ownQuery "total" .int .int .int])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ _ => [.ownCommand "other" .int .int .int .int])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
-#guard ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] [] (fun _ _ => [])) |>.filter
+#guard holds <| ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] (fun _ => [])) |>.filter
   fun f => f.broken matches .nameNotLiteral .. | .unknownHandle ..).isEmpty
-private def rateE {Γ : List Ty} : Expr T [] Γ (.dsl .request [.int]) :=
-  .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
-    (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, ⟨"examples", "rate"⟩⟩)
-        (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here)) default))) .nil))
-      (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil) default))) .nil)))
 def asking : ServiceV T :=
-  { svc with machines := [{ watch with entry := .closed (.lam
-      (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons rateE .nil) default) (.list .nil default))) }],
-             declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
+  { svc with machines := [{ watch with entry := closedRequest 20 }],
+             declared := [("fx", .externalQuery "rate" .str .int (closed 21) default)] }
 instance runnable_asking : Runnable asking := Runnable.of_requests (by
     intro m hm key st data now req heff
     obtain rfl := List.mem_singleton.1 hm
-    simp only [MachineV.entryAt, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
-    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+    replace heff := mem_iteE (n := 20) (mem_apply 20 heff)
+    obtain heff | heff := heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
     · cases heff with
       | head =>
         simp [rateE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
@@ -303,10 +390,10 @@ instance runnable_asking : Runnable asking := Runnable.of_requests (by
     · cases heff)
   (by intro x hx; cases hx)
 def askingUntil : List (Input asking) :=
-  [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
-    .clock 10, .timer ⟨⟨0, by decide⟩, (0 : Int)⟩]
-#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == some "notEnabled responseBreaks"
-#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == some "accepted"
+  [.command ⟨0, Nat.succ_pos _⟩ (1 : Int) (5 : Int), .command ⟨0, Nat.succ_pos _⟩ (1 : Int) (1 : Int),
+    .clock 10, .timer ⟨⟨0, Nat.succ_pos _⟩, (0 : Int)⟩]
+#guard holds <| last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == some "notEnabled responseBreaks"
+#guard holds <| last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == some "accepted"
 def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
   let d : ServiceDecl T :=
     { svc.toServiceOf with
@@ -314,33 +401,28 @@ def specWith (xs : List (ExternalV T)) : UnresolvedSpec T :=
       deadlines := []
       cascadeLimit := (svc.cascadeLimit : Int) }
   Prim.spec.den (T := T) default [] rfl ([d], xs, ())
-#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
+#guard holds <| ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
-#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
-#guard ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ _ => [])) |>.filter (·.broken matches .unknownTopic ..)).length == 1
-#guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
+#guard holds <| ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
+#guard holds <| ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] (fun _ => [])) |>.filter (·.broken matches .unknownTopic ..)).length == 1
+#guard holds <| (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
-private def askKeyE {Γ : List Ty} (key : Expr T [] Γ .int) : Expr T [] Γ (.dsl .request [.int]) :=
-  .call (.prim .requestExternalQuery [.int, .int, .int] rfl default)
-    (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, ⟨"examples", "ping"⟩⟩) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil))
-      (.cons key (.cons (keptE 9 (.lam (.list .nil default))) .nil)))
 def perKey : MachineV T (.bag .int) .int :=
-  { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
-    on := .closed (.lam (enterE (.int 1))), timers := none, entry := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil) default)),
+  { name := "perKey", key := .int, state := .int, instances := closed 22, initial := (0 : Int),
+    on := closed 23, timers := none, entry := closedRequest 24,
     invariants := [], ref := default }
 def keyed : ServiceV T :=
   { name := "keyed", data := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
-    apply := .closed (.lam (applyDataE (.var .here))),
-    subscriptions := [{ declaredBy := "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), ref := default }],
+    apply := closed 25,
+    subscriptions := [{ declaredBy := "p", handle := "e", event := .int, wrap := closed 17, ref := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
     cascadeLimit := 2, ref := default,
-    declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
+    declared := [("x", .externalQuery "ping" .int .int (closed 7) default)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
     intro m hm key st data now req heff
     obtain rfl : m = perKey := List.mem_singleton.1 hm
-    simp only [MachineV.entryAt, perKey, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval,
-      ItemsAt.eval] at heff
+    replace heff : req ∈ (show List (RequestV T .int) from [ExprAt.eval T.look (askKeyE (n := 24) _) _]) := mem_apply 24 heff
     cases heff with
     | head =>
       simp [askKeyE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
@@ -350,9 +432,9 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
   (by intro x hx; cases hx)
 def asked (r : Stepped keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Stepped keyed :=
-  step keyed { s with data := keys } (.event ⟨0, by decide⟩ (0 : Int))
-#guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
-#guard asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
-#guard asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]
+  step keyed { s with data := keys } (.event ⟨0, Nat.succ_pos _⟩ (0 : Int))
+#guard holds <| asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
+#guard holds <| asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
+#guard holds <| asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]
 
 end Tazuna.Ir.StepExamples

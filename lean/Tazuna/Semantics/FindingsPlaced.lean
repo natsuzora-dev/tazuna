@@ -5,7 +5,7 @@ import Tazuna.Semantics.Reach
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable} {P : List (AnySite T)} {W : NodeRef → Prop}
+variable {T : Program} {P : List (AnySite T)} {W : NodeRef → Prop}
 
 theorem mem_of_laterDups {α : Type} {key : α → String} {a : α} : {xs : List α} → a ∈ laterDups key xs → a ∈ xs
   | _ :: _, h => (List.mem_append.1 h).elim (fun h => List.mem_cons_of_mem _ (List.mem_filter.1 h).1) fun h =>
@@ -122,14 +122,14 @@ theorem ExternalV.findings_placed {x : ExternalV T} (h : x.Placed W) : ∀ f ∈
     · cases hf
   · exact h.declarations d hd.1
 
-theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Reach P W) (hP : ∀ x ∈ P, x.Placed W)
+theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Reach P W) (hP : T.code.Placed W)
     {handles : List (NodeRef × HandleSite)} (hh : ∀ x ∈ handles, W x.1)
-    {sent : (v : UnresolvedService T) → v ∈ s.services → List HandleSite} :
-    ∀ f ∈ s.illegal handles P sent, W f.ref := by
+    {sent : UnresolvedService T → List HandleSite} :
+    ∀ f ∈ s.illegal handles sent, W f.ref := by
   intro f hf
   simp only [UnresolvedSpec.illegal, SpecFindings.all, SpecFindings.rules, UnresolvedSpec.findings, List.flatMap_cons,
     List.flatMap_nil, List.append_nil, List.mem_append, List.mem_map, List.mem_filterMap, List.mem_flatMap] at hf
-  rcases hf with ⟨x, hx, rfl⟩ | ⟨⟨x, k⟩, hx, hf⟩ | ⟨v, hv, hf⟩ | ⟨x, hx, hf⟩ | ⟨x, hx, hf⟩ | ⟨v, -, x, -, hf⟩ | ⟨x, hx, hf⟩
+  rcases hf with ⟨x, hx, rfl⟩ | ⟨⟨x, k⟩, hx, hf⟩ | ⟨v, hv, hf⟩ | ⟨x, hx, hf⟩ | ⟨x, hx, hf⟩ | ⟨v, hv, x, -, hf⟩ | ⟨x, hx, hf⟩
   · rcases List.mem_append.1 (mem_of_laterDups hx) with hx | hx <;> obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hx
     · exact (h.services v hv).ref
     · exact (h.externals v hv).ref
@@ -142,9 +142,9 @@ theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Reach P W) (
   · exact UnresolvedService.findings_placed (h.services v hv) f hf
   · exact ExternalV.findings_placed (h.externals x hx) f hf
   · split at hf <;> cases hf; exact hh _ x.2
-  · split at hf <;> cases hf; exact (h.services v.1 v.2).ref
+  · split at hf <;> cases hf; exact (h.services v hv).ref
   · split at hf <;> cases hf
-    exact (hP _ (mem_structureFreeSites.1 hx)).ref
+    exact (hP.2 _).1
 
 theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Reach P W) : ∀ r ∈ m.leasts, W r.ref := by
   intro r hr
@@ -269,16 +269,16 @@ theorem UnresolvedSpec.givenNames_placed {s : UnresolvedSpec T} (h : s.Reach P W
     exact (h.externals e he).ref
 
 section
-variable {G : List Ty} {tbl : GlobalTable Arg G} {want : Prim → Bool}
+variable {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → Arg} {want : Prim → Bool}
 
-theorem ExprAt.placed_primUses {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
-    e.Placed W → ∀ u ∈ e.primUses tbl want, W u.ref := by
+theorem ExprAt.placed_primUses {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) :
+    e.Placed W → ∀ u ∈ e.primUses look want, W u.ref := by
   revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed W → ∀ a ∈ e.primUses tbl want, W a.ref)
-    (motive_2 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses tbl want, W a.ref)
-    (motive_3 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses tbl want, W a.ref)
-    (motive_4 := fun _ _ p => p.Placed W → ∀ a ∈ p.primUses tbl want, W a.ref)
-    (motive_5 := fun _ _ _ _ _ cs => cs.Placed W → ∀ a ∈ cs.primUses tbl want, W a.ref)
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed W → ∀ a ∈ e.primUses look want, W a.ref)
+    (motive_2 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses look want, W a.ref)
+    (motive_3 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses look want, W a.ref)
+    (motive_4 := fun _ _ p => p.Placed W → ∀ a ∈ p.primUses look want, W a.ref)
+    (motive_5 := fun _ _ _ _ _ cs => cs.Placed W → ∀ a ∈ cs.primUses look want, W a.ref)
   case call =>
     intro _ _ _ f args hf ha h u hu
     simp only [ExprAt.Placed] at h
@@ -307,53 +307,42 @@ theorem ExprAt.placed_primUses {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) :
   all_goals grind
 end
 
-theorem Closure.placed_uses {α : Type} {c : Collect T α} {Q : α → Prop}
-    (hc : ∀ {G Γ : List Ty} {t : Ty} (D : Defs T G) (e : Expr T G Γ t), D.Placed W → e.Placed W → ∀ x ∈ c D e, Q x)
-    {t : Ty}
-    (f : Closure T t) (h : f.asSite.Placed W) : ∀ x ∈ f.uses c, Q x := by
-  intro x hx
-  rcases List.mem_append.1 hx with hx | hx
-  · exact hc _ _ h.defs h.body x hx
-  · obtain ⟨w, -, hx⟩ := List.mem_flatMap.1 hx
-    exact Defs.placed_collect hc _ h.defs x (Defs.uses_sub c _ w.2 x hx)
+theorem PrimUse.freshLabel?_ref {u : PrimUse} {x : String × NodeRef} (h : u.freshLabel? = some x) : x.2 = u.ref := by
+  unfold PrimUse.freshLabel? at h
+  split at h <;> cases h
+  rfl
 
-theorem Defs.placed_stepPrimUses {want : Prim → Bool} : {G : List Ty} → {D : Defs T G} → D.Placed W →
-    ∀ u ∈ D.stepPrimUses want, W u.ref
-  | [], .nil, _, _, hu => nomatch hu
-  | _ :: _, .snoc _ t _, h, u, hu => by
-    rcases List.mem_append.1 hu with hu | hu
-    · exact Defs.placed_stepPrimUses h.1 u hu
-    · split at hu
-      · cases hu
-      · exact ExprAt.placed_primUses _ h.2 u hu
+section
+variable (h : T.code.Placed W)
+include h
 
-theorem Defs.placed_primUsesAll {want : Prim → Bool} : {G : List Ty} → {D : Defs T G} → D.Placed W →
-    ∀ u ∈ D.primUsesAll want, W u.ref
-  | [], .nil, _, _, hu => nomatch hu
-  | _ :: _, .snoc _ _ _, h, u, hu =>
-    (List.mem_append.1 hu).elim (Defs.placed_primUsesAll h.1 u) (ExprAt.placed_primUses _ h.2 u)
+theorem Program.placed_primUses {want : Prim → Bool} {among : Signature → Bool} : ∀ u ∈ T.primUses want among, W u.ref := by
+  intro u hu
+  obtain ⟨k, -, hu⟩ := List.mem_flatMap.1 hu
+  split at hu
+  · exact ExprAt.placed_primUses _ (Code.placed_body h k k.2) u hu
+  · cases hu
 
-theorem Defs.outsideNameRules_placed {G : List Ty} {D : Defs T G} (h : D.Placed W) :
-    ∀ f ∈ D.outsideNameRules, W f.ref := by
+theorem Program.outsideNameRules_placed : ∀ f ∈ T.outsideNameRules, W f.ref := by
   intro f hf
   obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
-  have := Defs.placed_stepPrimUses h u hu
+  have := Program.placed_primUses h u hu
   split at hf <;> cases hf
   exact this
 
-theorem Defs.freshNameRules_placed {G : List Ty} {D : Defs T G} (h : D.Placed W) :
-    ∀ f ∈ D.freshNameRules, W f.ref := by
+theorem Program.freshNameRules_placed : ∀ f ∈ T.freshNameRules, W f.ref := by
   intro f hf
   obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
-  have := Defs.placed_primUsesAll h u hu
+  have := Program.placed_primUses h u hu
   split at hf <;> cases hf
   exact this
 
-theorem Defs.freshLabels_placed {G : List Ty} {D : Defs T G} (h : D.Placed W) : ∀ x ∈ D.freshLabels, W x.2 := by
+theorem Program.freshLabels_placed : ∀ x ∈ T.freshLabels, W x.2 := by
   intro x hx
   obtain ⟨u, hu, hx⟩ := List.mem_filterMap.1 hx
-  have := Defs.placed_primUsesAll h u hu
-  split at hx <;> cases hx
-  exact this
+  rw [PrimUse.freshLabel?_ref hx]
+  exact Program.placed_primUses h u hu
+
+end
 
 end Tazuna.Ir

@@ -4,7 +4,7 @@ import Tazuna.Semantics.StepSame
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 theorem ValRen.refl_inv : ValRen.refl.inv = ValRen.refl := by
   simp only [ValRen.inv, ValRen.refl, PartialBijection.toValRen, PartialBijection.inv, PartialBijection.refl,
@@ -20,7 +20,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 section Lists
 variable {α β γ δ : Type}

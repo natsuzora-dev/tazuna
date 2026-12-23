@@ -4,7 +4,7 @@ import Tazuna.Semantics.Value
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 namespace Builtin
 
@@ -119,7 +119,7 @@ theorem resolve_topicsDeclared (services : List (ServiceDecl T)) (externals : Li
   rw [hvs]
   exact topicOwner_mem ho
 
-def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → p.ok T args = true → (p.ty.inst args).den T
+def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) → p.ok T args = true → (p.ty.inst args).den T
   | .length, _, _, _ => fun (s, ()) => Gleam.length s.1
   | .bagFromList, _, _, _ => fun (xs, ()) => xs
   | .bagInsert, _, _, _ => fun (xs, x, ()) => x :: xs
@@ -289,6 +289,40 @@ def Prim.den (T : TypeTable) : (p : Prim) → PrimAt p → (args : List Ty) → 
     | .some v => next (v, ())
     | .none => Ty.error rejection
 
+theorem lookupBy_mem {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : List (κ × ν)) → {v : ν} → lookupBy f k xs = some v →
+    ∃ e ∈ xs, e.2 = v
+  | [], _, h => by cases h
+  | (k', w) :: rest, v, h => by
+    simp only [lookupBy] at h
+    split at h
+    · cases h; exact ⟨_, List.mem_cons_self, rfl⟩
+    · obtain ⟨e, he, rfl⟩ := lookupBy_mem f k rest h; exact ⟨e, List.mem_cons_of_mem _ he, rfl⟩
+
+/-- `Prim.tableGet` returns an entry's value, or the error. -/
+theorem Prim.tableGet_ind {args : List Ty} {pl : PrimAt .tableGet} {h : Prim.tableGet.ok T args = true}
+    (Q : (((Ty.param 1).result Ty.nil).inst args).den T → Prop) (t : ((Ty.table (.param 0) (.param 1)).inst args).den T)
+    (k : ((Ty.param 0).inst args).den T) (ok : ∀ e ∈ t.1, Q (Ty.ok (e := Ty.nil) e.2)) (error : Q (Ty.error (e := Ty.nil) (.inl ()))) :
+    Q (Prim.tableGet.den T pl args h (t, k, ())) := by
+  simp only [Prim.den, Ty.eqV_eq]
+  change Q (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+    | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
+  cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+  | some v => obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl; exact ok e he
+  | none => exact error
+
+/-- `Prim.tableLookup` goes on with an entry's value, or returns the rejection. -/
+theorem Prim.tableLookup_ind {args : List Ty} {pl : PrimAt .tableLookup} {h : Prim.tableLookup.ok T args = true}
+    (Q : (((Ty.param 2).result (.param 3)).inst args).den T → Prop) (t : ((Ty.table (.param 0) (.param 1)).inst args).den T)
+    (k : ((Ty.param 0).inst args).den T) (rej : ((Ty.param 3).inst args).den T)
+    (next : ((Ty.fn [.param 1] ((Ty.param 2).result (.param 3))).inst args).den T) (some : ∀ e ∈ t.1, Q (next (e.2, ())))
+    (none : Q (Ty.error rej)) : Q (Prim.tableLookup.den T pl args h (t, k, rej, next, ())) := by
+  simp only [Prim.den, Ty.eqV_eq]
+  change Q (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+    | .some v => next (v, ()) | .none => Ty.error rej)
+  cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
+  | some v => obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl; exact some e he
+  | none => exact none
+
 section Examples
 open Ty (ofBool toBool)
 
@@ -303,51 +337,61 @@ private def pickFailure {a : Ty} : (Ty.result a .pickError).den T → Option Boo
   | .inl _ => .none
 private def table : (Ty.table .int .str).den T := ⟨[((1 : Int), (str! "a")), ((2 : Int), (str! "bb"))], by simp [KeysUnique]; exact ⟨rfl, rfl⟩⟩
 
-example : Prim.length.den (T := TypeTable.empty) default [] rfl (str! "e\u0301", ()) = (2 : Int) := rfl
-example : Prim.bagFromList.den (T := TypeTable.empty) default [.int] rfl (([1, 1, 2] : List Int), ()) = ([1, 1, 2] : List Int) := rfl
-example : Prim.bagInsert.den (T := TypeTable.empty) default [.int] rfl (([1] : List Int), (1 : Int), ()) = ([1, 1] : List Int) := rfl
-example : Prim.bagSize.den (T := TypeTable.empty) default [.int] rfl (([1, 1, 2] : List Int), ()) = (3 : Int) := rfl
-example : Prim.bagFilter.den (T := TypeTable.empty) default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = ([2, 3] : List Int) := rfl
-example : Prim.bagMap.den (T := TypeTable.empty) default [.int, .int] rfl (([1, 2] : List Int), fun (x, ()) => I x * 10, ()) = ([10, 20] : List Int) := rfl
-example : Prim.bagCount.den (T := TypeTable.empty) default [.int] rfl (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = (2 : Int) := rfl
-example : Prim.bagSum.den (T := TypeTable.empty) default [.int] rfl (([1, 2, 3] : List Int), fun (x, ()) => I x * 10, ()) = (60 : Int) := rfl
-example : toBool (Prim.bagAny.den (T := TypeTable.empty) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
-example : toBool (Prim.bagAll.den (T := TypeTable.empty) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
-example : toBool (Prim.bagContains.den (T := TypeTable.empty) default [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := by simp only [Prim.den, Ty.eqV_eq]; rfl
-example : isOk (Prim.bagMinBy.den (T := TypeTable.empty) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
-example : pickFailure (Prim.bagMinBy.den (T := TypeTable.empty) default [.str] rfl (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
-example : pickFailure (Prim.bagMinBy.den (T := TypeTable.empty) default [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
-example : isOk (Prim.bagMaxBy.den (T := TypeTable.empty) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "bb") := rfl
-example : (Prim.tableNew.den (T := TypeTable.empty) default [.int, .str] rfl ()).1 = ([] : List (Int × Str)) := rfl
-example : (Prim.tableFromList.den (T := TypeTable.empty) default [.int, .str] rfl (([((1 : Int), (str! "a"), ()), ((1 : Int), (str! "b"), ())] : List (Int × Str × Unit)), ())).1 = ([(1, (str! "b"))] : List (Int × Str)) := by
+example : Prim.length.den (T := Signatures.empty) default [] rfl (str! "e\u0301", ()) = (2 : Int) := rfl
+example : Prim.bagFromList.den (T := Signatures.empty) default [.int] rfl (([1, 1, 2] : List Int), ()) = ([1, 1, 2] : List Int) := rfl
+example : Prim.bagInsert.den (T := Signatures.empty) default [.int] rfl (([1] : List Int), (1 : Int), ()) = ([1, 1] : List Int) := rfl
+example : Prim.bagSize.den (T := Signatures.empty) default [.int] rfl (([1, 1, 2] : List Int), ()) = (3 : Int) := rfl
+example : Prim.bagFilter.den (T := Signatures.empty) default [.int] rfl
+    (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = ([2, 3] : List Int) := rfl
+example : Prim.bagMap.den (T := Signatures.empty) default [.int, .int] rfl
+    (([1, 2] : List Int), fun (x, ()) => I x * 10, ()) = ([10, 20] : List Int) := rfl
+example : Prim.bagCount.den (T := Signatures.empty) default [.int] rfl
+    (([-1, 2, 3] : List Int), fun (x, ()) => pos x, ()) = (2 : Int) := rfl
+example : Prim.bagSum.den (T := Signatures.empty) default [.int] rfl
+    (([1, 2, 3] : List Int), fun (x, ()) => I x * 10, ()) = (60 : Int) := rfl
+example : toBool (Prim.bagAny.den (T := Signatures.empty) default [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
+example : toBool (Prim.bagAll.den (T := Signatures.empty) default [.int] rfl
+    (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
+example : toBool (Prim.bagContains.den (T := Signatures.empty) default [.int] rfl
+    (([1, 2] : List Int), (2 : Int), ())) = true := by simp only [Prim.den, Ty.eqV_eq]; rfl
+example : isOk (Prim.bagMinBy.den (T := Signatures.empty) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
+example : pickFailure (Prim.bagMinBy.den (T := Signatures.empty) default [.str] rfl
+    (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
+example : pickFailure (Prim.bagMinBy.den (T := Signatures.empty) default [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
+example : isOk (Prim.bagMaxBy.den (T := Signatures.empty) default [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "bb") := rfl
+example : (Prim.tableNew.den (T := Signatures.empty) default [.int, .str] rfl ()).1 = ([] : List (Int × Str)) := rfl
+example : (Prim.tableFromList.den (T := Signatures.empty) default [.int, .str] rfl (([((1 : Int), (str! "a"), ()), ((1 : Int), (str! "b"), ())] : List (Int × Str × Unit)), ())).1 = ([(1, (str! "b"))] : List (Int × Str)) := by
   simp only [Prim.den, Ty.eqV_eq]; rfl
-example : (Prim.tableInsert.den (T := TypeTable.empty) default [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := by
+example : (Prim.tableInsert.den (T := Signatures.empty) default [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := by
   simp only [Prim.den, Ty.eqV_eq]; rfl
-example : (Prim.tableInsert.den (T := TypeTable.empty) default [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := by
+example : (Prim.tableInsert.den (T := Signatures.empty) default [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := by
   simp only [Prim.den, Ty.eqV_eq]; rfl
-example : (Prim.tableRemove.den (T := TypeTable.empty) default [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := by
+example : (Prim.tableRemove.den (T := Signatures.empty) default [.int, .str] rfl (table, (1 : Int), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := by
   simp only [Prim.den, Ty.eqV_eq]; rfl
-example : Prim.tableGet.den (T := TypeTable.empty) default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := by simp only [Prim.den, Ty.eqV_eq]; rfl
-example : Prim.tableGet.den (T := TypeTable.empty) default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error (a := .str) (e := Ty.nil) (.inl ()) := by simp only [Prim.den, Ty.eqV_eq]; rfl
-example : Prim.tableSize.den (T := TypeTable.empty) default [.int, .str] rfl (table, ()) = (2 : Int) := rfl
-example : Prim.tableKeys.den (T := TypeTable.empty) default [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
-example : Prim.tableValues.den (T := TypeTable.empty) default [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl
-example : (Prim.tableFilter.den (T := TypeTable.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
-example : (Prim.tableMap.den (T := TypeTable.empty) default [.int, .str, .int] rfl (table, fun (_, v, ()) => (v.1.length : Int), ())).1 =
+example : Prim.tableGet.den (T := Signatures.empty) default [.int, .str] rfl (table, (2 : Int), ()) = Ty.ok (a := .str) (e := Ty.nil) (str! "bb") := by simp only [Prim.den, Ty.eqV_eq]; rfl
+example : Prim.tableGet.den (T := Signatures.empty) default [.int, .str] rfl (table, (3 : Int), ()) = Ty.error
+    (a := .str) (e := Ty.nil) (.inl ()) := by simp only [Prim.den, Ty.eqV_eq]; rfl
+example : Prim.tableSize.den (T := Signatures.empty) default [.int, .str] rfl (table, ()) = (2 : Int) := rfl
+example : Prim.tableKeys.den (T := Signatures.empty) default [.int, .str] rfl (table, ()) = ([1, 2] : List Int) := rfl
+example : Prim.tableValues.den (T := Signatures.empty) default [.int, .str] rfl (table, ()) = [(str! "a"), (str! "bb")] := rfl
+example : (Prim.tableFilter.den (T := Signatures.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())).1 = ([(2, (str! "bb"))] : List (Int × Str)) := rfl
+example : (Prim.tableMap.den (T := Signatures.empty) default [.int, .str, .int] rfl (table, fun (_, v, ()) => (v.1.length : Int), ())).1 =
   ([(1, 1), (2, 2)] : List (Int × Int)) := rfl
-example : Prim.tableCount.den (T := TypeTable.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos k, ()) = (2 : Int) := rfl
-example : toBool (Prim.tableAny.den (T := TypeTable.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = true := rfl
-example : toBool (Prim.tableAll.den (T := TypeTable.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos (I k - 1), ())) = false := rfl
-example : Prim.dateFromEpochDay.den (T := TypeTable.empty) default [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
-example : Prim.dateAddDays.den (T := TypeTable.empty) default [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
-example : Prim.dateDaysBetween.den (T := TypeTable.empty) default [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
-example : isOk (Prim.require.den (T := TypeTable.empty) default [.int, .str] rfl (ofBool true, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()))
+example : Prim.tableCount.den (T := Signatures.empty) default [.int, .str] rfl (table, fun (k, _, ()) => pos k, ()) = (2 : Int) := rfl
+example : toBool (Prim.tableAny.den (T := Signatures.empty) default [.int, .str] rfl
+    (table, fun (k, _, ()) => pos (I k - 1), ())) = true := rfl
+example : toBool (Prim.tableAll.den (T := Signatures.empty) default [.int, .str] rfl
+    (table, fun (k, _, ()) => pos (I k - 1), ())) = false := rfl
+example : Prim.dateFromEpochDay.den (T := Signatures.empty) default [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
+example : Prim.dateAddDays.den (T := Signatures.empty) default [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
+example : Prim.dateDaysBetween.den (T := Signatures.empty) default [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
+example : isOk (Prim.require.den (T := Signatures.empty) default [.int, .str] rfl (ofBool true, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()))
   = .some (1 : Int) := rfl
-example : Prim.require.den (T := TypeTable.empty) default [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
+example : Prim.require.den (T := Signatures.empty) default [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
   Ty.error (a := .int) (e := .str) (str! "r") := rfl
-example : isOk (Prim.tableLookup.den (T := TypeTable.empty) default [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
+example : isOk (Prim.tableLookup.den (T := Signatures.empty) default [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
   = .some (str! "bb") := by simp only [Prim.den, Ty.eqV_eq]; rfl
-example : Prim.tableLookup.den (T := TypeTable.empty) default [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =
+example : Prim.tableLookup.den (T := Signatures.empty) default [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =
   Ty.error (a := .str) (e := .str) (str! "r") := by simp only [Prim.den, Ty.eqV_eq]; rfl
 
 end Examples

@@ -2,7 +2,7 @@ import Tazuna.Semantics.StepShift
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 def ValRen.shifted (d : Int) : ValRen := { ValRen.refl with shift := d }
 

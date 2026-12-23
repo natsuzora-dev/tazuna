@@ -5,7 +5,7 @@ import Std.Data.HashMap.Lemmas
 
 namespace Tazuna.Explore
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -42,12 +42,12 @@ theorem move_next_state [Runnable v] {n n' : Node v} {x : Input v} (h : (move w 
     · cases h; rfl
     · cases h
 
-theorem Reach.inv [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hP : SitesUnique P) (hv : v.Reach P W)
+theorem Reach.inv [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (hv : v.Reach P W)
     {k : Nat} {n : Node v}
     (h : Reach w sc k n) : PendingInv P n.state := by
   induction h with
   | init => exact init_inv
-  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv hP hv _ ih _
+  | step _ _ hn ih => rw [move_next_state hn]; exact step_inv hv _ ih _
 
 structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes v x (move w n x).result, st.classes.has c = true
@@ -356,9 +356,9 @@ theorem sim_move [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {a b : N
     refine ⟨xc, hxc, e1.trans f1, fun f => (e2 f).trans (f2 f), e3.trans f3, ?_, e5.trans f5, e6.trans f6,
       e8.trans f8⟩
     have hb' : ∀ n', (move w b xb).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv chk.sites chk.reach _ hl.2.1 _
+      rw [move_next_state hn]; exact step_inv chk.reach _ hl.2.1 _
     have hc' : ∀ n', (move w c xc).next = some n' → PendingInv P n'.state := fun n' hn => by
-      rw [move_next_state hn]; exact step_inv chk.sites chk.reach _ hl.2.2 _
+      rw [move_next_state hn]; exact step_inv chk.reach _ hl.2.2 _
     revert e4 f4 hb' hc'
     generalize (move w a x).next = na
     generalize (move w b xb).next = nb
@@ -391,8 +391,8 @@ theorem sim_step [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st 
     obtain ⟨k, hk⟩ := hg.reach i hi
     obtain ⟨k', hk'⟩ := hg.reach i' hi'
     have hn'' : Reach w sc (k + 1) n'' := .step hk hx' hnext
-    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.sites chk.reach) (hk'.inv chk.sites chk.reach) hkey.symm,
-      hn''.inv chk.sites chk.reach, hk'.inv chk.sites chk.reach⟩⟩
+    exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.reach) (hk'.inv chk.reach) hkey.symm,
+      hn''.inv chk.reach, hk'.inv chk.reach⟩⟩
 
 theorem closed_all [Runnable v] (chk : Ir.Checked P W v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
@@ -886,14 +886,14 @@ theorem explore_pairs_sound [Runnable v] {P : List (AnySite T)} {W : NodeRef →
     rename_i n''
     obtain ⟨i', hi', hkey, hcl'⟩ := htg x' hx' n'' hnext
     obtain ⟨k0, hk0⟩ := hg.reach i hi
-    have hinv'' := (Reach.step hk0 hx' hnext).inv chk.sites chk.reach
-    have hinvi := hk0.inv chk.sites chk.reach
+    have hinv'' := (Reach.step hk0 hx' hnext).inv chk.reach
+    have hinvi := hk0.inv chk.reach
     have hne : n''.key ≠ (st.nodes[i]).1.key := fun he =>
       hch (hs.trans (Sim.tail hsim ⟨key_link chk hv hinv'' hinvi he, hinv'', hinvi⟩).symm)
     obtain ⟨⟨a', s0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
     cases hea
     obtain ⟨k1, hk1⟩ := hg.reach i' hi'
-    have hinvi' := hk1.inv chk.sites chk.reach
+    have hinvi' := hk1.inv chk.reach
     have hs' : Sim P m' (st.nodes[i']).1 :=
       Sim.tail hsim ⟨key_link chk hv hinv'' hinvi' hkey.symm, hinv'', hinvi'⟩
     obtain ⟨y', hy', -, -, -, -, -, hk2, ht2⟩ := sim_move chk ho hs' hy

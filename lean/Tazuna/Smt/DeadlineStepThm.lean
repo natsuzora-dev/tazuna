@@ -3,7 +3,7 @@ import Tazuna.Smt.DecodeTotal
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -401,7 +401,7 @@ theorem eachStep_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (
   | x :: xs, s, hinv, hsupp, hheld, hkeys, ⟨hx, hxs⟩, ⟨⟨hW, hxb, hin, hfit, hrf⟩, hsc⟩ =>
     ⟨state_keeps chk senv (fun inp hm _ => hl inp hm) hinv hsupp hheld hkeys hW hxb hin
       (hfit.imp_right fun h inp hm _ => h inp hm) (hrf.imp_right fun h inp hm _ => h inp hm),
-      eachStep_keeps chk he senv hl xs _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx)
+      eachStep_keeps chk he senv hl xs _ (step_inv chk.reach s hinv x) (Step.step_supp he hsupp x hx)
         (step_invariants s x hheld) (step_keys s hkeys x) hxs hsc⟩
 
 theorem deadline_scoped {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he : v.Equivariant)
@@ -430,7 +430,7 @@ theorem scope_of_bounds {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) 
   | x :: xs, s, hinv, hsupp, hheld, hkeys, hW, ⟨hx, hxs⟩, hib =>
     have hxb := hib x List.mem_cons_self
     ⟨⟨hW, hxb, inputs_fit chk hin hW x hxb, .inr hb, .inr hrb⟩,
-      scope_of_bounds chk he senv hin hb hrb xs _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx)
+      scope_of_bounds chk he senv hin hb hrb xs _ (step_inv chk.reach s hinv x) (Step.step_supp he hsupp x hx)
         (step_invariants s x hheld) (step_keys s hkeys x) (within_step chk senv hin hb hinv hsupp hheld hkeys hW x hxb)
         hxs fun y hy => hib y (List.mem_cons_of_mem _ hy)⟩
 

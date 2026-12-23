@@ -4,7 +4,7 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 structure PartialBijection where
   rel : Nat → Nat → Prop

@@ -2,7 +2,7 @@ import Tazuna.Cli.LineOf
 
 namespace Tazuna
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Trace (Wire)
 
@@ -20,12 +20,12 @@ end Tazuna
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace Tazuna.Explore
 
-structure SessionModel (T : Ir.TypeTable) where
+structure SessionModel (T : Ir.Signatures) where
   name : String
   model : ModelV T Nat
 
@@ -33,7 +33,7 @@ end Tazuna.Cli
 
 namespace Tazuna.LineOf
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 def usageArguments (message : String) : LineOf .usageArguments := line% .usageArguments { message := message }
 
@@ -330,7 +330,7 @@ inductive Undecided where
   | unreadModel (gap : String)
 
 /-- A counterexample to induction: the state and input of a step that breaks the target, and how it ends. -/
-structure Cex (T : Ir.TypeTable) where
+structure Cex (T : Ir.Signatures) where
   state : Trace.CanonicalWire
   input : Trace.CanonicalWire
   outcome : Ir.Outcome T
@@ -361,7 +361,7 @@ def Asker.name : Asker → {t // t ∈ askers}
   | .search => ⟨"search", by decide⟩
 
 /-- Why the stages settled nothing of a target. -/
-inductive Open (T : Ir.TypeTable) where
+inductive Open (T : Ir.Signatures) where
   /-- A counterexample to induction at the question `step` of the input kind, and for a deadline the trigger whose
   due time the step lets go, where it is waiting, and the parts it breaks. -/
   | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex T) (trigger : Option Trace.CanonicalWire)
@@ -440,7 +440,7 @@ end Tazuna.LineOf
 
 namespace Tazuna
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 abbrev AnyLine := (kind : Kind) × LineOf kind
 

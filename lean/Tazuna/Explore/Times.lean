@@ -2,13 +2,11 @@ import Tazuna.Semantics.Rules
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+def Program.namedIds (T : Program) : List Str :=
+  ((T.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
 
-def Defs.namedIds {G : List Ty} (defs : Defs T G) : List Str :=
-  ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
-
-def Defs.spans {G : List Ty} (defs : Defs T G) : List Int :=
-  (((defs.stepPrimUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
+def Program.spans (T : Program) : List Int :=
+  (((T.stepPrimUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
     | .call .durationAdd [.span l, .span r] _ => some (l + r)
     | .call p (.lit (.int n) :: _) _ => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups

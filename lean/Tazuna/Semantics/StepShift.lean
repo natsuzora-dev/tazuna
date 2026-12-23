@@ -3,7 +3,7 @@ import Tazuna.Semantics.ShiftOrder
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 theorem PartialBijection.rel_beq {W : PartialBijection} {a b c d : Nat} (h : W.rel a b) (h' : W.rel c d) : (a == c) = (b == d) := by
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]

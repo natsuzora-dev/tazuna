@@ -4,7 +4,7 @@ import Tazuna.Ir.ExprWithin
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 section
 variable (Q : Ty → Prop)
@@ -272,15 +272,8 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
     exact TysIn_table.2 fun e he => TysIn_table.1 ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    refine TysIn_adt.2 ?_
-    simp only [Prim.den, Ty.eqV_eq]
-    change TysInAlts Q _ (Adt.toAlts (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-      | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ())))
-    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-    | some v =>
-      obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
-      exact ⟨(TysIn_table.1 ht e he).2, trivial⟩
-    | none => exact ⟨tysIn_isStructureFree Q _ (by simp [Ty.inst, Ty.nil, Alt.tys]) _, trivial⟩
+    exact Prim.tableGet_ind (TysIn Q _) t k (fun e he => TysIn_adt.2 ⟨(TysIn_table.1 ht e he).2, trivial⟩)
+      (TysIn_adt.2 ⟨tysIn_isStructureFree Q _ (by simp [Ty.insts, Ty.inst, Ty.nil]) _, trivial⟩)
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩
     refine TysIn_bag.2 fun y hy => ?_
@@ -311,13 +304,8 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    simp only [Prim.den, Ty.eqV_eq]
-    change TysIn Q _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-    | some v =>
-      obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
-      exact TysIn_fn.1 hn (e.2, ()) ⟨(TysIn_table.1 ht e he).2, trivial⟩
-    | none => exact TysIn_adt.2 ⟨hr, trivial⟩
+    exact Prim.tableLookup_ind (TysIn Q _) t k rej next (fun e he => TysIn_fn.1 hn (e.2, ()) ⟨(TysIn_table.1 ht e he).2, trivial⟩)
+      (TysIn_adt.2 ⟨hr, trivial⟩)
   case machine =>
     intro _ _
     exact TysIn_dsl.2 ⟨hp 2 (by decide), hp 3 (by decide)⟩
@@ -360,12 +348,12 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
       exact tysIn_dsls Q hx e he d hd'
 
 section
-variable {G : List Ty} (D : Defs T G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (D.get y))
+variable {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → t.den T} (hg : ∀ {t : Ty} (g : T.GlobalBelow k t), TysIn Q t (look g))
 include hg
 set_option linter.unusedSectionVars false
 
 /-- The type arguments of each primitive an expression names. -/
-abbrev primArgsV : Visit T G Ty where
+abbrev primArgsV : Visit T k Ty where
   own e := match e with
     | .prim _ args _ _ => args
     | _ => []
@@ -375,23 +363,23 @@ abbrev ArgsWith (Q : Ty → Prop) (xs : List Ty) : Prop := ∀ u ∈ xs, Q u
 abbrev ArgsWithin (N : DeclaredName → Bool) (xs : List Ty) : Prop := ArgsWith (·.within N = true) xs
 
 mutual
-theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → ArgsWith Q (e.collect primArgsV) →
-    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.get ρ)
+theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → ArgsWith Q (e.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval look ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => by simp only [TysIn]
   | .var v, _, ρ, hρ => Var.tysIn v ρ hρ
   | .global v, _, _, _ => hg v
   | .ctor v es _, ha, ρ, hρ => TysIn_ofAlts Q (Alts.tysIn_inj v _ (ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ))
-  | .field _ k _ e _, ha, ρ, hρ => by
+  | .field _ j _ e _, ha, ρ, hρ => by
     have he := Alts.tysIn_view _ (TysIn_adt.1 (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ))
     simp only [ExprAt.eval]
-    exact Dens.tysIn_field _ k _ he
+    exact Dens.tysIn_field _ j _ he
   | .index e k _, ha, ρ, hρ => Dens.tysIn_get _ k (TysIn_tuple.1 (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ))
   | .update hfs e p _, ha, ρ, hρ =>
     TysIn_ofAlts Q (Alts.tysIn_cast hfs.symm (Alts.tysIn_inj ⟨0, by simp⟩ _
       (PatchAt.tysIn p (fun u hu => ha u (by simp [hu])) ρ hρ _ (Alts.tysIn_only (Alts.tysIn_cast hfs
         (TysIn_adt.1 (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ)))))))
   | .call f args, ha, ρ, hρ => by
-    show TysIn Q _ (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ))
+    show TysIn Q _ (ExprAt.eval look f ρ (ExprsAt.eval look args ρ))
     exact TysIn_fn.1 (ExprAt.tysIn f (fun u hu => ha u (by simp [hu])) ρ hρ) _
       (ExprsAt.tysIn args (fun u hu => ha u (by simp [hu])) ρ hρ)
   | .lam body, ha, ρ, hρ => TysIn_fn.2 fun xs hxs =>
@@ -407,29 +395,29 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → ArgsWith 
   | .prim p args h pl, ha, _, _ => Prim.tysIn p pl args h fun u hu => ha u (by simp [hu])
   | .close .., _, _, _ => TysIn_dsl.2 trivial
   | .closeRequest .., _, _, _ => TysIn_dsl.2 trivial
-theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs T G Γ ts) → ArgsWith Q (es.collect primArgsV) →
-    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.get es ρ)
+theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs T k Γ ts) → ArgsWith Q (es.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval look es ρ)
   | .nil, _, _, _ => trivial
   | .cons e es, ha, ρ, hρ =>
     ⟨ExprAt.tysIn e (fun u hu => ha u (by simp only [ExprsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ,
       ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ⟩
-theorem ItemsAt.tysIn {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → ArgsWith Q (items.collect primArgsV) →
-    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval D D.get items ρ, TysIn Q t x
+theorem ItemsAt.tysIn {Γ : List Ty} {t : Ty} : (items : Items T k Γ t) → ArgsWith Q (items.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → ∀ x ∈ ItemsAt.eval look items ρ, TysIn Q t x
   | .nil, _, _, _, _, hx => by cases hx
   | .cons e es, ha, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.tysIn e (fun u hu => ha u (by simp only [ItemsAt.collect]; exact List.mem_append_left _ hu)) ρ hρ
     | tail _ hx => exact ItemsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ x hx
-theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch T G Γ ts) → ArgsWith Q (p.collect primArgsV) →
-    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → (xs : Ty.dens T ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval D D.get p ρ xs)
+theorem PatchAt.tysIn {Γ ts : List Ty} : (p : Patch T k Γ ts) → ArgsWith Q (p.collect primArgsV) →
+    (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → (xs : Ty.dens T ts) → TysIns Q ts xs → TysIns Q ts (PatchAt.eval look p ρ xs)
   | .nil, _, _, _, (), _ => trivial
   | .keep rest, ha, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
   | .set e rest, ha, ρ, hρ, (_, xs), hx =>
     ⟨ExprAt.tysIn e (fun u hu => ha u (by simp only [PatchAt.collect]; exact List.mem_append_left _ hu)) ρ hρ,
       PatchAt.tysIn rest (fun u hu => ha u (by simp [hu])) ρ hρ xs hx.2⟩
-theorem ClausesAt.tysIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+theorem ClausesAt.tysIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T k Γ t r sh ne) →
     ArgsWith Q (cs.collect primArgsV) → (ρ : Ty.dens T Γ) → TysIns Q Γ ρ → (x : t.den T) → TysIn Q t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → TysIn Q r (ClausesAt.eval D D.get cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → TysIn Q r (ClausesAt.eval look cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ha, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -451,17 +439,15 @@ end
 
 end
 
-def primArgsC : Collect T Ty := fun _ e => e.collect primArgsV
+def primArgsC : Collect T Ty := fun e => e.collect primArgsV
 
-theorem Defs.tysIn : {G : List Ty} → (D : Defs T G) → ArgsWith Q (D.collect primArgsC) → {t : Ty} → (y : Var G t) →
-    TysIn Q t (D.get y)
-  | _ :: _, .snoc defs _ body, ha, _, .here =>
-    ExprAt.tysIn defs (fun y => Defs.tysIn defs (fun u hu => ha u (by simp [Defs.collect, hu])) y) body
-      (fun u hu => ha u (by simp [Defs.collect, primArgsC, hu])) () trivial
-  | _ :: _, .snoc defs _ _, ha, _, .there v => Defs.tysIn defs (fun u hu => ha u (by simp [Defs.collect, hu])) v
-
-theorem Program.tysIn {t : Ty} (p : Program T t) (ha : ArgsWith Q (p.defs.collect primArgsC)) : TysIn Q t p.eval :=
-  Defs.tysIn p.defs ha p.root
+theorem Program.look_tysIn {T : Program} {Q : Ty → Prop} (ha : ArgsWith Q (T.code.collect primArgsC)) {k : Nat} {t : Ty}
+    (g : T.GlobalBelow k t) : TysIn Q t (T.look g) := by
+  rw [Program.look]
+  exact ExprAt.tysIn (look := T.look) (fun g' => Program.look_tysIn ha g') (T.code.global g)
+    (fun u hu => ha u (T.code.mem_collect primArgsC g.2 hu)) () trivial
+termination_by g.2.place
+decreasing_by exact g'.2.place_lt
 
 theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV T d e c} (h : decl.TysWithin Q) :
     ∀ t ∈ decl.wireTypes, Q t := by
@@ -517,16 +503,16 @@ theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec T} (h : s.TysWithin Q
     exact fun d hd => h.externals y hy d (mem_byNameThen.1 hd)
 
 section
-variable {G : List Ty} {P : Ty → Prop} {α : Type} (v : Visit T G α) (Q : α → Prop)
-  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr T G Γ t), e.All P → ∀ x ∈ v.own e, Q x)
+variable {k : Nat} {P : Ty → Prop} {α : Type} (v : Visit T k α) (Q : α → Prop)
+  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr T k Γ t), e.All P → ∀ x ∈ v.own e, Q x)
 include hown
 
-theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (hparts : e.Parts P → ∀ x ∈ e.parts v, Q x)
+theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) (hparts : e.Parts P → ∀ x ∈ e.parts v, Q x)
     (h : P t ∧ e.Parts P) : ∀ x ∈ v.own e ++ e.parts v, Q x := fun x hx =>
   (List.mem_append.1 hx).elim (hown e h x) (hparts h.2 x)
 
 mutual
-theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
+theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
   | .int _, _, _, hx | .str _, _, _, hx | .bool _, _, _, hx | .var _, _, _, hx | .global _, _, _, hx
   | .prim .., _, _, hx => by simp [ExprAt.parts] at hx
   | .ctor _ es _, h, x, hx | .tuple es _, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
@@ -559,13 +545,9 @@ theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → e.
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ClausesAt.collect_within cs h.2 x hx
   | .list items _, h, x, hx => ItemsAt.collect_within items h x (by simpa [ExprAt.parts] using hx)
-  | .close _ env _ _ _ b, h, x, hx | .closeRequest _ env _ _ _ _ b, h, x, hx => by
-    simp only [ExprAt.parts, List.mem_append] at hx
-    rcases hx with hx | hx | hx
-    · exact ExprsAt.collect_within env h.2.1 x hx
-    · exact hown b h.2.2 x hx
-    · exact ExprAt.parts_within b h.2.2.2 x hx
-theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs T G Γ ts) → es.All P → ∀ x ∈ es.collect v, Q x
+  | .close _ env _, h, x, hx | .closeRequest _ env _ _, h, x, hx =>
+    ExprsAt.collect_within env h x (by simpa [ExprAt.parts] using hx)
+theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs T k Γ ts) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ExprsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ExprsAt.collect, List.mem_append] at hx
@@ -573,7 +555,7 @@ theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs T G Γ ts) → es
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ExprsAt.collect_within es h.2 x hx
-theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items T G Γ t) → es.All P → ∀ x ∈ es.collect v, Q x
+theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items T k Γ t) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ItemsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ItemsAt.collect, List.mem_append] at hx
@@ -581,7 +563,7 @@ theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items T G Γ t) �
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ItemsAt.collect_within es h.2 x hx
-theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch T G Γ ts) → p.All P → ∀ x ∈ p.collect v, Q x
+theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch T k Γ ts) → p.All P → ∀ x ∈ p.collect v, Q x
   | .nil, _, _, hx => by simp [PatchAt.collect] at hx
   | .keep rest, h, x, hx => PatchAt.collect_within rest h x (by simpa [PatchAt.collect] using hx)
   | .set e rest, h, x, hx => by
@@ -591,7 +573,7 @@ theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch T G Γ ts) → p.A
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact PatchAt.collect_within rest h.2 x hx
 theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses T G Γ t r sh ne) → cs.All P → ∀ x ∈ cs.collect v, Q x
+    (cs : Clauses T k Γ t r sh ne) → cs.All P → ∀ x ∈ cs.collect v, Q x
   | .nil, _, _, hx => by simp [ClausesAt.collect] at hx
   | .cons _ body rest, h, x, hx => by
     simp only [ClausesAt.collect, List.mem_append] at hx
@@ -609,55 +591,38 @@ theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne
     · exact ClausesAt.collect_within rest h.2.2 x hx
 end
 
-theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) (h : e.All P) : ∀ x ∈ e.collect v, Q x :=
+theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) (h : e.All P) : ∀ x ∈ e.collect v, Q x :=
   ExprAt.child_within v Q hown e (ExprAt.parts_within v Q hown e) h
 
 end
 
-theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) (Q : α → Prop)
-    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs T G) (body : Expr T G [] t), body.All P → ∀ x ∈ f D body, Q x) :
-    {G : List Ty} → (D : Defs T G) → D.All P → ∀ x ∈ D.collect f, Q x
-  | [], .nil, _, _, hx => by cases hx
-  | _ :: _, .snoc defs _ body, h, x, hx => by
-    rcases List.mem_append.1 hx with hx | hx
-    · exact Defs.collect_of_within f Q hf defs h.1 x hx
-    · exact hf defs body h.2 x hx
+theorem Code.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect T α) (Q : α → Prop)
+    (hf : ∀ {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t), e.All P → ∀ x ∈ f e, Q x) {D : Code T} (h : D.All P) :
+    ∀ x ∈ D.collect f, Q x := by
+  intro x hx
+  obtain ⟨k, -, hx⟩ := List.mem_flatMap.1 hx
+  exact hf _ (D.body_of (Q := fun e => e.All P) h.1 (fun s => (h.2 s).2) k k.2) x hx
 
-/-- Every type the program's expressions are at (`tysC`), every type argument of a primitive they name, and every type a
-function they write captures is within its type table. -/
-structure Program.TysWithin {r : Ty} (p : Program T r) : Prop where
-  nodes : ArgsWithin T.has (p.defs.collect tysC)
-  args : ArgsWithin T.has (p.defs.collect primArgsC)
-  sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within T.has = true
+/-- Every type the program's expressions are at (`tysC`), and every type argument of a primitive they name, is within its
+type table. -/
+structure Code.TysWithin (D : Code T) : Prop where
+  nodes : ArgsWithin T.has (D.collect tysC)
+  args : ArgsWithin T.has (D.collect primArgsC)
 
-theorem Program.tysWithin {r : Ty} (p : Program T r) : p.TysWithin where
-  nodes := Defs.collect_of_within tysC (fun u => u.within T.has = true) (fun _ body hb u hu =>
+theorem Code.primArgs_of {P : Ty → Prop} {D : Code T} (h : D.All P) : ArgsWith P (D.collect primArgsC) :=
+  Code.collect_of_within primArgsC _ (fun e hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
+      cases e <;> simp only [List.not_mem_nil] at hu
+      exact h.2 u hu) e hb) h
+
+theorem Code.tysWithin {D : Code T} (h : D.Within T.has) : D.TysWithin where
+  nodes := Code.collect_of_within tysC (fun u => u.within T.has = true) (fun e hb u hu =>
       ExprAt.collect_of_within tysV (fun u => u.within T.has = true) (fun e h u hu => by
         cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
           first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1))
-        body hb u (by rw [← ExprAt.tys_eq_collect]; exact hu))
-    p.defs p.within
-  args := Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
-      cases e <;> simp only [List.not_mem_nil] at hu
-      exact h.2 u hu) body hb)
-    p.defs p.within
-  sites := Defs.collect_of_within sitesC (fun s => (Ty.tuple s.1).within T.has = true) (fun D body hb s hs =>
-      ExprAt.collect_of_within (sitesV D) (fun s => (Ty.tuple s.1).within T.has = true) (fun e h s hs => by
-        cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1))
-        body hb s (by rw [← ExprAt.sites_eq_collect]; exact hs))
-    p.defs p.within
+        e hb u (by rw [← ExprAt.tys_eq_collect]; exact hu))
+    h
+  args := Code.primArgs_of h
 
-theorem Program.argsOk {r : Ty} (p : Program T r) : ArgsWith (Ty.Ok T true) (p.defs.collect primArgsC) :=
-  Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
-      cases e <;> simp only [List.not_mem_nil] at hu
-      exact h.2 u hu) body hb)
-    p.defs p.ok
-
-theorem Program.sitesOk {r : Ty} (p : Program T r) : ∀ s ∈ p.defs.sites, Ty.Ok T true (Ty.tuple s.1) :=
-  Defs.collect_of_within sitesC (fun s => Ty.Ok T true (Ty.tuple s.1)) (fun D body hb s hs =>
-      ExprAt.collect_of_within (sitesV D) (fun s => Ty.Ok T true (Ty.tuple s.1)) (fun e h s hs => by
-        cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1))
-        body hb s (by rw [← ExprAt.sites_eq_collect]; exact hs))
-    p.defs p.ok
+theorem Loaded.sitesOk {T : Program} (p : Loaded T) (s : AnySite T) : Ty.Ok T true (.tuple s.1) := (p.ok.2 s.source).1
 
 end Tazuna.Ir

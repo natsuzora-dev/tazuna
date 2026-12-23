@@ -5,7 +5,7 @@ import Tazuna.Semantics.StepShift
 
 namespace Tazuna.Explore
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -94,7 +94,7 @@ theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.c
     exact .reaction n
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterKey] at h
 
-theorem pendingKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
+theorem pendingKey_read {P : List (AnySite T)} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
     {p q : Pending T e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
     (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
@@ -123,9 +123,9 @@ theorem pendingKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c 
     | query f => cases ens' with
       | query g =>
         simp only [ensuresKey] at hens
-        exact .query (funKey_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 (hp.ensures f rfl).2
+        exact .query (funKey_read hR hsh (hp.ensures f rfl).2
           (fun c h => hx c (.inl (.inr ⟨f, by simp [Ensures.get?], h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp [Ensures.get?], h⟩))) hens)
-  · exact funKey_read hP hR hsh hp.onResponse.1 hq.onResponse.1 hp.onResponse.2 (fun c h => hx c (.inr h))
+  · exact funKey_read hR hsh hp.onResponse.2 (fun c h => hx c (.inr h))
       (fun c h => hy c (.inr h)) hon
 
 theorem machines_read {d e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
@@ -224,7 +224,7 @@ theorem key_link {P : List (AnySite T)} {W : NodeRef → Prop} (chk : Ir.Checked
   · exact machines_read hR hsh (fun m hm => ⟨hv.keys m hm, hv.states m hm⟩) _ _
       (fun x hx i hi c h => hA c (ctrs_inst hx hi h)) (fun x hx i hi c h => hB c (ctrs_inst hx hi h)) hmach
   · exact forall2_of_map_eq2 hpend fun p hp q hq e =>
-      pendingKey_read chk.sites hR hW hsh (keyable chk ha p hp) (keyable chk hb q hq)
+      pendingKey_read hR hW hsh (keyable chk ha p hp) (keyable chk hb q hq)
         (fun c h => hA c (ctrs_pending hp h)) (fun c h => hB c (ctrs_pending hq h))
         (fun hlt => mem_belowOf (List.mem_map_of_mem hp) hlt) (fun hlt => mem_belowOf (List.mem_map_of_mem hq) hlt) e
   · show R.ctr.point .ms a.state.now b.state.now

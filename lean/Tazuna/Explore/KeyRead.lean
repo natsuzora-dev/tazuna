@@ -5,7 +5,7 @@ import Tazuna.Semantics.ShiftOrder
 
 namespace Tazuna.Explore
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -285,22 +285,23 @@ theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b,
 section Funs
 variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : ValRen}
 
-theorem funKey_read {P : List (AnySite T)} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun T t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
+theorem funKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
+    (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun T t}
     (hc : (Ty.tuple f.Γ).comparable T = true) (hx : ∀ c ∈ funLeaves ctrLeaf f, A c) (hy : ∀ c ∈ funLeaves ctrLeaf g, B c)
     (h : funKey σ δ f = funKey σ' δ' g) : Fun.Rel R f g := by
   simp only [funKey, siteKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.list.injEq,
     ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h
   obtain ⟨⟨hm, ha, hi⟩, he⟩ := h
-  have e := site_eq_named hP hf hg (by
+  have e := AnySite.eq_of_name (a := f.asSite) (b := g.asSite) (by
+    show f.source.1 = g.source.1
     rw [SiteName.mk.injEq, GlobalName.mk.injEq]; exact ⟨⟨hm, tysKey_inj _ _ ha⟩, by exact_mod_cast hi⟩)
-  obtain ⟨⟨Γ, ⟨site, G, defs, hΓ, hF, body⟩, env⟩, ht⟩ := f
-  obtain ⟨⟨Γ', ⟨site', G', defs', hΓ', hF', body'⟩, env'⟩, ht'⟩ := g
+  obtain ⟨⟨Γ, source, env⟩, ht⟩ := f
+  obtain ⟨⟨Γ', source', env'⟩, ht'⟩ := g
   simp only [Closure.asSite, AnySite.mk.injEq, true_and] at e
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq] at e
   cases e
-  exact StructureFreeSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
+  exact StructureFreeSite.fn_rel ⟨source, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
 
 end Funs
 

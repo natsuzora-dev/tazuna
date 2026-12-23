@@ -3,7 +3,7 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 namespace Step
 

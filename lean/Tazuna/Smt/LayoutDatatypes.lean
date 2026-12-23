@@ -3,11 +3,12 @@ import Tazuna.Smt.LayoutCovers
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
 namespace Layout
+variable {T : TypeTable}
 
 theorem sort?_isSome_le {L L' : Layout} (h : Le L L') : (t : Ty) → (L.sort? t).isSome = true → (L'.sort? t).isSome = true
   | .int, _ | .str, _ | .point _, _ | .span, _ | .bool, _ => rfl

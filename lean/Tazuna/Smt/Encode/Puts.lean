@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir BuildE
 
 namespace G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable} {ss : List SmtSort}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable} {ss : List SmtSort}
 
 theorem collOf_keeps {α : Type} (E : α → List Val → Prop) {c : Ty} {item : List Ty} (S : SlotsIn t (item.map L.sort))
     {hs : L.sort c = .dt (L.dtOf c)} : KeepsOk (collOf L T c item S hs) fun X rc => (∀ sv ys,

@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Codes
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE
-variable {T : TypeTable}
+variable {T : Signatures}
 
 section
 variable (M : SolverModel) (L : Layout)

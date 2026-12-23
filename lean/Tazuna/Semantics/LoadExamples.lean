@@ -1,11 +1,11 @@
 import Lean.Data.Json.Elab
-import Tazuna.Semantics.Load
+import Tazuna.Ir.Load
+import Tazuna.Semantics.Eval
 
 /-! Each fixture's types are chosen so that a wrong desugaring or placement would be ill-typed. -/
 
 namespace Tazuna.Ir.LoadExamples
 
-variable {T : TypeTable}
 
 open Lean (Json)
 
@@ -125,12 +125,13 @@ def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
 def loaded (rootTy : Ty) (j : Json) :
-    Except (List Elab.PlacedError) ((T : TypeTable) × Program T rootTy) := do
+    Except (List Elab.PlacedError) ((T : Program) × T.Global rootTy) := do
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
     | .error e => throw [.bug e]
   let n ← (Load.number (← (Load.read w).mapError ([·]))).mapError ([·])
-  return ⟨_, (← Load.loadRoot rootTy n "m.main").program⟩
+  let r ← Load.loadRoot rootTy n "m.main" []
+  return ⟨r.program, r.root⟩
 
 def verdict (rootTy : Ty) (j : Json) : String :=
   match loaded rootTy j with
@@ -141,9 +142,9 @@ def verdict (rootTy : Ty) (j : Json) : String :=
 
 def rootStr : Ty := .fn [] .str
 
-def evalMain (ret : Ty) (retJ body : Json) : Option ((T : TypeTable) × ret.den T) :=
+def evalMain (ret : Ty) (retJ body : Json) : Option ((T : Program) × ret.den T) :=
   match loaded (.fn [] ret) (program [box, shape] (wellTypedFns ++ [function "m.main" [] retJ body 40]) [table]) with
-  | .ok ⟨T, p⟩ => some ⟨T, p.eval ()⟩
+  | .ok ⟨T, main⟩ => some ⟨T, T.look main ()⟩
   | .error _ => none
 
 #guard verdict rootStr wellTyped == "accepted"
@@ -198,13 +199,13 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
     clause [[pCtor 42 5 "m.Shape" "Square" [] true]] (int 42 40 "2") (some (bin 42 30 ">" (int 42 30 "1") (int 42 34 "0")))]))
   == "src/m.gleam:40:3: m.main: case is not exhaustive"
 #guard (match loaded rootStr (withMain S (str 40 3 "\"a\\u{1F600}\\n\\\"\"")) with
-  | .ok ⟨_, p⟩ => @BEq.beq String _ (p.eval ()).1 ("a" ++ String.singleton (Char.ofNat 0x1F600) ++ "\n\"")
+  | .ok ⟨T, main⟩ => @BEq.beq String _ (T.look main ()).1 ("a" ++ String.singleton (Char.ofNat 0x1F600) ++ "\n\"")
   | .error _ => false)
 #guard (match loaded (.fn [] .int) (withMain I (int 40 3 "1_000_000_000_000_000_000_000")) with
-  | .ok ⟨_, p⟩ => @BEq.beq Int _ (p.eval ()) 1000000000000000000000
+  | .ok ⟨T, main⟩ => @BEq.beq Int _ (T.look main ()) 1000000000000000000000
   | .error _ => false)
 #guard (match loaded (.fn [] .int) (withMain I (int 40 3 "0x_DEAD_beef")) with
-  | .ok ⟨_, p⟩ => @BEq.beq Int _ (p.eval ()) 0xDEADBEEF
+  | .ok ⟨T, main⟩ => @BEq.beq Int _ (T.look main ()) 0xDEADBEEF
   | .error _ => false)
 
 #guard verdict (.fn [] .int) (withMain I (case 40 3 [ctor 40 8 "m.Box" "Box" [arg (int 40 12 "1"), arg (str 40 15 "\"s\"")]]
@@ -271,7 +272,7 @@ def useTwice (ann : Json) : Json := block 40 3 [
       (tuple 40 17 [int 40 19 "7", str 40 22 "\"s\""])]))
   == "accepted"
 #guard (match loaded (.fn [] .int) (withMain I (block 40 3 [sLet 40 3 (pVar 40 7 "x") (int 40 11 "7")])) with
-  | .ok ⟨_, p⟩ => @BEq.beq Int _ (p.eval ()) 7
+  | .ok ⟨T, main⟩ => @BEq.beq Int _ (T.look main ()) 7
   | .error _ => false)
 #guard verdict (.fn [] .int) (withMain shapeT (block 40 3 [
     sLet 40 3 (pCtor 40 7 "m.Shape" "Circle" [pArg (pVar 40 14 "r"), pArg (pDiscard 40 17)])

@@ -2,7 +2,7 @@ import Tazuna.Semantics.Reach
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 section
 variable (I : IdV → Prop)
@@ -199,15 +199,8 @@ theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : L
     exact IdsIn_table.2 fun e he => IdsIn_table.1 ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    refine IdsIn_adt.2 ?_
-    simp only [Prim.den, Ty.eqV_eq]
-    change IdsInAlts I _ (Adt.toAlts (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-      | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ())))
-    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-    | some v =>
-      obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
-      exact ⟨(IdsIn_table.1 ht e he).2, trivial⟩
-    | none => exact ⟨IdsIn_adt.2 trivial, trivial⟩
+    exact Prim.tableGet_ind (IdsIn I _) t k (fun e he => IdsIn_adt.2 ⟨(IdsIn_table.1 ht e he).2, trivial⟩)
+      (IdsIn_adt.2 ⟨IdsIn_adt.2 trivial, trivial⟩)
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩
     refine IdsIn_bag.2 fun y hy => ?_
@@ -238,25 +231,21 @@ theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : L
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    simp only [Prim.den, Ty.eqV_eq]
-    change IdsIn I _ (match lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy (Ty.deq T ((Ty.param 0).inst args)) k t.1 with
-    | some v =>
-      obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
-      exact IdsIn_fn.1 hn (e.2, ()) ⟨(IdsIn_table.1 ht e he).2, trivial⟩
-    | none => exact IdsIn_adt.2 ⟨hr, trivial⟩
+    exact Prim.tableLookup_ind (IdsIn I _) t k rej next (fun e he => IdsIn_fn.1 hn (e.2, ()) ⟨(IdsIn_table.1 ht e he).2, trivial⟩)
+      (IdsIn_adt.2 ⟨hr, trivial⟩)
 
 theorem BinOp.ids {a b c : Ty} (op : BinOp T a b c) (x : c.den T) : IdsIn I c x := by
   cases op <;> simp only [IdsIn]
 
 section
-variable {G : List Ty} (D : Defs T G) (hI : ∀ s, I (.named s)) (hg : ∀ {t : Ty} (y : Var G t), IdsIn I t (D.get y))
+variable {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T) (hI : ∀ s, I (.named s))
+  (hg : ∀ {t : Ty} (g : T.GlobalBelow k t), IdsIn I t (look g))
 include hI hg
 set_option linter.unusedSectionVars false
 
 mutual
-theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
-    IdsIn I t (e.eval D D.get ρ)
+theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
+    IdsIn I t (e.eval look ρ)
   | .int _, _, _ => IdsIn_int
   | .str _, _, _ => IdsIn_str
   | .bool _, _, _ => IdsIn_bool
@@ -272,7 +261,7 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (ρ : Ty.de
     IdsIn_ofAlts (Alts.ids_cast hfs.symm (Alts.ids_inj ⟨0, by simp⟩ _ (PatchAt.ids p ρ hρ _
       (Alts.ids_only (Alts.ids_cast hfs (IdsIn_adt.1 (ExprAt.ids e ρ hρ)))))))
   | .call f args, ρ, hρ => by
-    show IdsIn I _ (ExprAt.eval D D.get f ρ (ExprsAt.eval D D.get args ρ))
+    show IdsIn I _ (ExprAt.eval look f ρ (ExprsAt.eval look args ρ))
     exact IdsIn_fn.1 (ExprAt.ids f ρ hρ) _ (ExprsAt.ids args ρ hρ)
   | .lam body, ρ, hρ => IdsIn_fn.2 fun xs hxs => ExprAt.ids body _ (Dens.ids_append xs ρ hxs hρ)
   | .let_ e body, ρ, hρ => ExprAt.ids body _ ⟨ExprAt.ids e ρ hρ, hρ⟩
@@ -285,25 +274,25 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → (ρ : Ty.de
   | .prim p args h pl, _, _ => Prim.ids hI p pl args h
   | .close .., _, _ => IdsIn_dsl.2 (by simp)
   | .closeRequest .., _, _ => IdsIn_dsl.2 (by simp)
-theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs T G Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
-    IdsIns I ts (ExprsAt.eval D D.get es ρ)
+theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs T k Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
+    IdsIns I ts (ExprsAt.eval look es ρ)
   | .nil, _, _ => trivial
   | .cons e es, ρ, hρ => ⟨ExprAt.ids e ρ hρ, ExprsAt.ids es ρ hρ⟩
-theorem ItemsAt.ids {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
-    ∀ x ∈ ItemsAt.eval D D.get items ρ, IdsIn I t x
+theorem ItemsAt.ids {Γ : List Ty} {t : Ty} : (items : Items T k Γ t) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
+    ∀ x ∈ ItemsAt.eval look items ρ, IdsIn I t x
   | .nil, _, _, _, hx => by cases hx
   | .cons e es, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.ids e ρ hρ
     | tail _ hx => exact ItemsAt.ids es ρ hρ x hx
-theorem PatchAt.ids {Γ ts : List Ty} : (p : Patch T G Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
-    (xs : Ty.dens T ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval D D.get p ρ xs)
+theorem PatchAt.ids {Γ ts : List Ty} : (p : Patch T k Γ ts) → (ρ : Ty.dens T Γ) → IdsIns I Γ ρ →
+    (xs : Ty.dens T ts) → IdsIns I ts xs → IdsIns I ts (PatchAt.eval look p ρ xs)
   | .nil, _, _, (), _ => trivial
   | .keep rest, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.ids rest ρ hρ xs hx.2⟩
   | .set e rest, ρ, hρ, (_, xs), hx => ⟨ExprAt.ids e ρ hρ, PatchAt.ids rest ρ hρ xs hx.2⟩
-theorem ClausesAt.ids {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+theorem ClausesAt.ids {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T k Γ t r sh ne) →
     (ρ : Ty.dens T Γ) → IdsIns I Γ ρ → (x : t.den T) → IdsIn I t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → IdsIn I r (ClausesAt.eval D D.get cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → IdsIn I r (ClausesAt.eval look cs ρ x h)
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.eval]
@@ -323,13 +312,14 @@ end
 
 end
 
-theorem Defs.ids (hI : ∀ s, I (.named s)) : {G : List Ty} → (D : Defs T G) → {t : Ty} → (y : Var G t) →
-    IdsIn I t (D.get y)
-  | _ :: _, .snoc defs _ body, _, .here => ExprAt.ids defs hI (fun y => Defs.ids hI defs y) body () trivial
-  | _ :: _, .snoc defs _ _, _, .there v => Defs.ids hI defs v
+theorem Program.ids_look (hI : ∀ s, I (.named s)) {k : Nat} {t : Ty} (g : T.GlobalBelow k t) : IdsIn I t (T.look g) := by
+  rw [Program.look]
+  exact ExprAt.ids (Γ := []) _ hI (fun g' => Program.ids_look hI g') _ () trivial
+termination_by g.2.place
+decreasing_by exact g'.2.place_lt
 
 theorem Closure.ids (hI : ∀ s, I (.named s)) {t : Ty} (f : Closure T t)
     (henv : IdsIns (T := T) I f.Γ (Ty.up _ f.source.hΓ f.env)) : IdsIn I t f.eval :=
-  ExprAt.ids f.source.defs hI (fun y => Defs.ids hI f.source.defs y) f.source.body _ henv
+  ExprAt.ids _ hI (Program.ids_look hI) _ _ henv
 
 end Tazuna.Ir

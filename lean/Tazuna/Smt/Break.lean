@@ -2,7 +2,7 @@ import Tazuna.Smt.Cube
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -274,7 +274,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
         exact coverModel_vars (by rw [List.getElem?_append_left h]; exact List.getElem?_eq_getElem h)
     obtain ⟨hA, -, hRend, hsEnd⟩ := hcov
     rw [List.nil_append] at hsEnd
-    have hc1 := hbrk'.covers chk senv hRend (run_inv chk.sites chk.reach _ Step.init_inv ys)
+    have hc1 := hbrk'.covers chk senv hRend (run_inv chk.reach _ Step.init_inv ys)
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h)
       (fun _ _ _ hdec _ _ _ hG hrel => hG M _ x f hrel hf hg)
@@ -339,7 +339,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
       · simpa using h1
     have hW := within_runIn chk he senv (coded := coded) hinit h0 ys hshYs.valid hinYs
     have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-    have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
+    have hsupp := Step.run_supp he chk.reach _ Step.init_inv (Step.init_supp he) ys hshYs.valid
     have hkeys := run_keys _ (Step.init_keys hord chk.idle) ys
     obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
     rcases covered chk senv (coded := coded) hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
@@ -347,7 +347,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P
       have hpk : inp.kind = k := (SymInput.kind_of_decode hxd).trans hxk
       obtain ⟨a, ha, hun⟩ := hasks inp hmem
       rw [ha] at hS hcase
-      have hinvs := run_inv chk.sites chk.reach _ Step.init_inv ys
+      have hinvs := run_inv chk.reach _ Step.init_inv ys
       have hheld := Tazuna.Ir.run_invariants _ ys hinit
       have hM' : ∀ n (h : n < (stateTys v ++ inp.tys).length),
           VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n) := fun n h => varSorted_of_sorted (hM n h)

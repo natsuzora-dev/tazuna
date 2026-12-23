@@ -3,7 +3,7 @@ import Tazuna.Semantics.Equivariance
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir
 
@@ -377,7 +377,7 @@ theorem onFirst_of {α β : Type} {P : β → Prop} {d : β} : {xs : List α} �
   | _ :: _, _, _, h => h _ _
 
 section
-variable {T : TypeTable} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout}
 
 theorem relV_beq : (t : Ty) → t.eqable T = true → (x y : t.den T) → (vx vy : Val) → RelV L t x vx → RelV L t y vy →
     Val.beq vx vy = t.deq T x y
@@ -455,7 +455,7 @@ theorem aligned_forall2 {α : Type} {E : α → List Val → Prop} {ss : List Sm
 end
 
 section
-variable {T : TypeTable} {M : SolverModel} {L : Layout}
+variable {T : Signatures} {M : SolverModel} {L : Layout}
 
 /-- Whether a table entry's key is found in `y` with an equal value. -/
 abbrev entryIn {k v : Ty} (y : (Ty.table k v).den T) (e : k.den T × v.den T) : Bool :=
@@ -663,33 +663,32 @@ end
 section
 variable {M : SolverModel} {L : Layout}
 
-variable {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T)
-  (gf : {t : Ty} → Var G t → Prop × Fitting T t)
+variable {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T) (gf : {t : Ty} → T.GlobalBelow k t → Prop × Fitting T t)
 
-theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T G (Δ ++ Γ) r)
-    (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T k (Δ ++ Γ) r)
+    (rest : Clauses T k Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     {δ : Ty.dens T Δ} (hm : p.match x = some δ) :
-    ClausesAt.eval D look (.cons p body rest) ρ x h = ExprAt.eval D look body (Dens.append δ ρ) := by
+    ClausesAt.eval look (.cons p body rest) ρ x h = ExprAt.eval look body (Dens.append δ ρ) := by
   simp only [ClausesAt.eval]; split <;> simp_all
 
-theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T G (Δ ++ Γ) r)
-    (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
+theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ) (body : Expr T k (Δ ++ Γ) r)
+    (rest : Clauses T k Γ t r sh ne) (ρ : Ty.dens T Γ) (x : t.den T) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     (hm : p.match x = none) :
-    ClausesAt.eval D look (.cons p body rest) ρ x h = ClausesAt.eval D look rest ρ x (ClausesAt.skip hm h) := by
+    ClausesAt.eval look (.cons p body rest) ρ x h = ClausesAt.eval look rest ρ x (ClausesAt.skip hm h) := by
   simp only [ClausesAt.eval]; split <;> simp_all
 
 theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ)
-    (body : Expr T G (Δ ++ Γ) r) (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
+    (body : Expr T k (Δ ++ Γ) r) (rest : Clauses T k Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) {δ : Ty.dens T Δ} (hm : p.match x = some δ) :
-    ClausesAt.fits L.count D look gf (.cons p body rest) ρ φ x fx h =
-      ExprAt.fits L.count D look gf body (Dens.append δ ρ) (Fittings.append (p.fts fx) φ) := by
+    ClausesAt.fits L.count look gf (.cons p body rest) ρ φ x fx h =
+      ExprAt.fits L.count look gf body (Dens.append δ ρ) (Fittings.append (p.fts fx) φ) := by
   simp only [ClausesAt.fits]; split <;> simp_all
 
 theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat T t Δ)
-    (body : Expr T G (Δ ++ Γ) r) (rest : Clauses T G Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
+    (body : Expr T k (Δ ++ Γ) r) (rest : Clauses T k Γ t r sh ne) (ρ : Ty.dens T Γ) (φ : Fittings T Γ) (x : t.den T) (fx : Fitting T t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) (hm : p.match x = none) :
-    ClausesAt.fits L.count D look gf (.cons p body rest) ρ φ x fx h =
-      ClausesAt.fits L.count D look gf rest ρ φ x fx (ClausesAt.skip hm h) := by
+    ClausesAt.fits L.count look gf (.cons p body rest) ρ φ x fx h =
+      ClausesAt.fits L.count look gf rest ρ φ x fx (ClausesAt.skip hm h) := by
   simp only [ClausesAt.fits]; split <;> simp_all
 
 end

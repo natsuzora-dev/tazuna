@@ -3,7 +3,7 @@ import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -78,7 +78,7 @@ def Wire.freshNamesKvs : List (String × Wire) → List String
   | (_, w) :: kvs => w.freshNames ++ Wire.freshNamesKvs kvs
 end
 
-def unreadable (T : TypeTable) (b : PartialBinding) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
+def unreadable (T : Signatures) (b : PartialBinding) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .malformed (.wideString s)
   | none =>

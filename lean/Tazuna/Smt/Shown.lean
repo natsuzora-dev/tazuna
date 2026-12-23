@@ -5,7 +5,7 @@ import Tazuna.Smt.Unsat
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 

@@ -6,9 +6,9 @@ the semantics' canonical one and a verdict resting on it would rest on an order 
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
-structure Moment (T : TypeTable) (e : Ty) where
+structure Moment (T : Signatures) (e : Ty) where
   time : Int
   events : List (e.den0 T)
 

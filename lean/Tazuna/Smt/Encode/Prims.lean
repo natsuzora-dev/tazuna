@@ -60,7 +60,7 @@ abbrev Found.termT {L : Layout} {a : Ir.Ty} {t : TermTable} (F : Found L a) (x :
     (hs : L.sort a = .dt (L.dtOf a) := by rfl) : TmIn t (L.sort a) := x.cast (by rw [hs, Layout.dtOf_eq F.h])
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {L : Layout} {t : TermTable}
+variable {T : Signatures} {L : Layout} {t : TermTable}
 
 def CodesIn.hd {a : Ty} {ts : List Ty} (c : CodesIn L (a :: ts) t) : CodeIn L a t := ⟨c.val.1, c.valid.1⟩
 def CodesIn.tl {a : Ty} {ts : List Ty} (c : CodesIn L (a :: ts) t) : CodesIn L ts t := ⟨c.val.2, c.valid.2⟩

@@ -3,7 +3,7 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 

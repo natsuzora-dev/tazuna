@@ -6,7 +6,7 @@ import Tazuna.Smt.StepLike
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -192,7 +192,7 @@ theorem within_runIn [Runnable v] (chk : Checked P W v) (he : v.Equivariant) (se
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
-    exact ih _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
+    exact ih _ (step_inv chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv (coded := coded) hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
@@ -310,7 +310,7 @@ theorem noModel_cubes [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L P 
         rw [hlast] at hrule
         simp only [Option.any_some, List.all_eq_true, Bool.not_eq_true'] at hrule
         exact mayShow_sound (hrule k (List.mem_of_find?_eq_some hk)) hdec
-          (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
+          (run_inv chk.reach _ Step.init_inv ys) hhit
       · exact key q hG fun M _ _ => ⟨q, by simp, hf M⟩
     · rcases hq with hq | ⟨q', hq', hu⟩
       · cases ho.symm.trans hq

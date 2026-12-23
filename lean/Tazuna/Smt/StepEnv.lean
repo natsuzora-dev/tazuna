@@ -4,7 +4,7 @@ import Tazuna.Smt.LayoutHas
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
@@ -67,7 +67,7 @@ def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List T
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
 theorem siteFor_spec {P : List (AnySite T)} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : StructureFreeSite T Γ t}
-    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
+    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.source.1 = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
@@ -224,19 +224,19 @@ instance {L : Layout} {T : TypeTable} {t : Ty} : Decidable (TyCoded L T t) := by
   unfold TyCoded; infer_instance
 
 /-- The atoms check `W` of a value of a coded type: `atomsT`, which has one for a coded type. -/
-def atomsOf {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
+def atomsOf {L : Layout} {T : Program} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
     Check b (L.sort t) :=
   (atomsT L W T t).get (atomsT_isSome t h.1 h.2.1 fun _ => h.2.2)
 
-theorem atomsOf_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
+theorem atomsOf_eq {L : Layout} {T : Program} {t : Ty} (h : TyCoded L T t) {b : TermTable} (W : AtomCheck b) :
     atomsT L W T t = some fun {_} => atomsOf h W :=
   (Option.some_get _).symm
 
 /-- The sort of a coded type. -/
-def TyCoded.sort {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : SmtSort :=
+def TyCoded.sort {L : Layout} {T : Program} {t : Ty} (h : TyCoded L T t) : SmtSort :=
   (L.sort? t).get (sort?_of_has t h.1 (sorted_of_embeddable t h.2.1))
 
-theorem TyCoded.sort_eq {L : Layout} {T : TypeTable} {t : Ty} (h : TyCoded L T t) : L.sort? t = some h.sort :=
+theorem TyCoded.sort_eq {L : Layout} {T : Program} {t : Ty} (h : TyCoded L T t) : L.sort? t = some h.sort :=
   (Option.some_get _).symm
 
 /-- The types of the values a step's input carries, kind by kind, and the service's event, which a deadline's trigger
@@ -431,7 +431,7 @@ section
 variable {L : Layout}
 
 /-- The term of a table with no rows; none where the layout lacks the table or a default of its columns. -/
-def emptyTable (L : Layout) (T : TypeTable) (k w : Ty) {x : (Ty.table k w).den T} (hx : x.1 = []) :
+def emptyTable (L : Layout) (T : Signatures) (k w : Ty) {x : (Ty.table k w).den T} (hx : x.1 = []) :
     Option (Make (In (TermOf (T := T) L (.table k w) x))) :=
   match hc : L.coll? (.table k w) [k, w], G.defaultsS L T [k, w] with
   | some (d, n, dt), some b => some fun _ => (b _).bind fun _ xs =>
@@ -507,13 +507,13 @@ def initGap (L : Layout) (v : ServiceV T) : EncodeGap :=
 
 /-- What a service's reactions read of the layout: their context's datatype, the request list each returns, and the
 empty tuple a request slot's tail is. -/
-structure ReactionsEnv (L : Layout) (T : TypeTable) (d e : Ty) where
+structure ReactionsEnv (L : Layout) (T : Signatures) (d e : Ty) where
   context : Found L (Ty.reactionContext d)
   requests : FoundColl L T (.list (.dsl .request [e])) [.dsl .request [e]]
   unit : Found L (.tuple [])
 
 /-- The reactions' layout parts, checked only for a service with reactions, the only one that reads them. -/
-def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
+def ReactionsEnv.of (L : Layout) (T : Signatures) (d e : Ty) {α : Type} :
     (xs : List α) → Except (List EncodeGaps) (xs ≠ [] → ReactionsEnv L T d e)
   | [] => .ok fun h => absurd rfl h
   | _ :: _ => (fun ((c, r), u) _ => ⟨c, r, u⟩) <$> both (both (single (Found.of L T (Ty.reactionContext d)))
@@ -521,7 +521,7 @@ def ReactionsEnv.of (L : Layout) (T : TypeTable) (d e : Ty) {α : Type} :
 
 /-- The caller type's equality, defined when a command or query admits callers: admission compares the caller with
 each one its handler lists. -/
-def callerEqOf (L : Layout) (T : TypeTable) (v : ServiceV T) {t : TermTable} :
+def callerEqOf (L : Layout) (T : Signatures) (v : ServiceV T) {t : TermTable} :
     Report t (In fun X (eq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)) => ∀ h, (eq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (eq h)) :=
   if h : v.commands.isEmpty ∧ v.queries.isEmpty then .pure (.ok ⟨fun h' => absurd h' (by simp_all [List.isEmpty_iff]),
     fun h' => absurd h' (by simp_all [List.isEmpty_iff])⟩)

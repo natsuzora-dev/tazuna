@@ -3,7 +3,7 @@ import Tazuna.Smt.Finish
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -301,7 +301,7 @@ section
 variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop} {d e : Ty}
 
 /-- What a round of timer firings sends: its pending entries and own requests, each with how many they are. -/
-structure RoundIn (L : Layout) (T : TypeTable) (e : Ty) (t : TermTable) where
+structure RoundIn (L : Layout) (T : Signatures) (e : Ty) (t : TermTable) where
   news : SlotsBy (PendingSlot.slot (L := L) (T := T)) t
   newsCount : TmIn t .int
   owns : OwnsIn L e t
@@ -369,8 +369,8 @@ theorem once_perm {α β : Type} (H : α → List β) {E items : List α} (hEp :
   rw [zipIdx_once _ items hone n0]; exact List.Perm.flatMap_right _ hEp
 
 /-- A round of timer firings sends what the fired instances send. -/
-theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
-    (hshs : ∀ sh ∈ lf.shapes, sh.InSites P) {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
+theorem roundStarts_keeps {lf : LayoutFacts v}
+    {ds : List (String × (ExternalDeclaredV T))} (os : Owners L v.event ds)
     (senv : StepEnv L lf) :
     (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) → {t : TermTable} →
@@ -378,25 +378,25 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
     (nid q : TmIn t .int) → (roundStarts L lf os senv ms mes sts h dflt nid q).Keeps fun X r =>
       ∀ M (reqss : PerMachine (fun _ => List (Requester T × RequestV T v.event)) ms),
         StartsRel X M L true ms sts reqss →
-        (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes ds x.1 x.2) →
+        (∀ x ∈ reqss.toList.flatten, ShapedFrom lf.shapes ds x.1 x.2) →
         ∀ n0 q0 : Nat, X.den M nid.id = .int n0 → X.den M q.id = .int q0 → RoundAt X M lf ds r reqss.toList.flatten n0 q0
   | [], .nil, .nil, _, _, _, _, _ => by
     rw [roundStarts]
-    refine .bind (G.int_keeps 0) fun _ z hz X hX M reqss _ _ _ n0 q0 _ _ => ?_
+    refine .bind (G.int_keeps 0) fun _ z hz X hX M reqss _ _ n0 q0 _ _ => ?_
     cases reqss
     exact ⟨hz X hX M, newsAt_nil, hz X hX M, ownRel_nil q0⟩
   | m :: ms, .cons me mes, .cons ws sts, _, h, dflt, nid, q => by
     rw [roundStarts]
-    refine .bind (startNews_keeps hP hshs senv rfl me _ _ (NB := fun _ _ i => i = nid.id)
+    refine .bind (startNews_keeps senv rfl me _ _ (NB := fun _ _ i => i = nid.id)
       fun _ _ _ _ => rfl) fun h1 ps hps => ?_
     refine .bind (startOwns_keeps senv.requests senv.hE me _ (NQ := fun _ _ i => i = q.id)
       fun _ _ _ _ => rfl) fun h2 os' hos => ?_
     refine .bind (startCounts_keeps senv.requests senv.hE false me _) fun h3 cR hcR => .bind (G.sumT_keeps _) fun h4 rc hrc => ?_
     refine .bind (ownCount_keeps senv.requests senv.hE me _) fun h5 oc hoc => ?_
     refine .bind (G.add_keeps _ _) fun h6 n1 hn1 => .bind (G.add_keeps _ _) fun h7 q1 hq1 => ?_
-    refine .bind (roundStarts_keeps hP hshs os senv ms mes sts _ _ _ _) fun h8 R hR => ?_
+    refine .bind (roundStarts_keeps os senv ms mes sts _ _ _ _) fun h8 R hR => ?_
     refine .bind (G.add_keeps _ _) fun h9 k hk => .bind (G.add_keeps _ _) fun h10 ko hko X hX => ?_
-    intro M reqss hst hreach hshaped n0 q0 hn0 hq0
+    intro M reqss hst hshaped n0 q0 hn0 hq0
     have x10 := (Build.le _).trans hX
     have x9 := h10.trans x10
     have x8 := h9.trans x9
@@ -409,12 +409,12 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
     cases reqss with
     | cons reqs reqss =>
     obtain ⟨⟨α, κ, F, E, items, sv, hS, hE, hEp, -, hone, rfl⟩, hrest⟩ := hst
-    rw [PerMachine.toList_cons, List.flatten_cons] at hreach hshaped ⊢
-    have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom lf.shapes ds (.machine m.name ⟨m.key, κ a⟩) x := by
+    rw [PerMachine.toList_cons, List.flatten_cons] at hshaped ⊢
+    have hsent : ∀ a ∈ E, ∀ x ∈ F a, ShapedFrom lf.shapes ds (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
       have hmem : (Requester.machine m.name ⟨m.key, κ a⟩, x) ∈ items.flatMap (sentList m κ F) :=
         List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
-      exact ⟨hreach _ (List.mem_append_left _ hmem), hshaped _ (List.mem_append_left _ hmem)⟩
+      exact hshaped _ (List.mem_append_left _ hmem)
     have hN := newsAt_perm (hps X (by le_chain) M κ F (fun _ => n0) sv E hS hE hsent fun _ _ _ _ _ _ h => h ▸ hn0)
       (once_perm _ hEp ((hone rfl).imp fun h => h.imp (fun h => by simp [Step.externalRequests, h])
         (fun h => by simp [Step.externalRequests, h])) n0)
@@ -428,7 +428,7 @@ theorem roundStarts_keeps (hP : SitesUnique P) {lf : LayoutFacts v}
       rw [hrc X x4 M, ← hlen.1, count_sum m κ F _ ws cR.val sv E hS hE (hcR X x3 M κ F)]
     have hoc' : X.den M oc.id = .int (Step.queuedOf (items.flatMap (sentList m κ F))).length := by
       rw [← hlen.2]; exact hoc X x5 M κ F E sv hS hE
-    obtain ⟨hk', hnews2, hko', hown2⟩ := hR X x8 M reqss hrest (fun x h => hreach x (List.mem_append_right _ h))
+    obtain ⟨hk', hnews2, hko', hown2⟩ := hR X x8 M reqss hrest
       (fun x h => hshaped x (List.mem_append_right _ h)) (n0 + (Step.externalRequests (items.flatMap (sentList m κ F))).length)
       (q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length)
       ((hn1 X x6 M).trans (by rw [TmIn.lift_id, TmIn.lift_id, hn0, hrc']; simp [Val.toInt]))
@@ -713,7 +713,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 /-- A tick's step from `S` at `time`, firing the timer `tm` names if any: its timeliness, whether the timer is due,
 the second half, and its condition. -/
 def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
+    (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     Build t (fun u => ClockIn L v lf u × TmIn u .bool) :=
@@ -765,7 +765,7 @@ def ClockOut.Rel (X : TermTable) (M : SolverModel) (L : Layout) {v : ServiceV T}
   else r = ⟨s, .halted (.notEnabled .timerLate), [], []⟩
 
 theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
+    {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
     (encodeClock L senv live h0 S time tm).Keeps fun X r =>
@@ -781,14 +781,13 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
         (X.Holds M r.2.tm → r.1.val.Rel X M L lf s t r') ∧
         (X.Holds M r.2.tm → ∀ s' reqs, Step.fire { s with now := t } tr = some (s', reqs) →
           ∀ hok, QueueCoded L (Step.start { state := s' } reqs hok)) := by
-  have hshs := lf.inSites chk.reach
-  have hshp := lf.shapesHold chk.sites chk.reach
+  have hshp := lf.shapesHold
   unfold encodeClock
   refine Build.Keeps.bind (timersAll_keeps _ _ _ _ _ _) fun {t1} h1 r0 hr0 => ?_
   refine Build.Keeps.bind (lateAll_keeps _ senv.machines S.val.machines _ _) fun {t2} h2 lt hlt => ?_
   refine Build.Keeps.bind (encodeFires_keeps _ _ _ (fun m hm => chk.keyComparable m hm) _ _ _ _ _) fun {t3} h3 rf hrf => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t4} h4 z hz => ?_
-  refine Build.Keeps.bind (roundStarts_keeps chk.sites hshs _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
+  refine Build.Keeps.bind (roundStarts_keeps _ _ _ _ _ _ _ _ _) fun {t5} h5 R hRS => ?_
   refine Build.Keeps.bind (foundT_keeps _ _ _) fun {t6} h6 fd hfd => ?_
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t8} h8 fr hfr => ?_
@@ -846,7 +845,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
       have hf : Step.fire { s with now := t } tr = some ({ s with now := t, machines := sms' }, reqs) := by
         rw [hfire, hsel]; rfl
       obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 tr hf
-      obtain ⟨hcnt, hnews, hcntO, hown⟩ := hRSs M reqss hst' (fun x hx => hreach x (hfl ▸ hx))
+      obtain ⟨hcnt, hnews, hcntO, hown⟩ := hRSs M reqss hst'
         (fun x hx => hshp x (hfrom x (hfl ▸ hx))) s.nextId 0 hR.nextId hz0
       rw [hfl] at hcnt hnews hcntO hown
       have hn' : X.den M nid.id = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int) := by
@@ -863,7 +862,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
         (Step.finish s (Step.start { state := s' } reqs hok))) :=
     fun s' reqs hok hfire hinv' hreach hfrom hdone =>
       hfins M hfA hfI hcfx s { state := { s with now := t } } _ rfl htime hR.pending hdone
-        (Step.start_inv chk.sites chk.reach { state := s' } reqs hok hinv' hreach hfrom)
+        (Step.start_inv { state := s' } reqs hok hinv' hreach hfrom)
         (Step.start_queue { state := s' } reqs hok (by simp [Step.QueueOk]) hreach) (hJ s' reqs hok hfire)
   have ec : X.Holds M cond.tm ↔ X.Holds M ct.tm ∧ X.Holds M cf.tm ∧ X.Holds M ci.tm :=
     (hcond X hX M).trans (and_congr Iff.rfl (hc2 X x12 M))

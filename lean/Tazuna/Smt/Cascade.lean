@@ -2,7 +2,7 @@ import Tazuna.Smt.InternalDispatch
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -47,7 +47,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 /-- The cascade from queue place `k` of the queue `S`, at most `fuel` own steps, from the terms `tm`: each step with
 the condition it runs on, the fault of a queue left when the fuel is out, and the terms after. -/
 def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (live : Option (List SiteId)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
+    (live : Option (List SiteName)) : (fuel k : Nat) → {t : TermTable} → senv.tab.Le t → TmIn t .int →
     OwnsIn L v.event t → StepTermsIn L v lf t → Build t (fun u => SettleIn L v lf u × TmIn u .bool)
   | 0, k, _, hs0, _, S, (tm : StepTermsIn L v lf _) =>
     (G.not tm.fault).bind fun h1 nf =>
@@ -81,7 +81,7 @@ end
 
 section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
-    {live : Option (List SiteId)}
+    {live : Option (List SiteName)}
   {X : TermTable}
 
 theorem settleFrom_none [Runnable v] (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
@@ -115,7 +115,7 @@ theorem settleFits_none [Runnable v] (S : Ty → Nat) (fuel k : Nat) (a : Step.A
   | succ f => simp only [settleFits, h]
 
 /-- What a cascade keeps of its account: every queued request's site is live, and running one keeps it. -/
-structure CascadeInv [Runnable v] (live : Option (List SiteId)) (J : Step.Acc v → Prop) : Prop where
+structure CascadeInv [Runnable v] (live : Option (List SiteName)) (J : Step.Acc v → Prop) : Prop where
   live : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l
   run : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b'
 
@@ -201,7 +201,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
       have hact' : X.Holds M act.tm := by simp [Holds, TmIn.tm, hactT]
       have hmem := List.getElem_mem hlt
       have KM := hoX M hfA (hfit (Nat.succ_ne_zero f)) a a.own.length a.own[k]
-        (by simpa using hk.2 (by simpa using hlt)) (hqok _ hmem) (hJ.live a hJa _ hmem) hat
+        (by simpa using hk.2 (by simpa using hlt)) (hJ.live a hJa _ hmem) hat
       have hag := (ht1X M).1 hactT hquiet
       have hsem : Step.settleFrom (f + 1) k a = Step.runOwn a a.own[k] >>= Step.settleFrom f (k + 1) :=
         Step.settleFrom.eq_3 k a a.own[k] f (List.getElem?_eq_getElem hlt)
@@ -239,8 +239,8 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
           obtain ⟨a1, hrun0⟩ := hA1.ok
           obtain ⟨os0, he⟩ := (hrun0 ▸ hA1).ends
           have hff : (X.den M oc.1.val.terms.fault.id).toBool = false := by rw [hfault, hof]; rfl
-          obtain ⟨E, R⟩ := hrX.2 a1 (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
-            (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJ.run a _ a1 hJa hmem hrun0)
+          obtain ⟨E, R⟩ := hrX.2 a1 (Step.runOwn_inv chk.reach a hinv _ hrun0)
+            (Step.runOwn_queue chk.reach a hinv hqok _ hrun0) (hJ.run a _ a1 hJa hmem hrun0)
             (by rw [he.own, List.map_append]; exact ownRel_append hS (by simpa using he.owns))
             (by rw [hag.fault, hfault, hof]; rfl) (by rw [he.own, List.length_append]; exact he.at hat.now)
           rw [settle_fault_skip (t' := rc.1.val.terms) (by simp [TmIn.tm, hactT, hff])]

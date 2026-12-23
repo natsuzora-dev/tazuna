@@ -9,7 +9,7 @@ import Tazuna.Trace.Run
 
 namespace Tazuna.Explore
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -30,7 +30,7 @@ def IdV.le : IdV → IdV → Bool
 
 def sortIds (xs : List IdV) : List IdV := (xs.mergeSort IdV.le).eraseDups
 
-structure Tries (T : TypeTable) where
+structure Tries (T : Signatures) where
   scope : ScopeV T Nat
   named : List Str
   spans : List Int
@@ -334,7 +334,9 @@ def keptTys (v : ServiceV T) : List Ty :=
     if v.deadlines.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV T) : List Ir.TimeUse :=
-  TimeUse.ofUses ((exploreFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
+  let consts := T.code.consts
+  let uses := T.code.uses fun e => e.primUses (·.2.entry consts) Prim.computesTime
+  TimeUse.ofUses ((exploreFuns v).flatMap (·.2.entry uses)) ++
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum T (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum T (keptTys v) != .zero then [.keptTimes] else []
 

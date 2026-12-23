@@ -2,7 +2,7 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 /-- The written bounds by position, apart from the types they bound: `bounds`' `max_items` (none: no bound beyond the
 slots, for a layout no scope gave), the `max_items` of each named field of the data by its index, and of each named
@@ -17,7 +17,7 @@ def Written.le : Option Nat → Nat → Bool
   | some n, k => decide (k ≤ n)
   | none, _ => true
 
-def BoundsV.written {d : Ty} (b : BoundsV T Nat d) : Written where
+def BoundsV.written {T : Program} {d : Ty} (b : BoundsV T Nat d) : Written where
   maxItems := some b.maxItems
   fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItems)
   machines := b.except.filterMap fun c => match c.of with

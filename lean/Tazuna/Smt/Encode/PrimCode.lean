@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Prims
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {L : Layout} {t : TermTable}
+variable {T : Signatures} {L : Layout} {t : TermTable}
 
 /-- The `i`th type argument. -/
 abbrev argOf (args : List Ty) (i : Nat) : Ty := (Ty.param i).inst args

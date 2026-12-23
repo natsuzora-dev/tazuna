@@ -270,6 +270,9 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
     · exact .inr rfl
   · cases h
 
+section
+variable {T : Ir.Signatures}
+
 theorem embedsMem_inSorts : (ts : List Ty) → (f : (t : Ty) → t ∈ ts → t.den T → Option Val) →
     (∀ t (ht : t ∈ ts), t.isStructureFree T = true → ∀ x w, f t ht x = some w → ∀ σ, L.sort? t = some σ →
       Val.InSort dts σ w) →
@@ -417,6 +420,8 @@ termination_by t => t.size T
 
 theorem embedV_inTypeSort {t : Ty} {x : t.den T} {w : Val} (h : embedV L t x = some w) : InTypeSort (T := T) L t w :=
   fun hx _ σ hd hs => embedV_inSort hd t hx x w h σ hs
+
+end
 
 theorem fixSlots_map (fix : List Val → List Val) (dt : Nat) : (sv : List (Bool × List Val)) →
     fixSlots fix sv.length (sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)) = sv.map fun p => (p.1, fix p.2)

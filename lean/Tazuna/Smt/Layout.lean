@@ -9,7 +9,7 @@ import Tazuna.Smt.Errors
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir
 
@@ -76,32 +76,6 @@ def ExternalKey.fields (k : ExternalKey) : List Ty :=
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .command _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
   | .query _ _ _ _ a => [.tuple a.Γ]
-
-mutual
-/-- A hash of a type for `Layout.index`: a declared type by its name and arguments alone, so equal types hash alike and the
-lookup's one compare settles the rest. -/
-def tyHash : Ty → UInt64
-  | .int => 1
-  | .str => 2
-  | .bool => 3
-  | .list t => mixHash 4 (tyHash t)
-  | .tuple ts => mixHash 5 (tysHash ts)
-  | .fn ps r => mixHash 6 (mixHash (tysHash ps) (tyHash r))
-  | .adt i a => mixHash 7 (mixHash (hash i) (tysHash a))
-  | .param k => mixHash 8 (hash k)
-  | .bag t => mixHash 9 (tyHash t)
-  | .table k w => mixHash 10 (mixHash (tyHash k) (tyHash w))
-  | .point u => mixHash 11 (hash u.ctorIdx)
-  | .span => 12
-  | .id => 13
-  | .dsl k a => mixHash 14 (mixHash (hash k.ctorIdx) (tysHash a))
-def tysHash : List Ty → UInt64
-  | [] => 15
-  | t :: ts => mixHash (tyHash t) (tysHash ts)
-
-end
-
-instance : Hashable Ty := ⟨tyHash⟩
 
 /-- `List.foldl` whose step also gets the item's membership, so a function recursing on a type's size folds over the
 type's parts. -/
@@ -498,10 +472,10 @@ def datatypes? (T : TypeTable) (L : Layout) : Option (List Datatype) := L.types.
 end Layout
 
 section
-variable {G : List Ty}
+variable {k : Nat}
 
 mutual
-def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr T G Γ t → List (Ty × Nat)
+def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr T k Γ t → List (Ty × Nat)
   | .list items _ => (t, ItemsAt.len items) :: ItemsAt.lits items
   | .ctor _ es _ | .tuple es _ => ExprsAt.lits es
   | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.lits e
@@ -509,22 +483,22 @@ def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr T G Γ t → List (Ty × Nat)
   | .call f args => ExprAt.lits f ++ ExprsAt.lits args
   | .let_ e body | .bin _ e body _ => ExprAt.lits e ++ ExprAt.lits body
   | .case e cs _ _ => ExprAt.lits e ++ ClausesAt.lits cs
-  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.lits env
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
-def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs T G Γ ts → List (Ty × Nat)
+def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs T k Γ ts → List (Ty × Nat)
   | .nil => []
   | .cons e es => ExprAt.lits e ++ ExprsAt.lits es
-def ItemsAt.lits {Γ : List Ty} {t : Ty} : Items T G Γ t → List (Ty × Nat)
+def ItemsAt.lits {Γ : List Ty} {t : Ty} : Items T k Γ t → List (Ty × Nat)
   | .nil => []
   | .cons e es => ExprAt.lits e ++ ItemsAt.lits es
-def ItemsAt.len {Γ : List Ty} {t : Ty} : Items T G Γ t → Nat
+def ItemsAt.len {Γ : List Ty} {t : Ty} : Items T k Γ t → Nat
   | .nil => 0
   | .cons _ es => ItemsAt.len es + 1
-def PatchAt.lits {Γ : List Ty} {ts : List Ty} : Patch T G Γ ts → List (Ty × Nat)
+def PatchAt.lits {Γ : List Ty} {ts : List Ty} : Patch T k Γ ts → List (Ty × Nat)
   | .nil => []
   | .keep rest => PatchAt.lits rest
   | .set e rest => ExprAt.lits e ++ PatchAt.lits rest
-def ClausesAt.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → List (Ty × Nat)
+def ClausesAt.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ t r sh ne → List (Ty × Nat)
   | .nil => []
   | .cons _ body rest => ExprAt.lits body ++ ClausesAt.lits rest
   | .guarded _ g body rest => ExprAt.lits g ++ ExprAt.lits body ++ ClausesAt.lits rest
@@ -532,7 +506,7 @@ end
 
 end
 
-def litsC : Collect T (Ty × Nat) := fun _ e => ExprAt.lits e
+def litsC : Collect T (Ty × Nat) := fun e => ExprAt.lits e
 
 def Ty.itemList : Ty → Option Ty
   | .list a => some (.list a)

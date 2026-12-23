@@ -42,27 +42,27 @@ def square : E shape := ctorOf altsAt_shape ⟨0, by decide⟩ (.cons (.int 3) (
 def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil))) default) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok T [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
-    (b : E (.bag .int)) (body : Expr T [] [.int] Ty.bool) : E r :=
+    (b : E (.bag .int)) (body : Expr T 0 [.int] Ty.bool) : E r :=
   .call (hty ▸ (ExprAt.prim p [.int] h default : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
     (.cons b (.cons (ExprAt.lam (ps := [.int]) body) .nil))
-def bagSum (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E .int :=
+def bagSum (b : E (.bag .int)) (body : Expr T 0 [.int] .int) : E .int :=
   .call (.prim .bagSum [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok T [.int, r] = true) (body : Expr T [] [.int] r) : E (.bag r) :=
+def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok T [.int, r] = true) (body : Expr T 0 [.int] r) : E (.bag r) :=
   .call (.prim .bagMap [.int, r] h default) (.cons b (.cons (.lam body) .nil))
 def bagContains (t : Ty) (h : Prim.bagContains.ok T [t] = true) (b : E (.bag t)) (x : E t) : E Ty.bool :=
   .call (.prim .bagContains [t] h default) (.cons b (.cons x .nil))
 def bagSize (t : Ty) (h : Prim.bagSize.ok T [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h default) (.cons b .nil)
-def minBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
+def minBy (b : E (.bag .int)) (body : Expr T 0 [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMinBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def maxBy (b : E (.bag .int)) (body : Expr T [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
+def maxBy (b : E (.bag .int)) (body : Expr T 0 [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMaxBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl default) (.cons (.list .nil default) .nil)
 def bagOf (xs : List Int) : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil) default) .nil)
-def isTwo : Expr T [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2) default
-def bigger : Expr T [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1) default
+def isTwo : Expr T 0 [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2) default
+def bigger : Expr T 0 [.int] Ty.bool := .bin .gt (.var .here) (.int 1) default
 def t2 : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T 0 [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.list (.cons (pair 1 (str! "a")) (.cons (pair 1 (str! "c")) .nil)) default) .nil)
 def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
@@ -87,7 +87,7 @@ def inserts : Nat → E (.table .int .str)
   | 0 => .call (.prim .tableNew [.int, .str] rfl default) .nil
   | n + 1 => .call (.prim .tableInsert [.int, .str] rfl default)
     (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str ⟨s!"v{n}", vDigits n⟩) .nil)))
-def doubling : Nat → (Γ : List Ty) → Expr T [] Γ .int
+def doubling : Nat → (Γ : List Ty) → Expr T 0 Γ .int
   | 0, _ => .int 1
   | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here) default)
 
@@ -100,7 +100,7 @@ def b2 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil)) default) .nil)
 
 def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T 0 [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil) default) .nil)
 def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl default) (.cons t (.cons (.int k) .nil))
@@ -119,7 +119,7 @@ def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
   .ctor ⟨0, by decide⟩ (.cons (twoOrNone o) .nil) default
 
 def tableOfCase (o : E optI) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr T [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  let pair (k : Int) (v : Str) : Expr T 0 [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.case o
       (.cons (.ctor ⟨0, by decide⟩ (.cons .wild .nil))
@@ -354,69 +354,39 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) T {} (Tazuna.Ir.ExprAt.tys e)
   let some srt := L.sort? t | throw "no sort"
   if h : t.termCoded = true then
-    tableScript L [srt] <| .bindE (encode (L := L) e ⟨(), trivial⟩ ⟨(), trivial⟩) fun _ c =>
+    tableScript L [srt] <| .bindE (encode (L := L) (Nat.le_refl 0) e ⟨.nil, nofun⟩ ⟨(), trivial⟩) fun _ c =>
       .ofG ((G.var _ 0).bind fun h1 v => (G.eq v ((c.1.term h).lift h1)).bind fun h2 r =>
         .pure <| termsIn [r, c.2.lift (h1.trans h2)])
   else throw "no term"
 
-def freshOf (label : Str) : Expr T [] [.dsl .fresh []] .id :=
+/-- The cases name no global. -/
+def noGlobals {t : Ty} (r : T.GlobalBelow 0 t) : t.den T := (r.2.elim fun k h => Nat.not_lt_zero k h.1).elim
+
+def freshOf (label : Str) : Expr T 0 [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × AnyScript) := do
   let L := Layout.addTys (fun _ => 3) T {} [.id]
   let some srt := L.sort? .id | throw "no sort"
   tableScript L [srt, .int] <| .bindE (.ofG (G.var (L.sort (.dsl .fresh [])) 1)) fun _ source =>
-    .bindE (encode (L := L) (freshOf index) ⟨(), trivial⟩ (CodeIn.ofTerm (a := .dsl .fresh []) rfl source).single) fun h1 c =>
+    .bindE (encode (L := L) (Nat.le_refl 0) (freshOf index) ⟨.nil, nofun⟩ (CodeIn.ofTerm (a := .dsl .fresh []) rfl source).single) fun h1 c =>
       .ofG ((G.var _ 0).bind fun h2 v => (G.eq v ((c.1.term rfl).lift h2)).bind fun h3 r =>
         (G.int step).bind fun h4 n => (G.eq (source.lift (by le_chain)) n).bind fun h5 q =>
         .pure <| termsIn [r.lift (h4.trans h5), q, c.2.lift (by le_chain)])
 
-def unsentSvc : ServiceV T :=
-  { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }
+/-- The names and responses' functions of the own requests the service `name`'s layout codes. -/
+def ownsOf (s : Steps) (name : String) : Except String (List (String × String)) := do
+  let f ← s.service name
+  pure ((svcLayout f.lf 2).owns.map fun k => (k.name.name, k.response.site.global.name))
 
-def ownKindsCheck : IO Bool := do
-  let .ok lf := lfOf unsentSvc | IO.println "smt-check: own kinds: no layout facts"; return false
-  let owns := (svcLayout lf 2).owns
-  if owns.length == 1 && owns.all (· == onceKey) then return true
-  IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
-  return false
-
-def cmdHandleTy : Ty := .dsl .ownCommand [dataT, .int, .int, .str]
-
-def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr T G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, n⟩)
-    (.cons (.list .nil default)
-      (.cons (.close ⟨⟨⟨s!"m.f{line}", []⟩, 2⟩, "", "", default⟩ .nil rfl rfl rfl
-        (.lam (.ctor ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
-          Expr T G [] (.fn [octxT] (Ty.result (.list .int) .str))))
-        (.cons (.list .nil default) .nil))))
-
-abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
-
-def bothDefs : Defs T bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (namedHandleE "inc" 31)
-
-def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
-    Expr T bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
-  .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
-    (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨⟨⟨s!"m.f{line}", []⟩, 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
-        Expr T bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
-
-def bothE : Expr T bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
-  .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
-
-def bothSvc : ServiceV T :=
-  { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "dbl" }, .ownCommand { twiceOwnC with handle := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨⟨"m.f33", []⟩, 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
-
-def perSendCheck : IO Bool := do
-  let .ok lf := lfOf bothSvc | IO.println "smt-check: per send: no layout facts"; return false
-  let owns := (svcLayout lf 2).owns
-  let dbl : OwnKey := .command .int "dbl" .int .str ⟨⟨⟨⟨"m.f34", []⟩, 1⟩, "", "", default⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .int .str ⟨⟨⟨⟨"m.f35", []⟩, 1⟩, "", "", default⟩, []⟩
-  if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
-  IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
-  return false
+def ownKindsCheck (s : Steps) : IO Bool := do
+  let mut ok := true
+  for (service, want) in [("unsent", [("put_sent", "corpus/steps.put_request")]),
+      ("per_send", [("double", "corpus/steps.send_double"), ("increment", "corpus/steps.send_increment")])] do
+    let owns ← IO.ofExcept (ownsOf s service)
+    unless owns.length == want.length && want.all owns.contains do
+      IO.println s!"smt-check: own kinds of {service}: {owns}, want {want}"; ok := false
+  return ok
 
 /-- The chain's levels each hold two equal terms built apart. What reads a script's terms once reads them so here
 too: the script's text and abstract variant, and the constant check and a model's value of the assertion. None where
@@ -600,7 +570,7 @@ def exprCheck (solver : Solver) : IO Bool := do
         match ← solver.runScript script with
         | .sat vs =>
           let same := match (vs.lookup 0).bind (decodeV L t) with
-            | some y => Ty.deq T t y (ExprAt.eval (G := []) .nil Defs.nil.get e ())
+            | some y => Ty.deq T t y (ExprAt.eval noGlobals e ())
             | none => false
           if !same then
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false
@@ -628,7 +598,7 @@ def freshCheck (solver : Solver) : IO Bool := do
       match ← solver.runScript script with
       | .sat vs =>
         let back := ((vs.lookup 0).bind (decodeV (T := T) L .id)).bind (embedV L .id)
-        if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval (G := []) .nil Defs.nil.get (step, ()))).map (·.toTerm.print) then
+        if back.map (·.toTerm.print) != (embedV L .id ((freshOf index).eval noGlobals (step, ()))).map (·.toTerm.print) then
           IO.println s!"smt-check: fresh({step}, {index}): the solver's id differs from eval's"; ok := false
       | a => IO.println s!"smt-check: fresh({step}, {index}): {repr a}"; ok := false
     | .error m => IO.println s!"smt-check: fresh({step}, {index}): {m}"; ok := false
@@ -641,7 +611,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks (s : Steps) : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck s,
-   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck, fun _ => writeCheck]
+   fun _ => ownKindsCheck s, directCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
 prints that release's version. -/

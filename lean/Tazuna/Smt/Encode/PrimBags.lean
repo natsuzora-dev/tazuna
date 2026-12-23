@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.Picks
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 
 def bagFits {a r : Ty} (xs : (Ty.bag a).den T) (ψ : Fitting T (.fn [a] r)) : Prop := allFit xs fun x : a.den T => (ψ (x, ()) (Fitting.dflt _, ())).1
 

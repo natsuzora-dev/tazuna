@@ -19,9 +19,9 @@ def caseLists : List CaseList := [⟨"ints", .int, fun _ => rfl⟩, ⟨"strings"
 def lines {p : Surface.Program} (n : Load.Numbered p) (module : String) (l : CaseList) : Except String
     (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
-  let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}").mapError fun es =>
+  let loaded ← (Load.loadRoot rootTy n s!"{module}.{l.name}" []).mapError fun es =>
     "\n".intercalate (es.map (·.message))
-  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (loaded.program.eval ()))
+  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ (l.structureFree _) (loaded.program.look loaded.root ()))
     | throw s!"{l.name}: a value has no JSON form"
   cases.mapM fun
     | .arr [c, v] => pure (Wire.obj [("case", c), ("list", .str l.name), ("value", v)]).print

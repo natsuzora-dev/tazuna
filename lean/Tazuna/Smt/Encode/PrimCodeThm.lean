@@ -8,7 +8,7 @@ import Tazuna.Smt.Encode.PrimRequests
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 
 theorem primCode_ok (p : Prim) : PrimOk T M L p := by
   cases p

@@ -2,7 +2,7 @@ import Tazuna.Smt.Finish
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -11,7 +11,7 @@ variable (L : Layout) {P : List (AnySite T)} {W : NodeRef → Prop}
 
 /-- An outside event's step: the second half after the event as the service's own, and its condition. -/
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (i : Fin v.subscriptions.length) (live : Option (List SiteId)) {t : TermTable} (h0 : senv.tab.Le t)
+    (i : Fin v.subscriptions.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
   have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
@@ -41,7 +41,8 @@ def eventStepFits [Runnable v] (S : Ty → Nat) (w : Written) (s : State v) (i :
     finishFits S w (Step.applyEvents { state := s } [ev])
 
 theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v} (senv : ServiceEnv L P v lf)
-    (i : Fin v.subscriptions.length) {live : Option (List SiteId)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
+    (i : Fin v.subscriptions.length) {live : Option (List SiteName)} {J : Step.Acc v → Prop} (hJc : CascadeInv live J)
+        {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     (encodeEvent L senv i live h0 S sv).Keeps fun X r =>
       (∃ f y rest, r.1.val.events = (f, y, ()) :: rest ∧ ∀ M, X.den M f.id = .bool true) ∧
@@ -90,7 +91,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts v
   have e2 : ∀ hcw : X.Holds M cw.tm, (X.Holds M c.tm ↔ eventsFit L.count s [ev]) := fun hcw => (he hcw).1
   have hacc := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     ((he hcw).2 S.val.fresh 0 ⟨hR.nextId, hq0⟩ hR.fresh hc).1
-  have hok := applyEvents_ok chk.sites chk.reach { state := s } rfl hinv [ev]
+  have hok := applyEvents_ok chk.reach { state := s } rfl hinv [ev]
   have ef := fun (hcw : X.Holds M cw.tm) (hc : X.Holds M c.tm) =>
     hfrX.2 M hfA hfI hcfx s { state := s } _ rfl hR.now hR.pending (hacc hcw hc) hok.1 hok.2 hJ
   rw [hcond X hX M, ha X x6 M]

@@ -149,7 +149,7 @@ end
 
 section
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 variable {M : SolverModel}
 
 /-- `p`'s tests are those of `o`. -/

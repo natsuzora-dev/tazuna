@@ -4,7 +4,7 @@ import Tazuna.Smt.LayoutDatatypes
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir
 
@@ -200,7 +200,7 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {v : ServiceV T}
-  {live : Option (List SiteId)}
+  {live : Option (List SiteName)}
 
 structure CommandOk (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
@@ -265,7 +265,7 @@ end
 section
 variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
     {H : List HandleSite} {v : ServiceV T}
-  {live : Option (List SiteId)}
+  {live : Option (List SiteName)}
 
 /-- A site's definition fails only where its body has a reportable gap. -/
 theorem define_sound {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn ps r)} {hps : ps.all Ty.termCoded = true}
@@ -273,7 +273,8 @@ theorem define_sound {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn
     (hp : ∀ u ∈ ps, Avail L T u) (hra : Avail L T r) {t : TermTable} :
     GapsOk W (s.define L hps hr (t := t)) :=
   gapsOk_sure (p := fun _ => True) (soundG_after fun _ σ =>
-    soundG_bind (hs σ.1 (codesOk_terms (termsCoded_of_all (all_termCoded_of_env s.hΓ s.hF)) (fun u hu => avail_of_got (got_tuple hΓ u hu)) _))
+    soundG_bind (hs σ.1 (codesOk_terms (termsCoded_of_all (all_termCoded_of_env s.source.hΓ s.source.hF))
+        (fun u hu => avail_of_got (got_tuple hΓ u hu)) _))
       fun _ f hf => soundG_after fun h1 xs =>
         soundG_bind (hf _ (f.1.up h1).valid xs.1 (codesOk_terms (termsCoded_of_all hps) hp _) hra) fun _ _ _ => soundG_pure trivial)
 
@@ -399,7 +400,7 @@ theorem ownShape_command {v : ServiceV T} {P : List (AnySite T)} {key : OwnKey} 
     {htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ]}
     (h : ownShape v P key = some (.command x hx Γ site htys)) :
     site.any ∈ P ∧
-      ∃ e n i a, key = .command e n i x.rejection a ∧ Γ = a.Γ ∧ site.site = a.site := by
+      ∃ e n i a, key = .command e n i x.rejection a ∧ Γ = a.Γ ∧ site.source.1 = a.site := by
   cases key with
   | command e n i j a =>
     unfold ownShape at h
@@ -435,7 +436,7 @@ theorem ownShape_query {v : ServiceV T} {P : List (AnySite T)} {key : OwnKey} {x
     {htys : key.stepTys = [.tuple Γ]}
     (h : ownShape v P key = some (.query x hx Γ site htys)) :
     site.any ∈ P ∧
-      ∃ e n i o a, key = .query e n i o a ∧ Γ = a.Γ ∧ site.site = a.site := by
+      ∃ e n i o a, key = .query e n i o a ∧ Γ = a.Γ ∧ site.source.1 = a.site := by
   cases key with
   | query e n i o a =>
     unfold ownShape at h
@@ -542,29 +543,16 @@ variable {c : CheckedSpec T W} {v : ServiceV T} {lf : LayoutFacts v} {bnd : Boun
     (hv : v ∈ c.spec.services)
 include hv
 
-theorem Closure.uses_sub {t : Ty} {f : Closure T t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by
-  have h := sites_spec c hv _ hf
-  exact usesSites_of_defsOk h.2.2 h.1
-
-theorem rootFuns_site : ∀ r ∈ rootFuns v, r.2.asSite ∈ c.P := rootFuns_reach (c.checked v hv).reach
-
-theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.P :=
-  fun r hr => Closure.uses_sub hv (rootFuns_site hv r hr)
-
-theorem rootFuns_named : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Named c.spec := by
-  intro r hr h hh
-  have hs := sites_spec c hv _ (rootFuns_site hv r hr)
-  simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, handlesC, List.mem_append, List.mem_flatMap] at hh
-  rcases hh with hh | ⟨i, -, hh⟩
-  · exact c.handles h (hs.2.1 h hh).1
-  · exact c.handles h (hs.2.2.2 h (Defs.uses_sub handlesC _ i.2 h hh)).1
+omit hv in
+theorem rootFuns_named : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.entry (T.code.uses handlesC), h.Named c.spec :=
+  fun _ _ h hh => c.handles h (T.code.uses_sub handlesC _ h hh)
 
 theorem _root_.Tazuna.Ir.CheckedSpec.runnable : Runnable v :=
-  runnable_of_checked (c.checked v hv) hv (rootFuns_named hv)
+  runnable_of_checked (c.checked v hv) hv (rootFuns_named (c := c))
 
 theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) {Γ : List Ty} {t : Ty}
-    {site : StructureFreeSite T Γ t} (hm : site.any ∈ c.P) (hsite : site.site = key.response.site) :
-    ∃ r ∈ rootFuns v, site.any ∈ r.2.uses sitesC := by
+    {site : StructureFreeSite T Γ t} (hsite : site.source.1 = key.response.site) :
+    ∃ r ∈ rootFuns v, site.any ∈ r.2.entry T.uses.sites := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
@@ -572,11 +560,11 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) {Γ : Li
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
   refine ⟨r, hr, ?_⟩
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
-      s'.2.site = key.response.site → site.any ∈ r.2.uses sitesC := by
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites)) u →
+      s'.2.source.1 = key.response.site → site.any ∈ r.2.entry T.uses.sites := by
     intro u s' hs' he
     have hs'm := mem_sitesOf.1 (sitesOf_mono (fun _ h => sitesIn_sub h) hs')
-    rw [site_eq chk.sites hm (rootFuns_sub hv r hr _ hs'm) (hsite.trans he.symm)]
+    rw [show site.any = s'.2.any from AnySite.eq_of_name (hsite.trans he.symm)]
     exact hs'm
   unfold ownKeys at hk
   split at hk
@@ -588,7 +576,7 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) {Γ : Li
   · cases hk
 
 theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) (hev : (Ty.same key.event v.event).isSome = true) :
-    ownShape v c.P key ≠ none := by
+    ownShape v T.sites key ≠ none := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
@@ -596,7 +584,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) (he
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
   have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
-  have hsub : ∀ s ∈ w.sitesIn (r.2.uses sitesC), s ∈ c.P := fun s hs => rootFuns_sub hv r hr _ (sitesIn_sub hs)
+  have hsub : ∀ s ∈ w.sitesIn (r.2.entry T.uses.sites), s ∈ T.sites := fun s hs => AnySite.mem_sites _
   unfold ownKeys at hk
   split at hk
   · rename_i n _ e i j
@@ -657,6 +645,7 @@ theorem ownKey_rejection {e : Ty} {n : HandleName} {i j : Ty} {a : SiteKey}
     cases he
   · cases hk
 
+omit hv in
 theorem ownKey_response {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) :
     (Ty.tuple key.response.Γ).within T.has = true := by
   simp only [Layout.kindsOf] at hk
@@ -664,9 +653,9 @@ theorem ownKey_response {key : OwnKey} (hk : key ∈ (Layout.kindsOf lf).owns) :
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
-      (Ty.tuple s'.1).within T.has = true := fun hs' =>
-    c.tys.sites _ (rootFuns_sub hv r hr _ (mem_sitesOf.1 (sitesOf_mono (fun _ h => sitesIn_sub h) hs')))
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite T Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.entry T.uses.sites)) u →
+      (Ty.tuple s'.1).within T.has = true := fun {_ s'} _ =>
+    s'.2.source.captures.1
   unfold ownKeys at hk
   split at hk
   · obtain ⟨s', hs', rfl⟩ := List.mem_map.1 hk
@@ -692,17 +681,17 @@ theorem shape_within {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
     · exact (hw.declared xd hxd).wire _ hinp
     · rcases sh.ensures.capturedΓ_cases with he | ⟨s, hs, he⟩
       · simp [ExternalShape.ensuresΓ, he]
-      · simp only [ExternalShape.ensuresΓ]; rw [he]; exact c.tys.sites _ (hin.2 s hs)
-    · exact c.tys.sites _ hin.1
-  · have := site_within c hin.1 _ (List.mem_append_right _ (List.mem_append_left _ (ExprAt.tys_head _)))
+      · simp only [ExternalShape.ensuresΓ]; rw [he]; exact s.2.source.captures.1
+    · exact sh.onResponse.source.captures.1
+  · have := site_within c sh.onResponse.source
     exact (Ty.within_fn.1 this).1 _ (by simp)
 
 theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
-  shapes_ground (c.ok v hv) (fun x hx => (c.program.sitesOk x hx).below rfl) (c.checked v hv).reach
+  shapes_ground (c.ok v hv) (fun x _ => (c.loaded.ok.2 x.source).1.below rfl) (c.checked v hv).reach
 
 /-- The service's record, built once per service: its pending shapes and its layout table. -/
 def LayoutFacts.ofService : LayoutFacts v :=
-  LayoutFacts.build c.program.table.noPending (c.within v hv).decl (fun _ hsh => shape_within hv hsh) (shape_ground hv)
+  LayoutFacts.build c.loaded.table.noPending (c.within v hv).decl (fun _ hsh => shape_within hv hsh) (shape_ground hv)
 
 /-- The types a step uses are the spec's: within its table. -/
 theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.has = true := by
@@ -741,7 +730,7 @@ theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.has 
   · cases k with
     | command e n i j a =>
       obtain ⟨x, hx, rfl⟩ := ownKey_rejection hv hk
-      have := ownKey_response hv hk
+      have := ownKey_response hk
       simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl | rfl
       · exact Ty.within_nil
@@ -750,7 +739,7 @@ theorem useTys_within : ∀ t ∈ useTys lf (Layout.kindsOf lf), t.within T.has 
     | query e n i o a =>
       simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
       subst ht
-      exact ownKey_response hv hk
+      exact ownKey_response hk
 
 theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
     MachineGot (Layout.ofService lf bnd) m := by
@@ -826,7 +815,7 @@ theorem ownCommandTys_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v
       simp [Ty.ownAfter, Ty.ownCommandContext, Alt.tys, sorted_of_embeddable _ her, hl (x.name ++ " payload") x.payload (by simp)])⟩
 
 theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) :
-    CommandOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
+    CommandOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v x := by
   have chk := c.checked v hv
   have hr := chk.reach.commands x hx
   have hx' := root_command hx
@@ -835,15 +824,15 @@ theorem commandOk_ofService {x : CommandV T v.data v.event v.caller} (hx : x ∈
     fun t ht => avail_use v (useTys_within (lf := lf) hv) (by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))))
-  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hr.validates r h).holds (hx'.1 r h),
-    Closure.define_sound (Fun.body_ofService c hv _ hr.decide hx'.2.1)
+  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hx'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hx'.2.1)
       (by simpa [Side.commandContext] using ha _ (by simp)) (ha _ (by simp)),
-    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hr.ensures r h).holds (hx'.2.2 r h),
+    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hx'.2.2 r h),
     ha _ (by simp),
     fun _ => (got_adt (commandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩
 
 theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
-    CommandOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v x := by
+    CommandOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v x := by
   have chk := c.checked v hv
   have hr := chk.reach.ownCommands x hx
   have hx' := root_ownCommand hx
@@ -852,15 +841,15 @@ theorem ownCommandOk_ofService {x : OwnCommandV T v.data v.event} (hx : x ∈ v.
     fun t ht => avail_use v (useTys_within (lf := lf) hv) (by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))
-  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hr.validates r h).holds (hx'.1 r h),
-    Closure.define_sound (Fun.body_ofService c hv _ hr.decide hx'.2.1)
+  exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService c hv _ (hx'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hx'.2.1)
       (by simpa [Side.commandContext] using ha _ (by simp)) (ha _ (by simp)),
-    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hr.ensures r h).holds (hx'.2.2 r h),
+    ruleCodes_sound (ha _ (by simp [Side.after])) fun r h => Fun.body_ofService c hv _ (hx'.2.2 r h),
     ha _ (by simp),
     fun _ => (got_adt (ownCommandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩
 
 theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    QueryOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
+    QueryOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v q := by
   have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.queryContext v.data v.caller q.payload, q.result, q.payload],
       t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
@@ -869,14 +858,14 @@ theorem queryOk_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) 
   have hr := chk.reach.queries q hq
   have hq' := root_query hq
   exact ⟨ruleCodes_sound (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))) fun r h =>
-    Fun.body_ofService c hv _ (hr.validates r h).holds (hq'.1 r h),
-    Closure.define_sound (Fun.body_ofService c hv _ hr.resolve hq'.2)
+    Fun.body_ofService c hv _ (hq'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hq'.2)
       (by simpa [Side.queryContext] using avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp)))
       (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))),
     avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))⟩
 
 theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
-    QueryOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v q := by
+    QueryOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v q := by
   have chk := c.checked v hv
   have hu : ∀ t ∈ [Ty.ownQueryContext v.data q.payload, q.result, q.payload],
       t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
@@ -885,8 +874,8 @@ theorem ownQueryOk_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) 
   have hr := chk.reach.ownQueries q hq
   have hq' := root_ownQuery hq
   exact ⟨ruleCodes_sound (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))) fun r h =>
-    Fun.body_ofService c hv _ (hr.validates r h).holds (hq'.1 r h),
-    Closure.define_sound (Fun.body_ofService c hv _ hr.resolve hq'.2)
+    Fun.body_ofService c hv _ (hq'.1 r h),
+    Closure.define_sound (Fun.body_ofService c hv _ hq'.2)
       (by simpa [Side.queryContext] using avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp)))
       (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))),
     avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp)), avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))⟩
@@ -941,7 +930,7 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).
     exact has_find_tuple (avail_use v (useTys_within (lf := lf) hv) hut (lf.sorted_pull _ hf.2))
 
 theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).ownsOf v.event) :
-    OwnOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles v key := by
+    OwnOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) v key := by
   have hkK : key ∈ (Layout.kindsOf lf).owns := by
     rw [← (allSorted_ofService lf).2.2]; exact (List.mem_filter.1 hk).1
   have hf := ((kindsOf_fields lf).2 key hkK).1
@@ -954,18 +943,18 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService lf bnd).o
     obtain ⟨hm, e, n, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
     simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     exact ⟨ownCommandOk_ofService hv hx, got_of_avail (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (lf.sorted_pull _ hf.2),
-      StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
+      StructureFreeSite.code_ofService c hv _ (own_root hv hkK hsite)⟩
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
     simp only [OwnKey.fields, Ty.sorteds_cons, Ty.sorteds_nil, Bool.and_true, Bool.and_eq_true] at hf
     exact ⟨ownQueryOk_ofService hv hx, got_of_avail (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp [OwnKey.stepTys]))) (lf.sorted_pull _ hf.2),
-      StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
+      StructureFreeSite.code_ofService c hv _ (own_root hv hkK hsite)⟩
   · rename_i hsh
     exact ownShape_some hv hkK (List.mem_filter.1 hk).2 hsh
 
 omit hv in
 theorem shapes_root {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
-    ∃ r ∈ rootFuns v, sh.InSites (r.2.uses sitesC) := by
+    ∃ r ∈ rootFuns v, sh.InSites (r.2.entry T.uses.sites) := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from (allShapes_of_mem hsh)
   simp only [requesterShapes, List.mem_append, List.mem_map] at hS
   rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
@@ -976,14 +965,14 @@ theorem shapes_root {sh : PendingShape T v.event} (hsh : sh ∈ shapes v) :
 theorem table_ofService (lf : LayoutFacts v) : Got (Layout.ofService lf bnd) lf.table pendingTable := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
-  exact ⟨stepTys_has c.program.defs chk lf _ (by simp [stepTys]),
+  exact ⟨stepTys_has chk lf _ (by simp [stepTys]),
     sorted_of_embeddable _ (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1))⟩
 
 theorem entry_ofService (lf : LayoutFacts v) : Got (Layout.ofService lf bnd) lf.table pendingEntry :=
   (got_table (table_ofService hv lf)).2.1
 
 theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} (hsh : sh ∈ lf.shapes) :
-    ResponseOk W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles sh := by
+    ResponseOk W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) sh := by
   obtain ⟨a, ha, hat⟩ := exists_pendingAlts (k := 0) hsh
   have hf : ∀ t ∈ sh.fields, Got (Layout.ofService lf bnd) T t := fun t ht =>
     lf.got_pull (got_adt (entry_ofService (bnd := bnd) hv lf) a (by rw [lf.altsAt]; exact ha) t (by rw [hat]; exact ht))
@@ -993,8 +982,8 @@ theorem responseOk_ofService (lf : LayoutFacts v) {sh : PendingShape T v.event} 
   obtain ⟨r, hr, hr1⟩ := shapes_root hs
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),
     avail_use v (useTys_within (lf := lf) hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inr ⟨_, hsh, rfl⟩)),
-    StructureFreeSite.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
-    fun s hs => StructureFreeSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
+    StructureFreeSite.code_ofService c hv _ ⟨r, hr, hr1.1⟩,
+    fun s hs => StructureFreeSite.code_ofService c hv _ ⟨r, hr, hr1.2 s hs⟩⟩
 
 theorem timerDefine_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machines) :
     ∀ {t : TermTable}, GapsOk W (m.timerDefine (Layout.ofService lf bnd) (t := t)) := by
@@ -1004,13 +993,13 @@ theorem timerDefine_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.mach
   unfold MachineV.timerDefine
   split
   · rename_i t ht
-    exact soundG_bind (Closure.define_sound (Fun.body_ofService c hv _ (hr.timers t ht).due ((root_machine hm).2.2.1 t ht))
+    exact soundG_bind (Closure.define_sound (Fun.body_ofService c hv _ ((root_machine hm).2.2.1 t ht))
       (by simpa using hg.tctx) (avail_of_got hg.timer)) fun _ _ _ => soundG_pure (p := fun _ => True) trivial
   · exact soundG_look (foundOf_sound (lf.sortedLayout_pull (sorted_ofService lf)) (avail_of_got hg.timer) has_find) fun _ _ _ =>
       soundG_pure (p := fun _ => True) trivial
 
 theorem serviceGot_ofService (lf : LayoutFacts v) :
-    ServiceGot W (Layout.ofService lf bnd) c.P v.declared c.program.defs.handles lf := by
+    ServiceGot W (Layout.ofService lf bnd) T.sites v.declared (T.code.collect handlesC) lf := by
   have chk := c.checked v hv
   have hw := c.within v hv
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -1021,12 +1010,12 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
     got_of_avail (avail_use v (useTys_within (lf := lf) hv) (by simp [useTys])) (by simpa using hev),
     got_of_avail (avail_stepTy v (by simp [stepTys]) (by simp)) (by simp),
     table_ofService hv lf,
-    Closure.define_sound (Fun.body_ofService c hv _ chk.reach.apply root_apply)
+    Closure.define_sound (Fun.body_ofService c hv _ root_apply)
       (by simpa using ⟨avail_use v (useTys_within (lf := lf) hv) (by simp [useTys]), avail_stepTy v (by simp [stepTys]) hw.decl.event⟩)
       (avail_stepTy v (by simp [stepTys]) hw.decl.data),
     avail_use v (useTys_within (lf := lf) hv) (by simp [useTys]),
     ruleCodes_sound (avail_stepTy v (by simp [stepTys]) hw.decl.data) fun r h =>
-      Fun.body_ofService c hv _ (chk.reach.invariants r h).holds (root_invariants r h),
+      Fun.body_ofService c hv _ (root_invariants r h),
     fun m hm => ?_, fun x hx => ?_, fun x hx => commandOk_ofService hv hx, fun q hq => queryOk_ofService hv hq,
     fun x hx => ownCommandOk_ofService hv hx, fun q hq => ownQueryOk_ofService hv hq,
     fun i => ?_, fun key hk => ownOk_ofService hv hk⟩
@@ -1036,26 +1025,26 @@ theorem serviceGot_ofService (lf : LayoutFacts v) :
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at ht; exact ht.1
     have hm' := root_machine hm
     have hg := machineGot_ofService (lf := lf) (bnd := bnd) hv hm
-    exact ⟨hg, Fun.body_ofService c hv _ hr.instances hm'.1,
-      Fun.body_ofService c hv _ hr.on hm'.2.1, timerDefine_ofService hv hm,
-      Closure.body_ofService c hv _ hr.entry.site hm'.2.2.2.2 rfl,
-      ruleCodes_sound hg.context fun r h => Fun.body_ofService c hv _ (hr.invariants r h).holds (hm'.2.2.2.1 r h)⟩
+    exact ⟨hg, Fun.body_ofService c hv _ hm'.1,
+      Fun.body_ofService c hv _ hm'.2.1, timerDefine_ofService hv hm,
+      Closure.body_ofService c hv _ hm'.2.2.2.2 rfl,
+      ruleCodes_sound hg.context fun r h => Fun.body_ofService c hv _ (hm'.2.2.2.1 r h)⟩
   · have hu : ∀ t ∈ [Ty.reactionContext v.data, .list (.dsl .request [v.event])],
         t ∈ useTys lf (Layout.kindsOf lf) := fun t ht => by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))))
-    exact ⟨Closure.body_ofService c hv _ (chk.reach.reactions x hx).react.site (root_reaction hx)
+    exact ⟨Closure.body_ofService c hv _ (root_reaction hx)
       (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_isStructureFree _ v.event_isStructureFree, Ty.reactionContext]),
       avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp)), got_of_avail (avail_use v (useTys_within (lf := lf) hv) (hu _ (by simp))) (by simpa using hev)⟩
   · exact ⟨avail_use v (useTys_within (lf := lf) hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
-      Fun.body_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)).wrap (root_subscribe (List.get_mem _ i))⟩
+      Fun.body_ofService c hv _ (root_subscribe (List.get_mem _ i))⟩
 
 /-- Every error of the service's environment at its own layout is a gap that check reports, given that the errors of
 its input types and initial state are (`inputs_ofService`): the layout's parts all have their values there. -/
 theorem serviceEnv_ofService {lf : LayoutFacts v}
     (hin : ∀ t, AllReported W ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf bnd) lf)).both fun _ =>
       .one (BuildE.orGap (initGap (Layout.ofService lf bnd) v) (initState (Layout.ofService lf bnd) lf)))) :
-    ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf bnd) c.P v (c.checked v hv).termTys lf),
+    ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf bnd) T.sites v (c.checked v hv).termTys lf),
       r.Reportable W := by
   have hL : SortedLayout (Layout.ofService lf bnd) lf.table := sorted_ofService lf
   have chk := c.checked v hv
@@ -1143,14 +1132,14 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
       have hopt : Avail (Layout.ofService lf bnd) T (Ty.option (.point .ms)) :=
         avail_use v (useTys_within hv) (by simp [useTys])
       exact fun _ hr => reportable_of (mem_errorsOf_map hr) (allReported_both (allReported_both
-        (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hreach.after hroot.1) (by simpa using hev)
+        (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hroot.1) (by simpa using hev)
           avail_bool))
-        fun _ => (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hreach.then_ hroot.2.1) (by simpa using hev)
+        fun _ => (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hroot.2.1) (by simpa using hev)
           avail_bool)))
-        fun _ => (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hreach.at_ hroot.2.2)
+        fun _ => (allReported_one (Closure.define_sound (Fun.body_ofService c hv _ hroot.2.2)
           (by simpa using ⟨avail_of_got hg.data, hev⟩) hopt)))
   have hOE : ∀ key (hk : key ∈ (Layout.ofService lf bnd).ownsOf v.event),
-      ∀ t, AllReported W (OwnEntry.of (Layout.ofService lf bnd) c.P v chk.termTys key (t := t)) := by
+      ∀ t, AllReported W (OwnEntry.of (Layout.ofService lf bnd) T.sites v chk.termTys key (t := t)) := by
     intro key hk _
     have ho := hg.owns key hk
     unfold OwnOk at ho
@@ -1207,9 +1196,9 @@ theorem serviceEnv_ofService {lf : LayoutFacts v}
     · exact allReported_pure fun _ h => nomatch h
     · exact fun _ hr => reportable_of (mem_errorsOf_map hr) (allReported_one (gapsOk_sure (p := fun _ => True)
         (soundG_bind (eqFn_sound hL' v.caller (avail_of_got hg.caller)) fun _ _ _ => soundG_pure trivial)))
-  have hP : AllReported W (ServiceParts.of (Layout.ofService lf bnd) c.P v chk.termTys lf (t := .empty)) := by
+  have hP : AllReported W (ServiceParts.of (Layout.ofService lf bnd) T.sites v chk.termTys lf (t := .empty)) := by
     unfold ServiceParts.of
-    refine allReported_andThen (allReported_one (stepEnv_ofService (bnd := bnd) c.program.defs chk lf)) fun _ _ => ?_
+    refine allReported_andThen (allReported_one (stepEnv_ofService (bnd := bnd) chk lf)) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [FoundColl.of_eq he]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hcs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hafs]; trivial) fun _ _ => ?_

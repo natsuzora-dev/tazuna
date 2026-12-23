@@ -3,7 +3,7 @@ import Tazuna.Smt.Embed
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -35,15 +35,15 @@ include lf in
 /-- What the layout holds of a state type under its table, it holds under the spec's table. -/
 theorem has_state {L : Layout} {D : Dsl → List Ty → Prop} {t : Ty} (ht : t ∈ v.stateTys)
     (h : Layout.HasWith L D lf.table t) : Layout.HasWith L D T t :=
-  (Layout.HasWith_push lf.decl t (lf.within t ht)).1 (lf.toPush h)
+  (Layout.HasWith_push lf.decl t (lf.within t ht)).1 (lf.toPush (motive := fun T => Layout.HasWith L D T.toTypeTable t) h)
 
 /-- What the layout holds under its layout table, it holds under the spec's table. -/
 theorem has_pull {L : Layout} {t : Ty} (h : L.Has lf.table t) : L.Has T t :=
-  Layout.Has_pull lf.decl (lf.toPush h)
+  Layout.Has_pull lf.decl (lf.toPush (motive := fun T => L.Has T.toTypeTable t) h)
 
 /-- A layout sorted under the layout table is sorted under the spec's table. -/
 theorem sortedLayout_pull {L : Layout} (h : SortedLayout L lf.table) : SortedLayout L T :=
-  (lf.toPush (motive := SortedLayout L) h).pull
+  (lf.toPush (motive := fun T => SortedLayout L T.toTypeTable) h).pull
 
 end LayoutFacts
 
@@ -76,9 +76,9 @@ theorem wfPending_isSome {lf : LayoutFacts v} (hh : Layout.HasWith L D lf.table 
 end
 
 section
-variable {G : List Ty} (defs : Defs T G) {W : NodeRef → Prop} {v : ServiceV T} {bnd : BoundsV T Nat v.data}
+variable {W : NodeRef → Prop} {v : ServiceV T} {bnd : BoundsV T Nat v.data}
 
-theorem stepTys_has (hk : Checked defs.sites W v) (lf : LayoutFacts v) :
+theorem stepTys_has (hk : Checked T.sites W v) (lf : LayoutFacts v) :
     ∀ t ∈ stepTys v, (Layout.ofService lf bnd).Has lf.table t := by
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hev := lf.sorted_state (by simp [ServiceIn.stateTys]) hee
@@ -110,9 +110,9 @@ instance {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCo
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has lf.table t)
     ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
-theorem stateCoded_ofService (hk : Checked defs.sites W v) (lf : LayoutFacts v) : StateCoded
+theorem stateCoded_ofService (hk : Checked T.sites W v) (lf : LayoutFacts v) : StateCoded
     (Layout.ofService lf bnd) lf :=
-  ⟨hk.stateTysOk, stepTys_has defs hk lf⟩
+  ⟨hk.stateTysOk, stepTys_has hk lf⟩
 
 theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
     (S.wf L lf).isSome := by
@@ -126,12 +126,12 @@ theorem wf_isSome {L : Layout} (lf : LayoutFacts v) (coded : StateCoded L lf) {t
     (fun m hm => ⟨lf.has_state (table_mem_stateTys hm) (hs _ (table_mem_stepTys hm)), (hms m hm).1, fun _ => (hms m hm).2⟩))
   simp [StateIn.wf, hfd, hfp, hfm]
 
-theorem embedState_ofService (hk : Checked defs.sites W v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
+theorem embedState_ofService (hk : Checked T.sites W v) (lf : LayoutFacts v) (s : State v) (pv : PendingVal lf) :
     (embedState (Layout.ofService lf bnd) s pv).isSome ↔
       FitsV (T := T) (Layout.ofService lf bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
         FitsV (T := lf.table) (Layout.ofService lf bnd) pendingTable pv ∧
         MachinesFit (Layout.ofService lf bnd) s.machines := by
-  have hs := stepTys_has (bnd := bnd) defs hk lf
+  have hs := stepTys_has (bnd := bnd) hk lf
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   exact embedState_iff s pv (lf.has_state data_mem_stateTys (hs _ (by simp [stepTys]))) her (hs _ (by simp [stepTys]))
     (embeddable_pending (lf.entry_embeddable fun t ht => (hep t ht).1))

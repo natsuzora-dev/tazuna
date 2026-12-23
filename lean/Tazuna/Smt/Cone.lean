@@ -5,13 +5,13 @@ import Tazuna.Semantics.Emits
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteId
-  | .command _ _ _ _ f => f.source.site
-  | .query _ _ _ _ f => f.source.site
+def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteName
+  | .command _ _ _ _ f => f.source.1
+  | .query _ _ _ _ f => f.source.1
 
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
@@ -22,8 +22,9 @@ def SymInput.isClock : SymInput L v lf n → Bool
 
 def responseEvs (P : List (AnySite T)) (v : ServiceV T) (name : DeclaredName) (t : Ty) : Option (List Nat) :=
   let ss := sitesOf P (.fn [t] (.list v.event))
+  let E := T.code.evs name
   if v.quiet name && !t.mentions T name && ss.all (fun s => !(Ty.tuple s.1).mentions T name) then
-    some (ss.flatMap (fun s => s.2.body.evs name (s.2.defs.evs name)) ++ v.cascadeEvs name)
+    some (ss.flatMap (·.2.source.2.entry E) ++ v.cascadeEvs name)
   else none
 
 def SymInput.evs (P : List (AnySite T)) (name : DeclaredName) : SymInput L v lf n → Option (List Nat)
@@ -33,9 +34,9 @@ def SymInput.evs (P : List (AnySite T)) (name : DeclaredName) : SymInput L v lf 
   | .clock .. | .timer .. => if v.quiet name then some (v.cascadeEvs name) else none
   | .query .. => none
 
-def SymInput.live (P : List (AnySite T)) (inp : SymInput L v lf n) : Option (List SiteId) :=
+def SymInput.live (P : List (AnySite T)) (inp : SymInput L v lf n) : Option (List SiteName) :=
   match eventDecl v with
-  | some name => (inp.evs P name).map fun ns => (v.liveSites name (fun k => ns.contains k) inp.isClock).map (·.source.site)
+  | some name => (inp.evs P name).map fun ns => (v.liveSites name (fun k => ns.contains k) inp.isClock).map (·.source.1)
   | none => none
 
 def SymInput.LiveJ (P : List (AnySite T)) (inp : SymInput L v lf n) (a : Step.Acc v) : Prop :=
@@ -51,7 +52,7 @@ theorem responseEvs_some {P : List (AnySite T)} {name : DeclaredName} {t : Ty} {
     (h : responseEvs P v name t = some ns) :
     v.quiet name = true ∧ (∀ k ∈ v.cascadeEvs name, k ∈ ns) ∧ t.mentions T name = false ∧
       ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
-        (Ty.tuple s.1).mentions T name = false ∧ ∀ k ∈ s.2.body.evs name (s.2.defs.evs name), k ∈ ns := by
+        (Ty.tuple s.1).mentions T name = false ∧ ∀ k ∈ s.2.any.evs name, k ∈ ns := by
   unfold responseEvs at h
   dsimp only at h
   split at h

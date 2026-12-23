@@ -3,7 +3,7 @@ import Tazuna.Semantics.TyPredicates
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 variable {R : ValRen}
 
@@ -689,19 +689,20 @@ theorem BinOp.eval_rel {a b c : Ty} (op : BinOp T a b c) {x x' : a.den T} {y y' 
   | ne h => rw [BinOp.eval_ne, BinOp.eval_ne]; exact Ty.relWith_bool.2 (congrArg (fun b => Ty.ofBool (!b)) (Ty.relV_deq h hx hy))
 
 section
-variable {G : List Ty} (D : Defs T G)
+variable {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → t.den T}
 
 mutual
-theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (e : Expr T G Γ t) → {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' →
-    Ty.relV R t (e.eval D D.get ρ) (e.eval D D.get ρ')
+theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (g : T.GlobalBelow k t), Ty.relV R t (look g) (look g)) {Γ : List Ty}
+    {t : Ty} : (e : Expr T k Γ t) → {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' →
+    Ty.relV R t (e.eval look ρ) (e.eval look ρ')
   | .int _, _, _, _ => Ty.relWith_int.2 rfl
   | .str _, _, _, _ => Ty.relWith_str.2 rfl
   | .bool _, _, _, _ => Ty.relWith_bool.2 rfl
   | .var v, _, _, h => Var.get_rel v h
   | .global v, _, _, _ => hD v
   | .ctor v es _, _, _, h => Ty.relV_ofAlts (Alts.inj_rel v (ExprsAt.eval_rel hD es h))
-  | .field _ k hk e _, _, _, h => Alts.field_rel k hk (Ty.relWith_adt.1 (ExprAt.eval_rel hD e h))
-  | .index e k _, _, _, h => Dens.get_rel (Ty.relWith_tuple.1 (ExprAt.eval_rel hD e h)) k
+  | .field _ j hj e _, _, _, h => Alts.field_rel j hj (Ty.relWith_adt.1 (ExprAt.eval_rel hD e h))
+  | .index e j _, _, _, h => Dens.get_rel (Ty.relWith_tuple.1 (ExprAt.eval_rel hD e h)) j
   | .update hfs e p _, _, _, h =>
     Ty.relV_ofAlts (Alts.rel_cast hfs.symm (Alts.inj_rel (vs := [_]) ⟨0, by simp⟩
       (PatchAt.eval_rel hD p h (Alts.only_rel (Alts.rel_cast hfs (Ty.relWith_adt.1 (ExprAt.eval_rel hD e h)))))))
@@ -714,35 +715,39 @@ theorem ExprAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) 
   | .bin op l r _, _, _, h => BinOp.eval_rel op (ExprAt.eval_rel hD l h) (ExprAt.eval_rel hD r h)
   | .not e, _, _, h => Ty.relV_ofBool_eq (by rw [Ty.relV_bool (ExprAt.eval_rel hD e h)])
   | .neg e, _, _, h => by
-    have he : ExprAt.eval D D.get e _ = ExprAt.eval D D.get e _ := Ty.relWith_int.1 (ExprAt.eval_rel hD e h)
+    have he : ExprAt.eval look e _ = ExprAt.eval look e _ := Ty.relWith_int.1 (ExprAt.eval_rel hD e h)
     refine Ty.relWith_int.2 (show @Neg.neg Int _ _ = @Neg.neg Int _ _ from ?_)
     rw [he]
   | .prim p args hp pl, _, _, _ => Prim.den_rel p pl args hp
-  | .close _ env hΓ hF ht body, _, _, h =>
-    Ty.relWith_dsl.2 ⟨_, rfl, Ty.rel0_down hΓ (Ty.relWith_tuple.2 (ExprsAt.eval_rel hD env h))⟩
-  | .closeRequest _ env hΓ hF _ _ _, _, _, h => Ty.relWith_dsl.2 fun he => by
+  | .close s env _, _, _, h =>
+    Ty.relWith_dsl.2 ⟨_, rfl, Ty.rel0_down s.hΓ (Ty.relWith_tuple.2 (ExprsAt.eval_rel hD env h))⟩
+  | .closeRequest s env _ _, _, _, h => Ty.relWith_dsl.2 fun he => by
     obtain ⟨-, -, he⟩ := Closure.mk.inj (RequestFun.mk.inj he)
-    have hr := Ty.rel0_down hΓ (Ty.relWith_tuple.2 (ExprsAt.eval_rel hD env h))
+    have hr := Ty.rel0_down s.hΓ (Ty.relWith_tuple.2 (ExprsAt.eval_rel hD env h))
     rw [← eq_of_heq he] at hr
     exact hr
-theorem ExprsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (es : Exprs T G Γ ts) → {ρ ρ' : Ty.dens T Γ} →
-    Ty.relsV R Γ ρ ρ' → Ty.relsV R ts (ExprsAt.eval D D.get es ρ) (ExprsAt.eval D D.get es ρ')
+theorem ExprsAt.eval_rel (hD : ∀ {t : Ty} (g : T.GlobalBelow k t), Ty.relV R t (look g) (look g)) {Γ : List Ty}
+    {ts : List Ty} : (es : Exprs T k Γ ts) → {ρ ρ' : Ty.dens T Γ} →
+    Ty.relsV R Γ ρ ρ' → Ty.relsV R ts (ExprsAt.eval look es ρ) (ExprsAt.eval look es ρ')
   | .nil, _, _, _ => trivial
   | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ExprsAt.eval_rel hD es h⟩
-theorem ItemsAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t : Ty} : (items : Items T G Γ t) → {ρ ρ' : Ty.dens T Γ} →
-    Ty.relsV R Γ ρ ρ' → Forall2 (Ty.relV R t) (ItemsAt.eval D D.get items ρ) (ItemsAt.eval D D.get items ρ')
+theorem ItemsAt.eval_rel (hD : ∀ {t : Ty} (g : T.GlobalBelow k t), Ty.relV R t (look g) (look g)) {Γ : List Ty}
+    {t : Ty} : (items : Items T k Γ t) → {ρ ρ' : Ty.dens T Γ} →
+    Ty.relsV R Γ ρ ρ' → Forall2 (Ty.relV R t) (ItemsAt.eval look items ρ) (ItemsAt.eval look items ρ')
   | .nil, _, _, _ => trivial
   | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ItemsAt.eval_rel hD es h⟩
-theorem PatchAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {ts : List Ty} : (p : Patch T G Γ ts) → {ρ ρ' : Ty.dens T Γ} →
+theorem PatchAt.eval_rel (hD : ∀ {t : Ty} (g : T.GlobalBelow k t), Ty.relV R t (look g) (look g)) {Γ : List Ty}
+    {ts : List Ty} : (p : Patch T k Γ ts) → {ρ ρ' : Ty.dens T Γ} →
     Ty.relsV R Γ ρ ρ' → {x x' : Ty.dens T ts} → Ty.relsV R ts x x' →
-    Ty.relsV R ts (PatchAt.eval D D.get p ρ x) (PatchAt.eval D D.get p ρ' x')
+    Ty.relsV R ts (PatchAt.eval look p ρ x) (PatchAt.eval look p ρ' x')
   | .nil, _, _, _, _, _, _ => trivial
   | .keep rest, _, _, h, _, _, ⟨h1, hx⟩ => ⟨h1, PatchAt.eval_rel hD rest h hx⟩
   | .set e rest, _, _, h, _, _, ⟨_, hx⟩ => ⟨ExprAt.eval_rel hD e h, PatchAt.eval_rel hD rest h hx⟩
-theorem ClausesAt.eval_rel (hD : ∀ {t : Ty} (v : Var G t), Ty.relV R t (D.get v) (D.get v)) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T G Γ t r sh ne) →
+theorem ClausesAt.eval_rel (hD : ∀ {t : Ty} (g : T.GlobalBelow k t), Ty.relV R t (look g) (look g)) {Γ : List Ty}
+    {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T k Γ t r sh ne) →
     {ρ ρ' : Ty.dens T Γ} → Ty.relsV R Γ ρ ρ' → {x y : t.den T} → Ty.relV R t x y →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (hy : ∃ s ∈ sh, Shape.Matches t s y) →
-    Ty.relV R r (ClausesAt.eval D D.get cs ρ x hx) (ClausesAt.eval D D.get cs ρ' y hy)
+    Ty.relV R r (ClausesAt.eval look cs ρ x hx) (ClausesAt.eval look cs ρ' y hy)
   | .nil, _, _, _, _, _, _, hx, _ => False.elim (by simp at hx)
   | .cons p body rest, _, _, h, x, y, hxy, hx, hy => by
     have hm := Pat.match_rel p hxy
@@ -778,27 +783,33 @@ end
 
 end
 
-theorem Defs.get_rel : {G : List Ty} → (D : Defs T G) → {t : Ty} → (v : Var G t) → Ty.relV R t (D.get v) (D.get v)
-  | _ :: _, .snoc defs _ body, _, .here => ExprAt.eval_rel defs (Defs.get_rel defs) body trivial
-  | _ :: _, .snoc defs _ _, _, .there v => Defs.get_rel defs v
+theorem Program.look_rel (T : Program) {k : Nat} {t : Ty} (g : T.GlobalBelow k t) : Ty.relV R t (T.look g) (T.look g) := by
+  rw [Program.look]
+  exact ExprAt.eval_rel (fun g' => T.look_rel g') (T.code.global g) trivial
+termination_by g.2.place
+decreasing_by exact g'.2.place_lt
 
-theorem RequestFun.apply_rel {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
+theorem Closure.eval_rel {T : Program} {t : Ty} {Γ : List Ty} (s : T.Site Γ t) {env env' : (Ty.tuple Γ).den0 T}
+    (h : Ty.rel0 R (.tuple Γ) env env') : Ty.relV R t (Closure.eval ⟨Γ, s, env⟩) (Closure.eval ⟨Γ, s, env'⟩) :=
+  ExprAt.eval_rel (fun g => T.look_rel g) (T.code.site s).body
+    (Ty.relWith_tuple.1 ((Ty.relV_up (.tuple Γ) s.hΓ env env').2 h))
+
+theorem RequestFun.apply_rel {T : Program} {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0 T} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
-  Ty.relWith_fn.1 (ExprAt.eval_rel f.source.defs (Defs.get_rel f.source.defs) f.source.body
-    (Ty.relWith_tuple.1 ((Ty.relV_up (.tuple f.Γ) f.source.hΓ f.env f.env).2 h))) _ _
+  Ty.relWith_fn.1 (Closure.eval_rel f.source h) _ _
     (Ty.relWith_tuple.1 ((Ty.relV_up (.tuple ps) f.hps xs ys).2 hxy))
 
 end Tazuna.Ir
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 variable {R : ValRen}
 
 theorem Fun.Rel.fn {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
-  exact Ty.rel0_down f.ht (ExprAt.eval_rel f.source.defs (Defs.get_rel f.source.defs) f.source.body (Ty.relWith_tuple.1 ((Ty.relV_up (.tuple f.Γ) f.source.hΓ f.env env').2 he)))
+  exact Ty.rel0_down f.ht (Closure.eval_rel f.source he)
 
 theorem Fun.Rel.app {ps : List Ty} {r : Ty} {f g : Fun T (.fn ps r)} (h : Fun.Rel R f g) (xs ys : (Ty.tuple ps).den0 T)
     (hxy : Ty.relsWith Dsl.base (Dsl.rel0 R) R ps xs ys) : Ty.rel0 R r (f.fn xs) (g.fn ys) :=

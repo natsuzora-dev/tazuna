@@ -5,8 +5,8 @@ namespace Tazuna.Trace.Examples
 
 open Tazuna.Ir Tazuna.Ir.StepExamples
 
-#guard svc.eventNames == ["peer.moved"]
-#guard ServiceV.eventNames { svc with subscriptions := svc.subscriptions ++ svc.subscriptions.map ({ · with declaredBy := "other" }) } ==
+#guard holds <| svc.eventNames == ["peer.moved"]
+#guard holds <| ServiceV.eventNames { svc with subscriptions := svc.subscriptions ++ svc.subscriptions.map ({ · with declaredBy := "other" }) } ==
   ["peer.moved", "other.moved"]
 
 end Tazuna.Trace.Examples

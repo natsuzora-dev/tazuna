@@ -2,7 +2,7 @@ import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 variable {v : ServiceV T}
 
@@ -45,7 +45,7 @@ theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
         : Acc v) = Acc.ownFront xs { a with state := { a.state with fresh := a.state.fresh + 1 } } from rfl]
     erw [applyEvents_own xs]
     dsimp only [Acc.ownFront]
-    split <;> rfl
+    split <;> rename_i h <;> erw [h] <;> rfl
   · rfl
 
 theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)

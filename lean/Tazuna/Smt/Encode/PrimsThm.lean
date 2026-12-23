@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.PrimCode
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- What a run answers at `a`: where its condition holds its code stands for `y`, and, where the arguments fit as `φs`
 say, the condition holds exactly where the call fits. -/
@@ -86,7 +86,7 @@ def SlotsAt {α : Type} {ss : List SmtSort} (M : SolverModel) (X : TermTable) (E
   ∃ sv ys, SlotsDen X M S sv ∧ (∀ p ∈ sv, p.2.length = w) ∧ ys.Perm xs ∧ Holds2 E ys sv
 
 /-- `v` is a collection of `c` whose occupied slots hold `xs`. -/
-def CollAt {α : Type} (T : TypeTable) (L : Layout) (E : α → List Val → Prop) (c : Ty) (item : List Ty) (v : Val) (xs : List α) : Prop :=
+def CollAt {α : Type} (T : Signatures) (L : Layout) (E : α → List Val → Prop) (c : Ty) (item : List Ty) (v : Val) (xs : List α) : Prop :=
   ∃ d n dt sv ys, collD L T c item = .ok (d, n, dt) ∧ v = slotsVal (L.dtOf c) dt sv ∧ sv.length = n ∧
     (∀ p ∈ sv, p.2.length = item.length) ∧ ys.Perm xs ∧ Holds2 E ys sv
 
@@ -236,7 +236,7 @@ theorem at_keeps {s s1 s2 : SmtSort} {x : Build t (TmIn · s)} {a : TmIn t s1} {
     rw [ha X (x.le.trans hX), hb X (x.le.trans hX)]
 
 /-- A built-in's code stands for it, exactly where the call fits. -/
-def PrimOk (T : TypeTable) (M : SolverModel) (L : Layout) (p : Prim) : Prop :=
+def PrimOk (T : Signatures) (M : SolverModel) (L : Layout) (p : Prim) : Prop :=
   ∀ (pl : PrimAt p) (args : List Ty) (hp : p.ok T args = true) {t : TermTable} {s : CodeIn L (p.ty.inst args) t},
     primCode L p pl.lit args hp = .ok s → ∀ {X : TermTable},
       Rel M L X (p.ty.inst args) (p.den T pl args hp) s.val ∧ FRel M L X (p.ty.inst args) (p.den T pl args hp) (p.fits L.count args hp) s.val

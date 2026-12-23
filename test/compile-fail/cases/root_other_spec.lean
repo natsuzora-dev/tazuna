@@ -4,4 +4,4 @@ import Tazuna.Cli.Check
 open Tazuna
 
 -- refused Cli.checkRoot r.root text
-example (r : Cli.CheckedRoot) (c : Ir.CheckedSpec r.load.table r.load.places.Writes) : Cli.CheckedRoot := { r with checked := c }
+example (r : Cli.CheckedRoot) (other : Cli.SpecParts) : Cli.CheckedRoot := { r with spec := other, models := [] }

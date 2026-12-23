@@ -5,7 +5,7 @@ import Tazuna.Smt.Encode.PrimCode
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {L : Layout} {t : TermTable}
+variable {T : Program} {L : Layout} {t : TermTable}
 
 /-- What follows two builds, where neither meets a gap; the second is built whether or not the first meets one, so every
 gap of the two is reported. -/
@@ -17,22 +17,51 @@ gap of the two is reported. -/
     | .ok _, .error e => .pure (.error e)
     | .error e1, .error e2 => .pure (.error ⟨e1.first, e1.rest ++ e2.toList⟩)
 
-/-- The globals' codes with their conditions, or their gaps. -/
-def globalCodes (L : Layout) : List Ty → Coded
-  | [] => plain Unit
-  | a :: G => ⟨Except EncodeGaps ((coded L a).Code × Tm .bool) × (globalCodes L G).Code, fun X g =>
-      (∀ r, g.1 = .ok r → (coded L a).Valid X r.1 ∧ r.2.Valid X) ∧ (globalCodes L G).Valid X g.2⟩
+/-- What a table of codes holds for a definition: a global's code with its condition, or its gaps. A site's code is made
+where it is run, from the codes of what it captured. -/
+@[reducible] def entryCoded (L : Layout) : Signature → Coded
+  | .global _ a => ⟨Except EncodeGaps ((coded L a).Code × Tm .bool), fun X e =>
+      ∀ r, e = .ok r → (coded L a).Valid X r.1 ∧ r.2.Valid X⟩
+  | .site .. => plain Unit
 
-abbrev GlobalsIn (L : Layout) (G : List Ty) (t : TermTable) := In (globalCodes L G).Valid t
+/-- The first `n` definitions' codes, each at its definition's place. -/
+structure GlobalCodes (L : Layout) (T : Signatures) (n : Nat) where
+  entries : Vector ((s : Signature) × (entryCoded L s).Code) n
+  signature : ∀ (i : Nat) (h : i < n), T.signatures[i]? = some entries[i].1
 
-instance globalsStay : (G : List Ty) → Stays (globalCodes L G).Valid
-  | [] => ⟨fun h _ => h⟩
-  | a :: G => ⟨fun h hle => ⟨fun r e => ⟨coded_le L a (h.1 r e).1 hle, (h.1 r e).2.le hle⟩, (globalsStay G).le h.2 hle⟩⟩
+def GlobalCodes.Valid {L : Layout} {T : Signatures} {n : Nat} (X : TermTable) (gs : GlobalCodes L T n) : Prop :=
+  ∀ (i : Nat) (h : i < n), (entryCoded L gs.entries[i].1).Valid X gs.entries[i].2
 
-def globalCode : {G : List Ty} → {a : Ty} → Var G a → GlobalsIn L G t → Except EncodeGaps (CondIn L a t)
-  | _ :: _, _, .here, ⟨(.ok r, _), hv⟩ => .ok (⟨r.1, (hv.1 r rfl).1⟩, ⟨r.2.id, (hv.1 r rfl).2⟩)
-  | _ :: _, _, .here, ⟨(.error e, _), _⟩ => .error e
-  | _ :: _, _, .there v, ⟨(_, gs), hv⟩ => globalCode v ⟨gs, hv.2⟩
+abbrev GlobalsIn (L : Layout) (T : Signatures) (n : Nat) (t : TermTable) := In (GlobalCodes.Valid (L := L) (T := T) (n := n)) t
+
+theorem entryCoded_le (L : Layout) {X X' : TermTable} (hle : X.Le X') : (s : Signature) → {c : (entryCoded L s).Code} →
+    (entryCoded L s).Valid X c → (entryCoded L s).Valid X' c
+  | .global _ a, _, h => fun r e => ⟨coded_le L a (h r e).1 hle, (h r e).2.le hle⟩
+  | .site .., _, _ => trivial
+
+instance {n : Nat} : Stays (GlobalCodes.Valid (L := L) (T := T.toSignatures) (n := n)) :=
+  ⟨fun h hle i hi => entryCoded_le L hle _ (h i hi)⟩
+
+section
+variable {T : Signatures} {n m : Nat}
+
+def GlobalCodes.entry (gs : GlobalCodes L T n) {s : Signature} (h : T.At m s) (hn : h.place < n) : (entryCoded L s).Code :=
+  cast (congrArg (fun s => (entryCoded L s).Code) (Option.some.inj ((gs.signature _ hn).symm.trans h.getElem?_place)))
+    gs.entries[h.place].2
+
+theorem GlobalCodes.valid_entry {X : TermTable} {gs : GlobalCodes L T n} (hv : gs.Valid X) {s : Signature} (h : T.At m s)
+    (hn : h.place < n) : (entryCoded L s).Valid X (gs.entry h hn) := by
+  have key : ∀ (e : (s : Signature) × (entryCoded L s).Code) (hs : e.1 = s), (entryCoded L e.1).Valid X e.2 →
+      (entryCoded L s).Valid X (cast (congrArg (fun s => (entryCoded L s).Code) hs) e.2) := by
+    rintro ⟨_, c⟩ rfl hc; exact hc
+  exact key _ (Option.some.inj ((gs.signature _ hn).symm.trans h.getElem?_place)) (hv _ hn)
+
+def globalCode {a : Ty} (g : T.GlobalBelow m a) (hn : g.2.place < n) (gs : GlobalsIn L T n t) : Except EncodeGaps (CondIn L a t) :=
+  match h : gs.val.entry g.2 hn with
+  | .ok r => .ok (⟨r.1, (GlobalCodes.valid_entry gs.valid g.2 hn r h).1⟩, ⟨r.2.id, (GlobalCodes.valid_entry gs.valid g.2 hn r h).2⟩)
+  | .error e => .error e
+
+end
 
 /-- Equality's code; the terms compared may stand for functions, a gap. -/
 def eqCode (T : TypeTable) (a : Ty) (x y : CodeIn L a t) : BuildE t (TmIn · .bool) :=
@@ -69,29 +98,29 @@ def itemTerms {a : Ty} (xs : ItemCodes L a t) (h : ∀ x ∈ xs.val, a.termCoded
 abbrev ArmsIn (L : Layout) (r : Ty) (ne : Bool) (t : TermTable) := { o : Option (CondIn L r t) // ne = true → o.isSome }
 
 section
-variable {Gs : List Ty}
+variable {k n : Nat} (hk : k ≤ n)
 
 mutual
 /-- The expression's code from its variables' codes, and the condition under which it stands for its value. -/
-def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsIn L Gs t → CodesIn L Γ t → BuildE t (CondIn L a)
+def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T k Γ a → GlobalsIn L T n t → CodesIn L Γ t → BuildE t (CondIn L a)
   | .int n, _, _ => one (G.int n)
   | .str s, _, _ => one (G.str s)
   | .bool b, _, _ => one (G.lit b)
   | .var v, _, σ => always (.pure (lookupVar v σ))
-  | .global v, gs, _ => .pure (globalCode v gs)
+  | .global v, gs, _ => .pure (globalCode v (Nat.lt_of_lt_of_le v.2.place_lt hk) gs)
   | @ExprAt.ctor _ _ _ _ _ i args v es pl, gs, σ => placed pl <|
     bindE (encodes es gs σ) fun _ r =>
     let tys := ((TypeDecl.altsAt T i args).get v).tys
     needs (termsCoded tys) (.unencodable (.function (.tuple tys))) fun hc =>
     bindE (variant T (.adt i args) v.val (r.1.terms tys hc)) fun h2 x => .pure (.ok (.ofTerm rfl x, r.2.lift h2))
-  | @ExprAt.field _ _ _ _ _ i args ft _ k _ e pl, gs, σ => placed pl <|
+  | @ExprAt.field _ _ _ _ _ i args ft _ j _ e pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun _ r => look (Found.of L T (.adt i args)) fun F _ =>
-    bindE (ofG (G.fieldT F.d k (F.viewT (r.1.term rfl)) 0 ((TypeDecl.altsAt T i args).length - 1))) fun h2 x =>
+    bindE (ofG (G.fieldT F.d j (F.viewT (r.1.term rfl)) 0 ((TypeDecl.altsAt T i args).length - 1))) fun h2 x =>
     needs (ft.termCoded = true) (.unencodable (.function ft)) fun hc => .pure (.ok (.ofTerm hc x, r.2.lift h2))
-  | @ExprAt.index _ _ _ _ _ ts e k pl, gs, σ => placed pl <|
+  | @ExprAt.index _ _ _ _ _ ts e j pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun _ r => look (Found.of L T (.tuple ts)) fun F _ =>
-    bindE (ofG (G.sel F.d 0 k.val (F.viewT (r.1.term rfl)))) fun h2 x =>
-    needs ((ts.get k).termCoded = true) (.unencodable (.function (ts.get k))) fun hc => .pure (.ok (.ofTerm hc x, r.2.lift h2))
+    bindE (ofG (G.sel F.d 0 j.val (F.viewT (r.1.term rfl)))) fun h2 x =>
+    needs ((ts.get j).termCoded = true) (.unencodable (.function (ts.get j))) fun hc => .pure (.ok (.ofTerm hc x, r.2.lift h2))
   | @ExprAt.update _ _ _ _ _ i args _ _ e p pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun h1 r => look (Found.of L T (.adt i args)) fun F _ =>
     bindE (encodePatch p (gs.lift h1) (σ.lift h1) F.d (F.viewT (r.1.term rfl)) 0) fun h2 p =>
@@ -120,21 +149,24 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T Gs Γ a → GlobalsI
   | .neg e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.int 0).bind fun h2 z => (G.sub z ((x.1.term rfl : TmIn _ .int).lift h2)).bind fun h3 r =>
       .pure (.ofTerm rfl r, x.2.lift (by le_chain)))
   | .prim p args h pl, _, _ => placed pl.ref <| look (primCode L p pl.lit args h) fun s _ => always (.pure (s.placed pl.ref _))
-  | @ExprAt.close _ _ _ _ _ Γ' _ site env _ _ _ _, gs, σ => placed site.ref <| bindE (encodes env gs σ) fun _ r =>
+  | .close (Γ' := Γ') site env _, gs, σ => placed (T.code.site site).ref <| bindE (encodes env gs σ) fun _ r =>
     needs (termsCoded Γ') (.unencodable (.function (.tuple Γ'))) fun hc =>
     let ts := r.1.terms Γ' hc
-    .pure (.ok (⟨(⟨⟨site, Γ'⟩, ts.val⟩ : ClosureCode), ts.valid⟩, r.2))
-  | .closeRequest site .., _, _ => .pure (.error (EncodeGap.unencodable .requestClosure (some site.ref)))
-def encodes {Γ : List Ty} {ts : List Ty} {t : TermTable} : Exprs T Gs Γ ts → GlobalsIn L Gs t → CodesIn L Γ t → BuildE t fun u => CodesIn L ts u × TmIn u .bool
+    .pure (.ok (⟨(⟨⟨site.1, Γ'⟩, ts.val⟩ : ClosureCode), ts.valid⟩, r.2))
+  | .closeRequest site .., _, _ => .pure (.error (EncodeGap.unencodable .requestClosure (some (T.code.site site).ref)))
+def encodes {Γ : List Ty} {ts : List Ty} {t : TermTable} : Exprs T k Γ ts → GlobalsIn L T n t → CodesIn L Γ t →
+    BuildE t fun u => CodesIn L ts u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))
   | .cons e es, gs, σ => bothE (encode e gs σ) (fun h => encodes es (gs.lift h) (σ.lift h)) fun _ x h2 xs =>
     ofG ((G.andT (x.2.lift h2) xs.2).bind fun h3 c => .pure (.cons (x.1.up (by le_chain)) (xs.1.lift h3), c))
-def encodeItems {Γ : List Ty} {a : Ty} {t : TermTable} : Items T Gs Γ a → GlobalsIn L Gs t → CodesIn L Γ t → BuildE t fun u => ItemCodes L a u × TmIn u .bool
+def encodeItems {Γ : List Ty} {a : Ty} {t : TermTable} : Items T k Γ a → GlobalsIn L T n t → CodesIn L Γ t →
+    BuildE t fun u => ItemCodes L a u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (⟨[], fun _ h => nomatch h⟩, c))
   | .cons e es, gs, σ => bothE (encode e gs σ) (fun h => encodeItems es (gs.lift h) (σ.lift h)) fun _ x h2 xs =>
     ofG ((G.andT (x.2.lift h2) xs.2).bind fun h3 c =>
       .pure (⟨x.1.val :: xs.1.val, List.forall_mem_cons.2 ⟨(x.1.up (by le_chain)).valid, fun y hy => coded_le L a (xs.1.valid y hy) h3⟩⟩, c))
-def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T Gs Γ ts → GlobalsIn L Gs t → CodesIn L Γ t → (d : Nat) → TmIn t (.dt d) → Nat →
+def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T k Γ ts → GlobalsIn L T n t → CodesIn L Γ t →
+    (d : Nat) → TmIn t (.dt d) → Nat →
     BuildE t fun u => ArgsIn u × TmIn u .bool
   | .nil, _, _, _, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))
   | @PatchAt.keep _ _ _ _ _ a _ rest, gs, σ, d, x, j => bindE (encodePatch rest gs σ d x (j + 1)) fun h1 r =>
@@ -143,7 +175,8 @@ def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T Gs Γ ts
     bothE (F := fun u => TmIn u (L.sort a) × TmIn u .bool) (bindE (encode e gs σ) fun _ r => termOf r.1 fun y => .pure (.ok (y, r.2)))
       (fun h => encodePatch rest (gs.lift h) (σ.lift h) d (x.lift h) (j + 1)) fun _ y h2 r =>
     ofG ((G.andT (y.2.lift h2) r.2).bind fun h3 c => .pure (.cons (y.1.lift (by le_chain)) (r.1.lift h3), c))
-def encodeClauses {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} : Clauses T Gs Γ a r sh ne → GlobalsIn L Gs t → CodesIn L Γ t →
+def encodeClauses {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} : Clauses T k Γ a r sh ne →
+    GlobalsIn L T n t → CodesIn L Γ t →
     CodeIn L a t → BuildE t (ArmsIn L r ne)
   | .nil, _, _, _ => .pure (.ok ⟨none, nofun⟩)
   | .cons p body rest, gs, σ, s =>

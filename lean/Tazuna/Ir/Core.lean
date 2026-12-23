@@ -4,28 +4,11 @@ import Tazuna.Ir.TyFold
 import Tazuna.Ir.TyRequests
 import Tazuna.Ir.TyDecl
 import Tazuna.Ir.TypeKey
+import Tazuna.Ir.Signatures
 
 namespace Tazuna.Ir
 
 variable {T : TypeTable}
-
-/-- A function or constant the spec writes, by its name with its module, at type arguments. -/
-structure GlobalName where
-  name : String
-  args : List Ty
-deriving DecidableEq
-
-structure SiteName where
-  global : GlobalName
-  ordinal : Nat
-deriving DecidableEq
-
-/-- `label` shows the literals of a send's payload on the site that handles its response, and is empty on other sites. -/
-structure SiteId extends SiteName where
-  digest : String
-  label : String
-  ref : NodeRef
-deriving DecidableEq
 
 inductive Var : List Ty → Ty → Type
   | here {Γ t} : Var (t :: Γ) t
@@ -44,8 +27,6 @@ def Var.atIdx {t : Ty} : (Γ : List Ty) → (i : Nat) → Γ[i]? = some t → Va
 def Var.idx : {Γ : List Ty} → {t : Ty} → Var Γ t → Nat
   | _, _, .here => 0
   | _, _, .there v => v.idx + 1
-
-abbrev AnyVar (Γ : List Ty) := (t : Ty) × Var Γ t
 
 /-- Int arithmetic follows Gleam on Erlang: unbounded, `/` and `%`
 truncate, and dividing by zero gives zero. -/
@@ -80,7 +61,6 @@ inductive Pats (T : TypeTable) : List Ty → List Ty → Type
   | nil : Pats T [] []
   | cons {t ts Δ Δ'} (p : Pat T t Δ) (ps : Pats T ts Δ') : Pats T (t :: ts) (Δ ++ Δ')
 end
-
 
 inductive Shape where
   | any
@@ -146,264 +126,357 @@ abbrev PrimAt := PrimMark NodeRef
 instance {p : Prim} : Inhabited (PrimAt p) := ⟨⟨default, default⟩⟩
 
 mutual
-/-- A construct the solver may have no terms for carries its name in the spec, an `R`, which check's line places. `L` names
-sites. -/
-inductive ExprAt (T : TypeTable) (L R : Type) (G : List Ty) : List Ty → Ty → Type
-  | int {Γ} (n : Int) : ExprAt T L R G Γ .int
-  | str {Γ} (s : Str) : ExprAt T L R G Γ .str
-  | bool {Γ} (b : Bool) : ExprAt T L R G Γ .bool
-  | var {Γ t} (v : Var Γ t) : ExprAt T L R G Γ t
-  | global {Γ t} (v : Var G t) : ExprAt T L R G Γ t
-  | ctor {Γ i args} (v : Fin (TypeDecl.altsAt T i args).length) (es : ExprsAt T L R G Γ ((TypeDecl.altsAt T i args).get v).tys)
-      (ref : R) : ExprAt T L R G Γ (.adt i args)
+/-- A construct the solver may have no terms for carries its name in the spec, an `R`, which check's line places. `Gl` are the
+globals it can name and `S` the sites, a site by what it captures and its function's type. -/
+inductive ExprAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : List Ty → Ty → Type
+  | int {Γ} (n : Int) : ExprAt T Gl S R Γ .int
+  | str {Γ} (s : Str) : ExprAt T Gl S R Γ .str
+  | bool {Γ} (b : Bool) : ExprAt T Gl S R Γ .bool
+  | var {Γ t} (v : Var Γ t) : ExprAt T Gl S R Γ t
+  | global {Γ t} (g : Gl t) : ExprAt T Gl S R Γ t
+  | ctor {Γ i args} (v : Fin (TypeDecl.altsAt T i args).length) (es : ExprsAt T Gl S R Γ ((TypeDecl.altsAt T i args).get v).tys)
+      (ref : R) : ExprAt T Gl S R Γ (.adt i args)
   | field {Γ i args ft} (label : String) (k : Nat) (hk : ∀ a ∈ TypeDecl.altsAt T i args, a.tys[k]? = some ft)
-      (e : ExprAt T L R G Γ (.adt i args)) (ref : R) : ExprAt T L R G Γ ft
-  | index {Γ ts} (e : ExprAt T L R G Γ (.tuple ts)) (k : Fin ts.length) (ref : R) : ExprAt T L R G Γ (ts.get k)
-  | update {Γ i args fs} (hfs : TypeDecl.altsAt T i args = [fs]) (e : ExprAt T L R G Γ (.adt i args))
-      (p : PatchAt T L R G Γ fs.tys) (ref : R) : ExprAt T L R G Γ (.adt i args)
-  | call {Γ ps r} (f : ExprAt T L R G Γ (.fn ps r)) (args : ExprsAt T L R G Γ ps) : ExprAt T L R G Γ r
-  | lam {Γ ps r} (body : ExprAt T L R G (ps ++ Γ) r) : ExprAt T L R G Γ (.fn ps r)
-  | let_ {Γ t r} (e : ExprAt T L R G Γ t) (body : ExprAt T L R G (t :: Γ) r) : ExprAt T L R G Γ r
-  | case {Γ t r sh} (e : ExprAt T L R G Γ t) (cs : ClausesAt T L R G Γ t r sh true) (hc : Exhaustive T t sh) (ref : R) :
-      ExprAt T L R G Γ r
-  | list {Γ t} (items : ItemsAt T L R G Γ t) (ref : R) : ExprAt T L R G Γ (.list t)
-  | tuple {Γ ts} (es : ExprsAt T L R G Γ ts) (ref : R) : ExprAt T L R G Γ (.tuple ts)
-  | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T L R G Γ a) (r : ExprAt T L R G Γ b) (ref : R) : ExprAt T L R G Γ c
-  | not {Γ} (e : ExprAt T L R G Γ .bool) : ExprAt T L R G Γ .bool
-  | neg {Γ} (e : ExprAt T L R G Γ .int) : ExprAt T L R G Γ .int
+      (e : ExprAt T Gl S R Γ (.adt i args)) (ref : R) : ExprAt T Gl S R Γ ft
+  | index {Γ ts} (e : ExprAt T Gl S R Γ (.tuple ts)) (k : Fin ts.length) (ref : R) : ExprAt T Gl S R Γ (ts.get k)
+  | update {Γ i args fs} (hfs : TypeDecl.altsAt T i args = [fs]) (e : ExprAt T Gl S R Γ (.adt i args))
+      (p : PatchAt T Gl S R Γ fs.tys) (ref : R) : ExprAt T Gl S R Γ (.adt i args)
+  | call {Γ ps r} (f : ExprAt T Gl S R Γ (.fn ps r)) (args : ExprsAt T Gl S R Γ ps) : ExprAt T Gl S R Γ r
+  | lam {Γ ps r} (body : ExprAt T Gl S R (ps ++ Γ) r) : ExprAt T Gl S R Γ (.fn ps r)
+  | let_ {Γ t r} (e : ExprAt T Gl S R Γ t) (body : ExprAt T Gl S R (t :: Γ) r) : ExprAt T Gl S R Γ r
+  | case {Γ t r sh} (e : ExprAt T Gl S R Γ t) (cs : ClausesAt T Gl S R Γ t r sh true) (hc : Exhaustive T t sh) (ref : R) :
+      ExprAt T Gl S R Γ r
+  | list {Γ t} (items : ItemsAt T Gl S R Γ t) (ref : R) : ExprAt T Gl S R Γ (.list t)
+  | tuple {Γ ts} (es : ExprsAt T Gl S R Γ ts) (ref : R) : ExprAt T Gl S R Γ (.tuple ts)
+  | bin {Γ a b c} (op : BinOp T a b c) (l : ExprAt T Gl S R Γ a) (r : ExprAt T Gl S R Γ b) (ref : R) : ExprAt T Gl S R Γ c
+  | not {Γ} (e : ExprAt T Gl S R Γ .bool) : ExprAt T Gl S R Γ .bool
+  | neg {Γ} (e : ExprAt T Gl S R Γ .int) : ExprAt T Gl S R Γ .int
   /-- A built-in, where the spec names it: the structure values it builds carry that ref. -/
-  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok T args = true) (ref : PrimMark R p) : ExprAt T L R G Γ (p.ty.inst args)
-  | close {Γ Γ' t} (site : L) (env : ExprsAt T L R G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree T = true)
-      (hF : (Ty.tuple Γ').holdsFn T = false) (ht : t.isStructureFree T = true)
-      (body : ExprAt T L R G Γ' t) : ExprAt T L R G Γ (.dsl .closure [t])
-  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt T L R G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree T = true)
-      (hF : (Ty.tuple Γ').holdsFn T = false)
-      (hps : (Ty.tuple ps).isStructureFree T = true) (hr : r.isStructureFree T = false) (body : ExprAt T L R G Γ' (.fn ps r)) :
-      ExprAt T L R G Γ (.dsl .requestClosure [.fn ps r])
-inductive ExprsAt (T : TypeTable) (L R : Type) (G : List Ty) : List Ty → List Ty → Type
-  | nil {Γ} : ExprsAt T L R G Γ []
-  | cons {Γ t ts} (e : ExprAt T L R G Γ t) (es : ExprsAt T L R G Γ ts) : ExprsAt T L R G Γ (t :: ts)
-inductive ItemsAt (T : TypeTable) (L R : Type) (G : List Ty) : List Ty → Ty → Type
-  | nil {Γ t} : ItemsAt T L R G Γ t
-  | cons {Γ t} (e : ExprAt T L R G Γ t) (es : ItemsAt T L R G Γ t) : ItemsAt T L R G Γ t
-inductive PatchAt (T : TypeTable) (L R : Type) (G : List Ty) : List Ty → List Ty → Type
-  | nil {Γ} : PatchAt T L R G Γ []
-  | keep {Γ t ts} (rest : PatchAt T L R G Γ ts) : PatchAt T L R G Γ (t :: ts)
-  | set {Γ t ts} (e : ExprAt T L R G Γ t) (rest : PatchAt T L R G Γ ts) : PatchAt T L R G Γ (t :: ts)
-inductive ClausesAt (T : TypeTable) (L R : Type) (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
-  | nil {Γ t r} : ClausesAt T L R G Γ t r [] false
-  | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat T t Δ) (body : ExprAt T L R G (Δ ++ Γ) r) (rest : ClausesAt T L R G Γ t r sh ne) :
-      ClausesAt T L R G Γ t r (p.shape :: sh) true
-  | guarded {Γ t r sh ne} {Δ : List Ty} (p : Pat T t Δ) (guard : ExprAt T L R G (Δ ++ Γ) .bool) (body : ExprAt T L R G (Δ ++ Γ) r)
-      (rest : ClausesAt T L R G Γ t r sh ne) : ClausesAt T L R G Γ t r sh true
+  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok T args = true) (ref : PrimMark R p) : ExprAt T Gl S R Γ (p.ty.inst args)
+  | close {Γ Γ' t} (site : S Γ' t) (env : ExprsAt T Gl S R Γ Γ') (ht : t.isStructureFree T = true) :
+      ExprAt T Gl S R Γ (.dsl .closure [t])
+  | closeRequest {Γ Γ' ps r} (site : S Γ' (.fn ps r)) (env : ExprsAt T Gl S R Γ Γ') (hps : (Ty.tuple ps).isStructureFree T = true)
+      (hr : r.isStructureFree T = false) : ExprAt T Gl S R Γ (.dsl .requestClosure [.fn ps r])
+inductive ExprsAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : List Ty → List Ty → Type
+  | nil {Γ} : ExprsAt T Gl S R Γ []
+  | cons {Γ t ts} (e : ExprAt T Gl S R Γ t) (es : ExprsAt T Gl S R Γ ts) : ExprsAt T Gl S R Γ (t :: ts)
+inductive ItemsAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : List Ty → Ty → Type
+  | nil {Γ t} : ItemsAt T Gl S R Γ t
+  | cons {Γ t} (e : ExprAt T Gl S R Γ t) (es : ItemsAt T Gl S R Γ t) : ItemsAt T Gl S R Γ t
+inductive PatchAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : List Ty → List Ty → Type
+  | nil {Γ} : PatchAt T Gl S R Γ []
+  | keep {Γ t ts} (rest : PatchAt T Gl S R Γ ts) : PatchAt T Gl S R Γ (t :: ts)
+  | set {Γ t ts} (e : ExprAt T Gl S R Γ t) (rest : PatchAt T Gl S R Γ ts) : PatchAt T Gl S R Γ (t :: ts)
+inductive ClausesAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : List Ty → Ty → Ty → List Shape → Bool → Type
+  | nil {Γ t r} : ClausesAt T Gl S R Γ t r [] false
+  | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat T t Δ) (body : ExprAt T Gl S R (Δ ++ Γ) r) (rest : ClausesAt T Gl S R Γ t r sh ne) :
+      ClausesAt T Gl S R Γ t r (p.shape :: sh) true
+  | guarded {Γ t r sh ne} {Δ : List Ty} (p : Pat T t Δ) (guard : ExprAt T Gl S R (Δ ++ Γ) .bool) (body : ExprAt T Gl S R (Δ ++ Γ) r)
+      (rest : ClausesAt T Gl S R Γ t r sh ne) : ClausesAt T Gl S R Γ t r sh true
 end
 
-abbrev Expr (T : TypeTable) := ExprAt T SiteId NodeRef
-abbrev Exprs (T : TypeTable) := ExprsAt T SiteId NodeRef
-abbrev Items (T : TypeTable) := ItemsAt T SiteId NodeRef
-abbrev Patch (T : TypeTable) := PatchAt T SiteId NodeRef
-abbrev Clauses (T : TypeTable) := ClausesAt T SiteId NodeRef
+/-- A construct of the program's `k`-th definition: it names only definitions before that one. -/
+abbrev Expr (T : Signatures) (k : Nat) := ExprAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+abbrev Exprs (T : Signatures) (k : Nat) := ExprsAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+abbrev Items (T : Signatures) (k : Nat) := ItemsAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+abbrev Patch (T : Signatures) (k : Nat) := PatchAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+abbrev Clauses (T : Signatures) (k : Nat) := ClausesAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
 
+/-- A site of any signature. -/
+abbrev AnyRef (S : List Ty → Ty → Type) := (Γ : List Ty) × (t : Ty) × S Γ t
 
 section
-variable {L L' R R' : Type} {G : List Ty} (g : R → R')
+variable {Gl Gl' : Ty → Type} {S S' : List Ty → Ty → Type} {R R' : Type}
 
 mutual
-/-- The sites of the expression, closure sites before the sites inside them, left to right. -/
-def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt T L R G Γ t → List L
+/-- The globals an expression names, in the order it writes them. -/
+def ExprAt.globals {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List ((t : Ty) × Gl t)
+  | .int _ | .str _ | .bool _ | .var _ | .prim .. => []
+  | .global g => [⟨_, g⟩]
+  | .ctor _ es _ | .tuple es _ => ExprsAt.globals es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.globals e
+  | .update _ e p _ => ExprAt.globals e ++ PatchAt.globals p
+  | .call g args => ExprAt.globals g ++ ExprsAt.globals args
+  | .let_ e b | .bin _ e b _ => ExprAt.globals e ++ ExprAt.globals b
+  | .case e cs _ _ => ExprAt.globals e ++ ClausesAt.globals cs
+  | .list items _ => ItemsAt.globals items
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.globals env
+def ExprsAt.globals {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → List ((t : Ty) × Gl t)
+  | .nil => []
+  | .cons e es => ExprAt.globals e ++ ExprsAt.globals es
+def ItemsAt.globals {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → List ((t : Ty) × Gl t)
+  | .nil => []
+  | .cons e es => ExprAt.globals e ++ ItemsAt.globals es
+def PatchAt.globals {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → List ((t : Ty) × Gl t)
+  | .nil => []
+  | .keep rest => PatchAt.globals rest
+  | .set e rest => ExprAt.globals e ++ PatchAt.globals rest
+def ClausesAt.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    ClausesAt T Gl S R Γ t r sh ne → List ((t : Ty) × Gl t)
+  | .nil => []
+  | .cons _ body rest => ExprAt.globals body ++ ClausesAt.globals rest
+  | .guarded _ g body rest => ExprAt.globals g ++ ExprAt.globals body ++ ClausesAt.globals rest
+end
+
+mutual
+/-- The sites an expression names, in the order it writes them. -/
+def ExprAt.sites {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List (AnyRef S)
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
-  | .ctor _ es _ | .tuple es _ => ExprsAt.siteList es
-  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.siteList e
-  | .update _ e p _ => ExprAt.siteList e ++ PatchAt.siteList p
-  | .call g args => ExprAt.siteList g ++ ExprsAt.siteList args
-  | .let_ e b | .bin _ e b _ => ExprAt.siteList e ++ ExprAt.siteList b
-  | .case e cs _ _ => ExprAt.siteList e ++ ClausesAt.siteList cs
-  | .list items _ => ItemsAt.siteList items
-  | .close s env _ _ _ b | .closeRequest s env _ _ _ _ b => s :: (ExprsAt.siteList env ++ ExprAt.siteList b)
-def ExprsAt.siteList {Γ ts : List Ty} : ExprsAt T L R G Γ ts → List L
+  | .ctor _ es _ | .tuple es _ => ExprsAt.sites es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.sites e
+  | .update _ e p _ => ExprAt.sites e ++ PatchAt.sites p
+  | .call g args => ExprAt.sites g ++ ExprsAt.sites args
+  | .let_ e b | .bin _ e b _ => ExprAt.sites e ++ ExprAt.sites b
+  | .case e cs _ _ => ExprAt.sites e ++ ClausesAt.sites cs
+  | .list items _ => ItemsAt.sites items
+  | .close s env _ | .closeRequest s env _ _ => ⟨_, _, s⟩ :: ExprsAt.sites env
+def ExprsAt.sites {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → List (AnyRef S)
   | .nil => []
-  | .cons e es => ExprAt.siteList e ++ ExprsAt.siteList es
-def ItemsAt.siteList {Γ : List Ty} {t : Ty} : ItemsAt T L R G Γ t → List L
+  | .cons e es => ExprAt.sites e ++ ExprsAt.sites es
+def ItemsAt.sites {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → List (AnyRef S)
   | .nil => []
-  | .cons e es => ExprAt.siteList e ++ ItemsAt.siteList es
-def PatchAt.siteList {Γ ts : List Ty} : PatchAt T L R G Γ ts → List L
+  | .cons e es => ExprAt.sites e ++ ItemsAt.sites es
+def PatchAt.sites {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → List (AnyRef S)
   | .nil => []
-  | .keep rest => PatchAt.siteList rest
-  | .set e rest => ExprAt.siteList e ++ PatchAt.siteList rest
-def ClausesAt.siteList {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T L R G Γ t r sh ne → List L
+  | .keep rest => PatchAt.sites rest
+  | .set e rest => ExprAt.sites e ++ PatchAt.sites rest
+def ClausesAt.sites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S R Γ t r sh ne → List (AnyRef S)
   | .nil => []
-  | .cons _ body rest => ExprAt.siteList body ++ ClausesAt.siteList rest
-  | .guarded _ g body rest => ExprAt.siteList g ++ ExprAt.siteList body ++ ClausesAt.siteList rest
+  | .cons _ body rest => ExprAt.sites body ++ ClausesAt.sites rest
+  | .guarded _ g body rest => ExprAt.sites g ++ ExprAt.sites body ++ ClausesAt.sites rest
 end
 
-mutual
-/-- The expression with its `i`-th site (`siteList`) replaced by `f (k + i)`. -/
-def ExprAt.relabelFrom (f : Nat → L → L') {Γ : List Ty} {t : Ty} (k : Nat) : ExprAt T L R G Γ t → ExprAt T L' R G Γ t
-  | .int n => .int n
-  | .str s => .str s
-  | .bool b => .bool b
-  | .var v => .var v
-  | .global v => .global v
-  | .prim p args h pl => .prim p args h pl
-  | .ctor v es pl => .ctor v (ExprsAt.relabelFrom f k es) pl
-  | .tuple es pl => .tuple (ExprsAt.relabelFrom f k es) pl
-  | .field l i hk e pl => .field l i hk (ExprAt.relabelFrom f k e) pl
-  | .index e i pl => .index (ExprAt.relabelFrom f k e) i pl
-  | .lam e => .lam (ExprAt.relabelFrom f k e)
-  | .not e => .not (ExprAt.relabelFrom f k e)
-  | .neg e => .neg (ExprAt.relabelFrom f k e)
-  | .update hfs e p pl => .update hfs (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p) pl
-  | .call g args => .call (ExprAt.relabelFrom f k g) (ExprsAt.relabelFrom f (k + g.siteList.length) args)
-  | .let_ e b => .let_ (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
-  | .bin op e b pl => .bin op (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b) pl
-  | .case e cs hc pl => .case (ExprAt.relabelFrom f k e) (ClausesAt.relabelFrom f (k + e.siteList.length) cs) hc pl
-  | .list items pl => .list (ItemsAt.relabelFrom f k items) pl
-  | .close s env hΓ hF ht b =>
-    .close (f k s) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF ht (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
-  | .closeRequest s env hΓ hF hps hr b =>
-    .closeRequest (f k s) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF hps hr
-      (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
-def ExprsAt.relabelFrom (f : Nat → L → L') {Γ ts : List Ty} (k : Nat) : ExprsAt T L R G Γ ts → ExprsAt T L' R G Γ ts
-  | .nil => .nil
-  | .cons e es => .cons (ExprAt.relabelFrom f k e) (ExprsAt.relabelFrom f (k + e.siteList.length) es)
-def ItemsAt.relabelFrom (f : Nat → L → L') {Γ : List Ty} {t : Ty} (k : Nat) : ItemsAt T L R G Γ t → ItemsAt T L' R G Γ t
-  | .nil => .nil
-  | .cons e es => .cons (ExprAt.relabelFrom f k e) (ItemsAt.relabelFrom f (k + e.siteList.length) es)
-def PatchAt.relabelFrom (f : Nat → L → L') {Γ ts : List Ty} (k : Nat) : PatchAt T L R G Γ ts → PatchAt T L' R G Γ ts
-  | .nil => .nil
-  | .keep rest => .keep (PatchAt.relabelFrom f k rest)
-  | .set e rest => .set (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) rest)
-def ClausesAt.relabelFrom (f : Nat → L → L') {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (k : Nat) :
-    ClausesAt T L R G Γ t r sh ne → ClausesAt T L' R G Γ t r sh ne
-  | .nil => .nil
-  | .cons p body rest => .cons p (ExprAt.relabelFrom f k body) (ClausesAt.relabelFrom f (k + body.siteList.length) rest)
-  | .guarded p g body rest => .guarded p (ExprAt.relabelFrom f k g) (ExprAt.relabelFrom f (k + g.siteList.length) body)
-      (ClausesAt.relabelFrom f (k + g.siteList.length + body.siteList.length) rest)
-end
+section
+variable (pg : (t : Ty) → Gl t → Prop) (ps : (Γ : List Ty) → (t : Ty) → S Γ t → Prop)
 
 mutual
-/-- The expression with each site replaced by `f`'s and each construct named by `g`. -/
-def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt T L R G Γ t) →
-    ((s : L) → s ∈ e.siteList → L') → ExprAt T L' R' G Γ t
+/-- Every global an expression names has `pg`, and every site `ps`. -/
+def ExprAt.Uses {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → Prop
+  | .int _ | .str _ | .bool _ | .var _ | .prim .. => True
+  | .global g => pg _ g
+  | .ctor _ es _ | .tuple es _ => ExprsAt.Uses es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.Uses e
+  | .update _ e p _ => ExprAt.Uses e ∧ PatchAt.Uses p
+  | .call g args => ExprAt.Uses g ∧ ExprsAt.Uses args
+  | .let_ e b | .bin _ e b _ => ExprAt.Uses e ∧ ExprAt.Uses b
+  | .case e cs _ _ => ExprAt.Uses e ∧ ClausesAt.Uses cs
+  | .list items _ => ItemsAt.Uses items
+  | .close s env _ | .closeRequest s env _ _ => ps _ _ s ∧ ExprsAt.Uses env
+def ExprsAt.Uses {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → Prop
+  | .nil => True
+  | .cons e es => ExprAt.Uses e ∧ ExprsAt.Uses es
+def ItemsAt.Uses {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → Prop
+  | .nil => True
+  | .cons e es => ExprAt.Uses e ∧ ItemsAt.Uses es
+def PatchAt.Uses {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → Prop
+  | .nil => True
+  | .keep rest => PatchAt.Uses rest
+  | .set e rest => ExprAt.Uses e ∧ PatchAt.Uses rest
+def ClausesAt.Uses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S R Γ t r sh ne → Prop
+  | .nil => True
+  | .cons _ body rest => ExprAt.Uses body ∧ ClausesAt.Uses rest
+  | .guarded _ g body rest => ExprAt.Uses g ∧ ExprAt.Uses body ∧ ClausesAt.Uses rest
+end
+
+variable (fg : {t : Ty} → (g : Gl t) → pg t g → Gl' t) (fs : {Γ : List Ty} → {t : Ty} → (s : S Γ t) → ps Γ t s → S' Γ t)
+  (fr : R → R')
+
+mutual
+/-- The expression over other references: `fg` and `fs` take each with the proof of what `Uses` says of it. -/
+def ExprAt.map {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl S R Γ t) → e.Uses pg ps → ExprAt T Gl' S' R' Γ t
   | .int n, _ => .int n
   | .str s, _ => .str s
   | .bool b, _ => .bool b
   | .var v, _ => .var v
-  | .global v, _ => .global v
-  | .prim p args h pl, _ => .prim p args h ⟨g pl.ref, pl.lit⟩
-  | .ctor v es pl, f => .ctor v (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h)) (g pl)
-  | .tuple es pl, f => .tuple (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h)) (g pl)
-  | .field l k hk e pl, f => .field l k hk (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) (g pl)
-  | .index e k pl, f => .index (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) k (g pl)
-  | .lam e, f => .lam (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .not e, f => .not (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .neg e, f => .neg (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .update hfs e p pl, f => .update hfs (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (PatchAt.mapSitesIn p fun s h => f s (by simp [ExprAt.siteList, h])) (g pl)
-  | .call g args, f => .call (ExprAt.mapSitesIn g fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ExprsAt.mapSitesIn args fun s h => f s (by simp [ExprAt.siteList, h]))
-  | .let_ e b, f => .let_ (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h]))
-  | .bin op e b pl, f => .bin op (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h])) (g pl)
-  | .case e cs hc pl, f => .case (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ClausesAt.mapSitesIn cs fun s h => f s (by simp [ExprAt.siteList, h])) hc (g pl)
-  | .list items pl, f => .list (ItemsAt.mapSitesIn items fun s h => f s (by simpa [ExprAt.siteList] using h)) (g pl)
-  | .close s env hΓ hF ht b, f => .close (f s (by simp [ExprAt.siteList]))
-      (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF ht
-      (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
-  | .closeRequest s env hΓ hF hps hr b, f => .closeRequest (f s (by simp [ExprAt.siteList]))
-      (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF hps hr
-      (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
-def ExprsAt.mapSitesIn {Γ ts : List Ty} : (es : ExprsAt T L R G Γ ts) → ((s : L) → s ∈ es.siteList → L') →
-    ExprsAt T L' R' G Γ ts
+  | .global g, h => .global (fg g h)
+  | .prim p args ok m, _ => .prim p args ok ⟨fr m.ref, m.lit⟩
+  | .ctor v es r, h => .ctor v (ExprsAt.map es h) (fr r)
+  | .tuple es r, h => .tuple (ExprsAt.map es h) (fr r)
+  | .field l k hk e r, h => .field l k hk (ExprAt.map e h) (fr r)
+  | .index e k r, h => .index (ExprAt.map e h) k (fr r)
+  | .lam e, h => .lam (ExprAt.map e h)
+  | .not e, h => .not (ExprAt.map e h)
+  | .neg e, h => .neg (ExprAt.map e h)
+  | .update hfs e p r, h => .update hfs (ExprAt.map e h.1) (PatchAt.map p h.2) (fr r)
+  | .call g args, h => .call (ExprAt.map g h.1) (ExprsAt.map args h.2)
+  | .let_ e b, h => .let_ (ExprAt.map e h.1) (ExprAt.map b h.2)
+  | .bin op e b r, h => .bin op (ExprAt.map e h.1) (ExprAt.map b h.2) (fr r)
+  | .case e cs hc r, h => .case (ExprAt.map e h.1) (ClausesAt.map cs h.2) hc (fr r)
+  | .list items r, h => .list (ItemsAt.map items h) (fr r)
+  | .close s env ht, h => .close (fs s h.1) (ExprsAt.map env h.2) ht
+  | .closeRequest s env hps hr, h => .closeRequest (fs s h.1) (ExprsAt.map env h.2) hps hr
+def ExprsAt.map {Γ ts : List Ty} : (es : ExprsAt T Gl S R Γ ts) → es.Uses pg ps → ExprsAt T Gl' S' R' Γ ts
   | .nil, _ => .nil
-  | .cons e es, f => .cons (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprsAt.siteList, h]))
-      (ExprsAt.mapSitesIn es fun s h => f s (by simp [ExprsAt.siteList, h]))
-def ItemsAt.mapSitesIn {Γ : List Ty} {t : Ty} : (es : ItemsAt T L R G Γ t) → ((s : L) → s ∈ es.siteList → L') →
-    ItemsAt T L' R' G Γ t
+  | .cons e es, h => .cons (ExprAt.map e h.1) (ExprsAt.map es h.2)
+def ItemsAt.map {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl S R Γ t) → es.Uses pg ps → ItemsAt T Gl' S' R' Γ t
   | .nil, _ => .nil
-  | .cons e es, f => .cons (ExprAt.mapSitesIn e fun s h => f s (by simp [ItemsAt.siteList, h]))
-      (ItemsAt.mapSitesIn es fun s h => f s (by simp [ItemsAt.siteList, h]))
-def PatchAt.mapSitesIn {Γ ts : List Ty} : (p : PatchAt T L R G Γ ts) → ((s : L) → s ∈ p.siteList → L') →
-    PatchAt T L' R' G Γ ts
+  | .cons e es, h => .cons (ExprAt.map e h.1) (ItemsAt.map es h.2)
+def PatchAt.map {Γ ts : List Ty} : (p : PatchAt T Gl S R Γ ts) → p.Uses pg ps → PatchAt T Gl' S' R' Γ ts
   | .nil, _ => .nil
-  | .keep rest, f => .keep (PatchAt.mapSitesIn rest fun s h => f s (by simpa [PatchAt.siteList] using h))
-  | .set e rest, f => .set (ExprAt.mapSitesIn e fun s h => f s (by simp [PatchAt.siteList, h]))
-      (PatchAt.mapSitesIn rest fun s h => f s (by simp [PatchAt.siteList, h]))
-def ClausesAt.mapSitesIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt T L R G Γ t r sh ne) → ((s : L) → s ∈ cs.siteList → L') → ClausesAt T L' R' G Γ t r sh ne
+  | .keep rest, h => .keep (PatchAt.map rest h)
+  | .set e rest, h => .set (ExprAt.map e h.1) (PatchAt.map rest h.2)
+def ClausesAt.map {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : ClausesAt T Gl S R Γ t r sh ne) → cs.Uses pg ps → ClausesAt T Gl' S' R' Γ t r sh ne
   | .nil, _ => .nil
-  | .cons p body rest, f => .cons p (ExprAt.mapSitesIn body fun s h => f s (by simp [ClausesAt.siteList, h]))
-      (ClausesAt.mapSitesIn rest fun s h => f s (by simp [ClausesAt.siteList, h]))
-  | .guarded p g body rest, f => .guarded p (ExprAt.mapSitesIn g fun s h => f s (by simp [ClausesAt.siteList, h]))
-      (ExprAt.mapSitesIn body fun s h => f s (by simp [ClausesAt.siteList, h]))
-      (ClausesAt.mapSitesIn rest fun s h => f s (by simp [ClausesAt.siteList, h]))
+  | .cons p body rest, h => .cons p (ExprAt.map body h.1) (ClausesAt.map rest h.2)
+  | .guarded p g body rest, h => .guarded p (ExprAt.map g h.1) (ExprAt.map body h.2.1) (ClausesAt.map rest h.2.2)
 end
 
 end
 
-inductive Defs (T : TypeTable) : List Ty → Type
-  | nil : Defs T []
-  | snoc {G} (defs : Defs T G) (t : Ty) (body : Expr T G [] t) : Defs T (t :: G)
+end
 
-/-- One entry per type of a context, its globals or its locals, innermost first, read by a `Var` so no position can
-miss. -/
-def GlobalTable (α : Type) : List Ty → Type
+structure SiteDefAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) (Γ : List Ty) (t : Ty) where
+  ref : R
+  body : ExprAt T Gl S R Γ t
+
+/-- What a definition is, by its signature. -/
+def Signature.DefAt (T : TypeTable) (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) : Signature → Type
+  | .global _ t => ExprAt T Gl S R [] t
+  | .site _ Γ t => SiteDefAt T Gl S R Γ t
+
+abbrev SiteDef (T : Signatures) (k : Nat) := SiteDefAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+
+/-- The program's `k`-th definition. -/
+abbrev Signature.Def (T : Signatures) (k : Nat) : Signature → Type := Signature.DefAt T (T.GlobalBelow k) (T.SiteBelow k) NodeRef
+
+def Signature.captured : Signature → List Ty
+  | .global .. => []
+  | .site _ Γ _ => Γ
+
+def Signature.ty : Signature → Ty
+  | .global _ t | .site _ _ t => t
+
+def Signature.DefAt.body {T : TypeTable} {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type} : {s : Signature} →
+    s.DefAt T Gl S R → ExprAt T Gl S R s.captured s.ty
+  | .global .., e => e
+  | .site .., d => SiteDefAt.body d
+
+/-- A program's code: a definition for every signature, naming only definitions before it. -/
+structure Code (T : Signatures) where
+  define : (k : Nat) → (s : Signature) → T.signatures[k]? = some s → s.Def T k
+
+namespace Code
+
+variable {T : Signatures} (D : Code T) {n : Nat}
+
+def global {t : Ty} (g : T.GlobalBelow n t) : Expr T g.2.place [] t := D.define g.2.place _ g.2.getElem?_place
+
+def site {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : SiteDef T s.2.place Γ t := D.define s.2.place _ s.2.getElem?_place
+
+/-- The `k`-th definition's expression. -/
+def body (k : Nat) (h : k < T.size) : Expr T k T.signatures[k].captured T.signatures[k].ty :=
+  (D.define k _ (Array.getElem?_eq_getElem h)).body
+
+section
+variable {α : Type} (step : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → (Fin k → α) → α)
+
+/-- One entry for each of the first `n` definitions, each made from its expression and the entries before it. -/
+def rows : (n : Nat) → n ≤ T.size → Vector α n
+  | 0, _ => #v[]
+  | n + 1, h =>
+    let before := rows n (Nat.le_of_succ_le h)
+    before.push (step (D.body n h) fun j => before[j])
+
+theorem rows_get : {n : Nat} → (h : n ≤ T.size) → (k : Nat) → (hk : k < n) →
+    (D.rows step n h)[k] = step (D.body k (Nat.lt_of_lt_of_le hk h)) fun j => (D.rows step n h)[j]
+  | n + 1, h, k, hk => by
+    have e (j : Nat) (hj : j < n) : (D.rows step (n + 1) h)[j] = (D.rows step n (Nat.le_of_succ_le h))[j] := by
+      simp only [rows]; exact Vector.getElem_push_lt hj
+    by_cases hkn : k < n
+    · rw [e k hkn, rows_get _ k hkn]; congr 1; funext j; exact (e j (Nat.lt_trans j.2 hkn)).symm
+    · obtain rfl : k = n := by omega
+      have : (fun j : Fin k => (D.rows step (k + 1) h)[j]) = fun j => (D.rows step k (Nat.le_of_succ_le h))[j] := by
+        funext j; exact e j j.2
+      rw [this]; simp only [rows, Vector.getElem_push_eq]
+
+/-- One entry for each definition, each made from its expression and the entries before it (`table_get`). -/
+def table : Vector α T.size := D.rows step T.size (Nat.le_refl _)
+
+theorem table_get (k : Nat) (hk : k < T.size) : (D.table step)[k] = step (D.body k hk) fun j => (D.table step)[j] :=
+  D.rows_get step _ k hk
+
+end
+
+end Code
+
+/-- A definition's entry in a table of the whole program. -/
+def Signatures.At.entry {T : Signatures} {α : Type} {n : Nat} {s : Signature} (h : T.At n s) (tbl : Vector α T.size) : α :=
+  tbl[h.place]'h.lt_size.place_lt
+
+/-- A global's entry, and a site's, in a table of the definitions before the one that names it. -/
+def Signatures.GlobalBelow.entry {T : Signatures} {α : Type} {n : Nat} {t : Ty} (g : T.GlobalBelow n t) (tbl : Fin n → α) : α :=
+  tbl ⟨g.2.place, g.2.place_lt⟩
+
+def Signatures.SiteBelow.entry {T : Signatures} {α : Type} {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t)
+    (tbl : Fin n → α) : α :=
+  tbl ⟨s.2.place, s.2.place_lt⟩
+
+/-- A definition's entry is made from its own expression and the entries it names. -/
+theorem Code.entry_table {T : Signatures} (D : Code T) {α : Type}
+    (step : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → (Fin k → α) → α) {n : Nat} {s : Signature} (h : T.At n s) :
+    h.entry (D.table step) = step (D.define h.place s h.getElem?_place).body fun j =>
+        (D.table step)[j.1]'(Nat.lt_trans j.2 h.lt_size.place_lt) := by
+  refine (D.table_get step h.place h.lt_size.place_lt).trans ?_
+  have : ∀ (s' : Signature) (e : T.signatures[h.place]? = some s'), step (D.body h.place h.lt_size.place_lt) =
+      step (D.define h.place s' e).body := by
+    intro s' e
+    obtain ⟨-, rfl⟩ := Array.getElem?_eq_some_iff.1 e
+    rfl
+  exact congrFun (this s h.getElem?_place) _
+
+/-- What holds of every global's expression and every site's body holds of every definition's. -/
+theorem Code.body_of {T : Signatures} (D : Code T) {Q : {k : Nat} → {Γ : List Ty} → {t : Ty} → Expr T k Γ t → Prop}
+    (hg : ∀ {t : Ty} (g : T.Global t), Q (D.global g)) (hs : ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t), Q (D.site s).body)
+    (k : Nat) (hk : k < T.size) : Q (D.body k hk) := by
+  have key : ∀ (s : Signature) (e : T.signatures[k]? = some s), Q (D.define k s e).body := by
+    intro s e
+    have hat : T.At T.size s := ⟨k, hk, e⟩
+    have move : ∀ (j : Nat) (e' : T.signatures[j]? = some s), j = k → Q (D.define j s e').body → Q (D.define k s e).body := by
+      rintro j e' rfl h; exact h
+    refine move _ hat.getElem?_place (hat.place_eq e) ?_
+    cases s with
+    | global n t => exact hg (t := t) ⟨n, hat⟩
+    | site n Γ t => exact hs (Γ := Γ) (t := t) ⟨n, hat⟩
+  exact key _ _
+
+/-- One entry per type of a context, innermost first, read by a `Var` so no position can miss. -/
+def Table (α : Type) : List Ty → Type
   | [] => Unit
-  | _ :: G => α × GlobalTable α G
+  | _ :: G => α × Table α G
 
-def GlobalTable.append {α : Type} : {Δ Γ : List Ty} → GlobalTable α Δ → GlobalTable α Γ → GlobalTable α (Δ ++ Γ)
+def Table.append {α : Type} : {Δ Γ : List Ty} → Table α Δ → Table α Γ → Table α (Δ ++ Γ)
   | [], _, (), ys => ys
-  | _ :: _, _, (x, xs), ys => (x, GlobalTable.append xs ys)
+  | _ :: _, _, (x, xs), ys => (x, Table.append xs ys)
 
-def GlobalTable.ofFn {α : Type} (f : Nat → α) : (G : List Ty) → GlobalTable α G :=
+def Table.ofFn {α : Type} (f : Nat → α) : (G : List Ty) → Table α G :=
   go 0
 where
-  go (k : Nat) : (G : List Ty) → GlobalTable α G
+  go (k : Nat) : (G : List Ty) → Table α G
     | [] => ()
     | _ :: G => (f k, go (k + 1) G)
 
-def Var.entry {α : Type} : {G : List Ty} → {t : Ty} → Var G t → GlobalTable α G → α
+def Var.entry {α : Type} : {G : List Ty} → {t : Ty} → Var G t → Table α G → α
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.entry xs
 
-theorem Var.entry_here {α : Type} {G : List Ty} {t : Ty} (x : α) (xs : GlobalTable α G) :
-    (Var.here : Var (t :: G) t).entry (show GlobalTable α (t :: G) from (x, xs)) = x := rfl
+theorem Var.entry_here {α : Type} {G : List Ty} {t : Ty} (x : α) (xs : Table α G) :
+    (Var.here : Var (t :: G) t).entry (show Table α (t :: G) from (x, xs)) = x := rfl
 
-theorem Var.entry_there {α : Type} {G : List Ty} {t u : Ty} (v : Var G t) (x : α) (xs : GlobalTable α G) :
-    (Var.there v : Var (u :: G) t).entry (show GlobalTable α (u :: G) from (x, xs)) = v.entry xs := rfl
-
-def Defs.table {α : Type} (f : {G : List Ty} → {t : Ty} → Expr T G [] t → GlobalTable α G → α) :
-    {G : List Ty} → Defs T G → GlobalTable α G
-  | _, .nil => ()
-  | _, .snoc defs _ body => (f body (defs.table f), defs.table f)
-
-inductive Defs.Prefix {G0 : List Ty} (d0 : Defs T G0) : {G : List Ty} → Defs T G → Type
-  | refl : Defs.Prefix d0 d0
-  | snoc {G : List Ty} {d : Defs T G} (p : Defs.Prefix d0 d) (t : Ty) (body : Expr T G [] t) :
-      Defs.Prefix d0 (.snoc d t body)
-
-def Defs.Prefix.trans {G0 G1 G2 : List Ty} {d0 : Defs T G0} {d1 : Defs T G1} {d2 : Defs T G2} :
-    Defs.Prefix d0 d1 → Defs.Prefix d1 d2 → Defs.Prefix d0 d2
-  | p, .refl => p
-  | p, .snoc q t b => .snoc (p.trans q) t b
-
-def Var.liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs T G0} {d : Defs T G} : Defs.Prefix d0 d → Var G0 t → Var G t
-  | .refl, x => x
-  | .snoc p _ _, x => .there (x.liftPre p)
+theorem Var.entry_there {α : Type} {G : List Ty} {t u : Ty} (v : Var G t) (x : α) (xs : Table α G) :
+    (Var.there v : Var (u :: G) t).entry (show Table α (u :: G) from (x, xs)) = v.entry xs := rfl
 
 /-! A property of every type an expression is at, every type argument of a primitive it names, and every type a closure
 in it captures. The elaborator builds each expression with every such type within the type table (`ExprAt.Within`), so
 a line can name each declared type an expression meets. -/
 
 section
-variable {L R : Type} {G : List Ty} (P : Ty → Prop)
+variable {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type} (P : Ty → Prop)
 
-abbrev ExprAt.ty {Γ : List Ty} {t : Ty} (_ : ExprAt T L R G Γ t) : Ty := t
+abbrev ExprAt.ty {Γ : List Ty} {t : Ty} (_ : ExprAt T Gl S R Γ t) : Ty := t
 
 mutual
-def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt T L R G Γ t → Prop
+def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
   | .prim _ args _ _ => ∀ a ∈ args, P a
   | .ctor _ es _ | .tuple es _ => ExprsAt.All es
@@ -413,40 +486,38 @@ def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt T L R G Γ t → Prop
   | .let_ e b | .bin _ e b _ => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
   | .case e cs _ _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
   | .list items _ => ItemsAt.All items
-  | @ExprAt.close _ _ _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeRequest _ _ _ _ _ Γ' _ _ _ env _ _ _ _ b =>
-    P (Ty.tuple Γ') ∧ ExprsAt.All env ∧ (P b.ty ∧ ExprAt.Parts b)
-def ExprsAt.All {Γ ts : List Ty} : ExprsAt T L R G Γ ts → Prop
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.All env
+def ExprsAt.All {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → Prop
   | .nil => True
   | .cons e es => (P e.ty ∧ ExprAt.Parts e) ∧ ExprsAt.All es
-def ItemsAt.All {Γ : List Ty} {t : Ty} : ItemsAt T L R G Γ t → Prop
+def ItemsAt.All {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → Prop
   | .nil => True
   | .cons e es => (P e.ty ∧ ExprAt.Parts e) ∧ ItemsAt.All es
-def PatchAt.All {Γ ts : List Ty} : PatchAt T L R G Γ ts → Prop
+def PatchAt.All {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → Prop
   | .nil => True
   | .keep rest => PatchAt.All rest
   | .set e rest => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All rest
-def ClausesAt.All {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T L R G Γ t r sh ne → Prop
+def ClausesAt.All {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S R Γ t r sh ne → Prop
   | .nil => True
   | .cons _ body rest => (P body.ty ∧ ExprAt.Parts body) ∧ ClausesAt.All rest
   | .guarded _ g body rest =>
     (P g.ty ∧ ExprAt.Parts g) ∧ (P body.ty ∧ ExprAt.Parts body) ∧ ClausesAt.All rest
 end
 
-abbrev ExprAt.All {Γ : List Ty} {t : Ty} (e : ExprAt T L R G Γ t) : Prop := P t ∧ e.Parts P
+abbrev ExprAt.All {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : Prop := P t ∧ e.Parts P
 
-def Defs.All : {G : List Ty} → Defs T G → Prop
-  | [], .nil => True
-  | _ :: _, .snoc defs _ body => Defs.All defs ∧ body.All P
+def Code.All {T : Signatures} (D : Code T) : Prop :=
+  (∀ {t : Ty} (g : T.Global t), (D.global g).All P) ∧ ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t), P (.tuple Γ) ∧ (D.site s).body.All P
 
 end
 
-/-! A property of every construct an expression names, its sites' included. -/
+/-! A property of every construct an expression names, but not in the bodies of its sites. -/
 
 section
-variable {G : List Ty} (W : NodeRef → Prop)
+variable {Gl : Ty → Type} {S : List Ty → Ty → Type} (W : NodeRef → Prop)
 
 mutual
-def ExprAt.Placed {Γ : List Ty} {t : Ty} : Expr T G Γ t → Prop
+def ExprAt.Placed {Γ : List Ty} {t : Ty} : ExprAt T Gl S NodeRef Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
   | .prim _ _ _ pl => W pl.ref
   | .ctor _ es pl | .tuple es pl => W pl ∧ ExprsAt.Placed es
@@ -458,38 +529,33 @@ def ExprAt.Placed {Γ : List Ty} {t : Ty} : Expr T G Γ t → Prop
   | .bin _ e b pl => W pl ∧ ExprAt.Placed e ∧ ExprAt.Placed b
   | .case e cs _ pl => W pl ∧ ExprAt.Placed e ∧ ClausesAt.Placed cs
   | .list items pl => W pl ∧ ItemsAt.Placed items
-  | .close site env _ _ _ b | .closeRequest site env _ _ _ _ b =>
-    W site.ref ∧ ExprsAt.Placed env ∧ ExprAt.Placed b
-def ExprsAt.Placed {Γ ts : List Ty} : Exprs T G Γ ts → Prop
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.Placed env
+def ExprsAt.Placed {Γ ts : List Ty} : ExprsAt T Gl S NodeRef Γ ts → Prop
   | .nil => True
   | .cons e es => ExprAt.Placed e ∧ ExprsAt.Placed es
-def ItemsAt.Placed {Γ : List Ty} {t : Ty} : Items T G Γ t → Prop
+def ItemsAt.Placed {Γ : List Ty} {t : Ty} : ItemsAt T Gl S NodeRef Γ t → Prop
   | .nil => True
   | .cons e es => ExprAt.Placed e ∧ ItemsAt.Placed es
-def PatchAt.Placed {Γ ts : List Ty} : Patch T G Γ ts → Prop
+def PatchAt.Placed {Γ ts : List Ty} : PatchAt T Gl S NodeRef Γ ts → Prop
   | .nil => True
   | .keep rest => PatchAt.Placed rest
   | .set e rest => ExprAt.Placed e ∧ PatchAt.Placed rest
-def ClausesAt.Placed {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → Prop
+def ClausesAt.Placed {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S NodeRef Γ t r sh ne → Prop
   | .nil => True
   | .cons _ body rest => ExprAt.Placed body ∧ ClausesAt.Placed rest
   | .guarded _ g body rest => ExprAt.Placed g ∧ ExprAt.Placed body ∧ ClausesAt.Placed rest
 end
 
-def Defs.Placed : {G : List Ty} → Defs T G → Prop
-  | [], .nil => True
-  | _ :: _, .snoc defs _ body => Defs.Placed defs ∧ body.Placed W
+def Code.Placed {T : Signatures} (D : Code T) : Prop :=
+  (∀ {t : Ty} (g : T.Global t), (D.global g).Placed W) ∧
+    ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t), W (D.site s).ref ∧ (D.site s).body.Placed W
 
 end
 
-abbrev ExprAt.Within {L R : Type} {G Γ : List Ty} {t : Ty} (N : DeclaredName → Bool) (e : ExprAt T L R G Γ t) : Prop :=
+abbrev ExprAt.Within {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type} {Γ : List Ty} {t : Ty} (N : DeclaredName → Bool)
+    (e : ExprAt T Gl S R Γ t) : Prop :=
   e.All fun u => u.within N = true
 
-abbrev Defs.Within {G : List Ty} (N : DeclaredName → Bool) (D : Defs T G) : Prop := D.All fun u => u.within N = true
-
-/-- The names of the sites every body lists, oldest body first. -/
-def Defs.siteNames : {G : List Ty} → Defs T G → List SiteName
-  | _, .nil => []
-  | _, .snoc defs _ body => defs.siteNames ++ body.siteList.map (·.toSiteName)
+abbrev Code.Within {T : Signatures} (N : DeclaredName → Bool) (D : Code T) : Prop := D.All fun u => u.within N = true
 
 end Tazuna.Ir

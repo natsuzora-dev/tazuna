@@ -26,6 +26,8 @@ pub fn spec() -> tazuna.Spec {
       tazuna.any_service(pairs_service("open", [], [])),
       tazuna.any_service(own_service()),
       tazuna.any_service(dispatch()),
+      tazuna.any_service(unsent()),
+      tazuna.any_service(per_send()),
     ],
     externals: [
       tazuna.external(name: "mail", declarations: [
@@ -414,6 +416,86 @@ pub fn requests_both() -> tazuna.Reaction(table.Table(Int, Int), Int) {
       False -> []
     }
   })
+}
+
+/// Of its two own commands a reaction requests only `put_sent`.
+fn unsent() -> tazuna.Service(table.Table(Int, Int)) {
+  rows_service(
+    "unsent",
+    [
+      tazuna.declare_own_command(put_sent()),
+      tazuna.declare_own_command(put_unsent()),
+    ],
+    [start()],
+    [requests_sent()],
+    1,
+  )
+}
+
+pub fn put_sent() -> tazuna.OwnCommand(table.Table(Int, Int), Int, Int, Refused) {
+  tazuna.own_command(validates: [positive()], decide: doubled, ensures: [])
+}
+
+pub fn put_unsent() -> tazuna.OwnCommand(
+  table.Table(Int, Int),
+  Int,
+  Int,
+  Refused,
+) {
+  tazuna.own_command(validates: [positive()], decide: doubled, ensures: [])
+}
+
+pub fn requests_sent() -> tazuna.Reaction(table.Table(Int, Int), Int) {
+  tazuna.reaction(react: fn(_ctx, n: Int) { below_five(put_sent(), n) })
+}
+
+/// A reaction requests two own commands of one type, each at its own place.
+fn per_send() -> tazuna.Service(table.Table(Int, Int)) {
+  rows_service(
+    "per_send",
+    [
+      tazuna.declare_own_command(double()),
+      tazuna.declare_own_command(increment()),
+    ],
+    [start()],
+    [requests_each()],
+    1,
+  )
+}
+
+pub fn double() -> tazuna.OwnCommand(table.Table(Int, Int), Int, Int, Refused) {
+  tazuna.own_command(validates: [], decide: nothing, ensures: [])
+}
+
+pub fn increment() -> tazuna.OwnCommand(
+  table.Table(Int, Int),
+  Int,
+  Int,
+  Refused,
+) {
+  tazuna.own_command(validates: [], decide: nothing, ensures: [])
+}
+
+fn nothing(
+  _ctx: tazuna.OwnCommandContext(table.Table(Int, Int), Int),
+) -> Result(List(Int), Refused) {
+  Ok([])
+}
+
+fn send_double() -> tazuna.Request(Int) {
+  tazuna.request_command(command: double(), payload: 1, on_response: fn(_r) {
+    []
+  })
+}
+
+fn send_increment() -> tazuna.Request(Int) {
+  tazuna.request_command(command: increment(), payload: 1, on_response: fn(_r) {
+    []
+  })
+}
+
+pub fn requests_each() -> tazuna.Reaction(table.Table(Int, Int), Int) {
+  tazuna.reaction(react: fn(_ctx, _n: Int) { [send_double(), send_increment()] })
 }
 
 /// Events of two numbers, a row each.

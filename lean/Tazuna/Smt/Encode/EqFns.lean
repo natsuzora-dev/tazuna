@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 namespace G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
 
 /-- The `k`th occupied slot's item, counting on from `r`, else `dv`. -/
 def nthT (k : Nat) : {t : TermTable} → TmIn t s → TmIn t .int → (S : List (Slot [s])) → SlotsValid t S → Build t (TmIn · s)
@@ -180,7 +180,7 @@ instance {L : Layout} {ts : List Ty} : Stays (α := EqFns L ts) EqFns.Valid := �
   | nil => trivial
   | cons a ts ih => exact ⟨fs.1.keep h.1 hle, ih _ h.2⟩⟩
 
-def EqFns.Means (T : TypeTable) (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
+def EqFns.Means (T : Signatures) (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
   | [], _ => True
   | a :: ts, (f, fs) => EqMeans (T := T) M L a f ∧ EqFns.Means T M L ts fs
 
@@ -198,12 +198,12 @@ instance {L : Layout} {vs : List (Alt Ty)} : Stays (α := EqFnss L vs) EqFnss.Va
   | nil => trivial
   | cons a vs ih => exact ⟨Stays.le (V := EqFns.Valid) h.1 hle, ih _ h.2⟩⟩
 
-def EqFnss.Means (T : TypeTable) (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
+def EqFnss.Means (T : Signatures) (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
   | [], _ => True
   | a :: vs, (fs, fss) => EqFns.Means T M L a.tys fs ∧ EqFnss.Means T M L vs fss
 
 namespace G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 
 /-- Whether the fields of `x` and `y` from the `j`th on, of the types `ts`, are equal. -/
 def fieldsEqT (d k : Nat) : {t : TermTable} → Nat → (ts : List Ty) → (fs : EqFns L ts) → fs.Valid t → TmIn t (.dt d) →

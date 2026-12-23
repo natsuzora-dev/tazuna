@@ -2,20 +2,21 @@ import Tazuna.Smt.Sorts
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
 section
 variable {M : SolverModel} {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop}
 
-theorem sorted_of_varSorted {t : Ty} {w : Val} (ht : t.isStructureFree T = true) (h : VarSorted L T t w) : Sorted L T t w := by
+theorem sorted_of_varSorted {T : TypeTable} {t : Ty} {w : Val} (ht : t.isStructureFree T = true)
+    (h : VarSorted L T t w) : Sorted L T t w := by
   unfold VarSorted at h
   split at h
   · simp at ht
   · exact h
 
-theorem sorted_append_left {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
+theorem sorted_append_left {T : TypeTable} {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
     (hA : ∀ t ∈ A, t.isStructureFree T = true) : ∀ n (h : n < A.length), Sorted L T A[n] (M.vars (0 + n)) := by
   intro n h
   have hs := hM n (by simp; omega)
@@ -23,7 +24,7 @@ theorem sorted_append_left {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length)
   rw [Nat.zero_add]
   exact sorted_of_varSorted (hA _ (List.getElem_mem h)) hs
 
-theorem sorted_append_right {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
+theorem sorted_append_right {T : TypeTable} {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
     (hB : ∀ t ∈ B, t.isStructureFree T = true) : ∀ n (h : n < B.length), Sorted L T B[n] (M.vars (A.length + n)) := by
   intro n h
   have hs := hM (A.length + n) (by simp; omega)

@@ -11,7 +11,7 @@ open Tazuna.Ir
 abbrev EqT (s : SmtSort) := Fn (fun t => TmIn t s × TmIn t s) (TmIn · .bool)
 
 namespace G
-variable {T : TypeTable} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
+variable {T : Signatures} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort}
 
 /-- Of each slot, whether its first item equals `key`. -/
 def hitQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Build t (TmsIn .bool) :=
@@ -28,7 +28,7 @@ def keepQs (eq : EqIn s t) (key : TmIn t s) (S : SlotsIn t (s :: ss)) : Build t 
 end G
 
 section
-variable {T : TypeTable} (M : SolverModel) (L : Layout)
+variable {T : Signatures} (M : SolverModel) (L : Layout)
 
 /-- `eq` tells related values' equality. -/
 def EqMeans (t : Ty) (eq : EqT (L.sort t)) : Prop := ∀ {u : TermTable} (h : eq.ok u) (a b : TmIn u (L.sort t)),
@@ -37,7 +37,7 @@ def EqMeans (t : Ty) (eq : EqT (L.sort t)) : Prop := ∀ {u : TermTable} (h : eq
 end
 
 namespace G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort} {α : Type}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {ss : List SmtSort} {t : TermTable} {s : SmtSort} {α : Type}
 
 theorem hitQs_keeps {k : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M L k eq.val) (key : TmIn t (L.sort k))
     (S : SlotsIn t (L.sort k :: ss)) {E : α → List Val → Prop} (π : α → k.den T)
@@ -128,7 +128,7 @@ def putSlots {sk sv : SmtSort} (eq : EqIn sk t) (S : SlotsIn t [sk, sv]) (k : Tm
 
 /-- What putting `k ↦ v` in the table `S` claims at `X`: slots of the same number that stand for the table with it where
 the condition holds, which is where it fits. -/
-def Put {k w : Ty} (T : TypeTable) (M : SolverModel) (L : Layout) (X : TermTable) (S : List (Slot [L.sort k, L.sort w]))
+def Put {k w : Ty} (T : Signatures) (M : SolverModel) (L : Layout) (X : TermTable) (S : List (Slot [L.sort k, L.sort w]))
     (kt : Tm (L.sort k)) (vt : Tm (L.sort w)) {u : TermTable} (r : SlotsIn u [L.sort k, L.sort w] × TmIn u .bool) : Prop :=
   r.1.val.length = S.length ∧
   (∀ (t0 : (Ty.table k w).den T) sv ys key val, SlotsDen X M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 →

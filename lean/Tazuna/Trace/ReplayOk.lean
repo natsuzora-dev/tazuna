@@ -5,7 +5,7 @@ import Tazuna.Semantics.StepSame
 
 namespace Tazuna.Trace
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
@@ -886,15 +886,15 @@ theorem inv_out [Runnable v] {P : List (AnySite T)} {W : NodeRef → Prop} (chk 
     (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => wire_comparable chk ht
-  refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
+  refine ⟨step_inv chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
     fun w hw => hc _ ((step_outcome_tys s x).1 w hw), fun w hw => hc _ ((step_outcome_tys s x).2 w hw),
     fun o ho => ?_, fun o ho o' ho' hx hn => ?_⟩
   · obtain ⟨p, hp, rfl⟩ := step_outsWait s x o ho
-    exact hc _ (atShapes_tys ((step_inv chk.sites chk.reach s hs x).shaped p hp)).1
+    exact hc _ (atShapes_tys ((step_inv chk.reach s hs x).shaped p hp)).1
   · obtain ⟨p, hp, rfl⟩ := step_outsWait s x o ho
     obtain ⟨p', hp', rfl⟩ := step_outsWait s x o' ho'
-    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv chk.sites chk.reach s hs x).shaped p hp)
-    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv chk.sites chk.reach s hs x).shaped p' hp')
+    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv chk.reach s hs x).shaped p hp)
+    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv chk.reach s hs x).shaped p' hp')
     simp only [Pending.line] at hx hn ⊢
     have := congrArg (fun xd => xd.2.types) (nodup_map_inj chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn]))
     simp only [hdt, hdt', List.cons.injEq] at this
@@ -1197,7 +1197,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {w : 
   refine ⟨inLine, outs, step v s x', expects v x' responseTo (step v s x'), by simp [hlines, hli], hin, hout,
     hstep, ⟨⟨?_, ?_, fun x hx => on.covers _ (Key.mem_ids.1 hx), on.good.one.ids⟩,
       ⟨?_, ?_, fun n hn => on.covers _ (Key.mem_wires.1 hn), on.good.one.wires⟩⟩, fun β => lw _ (on.good.fits β), by rw [hstate, hst'],
-    ⟨on.good, ?_, ?_, ?_, ?_, step_inv chk.sites chk.reach s hsim.vinv x'⟩⟩
+    ⟨on.good, ?_, ?_, ?_, ?_, step_inv chk.reach s hsim.vinv x'⟩⟩
   · intro p hp
     exact on.sub.ids _ (s1.ids _ hp)
   · intro p hp
@@ -1219,7 +1219,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {w : 
     · exact .inl (show p ∈ w.names.wires by rw [← ww1]; exact hp)
     · exact .inr (Key.mem_wires.2 hp)
   · rw [hstate, hst']; exact hrs.1
-  · rw [hstate, hst']; exact step_inv chk.sites chk.reach w.state hsim.inv x
+  · rw [hstate, hst']; exact step_inv chk.reach w.state hsim.inv x
   · intro p hp
     rw [hstate, hst'] at hp
     obtain ⟨base, ps, hsub, hpend, hout'⟩ := step_sent w.state x
@@ -1358,7 +1358,7 @@ theorem run_faults [Runnable v] (chk : Ir.Checked P W v) (ho : Ordered v) {f : F
       input_reads chk ho hsim x0 hnf hknown rfl
     obtain ⟨L, hL, hhead, hreads⟩ :=
       run_faults chk ho x xs _ r'.state _ hsim' (hstate ▸ hkn') (hstate ▸ hrest) hf
-    let ll := (Recording.inLine chk (runOf chk (w.input chk hsim.inv x0 hnf) (step_inv chk.sites chk.reach w.state hsim.inv x0)
+    let ll := (Recording.inLine chk (runOf chk (w.input chk hsim.inv x0 hnf) (step_inv chk.reach w.state hsim.inv x0)
       xs hrest) (runOf_inv chk _ _ xs hrest) x fun h => nomatch hf.symm.trans h).line
     refine ⟨inLine :: outs ++ L, ?_, by simp [hin], fun m => ?_⟩
     · show (runOf chk (w.input chk hsim.inv x0 hnf) _ xs _).lines = _

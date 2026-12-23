@@ -3,7 +3,7 @@ import Tazuna.Ir.Core
 namespace Tazuna.Ir
 
 structure SiteKey where
-  site : SiteId
+  site : SiteName
   Γ : List Ty
 deriving DecidableEq
 

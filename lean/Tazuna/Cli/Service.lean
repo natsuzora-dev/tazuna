@@ -12,15 +12,15 @@ import Tazuna.Trace.Verify
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
 /-- What explore tries of the service in the scope `sc`. -/
-def triesOf (c : CheckedSpec T W) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
-  { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := Explore.kindLimits v }
+def triesOf (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
+  { scope := sc, named := T.namedIds, spans := T.spans, limits := Explore.kindLimits v }
 
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
 structure CheckedService (c : CheckedSpec T W) where
@@ -33,7 +33,7 @@ structure CheckedService (c : CheckedSpec T W) where
   lf : LayoutFacts v
   L : Layout
   L_eq : L = Layout.ofService lf b
-  senv : ServiceEnv L c.P v lf
+  senv : ServiceEnv L T.sites v lf
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L lf = true
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
@@ -43,7 +43,7 @@ structure CheckedService (c : CheckedSpec T W) where
 instance {c : CheckedSpec T W} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
 theorem CheckedService.coded {c : CheckedSpec T W} (s : CheckedService c) : StateCoded s.L s.lf :=
-  s.L_eq ▸ stateCoded_ofService c.program.defs (c.checked s.v s.mem) s.lf
+  s.L_eq ▸ stateCoded_ofService (c.checked s.v s.mem) s.lf
 
 theorem CheckedService.initHolds {c : CheckedSpec T W} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
@@ -100,8 +100,8 @@ def abbrevDigest (d : String) (others : List String) : String :=
 def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
     InputStep :=
   let base (sh : PendingShape T e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, sh.onResponse.site.label)
-  let dig (sh : PendingShape T e) : String := sh.onResponse.site.digest
+    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.source).label)
+  let dig (sh : PendingShape T e) : String := (T.info sh.onResponse.source).digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))

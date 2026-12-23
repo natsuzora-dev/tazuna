@@ -5,7 +5,7 @@ import Tazuna.Semantics.Settle
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable} {W : NodeRef → Prop}
+variable {T : Program} {W : NodeRef → Prop}
 
 variable {R : ValRen}
 

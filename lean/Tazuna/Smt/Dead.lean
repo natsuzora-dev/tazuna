@@ -4,7 +4,7 @@ import Tazuna.Smt.Cone
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 
@@ -268,9 +268,9 @@ theorem unshown_at {lf : LayoutFacts v} [Runnable v] (chk : Checked P W v) (he :
     ¬ Hits v gs[j] x (step v (run v (Step.State.init v) is).1 x) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.comparable T = true := fun m hm => chk.keyComparable m hm
-  have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
+  have hsupp := Step.run_supp he chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
-  rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp
+  rcases reached_kind chk senv (run_inv chk.reach _ Step.init_inv is) hsupp
       (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with
       ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
   · obtain ⟨hor, hshow⟩ := hl inp hmem

@@ -2,7 +2,7 @@ import Tazuna.Cli.Search
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable} {W : Ir.NodeRef → Prop}
+variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
@@ -136,10 +136,10 @@ def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedR
   let some cm ← c.model name | return none
   let solver ← Solver.find
   return some {
-    load := c.load, cm, name, root := c.root, ir := c.ir, opts, stages
+    spec := c.spec, cm, name, root := c.root, ir := c.ir, opts, stages
     solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
-def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
+def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
   for ⟨sv, runs⟩ in services do
     for t in runs do
@@ -152,7 +152,7 @@ def endSession (r : Session) (spent : Option ExploreSpent) (services : List (Ser
 def staged (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startSession model opts route c | return
   let some p ← proveStage r | return
-  let explored : CliM (Option (Explored r.cm.checked)) := do
+  let explored : CliM (Option (Explored r.spec.checked)) := do
     if opts.only.isNone then Dir.generated.clear
     exploreStage r p
   match route with

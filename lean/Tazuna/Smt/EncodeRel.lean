@@ -3,12 +3,11 @@ import Tazuna.Smt.Fits
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
 
 open Tazuna.Ir
 
 section
-variable {D : Dsl → List Ty → Carrier}
+variable {T : Ir.TypeTable} {D : Dsl → List Ty → Carrier}
 
 /-- A tuple's values related item by item to `vals` by `r`, which gets each item's membership. -/
 def RelsMem : (ts : List Ty) → (Ty.semsWith D T ts).1 → List Val →
@@ -26,7 +25,7 @@ def AltsRelMem (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWit
 end
 
 section
-variable {L : Layout}
+variable {T : Ir.TypeTable} {L : Layout}
 
 /-- The terms a DSL code holds are in `X`. -/
 def DslCoding.Valid (X : TermTable) {s : SmtSort} : (c : DslCoding) → c.Code s → Prop
@@ -39,6 +38,9 @@ end
 
 section
 variable (X : TermTable) (M : SolverModel) (L : Layout)
+
+section
+variable {T : Ir.TypeTable}
 
 def idVal (d : Nat) : IdV → Val
   | .fresh s i => .ctor d 0 [.int s, .str i]
@@ -128,24 +130,28 @@ abbrev RelStructureFrees : (ts : List Ty) → (Ty.semsWith Dsl.base T ts).1 → 
 abbrev RelStructureFreeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base T vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
+end
+
+variable {T : Ir.Signatures}
+
 def CapRel {t : Ty} (f : Fun T t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelStructureFrees L f.Γ f.env vals
 
 def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV T e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
-    r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
+    r.rejection = key.rejection ∧ r.onResponse.source.1 = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelStructureFree L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
-    | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
+    | some f, some sk => f.source.1 = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV T e → List Val → Prop
   | .command _ name i j a, .command name' i' j' value onResponse, vals =>
-      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | .query _ name i o a, .query name' i' o' value onResponse, vals =>
-      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
@@ -168,7 +174,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs �
   RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 
 def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode) : Prop :=
-  AllIn ArgValid X c.env ∧ f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
+  AllIn ArgValid X c.env ∧ f.source.1 = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel X M L f c
@@ -206,7 +212,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k 
 end
 
 section
-variable {M : SolverModel} {L : Layout}
+variable {T : Ir.Signatures} {M : SolverModel} {L : Layout}
 
 theorem map_down_up (t : Ty) (ht : t.isStructureFree T = true) (xs : List (t.den0 T)) :
     (xs.map (Ty.up (T := T) t ht)).map (Ty.down t ht) = xs := by
@@ -360,7 +366,7 @@ A type within `T` means the same carrier under `T.push d` (`Ty.semWith_push`); `
 `relWith_pull` says the encoding relation does not see the cast. -/
 
 section push
-variable {L : Layout} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.has)
+variable {T : Ir.TypeTable} {L : Layout} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.has)
 
 /-- A value read under `T` as the same value read under `T.push d`. -/
 def Ty.pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) : (Ty.semWith D (T.push d) t).1 :=
@@ -550,7 +556,7 @@ termination_by t => t.size T
 end push
 
 section
-variable {M : SolverModel} {L : Layout} {X : TermTable}
+variable {T : Ir.Signatures} {M : SolverModel} {L : Layout} {X : TermTable}
 open TermTable
 
 theorem DslCoding.Valid.le {X' : TermTable} (hle : X.Le X') {s : SmtSort} : {c : DslCoding} → {x : c.Code s} →

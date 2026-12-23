@@ -3,7 +3,7 @@ import Tazuna.Semantics.Run
 
 namespace Tazuna.Cli
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir
 

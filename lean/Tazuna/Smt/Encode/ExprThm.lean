@@ -5,10 +5,10 @@ import Tazuna.Smt.Encode.ExprSteps
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Program} {M : SolverModel} {L : Layout} {t : TermTable}
 
 section
-variable {Gs : List Ty} {D : Defs T Gs} {look : {a : Ty} → Var Gs a → a.den T} {gf : {a : Ty} → Var Gs a → Prop × Fitting T a}
+variable {k n : Nat} {hk : k ≤ n}
 
 /-- `Stands` at every environment `σ` is related to. -/
 def Under (M : SolverModel) {Γ : List Ty} (σ : CodesIn L Γ t) {Φ : Type} (fi : Ty.dens T Γ → Fittings T Γ → Prop × Φ) (R : Ty.dens T Γ → Prop)
@@ -117,7 +117,7 @@ theorem picked {r : Ty} (hr : r.termCoded = true) {X : TermTable} {c : TmIn t .b
   ⟨fun hc p => (rel_ofTerm hw).2 ((congrArg (RelV L r y) (h.trans (ite_eq_left hc))).mpr ((rel_term hr _ hX).1 p)),
     fun hc p => (rel_ofTerm hw).2 ((congrArg (RelV L r y) (h.trans (ite_eq_right hc))).mpr ((rel_term hr _ hX).1 p))⟩
 
-theorem shapes_nil {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} : Clauses T Gs Γ a r sh ne → ne = false → sh = []
+theorem shapes_nil {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ a r sh ne → ne = false → sh = []
   | .nil, _ => rfl
 
 /-- An expression that builds one term under `true`. -/
@@ -152,8 +152,9 @@ theorem itemTerms_rel {a : Ty} {xs : ItemCodes L a t} (h : ∀ x ∈ xs.val, a.t
         ih (fun y hy => hcs y (.tail _ hy)) (fun y hy => h y (.tail _ hy)) hv.2⟩
 
 mutual
-theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a) → {gs : GlobalsIn L Gs t} → GlobalsOk look gf M gs → (σ : CodesIn L Γ t) →
-    KeepsOk (encode e gs σ) (ExprOk M σ (ExprAt.eval D look e) (ExprAt.fits L.count D look gf e))
+theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) → {gs : GlobalsIn L T n t} →
+    GlobalsOk M gs → (σ : CodesIn L Γ t) →
+    KeepsOk (encode hk e gs σ) (ExprOk M σ (ExprAt.eval T.look e) (ExprAt.fits L.count T.look (T.fits L.count) e))
   | .int n, _, _, _ => by rw [encode]; exact one_ok fun X hX => (RelWith_int L).2 (int_keeps n X hX M)
   | .str s, _, _, _ => by rw [encode]; exact one_ok fun X hX => (RelWith_str L).2 (str_keeps s X hX M)
   | .bool b, _, _, _ => by rw [encode]; exact one_ok fun X hX => (relV_bool _ _).2 ((lit_keeps b X hX M).trans (congrArg Val.bool (toBool_ofBool (T := T) b).symm))
@@ -163,7 +164,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
   | .global v, gs, hg, σ => by
     rw [encode]
     intro X hX r e ρ _
-    have H := hg v r e
+    have H := hg _ _ v _ r e
     exact ⟨fun h => (H.1 ((Holds.at r.2 hX).1 h)).le hX, fun _ _ => ⟨(Holds.at r.2 hX).trans (H.2 () trivial).1,
       fun h => ((H.2 () trivial).2 ((Holds.at r.2 hX).1 h)).le hX⟩⟩
   | .lam body, gs, hg, σ => by
@@ -206,7 +207,8 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     refine .bind (encode_ok e hg σ) fun h1 x hx => .bind (encode_ok body (hg.lift h1) _) fun h2 r hr => and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     have h3X := h3.trans hX
     refine .chain (hx _ (.refl _) ρ hρ) (hc.trans (and_congr (Holds.at x.2 (by le_chain)) .rfl)) fun hR => ?_
-    exact (hr X h3X (_, ρ) ⟨hR, hρ.le h1⟩).along (fun φ => ((ExprAt.fits L.count D look gf e ρ φ).2, φ)) fun φ hφ => ⟨hφ.2, hφ.1.le h1⟩
+    exact (hr X h3X (_, ρ) ⟨hR, hρ.le h1⟩).along (fun φ => ((ExprAt.fits L.count T.look (T.fits L.count) e ρ φ).2,
+        φ)) fun φ hφ => ⟨hφ.2, hφ.1.le h1⟩
   | .call f args, gs, hg, σ => by
     rw [encode]
     refine bothE_keeps (encode_ok f hg σ) (fun h => KeepsOk.unlift (encodes_ok args (hg.lift h) (σ.lift h))) fun h1 f' h2 xs hf hxs => .bind (app_keeps (T := T) (M := M) _ _) fun h3 r hr => ?_
@@ -215,7 +217,8 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     have hh := (hc' X hX M).trans (and_congr ((Holds.at f'.2 (by le_chain)).trans (Holds.at f'.2 h2).symm)
       ((hc X (by le_chain) M).trans (and_congr (Holds.at xs.2 (by le_chain)) .rfl)))
     exact (((hf _ h2 ρ hρ).and (hxs _ (.refl _) ρ hρ) .rfl).chain (h := X.Holds M c'.tm) (h2 := X.Holds M r.2.tm) (hh.trans and_assoc.symm) fun ⟨p, q⟩ =>
-      (hr X h4X _ _ p q).along (fun φ => ((ExprAt.fits L.count D look gf f ρ φ).2, (ExprsAt.fits L.count D look gf args ρ φ).2)) fun _ hφ => hφ.2).map
+      (hr X h4X _ _ p q).along (fun φ => ((ExprAt.fits L.count T.look (T.fits L.count) f ρ φ).2,
+          (ExprsAt.fits L.count T.look (T.fits L.count) args ρ φ).2)) fun _ hφ => hφ.2).map
         id .rfl (fun _ => and_assoc.symm) fun _ _ h => h
   | .ctor v es pl, gs, hg, σ => by
     rw [encode]
@@ -230,12 +233,12 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     cases e
     obtain ⟨F, ex⟩ := hx X hX
     exact (hr X (by le_chain)).map (fun ρ h => (rel_ofTerm (h := rfl) hX).2 ((RelWith_tuple L).2 ⟨F.d, F.n, _, F.h, ex, rels_terms (by le_chain) h⟩)) fun _ => trivial
-  | @ExprAt.close _ _ _ _ _ Γ' _ site env hΓ hF _ _, gs, hg, σ => by
+  | .close (Γ' := Γ') site env _, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encodes_ok env hg σ) fun h1 r hr => .needs fun hc => ?_)
     intro X hX o e
     cases e
-    exact (hr X hX).map (fun ρ h => ⟨(CodesIn.terms Γ' hc r.1).valid.le hX, rfl, rfl, relVs_up Γ' hΓ _ _ (by
+    exact (hr X hX).map (fun ρ h => ⟨(CodesIn.terms Γ' hc r.1).valid.le hX, rfl, rfl, relVs_up Γ' site.hΓ _ _ (by
       erw [Ty.up_down]; exact rels_terms hX h)⟩) fun _ => trivial
   | .closeRequest .., _, _, _ => by rw [encode]; exact fun _ _ _ h => nomatch h
   | @ExprAt.index _ _ _ _ _ ts e k pl, gs, hg, σ => by
@@ -258,7 +261,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
     obtain ⟨d', n', hf', hr'⟩ := (RelWith_adt L).1 ((rel_term rfl _ (by le_chain)).1 h)
     obtain rfl := find_det F.h hf'
     obtain ⟨vals, ev, hv⟩ := relAlts_view F.d 0 _ _ _ hr'
-    have hlt := (Alts.view (Adt.toAlts (ExprAt.eval D look e ρ))).1.isLt
+    have hlt := (Alts.view (Adt.toAlts (ExprAt.eval T.look e ρ))).1.isLt
     obtain ⟨w, hw, hrel⟩ := relVs_field _ _ hv k _
     rw [hx X hX M _ _ w ev hw (by omega) (by omega)]
     exact hrel
@@ -279,8 +282,8 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
       and_then (M := M) fun h3 c X hX h ρ hρ => ?_)
     have h2X := h2.trans (h3.trans hX)
     obtain ⟨hr1, hr2⟩ := hr X (by le_chain)
-    refine (hxs X h2X ρ hρ).chain (g := fun _ => ((ItemsAt.eval D look items ρ).length ≤ L.count (.list a), ())) h fun hi => ?_
-    have hl : (itemTerms xs.1 hc).val.length = (ItemsAt.eval D look items ρ).length := (forall2_length (itemTerms_rel hc h2X hi)).symm
+    refine (hxs X h2X ρ hρ).chain (g := fun _ => ((ItemsAt.eval T.look items ρ).length ≤ L.count (.list a), ())) h fun hi => ?_
+    have hl : (itemTerms xs.1 hc).val.length = (ItemsAt.eval T.look items ρ).length := (forall2_length (itemTerms_rel hc h2X hi)).symm
     exact ⟨fun h => (rel_ofTerm (h := rfl) hX).2 (hr1 _ (itemTerms_rel hc h2X hi) h), fun _ _ => ⟨hr2.trans (by rw [hl]), fun _ => trivial⟩⟩
   | .case e cs hcs pl, gs, hg, σ => by
     rw [encode]
@@ -288,10 +291,12 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T Gs Γ a)
       and_then (M := M) fun h3 c X hX hc ρ hρ => ?_)
     have h3X := h3.trans hX
     refine .chain (hx _ (.refl _) ρ hρ) (hc.trans (and_congr (Holds.at x.2 (by le_chain)) .rfl)) fun hR => ?_
-    exact (hr X h3X _ (Option.some_get _).symm ρ _ (hρ.le h1) hR (hcs.sound _)).along (fun φ => (φ, (ExprAt.fits L.count D look gf e ρ φ).2))
+    exact (hr X h3X _ (Option.some_get _).symm ρ _ (hρ.le h1) hR (hcs.sound _)).along
+        (fun φ => (φ, (ExprAt.fits L.count T.look (T.fits L.count) e ρ φ).2))
       fun φ hφ => ⟨hφ.1.le h1, hφ.2⟩
-theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T Gs Γ ts) → {gs : GlobalsIn L Gs t} → GlobalsOk look gf M gs → (σ : CodesIn L Γ t) →
-    KeepsOk (encodes es gs σ) (ExprsOk M σ (ExprsAt.eval D look es) (ExprsAt.fits L.count D look gf es))
+theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T k Γ ts) → {gs : GlobalsIn L T n t} →
+    GlobalsOk M gs → (σ : CodesIn L Γ t) →
+    KeepsOk (encodes hk es gs σ) (ExprsOk M σ (ExprsAt.eval T.look es) (ExprsAt.fits L.count T.look (T.fits L.count) es))
   | .nil, _, _, _ => by
     rw [encodes]
     exact .ofG (.bind (lit_keeps true) fun h c hc X hX _ _ => .always ((holds_of_den (hc X hX M)).2 rfl) trivial fun _ _ => ⟨trivial, trivial⟩)
@@ -299,8 +304,9 @@ theorem encodes_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (es : Exprs T
     rw [encodes]
     refine bothE_keeps (encode_ok e hg σ) (fun h => KeepsOk.unlift (encodes_ok es (hg.lift h) (σ.lift h))) fun h1 x h2 xs hx hxs => and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     exact .and (hx X (by le_chain) ρ hρ) (hxs X (by le_chain) ρ hρ) hc
-theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T Gs Γ a) → {gs : GlobalsIn L Gs t} → GlobalsOk look gf M gs → (σ : CodesIn L Γ t) →
-    KeepsOk (encodeItems es gs σ) (ItemsOk M σ (ItemsAt.eval D look es) (ItemsAt.fits L.count D look gf es))
+theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T k Γ a) → {gs : GlobalsIn L T n t} →
+    GlobalsOk M gs → (σ : CodesIn L Γ t) →
+    KeepsOk (encodeItems hk es gs σ) (ItemsOk M σ (ItemsAt.eval T.look es) (ItemsAt.fits L.count T.look (T.fits L.count) es))
   | .nil, _, _, _ => by
     rw [encodeItems]
     exact .ofG (.bind (lit_keeps true) fun h c hc X hX _ _ => .always ((holds_of_den (hc X hX M)).2 rfl) trivial fun _ _ => ⟨trivial, trivial⟩)
@@ -309,8 +315,10 @@ theorem encodeItems_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (es : Items T G
     refine bothE_keeps (encode_ok e hg σ) (fun h => KeepsOk.unlift (encodeItems_ok es (hg.lift h) (σ.lift h))) fun h1 x h2 xs hx hxs =>
       and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     exact ((hx X (by le_chain) ρ hρ).and (hxs X (by le_chain) ρ hρ) hc).map id .rfl (fun _ => .rfl) fun _ _ _ => trivial
-theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patch T Gs Γ ts) → {gs : GlobalsIn L Gs t} → GlobalsOk look gf M gs → (σ : CodesIn L Γ t) →
-    (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → KeepsOk (encodePatch p gs σ d x j) (PatchOk M σ d x.id j (PatchAt.eval D look p) (PatchAt.fits L.count D look gf p))
+theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patch T k Γ ts) → {gs : GlobalsIn L T n t} →
+    GlobalsOk M gs → (σ : CodesIn L Γ t) →
+    (d : Nat) → (x : TmIn t (.dt d)) → (j : Nat) → KeepsOk (encodePatch hk p gs σ d x j)
+        (PatchOk M σ d x.id j (PatchAt.eval T.look p) (PatchAt.fits L.count T.look (T.fits L.count) p))
   | .nil, _, _, _, _, _, _ => by
     rw [encodePatch]
     exact .ofG (.bind (lit_keeps true) fun h c hc X hX _ _ => .always ((holds_of_den (hc X hX M)).2 rfl) (fun _ _ _ _ => rfl) fun _ _ => ⟨trivial, trivial⟩)
@@ -327,9 +335,11 @@ theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patc
     exact ((congrArg (M.sel d 0 j) ev).trans (SolverModel.sel_self M hl)).symm ▸ hv
   | @PatchAt.set _ _ _ _ _ a _ e rest, gs, hg, σ, d, x, j => by
     rw [encodePatch]
-    refine bothE_keeps (P := fun X o => Under (Φ := Unit) M σ (fun ρ φ => ((ExprAt.fits L.count D look gf e ρ φ).1, ())) (fun ρ => RelV L a (ExprAt.eval D look e ρ) (X.den M o.1.id))
+    refine bothE_keeps (P := fun X o => Under (Φ := Unit) M σ
+        (fun ρ φ => ((ExprAt.fits L.count T.look (T.fits L.count) e ρ φ).1, ()))
+        (fun ρ => RelV L a (ExprAt.eval T.look e ρ) (X.den M o.1.id))
         (fun _ _ => True) (X.Holds M o.2.tm)) (.bind (encode_ok e hg σ) fun h1 r hr => termOf_keeps (T := T) (M := M) fun y hc hy => ?_)
-      (Q := PatchOk M σ d x.id (j + 1) (PatchAt.eval D look rest) (PatchAt.fits L.count D look gf rest))
+      (Q := PatchOk M σ d x.id (j + 1) (PatchAt.eval T.look rest) (PatchAt.fits L.count T.look (T.fits L.count) rest))
       (fun h => (encodePatch_ok rest (hg.lift h) (σ.lift h) d (x.lift h) (j + 1)).mono fun _ _ _ H => H.lift) fun h1 y h2 r hy hr => and_then (M := M) fun h3 c X hX hc ρ hρ => ?_
     · intro X hX o e
       cases e
@@ -337,14 +347,16 @@ theorem encodePatch_ok {Γ : List Ty} {ts : List Ty} {t : TermTable} : (p : Patc
     · refine ((hy X (by le_chain) ρ hρ).and (hr X (by le_chain) ρ hρ) hc).map (fun ⟨p, q⟩ => ?_) .rfl (fun _ => .rfl) fun _ _ _ => trivial
       rintro ⟨_, xs⟩ vals ev ⟨v, vs, e', _, hvs⟩
       exact ⟨_, _, rfl, p, q xs vals ev ((drop_eq_cons e').2 ▸ hvs)⟩
-theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} : (cs : Clauses T Gs Γ a r sh ne) → {gs : GlobalsIn L Gs t} →
-    GlobalsOk look gf M gs → (σ : CodesIn L Γ t) → (s : CodeIn L a t) →
-    KeepsOk (encodeClauses cs gs σ s) (ArmsOk M σ s (ClausesAt.eval D look cs) (ClausesAt.fits L.count D look gf cs))
+theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} :
+    (cs : Clauses T k Γ a r sh ne) → {gs : GlobalsIn L T n t} →
+    GlobalsOk M gs → (σ : CodesIn L Γ t) → (s : CodeIn L a t) →
+    KeepsOk (encodeClauses hk cs gs σ s) (ArmsOk M σ s (ClausesAt.eval T.look cs) (ClausesAt.fits L.count T.look (T.fits L.count) cs))
   | .nil, _, _, _, _ => by rw [encodeClauses]; exact fun _ _ _ e _ h => by cases e; cases h
   | .cons p body rest, gs, hg, σ, s => by
     rw [encodeClauses]
-    refine bothE_keeps (P := fun X (o : TmIn _ .bool × CondIn L r _) => ArmOk M σ s p (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) X o.1 o.2)
-      (Q := ArmsOk M σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest))
+    refine bothE_keeps (P := fun X (o : TmIn _ .bool × CondIn L r _) => ArmOk M σ s p (ExprAt.eval T.look body)
+        (ExprAt.fits L.count T.look (T.fits L.count) body) X o.1 o.2)
+      (Q := ArmsOk M σ s (ClausesAt.eval T.look rest) (ClausesAt.fits L.count T.look (T.fits L.count) rest))
       (.bind (encodePat_keeps (M := M) p s) fun h1 m hm => .bind (encode_ok body (hg.lift h1) _) fun h2 b hb => ?_)
       (fun h => (encodeClauses_ok rest (hg.lift h) (σ.lift h) (s.up h)).mono fun _ _ _ H => ArmsOk.lift H) fun h1 mb h2 o hmb ho => ?_
     · intro X hX o e
@@ -359,7 +371,7 @@ theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool}
       cases hpm : p.match x with
       | none => exact absurd (ClausesAt.skip hpm hsx) (by rw [hsh]; simp)
       | some δ =>
-        simp only [clauses_eval_some D look p body rest ρ x hsx hpm, clauses_fits_some D look gf p body rest ρ _ x _ hsx hpm]
+        simp only [clauses_eval_some T.look p body rest ρ x hsx hpm, clauses_fits_some T.look (T.fits L.count) p body rest ρ _ x _ hsx hpm]
         exact (hmb X (by le_chain) ρ x hρ hx).2 δ hpm
     | ⟨some o, _⟩ =>
       refine .needs fun hr => .ofG (.bind (ite_keeps _ _ _) fun h3 v hv => .bind (ite_keeps _ _ _) fun h4 c hc X hX v' ev ρ x hρ hx hsx => ?_)
@@ -372,20 +384,20 @@ theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool}
       cases hpm : p.match x with
       | none =>
         have hm : ¬ X.Holds M m.tm := fun h => by have := hm.1 h; simp [hpm] at this
-        simp only [clauses_eval_none D look p body rest ρ x hsx hpm, clauses_fits_none D look gf p body rest ρ _ x _ hsx hpm]
+        simp only [clauses_eval_none T.look p body rest ρ x hsx hpm, clauses_fits_none T.look (T.fits L.count) p body rest ρ _ x _ hsx hpm]
         exact (ho X h3X o rfl ρ x hρ hx _).map ((hpick _).2 hm) ⟨fun h => (hcond.1 h).2 hm, fun h => hcond.2 ⟨fun h' => absurd h' hm, fun _ => h⟩⟩ (fun _ => .rfl)
           fun _ _ _ => frel_of_notFn (Ty.notFn_of_termCoded hr) _ _ _
       | some δ =>
         have hm : X.Holds M m.tm := hm.2 (by rw [hpm]; rfl)
-        simp only [clauses_eval_some D look p body rest ρ x hsx hpm, clauses_fits_some D look gf p body rest ρ _ x _ hsx hpm]
+        simp only [clauses_eval_some T.look p body rest ρ x hsx hpm, clauses_fits_some T.look (T.fits L.count) p body rest ρ _ x _ hsx hpm]
         exact (harm δ hpm).map ((hpick _).1 hm) ⟨fun h => (hcond.1 h).1 hm, fun h => hcond.2 ⟨fun _ => h, fun h' => absurd hm h'⟩⟩ (fun _ => .rfl)
           fun _ _ _ => frel_of_notFn (Ty.notFn_of_termCoded hr) _ _ _
   | .guarded p g body rest, gs, hg, σ, s => by
     rw [encodeClauses]
     refine bothE_keeps (P := fun X (o : TmIn _ .bool × CondIn L .bool _ × CondIn L r _) =>
-        ArmOk M σ s p (ExprAt.eval D look g) (ExprAt.fits L.count D look gf g) X o.1 o.2.1 ∧
-        ArmOk M σ s p (ExprAt.eval D look body) (ExprAt.fits L.count D look gf body) X o.1 o.2.2)
-      (Q := ArmsOk M σ s (ClausesAt.eval D look rest) (ClausesAt.fits L.count D look gf rest))
+        ArmOk M σ s p (ExprAt.eval T.look g) (ExprAt.fits L.count T.look (T.fits L.count) g) X o.1 o.2.1 ∧
+        ArmOk M σ s p (ExprAt.eval T.look body) (ExprAt.fits L.count T.look (T.fits L.count) body) X o.1 o.2.2)
+      (Q := ArmsOk M σ s (ClausesAt.eval T.look rest) (ClausesAt.fits L.count T.look (T.fits L.count) rest))
       (.bind (encodePat_keeps (M := M) p s) fun h1 m hm => bothE_keeps (encode_ok g (hg.lift h1) _)
         (fun h => KeepsOk.unlift (encode_ok body (GlobalsOk.lift (hg.lift h1) h) _)) fun h2 g' h3 b hg' hb => ?_)
       (fun h => (encodeClauses_ok rest (hg.lift h) (σ.lift h) (s.up h)).mono fun _ _ _ H => ArmsOk.lift H) fun h1 mgb h2 o hmgb ho => ?_
@@ -424,7 +436,7 @@ theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool}
         have hm : X.Holds M m.tm := hm.2 (by rw [hpm]; rfl)
         have hci' : X.Holds M c.tm ↔ X.Holds M g'.2.tm ∧ X.Holds M i.tm :=
           ⟨fun h => hjj.1 ((hcc.1 h).1 hm), fun h => hcc.2 ⟨fun _ => hjj.2 h, fun h' => absurd hm h'⟩⟩
-        by_cases hgt : Ty.toBool (ExprAt.eval D look g (Dens.append δ ρ)) = true
+        by_cases hgt : Ty.toBool (ExprAt.eval T.look g (Dens.append δ ρ)) = true
         · simp only [ClausesAt.eval, ClausesAt.fits, hpm, hgt, ite_true]
           refine (hgd δ hpm).chain hci' fun hR => ?_
           have hvg : X.Holds M (g'.1.term rfl : TmIn _ .bool).tm := (holds_of_den ((relV_bool _ _).1 ((rel_term rfl _ (by le_chain)).1 hR))).2 hgt

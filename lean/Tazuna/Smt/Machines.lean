@@ -5,7 +5,7 @@ import Tazuna.Smt.Errors
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Program}
 
 open Tazuna.Ir BuildE
 
@@ -196,16 +196,16 @@ theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : T
   rw [hc M, ha X l M]
   exact and_congr ((h.instances.le hl).means M).1 (and_congr ((h.on.le hl).means M).1 ((h.entry.le hl).means M).1)
 
-structure TermOf (L : Layout) (a : Ty) (x : a.den T) (X : TermTable) (k : Tm (L.sort a)) : Prop where
+structure TermOf {T : Ir.Signatures} (L : Layout) (a : Ty) (x : a.den T) (X : TermTable) (k : Tm (L.sort a)) : Prop where
   valid : k.Valid X
   means : ∀ M, RelV L a x (X.den M k.id)
 
-theorem TermOf.stays {a : Ty} {x : a.den T} : Stays (TermOf L a x) :=
+theorem TermOf.stays {T : Ir.Signatures} {a : Ty} {x : a.den T} : Stays (TermOf L a x) :=
   ⟨fun h hle => ⟨h.valid.le hle, fun M => by rw [den_le hle M h.valid.1]; exact h.means M⟩⟩
 
-instance {a : Ty} : Stays (TermOf (T := T) L (.list a) []) := TermOf.stays
+instance {T : Ir.Signatures} {a : Ty} : Stays (TermOf (T := T) L (.list a) []) := TermOf.stays
 
-instance {a : Ty} {x : a.den T} : Stays (TermOf L a x) := TermOf.stays
+instance {T : Ir.Signatures} {a : Ty} {x : a.den T} : Stays (TermOf L a x) := TermOf.stays
 
 /-- What a machine's checks built in `X` mean: its key's equality, the empty request list, and its initial state. -/
 structure MachineChecks.Ok (X : TermTable) {m : MachineV T d e} (mc : MachineChecks L m) : Prop where
@@ -237,13 +237,13 @@ theorem MachineChecks.keyLt_keeps {m : MachineV T d e} (mc : MachineChecks L m) 
   .bind (mc.order_ok t a b) fun _ _ hr X hX M x y hx hy => (hr X hX M m.key_isStructureFree x y hx hy).1
 
 /-- The type's equality with what it means. -/
-def eqOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
+def eqOf (L : Layout) (T : Signatures) (a : Ty) {t : TermTable} :
     BuildE t (In fun X (eq : EqT (L.sort a)) => eq.ok X ∧ ∀ M, EqMeans (T := T) M L a eq) :=
   sure (bindE (G.eqFn L T a) fun _ eq => .pure (.ok eq.val)) (.bind (KeepsOk.forall fun M => G.eqFn_keeps (M := M) a) fun _ eq h X hX _ e => by
     cases e; exact ⟨eq.val.keep eq.valid hX, fun M => (h _ (.refl _) M).2⟩)
 
 /-- The empty list of a type's values. -/
-def nilOf (L : Layout) (T : TypeTable) (a : Ty) {t : TermTable} :
+def nilOf (L : Layout) (T : Signatures) (a : Ty) {t : TermTable} :
     BuildE t (In (TermOf (T := T) L (.list a) [])) :=
   sure (bindE (G.listOf L T a ⟨[], fun _ h => nomatch h⟩) fun _ r => .pure (.ok r.1.tm))
     (.bind (KeepsOk.forall fun M => G.listOf_keeps (M := M) _) fun _ r h X hX _ e => by

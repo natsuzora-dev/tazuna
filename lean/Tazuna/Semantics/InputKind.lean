@@ -2,7 +2,7 @@ import Tazuna.Semantics.BehaviorTarget
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 open Step
 

@@ -5,17 +5,11 @@ handles it names have one too. -/
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable} {G : List Ty} {W : NodeRef → Prop}
+variable {T : Signatures} {k : Nat} {W : NodeRef → Prop}
 
-/-- Every construct a closure is made of has a place: its site, its body, and the definitions the body names. -/
-structure AnySite.Placed (W : NodeRef → Prop) (s : AnySite T) : Prop where
-  ref : W s.source.site.ref
-  defs : s.source.defs.Placed W
-  body : s.source.body.Placed W
-
-theorem ExprAt.placed_collect {α : Type} {v : Visit T G α} {Q : α → Prop}
-    (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr T G Γ t), e.Placed W → ∀ a ∈ v.own e, Q a) {Γ : List Ty} {t : Ty}
-    (e : Expr T G Γ t) : e.Placed W → ∀ a ∈ e.collect v, Q a := by
+theorem ExprAt.placed_collect {α : Type} {v : Visit T k α} {Q : α → Prop}
+    (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr T k Γ t), e.Placed W → ∀ a ∈ v.own e, Q a) {Γ : List Ty} {t : Ty}
+    (e : Expr T k Γ t) : e.Placed W → ∀ a ∈ e.collect v, Q a := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed W → ∀ a ∈ e.collect v, Q a)
     (motive_2 := fun _ _ es => es.Placed W → ∀ a ∈ es.collect v, Q a)
@@ -36,7 +30,7 @@ theorem ExprAt.placed_collect {α : Type} {v : Visit T G α} {Q : α → Prop}
     ClausesAt.collect_cons, ClausesAt.collect_guarded, List.mem_append, List.not_mem_nil] at ha
   all_goals grind
 
-theorem ExprAt.placed_true {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : e.Placed fun _ => True := by
+theorem ExprAt.placed_true {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : e.Placed fun _ => True := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed fun _ => True) (motive_2 := fun _ _ es => es.Placed fun _ => True)
     (motive_3 := fun _ _ es => es.Placed fun _ => True) (motive_4 := fun _ _ p => p.Placed fun _ => True)
@@ -44,31 +38,20 @@ theorem ExprAt.placed_true {Γ : List Ty} {t : Ty} (e : Expr T G Γ t) : e.Place
   all_goals intros
   all_goals simp_all [ExprAt.Placed, ExprsAt.Placed, ItemsAt.Placed, PatchAt.Placed, ClausesAt.Placed]
 
-theorem Defs.placed_true : {G : List Ty} → (D : Defs T G) → D.Placed fun _ => True
-  | [], .nil => trivial
-  | _ :: _, .snoc defs _ body => ⟨Defs.placed_true defs, body.placed_true⟩
+theorem Code.placed_true (D : Code T) : D.Placed fun _ => True :=
+  ⟨fun g => (D.global g).placed_true, fun s => ⟨trivial, (D.site s).body.placed_true⟩⟩
 
-theorem Defs.placed_collect {α : Type} {f : Collect T α} {Q : α → Prop}
-    (h : ∀ {G Γ : List Ty} {t : Ty} (D : Defs T G) (e : Expr T G Γ t), D.Placed W → e.Placed W → ∀ a ∈ f D e, Q a) :
-    {G : List Ty} → (D : Defs T G) → D.Placed W → ∀ a ∈ D.collect f, Q a
-  | [], .nil, _, _, ha => nomatch ha
-  | _ :: _, .snoc defs _ body, hD, a, ha =>
-    (List.mem_append.1 ha).elim (Defs.placed_collect h defs hD.1 a) (h defs body hD.1 hD.2 a)
+theorem Code.placed_body {D : Code T} (h : D.Placed W) (k : Nat) (hk : k < T.size) : (D.body k hk).Placed W :=
+  D.body_of (Q := fun e => e.Placed W) h.1 (fun s => (h.2 s).2) k hk
 
-theorem ExprAt.placed_sites {Γ : List Ty} {t : Ty} {D : Defs T G} (hD : D.Placed W) (e : Expr T G Γ t)
-    (h : e.Placed W) :
-    ∀ s ∈ e.sites D, s.Placed W := by
-  rw [ExprAt.sites_eq_collect]
-  refine ExprAt.placed_collect (fun e h s hs => ?_) e h
-  cases e <;> try cases hs
-  all_goals first
-    | exact ⟨h.1, hD, h.2.2⟩
-    | (rename_i hs; cases hs)
+theorem Code.placed_collect {α : Type} {f : Collect T α} {Q : α → Prop}
+    (h : ∀ {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t), e.Placed W → ∀ a ∈ f e, Q a) {D : Code T}
+    (hD : D.Placed W) : ∀ a ∈ D.collect f, Q a := by
+  intro a ha
+  obtain ⟨k, -, ha⟩ := List.mem_flatMap.1 ha
+  exact h _ (Code.placed_body hD k k.2) a ha
 
-theorem Defs.placed_sites (D : Defs T G) (h : D.Placed W) : ∀ s ∈ D.sites, s.Placed W :=
-  Defs.placed_collect (fun _ e hD he => ExprAt.placed_sites hD e he) D h
-
-theorem handleAtPlaced_placed {Γ ps : List Ty} {r : Ty} {f : Expr T G Γ (.fn ps r)} {args : Exprs T G Γ ps}
+theorem handleAtPlaced_placed {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps}
     (h : f.Placed W) :
     ∀ x ∈ handleAtPlaced f args, W x.1 := by
   intro x hx
@@ -78,12 +61,12 @@ theorem handleAtPlaced_placed {Γ ps : List Ty} {r : Ty} {f : Expr T G Γ (.fn p
     exact h
   · cases hx
 
-theorem Defs.placed_handles (D : Defs T G) (h : D.Placed W) : ∀ x ∈ D.collect handlesAtC, W x.1 :=
-  Defs.placed_collect (fun _ e _ he => ExprAt.placed_collect (fun e h x hx => by
+theorem Code.placed_handles {D : Code T} (h : D.Placed W) : ∀ x ∈ D.collect handlesAtC, W x.1 :=
+  Code.placed_collect (f := handlesAtC) (Q := fun x => W x.1) (fun e he => ExprAt.placed_collect (fun e h x hx => by
     cases e <;> try cases hx
     case call => exact handleAtPlaced_placed h.1 x (Option.mem_toList.1 hx)
     case prim =>
       obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
-      exact h) e he) D h
+      exact h) e he) h
 
 end Tazuna.Ir

@@ -2,7 +2,7 @@ import Tazuna.Semantics.Sites
 
 namespace Tazuna.Ir.Step
 
-variable {T : TypeTable}
+variable {T : Program}
 
 variable {v : ServiceV T}
 
@@ -23,7 +23,7 @@ theorem step_of_begins [Runnable v] {s : State v} {x : Input v} {a : Acc v} (h :
 
 end Step
 
-variable {T : TypeTable}
+variable {T : Program}
 
 theorem step_settled {v : ServiceV T} [Runnable v] (s : State v) (x : Input v) {a : Step.Acc v}
     (h : Step.settled s x = some a) :
@@ -61,7 +61,7 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir.Step
 
-variable {T : TypeTable}
+variable {T : Program}
 
 variable {v : ServiceV T}
 
@@ -142,7 +142,7 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
 
 end Step
 
-variable {T : TypeTable}
+variable {T : Program}
 
 theorem settled_of_settles {v : ServiceV T} [Runnable v] (s : State v) (x : Input v) (h : (step v s x).outcome.settles = true) :
     (Step.settled s x).isSome = true := by

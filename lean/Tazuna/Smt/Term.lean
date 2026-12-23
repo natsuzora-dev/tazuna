@@ -288,10 +288,6 @@ end
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp only [Term.denotes, denotes_eq_map M ts, List.map_cons]
 
-def varNum? {s : SmtSort} : Term s → Option Nat
-  | .var n => some n
-  | _ => none
-
 def cast {s s' : SmtSort} (h : s = s') (t : Term s) : Term s' := h ▸ t
 
 end Term

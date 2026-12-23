@@ -2,7 +2,7 @@ import Tazuna.Semantics.Rename
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 namespace ErlangTerm
 
@@ -116,7 +116,7 @@ section
 variable {R : ValRen}
 attribute [local instance] lexOrd
 
-def ErlRel (T : TypeTable) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
+def ErlRel (T : Signatures) (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop :=
   ∃ a a' : t.den0 T, Ty.rel0 R t a a' ∧ e = t.erl a ∧ e' = t.erl a'
 
 /-- The Erlang term of a value of variants (`Ty.erl` of a declared type, read on its variants). -/

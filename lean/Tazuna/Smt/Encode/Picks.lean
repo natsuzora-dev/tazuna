@@ -6,7 +6,7 @@ import Tazuna.Smt.Encode.Arith
 namespace Tazuna.Smt
 
 open Tazuna.Ir BuildE G
-variable {T : TypeTable} {M : SolverModel} {L : Layout} {t : TermTable}
+variable {T : Signatures} {M : SolverModel} {L : Layout} {t : TermTable}
 
 theorem adt_keeps (M : SolverModel) {n : TypeName} {args : List Ty} {hs : L.sort (.adt n args) = .dt (L.dtOf (.adt n args))}
     (v : Fin (TypeDecl.altsAt T n args).length) {fs : ArgsIn t} :

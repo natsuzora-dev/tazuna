@@ -4,7 +4,7 @@ import Tazuna.Semantics.Match
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Signatures}
 
 def intLt (a b : Int) : Bool := decide (a < b)
 def intLe (a b : Int) : Bool := decide (a ≤ b)
@@ -42,20 +42,20 @@ theorem ClausesAt.skip {t : Ty} {Δ : List Ty} {sh : List Shape} {p : Pat T t Δ
   | tail _ hs => exact ⟨s, hs, m⟩
 
 section
-variable {G : List Ty} (D : Defs T G) (look : {t : Ty} → Var G t → t.den T)
+variable {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T)
 
 mutual
-def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → t.den T
+def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr T k Γ t → Ty.dens T Γ → t.den T
   | .int n, _ => n
   | .str s, _ => s
   | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
   | .global v, _ => look v
   | .ctor v es _, ρ => Adt.ofAlts (Alts.inj v (ExprsAt.eval es ρ))
-  | .field _ k hk e _, ρ =>
+  | .field _ j hj e _, ρ =>
     let ⟨v, fs⟩ := Alts.view (Adt.toAlts (ExprAt.eval e ρ))
-    Dens.field fs k (hk _ (List.get_mem _ v))
-  | .index e k _, ρ => Dens.get (ExprAt.eval e ρ) k
+    Dens.field fs j (hj _ (List.get_mem _ v))
+  | .index e i _, ρ => Dens.get (ExprAt.eval e ρ) i
   | .update hfs e p _, ρ =>
     Adt.ofAlts (cast (congrArg (Ty.alts T) hfs).symm
       (Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (cast (congrArg (Ty.alts T) hfs) (Adt.toAlts (ExprAt.eval e ρ)))))))
@@ -71,22 +71,21 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr T G Γ t → Ty.dens T Γ → t.d
   | .not e, ρ => Ty.ofBool (!Ty.toBool (ExprAt.eval e ρ))
   | .neg e, ρ => @Neg.neg Int _ (ExprAt.eval e ρ)
   | .prim p args h pl, _ => p.den T pl args h
-  | .close site env hΓ hF ht body, ρ => show Fun T _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, ht⟩
-  | .closeRequest site env hΓ hF hps hr body, ρ =>
-    show RequestFun T _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩
-def ExprsAt.eval {Γ : List Ty} {ts : List Ty} : Exprs T G Γ ts → Ty.dens T Γ → Ty.dens T ts
+  | .close s env ht, ρ => show Fun T _ from ⟨⟨_, s.any, Ty.down _ s.hΓ (ExprsAt.eval env ρ)⟩, ht⟩
+  | .closeRequest s env hps hr, ρ => show RequestFun T _ _ from ⟨⟨_, s.any, Ty.down _ s.hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩
+def ExprsAt.eval {Γ : List Ty} {ts : List Ty} : Exprs T k Γ ts → Ty.dens T Γ → Ty.dens T ts
   | .nil, _ => ()
   | .cons e es, ρ => (ExprAt.eval e ρ, ExprsAt.eval es ρ)
-def ItemsAt.eval {Γ : List Ty} {t : Ty} : Items T G Γ t → Ty.dens T Γ → List (t.den T)
+def ItemsAt.eval {Γ : List Ty} {t : Ty} : Items T k Γ t → Ty.dens T Γ → List (t.den T)
   | .nil, _ => []
   | .cons e es, ρ => ExprAt.eval e ρ :: ItemsAt.eval es ρ
-def PatchAt.eval {Γ : List Ty} {ts : List Ty} : Patch T G Γ ts → Ty.dens T Γ → Ty.dens T ts → Ty.dens T ts
+def PatchAt.eval {Γ : List Ty} {ts : List Ty} : Patch T k Γ ts → Ty.dens T Γ → Ty.dens T ts → Ty.dens T ts
   | .nil, _, () => ()
   | .keep rest, ρ, (x, xs) => (x, PatchAt.eval rest ρ xs)
   | .set e rest, ρ, (_, xs) => (ExprAt.eval e ρ, PatchAt.eval rest ρ xs)
 /-- The first clause whose pattern matches and whose guard holds. `h` says an unguarded clause matches, so the clauses
 never run out. -/
-def ClausesAt.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T G Γ t r sh ne → Ty.dens T Γ → (x : t.den T) →
+def ClausesAt.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ t r sh ne → Ty.dens T Γ → (x : t.den T) →
     (∃ s ∈ sh, Shape.Matches t s x) → r.den T
   | .nil, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, x, h =>
@@ -103,16 +102,16 @@ end
 
 end
 
-/-- Values are not stored in `Defs`: a function's value holds a `Site`, which holds `Defs`, so the types would be
-cyclic (`Ty.den` → `Fun` → `Site`). A global is a function or a constant, so the cost is that each reference rebuilds
-a constant. A constant that refers to earlier constants several times rebuilds each per reference, so a chain of such
-constants doubles the time per level. -/
-def Defs.get : {G : List Ty} → Defs T G → {t : Ty} → Var G t → t.den T
-  | _ :: _, .snoc defs _ body, _, .here => body.eval defs defs.get ()
-  | _ :: _, .snoc defs _ _, _, .there v => defs.get v
+/-- A global's value. Each reference to a constant builds it again. -/
+def Program.look (T : Program) {k : Nat} {t : Ty} (g : T.GlobalBelow k t) : t.den T :=
+  (T.code.global g).eval (fun g' => T.look g') ()
+termination_by g.2.place
+decreasing_by exact g'.2.place_lt
+
+variable {T : Program}
 
 def Closure.eval {t : Ty} (f : Closure T t) : t.den T :=
-  f.source.body.eval f.source.defs f.source.defs.get (Ty.up _ f.source.hΓ f.env)
+  (T.code.site f.source).body.eval T.look (Ty.up _ f.source.hΓ f.env)
 
 def Fun.fn {t : Ty} (f : Fun T t) : t.den0 T := Ty.down t f.ht f.eval
 
@@ -151,13 +150,5 @@ def rulesAt {t : Ty} (rs : List (RuleV T t)) (x : t.den0 T) : Ty.rules.den0 T :=
 /-- The names of the rules that do not hold, in the order the spec lists them. -/
 def Step.broken (xs : Ty.rules.den0 T) : List String :=
   xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
-
-def Program.eval {rootTy : Ty} (p : Program T rootTy) : rootTy.den T := p.defs.get p.root
-
-theorem Defs.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs T G0} {d : Defs T G} (p : Defs.Prefix d0 d)
-    (x : Var G0 t) : d.get (x.liftPre p) = d0.get x := by
-  induction p with
-  | refl => rfl
-  | snoc p _ _ ih => exact ih
 
 end Tazuna.Ir

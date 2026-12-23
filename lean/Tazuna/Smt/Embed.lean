@@ -4,7 +4,7 @@ import Tazuna.Semantics.Checked
 
 namespace Tazuna.Smt
 
-variable {T : Ir.TypeTable}
+variable {T : Ir.Signatures}
 
 open Tazuna.Ir
 
@@ -210,7 +210,7 @@ termination_by t => t.size T
 end
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} {v : ServiceV T}
+variable {T : Program} {L : Layout} {D : Dsl → List Ty → Prop} {v : ServiceV T}
 
 def MachinesFit (L : Layout) : {ms : List (MachineV T v.data v.event)} → Step.Machines ms → Prop
   | _, .nil => True

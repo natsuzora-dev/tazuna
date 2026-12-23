@@ -2,10 +2,11 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-variable {T : TypeTable}
+variable {T : Program}
 
 def sitesOf (sites : List (AnySite T)) (t : Ty) : List ((Γ : List Ty) × StructureFreeSite T Γ t) :=
-  byName (·.2.site.digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
+  byName (fun x => (T.info x.2.source).digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ =>
+      (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 theorem mem_sitesOf {sites : List (AnySite T)} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
   obtain ⟨Γ, s⟩ := x
@@ -27,6 +28,9 @@ theorem mem_sitesOf_self {sites : List (AnySite T)} {t : Ty} {f : Fun T t} (h : 
     (⟨f.Γ, f.toStructureFreeSite⟩ : (Γ : List Ty) × StructureFreeSite T Γ t) ∈ sitesOf sites t :=
   mem_sitesOf.2 h
 
+section
+variable {T : Signatures}
+
 inductive RequesterShape : List Ty → Type where
   | machine (name : String) (key : Ty) : RequesterShape [key]
   | reaction (name : String) : RequesterShape []
@@ -44,7 +48,7 @@ def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : Lis
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
 
-structure ExternalShape (T : TypeTable) (e : Ty) where
+structure ExternalShape (T : Signatures) (e : Ty) where
   external : String
   handle : HandleName
   payload : Ty
@@ -79,7 +83,7 @@ abbrev ExternalShape.ensuresΓ {e : Ty} (sh : ExternalShape T e) : List Ty := sh
 
 def ExternalShape.fields {e : Ty} (sh : ExternalShape T e) : List Ty := [sh.payload, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
 
-structure PendingShape (T : TypeTable) (e : Ty) extends ExternalShape T e where
+structure PendingShape (T : Signatures) (e : Ty) extends ExternalShape T e where
   ks : List Ty
   requester : RequesterShape ks
   hks : (Ty.tuple ks).isStructureFree T = true
@@ -98,10 +102,13 @@ def PendingShape.pending {e : Ty} (sh : PendingShape T e) (id : Nat) (x : Ty.den
     { handle := sh.handle, payload := sh.payload, result := sh.result, rejection := sh.rejection, value := y.2.1,
       ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1 }⟩
 
+end
 
-def requesterShapes {O N : Type} (v : ServiceIn T O N) : List ((ks : List Ty) × RequesterShape ks × List (AnySite T)) :=
-  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.uses sitesC⟩) ++
-    v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
+/-- What starts a request, each with the sites it reaches, read from the table `S` of them. -/
+def requesterShapes {O N : Type} (S : Vector (List (AnySite T)) T.size) (v : ServiceIn T O N) : List
+    ((ks : List Ty) × RequesterShape ks × List (AnySite T)) :=
+  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.entry S⟩) ++
+    v.reactions.map fun x => ⟨[], .reaction x.name, x.react.entry S⟩
 
 def externalShapesAt (declared : List (String × (ExternalDeclaredV T))) (e : Ty) (sites : List (AnySite T)) : List (ExternalShape T e) :=
   declared.flatMap fun (x, d) =>
@@ -119,7 +126,7 @@ def externalShapes {O N : Type} (v : ServiceIn T O N) (sites : List (AnySite T))
   externalShapesAt v.declared v.event sites
 
 def allShapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
-  (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
+  (requesterShapes (T.code.uses sitesC) v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isStructureFree T = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
@@ -133,13 +140,13 @@ structure ShapeKey where
   payload : Ty
   result : Ty
   rejection : Option Ty
-  ensures : Option (SiteId × List Ty)
-  response : SiteId × List Ty
+  ensures : Option SiteName
+  response : SiteName
 deriving DecidableEq
 
 def PendingShape.key {e : Ty} (sh : PendingShape T e) : ShapeKey :=
   ⟨sh.requester.key, sh.external, sh.handle, sh.payload, sh.result, sh.rejection,
-    sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onResponse.site, sh.responseΓ)⟩
+    sh.ensures.get?.map (·.2.source.1), sh.onResponse.source.1⟩
 
 def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.event) :=
   dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
@@ -284,7 +291,7 @@ def PendingShape.InSites {e : Ty} (P : List (AnySite T)) (sh : PendingShape T e)
   sh.onResponse.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
 theorem shapes_from {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.event} (h : sh ∈ allShapes v) :
-    ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
+    ∃ x ∈ requesterShapes (T.code.uses sitesC) v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
   simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h
   refine ⟨⟨ks, snd, S⟩, hS, ?_⟩
