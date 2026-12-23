@@ -155,6 +155,15 @@ for v in edited listed typed types-module moved; do same plain "$v" "an edit tha
 for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
 done
+# Where the spec is written reaches no question: with every line indented otherwise and a comment after each, the spec
+# proves the same from the first text's cache, which gains no script.
+run respaced determinism/edits/src prove m --model model
+cp "$work/respaced/out.jsonl" "$work/respaced/first"
+scripts respaced >"$work/respaced/scripts"
+awk '/^$/ { print "\n"; next } { print "   " $0 " // moved" }' "$tests/determinism/edits/src/m.gleam" >"$work/respaced/src/m.gleam"
+rerun respaced prove m --model model
+cmp -s "$work/respaced/first" "$work/respaced/out.jsonl" || fail "moving the spec's text changed the lines"
+scripts respaced | cmp -s - "$work/respaced/scripts" || fail "moving the spec's text changed a script"
 for v in rejecting helper; do
   sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*"kind":"\(Target\.[A-Za-z]*\)".*/\2 \1/p;}' "$work/$v/out.jsonl" >"$work/$v/targets"
 done
