@@ -520,7 +520,7 @@ theorem defaultsS_isSome (hL : SortedLayout L T) : {item : List Ty} → (∀ t �
     obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL (item := ts) fun u hu => h u (by simp [hu]))
     simp [G.defaultsS, hb, hbs]
 
-/-- Structure-free types have their defaults in a layout without requests too. -/
+/-- Structure-free types hold no request, so their defaults need no `SortedLayout`. -/
 theorem defaultsS_isSome_isStructureFree {D : Dsl → List Ty → Prop} : {item : List Ty} →
     (∀ t ∈ item, L.HasWith D T t ∧ t.sorted T = true ∧ t.isStructureFree T = true) → (G.defaultsS L T item).isSome
   | [], _ => rfl
@@ -832,7 +832,7 @@ def _root_.Tazuna.Ir.OwnKind.NamedBy {e : Ty} (h : HandleSite) (k : OwnKind T e)
   | .query o => ∃ r, h = .ownQuery k.handle r k.payload o
 
 /-- The layout `L` holds every own kind that a request sent at `w` may be of: one named by a handle of `H` whose
-`on_response` is a site of `P`. -/
+`on_response` is a site of `P` and whose fields have sorts. -/
 def _root_.Tazuna.Ir.SendSite.Covered (L : Layout T) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : Prop :=
   ∀ (e : Ty) (k : OwnKind T e), (∃ h ∈ w.handlesIn H, k.NamedBy h) → k.site ∈ w.sitesIn P → Ty.sorteds T k.fields = true →
     ⟨e, .own k⟩ ∈ L.requests
@@ -878,7 +878,8 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
 theorem sound_needLazy {α : Type} {r : Unit → EncodeGap} {o : Option α} (h : o = none → (r ()).Placed W) :
     Sound W (fun a => o = some a) (needLazy r o) := by rw [needLazy_eq]; exact sound_need h
 
-/-- A request is encoded with no unplaced gap where the layout has its kind and its fields are. -/
+/-- A request is encoded with no unplaced gap where its fields are, if the layout has its kind whenever the kind's fields
+have sorts. -/
 theorem requestT_sound {e : Ty} (k : RequestKind T e) {fields : BuildE t ArgsIn} (hL : SortedLayout L T)
     (he : Avail L T (.dsl .request [e])) (hk : Ty.sorteds T k.fields = true → ⟨e, k⟩ ∈ L.requests)
     (hf : k ∈ L.requests.ofEvent e → LayoutTypes.HasWiths L (fun _ _ => True) T k.fields → GapsOk W fields) :

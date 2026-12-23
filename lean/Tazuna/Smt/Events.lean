@@ -100,7 +100,6 @@ theorem RunningIn.ite_keeps {t : TermTable} (c : TmIn t .bool) (R R' : RunningIn
 
 end
 
-/-- Every term of the events' output is in `X`. -/
 structure EventsOut.Valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (X : TermTable) (o : EventsOut L v lf) : Prop
     extends o.toRunning.Valid X where
   news : AllIn (SlotOf PendingSlot.slot) X o.news

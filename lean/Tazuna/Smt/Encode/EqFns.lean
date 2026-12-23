@@ -165,7 +165,6 @@ theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
     simp [hb, this, Val.toBool]
 end G
 
-/-- The tests of a list of types. -/
 def EqFns (L : LayoutTypes) : List Ty → Type
   | [] => Unit
   | a :: ts => EqT (L.sort a) × EqFns L ts

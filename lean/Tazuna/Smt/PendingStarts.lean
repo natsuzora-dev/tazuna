@@ -65,7 +65,6 @@ def SendsIn.append {L : Layout T} {e : Ty} {t u : TermTable} (a : SendsIn L e t)
 @[inline] def SendsIn.lift {L : Layout T} {e : Ty} {t u : TermTable} (s : SendsIn L e t) (h : t.Le u) : SendsIn L e u :=
   ⟨s.news.lift h, s.nextId.lift h, s.owns.lift h, s.queued.lift h⟩
 
-/-- A machine's start slots in `t`. -/
 abbrev StartsIn (L : Layout T) {d e : Ty} (m : MachineV T d e) := SlotsBy (StartSlot.slot (L := L) (m := m))
 
 section

@@ -9,7 +9,6 @@ open Tazuna.Ir
 namespace LayoutTypes
 variable {T : TypeTable}
 
-/-- Every type of `L` has a sort under the table `T`. -/
 def AllSorted (L : LayoutTypes) (T : TypeTable) : Prop := ∀ p ∈ L.types, p.1.sorted T = true
 
 theorem allSorted_push {L : LayoutTypes} (h : AllSorted L T) {t : Ty} (ht : t.sorted T = true) (n : Nat) :
@@ -201,7 +200,6 @@ theorem sent_own_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spe
   · exact hp
   · exact k.site.site.captures.within
 
-/-- The fields of the service's kinds are within the spec's table. -/
 theorem requestKinds_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) :
     ∀ k ∈ requestKinds lf, ∀ t ∈ k.2.fields, t.within T.has = true
   | ⟨_, .external _⟩, hk => by

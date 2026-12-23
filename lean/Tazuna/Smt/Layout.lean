@@ -83,7 +83,6 @@ abbrev RequestKinds (T : Ir.Signatures) := List ((e : Ty) × RequestKind T e)
 
 namespace RequestKinds
 
-/-- The kinds of the event type `e`, in the order of their constructors. -/
 def ofEvent (K : RequestKinds T) (e : Ty) : List (RequestKind T e) :=
   K.filterMap fun ⟨u, k⟩ => (Ty.same u e).map fun ⟨h⟩ => h ▸ k
 
@@ -122,7 +121,7 @@ theorem owns_places (K : RequestKinds T) (e : Ty) : (K.owns e).Pairwise fun a b 
 
 end RequestKinds
 
-/-- A service's layout: its datatypes, the kinds of request it makes, and what its state writes. -/
+/-- A service's layout: its datatypes, the kinds of request it makes, and the bounds written for its state. -/
 structure Layout (T : Ir.Signatures) extends LayoutTypes where
   requests : RequestKinds T
   written : Written
@@ -423,7 +422,7 @@ theorem addTyWith_fn {T : TypeTable} {L : LayoutTypes} {ps : List Ty} {r : Ty} :
 
 variable (F : Ty → List (List Ty))
 
-/-- The request type of the event `e`, whose constructors have the fields `F e`. -/
+/-- Adds the request type of the event `e`, whose constructors have the fields `F e`, after the types of those fields. -/
 def addRequest (T : TypeTable) (L : LayoutTypes) (e : Ty) : LayoutTypes :=
   ((F e).foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L).push (.dsl .request [e])
 

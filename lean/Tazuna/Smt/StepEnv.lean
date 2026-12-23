@@ -37,7 +37,6 @@ def StepEnv.of (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTab
 instance {L : Layout T} {d e : Ty} {m : MachineV T d e} : Stays fun X (me : MachineEnv L m) => me.Ok X :=
   ⟨fun h hle => ⟨h.code.le hle, h.checks.le hle, h.stateDefault.le hle, h.keyDefault.le hle⟩⟩
 
-/-- What each machine's environment built in `X` means. -/
 def MachineEnvsOk {L : Layout T} {d e : Ty} {ms : List (MachineV T d e)} (X : TermTable) (mes : PerMachine (MachineEnv L) ms) : Prop :=
   ∀ p ∈ mes.toSigma, p.2.Ok X
 
@@ -90,7 +89,6 @@ def ownTarget (v : ServiceV T) : (k : OwnKind T v.event) → Option (OwnTarget v
     | some ⟨x, hx, hi, ho⟩ => some (.ofQuery n x hx hi ho hf s h)
     | none => none
 
-/-- The codes of an own kind's handlers: its command's or its query's. -/
 abbrev OwnTarget.Code (L : Layout T) {v : ServiceV T} {k : OwnKind T v.event} : OwnTarget v k → Type
   | .command _ x .. => CommandCode L x
   | .query _ x .. => QueryCode L x
@@ -130,7 +128,6 @@ theorem OwnTarget.response_termCoded (tys : TermTys v) : OwnTarget v k → [k.ru
   | .command .. => rfl
   | .query _ x hx .. => by simp [(tys.ownQueries x hx).2]
 
-/-- What an own kind's entry built in `X` means: its handlers' codes and its site's function. -/
 structure OwnEntry.Ok (X : TermTable) (e : OwnEntry L v k) : Prop where
   code : e.target.CodeOk X e.code
   onResponse : SiteDef.Ok X k.onResponse.2 e.onResponse
@@ -169,7 +166,6 @@ section
 variable {L : Layout T} {ds : List (String × ExternalDeclaredV T)} {i o : Ty}
 open TermTable
 
-/-- What a request's `ensures` defined in `X` means: its site's function. -/
 def EnsuresDef.Ok (X : TermTable) : {j : Option Ty} → {k : Ensures (SiteOf T) i o j} → EnsuresDef L k → Prop
   | _, .command, _ => True
   | _, .query s, d => SiteDef.Ok X s.2 d
@@ -185,7 +181,6 @@ def EnsuresDef.of {t : TermTable} (gs : GlobalTable L t) (h : i.termCoded = true
   | _, .command => .pure (.ok ⟨(), trivial⟩)
   | _, .query s => s.2.define gs (by simp [h]) rfl
 
-/-- What a pending request's response handlers defined in `X` mean: each its site's function. -/
 structure ResponseDefs.Ok (X : TermTable) {e : Ty} {sh : PendingShape T ds e} (rd : ResponseDefs L sh) : Prop where
   onResponse : SiteDef.Ok X sh.onResponse.2 rd.onResponse
   ensures : rd.ensures.Ok X

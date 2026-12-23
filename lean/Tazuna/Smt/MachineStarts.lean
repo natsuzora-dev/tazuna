@@ -6,7 +6,6 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-/-- A start slot in `t`. -/
 abbrev StartIn (L : Layout T) {d e : Ty} (m : MachineV T d e) := In (SlotOf (StartSlot.slot (L := L) (m := m)))
 
 namespace StartIn

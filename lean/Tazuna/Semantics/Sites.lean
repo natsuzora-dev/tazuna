@@ -124,7 +124,6 @@ theorem ExternalKind.eq_of_request {e : Ty} {k k' : ExternalKind T e} {x : (Ty.t
   | query f => cases ens' with
     | query f' => cases SiteOf.eq_of_fn (Ensures.query.inj (eq_of_heq he)); rfl
 
-/-- What an own request runs: an own command with its rejection, or an own query with its result. -/
 inductive OwnRuns where
   | command (rejection : Ty)
   | query (result : Ty)
@@ -134,7 +133,7 @@ abbrev OwnRuns.response : OwnRuns → Ty
   | .command j => Ty.result Ty.nil j
   | .query o => o
 
-/-- A kind of request that runs an own command or own query of the service. -/
+/-- A kind of request that runs an own command or own query. -/
 structure OwnKind (T : Signatures) (e : Ty) where
   handle : HandleName
   payload : Ty
@@ -156,14 +155,13 @@ def OwnKind.request {e : Ty} : (k : OwnKind T e) → (Ty.tuple k.fields).den0 T 
   | ⟨n, i, .command j, s, h⟩, (x, env, ()) => .command n i j x (s.2.fn env) h
   | ⟨n, i, .query o, s, h⟩, (x, env, ()) => .query n i o x (s.2.fn env) h
 
-/-- The types a step meets in running a request of the kind: what its response is read from, and what the site captured. -/
+/-- The types a step meets in running a request of the kind: what a command's response is
+read from (`useTys` lists a query's result), and what the site captured. -/
 def OwnKind.stepTys {e : Ty} (k : OwnKind T e) : List Ty :=
   (match k.runs with
     | .command j => [Ty.nil, Ty.result Ty.nil j]
     | .query _ => []) ++ [.tuple k.onResponse.1]
 
-/-- A kind of request the service makes. A request of the kind is coded by the constructor at the kind's place among
-those of its event type, whose fields are the payload and what each function captured. -/
 inductive RequestKind (T : Signatures) (e : Ty) where
   | external (k : ExternalKind T e)
   | own (k : OwnKind T e)
@@ -294,7 +292,6 @@ theorem mem_externalKindsAt {e : Ty} {S : List (AnySite T)} {k : ExternalKind T 
         exact List.mem_flatMap.2 ⟨f, mem_sitesOf.2 (he f rfl), List.mem_map.2 ⟨s, mem_sitesOf.2 hs, rfl⟩⟩
     | _ => cases j <;> simp [DeclaredV.kind] at hby
 
-/-- What the external declares is what the kind asks for. -/
 theorem ExternalShape.declared {e : Ty} (sh : ExternalShape T ds e) :
     ∃ d, (sh.external, d) ∈ ds ∧ d.wireTypes = [sh.payload, sh.result] ++ sh.rejection.toList := by
   obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned

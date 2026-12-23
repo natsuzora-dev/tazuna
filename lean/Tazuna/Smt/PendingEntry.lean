@@ -49,7 +49,6 @@ theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
 section
 variable {ds : List (String × ExternalDeclaredV T)} {e : Ty} {L : Layout T}
 
-/-- The shape is of a request of the kind `k` that `r` makes. -/
 def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape T ds e) (r : RequesterShape T) (k : ExternalKind T e) : Bool :=
   decide (sh.requester = r ∧ sh.toExternalKind = k)
 
@@ -105,8 +104,9 @@ def entryAt {t : TermTable} (dE dP dk : Nat) (keyT : ArgsIn t) (req : TmIn t (.d
   (G.sel (s := L.sort (.tuple k.responseΓ)) dE i 2 (req.lift (by le_chain))).bind fun h4 c =>
   G.ctor dP j (.cons (key.lift (by le_chain)) <| .cons (a.lift (by le_chain)) <| .cons (b.lift h4) <| .cons c .nil)
 
-/-- A term by the constructor `i` of `dE` that `req` has: `one` of what `js` gives it, or `dflt` where `js` gives it
-nothing. `one` is a parameter so that this unfolds without it. -/
+/-- A term by the constructor `i` of `dE` that `req` has: `one` of what `js` gives it. The last constructor `js` gives
+something is not tested for, so one it gives nothing gets that term too. `dflt` is the term only where `js` gives nothing
+to any. `one` is a parameter so that this unfolds without it. -/
 def byConstructor {α : Type} {s : SmtSort} (dE : Nat)
     (one : {u : TermTable} → ArgsIn u → TmIn u (.dt dE) → α → Nat → Build u (TmIn · s)) :
     {t : TermTable} → TmIn t s → ArgsIn t → TmIn t (.dt dE) → Nat → List (Option α) → Build t (TmIn · s)

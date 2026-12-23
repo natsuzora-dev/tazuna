@@ -1503,7 +1503,8 @@ theorem eventDecl_some {v : ServiceV T} {name : DeclaredName} (h : eventDecl v =
   · rename_i j a he; cases h; exact ⟨a, he⟩
   · cases h
 
-/-- The sites that make the events a step writes: each command's and own command's `decide`, and each `on_response`.
+/-- The sites that may make the events a step writes: each command's and own command's `decide`, and every site of the
+program that has the type of an `on_response` for the service's event.
 A subscription's `wrap` is none: the event it makes of an event line's value is applied, never written. -/
 def eventSites (v : ServiceV T) : List (AnySite T) :=
   v.commands.map (·.decide.asSite) ++ v.ownCommands.map (·.decide.asSite) ++

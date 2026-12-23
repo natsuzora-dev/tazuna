@@ -8,7 +8,6 @@ variable {T : Program}
 def FromRequester (v : ServiceV T) (x : Requester T × RequestV T v.event) : Prop :=
   ∃ r S, (r, S) ∈ requesterShapes v ∧ (∃ kv, x.1 = r.requester kv) ∧ x.2.Reach S
 
-/-- The kind of an external request and the request's place in it. -/
 theorem ExternalRequestV.of_kind {e : Ty} {S : List (AnySite T)} (r : ExternalRequestV T e) (hr : (RequestV.external r).Reach S) :
     ∃ (k : ExternalKind T e) (y : (Ty.tuple k.fields).den0 T), k.request y = r ∧ k.InSites S := by
   obtain ⟨hA, hE⟩ := hr

@@ -36,10 +36,8 @@ structure InstanceSlot (L : Layout T) {d e : Ty} (m : MachineV T d e) where
 def InstanceSlot.slot {L : Layout T} {d e : Ty} {m : MachineV T d e} (s : InstanceSlot L m) : Slot [L.sort m.key, L.sort m.state] :=
   (s.flag, s.key, s.entry, ())
 
-/-- An instance slot in `t`. -/
 abbrev InstIn (L : Layout T) {d e : Ty} (m : MachineV T d e) := In (SlotOf (InstanceSlot.slot (L := L) (m := m)))
 
-/-- A machine's instance slots in `t`. -/
 abbrev InstsIn (L : Layout T) {d e : Ty} (m : MachineV T d e) := SlotsBy (InstanceSlot.slot (L := L) (m := m))
 
 namespace InstIn
@@ -243,14 +241,12 @@ def eqOf (L : Layout T) (a : Ty) {t : TermTable} :
   sure (bindE (G.eqFn L T a) fun _ eq => .pure (.ok eq.val)) (.bind (KeepsOk.forall fun M => G.eqFn_keeps (M := M) a) fun _ eq h X hX _ e => by
     cases e; exact ⟨eq.val.keep eq.valid hX, fun M => (h _ (.refl _) M).2⟩)
 
-/-- The empty list of a type's values. -/
 def nilOf (L : Layout T) (a : Ty) {t : TermTable} :
     BuildE t (In (TermOf L (.list a) [])) :=
   sure (bindE (G.listOf L T a ⟨[], fun _ h => nomatch h⟩) fun _ r => .pure (.ok r.1.tm))
     (.bind (KeepsOk.forall fun M => G.listOf_keeps (M := M) _) fun _ r h X hX _ e => by
       cases e; exact ⟨r.1.valid.le hX, fun M => (h X hX M).1 [] trivial ((h X hX M).2.2 (Nat.zero_le _))⟩)
 
-/-- The machine's initial state. -/
 def MachineV.initT (L : Layout T) (m : MachineV T d e) {t : TermTable} : BuildE t (In (TermOf L m.state (Ty.up _ m.state_isStructureFree m.initial))) :=
   bindE (orGap (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) fun _ x =>
     .pure (.ok ⟨x.1.tm, x.1.valid, x.2⟩)
@@ -309,7 +305,6 @@ structure ReactOut (L : Layout T) (m : MachineV T d e) where
   table : Tm (L.sort m.table)
   starts : List (StartSlot L m)
 
-/-- A reaction's out lines are in `X`. -/
 structure ReactOut.Valid {L : Layout T} {m : MachineV T d e} (X : TermTable) (o : ReactOut L m) : Prop where
   table : o.table.Valid X
   starts : AllIn (SlotOf StartSlot.slot) X o.starts

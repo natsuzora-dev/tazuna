@@ -10,7 +10,6 @@ variable {T : Signatures} {L : Layout T} {t : TermTable}
 /-- The `i`th type argument. -/
 abbrev argOf (args : List Ty) (i : Nat) : Ty := (Ty.param i).inst args
 
-/-- A built-in of plain type arguments has a plain `i`th one. -/
 theorem plainArg {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) (i : Nat) :
     (argOf args i).isStructureFree T = true :=
   (Ty.isStructureFree_inst (Prim.structureFreeOf h hp) (.param i)).trans rfl

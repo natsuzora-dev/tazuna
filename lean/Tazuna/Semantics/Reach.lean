@@ -3,8 +3,9 @@ import Tazuna.Semantics.Placed
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Rename
 
-/-! What a run can reach: every kept function a value holds is one of the sites `P`, and every construct it names is one the
-IR writes (`W`). A step keeps it. -/
+/-! What a run can reach: each function that a value's closures, external query handles and requests keep is one of the
+sites `P`, and every construct the value names is one the IR writes (`W`). Evaluation keeps it, of an expression whose own
+sites are in `P` (`ExprAt.reach`). -/
 
 namespace Tazuna.Ir
 
@@ -165,8 +166,9 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .spec, _, s => (s : UnresolvedSpec T).Placed W
   | _, _, _ => True
 
-/-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of `P`,
-and `W` holds of each construct the value names. -/
+/-- Each function that the value's closures, external query handles and requests keep is a site of `P`, and `W` holds of
+each construct the value names. A function's value does so where its result does at all arguments that do. The functions of
+the other `tazuna` values, such as a command's, are not asked about. -/
 def Reach : (t : Ty) → t.den T → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Reach t x
