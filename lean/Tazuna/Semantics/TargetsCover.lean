@@ -127,8 +127,8 @@ theorem classes_covered {P : List (AnySite T)} {W : NodeRef → Prop} {v : Servi
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
 theorem targets_cover {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} [Runnable v]
-    (chk : Ir.Checked P W v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
+    (hv : v.Reach P W) {s : State v} (hs : Step.PendingInv P s) (x : Input v) :
     ∀ c ∈ classes v x (step v s x), c ∈ targets P v (ruleNamesOf v) :=
-  classes_covered chk.reach (rulesListed_ofIr v) hs x
+  classes_covered hv (rulesListed_ofIr v) hs x
 
 end Tazuna.Ir

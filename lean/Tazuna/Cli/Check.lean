@@ -194,12 +194,15 @@ def Refusal.distinct (lines : Refusal) : Refusal := lines.eraseDupsBy fun a b =>
 
 /-- check of the spec `s` that a function of the program evaluates to: the spec it resolves (`UnresolvedSpec.resolve`)
 when it has no finding. -/
-private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Placed places.Writes) (s : Ir.UnresolvedSpec T)
-    (hreach : s.Reach T.sites places.Writes) (hself : ∀ R, ∀ v ∈ s.services, v.Self R) (hsQ : s.TysWithin (Ty.Ok T true)) :
+private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Placed places.Writes)
+    (root : T.Global (.fn [] Ir.Ty.spec)) (s : Ir.UnresolvedSpec T)
+    (reaches : ∀ P, (∀ x ∈ root.2.entry (T.code.uses Ir.sitesC), x ∈ P) → s.Reach P places.Writes)
+    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) (hsQ : s.TysWithin (Ty.Ok T true)) :
     Except Refusal { c : Ir.CheckedSpec T places.Writes // ∃ h, c.spec = s.resolve h } :=
+  have hreach := reaches T.sites fun x _ => Ir.AnySite.mem_sites x
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ T.freshLabels) ++
-    (T.outsideNameRules ++ T.freshNameRules) ++ freshLabelRules s
+    (T.outsideNameRules root ++ T.freshNameRules) ++ freshLabelRules s
   have hnames : ∀ f ∈ nameFindings, places.Writes f.ref := by
     intro f hf
     simp only [nameFindings, List.mem_append] at hf
@@ -209,7 +212,7 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
     · exact Ir.caseNameRules_placed hplaced.declared f hf
     · exact Ir.nameCharacterRules_placed (fun x hx => (List.mem_append.1 hx).elim (Ir.UnresolvedSpec.givenNames_placed hreach x)
         (Ir.Program.freshLabels_placed hplaced.code x)) f hf
-    · exact Ir.Program.outsideNameRules_placed hplaced.code f hf
+    · exact Ir.Program.outsideNameRules_placed hplaced.code root f hf
     · exact Ir.Program.freshNameRules_placed hplaced.code f hf
     · exact freshLabelRules_placed hplaced.code f hf
   let U := T.uses
@@ -217,7 +220,13 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
   | [], [] =>
     .ok ⟨{
       loaded := p
+      root
       spec := Ir.UnresolvedSpec.resolveChecked h
+      sites := root.2.entry U.sites
+      sites_eq := rfl
+      reach := fun v hv => by
+        obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
+        exact Ir.UnresolvedService.reach_resolve ((reaches _ fun _ h => h).services u hu)
       placed := hplaced.code
       checked := Ir.check_ok p hreach.services hsQ h
       handles := fun x hx => by
@@ -260,9 +269,9 @@ theorem _root_.Tazuna.Ir.Load.SpecLoad.model_reach (root : s.program.Global Ir.L
   Ir.Reach_dsl.1 (Ir.Reach_fn.1 (Ir.Program.reach_look _ _ s.rooted.placed.code root fun x _ => Ir.AnySite.mem_sites x) () trivial)
 
 private def specOf : Except Refusal { c : Ir.CheckedSpec s.program s.places.Writes // ∃ h, c.spec = s.spec.resolve h } :=
-  checkedOf s.places s.rooted.loaded s.rooted.placed s.spec
-    (reach_canon (Ir.Reach_dsl.1
-      (Ir.Reach_fn.1 (Ir.Program.reach_look _ _ s.rooted.placed.code s.rooted.root fun x _ => Ir.AnySite.mem_sites x) () trivial)))
+  checkedOf s.places s.rooted.loaded s.rooted.placed s.rooted.root s.spec
+    (fun _ hP => reach_canon (Ir.Reach_dsl.1
+      (Ir.Reach_fn.1 (Ir.Program.reach_look _ _ s.rooted.placed.code s.rooted.root hP) () trivial)))
     (self_canon fun R => Ir.Ty.relWith_dsl.1
       (Ir.Ty.relWith_fn.1 (Ir.Program.look_rel (R := R) s.program s.rooted.root) () () trivial) rfl)
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.TysIn_dsl.1
@@ -316,7 +325,7 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
   if hg : built.all (·.2.passes) = true then
     if hi : built.all (fun x => initFits x.2.L x.2.lf) = true then
       let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-        (Explore.untried (triesOf (scope v hv).1 v) v).map fun (k, fs) =>
+        (Explore.untried (triesOf c (scope v hv).1 v) v).map fun (k, fs) =>
           ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
             (fs.map fun (path, l) => (path, l.name))⟩
       unless missing.isEmpty do throw missing

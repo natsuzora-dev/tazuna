@@ -316,14 +316,14 @@ section
 variable (h : T.code.Placed W)
 include h
 
-theorem Program.placed_primUses {want : Prim → Bool} {among : Signature → Bool} : ∀ u ∈ T.primUses want among, W u.ref := by
+theorem Program.placed_primUses {want : Prim → Bool} {among : Fin T.size → Bool} : ∀ u ∈ T.primUses want among, W u.ref := by
   intro u hu
   obtain ⟨k, -, hu⟩ := List.mem_flatMap.1 hu
   split at hu
   · exact ExprAt.placed_primUses _ (Code.placed_body h k k.2) u hu
   · cases hu
 
-theorem Program.outsideNameRules_placed : ∀ f ∈ T.outsideNameRules, W f.ref := by
+theorem Program.outsideNameRules_placed (spec : T.Global (.fn [] Ty.spec)) : ∀ f ∈ T.outsideNameRules spec, W f.ref := by
   intro f hf
   obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
   have := Program.placed_primUses h u hu

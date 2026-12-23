@@ -121,7 +121,13 @@ services and of each handle the program makes; and that each service's parts rel
 renaming, as evaluating the spec's function relates it to itself (`Program.look_rel`). -/
 structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   loaded : Loaded T
+  /-- The function that returns the spec. The program holds the model functions beside it. -/
+  root : T.Global (.fn [] Ty.spec)
   spec : SpecV T
+  /-- The sites the spec function reaches, which are all a service's values name. -/
+  sites : List (AnySite T)
+  sites_eq : sites = root.2.entry (T.code.uses sitesC)
+  reach : ∀ v ∈ spec.services, v.Reach sites W
   placed : T.code.Placed W
   checked : ∀ v ∈ spec.services, Checked T.sites W v
   handles : ∀ h ∈ T.code.collect handlesC, h.Named spec

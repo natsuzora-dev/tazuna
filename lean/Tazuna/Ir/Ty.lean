@@ -301,11 +301,6 @@ def nowField (p : PreludeTy) : Option Nat :=
 
 end PreludeTy
 
-def Ty.ofModel : Ty → Bool
-  | .fn _ r => r.ofModel
-  | .dsl k _ => k == .model || k == .scope || k == .values || k == .budgets
-  | _ => false
-
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true
   | .int | .str | .bool | .id | .span => rfl

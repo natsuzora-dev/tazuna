@@ -598,28 +598,36 @@ end
 
 end
 
+/-- Which definitions `root` reaches, itself among them. A definition names only earlier ones, so one pass from the
+last to the first marks them all. -/
+def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : Vector Bool T.size :=
+  (List.finRange T.size).foldr (fun k marks =>
+      if marks[k.1]'k.2 then
+        let e := T.code.body k k.2
+        let marks := e.globals.foldl (fun m g => m.set g.2.2.place true (Nat.lt_trans g.2.2.place_lt k.2)) marks
+        e.sites.foldl (fun m r => m.set r.2.2.2.place true (Nat.lt_trans r.2.2.2.place_lt k.2)) marks
+      else marks)
+    ((Vector.replicate T.size false).set root.place true root.place_lt)
+
 /-- The built-ins `want` keeps that the definitions `among` keeps name. -/
-def Program.primUses (T : Program) (want : Prim → Bool) (among : Signature → Bool) : List PrimUse :=
+def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size → Bool) : List PrimUse :=
   let consts := T.code.consts
   (List.finRange T.size).flatMap fun (k : Fin T.size) =>
-    if among (T.signatures[k.1]'k.2) then (T.code.body k k.2).primUses (·.2.entry consts) want else []
+    if among k then (T.code.body k k.2).primUses (·.2.entry consts) want else []
 
-/-- Whether a definition is one of a model's, or a site in one. -/
-def Signatures.ofModel (T : Signatures) : Signature → Bool
-  | .global _ t => t.ofModel
-  | .site n _ _ => match T.places[DefName.global n.global]? with
-    | some k => T.signatures[k]?.any (·.ty.ofModel)
-    | none => false
+/-- The built-ins `want` keeps that the spec function `spec` reaches: those only a model function reaches are not the
+spec's. -/
+def Program.specPrimUses (T : Program) (spec : T.Global (.fn [] Ty.spec)) (want : Prim → Bool) : List PrimUse :=
+  let reached := T.reachedFrom spec.2
+  T.primUses want (reached[·])
 
-def Program.stepPrimUses (T : Program) (want : Prim → Bool) : List PrimUse := T.primUses want (!T.ofModel ·)
-
-def Program.outsideNames (T : Program) : List (Option Str) :=
-  (T.stepPrimUses (· == .outsideId)).map fun
+def Program.outsideNames (T : Program) (spec : T.Global (.fn [] Ty.spec)) : List (Option Str) :=
+  (T.specPrimUses spec (· == .outsideId)).map fun
     | .call _ (.lit (.str s) :: _) _ => some s
     | _ => none
 
-def Program.outsideNameRules (T : Program) : List Finding :=
-  (T.stepPrimUses (· == .outsideId)).filterMap fun
+def Program.outsideNameRules (T : Program) (spec : T.Global (.fn [] Ty.spec)) : List Finding :=
+  (T.specPrimUses spec (· == .outsideId)).filterMap fun
     | .call _ (.lit (.str _) :: _) _ => none
     | u => some ⟨u.ref, .nameNotLiteral .outsideId⟩
 
