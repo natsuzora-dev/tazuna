@@ -152,11 +152,11 @@ include hK
 
 theorem kindAvail {lf : LayoutFacts v} (k : StepKind v) : KindAvail (bnd := bnd) v lf k := by
   refine ⟨?_, valueTys_keysKeyable hK k⟩
-  have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (Layout.kindsOf lf))
+  have lay := fun {t : Ty} (hu : t ∈ stepTys v ++ reachTys lf.uses v bnd ++ useTys lf (requestKinds lf))
       (hw : t.within T.has = true) =>
     (⟨hw, avail_layout lf bnd hu⟩ :
       t.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table t)
-  have use := fun {t : Ty} (hu : t ∈ useTys lf (Layout.kindsOf lf)) => lay (List.mem_append_right _ hu)
+  have use := fun {t : Ty} (hu : t ∈ useTys lf (requestKinds lf)) => lay (List.mem_append_right _ hu)
   have hint : Ty.int.within T.has = true ∧ Avail (Layout.ofService lf bnd) lf.table .int :=
     ⟨rfl, avail_int⟩
   have hcaller := lay (t := v.caller) (List.mem_append_left _ (List.mem_append_left _ (by simp [stepTys])))

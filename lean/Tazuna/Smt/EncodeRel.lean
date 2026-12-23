@@ -146,7 +146,7 @@ section
 variable (X : TermTable) (M : SolverModel) {T : Ir.Signatures} (L : Layout T)
 
 def RequestRel {e : Ty} (r : RequestV T e) (v : Val) : Prop :=
-  ∃ d n i k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ (L.requestsOf e)[i]? = some k ∧ v = .ctor d i vals ∧
+  ∃ d n i k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ (L.requests.ofEvent e)[i]? = some k ∧ v = .ctor d i vals ∧
     k.Holds L r vals
 
 def RelDsl.val : (k : Dsl) → (a : List Ty) → ((Dsl.val T) k a).1 → Val → Prop

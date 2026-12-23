@@ -107,7 +107,7 @@ def lastArms (L : Layout T) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort
     Build t (In (α := Option (LastArms ss out.tm fits.tm)) fun X o => ∀ A, o = some A → A.Ok X) :=
   match h : ss.getLast? with
   | some (.dt e) =>
-    match L.types[e]? >>= L.datatype? L.requestFields tt with
+    match L.types[e]? >>= L.datatype? L.requests.fields tt with
     | some dt =>
       if 2 ≤ dt.ctors.length then
         (G.armsOf out ss.dropLast e dt.ctors).bind fun h1 o =>

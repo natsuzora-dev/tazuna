@@ -83,12 +83,6 @@ theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (SiteOf
   | command => exact .inl rfl
   | query s => exact .inr ⟨s, rfl, rfl⟩
 
-theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (SiteOf T) i o j}
-    {s : (Γ : List Ty) × StructureFreeSite T Γ (Ty.fn [i, responseTy o j] .bool)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
-  cases k with
-  | command => cases h
-  | query f => cases h; rfl
-
 abbrev ExternalKind.ensuresΓ {e : Ty} (k : ExternalKind T e) : List Ty := k.ensures.capturedΓ
 
 abbrev ExternalKind.responseΓ {e : Ty} (k : ExternalKind T e) : List Ty := k.onResponse.1

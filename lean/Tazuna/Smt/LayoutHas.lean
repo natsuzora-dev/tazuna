@@ -387,7 +387,7 @@ namespace Layout
 variable {S : Ir.Signatures} {L : Layout S} {T : TypeTable}
 
 /-- The layout has a datatype for every compound type a value of `t` holds, a request's fields included. -/
-abbrev Has (L : Layout S) (T : TypeTable) (t : Ty) : Prop := L.HasWith (LayoutTypes.HasDsl L.requestFields L T) T t
+abbrev Has (L : Layout S) (T : TypeTable) (t : Ty) : Prop := L.HasWith (LayoutTypes.HasDsl L.requests.fields L T) T t
 
 /-- Restriction of `Has`: what the layout holds of a type under a pushed table, it holds under the table before. -/
 theorem Has_pull (d : CheckedDecl T.has) {t : Ty} (h : L.Has (T.push d) t) : L.Has T t :=

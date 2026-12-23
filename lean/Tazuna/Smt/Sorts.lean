@@ -19,13 +19,13 @@ section
 variable {S : Signatures} {L : Layout S}
 
 theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? T = some dts) {t : Ty} {x : Nat × Nat}
-    (h : L.find? t = some x) : (L.datatype? L.requestFields T (t, x.2)).isSome = true := by
+    (h : L.find? t = some x) : (L.datatype? L.requests.fields T (t, x.2)).isSome = true := by
   simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at h
   obtain ⟨⟨⟨u, m⟩, j⟩, hfind, rfl⟩ := h
   have hu := eq_of_same (by simpa using List.find?_some hfind)
   subst hu
-  have hall := mapM_isSome (L.datatype? L.requestFields T) L.types
-  rw [show L.types.mapM (L.datatype? L.requestFields T) = L.datatypes? T from rfl, hd] at hall
+  have hall := mapM_isSome (L.datatype? L.requests.fields T) L.types
+  rw [show L.types.mapM (L.datatype? L.requests.fields T) = L.datatypes? T from rfl, hd] at hall
   exact List.all_eq_true.1 hall.symm _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
 theorem sort?_found {t : Ty} (h : (L.sort? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
@@ -138,7 +138,7 @@ theorem varSorted_exists (hL : SortedLayout L T) (hd : L.datatypes? T = some dts
   have hsrt : ∀ σ, L.sort? (.dsl .request [e]) = some σ → σ = .dt d := fun σ h => by
     obtain ⟨d', n', hf', rfl⟩ := sort?_dt h (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'; cases hf'; rfl
-  cases hfs : L.requestFields e with
+  cases hfs : L.requests.fields e with
   | nil =>
     refine ⟨.ctor d 0 [], ⟨d, n, 0, [], hf, rfl, .inr ⟨hfs, rfl, rfl⟩⟩, fun dts' σ hd' hσ => ?_⟩
     rw [hsrt σ hσ]

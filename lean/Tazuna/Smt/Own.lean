@@ -9,9 +9,9 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 /-- Whether a request is the service's own. -/
-def isOwnT {L : Layout T} {e : Ty} (K : RequestKeys L e) {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) :
+def isOwnT {L : Layout T} {e : Ty} (K : RequestType L e) {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) :
     Build t (TmIn · .bool) :=
-  G.anyMap K.owns fun h k _ => G.is K.d k.1 ((x.lift h).cast (by rw [K.hd]))
+  G.anyMap K.owns fun h k _ => G.is K.d k.1 ((x.lift h).cast (by rw [← LayoutTypes.dtOf_eq K.h]))
 
 structure OwnSlot (L : Layout T) (e : Ty) where
   flag : Tm .bool
@@ -46,7 +46,7 @@ def ownSlots {L : Layout T} {e : Ty} : {t : TermTable} → (S : List (Slot [L.so
       AllIn.cons_iff.2 ⟨⟨hv.1.1.le (by le_chain), q.valid.le (by le_chain), hv.1.2.1.le (by le_chain), trivial⟩, r.1.valid⟩⟩, r.2)
 
 /-- The slots, each flag also requiring its request to be of the side `own` names: the service's own, or external. -/
-def gateOwn {L : Layout T} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : TermTable} (S : RequestsIn L e t) :
+def gateOwn {L : Layout T} {e : Ty} (K : RequestType L e) (own : Bool) {t : TermTable} (S : RequestsIn L e t) :
     Build t (RequestsIn L e) :=
   G.mapT (V := SlotValid) (F := (SlotIn · _)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
     fun h sl hsl =>
@@ -57,7 +57,7 @@ def gateOwn {L : Layout T} {e : Ty} (K : RequestKeys L e) (own : Bool) {t : Term
       .pure ⟨g, ⟨sl.2, hv.2.le (by le_chain)⟩⟩
 
 /-- The slots' external requests, and the service's own. -/
-def splitItems {L : Layout T} {e : Ty} (K : RequestKeys L e) {t : TermTable} (S : RequestsIn L e t) :
+def splitItems {L : Layout T} {e : Ty} (K : RequestType L e) {t : TermTable} (S : RequestsIn L e t) :
     Build t (fun u => RequestsIn L e u × RequestsIn L e u) :=
   if K.owns.isEmpty then .pure (S, ⟨[], AllIn.nil⟩) else
     (gateOwn K false S).bind fun h1 A => (gateOwn K true (S.lift h1)).bind fun h2 B => .pure (A.lift h2, B)
@@ -104,28 +104,28 @@ theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (RequestV T e)} {q0 : Na
 end
 
 /-- Whether a request is the service's own: the value of `isOwnT` at a request related to it. -/
-theorem isOwn_den (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem isOwn_den (K : RequestType L e)
     {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
     (K.owns.any fun k => z.is K.d k.1) = !x.isExternal := by
-  obtain ⟨_, rfl, _, rfl, _, rfl⟩ := K
+  obtain ⟨⟨dE, nE, hE⟩, _, rfl⟩ := K
   obtain ⟨d, n, i, k, vals, hd, hk, rfl, y, rfl, -⟩ : RequestRel L x z := (RelWith_dsl L).1 h
   obtain rfl : dE = d := find_det hE hd
-  simp only [LayoutTypes.dtOf_eq hE, Val.is, beq_self_eq_true, Bool.true_and]
+  simp only [Val.is, beq_self_eq_true, Bool.true_and]
   cases k with
   | external k =>
     refine List.any_eq_false.2 fun ⟨j, o⟩ ho he => ?_
     obtain rfl : i = j := beq_iff_eq.1 he
-    exact nomatch hk.symm.trans (Layout.mem_ownsOf.1 ho)
-  | own k => exact List.any_eq_true.2 ⟨(i, k), Layout.mem_ownsOf.2 hk, beq_self_eq_true i⟩
+    exact nomatch hk.symm.trans (RequestKinds.mem_owns.1 ho)
+  | own k => exact List.any_eq_true.2 ⟨(i, k), RequestKinds.mem_owns.2 hk, beq_self_eq_true i⟩
 
-theorem isOwnT_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem isOwnT_keeps (K : RequestType L e)
     {t : TermTable} (x : TmIn t (L.sort (.dsl .request [e]))) : (isOwnT K x).Keeps fun X r => ∀ M (y : RequestV T e),
       RelV L (.dsl .request [e]) y (X.den M x.id) → X.den M r.id = .bool !y.isExternal := by
   unfold isOwnT G.anyMap
   refine .bind (G.mapT_keeps (R := fun k X (a : Tm .bool) => ∀ M,
     X.den M a.id = .bool ((X.den M x.id).is K.d k.1)) _ _ fun _ _ _ _ => G.is_keeps _)
     fun _ as has X hX M y hy => ?_
-  rw [G.anyT_keeps _ _ X hX M, ← isOwn_den K hE hy]
+  rw [G.anyT_keeps _ _ X hX M, ← isOwn_den K hy]
   exact congrArg _ (forall2_any (fun k a hk => by rw [hk M]; rfl) (has X ((Build.le _).trans hX))).symm
 
 /-- A slot gated by whether its request is the service's own (`own`) or external: the same request, its flag
@@ -176,11 +176,11 @@ theorem gate_den {X : TermTable} {own : Bool} : {S S' : List (Slot [L.sort (.dsl
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
   | [], [], _, _ :: _, _, h, _ | _ :: _, _ :: _, _, [], _, h, _ => h.elim
 
-theorem gateOwn_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE)) (own : Bool)
+theorem gateOwn_keeps (K : RequestType L e) (own : Bool)
     {t : TermTable} (S : RequestsIn L e t) :
     (gateOwn K own S).Keeps fun X S' => Forall2 (GateOk (T := T) X own) S.val S'.val := by
   refine G.mapT_keeps _ _ fun sl hsl u h => ?_
-  refine .bind (isOwnT_keeps (T := T) K hE _) fun h1 o ho => ?_
+  refine .bind (isOwnT_keeps (T := T) K _) fun h1 o ho => ?_
   refine .bind (Q' := fun X r => ∀ M (y : RequestV T e), RelV L (.dsl .request [e]) y (X.den M sl.2.1.id) →
     X.den M r.id = .bool (own == !y.isExternal)) ?_ fun h2 r hr => .bind (G.and_keeps _ _) fun h3 g hg X hX =>
       ⟨rfl, fun M => ⟨(X.den M r.id).toBool, hg X hX M, fun y hy => by rw [hr X (by le_chain) M y hy]; rfl⟩⟩
@@ -322,12 +322,12 @@ theorem ownRel_append {S S' : List (OwnSlot L e)} {os os' : List (OwnRequestV T 
 
 end
 
-theorem external_of_rel (ho : L.ownsOf e = []) {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
+theorem external_of_rel (ho : L.requests.owns e = []) {x : RequestV T e} {z : Val} (h : RelV L (.dsl .request [e]) x z) :
     x.isExternal = true := by
   obtain ⟨-, -, i, k, -, -, hk, -, y, rfl, -⟩ : RequestRel L x z := (RelWith_dsl L).1 h
   cases k with
   | external => rfl
-  | own k => exact nomatch ho ▸ Layout.mem_ownsOf.2 hk
+  | own k => exact nomatch ho ▸ RequestKinds.mem_owns.2 hk
 
 
 end

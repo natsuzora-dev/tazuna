@@ -217,7 +217,7 @@ where
 def requestT {e : Ty} (k : RequestKind T e) (fields : BuildE t ArgsIn) :
     BuildE t (TmIn · (L.sort (.dsl .request [e]))) :=
   look (Found.of L T (.dsl .request [e])) fun F _ =>
-  look (needLazy (fun _ => lacksKind T k.handle.name k.fields) ((L.requestsOf e).findIdx? (· == k))) fun i _ =>
+  look (needLazy (fun _ => lacksKind T k.handle.name k.fields) ((L.requests.ofEvent e).findIdx? (· == k))) fun i _ =>
   bindE fields fun _ xs => ofG ((ctor F.d i xs).bind fun _ x => .pure (F.termT x))
 
 /-- An external request at a payload and at what its two functions captured. -/

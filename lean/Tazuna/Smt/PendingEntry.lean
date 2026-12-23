@@ -92,7 +92,7 @@ variable (L) in
 /-- At each request kind of the layout, the external kind there and the first of the shapes `shs` that a request of it
 made by `r` has. -/
 def shapeIdxs (shs : List (PendingShape T ds e)) (r : RequesterShape T) : List (Option (ExternalKind T e × Nat)) :=
-  (L.requestsOf e).map fun
+  (L.requests.ofEvent e).map fun
     | .external k => (shs.findIdx? (·.fits r k)).map (k, ·)
     | .own _ => none
 

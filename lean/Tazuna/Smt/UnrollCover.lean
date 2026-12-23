@@ -54,7 +54,7 @@ variable {M : SolverModel} {L : Layout T} {P : List (AnySite T)} {W : NodeRef �
 response type. -/
 theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf)
     (k : Fin (shapes v).length) (j : Fin senv.nT)
-    (hhit : pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true) :
+    (hhit : pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (.int (Int.ofNat to)) = true) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.result = (lf.shape k).result ∧
       p.request.rejection = (lf.shape k).rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
@@ -87,7 +87,7 @@ theorem hit_find (s : State v) {to : Nat} {w : Val} (hpend : PendingRel L lf w s
     rw [hzk'] at hzk
     exact Int.ofNat.inj (Val.int.inj (Val.eq_of_beq _ _ hzk))
   obtain ⟨d', n', hf', hra⟩ := (lf.relV_entry _ _).1 hzv'
-  have hde := find_det hf' senv.hPE
+  have hde := find_det hf' senv.pending.h
   subst d'
   obtain ⟨j', sh', fx, vals, hj', hzv'', -, hpo⟩ := relAlts_pending (L := L) to lf.shapes 0 (lf.entry y.2) zv hra
   have hjk : j' = k := by

@@ -72,10 +72,10 @@ abbrev E (t : Ty) := Expr T 0 [] t
 def svcLayout {T : Program} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat) (tys : List Ty := [])
     (lits : List (Ty × Nat) := []) : Layout T :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
-  let K := Layout.kindsOf lf
+  let K := requestKinds lf
   let types := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v))
-    K.requestFields lf.table {} ((stepTys v ++ reachTys lf.uses v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
-  { K with toLayoutTypes := types }
+    K.fields lf.table {} ((stepTys v ++ reachTys lf.uses v b ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
+  { toLayoutTypes := types, requests := K, written := b.written }
 
 def enc {α : Type} (x : Except EncodeGaps α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"
 
@@ -209,8 +209,8 @@ def responseMScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   boundScript f slots (f.response 0 0)
 
 /-- The own kind of the layout `L` whose handle is `name`. -/
-def Fixture.ownKind (f : Fixture) (L : Layout f.T) (name : String) : Except String { k // k ∈ L.ownsOf f.v.event } :=
-  match (L.ownsOf f.v.event).attach.find? (·.1.2.handle.name == name) with
+def Fixture.ownKind (f : Fixture) (L : Layout f.T) (name : String) : Except String { k // k ∈ L.requests.owns f.v.event } :=
+  match (L.requests.owns f.v.event).attach.find? (·.1.2.handle.name == name) with
   | some k => pure k
   | none => throw s!"{f.v.name}: the layout has no own request {name}"
 
@@ -290,9 +290,9 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let senv ← f.senv L
   let ⟨(_, k), hk⟩ ← f.ownKind L "put_own"
   show Except String AnyScript from match k, senv.owns hk, senv.owns_ok hk, hk with
-  | _, ⟨.command _ x hx ⟨[.int], _⟩ _, _, code, _⟩, hok, hk => do
+  | _, ⟨.command _ x hx _ ⟨[.int], _⟩ _, code, _, tys⟩, hok, _ => do
     let some vars := (stateTys f.v ++ [x.payload]).mapM L.sort? | throw "no sort"
-    let r := ownCommandRun f L senv hx hok.1.1 (senv.own hk (by simp [OwnKind.stepTys])) (senv.own hk (by simp [OwnKind.stepTys])) hok.2
+    let r := ownCommandRun f L senv hx hok.1.1 (tys _ (by simp [OwnKind.stepTys])) (tys _ (by simp [OwnKind.stepTys])) hok.2
       (TermTable.le_fork senv.tab)
     let (S, cond) := r.val
     stateScript f L senv S vars fun {u} _ => (pure [code.2, senv.code.service.apply.fits, cond], u)

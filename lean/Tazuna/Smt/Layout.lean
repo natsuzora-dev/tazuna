@@ -77,40 +77,35 @@ structure LayoutTypes where
   index : Std.HashMap Ty (Nat × Nat) := {}
   index_eq : ∀ t, index[t]? = LayoutTypes.findFrom t types 0 := by intro t; simp [LayoutTypes.findFrom]
 
-/-- A service's layout: its datatypes, and the kinds of requests it makes, each with its event type. -/
-structure Layout (T : Ir.Signatures) extends LayoutTypes where
-  requests : List ((e : Ty) × RequestKind T e) := []
-  written : Written := {}
+/-- The kinds of request a service makes, each with its event type. A kind's constructor is its place among those of its
+event type. -/
+abbrev RequestKinds (T : Ir.Signatures) := List ((e : Ty) × RequestKind T e)
 
-instance : CoeOut (Layout T) LayoutTypes := ⟨Layout.toLayoutTypes⟩
-
-/-- The datatypes as the layout of a service that makes no request: values of types that hold none are related to codes the
-same way by every layout with these datatypes. -/
-@[reducible] def LayoutTypes.bare (L : LayoutTypes) : Layout T := { toLayoutTypes := L }
+namespace RequestKinds
 
 /-- The kinds of the event type `e`, in the order of their constructors. -/
-def Layout.requestsOf (L : Layout T) (e : Ty) : List (RequestKind T e) :=
-  L.requests.filterMap fun ⟨u, k⟩ => (Ty.same u e).map fun ⟨h⟩ => h ▸ k
+def ofEvent (K : RequestKinds T) (e : Ty) : List (RequestKind T e) :=
+  K.filterMap fun ⟨u, k⟩ => (Ty.same u e).map fun ⟨h⟩ => h ▸ k
 
-theorem Layout.mem_requestsOf {L : Layout T} {e : Ty} {k : RequestKind T e} : k ∈ L.requestsOf e ↔ ⟨e, k⟩ ∈ L.requests := by
-  simp only [requestsOf, List.mem_filterMap]
+theorem mem_ofEvent {K : RequestKinds T} {e : Ty} {k : RequestKind T e} : k ∈ K.ofEvent e ↔ ⟨e, k⟩ ∈ K := by
+  simp only [RequestKinds.ofEvent, List.mem_filterMap]
   constructor
   · rintro ⟨⟨u, k'⟩, hm, hs⟩
     obtain ⟨⟨h⟩, -, hk⟩ := Option.map_eq_some_iff.1 hs
     cases h; cases hk; exact hm
   · exact fun h => ⟨_, h, by simp [Ty_same_rfl]⟩
 
-def Layout.requestFields (L : Layout T) (e : Ty) : List (List Ty) := (L.requestsOf e).map (·.fields)
+def fields (K : RequestKinds T) (e : Ty) : List (List Ty) := (K.ofEvent e).map (·.fields)
 
 /-- The own kinds of the event type `e`, each with its place, which is its constructor. -/
-def Layout.ownsOf (L : Layout T) (e : Ty) : List (Nat × OwnKind T e) :=
-  (L.requestsOf e).zipIdx.filterMap fun
+def owns (K : RequestKinds T) (e : Ty) : List (Nat × OwnKind T e) :=
+  (K.ofEvent e).zipIdx.filterMap fun
     | (.own k, i) => some (i, k)
     | (.external _, _) => none
 
-theorem Layout.mem_ownsOf {L : Layout T} {e : Ty} {i : Nat} {k : OwnKind T e} :
-    (i, k) ∈ L.ownsOf e ↔ (L.requestsOf e)[i]? = some (.own k) := by
-  simp only [ownsOf, List.mem_filterMap, Prod.exists]
+theorem mem_owns {K : RequestKinds T} {e : Ty} {i : Nat} {k : OwnKind T e} :
+    (i, k) ∈ K.owns e ↔ (K.ofEvent e)[i]? = some (.own k) := by
+  simp only [owns, List.mem_filterMap, Prod.exists]
   constructor
   · rintro ⟨x, j, hm, hs⟩
     have := List.mem_zipIdx_iff_getElem?.1 hm
@@ -119,11 +114,24 @@ theorem Layout.mem_ownsOf {L : Layout T} {e : Ty} {i : Nat} {k : OwnKind T e} :
     · cases hs
   · exact fun h => ⟨.own k, i, List.mem_zipIdx_iff_getElem?.2 (by simpa using h), rfl⟩
 
-theorem Layout.ownsOf_places (L : Layout T) (e : Ty) : (L.ownsOf e).Pairwise fun a b => a.1 ≠ b.1 := by
+theorem owns_places (K : RequestKinds T) (e : Ty) : (K.owns e).Pairwise fun a b => a.1 ≠ b.1 := by
   refine List.Pairwise.filterMap _ (R := fun a b => a.2 ≠ b.2) (fun a b hab x hx y hy => ?_)
     (List.pairwise_map.1 (List.nodup_iff_pairwise_ne.1 (List.zipIdx_map_snd 0 _ ▸ List.nodup_range')))
   obtain ⟨a | a, i⟩ := a <;> obtain ⟨b | b, j⟩ := b <;> cases hx <;> cases hy
   exact hab
+
+end RequestKinds
+
+/-- A service's layout: its datatypes, the kinds of request it makes, and what its state writes. -/
+structure Layout (T : Ir.Signatures) extends LayoutTypes where
+  requests : RequestKinds T
+  written : Written
+
+instance : CoeOut (Layout T) LayoutTypes := ⟨Layout.toLayoutTypes⟩
+
+/-- The datatypes as the layout of a service that makes no request: values of types that hold none are related to codes the
+same way by every layout with these datatypes. -/
+@[reducible] def LayoutTypes.bare (L : LayoutTypes) : Layout T := { toLayoutTypes := L, requests := [], written := {} }
 
 @[irreducible] def LayoutTypes.find? (L : LayoutTypes) (t : Ty) : Option (Nat × Nat) := L.index[t]?
 
@@ -197,32 +205,6 @@ def LayoutTypes.dtOf (L : LayoutTypes) (t : Ty) : Nat :=
   match L.find? t with
   | some (d, _) => d
   | none => L.types.length
-
-/-- The request type of the event `e` in a layout: its datatype and its kinds, read once per service so that a step does
-not filter the layout's kinds by `e`. -/
-structure RequestKeys (L : Layout T) (e : Ty) where
-  d : Nat
-  hd : d = L.dtOf (.dsl .request [e])
-  kinds : List (RequestKind T e)
-  hkinds : kinds = L.requestsOf e
-  owns : List (Nat × OwnKind T e)
-  howns : owns = L.ownsOf e
-
-def RequestKeys.of (L : Layout T) (e : Ty) : RequestKeys L e := ⟨_, rfl, _, rfl, _, rfl⟩
-
-/-- The fields of `e`'s first request kind, found without reading the others. -/
-def Layout.firstRequestFields (L : Layout T) (e : Ty) : Option (List Ty) :=
-  L.requests.findSome? fun ⟨u, k⟩ => (Ty.same u e).map fun _ => k.fields
-
-theorem Layout.firstRequestFields_eq (L : Layout T) (e : Ty) : L.firstRequestFields e = (L.requestFields e).head? := by
-  unfold Layout.firstRequestFields Layout.requestFields Layout.requestsOf
-  induction L.requests with
-  | nil => rfl
-  | cons x xs ih =>
-    obtain ⟨u, k⟩ := x
-    cases hs : Ty.same u e with
-    | none => simpa [hs] using ih
-    | some h => obtain ⟨rfl⟩ := h; simp [hs]
 
 @[reducible] def _root_.Tazuna.Ir.Ty.primSort? : Ty → Option SmtSort
   | .int | .point _ | .span | .dsl .fresh _ => some .int
@@ -350,6 +332,12 @@ structure Found (L : LayoutTypes) (t : Ty) where
   n : Nat
   h : L.find? t = some (d, n)
 
+/-- The request type of the event `e` in a layout: its datatype and its own kinds, read once per service so that a step
+does not filter the layout's kinds by `e`. -/
+structure RequestType (L : Layout T) (e : Ty) extends Found L (.dsl .request [e]) where
+  owns : List (Nat × OwnKind T e)
+  owns_eq : owns = L.requests.owns e
+
 def Found.of (L : LayoutTypes) (T : TypeTable) (t : Ty) : Except EncodeGaps (Found L t) :=
   match h : L.find? t with
   | some (d, n) => .ok ⟨d, n, h⟩
@@ -474,7 +462,7 @@ end LayoutTypes
 
 /-- The layout's datatypes, declared under the table `T'`. -/
 def Layout.datatypes? (L : Layout T) (T' : TypeTable) : Option (List Datatype) :=
-  L.types.mapM (L.toLayoutTypes.datatype? L.requestFields T')
+  L.types.mapM (L.toLayoutTypes.datatype? L.requests.fields T')
 
 def Ty.itemList : Ty → Option Ty
   | .list a => some (.list a)

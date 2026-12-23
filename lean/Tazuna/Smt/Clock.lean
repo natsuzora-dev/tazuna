@@ -308,7 +308,7 @@ structure RoundIn (L : Layout T) (e : Ty) (t : TermTable) where
   ownsCount : TmIn t .int
 
 /-- How many own requests the starts send: `0` where the layout has none. -/
-def ownCount (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t) :
+def ownCount (K : RequestType L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t) :
     Build t (TmIn · .int) :=
   if K.owns.isEmpty then G.int 0 else (startCounts L K true me ws).bind fun _ cs => G.sumT cs
 
@@ -350,7 +350,7 @@ def RoundAt (X : TermTable) (M : SolverModel) (lf : LayoutFacts v)
     NewsRel X M L lf r.news.val (Step.externalRequests reqs) n0 ∧
     X.den M r.ownsCount.id = .int (Step.queuedOf reqs).length ∧ OwnRel X M L r.owns.val (Step.queuedOf reqs) q0
 
-theorem ownCount_keeps {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem ownCount_keeps {e : Ty} (K : RequestType L e)
     {d : Ty} {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t) :
     (ownCount L K me ws).Keeps fun X r => ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (E : List α)
       sv, SlotsDen X M (ws.val.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
@@ -359,7 +359,7 @@ theorem ownCount_keeps {e : Ty} (K : RequestKeys L e) {dE nE : Nat} (hE : L.find
   split
   · rename_i ho
     exact (G.int_keeps 0).mono fun X _ h M α κ F E sv _ hE' => by rw [h M, queued_zero K ho hE']; rfl
-  · refine .bind (startCounts_keeps K hE true me ws) fun _ cs hcs X hX M α κ F E sv hS hE' => ?_
+  · refine .bind (startCounts_keeps K true me ws) fun _ cs hcs X hX M α κ F E sv hS hE' => ?_
     rw [G.sumT_keeps _ X hX M, count_sum m κ F _ ws.val cs.val sv E hS hE' (hcs X ((Build.le _).trans hX) M κ F)]
 
 /-- Where at most one item sends, numbering every item from `n0` numbers the items' requests in order. -/
@@ -388,10 +388,10 @@ theorem roundStarts_keeps {lf : LayoutFacts v}
     rw [roundStarts]
     refine .bind (startNews_keeps senv rfl me _ _ (NB := fun _ _ i => i = nid.id)
       fun _ _ _ _ => rfl) fun h1 ps hps => ?_
-    refine .bind (startOwns_keeps senv.requests senv.hE me _ (NQ := fun _ _ i => i = q.id)
+    refine .bind (startOwns_keeps senv.requests me _ (NQ := fun _ _ i => i = q.id)
       fun _ _ _ _ => rfl) fun h2 os' hos => ?_
-    refine .bind (startCounts_keeps senv.requests senv.hE false me _) fun h3 cR hcR => .bind (G.sumT_keeps _) fun h4 rc hrc => ?_
-    refine .bind (ownCount_keeps senv.requests senv.hE me _) fun h5 oc hoc => ?_
+    refine .bind (startCounts_keeps senv.requests false me _) fun h3 cR hcR => .bind (G.sumT_keeps _) fun h4 rc hrc => ?_
+    refine .bind (ownCount_keeps senv.requests me _) fun h5 oc hoc => ?_
     refine .bind (G.add_keeps _ _) fun h6 n1 hn1 => .bind (G.add_keeps _ _) fun h7 q1 hq1 => ?_
     refine .bind (roundStarts_keeps senv ms mes sts _ _ _ _) fun h8 R hR => ?_
     refine .bind (G.add_keeps _ _) fun h9 k hk => .bind (G.add_keeps _ _) fun h10 ko hko X hX => ?_

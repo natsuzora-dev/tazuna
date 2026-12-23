@@ -137,7 +137,7 @@ theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
     have hrc : HandlerDef.Ok X0 x.react.toClosure rc := hcs ⟨x, rc⟩ (by simp [PerItem.toSigma])
     refine .bind (HandlerDef.callOpenIn_apply hrc h0 _) fun h1 l hl => ?_
     refine .bind (G.knownList_keeps E.requests.h _) fun h2 LS hLS => ?_
-    refine .bind (splitItems_keeps (T := T) senv.requests senv.hE _) fun h3 SP hSP => ?_
+    refine .bind (splitItems_keeps (T := T) senv.requests _) fun h3 SP hSP => ?_
     refine .bind (externalSlots_keeps senv (.reaction x.name) rfl _ _ _ _ _ _) fun h4 N hN => ?_
     refine .bind (ownSlots_keeps (T := T) _ _ _) fun h5 O hO => ?_
     refine .bind (reactionSlots_keeps senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_

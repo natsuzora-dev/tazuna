@@ -159,7 +159,7 @@ abbrev StepMeans [Runnable v] (P : List (AnySite T)) (X : TermTable) {n : Nat} (
 /-- Whether the case the step of `inp` asks about holds, at the pending table's value `w`: for a response, that the slot
 it names holds the request its `to` names, of its shape (`pendingHit`); every other step has one case. -/
 def SymInput.hits (senv : StepEnv L lf) (M : SolverModel) (w : Val) : SymInput lf senv.nT → Bool
-  | ⟨⟨.response k, j⟩, b⟩ => pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (M.vars b)
+  | ⟨⟨.response k, j⟩, b⟩ => pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (M.vars b)
   | _ => true
 
 variable (L P v) in

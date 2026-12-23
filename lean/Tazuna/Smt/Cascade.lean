@@ -126,7 +126,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
     (tm : StepTermsIn L v lf t) →
     (encodeSettle L senv live fuel k hs0 now S tm).Keeps fun X r =>
       ∀ M, (v.apply.toClosure.fits L.count).1 →
-        (fuel ≠ 0 → ∀ k ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v k.2)) →
+        (fuel ≠ 0 → ∀ k ∈ L.requests.owns v.event, ownCodesFit L.count k.2) →
         (X.den M tm.val.fault.id = .bool true → X.Holds M r.2.tm ∧ X.den M r.1.val.terms.fault.id = .bool true) ∧
         ∀ a : Step.Acc v, Step.PendingInv P a.state → Step.QueueOk P a → J a →
           OwnRel X M L S.val (a.own.map (·.1)) 0 → X.den M tm.val.fault.id = .bool false →
@@ -293,32 +293,29 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts 
 end
 
 def SitesFit (L : Layout T) (v : ServiceV T) : Prop :=
-  v.cascadeLimit ≠ 0 → ∀ k ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v k.2)
+  v.cascadeLimit ≠ 0 → ∀ k ∈ L.requests.owns v.event, ownCodesFit L.count k.2
 
 section
 variable {L : Layout T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T}
 
-theorem ownCodesT_exact {lf : LayoutFacts v} {senv : ServiceEnv L v lf} {k : Nat × OwnKind T v.event}
-    {hk : k ∈ L.ownsOf v.event} {X : TermTable} (hX : senv.tab.Le X) :
-    (ownCodesT L v senv k hk).Valid X ∧
-      ∀ M, (X.Holds M (ownCodesT L v senv k hk) ↔ ownCodesFit L.count (ownShape v k.2)) := by
+theorem ownCodes_exact {lf : LayoutFacts v} {senv : ServiceEnv L v lf} {k : Nat × OwnKind T v.event}
+    {hk : k ∈ L.requests.owns v.event} {X : TermTable} (hX : senv.tab.Le X) :
+    (senv.owns hk).code.2.Valid X ∧ ∀ M, (X.Holds M (senv.owns hk).code.2 ↔ ownCodesFit L.count k.2) := by
   obtain ⟨i, k⟩ := k
   have hok := ((senv.owns_ok hk).code).le hX
-  unfold ownCodesT
   generalize senv.owns hk = ent at hok ⊢
-  obtain ⟨sh, hsh, code, resp⟩ := ent
-  rw [hsh]
-  cases sh with
-  | command => exact ⟨hok.2.1, hok.2.2⟩
-  | query => exact ⟨hok.2.1, hok.2.2⟩
+  obtain ⟨g, code, resp, tys⟩ := ent
+  cases g with
+  | command n x hx hf => exact ⟨hok.2.1, fun M => (hok.2.2 M).trans (by simp [ownCodesFit, hf, CommandEntry.fits])⟩
+  | query n x hx hf => exact ⟨hok.2.1, fun M => (hok.2.2 M).trans (by simp [ownCodesFit, hf, QueryEntry.fits])⟩
 
 /-- The own requests' condition, built from `t`: each own kind's codes fitting, where the service cascades. -/
 def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
     Build t (TmIn · .bool) :=
   if v.cascadeLimit = 0 then G.lit true
-  else G.allT ((L.ownsOf v.event).attach.map fun k => ownCodesT L v senv k.1 k.2) fun y hy => by
+  else G.allT ((L.requests.owns v.event).attach.map fun k => (senv.owns k.2).code.2) fun y hy => by
     obtain ⟨k, -, rfl⟩ := List.mem_map.1 hy
-    exact (ownCodesT_exact hs0).1
+    exact (ownCodes_exact hs0).1
 
 theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTable} (hs0 : senv.tab.Le t) :
     (sitesT senv hs0).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ SitesFit L v) := by
@@ -329,8 +326,8 @@ theorem sitesT_keeps {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTa
     have hX' := hs0.trans ((G.allT _ _).le.trans hX)
     rw [h M]
     simp only [List.mem_map]
-    exact ⟨fun h _ k hk => ((ownCodesT_exact hX').2 M).1 (h _ ⟨⟨k, hk⟩, List.mem_attach _ _, rfl⟩),
-      fun h _ ⟨k, _, he⟩ => he ▸ ((ownCodesT_exact hX').2 M).2 (h ‹_› k.1 k.2)⟩
+    exact ⟨fun h _ k hk => ((ownCodes_exact hX').2 M).1 (h _ ⟨⟨k, hk⟩, List.mem_attach _ _, rfl⟩),
+      fun h _ ⟨k, _, he⟩ => he ▸ ((ownCodes_exact hX').2 M).2 (h ‹_› k.1 k.2)⟩
 
 end
 

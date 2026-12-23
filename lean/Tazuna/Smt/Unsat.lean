@@ -14,7 +14,7 @@ def Holds (M : SolverModel) (c : Term .bool) : Prop := (c.denote M).toBool = tru
 
 def RequestSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ w = .ctor d k vals ∧
-    ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L T fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
+    ((∃ fs, (L.requests.fields e)[k]? = some fs ∧ SortedVs L T fs vals) ∨ (L.requests.fields e = [] ∧ k = 0 ∧ vals = []))
 
 def VarSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) : Ty → Val → Prop
   | .dsl .request [e], w => RequestSorted L T e w

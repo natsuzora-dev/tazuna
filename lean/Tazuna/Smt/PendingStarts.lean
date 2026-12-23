@@ -80,28 +80,28 @@ def externalSlots {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) (d
   | _, _, _, [], _, n => .pure (⟨[], AllIn.nil⟩, n)
   | _, dflt, keyT, (f, x, ()) :: S, hS, n =>
     have hv := AllIn.cons_iff.1 hS
-    (entryT L senv.dE senv.dP dk (dflt.cast (by rw [← LayoutTypes.dtOf_eq senv.hPE]; rfl)) keyT
-      (TmIn.cast (by rw [← LayoutTypes.dtOf_eq senv.hE]) ⟨x.id, hv.1.2.1⟩) js).bind
+    (entryT L senv.requests.d senv.pending.d dk (dflt.cast (by rw [← LayoutTypes.dtOf_eq senv.pending.h]; rfl)) keyT
+      (TmIn.cast (by rw [← LayoutTypes.dtOf_eq senv.requests.h]) ⟨x.id, hv.1.2.1⟩) js).bind
       fun h1 en =>
     (G.nextT (n.lift h1) ⟨f.id, hv.1.1.le h1⟩).bind fun h2 n' =>
     (externalSlots senv dk js (dflt.lift (by le_chain)) (keyT.lift (by le_chain)) S (hv.2.le (by le_chain)) n').bind fun h3 r =>
-    have hs : SmtSort.dt senv.dP = L.sort pendingEntry := by rw [← LayoutTypes.dtOf_eq senv.hPE]; rfl
+    have hs : SmtSort.dt senv.pending.d = L.sort pendingEntry := by rw [← LayoutTypes.dtOf_eq senv.pending.h]; rfl
     .pure (⟨⟨f, n.tm, en.tm.cast hs⟩ :: r.1.val,
       AllIn.cons_iff.2 ⟨⟨hv.1.1.le (by le_chain), n.valid.le (by le_chain), (en.valid.le (by le_chain)).cast hs, trivial⟩, r.1.valid⟩⟩, r.2)
 
 /-- A start's external requests, and the service's own. -/
-def splitStart (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (w : StartIn L m t) :
+def splitStart (K : RequestType L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable} (w : StartIn L m t) :
     Build t (fun u => RequestsIn L e u × RequestsIn L e u) :=
   (startItems me.requests.dt me.requests.n w).bind fun _ S => splitItems K S
 
 /-- How many requests each start holds: the service's own with `own`, else the external ones. -/
-def startCounts (K : RequestKeys L e) (own : Bool) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
+def startCounts (K : RequestType L e) (own : Bool) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
     (ws : StartsIn L m t) : Build t (TmsIn .int) :=
   G.mapT TmIn.plain ws.val fun h _ hw =>
     (splitStart L K me (slotMem ws h hw)).bind fun _ SP => G.sizeT (if own then SP.2 else SP.1)
 
 /-- The number after the starts' own requests, `cs` of each: `q` where the layout has none. -/
-def ownNext (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) : Build t (TmIn · .int) :=
+def ownNext (K : RequestType L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) : Build t (TmIn · .int) :=
   if K.owns.isEmpty then .pure q else (G.sumT cs).bind fun h c => G.add (q.lift h) c
 
 /-- The starts' new pending entries, each start's numbered from what `nb` builds. -/
@@ -116,7 +116,7 @@ def startNews {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {m : M
       (SP.1.valid.le h2) n).bind fun _ p => .pure p.1).bind fun _ ps => .pure (slotsFlat ps)
 
 /-- The starts' own requests, each start's placed from what `qb` builds. -/
-def startOwns (K : RequestKeys L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
+def startOwns (K : RequestType L e) {m : MachineV T d e} (me : MachineEnv L m) {t : TermTable}
     (ws : StartsIn L m t) (qb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)) :
     Build t (OwnsIn L e) :=
   (G.mapT (fun s => s) ws.val fun h _ hw =>
@@ -329,9 +329,9 @@ theorem externalSlots_keeps {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEn
       rw [hz] at hxv
       have hxz' : X.den M x.id = z := by simpa [SlotItems.dens] using hxv
       obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
-      obtain ⟨xr, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (X := X) (M := M) lf sd hjs senv.hE senv.hPE kv hkv
+      obtain ⟨xr, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (X := X) (M := M) lf sd hjs senv.requests.h senv.pending.h kv hkv
         (hat x' (by simp)) (hrq x' (by simp))
-        (reqT := x.cast (by rw [← LayoutTypes.dtOf_eq senv.hE]))
+        (reqT := x.cast (by rw [← LayoutTypes.dtOf_eq senv.requests.h]))
         (by rw [Tm.cast_id, hxz']; exact hxz) n0 (w := X.den M en.id)
         (fun vals i a he hj => hpe vals i a (by rw [Tm.cast_id] at he; exact he) hj)
       refine ⟨fun _ => (h1' (hnd true hfb hn0')).trans (by simp; omega),
@@ -344,7 +344,7 @@ theorem externalSlots_keeps {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEn
       · simp only [List.map_cons, List.zipIdx_cons]
         exact hp'.cons _
 
-theorem external_of_list (ho : L.ownsOf e = []) {xs : List (RequestV T e)} {z : Val}
+theorem external_of_list (ho : L.requests.owns e = []) {xs : List (RequestV T e)} {z : Val}
     (h : RelV L (.list (.dsl .request [e])) xs z) : ∀ x ∈ xs, x.isExternal = true := by
   obtain ⟨_, _, _, _, -, -, -, -, hh⟩ := (RelWith_list L).1 h
   intro x hx
@@ -352,7 +352,7 @@ theorem external_of_list (ho : L.ownsOf e = []) {xs : List (RequestV T e)} {z : 
   exact external_of_rel ho hz
 
 /-- Slots split into the external requests and the service's own. -/
-theorem splitItems_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem splitItems_keeps (K : RequestType L e)
     {t : TermTable} (S : RequestsIn L e t) : (splitItems K S).Keeps fun X SP => ∀ M sv (reqs : List (RequestV T e)),
       SlotsDen X M S.val sv → Holds2 (EBag L (.dsl .request [e])) reqs sv → ∀ own : Bool,
       ∃ sv', SlotsDen X M (if own then SP.2 else SP.1).val sv' ∧ Holds2 (EBag L (.dsl .request [e])) (sideOf own reqs) sv' := by
@@ -363,7 +363,7 @@ theorem splitItems_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl
     have hall : ∀ x ∈ reqs, x.isExternal = true := by
       intro x hx
       obtain ⟨vs, -, z, -, hz⟩ := forall2_mem_left hh _ hx
-      exact external_of_rel (by rw [← K.howns]; exact List.isEmpty_iff.1 ho) hz
+      exact external_of_rel (by rw [← K.owns_eq]; exact List.isEmpty_iff.1 ho) hz
     cases own with
     | false =>
       have h1 : sideOf false reqs = reqs := List.filter_eq_self.2 fun x hx => by simp [hall x hx]
@@ -371,7 +371,7 @@ theorem splitItems_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl
     | true =>
       have h2 : sideOf true reqs = [] := List.filter_eq_nil_iff.2 fun x hx => by simp [hall x hx]
       exact ⟨[], trivial, (congrArg (fun l => Holds2 (EBag L (.dsl .request [e])) l []) h2).mpr trivial⟩
-  · refine .bind (gateOwn_keeps (T := T) K hE false S) fun h1 A hA => .bind (gateOwn_keeps (T := T) K hE true _)
+  · refine .bind (gateOwn_keeps (T := T) K false S) fun h1 A hA => .bind (gateOwn_keeps (T := T) K true _)
       fun h2 B hB X hX M sv reqs hSd hh own => ?_
     have l2 := (Build.le _).trans hX
     cases own with
@@ -388,20 +388,20 @@ def SplitAt (X : TermTable) (L : Layout T) {m : MachineV T d e} (own : Bool) (w 
     (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
     ∃ sv, SlotsDen X M S sv ∧ Holds2 (EBag L (.dsl .request [e])) (sideOf own (if b then xs else [])) sv
 
-theorem splitStart_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem splitStart_keeps (K : RequestType L e)
     (me : MachineEnv L m) {t : TermTable} (w : StartIn L m t) :
     (splitStart L K me w).Keeps fun X SP => ∀ own : Bool, SplitAt X L own w.val (if own then SP.2 else SP.1).val :=
   .bind (startItems_keeps me.requests.h w) fun _ S hS => fun X hX own M b xs hb hx => by
     obtain ⟨sv, hSd, hh⟩ := hS X ((Build.le _).trans hX) M b xs hb hx
-    exact splitItems_keeps K hE S X hX M sv _ hSd hh own
+    exact splitItems_keeps K S X hX M sv _ hSd hh own
 
 /-- The starts' counts of one side's requests. -/
-theorem startCounts_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem startCounts_keeps (K : RequestType L e)
     (own : Bool) (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t) :
     (startCounts L K own me ws).Keeps fun X cs => ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)),
       Forall2 (CountOk X M L m κ F fun a => (sideOf own (F a)).length) ws.val cs.val :=
   (G.mapT_keeps (R := fun w X (c : Tm .int) => ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)),
-    CountOk X M L m κ F (fun a => (sideOf own (F a)).length) w c) _ _ fun w hw _ h => .bind (splitStart_keeps K hE me _)
+    CountOk X M L m κ F (fun a => (sideOf own (F a)).length) w c) _ _ fun w hw _ h => .bind (splitStart_keeps K me _)
       fun h1 SP hSP X hX M α κ F => by
         have hsz : ∀ (b : Bool) (xs : List (RequestV T e)), X.den M w.flag.id = .bool b →
             (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
@@ -417,15 +417,15 @@ theorem startCounts_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.ds
     fun _ _ h M _ κ F => forall2_imp (fun _ _ h => h M κ F) h
 
 /-- Without own requests in the layout, the starts queue none. -/
-theorem queued_zero (K : RequestKeys L e) (ho : K.owns.isEmpty = true) {α : Type}
+theorem queued_zero (K : RequestType L e) (ho : K.owns.isEmpty = true) {α : Type}
     {κ : α → m.key.den0 T} {F : α → List (RequestV T e)} {svX : List (Bool × List Val)} {E : List α}
     (hE : Holds2 (EList (L := L) m κ F) E svX) : (E.map fun a => (sideOf true (F a)).length).sum = 0 := by
   refine sum_map_zero _ E fun a ha => ?_
   obtain ⟨vs, -, zk, z, -, -, hl⟩ := forall2_mem_left hE a ha
-  have hall := external_of_list (by rw [← K.howns]; exact List.isEmpty_iff.1 ho) hl
+  have hall := external_of_list (by rw [← K.owns_eq]; exact List.isEmpty_iff.1 ho) hl
   exact List.length_eq_zero_iff.2 (List.filter_eq_nil_iff.2 fun x hx => by simp [hall x hx])
 
-theorem ownNext_keeps (K : RequestKeys L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) :
+theorem ownNext_keeps (K : RequestType L e) {t : TermTable} (q : TmIn t .int) (cs : TmsIn .int t) :
     (ownNext L K q cs).Keeps fun X r => ∀ M {α : Type} (κ : α → m.key.den0 T) (F : α → List (RequestV T e)) (E : List α)
       (ws : List (StartSlot L m)) sv (q0 : Nat), SlotsDen X M (ws.map StartSlot.slot) sv →
       Holds2 (EList (L := L) m κ F) E sv → Forall2 (CountOk X M L m κ F fun a => (sideOf true (F a)).length) ws cs.val →
@@ -456,7 +456,7 @@ theorem starts_flatten {X : TermTable} {α β γ : Type} {κ : α → m.key.den0
       (starts_flatten hnil happ H ws yss sv E hS hE (forall2_imp (fun _ _ h => ⟨h.1, fun a ha => h.2 a (.tail _ ha)⟩) hr))
 
 /-- The starts' own requests, each start's placed from the base `qb` builds. -/
-theorem startOwns_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+theorem startOwns_keeps (K : RequestType L e)
     (me : MachineEnv L m) {t : TermTable} (ws : StartsIn L m t)
     {qb : {u : TermTable} → t.Le u → StartIn L m u → Build u (TmIn · .int)} {NQ : StartSlot L m → TermTable → Nat → Prop}
     (hqb : ∀ {u : TermTable} (h : t.Le u) w, (qb h w).Keeps fun X r => NQ w.val X r.id) :
@@ -469,7 +469,7 @@ theorem startOwns_keeps (K : RequestKeys L e) {dE nE : Nat} (hE : L.find? (.dsl 
       X.den M w.flag.id = .bool b → (b = true → RelV L (.list (.dsl .request [e])) xs (X.den M w.requests.id)) →
       (b = true → ∀ rq, NQ w X rq → X.den M rq = .int q0) →
       OwnAt X M L os ((sideOf true (if b then xs else [])).zipIdx q0)) _ _ fun w hw _ h => ?_) fun _ os hos X hX => ?_
-  · refine .bind (splitStart_keeps K hE me _) fun h1 SP hSP => .bind (hqb _ _) fun h2 q hq =>
+  · refine .bind (splitStart_keeps K me _) fun h1 SP hSP => .bind (hqb _ _) fun h2 q hq =>
       .bind (ownSlots_keeps (T := T) _ _ _) fun h3 r hr X l3 M b xs q0 hb hx hN => ?_
     obtain ⟨sv, hd, hh⟩ := hSP X (by le_chain) true M b xs hb hx
     refine (hr X l3 M sv _ q0 hd hh fun hne => ?_).2
@@ -513,7 +513,7 @@ theorem startNews_keeps {t : TermTable} (dflt : TmIn t (L.sort pendingEntry)) (w
         (∀ rn, NB w X rn → X.den M rn = .int n0) →
         NewsAt X M L lf ps ((Step.externalRequests (sentList m κ F a)).zipIdx n0)) _ _ fun w hw _ h => ?_)
     fun _ ps hps X hX => ?_
-  · refine .bind (splitStart_keeps senv.requests senv.hE me _) fun h1 SP hSP => .bind (hnb _ _) fun h2 n hn =>
+  · refine .bind (splitStart_keeps senv.requests me _) fun h1 SP hSP => .bind (hnb _ _) fun h2 n hn =>
       .bind (externalSlots_keeps senv (.machine m.name m.key m.key_isStructureFree) hjs _ _ _ _ _ _) fun h3 r hr X l3 M => ?_
     refine ⟨fun hb => ?_, fun κ F a n0 hb ha hsent hN => ?_⟩
     · obtain ⟨sv, hd, hh⟩ := hSP X (by le_chain) false M false [] hb (fun h => nomatch h)
@@ -632,8 +632,8 @@ theorem machineSends_keeps {v : ServiceV T} {lf : LayoutFacts v}
       StartSlots X M L false m ws.val reqs → (∀ x ∈ reqs, ShapedFrom lf.shapes x.1 x.2) →
       ∀ n0 q0 : Nat, X.den M n.id = .int n0 → X.den M q.id = .int q0 → SentAt X M lf r reqs n0 q0 := by
   unfold machineSends
-  refine .bind (startCounts_keeps senv.requests senv.hE false me ws) fun h1 cR hcR => ?_
-  refine .bind (startCounts_keeps senv.requests senv.hE true me _) fun h2 cO hcO => ?_
+  refine .bind (startCounts_keeps senv.requests false me ws) fun h1 cR hcR => ?_
+  refine .bind (startCounts_keeps senv.requests true me _) fun h2 cO hcO => ?_
   refine .bind (startNews_keeps senv hjs me _ _ (NB := fun w X r => ∀ M k0,
     RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M w.key.id) → ∀ {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) (W : α → Nat) sv E,
@@ -641,7 +641,7 @@ theorem machineSends_keeps {v : ServiceV T} {lf : LayoutFacts v}
       (∀ p ∈ ws.val.zip cR.val, CountOk X M L m κ F W p.1 p.2) →
       X.den M r = .int ((X.den M n.id).toInt + ((E.map fun b => if Ty.cmp m.key (κ b) k0 = .lt then W b else 0).sum : Nat)))
     fun _ _ => rankBase_keeps _ _ _ _) fun h3 ps hps => ?_
-  refine .bind (startOwns_keeps senv.requests senv.hE me _ (NQ := fun w X r => ∀ M k0,
+  refine .bind (startOwns_keeps senv.requests me _ (NQ := fun w X r => ∀ M k0,
     RelV (T := T) L m.key (Ty.up _ m.key_isStructureFree k0) (X.den M w.key.id) → ∀ {α : Type} (κ : α → m.key.den0 T)
       (F : α → List (RequestV T v.event)) (W : α → Nat) sv E,
       SlotsDen X M (((ws.val.zip cO.val).map (·.1)).map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →

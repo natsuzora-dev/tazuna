@@ -3,7 +3,8 @@ import Tazuna.Ir.Canonical
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
 
-/-! Each datatype is after the ones its fields use, as SMT-LIB's declarations need. -/
+/-! What a service's layout is made of: the kinds of request the service makes, the types its steps read, and how many slots
+each collection has. -/
 
 namespace Tazuna.Smt
 
@@ -100,32 +101,34 @@ def _root_.Tazuna.Ir.OwnKind.order {e : Ty} (k : OwnKind T e) : String :=
     | .query o => ("query", o)
   s!"{word} {k.handle.order} " ++ Canonical.tys lf.table [e, k.payload, t] "" ++ SiteOf.order lf k.onResponse
 
-end
+def _root_.Tazuna.Ir.RequestKind.order {e : Ty} : RequestKind T e → String
+  | .external k => k.order lf
+  | .own k => k.order lf
 
-/-- The kinds of external requests of the service `v` with the event types `es`, whose functions reach the sites `S`: those
-whose fields have sorts under the layout's table, in the order of their order keys. -/
-abbrev Layout.externalKinds {v : ServiceV T} (lf : LayoutFacts v) (es : List Ty) (S : List (AnySite T)) :
-    List ((e : Ty) × ExternalKind T e) :=
-  byName (fun k => k.2.order lf) (dedupBy (· == ·) ((es.flatMap fun e =>
-    (externalKindsAt v.declared e S).map fun k => ⟨e, k⟩).filter fun k => Ty.sorteds lf.table k.2.fields))
+/-- Those of the kinds `K` whose fields have sorts under the layout's table, each once, in the order of their order keys. -/
+def RequestKinds.ordered (K : RequestKinds T) : RequestKinds T :=
+  byName (fun k => k.2.order lf) (dedupBy (· == ·) (K.filter fun k => Ty.sorteds lf.table k.2.fields))
 
-/-- The own kinds of `ks` whose fields have sorts under the layout's table, in the order of their order keys. -/
-abbrev Layout.ownKinds {v : ServiceV T} (lf : LayoutFacts v) (ks : List ((e : Ty) × OwnKind T e)) : List ((e : Ty) × OwnKind T e) :=
-  byName (fun k => k.2.order lf) (dedupBy (· == ·) (ks.filter fun k => Ty.sorteds lf.table k.2.fields))
+theorem RequestKinds.mem_ordered {K : RequestKinds T} {k : (e : Ty) × RequestKind T e} :
+    k ∈ K.ordered lf ↔ k ∈ K ∧ Ty.sorteds lf.table k.2.fields = true := by
+  rw [RequestKinds.ordered, mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter]
 
-def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout T :=
+/-- The kinds of request the service `v` makes: to externals, then to itself. -/
+def requestKinds : RequestKinds T :=
   let S := reachSites lf.uses v
   let es := eventTys v S
-  { requests := (Layout.externalKinds lf es S).map (fun k => ⟨k.1, .external k.2⟩) ++
-      (Layout.ownKinds lf ((rootFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
-        (SendSite.kinds es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1)))).map fun k => ⟨k.1, .own k.2⟩ }
+  RequestKinds.ordered lf (es.flatMap fun e => (externalKindsAt v.declared e S).map fun k => ⟨e, .external k⟩) ++
+    RequestKinds.ordered lf (((rootFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
+      (SendSite.kinds es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1))).map fun k => ⟨k.1, .own k.2⟩)
+
+end
 
 /-- The types a step meets in running a request of the kind; an external request runs outside the service. -/
 def _root_.Tazuna.Ir.RequestKind.stepTys {e : Ty} : RequestKind T e → List Ty
   | .external _ => []
   | .own k => k.stepTys
 
-def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout T) : List Ty :=
+def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : RequestKinds T) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionContext v.data, .list (.dsl .request [v.event])]) ++
     v.machines.flatMap (fun m => [Ty.machineContext v.data m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
@@ -138,7 +141,7 @@ def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout T) : List Ty :=
     v.ownQueries.flatMap (fun q => [Ty.ownQueryContext v.data q.payload, q.result, q.payload]) ++
     v.subscriptions.map (·.event) ++
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
-    K.requests.flatMap (·.2.stepTys)
+    K.flatMap (·.2.stepTys)
 
 /-- The collection types a value of the type holds, the type's own first. -/
 def Ty.collections (T : TypeTable) : Ty → List Ty
@@ -176,14 +179,14 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
 /-- The types are read under the service's layout table, so the pending entry's variants are the service's pending
 shapes. -/
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Layout T :=
-  let K := Layout.kindsOf lf
-  { toLayoutTypes := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) K.requestFields lf.table {}
+  let K := requestKinds lf
+  { toLayoutTypes := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) K.fields lf.table {}
       ((stepTys v ++ reachTys lf.uses v b ++ useTys lf K).filter (Ty.sortable lf.table))
-    requests := K.requests
+    requests := K
     written := b.written }
 
 theorem ofService_has {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) :
-    ∀ t ∈ (stepTys v ++ reachTys lf.uses v b ++ useTys lf (Layout.kindsOf lf)).filter (Ty.sortable lf.table),
+    ∀ t ∈ (stepTys v ++ reachTys lf.uses v b ++ useTys lf (requestKinds lf)).filter (Ty.sortable lf.table),
       (Layout.ofService lf b).Has lf.table t :=
   LayoutTypes.addTys_has _ _ _ _ _
 
@@ -292,9 +295,9 @@ theorem stepSlots_noCollection (v : ServiceV T) (b : BoundsV T Nat v.data) (held
 theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) {t : Ty}
     (hf : ((Layout.ofService lf b).find? t).isSome = true) :
     (Layout.ofService lf b).count t =
-      LayoutTypes.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) (Layout.kindsOf lf).requestFields t := by
+      LayoutTypes.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)) (requestKinds lf).fields t := by
   have hS : NoSlots (LayoutTypes.requestSlots (stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v))
-      (Layout.kindsOf lf).requestFields) := by
+      (requestKinds lf).fields) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)

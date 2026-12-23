@@ -79,7 +79,7 @@ variable {S : Signatures} (L : Layout S)
 
 def requestDefault (T : TypeTable) (e : Ty) : Option (Make (TmIn · (L.sort (.dsl .request [e])))) := do
   let _ ← L.find? (.dsl .request [e])
-  match L.firstRequestFields e with
+  match (L.requests.fields e).head? with
   | none => some fun _ => ctor (L.dtOf (.dsl .request [e])) 0 .nil
   | some fs => (defaultsWith L (freshDefault L) T fs).map fun b t =>
       (b t).bind fun _ xs => ctor (L.dtOf (.dsl .request [e])) 0 xs

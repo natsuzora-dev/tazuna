@@ -234,8 +234,8 @@ theorem embedV_table {T' : Signatures} {k w : Ty} (x : (Ty.table k w).den T') :
   rw [embedV]; rfl
 
 theorem pendingHit_slot {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {sv : List (Bool × List Val)} {i : Nat} (hi : i < sv.length)
-    {to : Nat} {zv : Val} (hsv : sv[i] = (true, [.int (Int.ofNat to), zv])) {k : Nat} (hk : zv.is senv.dP k = true) :
-    pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k i
+    {to : Nat} {zv : Val} (hsv : sv[i] = (true, [.int (Int.ofNat to), zv])) {k : Nat} (hk : zv.is senv.pending.d k = true) :
+    pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k i
       (slotsVal (L.dtOf pendingTable) senv.dtT sv) (.int (Int.ofNat to)) = true := by
   simp only [pendingHit, pendingSlotV, sel_slotsVal _ _ hi, hsv]
   simp [hk, Val.toBool]
@@ -246,7 +246,7 @@ theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : N
     (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf) {p : Step.Pending T v.event}
     (hf : s.pending.find? (·.id == to) = some p) :
     ∃ (k : Fin (shapes v).length) (j : Fin senv.nT), (∃ fx : Ty.dens T (lf.shape k).fields, p = (lf.shape k).pending to fx) ∧
-      pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat to)) = true := by
+      pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (.int (Int.ofNat to)) = true := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   have hp := List.mem_of_find?_eq_some hf
   have hpid : p.id = to := by simpa using List.find?_some hf
@@ -266,7 +266,7 @@ theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : N
     exact he ▸ hm
   obtain ⟨i, hi, hsi⟩ := List.getElem_of_mem hocc
   obtain ⟨d', n', hf', hra⟩ := (lf.relV_entry _ _).1 hzv
-  have hde := find_det hf' senv.hPE
+  have hde := find_det hf' senv.pending.h
   subst d'
   obtain ⟨j', sh', fx, vals, hj', hzv', -, hpo⟩ := relAlts_pending (L := L) y1 lf.shapes 0 (lf.entry y2) zv hra
   have hlt : j' < lf.shapes.length := (List.getElem?_eq_some_iff.1 hj').1
@@ -283,7 +283,7 @@ theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv
     (hl : pv.1 = e :: rest) {w : Val} (hw : embedPending L pv = some w) :
     ∃ (k : Fin (shapes v).length) (j : Fin senv.nT), j.1 = 0 ∧
       (∃ fx : Ty.dens T (lf.shape k).fields, pendingOf lf.shapes e.1 (lf.entry e.2) = (lf.shape k).pending e.1 fx) ∧
-      pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j w (.int (Int.ofNat e.1)) = true := by
+      pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (.int (Int.ofNat e.1)) = true := by
   have hco := collD_coll senv.hT
   unfold embedPending at hw
   erw [embedV_table] at hw
@@ -304,7 +304,7 @@ theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv
     cases hfill
     have hn : 0 < senv.nT := by simp at hlen; omega
     obtain ⟨d', n', hf', hra⟩ := (lf.relV_entry _ _).1 (embed_rel _ _ _ hb)
-    have hde := find_det hf' senv.hPE
+    have hde := find_det hf' senv.pending.h
     subst d'
     obtain ⟨j', sh', fx, vals, hj', hb', -, hpo⟩ := relAlts_pending (L := L) e.1 lf.shapes 0 (lf.entry e.2) b hra
     have hlt : j' < lf.shapes.length := (List.getElem?_eq_some_iff.1 hj').1
@@ -605,7 +605,7 @@ theorem covered_with [Runnable v] (chk : Checked P W v) (senv : ServiceEnv L v l
           have hfirst : ∃ (k : Fin (shapes v).length) (j : Fin senv.nT),
               (s.front (.response to ⟨t, value⟩) = s → j.1 = 0) ∧
               (∃ fx : Ty.dens T (lf.shape k).fields, p = (lf.shape k).pending to fx) ∧
-              pendingHit M (L.dtOf pendingTable) senv.dtT senv.dP k j pw (.int (Int.ofNat to)) = true := by
+              pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j pw (.int (Int.ofNat to)) = true := by
             by_cases hfr : s.front (.response to ⟨t, value⟩) = s
             · have hps : s.pending = p :: s.pending.filter (·.id != to) := by
                 have := congrArg State.pending hfr
