@@ -38,6 +38,7 @@ import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
 import Tazuna.Wire.Thm
 import Tazuna.Ir.SurfaceThm
+import Tazuna.Ir.TypeTextInj
 import Tazuna.Trace.Examples
 import Tazuna.Version
 

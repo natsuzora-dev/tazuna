@@ -85,7 +85,7 @@ end
 
 end
 
-theorem rank_nodup {owner : String} {ranked : List Nat} (hp : ranked.Perm (List.range ranked.length)) (k : Nat)
+theorem rank_nodup {owner : GlobalName} {ranked : List Nat} (hp : ranked.Perm (List.range ranked.length)) (k : Nat)
     (hk : k = ranked.length) :
     ((List.range' 0 k).map fun i => (⟨owner, ranked.idxOf i + 1⟩ : SiteName)).Nodup := by
   subst hk

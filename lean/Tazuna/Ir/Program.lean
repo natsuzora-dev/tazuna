@@ -7,8 +7,6 @@ namespace Tazuna.Ir
 structure Program (T : TypeTable) (rootTy : Ty) where
   globals : List Ty
   defs : Defs T globals
-  /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
-  names : GlobalTable String globals
   root : Var globals rootTy
   /-- The types the spec declares, each with the construct that declares it. -/
   declared : List (Declaration × NodeRef)

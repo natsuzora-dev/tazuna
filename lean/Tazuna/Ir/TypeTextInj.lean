@@ -1,5 +1,5 @@
-import Tazuna.Ir.ShowInj
 import Tazuna.Ir.Canonical
+import Tazuna.Ir.Table
 
 /-! Type text names a type: two types whose text is the same are the same type. A declared type's
 words are its name, which tells it, and its fingerprint, so equal text also means equal declarations across tables but
@@ -98,6 +98,52 @@ theorem words_list (P : List Ty) (ih : ∀ x ∈ P, ∀ y r r', words F x ++ r =
     obtain ⟨rfl, h'⟩ := ih x (hP x List.mem_cons_self) y _ _ h
     obtain ⟨rfl, rfl⟩ := words_list P ih a b r r' (fun z hz => hP z (List.mem_cons_of_mem _ hz)) h'
     exact ⟨rfl, rfl⟩
+
+def namedNames : List String :=
+  ["Int", "String", "Bool", "List"] ++ [Opaque.bag, .table, .date, .duration, .instant, .id].map (·.type.qualified) ++
+    Dsl.all.map (DslModule.tazuna.name ++ "." ++ ·.name)
+
+theorem named_mem : {t : Ty} → {n : String} → {args : List Ty} → t.head = .named n args → n ∈ namedNames
+  | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .list _, _, _, h | .bag _, _, _, h | .table _ _, _, _, h
+  | .point .day, _, _, h | .point .ms, _, _, h | .span, _, _, h | .id, _, _, h => by cases h; decide
+  | .dsl k _, _, _, h => by cases h; simp [namedNames, Dsl.mem_all]
+  | .adt .., _, _, h | .tuple _, _, _, h | .fn .., _, _, h | .param _, _, _, h => by cases h
+
+/-- The type a built-in type's name and arguments give. -/
+def fromNamed (n : String) (a : List Ty) : Ty :=
+  if n = "Int" then .int else if n = "String" then .str else if n = "Bool" then .bool
+  else if n = Opaque.date.type.qualified then .point .day else if n = Opaque.instant.type.qualified then .point .ms
+  else if n = Opaque.duration.type.qualified then .span else if n = Opaque.id.type.qualified then .id
+  else match a with
+    | [t] => if n = "List" then .list t else if n = Opaque.bag.type.qualified then .bag t
+      else match Dsl.all.find? (DslModule.tazuna.name ++ "." ++ ·.name == n) with
+        | some k => .dsl k a
+        | none => .int
+    | [k, v] => if n = Opaque.table.type.qualified then .table k v
+      else match Dsl.all.find? (DslModule.tazuna.name ++ "." ++ ·.name == n) with
+        | some k => .dsl k a
+        | none => .int
+    | _ => match Dsl.all.find? (DslModule.tazuna.name ++ "." ++ ·.name == n) with
+        | some k => .dsl k a
+        | none => .int
+
+theorem fromNamed_head : {t : Ty} → {n : String} → {a : List Ty} → t.head = .named n a → fromNamed n a = t
+  | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .list _, _, _, h | .bag _, _, _, h | .table _ _, _, _, h
+  | .point .day, _, _, h | .point .ms, _, _, h | .span, _, _, h | .id, _, _, h => by cases h; rfl
+  | .dsl k a, _, _, h => by
+    cases h
+    have hf : ∀ k : Dsl, Dsl.all.find? (DslModule.tazuna.name ++ "." ++ ·.name == DslModule.tazuna.name ++ "." ++ k.name)
+        = some k := by intro k; cases k <;> rfl
+    have hne : ∀ k : Dsl, DslModule.tazuna.name ++ "." ++ k.name ∉ ["Int", "String", "Bool", "List",
+        Opaque.date.type.qualified, Opaque.instant.type.qualified, Opaque.duration.type.qualified,
+        Opaque.id.type.qualified, Opaque.bag.type.qualified, Opaque.table.type.qualified] := by
+      intro k; cases k <;> decide
+    have := hne k
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at this
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := this
+    unfold fromNamed
+    rcases a with _ | ⟨x, _ | ⟨y, _ | ⟨z, a⟩⟩⟩ <;> simp [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hf k]
+  | .adt .., _, _, h | .tuple _, _, _, h | .fn .., _, _, h | .param _, _, _, h => by cases h
 
 theorem adt_of_head {t : Ty} {n : TypeName} {a : List Ty} (h : t.head = .decl n a) : t = .adt n a := by
   match t with

@@ -805,7 +805,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (NodeRef × H
   let unlistedSends := s.services.attach.flatMap fun ⟨v, hv⟩ => (sent v hv).attach.filterMap fun ⟨h, _⟩ =>
     if v.lists h then none else some ⟨v.ref, .unknownHandle h.kind h.name⟩
   let capturedKeys := (structureFreeSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable T then none else
-    some ⟨site.site.ref, .tableKey .captured site.site.global⟩
+    some ⟨site.site.ref, .tableKey .captured site.site.global.text⟩
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (NodeRef × HandleSite)) (P : List (AnySite T))

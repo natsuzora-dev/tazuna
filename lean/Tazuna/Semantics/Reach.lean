@@ -7,20 +7,18 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-/-- No two sites share a global instance and an ordinal there, the id's parts that name it (its digest is its
-content). The elaborator names each site by the global instance that holds it and its rank there, and `check` refuses
-a program where two coincide. -/
-def SitesUnique (P : List (AnySite T)) : Prop := (P.map fun a => (a.source.site.global, a.source.site.ordinal)).Nodup
+/-- No two sites share a name. -/
+def SitesUnique (P : List (AnySite T)) : Prop := (P.map (·.source.site.toSiteName)).Nodup
 
 instance (P : List (AnySite T)) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
 
 theorem site_eq_named {P : List (AnySite T)} (hP : SitesUnique P) {a b : AnySite T} (ha : a ∈ P) (hb : b ∈ P)
-    (hg : a.source.site.global = b.source.site.global) (ho : a.source.site.ordinal = b.source.site.ordinal) : a = b :=
-  nodup_map_inj hP ha hb (by rw [hg, ho])
+    (h : a.source.site.toSiteName = b.source.site.toSiteName) : a = b :=
+  nodup_map_inj hP ha hb h
 
 theorem site_eq {P : List (AnySite T)} (hP : SitesUnique P) {a b : AnySite T} (ha : a ∈ P) (hb : b ∈ P)
     (h : a.source.site = b.source.site) : a = b :=
-  site_eq_named hP ha hb (by rw [h]) (by rw [h])
+  site_eq_named hP ha hb (by rw [h])
 
 section
 variable (P : List (AnySite T))

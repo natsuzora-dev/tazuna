@@ -386,7 +386,7 @@ def cmdHandleTy : Ty := .dsl .ownCommand [dataT, .int, .int, .str]
 def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr T G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, n⟩)
     (.cons (.list .nil default)
-      (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
+      (.cons (.close ⟨⟨⟨s!"m.f{line}", []⟩, 2⟩, "", "", default⟩ .nil rfl rfl rfl
         (.lam (.ctor ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
           Expr T G [] (.fn [octxT] (Ty.result (.list .int) .str))))
         (.cons (.list .nil default) .nil))))
@@ -399,7 +399,7 @@ def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr T bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
   .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
+      (.cons (.close ⟨⟨⟨s!"m.f{line}", []⟩, 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
         Expr T bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
 def bothE : Expr T bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
@@ -407,13 +407,13 @@ def bothE : Expr T bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .
 
 def bothSvc : ServiceV T :=
   { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "dbl" }, .ownCommand { twiceOwnC with handle := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨⟨"m.f33", []⟩, 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do
   let .ok lf := lfOf bothSvc | IO.println "smt-check: per send: no layout facts"; return false
   let owns := (svcLayout lf 2).owns
-  let dbl : OwnKey := .command .int "dbl" .int .str ⟨⟨⟨"m.f34", 1⟩, "", "", default⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .int .str ⟨⟨⟨"m.f35", 1⟩, "", "", default⟩, []⟩
+  let dbl : OwnKey := .command .int "dbl" .int .str ⟨⟨⟨⟨"m.f34", []⟩, 1⟩, "", "", default⟩, []⟩
+  let inc : OwnKey := .command .int "inc" .int .str ⟨⟨⟨⟨"m.f35", []⟩, 1⟩, "", "", default⟩, []⟩
   if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false

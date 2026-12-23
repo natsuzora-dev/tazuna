@@ -248,7 +248,7 @@ def startRequestOf (st : Ty) : Expr T [] [] (.fn [Ty.machineContext dataT .int s
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl ⟨default, ⟨"m", "send"⟩⟩) .nil
   let body : Expr T [] [.int] responseTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
   let clo : Expr T [] [Ty.machineContext dataT .int st] (.dsl .closure [responseTyE]) :=
-    .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
+    .close ⟨⟨⟨"m.f3", []⟩, 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
   let req : Expr T [] [Ty.machineContext dataT .int st] (.dsl .request [.int]) :=
     .call (.prim .requestExternalCommand reqArgs rfl default) (.cons handle (.cons (.bin .add key (.int 1) default) (.cons clo .nil)))
   .lam (.list (.cons req .nil) default)
@@ -333,8 +333,8 @@ def responseMScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
 def putHandleE {Γ : List Ty} : Expr T [] Γ (.dsl .ownCommand [dataT, .int, .int, .str]) :=
   .call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, ⟨"m", "put"⟩⟩)
     (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
-        (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl validatesE) .nil))) .nil) default)
-      (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceOwnDecideE)
+        (.cons (.str (str! "positive")) (.cons (.close ⟨⟨⟨"m.f20", []⟩, 1⟩, "", "", default⟩ .nil rfl rfl rfl validatesE) .nil))) .nil) default)
+      (.cons (.close ⟨⟨⟨"m.f20", []⟩, 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceOwnDecideE)
         (.cons (.list .nil default) .nil)))
 
 /-- The own key of the layout `L` whose handle is `name`. -/
@@ -477,7 +477,7 @@ def onceBodyE : Expr T [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam 
 def oncePutE : Expr T [] [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
   let ev : Expr T [] [Ty.reactionContext dataT, .int] .int := .var (.there .here)
   let clo : Expr T [] [Ty.reactionContext dataT, .int] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
-    .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
+    .close ⟨⟨⟨"m.f24", []⟩, 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
   .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
     (.cons putHandleE (.cons (.bin .add ev (.int 10) default) (.cons clo .nil)))
 
@@ -488,7 +488,7 @@ def cascSvc (cascadeLimit : Nat) : ServiceV T :=
   { writeSvc with name := "c", declarations := [.ownCommand { twiceOwnC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
                   cascadeLimit := cascadeLimit }
 
-def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
+def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨⟨"m.f24", []⟩, 1⟩, "", "", default⟩, []⟩
 
 def cascEventTermsOf (s : Steps) (cascadeLimit : Nat) (slots : Nat) : Except String AnyScript := do
   let f ← s.service s!"cascade{cascadeLimit}"

@@ -6,11 +6,11 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
-def Fun.closed {t : Ty} (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) : Fun T t := ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
+def Fun.closed {t : Ty} (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) : Fun T t := ⟨⟨[], ⟨⟨⟨⟨"", []⟩, 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
 
 def RequestFun.closed {ps : List Ty} {r : Ty} (body : Expr T [] [] (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree T = true := by rfl)
     (hr : r.isStructureFree T = false := by rfl) : RequestFun T ps r :=
-  ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
+  ⟨⟨[], ⟨⟨⟨⟨"", []⟩, 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
 
 end Tazuna.Ir
 
@@ -62,7 +62,7 @@ private def someE {Γ : List Ty} {t : Ty} (x : Expr T [] Γ t) : Expr T [] Γ (T
   .ctor ⟨0, by simp⟩ (.cons x .nil) default
 private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr T [] [] t) (ht : t.isStructureFree T = true := by rfl) :
     Expr T [] Γ (.dsl .closure [t]) :=
-  .close ⟨⟨"examples", n⟩, "", "", default⟩ .nil rfl rfl ht body
+  .close ⟨⟨⟨"examples", []⟩, n⟩, "", "", default⟩ .nil rfl rfl ht body
 
 def pingE {Γ : List Ty} : Expr T [] Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalCommand [.int, .str, .int, .str] rfl default)

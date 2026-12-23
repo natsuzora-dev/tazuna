@@ -27,8 +27,8 @@ def invalidIrLine (e : Ir.Elab.PlacedError) : AnyLine :=
 #guard
   let id : Ir.Content.ContentTerm Empty := .node .lam [.bind 1 (.var 0)]
   let body := .node .call [.node .lam [.bind 1 (.node .call [.var 0, .node (.int 1) []])], id]
-  match Ir.Load.reduced (W := Ir.SourceMap.empty.Writes) 1 "m.f" Empty.elim body,
-    Ir.Load.reduced (W := Ir.SourceMap.empty.Writes) 2 "m.f" Empty.elim body with
+  match Ir.Load.reduced (W := Ir.SourceMap.empty.Writes) 1 ⟨"m.f", []⟩ Empty.elim body,
+    Ir.Load.reduced (W := Ir.SourceMap.empty.Writes) 2 ⟨"m.f", []⟩ Empty.elim body with
   | .error e, .ok _ => let ⟨k, l⟩ := invalidIrLine (e.map Ir.SourceMap.empty.at)
     (k.line l).1.print == "{\"kind\":\"Internal.error\",\"message\":\"m.f: reducing its body for its sites' digests \
       nests deeper than 1 steps\"}"

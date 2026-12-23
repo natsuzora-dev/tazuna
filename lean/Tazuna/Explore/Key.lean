@@ -66,11 +66,6 @@ def ctrLeaf : (t : Ty) → t.den0 T → List Nat
   | .id, .named _ | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .span, _ | .dsl .., _ => []
 
-def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
-
-def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun T t) : ErlangTerm :=
-  .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
-
 mutual
 def tyKey : Ty → ErlangTerm
   | .int => .int 0
@@ -91,6 +86,11 @@ def tysKey : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => tyKey t :: tysKey ts
 end
+
+def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global.name, .list (tysKey s.global.args), .int s.ordinal]
+
+def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun T t) : ErlangTerm :=
+  .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 def requesterKey (σ : Nat → Nat) (δ : Int) : Requester T → ErlangTerm
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]

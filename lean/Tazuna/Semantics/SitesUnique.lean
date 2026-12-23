@@ -29,17 +29,6 @@ theorem Defs.sites_names : {G : List Ty} → (D : Defs T G) → D.sites.map (·.
     simpa [sitesC, Function.comp_def] using h
 
 theorem Program.sitesUnique {r : Ty} (p : Program T r) : SitesUnique p.defs.sites := by
-  have h := p.sites
-  rw [← Defs.sites_names] at h
-  unfold SitesUnique
-  have : p.defs.sites.map (fun a => (a.source.site.global, a.source.site.ordinal)) =
-      (p.defs.sites.map (·.source.site.toSiteName)).map fun s => (s.global, s.ordinal) := by
-    simp [Function.comp_def]
-  rw [this]
-  unfold List.Nodup at h ⊢
-  rw [List.pairwise_map]
-  exact h.imp fun hne heq => hne (by
-    rename_i a b
-    cases a; cases b; simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl⟩ := heq; rfl)
+  rw [SitesUnique, Defs.sites_names]; exact p.sites
 
 end Tazuna.Ir

@@ -9,17 +9,23 @@ namespace Tazuna.Ir
 
 variable {T : TypeTable}
 
+/-- A function or constant the spec writes, by its name with its module, at type arguments. -/
+structure GlobalName where
+  name : String
+  args : List Ty
+deriving DecidableEq
+
 structure SiteName where
-  global : String
+  global : GlobalName
   ordinal : Nat
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 /-- `label` shows the literals of a send's payload on the site that handles its response, and is empty on other sites. -/
 structure SiteId extends SiteName where
   digest : String
   label : String
   ref : NodeRef
-deriving DecidableEq, Repr
+deriving DecidableEq
 
 inductive Var : List Ty → Ty → Type
   | here {Γ t} : Var (t :: Γ) t

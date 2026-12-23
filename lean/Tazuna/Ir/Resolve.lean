@@ -133,6 +133,9 @@ def showTy (t : Ty) : String :=
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
+/-- The name as a message writes it. -/
+def _root_.Tazuna.Ir.GlobalName.text (n : GlobalName) : String := applied n.name (n.args.map showTy)
+
 section
 variable (T : TypeTable)
 

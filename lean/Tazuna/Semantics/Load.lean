@@ -6,8 +6,8 @@ namespace Tazuna.Ir.Load
 variable {T : TypeTable}
 
 theorem withModel_spec (p : Program T (.fn [] Ty.spec)) {G : List Ty} {d : Defs T G} (pre : Defs.Prefix p.defs d)
-    (hd : d.All (Ty.Ok T true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))
-    (pl : NodeRef) : ((withModel p pre hd hs names m pl).eval ()).1 = p.eval () :=
+    (hd : d.All (Ty.Ok T true)) (hs : d.siteNames.Nodup) (m : Var G (.fn [] (.dsl .model [])))
+    (pl : NodeRef) : ((withModel p pre hd hs m pl).eval ()).1 = p.eval () :=
   congrFun (Defs.get_liftPre pre p.root) ()
 
 theorem SpecLoad.model_spec {s : SpecLoad} {name : String}
@@ -19,6 +19,6 @@ theorem SpecLoad.model_spec {s : SpecLoad} {name : String}
   · rename_i x _
     obtain ⟨st, m, pl⟩ := x
     cases h
-    exact withModel_spec _ _ st.ok (st.sitesNodup rfl) _ _ _
+    exact withModel_spec _ _ st.ok st.sitesNodup _ _
 
 end Tazuna.Ir.Load
