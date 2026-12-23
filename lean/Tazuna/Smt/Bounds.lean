@@ -9,12 +9,6 @@ open Tazuna.Ir
 section
 variable {d : Ty}
 
-def _root_.Tazuna.Ir.CollectionV.fn? : CollectionV T d → Option (AnyClosure T)
-  | .table _ _ f => some f.any
-  | .bag _ f => some f.any
-  | .list _ f => some f.any
-  | .instances .. => none
-
 def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV T Nat d) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
 
 def writtenSlots (b : BoundsV T Nat d) (t : Ty) : Nat :=

@@ -94,7 +94,7 @@ of the service read these. -/
 structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
   lf : LayoutFacts v
   L : Layout T
-  L_eq : L = Layout.ofService lf b
+  L_eq : L = Layout.ofService lf (.ofBounds lf b)
   /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
   each input type or initial state the layout does not code. -/
   built : Except (List EncodeGaps) (ServiceEnv L v lf)
@@ -103,7 +103,7 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
 def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (U : ProgramUses T) : ServiceAt c hv b :=
   let lf := LayoutFacts.ofService hv U
-  let L := Layout.ofService lf b
+  let L := Layout.ofService lf (.ofBounds lf b)
   ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService hv (inputs_ofService hv lf)⟩
 
 /-- Whether check passes the service: its environment is built, so every handler is defined. -/

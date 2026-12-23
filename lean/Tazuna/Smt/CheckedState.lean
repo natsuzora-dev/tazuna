@@ -81,10 +81,10 @@ theorem wfPending_isSome {lf : LayoutFacts v} (hh : LayoutTypes.HasWith L D lf.t
 end
 
 section
-variable {v : ServiceV T} {bnd : BoundsV T Nat v.data}
+variable {v : ServiceV T} {sl : Slots v}
 
 theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
-    ∀ t ∈ stepTys v, (Layout.ofService lf bnd).Has lf.table t := by
+    ∀ t ∈ stepTys v, (Layout.ofService lf sl).Has lf.table t := by
   obtain ⟨⟨her, -⟩, hms, hep, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hev := lf.sorted_state (by simp [ServiceIn.stateTys]) hee
   have hsort : ∀ t ∈ stepTys v, t.sortable lf.table = true := by
@@ -103,7 +103,7 @@ theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at h
       simp [h.1]
     · simp [hev]
-  exact fun t ht => ofService_has lf bnd t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
+  exact fun t ht => ofService_has lf sl t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
 /-- The layout `L` codes the service's state: its types have SMT values (`ok`) and `L` holds each step type under
 the service's layout table (`has`). -/
@@ -116,7 +116,7 @@ instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (State
     ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
 theorem stateCoded_ofService (hk : Checked v) (lf : LayoutFacts v) : StateCoded
-    (Layout.ofService lf bnd) lf :=
+    (Layout.ofService lf sl) lf :=
   ⟨hk.stateTysOk, stepTys_has hk lf⟩
 
 theorem wf_isSome {L : Layout T} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
