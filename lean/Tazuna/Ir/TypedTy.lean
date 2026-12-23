@@ -74,7 +74,7 @@ variable {α : Type} (T : TypeTable)
 
 /-- The declaration a constructor names: `Bool`, which the table does not hold, or the table's by name. -/
 def Found (type : String) (d : TypeDecl) : Prop :=
-  (type = Elab.boolName ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolName ∧ T.declNamed type = some d)
+  (type = Elab.boolName ∧ d = Elab.boolDecl) ∨ ∃ n : TypeName, n.text = type ∧ T.decl n = some d
 
 def VariantOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants.find? (·.name == variant) = some v ∧ targs.length = d.params.length ∧
@@ -137,7 +137,7 @@ def NodeTy : Sc → Node α γ SurfaceTy → SurfaceTy → Prop
   | sc, .var n, t => sc.lookup n = some t
   | _, .global r targs, t => refTy r targs t
   | sc, .ctor type variant ty args, t => t = ty ∧ ∃ targs fs, VariantOf T type variant targs ty fs ∧ HasTys sc args fs
-  | sc, .field r label, t => ∃ n targs d k ft, HasTy sc r (.con n targs) ∧ T.declNamed n = some d ∧
+  | sc, .field r label, t => ∃ (n : TypeName) (targs : List SurfaceTy) (d : TypeDecl) (k : Nat) (ft : Ty), HasTy sc r (.con n.text targs) ∧ T.decl n = some d ∧
       d.accessor label = some (k, ft) ∧ targs.length = d.params.length ∧ surfOf? targs ft = some t
   | sc, .index e k, t => ∃ ts, HasTy sc e (.tuple ts) ∧ ts[k]? = some t
   | sc, .update type variant r fs, t =>

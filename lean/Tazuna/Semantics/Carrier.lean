@@ -331,8 +331,7 @@ end TyAlg
 
 open TyAlg in
 theorem TyAlg.entries_agree {D D' : Dsl → List Ty → Carrier} (hD : ∀ a, D .fresh a = D' .fresh a) (T : TypeTable) :
-    EntriesAgree D D' (Ty.semAlg.withPrelude (Ty.semAlg.declsOf T.declarations))
-      (Ty.structureFreeAlg.withPrelude (Ty.structureFreeAlg.declsOf T.declarations)) := by
+    EntriesAgree D D' (Ty.semAlg.meanings T) (Ty.structureFreeAlg.meanings T) := by
   suffices ∀ (ds : List Declaration) (S : Decls Sem) (SP : Decls Bool), (∀ n, EntryAgree D D' (S n) (SP n)) →
       ∀ n, EntryAgree D D' (Ty.semAlg.declsFrom S ds n) (Ty.structureFreeAlg.declsFrom SP ds n) from
     withPrelude_agree hD (this _ _ _ fun _ => undeclared_agree)

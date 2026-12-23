@@ -12,6 +12,7 @@ structure Program (T : TypeTable) (rootTy : Ty) where
   root : Var globals rootTy
   /-- The types the spec declares, each with the construct that declares it. -/
   declared : List (Declaration × NodeRef)
+  declared_eq : declared.map (·.1) = T.declarations
   table : TableOk T
   ok : defs.All (Ty.Ok T true)
   sites : defs.siteNames.Nodup

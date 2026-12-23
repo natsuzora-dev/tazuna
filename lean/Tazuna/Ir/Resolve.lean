@@ -118,7 +118,7 @@ def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "Bool
 name, `True` first. -/
 def boolName : String := "Bool"
 
-def boolDecl : TypeDecl := { params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
+def boolDecl : TypeDecl := { params := [], variants := Ty.boolAlts }
 
 /-- A type as a message writes it, its declared types by their full names. -/
 def showTy (t : Ty) : String :=
@@ -138,8 +138,7 @@ variable (T : TypeTable)
 
 def conTy (n : String) (args : List Ty) : Except String Ty := do
   if let some t := opaqueTy? n args then return t
-  let some name := T.named n | throw s!"unknown type {n}"
-  let some d := T.decl name | throw s!"unknown type {n}"
+  let some ⟨(name, d), _⟩ := T.namedDecl n | throw s!"unknown type {n}"
   if d.params.length != args.length then throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
   return .adt name args
 
@@ -148,7 +147,7 @@ def conArity (n : String) : Option Nat :=
   else if n == "List" then some 1
   else match opaqueTypes.find? (·.qualified == n) with
     | some o => some o.params.length
-    | none => (T.declNamed n).map (·.params.length)
+    | none => (T.namedDecl n).map (·.1.2.params.length)
 
 def writtenTyError (holes : Bool) : SurfaceTy → Option String
   | .con n args => match conArity T n with

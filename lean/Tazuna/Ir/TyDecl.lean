@@ -128,7 +128,7 @@ theorem TypeTable.decl_within {T : TypeTable} : {n : TypeName} → {d : TypeDecl
     cases h
     have : p.decl.within (fun _ => false) = true := by cases p <;> decide
     exact TypeDecl.within_iff.1 (TypeDecl.within_mono (fun _ h => absurd h (by decide)) this)
-  | .declared _, _, h => fun _ hv _ hf => T.field_within h hv hf
+  | .declared _, _, h => TypeDecl.within_iff.1 (Declaration.within_of_ordered T.ordered _ (TypeTable.mem_of_lookup h))
 
 /-- A declared type at arguments within the table has its fields within the table. -/
 theorem TypeDecl.altsAt_within {T : TypeTable} {n : TypeName} {args : List Ty} (h : ∀ t ∈ args, t.within T.has = true) :

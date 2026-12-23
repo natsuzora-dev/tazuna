@@ -456,8 +456,8 @@ def envAt (env : Env α) (k : Nat) : α := match env with
   | none => A.param
   | some e => (e[k]?.map Prod.snd).getD A.param
 
-/-- Declarations whose meanings read only the arguments' meanings. -/
-def SndOnly (S : Entries α) : Prop := ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b
+/-- Meanings of names that read only the arguments' meanings. -/
+def SndOnly {N : Type} (S : N → Entry α) : Prop := ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b
 
 section
 variable (hdsl : ∀ k ts ts' xs, A.dsl k ts xs = A.dsl k ts' xs)
@@ -498,16 +498,15 @@ theorem entry_env {S : Entries α} (hS : SndOnly S) (d : TypeDecl) {a b : List (
   simp only [envAt, List.getElem?_map.symm]
   rw [hab]
 
-theorem sndOnly_withPrelude {S : Decls α} (hS : ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b) :
+theorem sndOnly_withPrelude {S : Decls α} (hS : SndOnly S) :
     SndOnly (A.withPrelude S)
   | .prelude _, _, _, h => entry_env hdsl (fun
       | .prelude _, _, _, h => entry_env hdsl (fun _ _ _ _ => rfl) _ h
       | .declared _, _, _, _ => rfl) _ h
   | .declared n, a, b, h => hS n a b h
 
-theorem sndOnly_declsFrom {S : Decls α} (hS : ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd → S n a = S n b) :
-    (ds : List Declaration) → ∀ n, ∀ a b : List (Ty × α), a.map Prod.snd = b.map Prod.snd →
-      A.declsFrom S ds n a = A.declsFrom S ds n b
+theorem sndOnly_declsFrom {S : Decls α} (hS : SndOnly S) :
+    (ds : List Declaration) → SndOnly (A.declsFrom S ds)
   | [] => hS
   | d :: ds => sndOnly_declsFrom (S := A.extend S d) (fun n a b h => by
       simp only [extend]

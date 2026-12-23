@@ -468,9 +468,9 @@ def inferExpr (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy)
       match hp : rr.t.apply s1.sub.pairs with
       | .app (.con n) targs =>
         have hw : (ITy.app (.con n) targs).Wf cx.P := hp ▸ Unify.wf_apply s1.wf rr.t rr.twf
-        match tableDecl cx n with
+        match cx.T.namedDecl n with
         | none => fail pos s!"field {label} of {n}"
-        | some ⟨d, hdok, hfind⟩ =>
+        | some ⟨(name, d), hname, hdi⟩ =>
           match hacc : d.accessor label with
           | none =>
             if d.variants.any (·.fields.any (·.label == some label)) then
@@ -479,21 +479,20 @@ def inferExpr (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy)
             else fail pos s!"{n} has no field labelled {label}"
           | some (kk, ft) =>
             have hl : targs.length = d.params.length := by
-              obtain ⟨_, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hfind
               have h1 := Elab.conArity_decl hdi
-              rw [hw.1] at h1
+              rw [hname, hw.1] at h1
               exact Option.some.inj h1
             have hfo : ft.paramsBelow d.params.length = true ∧ ft.declOk cx.T.decl = true ∧ ft.surfOk = true := by
               obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
-              obtain ⟨_, -, hdi⟩ := TypeTable.declNamed_eq_some.1 hfind
+              have hdok := cx.table.fields hdi
               exact ⟨TypeDecl.paramsBelow_iff.1 (TypeTable.decl_params hdi) v hv f hf, (hdok v hv f hf).2.1,
                 (hdok v hv f hf).2.2.1⟩
             have ok : ft.paramsBelow targs.length = true := hl ▸ hfo.1
             pure ⟨s1, e1, ⟨.mk pos (.field rr.x label), ofTy targs ft ok, fun s' e =>
-              ⟨n, targs.map (Sg s'.pairs), d, kk, ft, by
+              ⟨name, targs.map (Sg s'.pairs), d, kk, ft, by
                 have h2 := holds_prune s1.sub rr.t s' e
-                rw [hp, show ITy.app (.con n) targs = con n targs from rfl, Sg_con] at h2
-                exact typing_at (rr.typed s' e) h2.symm, hfind, hacc, by simp [hl],
+                rw [hp, show ITy.app (.con n) targs = con n targs from rfl, Sg_con, ← hname] at h2
+                exact typing_at (rr.typed s' e) h2.symm, hdi, hacc, by simp [hl],
                 surfOf_ofTy targs s'.pairs ft ok⟩,
               wf_ofTy ((Unify.ITy.wfs_iff targs).1 hw.2) ft _ hfo.2.1 hfo.2.2, rr.xwf⟩⟩
       | _ => fail pos s!"field {label} of {shown s1 rr.t}"

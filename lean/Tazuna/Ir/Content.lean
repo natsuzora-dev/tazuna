@@ -38,7 +38,7 @@ inductive ContentTerm (R : Type) where
 deriving Inhabited
 
 /-- A type's text as a content head writes it (`TypeText`). -/
-def tyText (F : Fingerprints) (t : Ty) : String := Canonical.ty F t ""
+def tyText (T : TypeTable) (t : Ty) : String := Canonical.ty T t ""
 
 def Head.tag : Head → String
   | .int n => s!"int {n}"
@@ -68,7 +68,7 @@ def awaitsResponse : Prim → Bool
   | _ => false
 
 section
-variable {G : List Ty} {L N : Type} (key : L → SiteName) (F : Fingerprints)
+variable {G : List Ty} {L N : Type} (key : L → SiteName)
 
 mutual
 def ofExpr {Γ : List Ty} {t : Ty} : ExprAt T L N G Γ t → ContentTerm (AnyVar G)
@@ -87,14 +87,14 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt T L N G Γ t → ContentTerm (AnyVar
   | .case e cs _ _ => .node .case_ (ofExpr e :: ofClauses cs)
   | .list items _ => .node .list (ofItems items)
   | .tuple es _ => .node .tuple (ofExprs es)
-  | .bin op l r _ => .node (.bin (Canonical.binOp F op "")) [ofExpr l, ofExpr r]
+  | .bin op l r _ => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
-  | .prim p args _ pl => .node (.prim p (args.map (tyText F)) (p.litText? pl.lit)) []
+  | .prim p args _ pl => .node (.prim p (args.map (tyText T)) (p.litText? pl.lit)) []
   | @ExprAt.close _ _ _ _ _ Γ' _ site env _ _ _ body =>
-    .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText F ·))}" (ofExprs env) (ofExpr body)
+    .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
   | @ExprAt.closeRequest _ _ _ _ _ Γ' _ _ site env _ _ _ _ body =>
-    .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText F ·))}" (ofExprs env) (ofExpr body)
+    .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText T ·))}" (ofExprs env) (ofExpr body)
 def ofExprs {Γ ts : List Ty} : ExprsAt T L N G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es
@@ -270,11 +270,11 @@ theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.clos
 termination_by t => sizeOf t
 
 section
-variable {G : List Ty} {L N : Type} (key : L → SiteName) (F : Fingerprints)
+variable {G : List Ty} {L N : Type} (key : L → SiteName)
 
 mutual
 theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
-    (e : ExprAt T L N G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key F e).closeSites
+    (e : ExprAt T L N G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key e).closeSites
   | .int _, _, h | .str _, _, h | .bool _, _, h | .var _, _, h | .global _, _, h | .prim .., _, h => by
     simp [ExprAt.siteList] at h
   | .ctor _ es _, s, h | .tuple es _, s, h => by
@@ -337,7 +337,7 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
       exact Or.inr (Or.inl ⟨a, ha, hs⟩)
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr b s h]
 theorem closeSites_ofExprs {Γ ts : List Ty} :
-    (es : ExprsAt T L N G Γ ts) → ∀ s ∈ es.siteList, key s ∈ (ofExprs key F es).flatMap ContentTerm.closeSites
+    (es : ExprsAt T L N G Γ ts) → ∀ s ∈ es.siteList, key s ∈ (ofExprs key es).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ExprsAt.siteList] at h
   | .cons e es, s, h => by
     simp only [ExprsAt.siteList, List.mem_append] at h
@@ -346,7 +346,7 @@ theorem closeSites_ofExprs {Γ ts : List Ty} :
     · exact Or.inl (closeSites_ofExpr e s h)
     · exact Or.inr (closeSites_ofExprs es s h)
 theorem closeSites_ofItems {Γ : List Ty} {t : Ty} :
-    (es : ItemsAt T L N G Γ t) → ∀ s ∈ es.siteList, key s ∈ (ofItems key F es).flatMap ContentTerm.closeSites
+    (es : ItemsAt T L N G Γ t) → ∀ s ∈ es.siteList, key s ∈ (ofItems key es).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ItemsAt.siteList] at h
   | .cons e es, s, h => by
     simp only [ItemsAt.siteList, List.mem_append] at h
@@ -355,7 +355,7 @@ theorem closeSites_ofItems {Γ : List Ty} {t : Ty} :
     · exact Or.inl (closeSites_ofExpr e s h)
     · exact Or.inr (closeSites_ofItems es s h)
 theorem closeSites_ofPatch {Γ ts : List Ty} :
-    (p : PatchAt T L N G Γ ts) → ∀ s ∈ p.siteList, key s ∈ (ofPatch key F p).flatMap ContentTerm.closeSites
+    (p : PatchAt T L N G Γ ts) → ∀ s ∈ p.siteList, key s ∈ (ofPatch key p).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [PatchAt.siteList] at h
   | .keep rest, s, h => by
     simp only [PatchAt.siteList] at h
@@ -368,7 +368,7 @@ theorem closeSites_ofPatch {Γ ts : List Ty} :
     · exact Or.inr (closeSites_ofPatch rest s h)
 theorem closeSites_ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : ClausesAt T L N G Γ t r sh ne) → ∀ s ∈ cs.siteList, key s ∈
-    (ofClauses key F cs).flatMap ContentTerm.closeSites
+    (ofClauses key cs).flatMap ContentTerm.closeSites
   | .nil, _, h => by simp [ClausesAt.siteList] at h
   | .cons _ body rest, s, h => by
     simp only [ClausesAt.siteList, List.mem_append] at h

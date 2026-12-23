@@ -36,7 +36,7 @@ theorem TableOk.fields {T : TypeTable} (hT : TableOk T) : {n : TypeName} → {d 
 
 theorem emptyTable_ok : TableOk TypeTable.empty := ⟨nofun, rfl⟩
 
-theorem Prim.ty_ok (p : Prim) : p.ty.within (fun _ => false) = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
+theorem Prim.ty_ok (p : Prim) : p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.requestsOk = true ∧ p.ty.declOk PreludeTy.only = true := by
   cases p <;> decide
 
@@ -71,22 +71,6 @@ theorem mapM_except_mem {α β ε : Type} {f : α → Except ε β} :
         · exact ⟨x, List.mem_cons_self, hx⟩
         · obtain ⟨x', hx', e⟩ := mapM_except_mem xs hxs y hy
           exact ⟨x', List.mem_cons_of_mem _ hx', e⟩
-
-abbrev Ty.Written (N : DeclaredName → Bool) (m : Nat) (t : Ty) : Prop := t.within N = true ∧ t.paramsBelow m = true
-
-theorem opaqueTy_written {n : DeclaredName → Bool} {m : Nat} {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
-    (ha : ∀ a ∈ args, a.Written n m) : t.Written n m := by
-  unfold opaqueTy? at h
-  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
-  have hmem := List.mem_of_find?_eq_some ho
-  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
-  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
-  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.Written, Ty.paramsBelow, Ty.within]
-  · simp only at hm
-    split at hm
-    · cases hm
-      exact ⟨Ty.within_dsl.2 fun a h => (ha a h).1, by simpa [Ty.paramsBelow] using fun a h => (ha a h).2⟩
-    · cases hm
 
 theorem opaqueTy_requestsOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
     (ha : ∀ a ∈ args, a.requestsOk = true) : t.requestsOk = true := by
@@ -151,21 +135,18 @@ theorem toTy_closed {T : TypeTable} {P : Ty → Prop} (hP : ToTyClosed T P) {σ 
       split at h
       · rename_i u hu
         simp [pure, Except.pure] at h; subst h; exact hP.opaqueTy _ _ _ hu hw
-      · cases hi : T.named n with
+      · cases hi : T.namedDecl n with
         | none => simp [hi, throw, throwThe, MonadExceptOf.throw] at h
-        | some i =>
+        | some x =>
+          obtain ⟨⟨i, d⟩, _, hd⟩ := x
           simp only [hi] at h
-          cases hd : T.decl i with
-          | none => simp [hd, throw, throwThe, MonadExceptOf.throw] at h
-          | some d =>
-            simp only [hd] at h
-            split at h
-            · simp [throw, throwThe, MonadExceptOf.throw] at h
-            · rename_i hn
-              simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hn
-              simp [pure, Except.pure] at h
-              subst h
-              exact hP.adt i d tys hd hn.symm hw
+          split at h
+          · simp [throw, throwThe, MonadExceptOf.throw] at h
+          · rename_i hn
+            simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hn
+            simp [pure, Except.pure] at h
+            subst h
+            exact hP.adt i d tys hd hn.symm hw
   | case6 ps r ihp ihr =>
     intro t h
     rw [Elab.toTy] at h
@@ -214,20 +195,6 @@ theorem requestsOk_closed (T : TypeTable) : ToTyClosed T (·.requestsOk = true) 
   adt _ _ _ _ _ hw := by simpa [Ty.requestsOk] using hw
   fn _ _ hp hr := by simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.requestsOk] using h
-
-theorem toTy_written {T : TypeTable} {σ : List (String × Ty)} {m : Nat}
-    (hσ : ∀ p ∈ σ, p.2.Written T.has m) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t →
-    t.Written T.has m :=
-  toTy_closed (P := Ty.Written T.has m) {
-    int := ⟨rfl, rfl⟩, str := ⟨rfl, rfl⟩, bool := ⟨rfl, rfl⟩
-    list := fun _ h => by simpa [Ty.Written, Ty.paramsBelow] using h
-    opaqueTy := fun _ _ _ hu hw => opaqueTy_written hu hw
-    adt := fun _ _ _ hd _ hw => ⟨Ty.within_adt.2 ⟨by rw [← TypeTable.decl_isSome, hd]; rfl, fun a ha => (hw a ha).1⟩,
-      by simpa [Ty.paramsBelow] using fun a ha => (hw a ha).2⟩
-    fn := fun _ _ hp hr => ⟨Ty.within_fn.2 ⟨fun a ha => (hp a ha).1, hr.1⟩,
-      by simpa [Ty.paramsBelow] using ⟨fun a ha => (hp a ha).2, hr.2⟩⟩
-    tuple := fun _ h => ⟨Ty.within_tuple.2 fun a ha => (h a ha).1, by simpa [Ty.paramsBelow] using fun a ha => (h a ha).2⟩ }
-    hσ
 
 theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
     (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.paramsBelow m = true) : t.paramsBelow m = true := by

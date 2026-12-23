@@ -279,11 +279,11 @@ structure GlobalRes (cx : Cx W k) (sc : Locals) (s : St cx.P) where
 def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St cx.P) : IM W s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
-    have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
+    have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).1
     pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy f.val.1 p.ty hp,
       fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy f.val.1 s'.pairs p.ty hp⟩,
       wf_ofTy (wfs_freshMany _ s) p.ty hp
-        (Ty.declOk_mono cx.T.decl_of_only p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p),
+        (Ty.declOk_mono cx.T.decl_of_only p.ty (Prim.ty_ok p).2.2) (Prim.ty_surfOk p),
         wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
@@ -309,13 +309,8 @@ def globalValue (cx : Cx W k) (sc : Locals) (pos : RefIn W) (n : String) (s : St
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-def tableDecl (cx : Cx W k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T ∧ cx.T.declNamed n = some d} :=
-  match h : cx.T.declNamed n with
-  | some d => some ⟨d, have ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 h; cx.table.fields hd, rfl⟩
-  | none => none
-
 theorem boolDecl_fieldsOk (T : TypeTable) : Elab.boolDecl.FieldsOk T := by
-  simp [TypeDecl.FieldsOk, Elab.boolDecl]
+  simp [TypeDecl.FieldsOk, Elab.boolDecl, Ty.boolAlts]
 
 structure VariantAt (cx : Cx W k) (type variant : String) where
   ty : ITy
@@ -351,9 +346,9 @@ def variantType (cx : Cx W k) (pos : RefIn W) (type variant : String) (s : St cx
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolName then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
     else
-      match h : cx.T.declNamed type with
+      match cx.T.namedDecl type with
       | none => fail pos s!"unknown type {type}"
-      | some d => pure ⟨d, have ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 h; cx.table.fields hd, .inr ⟨hb, h⟩⟩ :
+      | some ⟨(n, d), ht, hd⟩ => pure ⟨d, cx.table.fields hd, .inr ⟨n, ht, hd⟩⟩ :
     Except (Failure W) {d : TypeDecl // d.FieldsOk cx.T ∧ Typed.Found cx.T type d})
   match hv : d.variants.find? (·.name == variant) with
   | none => fail pos s!"{type} has no variant {variant}"
@@ -362,13 +357,12 @@ def variantType (cx : Cx W k) (pos : RefIn W) (type variant : String) (s : St cx
     let ok := hd v (List.mem_of_find?_eq_some hv)
     have hfs : ∀ fd ∈ v.fields, fd.ty.paramsBelow f.val.1.length = true := by
       rw [f.val.2]
-      rcases hfound with ⟨_, rfl⟩ | ⟨_, hfd⟩
+      rcases hfound with ⟨_, rfl⟩ | ⟨_, _, hd⟩
       · intro fd hf
         have := List.mem_of_find?_eq_some hv
-        simp only [Elab.boolDecl, List.mem_cons, List.not_mem_nil, or_false] at this
+        simp only [Elab.boolDecl, Ty.boolAlts, List.mem_cons, List.not_mem_nil, or_false] at this
         rcases this with rfl | rfl <;> cases hf
-      · obtain ⟨_, _, hd⟩ := TypeTable.declNamed_eq_some.1 hfd
-        exact TypeDecl.paramsBelow_iff.1 (TypeTable.decl_params hd) v (List.mem_of_find?_eq_some hv)
+      · exact TypeDecl.paramsBelow_iff.1 (TypeTable.decl_params hd) v (List.mem_of_find?_eq_some hv)
     let fields : List (Option String × ITy) :=
       v.fields.attach.map fun ⟨fd, hf⟩ => (fd.label, ofTy f.val.1 fd.ty (hfs fd hf))
     have typed : ∀ σ, surfOfs? (f.val.1.map (Sg σ)) v.tys = some (fields.map fun x => Sg σ x.2) := fun σ => by
@@ -386,10 +380,9 @@ def variantType (cx : Cx W k) (pos : RefIn W) (type variant : String) (s : St cx
       exact key v.fields hfs
     have tywf : (con type f.val.1).Wf cx.P := wf_con (by
         rw [f.val.2]
-        rcases hfound with ⟨rfl, rfl⟩ | ⟨_, hfd⟩
-        · simp [Elab.conArity, Elab.boolDecl, Elab.boolName]
-        · obtain ⟨_, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hfd
-          exact Elab.conArity_decl hdi) (wfs_freshMany _ s)
+        rcases hfound with ⟨rfl, rfl⟩ | ⟨_, rfl, hdi⟩
+        · simp [Elab.conArity, Elab.boolDecl, Ty.boolAlts, Elab.boolName]
+        · exact Elab.conArity_decl hdi) (wfs_freshMany _ s)
     have fieldswf : ∀ x ∈ fields, x.2.Wf cx.P := fun x hx => by
       obtain ⟨⟨fd, hf⟩, -, rfl⟩ := List.mem_map.1 hx
       exact wf_ofTy (wfs_freshMany _ s) fd.ty _ (ok fd hf).2.1 (ok fd hf).2.2.1

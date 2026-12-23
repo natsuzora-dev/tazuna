@@ -147,20 +147,18 @@ theorem alts_variant {d : TypeDecl} {x : String} {v : Alt Ty} (hv : d.variants.f
 
 theorem found_name {T : TypeTable} {type : String} {d : TypeDecl} (hf : Typed.Found T type d)
     (hb : type ≠ boolName) : ∃ n : TypeName, n.text = type ∧ T.decl n = some d := by
-  rcases hf with ⟨h, -⟩ | ⟨-, h⟩
-  · exact absurd h hb
-  · exact TypeTable.declNamed_eq_some.1 h
+  exact hf.resolve_left fun h => hb h.1
 
 theorem bool_variant {T : TypeTable} {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
     (h : Typed.VariantOf T type variant targs t fs) (hb : type = boolName) : t = .con "Bool" [] ∧ fs = [] := by
   obtain ⟨d, v, hf, hv, hl, rfl, hfs⟩ := h
-  rcases hf with ⟨-, rfl⟩ | ⟨hne, -⟩
-  · simp only [boolDecl, List.length_nil, List.length_eq_zero_iff] at hl
+  rcases hf with ⟨-, rfl⟩ | ⟨n, hn, -⟩
+  · simp only [boolDecl, Ty.boolAlts, List.length_nil, List.length_eq_zero_iff] at hl
     subst hl
     have hv' := List.mem_of_find?_eq_some hv
-    simp only [boolDecl, List.mem_cons, List.not_mem_nil, or_false] at hv'
+    simp only [boolDecl, Ty.boolAlts, List.mem_cons, List.not_mem_nil, or_false] at hv'
     rcases hv' with rfl | rfl <;> exact ⟨by rw [hb]; rfl, by simpa [Typed.surfOfs?, Alt.tys] using hfs.symm⟩
-  · exact absurd hb hne
+  · exact absurd n.not_builtin.1 (by rw [hn, hb]; decide)
 
 theorem accessor_fields {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
     (∀ w ∈ d.variants, w.tys[k]? = some ft) ∧ d.variants ≠ [] := by
@@ -369,7 +367,7 @@ theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i
   refine surfFitss_eq hσ has (fun t ht => ?_) hfs
   obtain ⟨f, hfm, rfl⟩ := List.mem_map.1 ht
   obtain ⟨-, h5, h6, h7⟩ := hf f hfm
-  exact ⟨TypeTable.decl_within hd _ hv _ hfm, h5, h6, h7⟩
+  exact ⟨h5, h6, h7⟩
 
 theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : TypeName}
     {as : List Ty} {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
@@ -385,16 +383,15 @@ theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) 
   exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus hfs⟩
 
 theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : TypeName}
-    {as : List Ty} {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as) (.con n targs))
-    {d : TypeDecl} (hd : T.declNamed n = some d) : T.decl j = some d ∧ ∀ {label k ft s},
+    {as : List Ty} {n : TypeName} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as) (.con n.text targs))
+    {d : TypeDecl} (hd : T.decl n = some d) : T.decl j = some d ∧ ∀ {label k ft s},
       d.accessor label = some (k, ft) → Typed.surfOf? targs ft = some s → Fits T σ (Ty.inst as ft) s := by
-  obtain ⟨i, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hd
-  obtain ⟨us, he, hus⟩ := Fits.decl hdi hf
+  obtain ⟨us, he, hus⟩ := Fits.decl hd hf
   cases he
-  refine ⟨hdi, fun {label k ft s} hacc hs => ?_⟩
+  refine ⟨hd, fun {label k ft s} hacc hs => ?_⟩
   obtain ⟨v, hv, fd, hfd, rfl⟩ := TypeDecl.accessor_mem hacc
-  obtain ⟨-, h5, h6, h7⟩ := hT.fields hdi v hv fd hfd
-  exact surfFits_eq hσ hus (TypeTable.decl_within hdi _ hv _ hfd) h5 h6 h7 hs
+  obtain ⟨-, h5, h6, h7⟩ := hT.fields hd v hv fd hfd
+  exact surfFits_eq hσ hus h5 h6 h7 hs
 
 end Fits
 
@@ -426,10 +423,9 @@ theorem record_name {type variant : String} {targs fs : List SurfaceTy} {t : Sur
     (h : Typed.RecordOf T type variant targs t fs) : ∃ (n : TypeName) (d : TypeDecl) (v : Alt Ty), T.decl n = some d ∧
       d.variants = [v] ∧ t = .con n.text targs ∧ Typed.surfOfs? targs v.tys = some fs := by
   obtain ⟨d, v, hf, hv, -, -, rfl, hfs⟩ := h
-  rcases hf with ⟨-, rfl⟩ | ⟨-, h⟩
-  · simp [boolDecl] at hv
-  · obtain ⟨n, rfl, hd⟩ := TypeTable.declNamed_eq_some.1 h
-    exact ⟨n, d, v, hd, hv, rfl, hfs⟩
+  rcases hf with ⟨-, rfl⟩ | ⟨n, rfl, hd⟩
+  · simp [boolDecl, Ty.boolAlts] at hv
+  · exact ⟨n, d, v, hd, hv, rfl, hfs⟩
 
 end FitsBuild
 section Patterns
@@ -725,13 +721,12 @@ def elabPrim (sc : Locals) (pos : RefIn W) (targs : List SurfaceTy) (p : Prim) (
       exact toTy_closed (keptFree_closed T) cx.σFree x hx
     if h : p.ok T args = true then
       return ⟨_, .prim p args h ⟨pos, lit⟩,
-        ⟨⟨Ty.requestsOk_inst (fun a h => (ha a h).requests) p.ty (Prim.ty_ok p).2.2.1,
-          Ty.declOk_inst (fun a h => (ha a h).decl) p.ty (Ty.declOk_mono T.decl_of_only p.ty (Prim.ty_ok p).2.2.2),
-          fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).below hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩, ha⟩,
+        ⟨⟨Ty.requestsOk_inst (fun a h => (ha a h).requests) p.ty (Prim.ty_ok p).2.1,
+          Ty.declOk_inst (fun a h => (ha a h).decl) p.ty (Ty.declOk_mono T.decl_of_only p.ty (Prim.ty_ok p).2.2),
+          fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).below hg) p.ty (hl ▸ (Prim.ty_ok p).1)⟩, ha⟩,
         fun s hs => by
           obtain ⟨u, hu, he⟩ := surfFits_lt cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
-            (Ty.within_mono (n := fun _ => false) (fun _ h => Bool.noConfusion h) p.ty (Prim.ty_ok p).1)
-            (Ty.declOk_mono T.decl_of_only p.ty (Prim.ty_ok p).2.2.2) (Prim.ty_surfOk p) s hs.2
+            (Ty.declOk_mono T.decl_of_only p.ty (Prim.ty_ok p).2.2) (Prim.ty_surfOk p) s hs.2
           exact ⟨u, hu, he, Ty.headFree_inst hfree p.ty (Prim.ty_headFree p)⟩,
         fun hk => Ty.keptFree_inst hfree p.ty hk⟩ else
     let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
@@ -857,8 +852,7 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
       let ⟨rt, re, hre, hrp⟩ ← elabExpr sc hsc record ⟨hc.field, hr⟩
       have hsome : rt.adt? ≠ none := by
         obtain ⟨scS, _, hf, _, _, _, _, _, hr', hd, _⟩ := he
-        obtain ⟨i, rfl, hdi⟩ := TypeTable.declNamed_eq_some.1 hd
-        obtain ⟨us, rfl, -⟩ := Fits.decl hdi (hrp scS _ hf hr')
+        obtain ⟨us, rfl, -⟩ := Fits.decl hd (hrp scS _ hf hr')
         simp [Ty.adt?]
       match hv : rt.adt? with
       | none => absurd hv hsome

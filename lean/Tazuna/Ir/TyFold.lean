@@ -106,24 +106,22 @@ theorem named_iff {T : TypeTable} {s : String} {n : TypeName} : T.named s = some
       simp [show p.name = s from e] at this
     | declared n => exact ⟨fun ⟨_, h, e⟩ => by cases e; exact h, fun h => ⟨n, h, rfl⟩⟩
 
-/-- The declaration of the type a spec writes as `s`. -/
-def declNamed (T : TypeTable) (s : String) : Option TypeDecl := (T.named s).bind T.decl
+theorem named_text {T : TypeTable} {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) : T.named n.text = some n :=
+  named_iff.2 ⟨rfl, by rw [← decl_isSome, hd]; rfl⟩
 
-theorem declNamed_eq_some {T : TypeTable} {s : String} {d : TypeDecl} :
-    T.declNamed s = some d ↔ ∃ n, n.text = s ∧ T.decl n = some d := by
-  rw [declNamed, Option.bind_eq_some_iff]
-  refine ⟨fun ⟨n, h, hd⟩ => ⟨n, (named_iff.1 h).1, hd⟩, fun ⟨n, h, hd⟩ => ⟨n, named_iff.2 ⟨h, ?_⟩, hd⟩⟩
-  rw [← decl_isSome, hd]; rfl
+/-- The type a spec writes as `s`, with its declaration. -/
+def namedDecl (T : TypeTable) (s : String) : Option {x : TypeName × TypeDecl // x.1.text = s ∧ T.decl x.1 = some x.2} :=
+  (T.named s).pmap (fun n h => ⟨(n, (T.decl n).get (by rw [decl_isSome]; exact h.2)), h.1, by simp⟩)
+    fun _ h => named_iff.1 h
+
+theorem namedDecl_text {T : TypeTable} {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) :
+    T.namedDecl n.text = some ⟨(n, d), rfl, hd⟩ := by
+  simp [namedDecl, named_text hd, hd]
 
 /-- The fingerprint of each declaration. -/
 def fingerprint (T : TypeTable) : Fingerprints := fun n => TypeText.orUndeclared T.fingerprints[n]?
 
 theorem fingerprint_eq (T : TypeTable) : T.fingerprint = TypeText.fingerprintsOf T.declarations := funext T.fingerprints_eq
-
-/-- Each declaration's field types are within the table. -/
-theorem field_within (T : TypeTable) {n : DeclaredName} {d : TypeDecl} (hd : T.lookup n = some d) {v : Alt Ty}
-    (hv : v ∈ d.variants) {f : Field Ty} (hf : f ∈ v.fields) : f.ty.within T.has = true :=
-  TypeDecl.within_iff.1 (Declaration.within_of_ordered T.ordered _ (mem_of_lookup hd)) v hv f hf
 
 /-- The table with no declaration, so with the prelude's types alone. -/
 def empty : TypeTable where
@@ -188,17 +186,13 @@ theorem has_push : (T.push d).has = d.adding T.has := Declaration.among_append
 theorem lookup_push (n : DeclaredName) : (T.push d).lookup n = if d.name = n then some d.decl else T.lookup n := by
   rw [lookup_eq, lookup_eq]; simpa [push] using Declaration.find_append d.fresh n
 
-theorem decl_push {n : TypeName} {e : TypeDecl} (h : T.decl n = some e) : (T.push d).decl n = some e := by
-  cases n with
-  | prelude p => exact h
-  | declared n =>
-    show (T.push d).lookup n = _
-    rw [lookup_push, ite_eq_right]
-    · exact h
-    · rintro rfl; have := has_of_lookup h; rw [d.fresh] at this; cases this
-
 theorem lookup_push_of_has {n : DeclaredName} (h : T.has n = true) : (T.push d).lookup n = T.lookup n := by
   rw [lookup_push, ite_eq_right]; rintro rfl; rw [d.fresh] at h; cases h
+
+theorem decl_push {n : TypeName} {e : TypeDecl} (h : T.decl n = some e) : (T.push d).decl n = some e :=
+  match n with
+  | .prelude _ => h
+  | .declared _ => (lookup_push_of_has (has_of_lookup h)).trans h
 
 end TypeTable
 

@@ -178,9 +178,11 @@ theorem item_wrap {n L : List Char} (hn : Unpunctuated n) (hL : Bal L) : Item (n
       obtain ⟨rfl, -⟩ := hr
       exact absurd (List.mem_append_right p List.mem_cons_self) hn.2.2
 
+abbrev wrapped (strs : List String) : List Char := '(' :: ([',', ' '].intercalate (strs.map String.toList) ++ [')'])
+
 theorem toList_applied (n : String) (strs : List String) :
     (applied n strs).toList = n.toList ++
-      (if strs = [] then [] else '(' :: ([',', ' '].intercalate (strs.map String.toList) ++ [')'])) := by
+      (if strs = [] then [] else wrapped strs) := by
   unfold applied
   cases strs with
   | nil => simp
@@ -397,13 +399,8 @@ theorem key_noParen : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = 
     simp only [key] at this ⊢
     simp [Ne.symm hn.1, this]
 
-abbrev wrapped (strs : List String) : List Char := '(' :: ([',', ' '].intercalate (strs.map String.toList) ++ [')'])
-
-theorem applied_eq (n : String) (strs : List String) :
-    (applied n strs).toList = n.toList ++ (if strs = [] then [] else wrapped strs) := toList_applied n strs
-
 theorem key_applied {n : String} (hn : NameOk n) (strs : List String) : key (applied n strs).toList = n.toList := by
-  rw [applied_eq]; exact key_noParen hn.1.1 (by split <;> simp)
+  rw [toList_applied]; exact key_noParen hn.1.1 (by split <;> simp)
 
 theorem tuple_eq (strs : List String) : ("#(" ++ ", ".intercalate strs ++ ")").toList = ['#'] ++ wrapped strs := by
   simp [String.toList_append]
@@ -428,7 +425,7 @@ theorem wrapped_inj {strs1 strs2 : List String} (h1 : ∀ x ∈ strs1.map String
 theorem applied_inj {n : String} {strs1 strs2 : List String} (h1 : ∀ x ∈ strs1.map String.toList, Item x)
     (h2 : ∀ x ∈ strs2.map String.toList, Item x) (h : (applied n strs1).toList = (applied n strs2).toList) :
     strs1 = strs2 := by
-  rw [applied_eq, applied_eq, List.append_cancel_left_eq] at h
+  rw [toList_applied, toList_applied, List.append_cancel_left_eq] at h
   by_cases e1 : strs1 = [] <;> by_cases e2 : strs2 = [] <;> simp only [e1, e2, ite_true, ite_false] at h
   · rw [e1, e2]
   · cases h

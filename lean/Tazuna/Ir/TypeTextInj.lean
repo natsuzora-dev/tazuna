@@ -237,7 +237,7 @@ theorem fingerprint_space (T : TypeTable) (n : DeclaredName) : ' ' ∉ (T.finger
   rw [T.fingerprint_eq]; exact fingerprintsFrom_space _ (fun _ => by decide) n
 
 /-- Type text names a type: two types whose text is the same are the same type. -/
-theorem ty_inj {T : TypeTable} {t u : Ty} (h : Canonical.ty T.fingerprint t "" = Canonical.ty T.fingerprint u "") :
+theorem ty_inj {T : TypeTable} {t u : Ty} (h : Canonical.ty T t "" = Canonical.ty T u "") :
     t = u := by
   have hF := fingerprint_space T
   have hw := render_inj (words_space hF _ t (Nat.lt_succ_self _)) (words_space hF _ u (Nat.lt_succ_self _)) h

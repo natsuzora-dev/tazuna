@@ -171,7 +171,7 @@ theorem conArity_decl {n : TypeName} {d : TypeDecl} (hd : T.decl n = some d) :
       simp [opaqueTy?, h, ht] at this
   simp only [builtinName, Bool.or_eq_false_iff] at hb
   simp only [conArity, hb.1.1.1, hb.1.1.2, hb.1.2, hb.2, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hfind]
-  rw [TypeTable.declNamed_eq_some.2 ⟨n, rfl, hd⟩]; rfl
+  rw [TypeTable.namedDecl_text hd]; rfl
 
 theorem conArity_nil : conArity T PreludeTy.nil.name = some 0 := conArity_decl (n := .prelude .nil) rfl
 
@@ -229,11 +229,11 @@ theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : Surface
       have hop : opaqueTy? n us = some t := by simp [opaqueTy?, ho, ht]
       exact ⟨t, by simp [bind, Except.bind, conTy, hop, pure, Except.pure]⟩
     · rename_i ho
-      obtain ⟨d, hd, hdl⟩ := Option.map_eq_some_iff.1 ha'
-      obtain ⟨i, hi, hdi⟩ := Option.bind_eq_some_iff.1 hd
+      obtain ⟨⟨⟨i, d⟩, _⟩, hd, hdl⟩ := Option.map_eq_some_iff.1 ha'
+      have hdl : d.params.length = args.length := hdl
       have hop : opaqueTy? n us = none := by simp [opaqueTy?, ho]
       exact ⟨.adt i us, by
-        simp [bind, Except.bind, conTy, hop, hi, hdi, hdl, hlen, pure, Except.pure]⟩
+        simp [bind, Except.bind, conTy, hop, hd, hdl, hlen, pure, Except.pure]⟩
   | .fn ps r, ⟨hp, hr⟩ => by
     obtain ⟨us, hus⟩ := toTys_ok hV ps hp
     obtain ⟨u, hu⟩ := toTy_ok hV r hr
