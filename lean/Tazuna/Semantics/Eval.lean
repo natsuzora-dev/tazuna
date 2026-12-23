@@ -111,7 +111,7 @@ decreasing_by exact g'.2.place_lt
 variable {T : Program}
 
 def Closure.eval {t : Ty} (f : Closure T t) : t.den T :=
-  (T.code.site f.source).body.eval T.look (Ty.up _ f.source.hΓ f.env)
+  (T.code.site f.site).body.eval T.look (Ty.up _ f.site.hΓ f.env)
 
 def Fun.fn {t : Ty} (f : Fun T t) : t.den0 T := Ty.down t f.ht f.eval
 

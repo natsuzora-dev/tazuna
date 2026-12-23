@@ -319,7 +319,7 @@ termination_by g.2.place
 decreasing_by exact g'.2.place_lt
 
 theorem Closure.ids (hI : ∀ s, I (.named s)) {t : Ty} (f : Closure T t)
-    (henv : IdsIns (T := T) I f.Γ (Ty.up _ f.source.hΓ f.env)) : IdsIn I t f.eval :=
+    (henv : IdsIns (T := T) I f.Γ (Ty.up _ f.site.hΓ f.env)) : IdsIn I t f.eval :=
   ExprAt.ids _ hI (Program.ids_look hI) _ _ henv
 
 end Tazuna.Ir

@@ -182,7 +182,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
     intro i hi hns
     obtain ⟨a, hev⟩ := eventDecl_some hi
-    obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
+    obtain ⟨hq, hcas, hent, -⟩ := evs_row hns hx
     have hst := Step.step_events hq hcas s hs x hent
     cases he : (step v s x).events with
     | nil => rfl
@@ -204,7 +204,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
           obtain ⟨a, hevt⟩ := eventDecl_some hi
           rw [hevt] at hevt'
           cases hevt'
-          obtain ⟨hq, hcas, hent, -⟩ := evs_entry hns hx
+          obtain ⟨hq, hcas, hent, -⟩ := evs_row hns hx
           exact ok_variant v.event hed ev hevt
             ((Step.step_events hq hcas s hs x hent).1 ev hev hed) hm hv
         · cases hm
@@ -218,7 +218,7 @@ theorem mayShow_sound [Runnable v] {P : List (AnySite T)} {g : BehaviorTarget} {
     · split at hm
       · rename_i i hi
         have hns : inp.evs P i = some [] := by simpa using hm
-        obtain ⟨hq, hcas, hent, hclk⟩ := evs_entry hns hx
+        obtain ⟨hq, hcas, hent, hclk⟩ := evs_row hns hx
         have hout := (Step.step_events hq hcas s hs x hent).2 (by rw [hclk, hcl])
         rcases hout with hout | hout
         · rw [hout] at ho; cases ho

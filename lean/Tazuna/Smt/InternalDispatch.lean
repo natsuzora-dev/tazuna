@@ -93,7 +93,7 @@ section
 variable {L : Layout} {P : List (AnySite T)} {W : NodeRef → Prop} {M : SolverModel} {v : ServiceV T}
 
 theorem siteFor_of_mem {P : List (AnySite T)} {t : Ty} {s : (Γ : List Ty) × StructureFreeSite T Γ t} (h : s ∈ sitesOf P t) :
-    siteFor P t ⟨s.2.source.1, s.1⟩ ≠ none := by
+    siteFor P t ⟨s.2.site.name, s.1⟩ ≠ none := by
   intro hn
   have := List.find?_eq_none.1 hn _ h
   simp only [siteMatch, beq_self_eq_true, Bool.true_and, Ty_sames_self] at this
@@ -368,7 +368,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   | ⟨.command x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.source.coded tup 0).bind fun {t2} h2 σ =>
+    (tupleCodes (L := L) Γ site.site.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
     (encodeOwnCommand L senv x hx hok.code.1 (senv.own hk (by simp [htys])) (senv.own hk (by simp [htys])) hok.onResponse
@@ -390,7 +390,7 @@ def encodeOwnKind {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
   | ⟨.query x hx Γ site htys, _, code, d⟩, hok =>
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     (G.sel (s := .dt D.d) senv.dE (senv.requests.externals.length + j) 1 req).bind fun {t1} h1 tup =>
-    (tupleCodes (L := L) Γ site.source.coded tup 0).bind fun {t2} h2 σ =>
+    (tupleCodes (L := L) Γ site.site.coded tup 0).bind fun {t2} h2 σ =>
     (G.sel (s := L.sort x.payload) senv.dE (senv.requests.externals.length + j) 0 (req.lift (by le_chain))).bind
       fun {t3} h3 si =>
     (encodeOwnQuery L senv x hx hok.code.1 hok.onResponse (by le_chain) (σ.lift h3)
@@ -422,7 +422,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
   | command x hx Γ site htys =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.source.coded tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.site.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.code.1 _ _ hok.onResponse _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
@@ -491,8 +491,8 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.source.hΓ oenv) htup3 rfl
-      (relStructureFrees_up _ site.source.hΓ oenv vals' hrds)
+    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.site.hΓ oenv) htup3 rfl
+      (relStructureFrees_up _ site.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi
@@ -524,7 +524,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
   | query x hx Γ site htys =>
     dsimp only
     refine Build.Keeps.bind (G.sel_keeps _) fun {t1} h1 tup htup => ?_
-    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.source.coded tup 0) fun {t2} h2 σ hσ => ?_
+    refine Build.Keeps.bind (tupleCodes_keeps (T := T) Γ site.site.coded tup 0) fun {t2} h2 σ hσ => ?_
     refine Build.Keeps.bind (G.sel_keeps _) fun {t3} h3 si hsi => ?_
     refine Build.Keeps.bind (encodeOwnQuery_keeps chk senv x hx hok.code.1 hok.onResponse _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
@@ -580,8 +580,8 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked P W v) {lf : LayoutFacts
       rw [htup t3 (by le_chain) M, ← den_le x3 M (req.valid.le (by le_chain)).1, hreq]
       exact SolverModel.sel_self M (by simp)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.source.hΓ oenv) htup3 rfl
-      (relStructureFrees_up _ site.source.hΓ oenv vals' hrds)
+    have hσR := hσ t3 h3 M [] vals' (Ty.up _ site.site.hΓ oenv) htup3 rfl
+      (relStructureFrees_up _ site.site.hΓ oenv vals' hrds)
     have hpay : RelV (T := T) L x.payload (Ty.up _ hd.payload value) (X.den M si.id) := by
       rw [hsi X x3 M, TmIn.lift_id, hreq, SolverModel.sel_self M (by simp)]
       exact relStructureFree_up _ _ _ _ hvi

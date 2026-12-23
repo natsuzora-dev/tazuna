@@ -183,7 +183,7 @@ end
 
 /-- What each definition compares its parameters and the places it reads with, its own and what it names. -/
 def Code.limits (D : Code T) (consts : Vector Arg T.size) : Vector (List (Src × Limit)) T.size :=
-  D.table fun e tbl => e.funLimits (·.2.entry consts) (fun h => tbl ⟨h.place, h.place_lt⟩) paramSrcs
+  D.table fun e tbl => e.funLimits (·.2.row consts) (fun h => tbl ⟨h.place, h.place_lt⟩) paramSrcs
 
 end Tazuna.Ir
 
@@ -195,7 +195,7 @@ open Tazuna.Ir
 
 def ruleLimits (consts : Vector Arg T.size) (sums : Vector (List (Src × Limit)) T.size) {t : Ty} (param : Option Src) (f : Fun T t) :
     List (Place × Limit) :=
-  ((T.code.site f.source).body.funLimits (·.2.entry consts) (·.entry sums) (Table.ofFn fun _ => param)).filterMap fun (s, l) =>
+  ((T.code.site f.site).body.funLimits (·.2.row consts) (·.row sums) (Table.ofFn fun _ => param)).filterMap fun (s, l) =>
     match s with
     | .place p => some (p, l)
     | .param _ => none

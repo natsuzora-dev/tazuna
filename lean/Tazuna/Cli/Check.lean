@@ -152,36 +152,6 @@ def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : St
       exact s.errors_reported g (by rw [h]; exact hg) r hr
     | .ok _ => []
 
-/-- The labels each definition and every one it reaches calls `fresh` with. -/
-def _root_.Tazuna.Ir.Program.reachedLabels (T : Ir.Program) : Vector (List (String × NodeRef)) T.size :=
-  let consts := T.code.consts
-  T.code.uses fun e => (e.primUses (·.2.entry consts) (· == .fresh)).filterMap (·.freshLabel?)
-
-theorem reachedLabels_placed (h : T.code.Placed W) {t : Ty} (f : Ir.Closure T t) : ∀ x ∈ f.entry T.reachedLabels, W x.2 := by
-  intro x hx
-  refine Ir.Code.placed_collect (Q := fun x : String × NodeRef => W x.2) (fun e he x hx => ?_) h x (T.code.uses_sub _ f.source.2 x hx)
-  obtain ⟨u, hu, hx⟩ := List.mem_filterMap.1 hx
-  rw [Ir.PrimUse.freshLabel?_ref hx]
-  exact Ir.ExprAt.placed_primUses e he u hu
-
-/-- A command or an own command whose `decide` and `ensures` reach two `fresh` calls of one label: a label is one id of
-the command's run, so one call writes it. Two commands may each write the label. -/
-def freshLabelRules (s : Ir.UnresolvedSpec T) : List Ir.Finding :=
-  let labels := T.reachedLabels
-  let dups {side : Ir.Side} {d e : Ir.Ty} (x : Ir.CommandEntry T d e side) : List Ir.Finding :=
-    let reached := ((x.decide.any :: Ir.RuleV.anys x.ensures).flatMap (·.2.entry labels)).eraseDups
-    (Ir.laterDups (·.1) reached).map fun (n, pl) => ⟨pl, .duplicateName .command n⟩
-  s.services.flatMap fun v => v.commands.flatMap dups ++ v.ownCommands.flatMap dups
-
-theorem freshLabelRules_placed {s : Ir.UnresolvedSpec T} (hT : T.code.Placed W) : ∀ f ∈ freshLabelRules s, W f.ref := by
-  intro f hf
-  obtain ⟨v, -, hf⟩ := List.mem_flatMap.1 hf
-  rcases List.mem_append.1 hf with hf | hf <;>
-  · obtain ⟨x, -, hf⟩ := List.mem_flatMap.1 hf
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hf
-    obtain ⟨g, -, hy⟩ := List.mem_flatMap.1 (List.mem_eraseDups.1 (Ir.mem_of_laterDups hy))
-    exact reachedLabels_placed hT g.2 y hy
-
 abbrev Refusal := List AnyLine
 
 /-- The lines, each once: two findings can be one line, as a generic function used at two types gives its own twice. -/
@@ -191,13 +161,13 @@ def Refusal.distinct (lines : Refusal) : Refusal := lines.eraseDupsBy fun a b =>
 when it has no finding. -/
 private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Placed places.Writes)
     (root : T.Global (.fn [] Ir.Ty.spec)) (s : Ir.UnresolvedSpec T)
-    (reaches : ∀ P, (∀ x ∈ root.2.entry (T.code.uses Ir.sitesC), x ∈ P) → s.Reach P places.Writes)
+    (reaches : ∀ P, (∀ x ∈ root.2.row (T.code.reached Ir.sitesC), x ∈ P) → s.Reach P places.Writes)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) (hsQ : s.TysWithin (Ty.Ok T true)) :
     Except Refusal { c : Ir.CheckedSpec T places.Writes // ∃ h, c.spec = s.resolve h } :=
   have hreach := reaches T.sites fun x _ => Ir.AnySite.mem_sites x
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ T.freshLabels) ++
-    (T.outsideNameRules root ++ T.freshNameRules) ++ freshLabelRules s
+    (T.outsideNameRules root ++ T.freshNameRules) ++ Ir.freshLabelRules s
   have hnames : ∀ f ∈ nameFindings, places.Writes f.ref := by
     intro f hf
     simp only [nameFindings, List.mem_append] at hf
@@ -209,7 +179,7 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
         (Ir.Program.freshLabels_placed hplaced.code x)) f hf
     · exact Ir.Program.outsideNameRules_placed hplaced.code root f hf
     · exact Ir.Program.freshNameRules_placed hplaced.code f hf
-    · exact freshLabelRules_placed hplaced.code f hf
+    · exact Ir.freshLabelRules_placed hplaced.code f hf
   let U := T.uses
   match h : Ir.UnresolvedSpec.illegal s (T.code.collect Ir.handlesAtC) (·.sentHandles U), hn : nameFindings with
   | [], [] =>
@@ -217,7 +187,7 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
       loaded := p
       root
       spec := Ir.UnresolvedSpec.resolveChecked h
-      sites := root.2.entry U.sites.1
+      sites := root.2.row U.sites.1
       sites_eq := rfl
       reach := fun v hv => by
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv

@@ -1,6 +1,7 @@
 import Tazuna.Ir.InferExpr
 
-/-! The globals of a program, typed and in the order inference took them. -/
+/-! The globals of a program as inference leaves them, in the order it took them: a generic one once, with its type
+parameters. -/
 
 namespace Tazuna.Ir.Load
 

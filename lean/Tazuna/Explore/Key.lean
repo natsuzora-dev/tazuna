@@ -90,7 +90,7 @@ end
 def siteKey (s : SiteName) : ErlangTerm := .tuple [.bin s.global.name, .list (tysKey s.global.args), .int s.ordinal]
 
 def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun T t) : ErlangTerm :=
-  .tuple [siteKey f.source.1, Ty.canonBy σ δ (.tuple f.Γ) f.env]
+  .tuple [siteKey f.site.name, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
 def requesterKey (σ : Nat → Nat) (δ : Int) : Requester T → ErlangTerm
   | .machine n ⟨t, k⟩ => .tuple [.bin n, tyKey t, Ty.canonBy σ δ t k]

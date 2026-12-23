@@ -796,7 +796,7 @@ theorem Closure.eval_rel {T : Program} {t : Ty} {Γ : List Ty} (s : T.Site Γ t)
 
 theorem RequestFun.apply_rel {T : Program} {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0 T} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
-  Ty.relWith_fn.1 (Closure.eval_rel f.source h) _ _
+  Ty.relWith_fn.1 (Closure.eval_rel f.site h) _ _
     (Ty.relWith_tuple.1 ((Ty.relV_up (.tuple ps) f.hps xs ys).2 hxy))
 
 end Tazuna.Ir
@@ -809,7 +809,7 @@ variable {R : ValRen}
 
 theorem Fun.Rel.fn {t : Ty} {f g : Fun T t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
-  exact Ty.rel0_down f.ht (Closure.eval_rel f.source he)
+  exact Ty.rel0_down f.ht (Closure.eval_rel f.site he)
 
 theorem Fun.Rel.app {ps : List Ty} {r : Ty} {f g : Fun T (.fn ps r)} (h : Fun.Rel R f g) (xs ys : (Ty.tuple ps).den0 T)
     (hxy : Ty.relsWith Dsl.base (Dsl.rel0 R) R ps xs ys) : Ty.rel0 R r (f.fn xs) (g.fn ys) :=

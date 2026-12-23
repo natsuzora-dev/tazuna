@@ -141,6 +141,6 @@ termination_by g.2.place
 decreasing_by exact g'.2.place_lt
 
 def _root_.Tazuna.Ir.Closure.fits {T : Program} (S : Ty → Nat) {t : Ty} (f : Closure T.toSignatures t) : Prop × Fitting T.toSignatures t :=
-  ExprAt.fits S T.look (T.fits S) (T.code.site f.source).body (Ty.up _ f.source.hΓ f.env) (Fittings.dflt _)
+  ExprAt.fits S T.look (T.fits S) (T.code.site f.site).body (Ty.up _ f.site.hΓ f.env) (Fittings.dflt _)
 
 end Tazuna.Smt

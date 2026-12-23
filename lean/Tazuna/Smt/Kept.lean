@@ -1,10 +1,10 @@
-import Tazuna.Smt.Encode.ExprThm
+import Tazuna.Smt.GlobalTable
 import Tazuna.Smt.Wf
 import Tazuna.Smt.Arms
 import Tazuna.Smt.Errors
 import Tazuna.Semantics.Sites
 
-/-! The code a definition keeps, built once, and its calls with the condition they fit under. -/
+/-! A kept function's code, built once, and its calls with the condition they fit under. -/
 
 namespace Tazuna.Smt
 
@@ -51,119 +51,6 @@ end
 section
 variable {L : Layout} {t : TermTable}
 
-namespace GlobalCodes
-variable {T : Signatures} {n m : Nat}
-
-def nil : GlobalCodes L T 0 := ⟨#v[], nofun⟩
-
-def push (gs : GlobalCodes L T n) (s : Signature) (h : T.signatures[n]? = some s) (c : (entryCoded L s).Code) :
-    GlobalCodes L T (n + 1) where
-  entries := gs.entries.push ⟨s, c⟩
-  signature i hi := by
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi' | rfl
-    · rw [Vector.getElem_push_lt hi']; exact gs.signature i hi'
-    · rw [Vector.getElem_push_eq]; exact h
-
-theorem valid_push {gs : GlobalCodes L T n} {s : Signature} {h : T.signatures[n]? = some s} {c : (entryCoded L s).Code}
-    (hg : gs.Valid t) (hc : (entryCoded L s).Valid t c) : (gs.push s h c).Valid t := by
-  have key : ∀ e, e = (gs.push s h c).entries[n] ∨ (∃ i, ∃ hi : i < n, e = gs.entries[i]) → (entryCoded L e.1).Valid t e.2 := by
-    rintro e (rfl | ⟨i, hi, rfl⟩)
-    · rw [show (gs.push s h c).entries[n] = ⟨s, c⟩ from Vector.getElem_push_eq]; exact hc
-    · exact hg i hi
-  intro i hi
-  refine key _ ?_
-  rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi' | rfl
-  · exact .inr ⟨i, hi', Vector.getElem_push_lt hi'⟩
-  · exact .inl rfl
-
-theorem entry_spec (gs : GlobalCodes L T n) {s : Signature} (h : T.At m s) (hn : h.place < n) :
-    gs.entries[h.place] = ⟨s, gs.entry h hn⟩ := by
-  have key : ∀ (e : (s : Signature) × (entryCoded L s).Code) (hs : e.1 = s),
-      e = ⟨s, cast (congrArg (fun s => (entryCoded L s).Code) hs) e.2⟩ := by
-    rintro ⟨_, _⟩ rfl; rfl
-  exact key _ (Option.some.inj ((gs.signature _ hn).symm.trans h.getElem?_place))
-
-theorem entry_of (gs : GlobalCodes L T n) {s : Signature} (h : T.At m s) (hn : h.place < n) {c : (entryCoded L s).Code}
-    (e : gs.entries[h.place] = ⟨s, c⟩) : gs.entry h hn = c :=
-  eq_of_heq (Sigma.mk.inj ((gs.entry_spec h hn).symm.trans e)).2
-
-end GlobalCodes
-
-/-- What a definition's code says at `X`: a global's stands for its value, exactly where it fits. -/
-def EntryOk (M : SolverModel) (X : TermTable) {k : Nat} : (s : Signature) → s.Def T.toSignatures k → (entryCoded L s).Code → Prop
-  | .global _ a, e, c => ∀ r, c = .ok r →
-      Stands (fun _ : Unit => True) (fun _ => ExprAt.fits L.count T.look (T.fits L.count) e () ())
-        (Rel M L X a (ExprAt.eval T.look e ()) r.1) (FRel M L X a (ExprAt.eval T.look e ()) · r.1) (X.Holds M r.2)
-  | .site .., _, _ => True
-
-def entryCode {k : Nat} (gs : { gs : GlobalsIn L T.toSignatures k t // ∀ M, GlobalsOk (T := T) M gs }) :
-    (s : Signature) → (d : s.Def T.toSignatures k) →
-    Build t fun u => { c : (entryCoded L s).Code // (entryCoded L s).Valid u c ∧ ∀ M, EntryOk (T := T) (L := L) M u s d c }
-  | .global _ _, e =>
-    let r := encode (Nat.le_refl k) e gs.1 .nil
-    ⟨r.tab, r.le, ⟨r.val.map fun o => (o.1.val, o.2.tm), by
-      rintro o ho
-      cases h : r.val with
-      | error _ => rw [h] at ho; cases ho
-      | ok o => rw [h] at ho; cases ho; exact ⟨o.1.valid, o.2.valid⟩, by
-      rintro M o ho
-      cases h : r.val with
-      | error _ => rw [h] at ho; cases ho
-      | ok o => rw [h] at ho; cases ho; exact (encode_ok e (gs.2 M) .nil _ (.refl _) o h () trivial).along id fun _ _ => trivial⟩⟩
-  | .site .., _ => .pure ⟨(), trivial, fun _ => trivial⟩
-
-theorem GlobalsOk.push {M : SolverModel} {n : Nat} {gs : GlobalsIn L T.toSignatures n t} (hg : GlobalsOk (T := T) M gs) (s : Signature)
-    (hs : T.signatures[n]? = some s) {c : (entryCoded L s).Code} (hv : (entryCoded L s).Valid t c)
-    (hc : EntryOk (T := T) M t s (T.code.define n s hs) c) :
-    GlobalsOk (T := T) (n := n + 1) M ⟨gs.val.push s hs c, GlobalCodes.valid_push gs.valid hv⟩ := by
-  intro m a g hn r e
-  rcases Nat.lt_succ_iff_lt_or_eq.1 hn with hn' | hp
-  · refine hg m a g hn' r ?_
-    rw [← e]
-    have e' : (gs.val.push s hs c).entry g.2 hn = gs.val.entry g.2 hn' :=
-      GlobalCodes.entry_of _ _ _ ((Vector.getElem_push_lt hn').trans (gs.val.entry_spec g.2 hn'))
-    unfold globalCode
-    split <;> rename_i h1 <;> split <;> rename_i h2 <;> cases h1.symm.trans (e'.symm.trans h2) <;> rfl
-  · subst hp
-    obtain rfl : s = .global g.1 a := Option.some.inj (hs.symm.trans g.2.getElem?_place)
-    have e' : (gs.val.push _ hs c).entry g.2 hn = c := GlobalCodes.entry_of _ _ _ Vector.getElem_push_eq
-    unfold globalCode at e
-    split at e <;> rename_i o h1
-    · cases e
-      rw [Program.look, Program.fits]
-      exact hc _ (e'.symm.trans h1)
-    · cases e
-
-/-- The codes of the first `n` definitions, each global's standing for its value exactly where it fits. -/
-def _root_.Tazuna.Ir.Program.globalCodes (T : Program) (L : Layout) : (n : Nat) → n ≤ T.size → {t : TermTable} →
-    Build t fun u => { gs : GlobalsIn L T.toSignatures n u // ∀ M, GlobalsOk (T := T) M gs }
-  | 0, _, _ => .pure ⟨⟨.nil, nofun⟩, fun _ _ _ _ hn => nomatch hn⟩
-  | n + 1, h, _ => (T.globalCodes L n (Nat.le_of_succ_le h)).bind fun _ gs =>
-    have hs : T.signatures[n]? = some T.signatures[n] := Array.getElem?_eq_getElem h
-    (entryCode gs _ (T.code.define n _ hs)).bind fun h1 c =>
-    .pure ⟨⟨gs.1.val.push _ hs c.1, GlobalCodes.valid_push (gs.1.lift h1).valid c.2.1⟩, fun M =>
-        ((gs.2 M).lift h1).push _ hs c.2.1 (c.2.2 M)⟩
-
-/-- What `gs` is in `X`: the codes of the program's own globals, built in a table that `X` keeps. A layout's handlers all read one table. -/
-def IsGlobalTable (L : Layout) (T : Program) (X : TermTable) (gs : GlobalCodes L T.toSignatures T.size) : Prop :=
-  ∃ t0 : TermTable, (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).tab.Le X ∧
-    gs = (T.globalCodes L T.size (Nat.le_refl _) (t := t0)).val.1.val
-
-instance : Stays (IsGlobalTable L T) := ⟨fun ⟨t0, h, e⟩ hle => ⟨t0, h.trans hle, e⟩⟩
-
-abbrev GlobalTable (L : Layout) (T : Program) (t : TermTable) := In (IsGlobalTable L T) t
-
-def _root_.Tazuna.Ir.Program.globalTable (T : Program) (L : Layout) : Build t (GlobalTable L T) :=
-  let r := T.globalCodes L T.size (Nat.le_refl _)
-  ⟨r.tab, r.le, ⟨r.val.1.val, t, .refl _, rfl⟩⟩
-
-def GlobalTable.codes (gs : GlobalTable L T t) : GlobalsIn L T.toSignatures T.size t :=
-  ⟨gs.val, by obtain ⟨_, hle, e⟩ := gs.valid; rw [e]; exact Stays.le (In.valid _) hle⟩
-
-theorem GlobalTable.ok (gs : GlobalTable L T t) (M : SolverModel) : GlobalsOk (T := T) M gs.codes := by
-  obtain ⟨val, t0, hle, rfl⟩ := gs
-  exact ((T.globalCodes L T.size (Nat.le_refl _) (t := t0)).val.2 M).lift hle
-
 /-- An environment's codes, or the gap of a value the layout holds no term of. -/
 def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFns T Γ = false → (ρ : Ty.dens T Γ) → {t : TermTable} →
     BuildE t fun u => { σ : CodesIn L Γ u // ∀ M, Rels M L u Γ ρ σ.val }
@@ -175,7 +62,7 @@ def envCodes : (Γ : List Ty) → Ty.isStructureFrees T Γ = true → Ty.holdsFn
 
 /-- A site's body at codes of its environment. -/
 def siteCode (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) : BuildE t (CondIn L a) :=
-  encode (Nat.le_of_lt s.2.place_lt) (T.code.site s).body gs.codes σ
+  encode (Nat.le_of_lt s.found.place_lt) (T.code.site s).body gs.codes σ
 
 theorem siteCode_ok {M : SolverModel} (gs : GlobalTable L T t) {Γ : List Ty} {a : Ty} (s : T.Site Γ a) (σ : CodesIn L Γ t) :
     KeepsOk (siteCode gs s σ) (ExprOk M σ (ExprAt.eval T.look (T.code.site s).body)
@@ -197,14 +84,14 @@ def paramCodes : (ps : List Ty) → ps.all Ty.termCoded = true → (i : Nat) →
 
 /-- A closure's body at its environment's codes: a function's code, which each argument can still make fail. -/
 def _root_.Tazuna.Ir.Closure.body (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) : BuildE t (CondIn L a) :=
-  bindE (envCodes f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)) fun h σ => siteCode (gs.lift h) f.source σ.1
+  bindE (envCodes f.Γ f.site.hΓ f.site.hF (Ty.up _ f.site.hΓ f.env)) fun h σ => siteCode (gs.lift h) f.site σ.1
 
 theorem _root_.Tazuna.Ir.Closure.body_ok (gs : GlobalTable L T t) {a : Ty} (f : Closure T a) (M : SolverModel) :
     KeepsOk (f.body gs) fun X o => (X.Holds M o.2.tm ↔ (f.fits L.count).1) ∧
       (X.Holds M o.2.tm → Rel M L X a f.eval o.1.val ∧ FRel M L X a f.eval (f.fits L.count).2 o.1.val) :=
-  .bind .trivial fun h σ _ => (siteCode_ok (M := M) (gs.lift h) f.source σ.1).mono fun _ _ _ h => by
+  .bind .trivial fun h σ _ => (siteCode_ok (M := M) (gs.lift h) f.site σ.1).mono fun _ _ _ h => by
     obtain ⟨hr, hk⟩ := h _ (σ.2 M)
-    obtain ⟨h1, h2⟩ := hk (Fittings.dflt _) (frels_of_notFn (notFn_of_holdsFns f.source.hF) _ _ _)
+    obtain ⟨h1, h2⟩ := hk (Fittings.dflt _) (frels_of_notFn (notFn_of_holdsFns f.site.hF) _ _ _)
     exact ⟨h1, fun hh => ⟨hr hh, h2 hh⟩⟩
 
 /-- A site's function as one definition of the script: its result, its environment's fitting condition and its
@@ -304,7 +191,7 @@ structure SiteDef.Ok {Γ ps : List Ty} {r : Ty} (X : TermTable) (s : StructureFr
     (d : SiteDef T L Γ ps r) : Prop where
   built : d.Built X
   means : ∀ (M : SolverModel) (env : (Ty.tuple Γ).den0 T) (vs : List Val) (xs : Ty.dens T ps) (ws : List Val),
-    RelVs L Γ (Ty.up _ s.source.hΓ env) vs → RelVs L ps xs ws →
+    RelVs L Γ (Ty.up _ s.site.hΓ env) vs → RelVs L ps xs ws →
     (X.Holds (M.at (vs ++ ws)) d.fits ↔ ((s.fn env).fits L.count).1) ∧
     (X.Holds (M.at (vs ++ ws)) d.fits →
     (X.Holds (M.at (vs ++ ws)) d.appFits ↔ (((s.fn env).fits L.count).2 xs (Fittings.dflt ps)).1) ∧
@@ -341,11 +228,11 @@ def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L T t) {ps : List Ty} {r :
 /-- The site's definition: its body encoded at the parameters' codes, or the gap the body has. -/
 def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : List Ty} {r : Ty} (s : StructureFreeSite T Γ (.fn ps r))
     (hps : ps.all Ty.termCoded = true) (hr : r.termCoded = true) : BuildE t (In fun X (d : SiteDef T L Γ ps r) => d.Ok X s) :=
-  sure ((paramCodes Γ (all_termCoded_of_env s.source.hΓ s.source.hF) 0).bind fun h0 σ => bindE (siteCode (gs.lift h0) s.source σ.1) fun _ f =>
+  sure ((paramCodes Γ (all_termCoded_of_env s.site.hΓ s.site.hF) 0).bind fun h0 σ => bindE (siteCode (gs.lift h0) s.site σ.1) fun _ f =>
       (paramCodes ps hps Γ.length).bind fun h2 xs => bindE ((f.1.up h2).app xs.1) fun _ o =>
-      .pure (.ok ⟨s.source.coded, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
+      .pure (.ok ⟨s.site.coded, termsCoded_of_all hps, hr, (o.1.term hr).tm, f.2.tm, o.2.tm⟩))
     (.after fun {u0} h0 σ =>
-      .bind (KeepsOk.forall fun M => siteCode_ok (M := M) (gs.lift h0) s.source σ.1) fun h1 f hf =>
+      .bind (KeepsOk.forall fun M => siteCode_ok (M := M) (gs.lift h0) s.site σ.1) fun h1 f hf =>
       .after fun h2 xs =>
       .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (f.1.up h2) xs.1) fun h3 o ho X hX d hd => by
         cases hd
@@ -356,8 +243,8 @@ def _root_.Tazuna.Ir.StructureFreeSite.define (gs : GlobalTable L T t) {Γ ps : 
           exact SolverModel.at_params M (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hj).1]; exact hj)) hv
         have hrels := xs.2 (M.at (vs ++ ws)) xs' ws (fun j v hj => SolverModel.at_params M (by
           rw [List.getElem?_append_right (by omega), show Γ.length + j - vs.length = j by omega]; exact hj)) hw
-        have nf := frels_of_notFn (M := M.at (vs ++ ws)) (X := u0) (notFn_of_holdsFns s.source.hF)
-            (Ty.up _ s.source.hΓ env) (Fittings.dflt Γ) σ.1.val
+        have nf := frels_of_notFn (M := M.at (vs ++ ws)) (X := u0) (notFn_of_holdsFns s.site.hF)
+            (Ty.up _ s.site.hΓ env) (Fittings.dflt Γ) σ.1.val
         have e0 := ((hf X (by le_chain) (M.at (vs ++ ws)) _ hρ).2 _ nf).1
         obtain ⟨hr1, hk1⟩ := hf _ (.refl _) (M.at (vs ++ ws)) _ hρ
         refine ⟨e0, fun hh => ?_⟩
@@ -535,7 +422,7 @@ that holds, its application condition for the closure's at the arguments and, wh
 theorem SiteDef.Ok.call_means {u X : TermTable} {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (hX : t.Le X)
     {σ : CodesIn L Γ t} {xs : CodesIn L ps t} {o : CodeIn L r u} {c1 c2 : TmIn u .bool} (hu : u.Le X)
     (h : SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.term d.hr) c1 c2) :
-    ∀ M env, Rels M L t Γ (Ty.up _ s.source.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+    ∀ M env, Rels M L t Γ (Ty.up _ s.site.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
       (X.Holds M c1.tm ↔ ((s.fn env).fits L.count).1) ∧
       (X.Holds M c1.tm → (X.Holds M c2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
       (X.Holds M c1.tm → X.Holds M c2.tm → Rel M L X r ((s.fn env).eval vs) o.val) := by
@@ -550,7 +437,7 @@ theorem SiteDef.Ok.call_means {u X : TermTable} {s : StructureFreeSite T Γ (.fn
 
 theorem SiteDef.call_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.call hd.built h0 σ xs).Keeps fun Y o =>
-      ∀ M env, Rels M L t Γ (Ty.up _ s.source.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+      ∀ M env, Rels M L t Γ (Ty.up _ s.site.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
         (Y.Holds M o.2.1.tm ↔ ((s.fn env).fits L.count).1) ∧
         (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
         (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=
@@ -558,7 +445,7 @@ theorem SiteDef.call_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0
 
 theorem SiteDef.callOpen_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.callOpen hd.built h0 σ xs).Keeps fun Y o =>
-      ∀ M env, Rels M L t Γ (Ty.up _ s.source.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
+      ∀ M env, Rels M L t Γ (Ty.up _ s.site.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
         (Y.Holds M o.2.1.tm ↔ ((s.fn env).fits L.count).1) ∧
         (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
         (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=

@@ -219,7 +219,7 @@ end
 section
 variable {s : SpecV T} {P : List (AnySite T)} {W : NodeRef → Prop} {v : ServiceV T} (chk : Checked P W v)
     (hv : v ∈ s.services)
-  (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.entry (T.code.uses handlesC), h.Named s)
+  (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.row (T.code.reached handlesC), h.Named s)
 
 include chk hv in
 theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV T v.event)
@@ -256,7 +256,7 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
       obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownQuery.1 hnm
       exact ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩
 
-theorem root_sent {r : AnyClosure T} (hr : r ∈ rootFuns v) : Sent (r.2.entry (T.code.uses handlesC)) (v.sentHandles T.uses) r.1 r.2.eval :=
+theorem root_sent {r : AnyClosure T} (hr : r ∈ rootFuns v) : Sent (r.2.row (T.code.reached handlesC)) (v.sentHandles T.uses) r.1 r.2.eval :=
   Closure.sent r.2 (fun _ hx => hx)
     (fun w hw _ hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hx⟩⟩)
 

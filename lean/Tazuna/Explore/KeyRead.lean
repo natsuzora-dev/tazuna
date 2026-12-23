@@ -293,11 +293,11 @@ theorem funKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c
     ErlangTerm.int.injEq, Int.ofNat_inj, and_true] at h
   obtain ⟨⟨hm, ha, hi⟩, he⟩ := h
   have e := AnySite.eq_of_name (a := f.asSite) (b := g.asSite) (by
-    show f.source.1 = g.source.1
+    show f.site.name = g.site.name
     rw [SiteName.mk.injEq, GlobalName.mk.injEq]; exact ⟨⟨hm, tysKey_inj _ _ ha⟩, by exact_mod_cast hi⟩)
   obtain ⟨⟨Γ, source, env⟩, ht⟩ := f
   obtain ⟨⟨Γ', source', env'⟩, ht'⟩ := g
-  simp only [Closure.asSite, AnySite.mk.injEq, true_and] at e
+  simp only [Closure.asSite, SomeSite.mk.injEq, true_and] at e
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq] at e
   cases e

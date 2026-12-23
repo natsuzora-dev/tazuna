@@ -53,7 +53,7 @@ section
 variable {e : Ty} {L : Layout}
 
 def siteMatch {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (k : SiteKey) : Bool :=
-  s.source.1 == k.site && (Ty.sames Γ k.Γ).isSome
+  s.site.name == k.site && (Ty.sames Γ k.Γ).isSome
 
 def requesterSame {ks ks' : List Ty} : RequesterShape ks → RequesterShape ks' → Bool
   | .machine n k, .machine n' k' => n == n' && (Ty.same k k').isSome
@@ -148,8 +148,8 @@ theorem fits_pending {e : Ty} {sh : PendingShape T e}
         | query es =>
           obtain ⟨eΓ, es⟩ := es
           obtain ⟨hfs, rfl, hve⟩ := hens
-          obtain ⟨hes, hesΓ⟩ : es.source.1 = sks ∧ (Ty.sames eΓ fΓ).isSome = true := by
-            cases h : es.source.1 == sks <;> simp_all [Ensures.get?]
+          obtain ⟨hes, hesΓ⟩ : es.site.name = sks ∧ (Ty.sames eΓ fΓ).isSome = true := by
+            cases h : es.site.name == sks <;> simp_all [Ensures.get?]
           obtain rfl := eq_of_sames hesΓ
           obtain ⟨⟨⟩, hE⟩ := Fun.eq_siteFn ⟨⟨_, fs, fenv⟩, fht⟩ es (hfs.trans hes.symm)
           refine ⟨Ty.up (.tuple _) (PendingShape.hStructureFree _) (kv, rvalue, fenv, renv, ()),

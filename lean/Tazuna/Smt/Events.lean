@@ -155,7 +155,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L T (.lis
     (he : e.isStructureFree T = true) (hr : r.isStructureFree T = true) {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t)
     (ans : CodeIn L r t) :
     (encodeOnResponse L EL hd h0 σ ans).Keeps fun X o =>
-      ∀ M env (a : r.den0 T), Rels (T := T) M L t Γ (Ty.up _ site.source.hΓ env) σ.val →
+      ∀ M env (a : r.den0 T), Rels (T := T) M L t Γ (Ty.up _ site.site.hΓ env) σ.val →
         Smt.Rel (T := T) M L t r (Ty.up _ hr a) ans.val →
         (X.Holds M o.2.1.tm ↔ ((site.fn env).fits L.count).1) ∧
         (X.Holds M o.2.1.tm → (X.Holds M o.2.2.tm ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧

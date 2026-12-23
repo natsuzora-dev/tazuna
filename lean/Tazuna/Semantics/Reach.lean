@@ -3,6 +3,9 @@ import Tazuna.Semantics.Placed
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Rename
 
+/-! What a run can reach: every kept function a value holds is one of the sites `P`, and every construct it names is one the
+IR writes (`W`). A step keeps it. -/
+
 namespace Tazuna.Ir
 
 variable {T : Program}
@@ -12,7 +15,7 @@ variable (P : List (AnySite T))
 
 structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun T ps r) : Prop where
   site : f.asSite ∈ P
-  used : ∀ s ∈ f.entry (T.code.uses sitesC), s ∈ P
+  used : ∀ s ∈ f.row (T.code.reached sitesC), s ∈ P
 
 /-- An own request's `on_response` is a site of `P`. -/
 def OwnRequestV.Reach {e : Ty} : OwnRequestV T e → Prop
@@ -592,22 +595,22 @@ theorem BinOp.result_isStructureFree {T : Signatures} {a b c : Ty} : BinOp T a b
 
 section
 variable {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → t.den T)
-  (hg : ∀ {t : Ty} (g : T.GlobalBelow k t), (∀ s ∈ g.2.entry (T.code.uses sitesC), s ∈ P) → Reach P W t (look g))
+  (hg : ∀ {t : Ty} (g : T.GlobalBelow k t), (∀ s ∈ g.2.row (T.code.reached sitesC), s ∈ P) → Reach P W t (look g))
 include hg
 
 set_option linter.unusedSectionVars false
 
 /-- What the globals `gs` reach is in `P`. -/
-abbrev GlobalsIn (gs : List ((t : Ty) × T.GlobalBelow k t)) : Prop :=
-  ∀ g ∈ gs, ∀ s ∈ g.2.2.entry (T.code.uses sitesC), s ∈ P
+abbrev GlobalsReach (gs : List ((t : Ty) × T.GlobalBelow k t)) : Prop :=
+  ∀ g ∈ gs, ∀ s ∈ g.2.found.row (T.code.reached sitesC), s ∈ P
 
 /-- The sites `ss` and what they reach are in `P`. -/
-abbrev SitesIn (ss : List (AnyRef (T.SiteBelow k))) : Prop :=
-  ∀ r ∈ ss, (⟨r.1, r.2.1, r.2.2.any⟩ : AnySite T) ∈ P ∧ ∀ s ∈ r.2.2.2.entry (T.code.uses sitesC), s ∈ P
+abbrev SitesReach (ss : List (SomeSite (T.SiteBelow k))) : Prop :=
+  ∀ r ∈ ss, (⟨r.Γ, r.t, r.site.any⟩ : AnySite T) ∈ P ∧ ∀ s ∈ r.site.found.row (T.code.reached sitesC), s ∈ P
 
 mutual
 theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → e.Placed W →
-    SitesIn P e.sites → GlobalsIn P e.globals →
+    SitesReach P e.sites → GlobalsReach P e.globals →
     (ρ : Ty.dens T Γ) → Reaches P W Γ ρ → Reach P W t (e.eval look ρ)
   | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => by simp only [Reach]
   | .var v, _, _, _, ρ, hρ => Var.reach P W v ρ hρ
@@ -637,30 +640,30 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr T k Γ t) → e.Placed 
   | .prim p args h pl, hp, _, _, _, _ => Prim.reach P W p pl hp args h
   | .close _ _ _, _, hs, _, _, _ => Reach_dsl.2 (hs _ List.mem_cons_self).1
   | .closeRequest _ _ _ _, _, hs, _, _, _ => Reach_dsl.2 ⟨(hs _ List.mem_cons_self).1, (hs _ List.mem_cons_self).2⟩
-theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs T k Γ ts) → es.Placed W → SitesIn P (ExprsAt.sites es) →
-    GlobalsIn P (ExprsAt.globals es) → (ρ : Ty.dens T Γ) → Reaches P W Γ ρ →
+theorem ExprsAt.reach {Γ ts : List Ty} : (es : Exprs T k Γ ts) → es.Placed W → SitesReach P (ExprsAt.sites es) →
+    GlobalsReach P (ExprsAt.globals es) → (ρ : Ty.dens T Γ) → Reaches P W Γ ρ →
     Reaches P W ts (ExprsAt.eval look es ρ)
   | .nil, _, _, _, _, _ => trivial
   | .cons e es, hp, hs, hu, ρ, hρ =>
     ⟨ExprAt.reach e hp.1 (sub_l hs) (sub_l hu) ρ hρ, ExprsAt.reach es hp.2 (sub_r hs) (sub_r hu) ρ hρ⟩
 theorem ItemsAt.reach {Γ : List Ty} {t : Ty} : (items : Items T k Γ t) → items.Placed W →
-    SitesIn P (ItemsAt.sites items) →
-    GlobalsIn P (ItemsAt.globals items) → (ρ : Ty.dens T Γ) →
+    SitesReach P (ItemsAt.sites items) →
+    GlobalsReach P (ItemsAt.globals items) → (ρ : Ty.dens T Γ) →
     Reaches P W Γ ρ → ∀ x ∈ ItemsAt.eval look items ρ, Reach P W t x
   | .nil, _, _, _, _, _, _, hx => by cases hx
   | .cons e es, hp, hs, hu, ρ, hρ, x, hx => by
     cases hx with
     | head => exact ExprAt.reach e hp.1 (sub_l hs) (sub_l hu) ρ hρ
     | tail _ hx => exact ItemsAt.reach es hp.2 (sub_r hs) (sub_r hu) ρ hρ x hx
-theorem PatchAt.reach {Γ ts : List Ty} : (p : Patch T k Γ ts) → p.Placed W → SitesIn P (PatchAt.sites p) →
-    GlobalsIn P (PatchAt.globals p) → (ρ : Ty.dens T Γ) → Reaches P W Γ ρ →
+theorem PatchAt.reach {Γ ts : List Ty} : (p : Patch T k Γ ts) → p.Placed W → SitesReach P (PatchAt.sites p) →
+    GlobalsReach P (PatchAt.globals p) → (ρ : Ty.dens T Γ) → Reaches P W Γ ρ →
     (xs : Ty.dens T ts) → Reaches P W ts xs → Reaches P W ts (PatchAt.eval look p ρ xs)
   | .nil, _, _, _, _, _, (), _ => trivial
   | .keep rest, hp, hs, hu, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.reach rest hp hs hu ρ hρ xs hx.2⟩
   | .set e rest, hp, hs, hu, ρ, hρ, (_, xs), hx =>
     ⟨ExprAt.reach e hp.1 (sub_l hs) (sub_l hu) ρ hρ, PatchAt.reach rest hp.2 (sub_r hs) (sub_r hu) ρ hρ xs hx.2⟩
 theorem ClausesAt.reach {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T k Γ t r sh ne) →
-    cs.Placed W → SitesIn P (ClausesAt.sites cs) → GlobalsIn P (ClausesAt.globals cs) →
+    cs.Placed W → SitesReach P (ClausesAt.sites cs) → GlobalsReach P (ClausesAt.globals cs) →
     (ρ : Ty.dens T Γ) →
     Reaches P W Γ ρ → (x : t.den T) → Reach P W t x →
     (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P W r (ClausesAt.eval look cs ρ x h)
@@ -685,13 +688,13 @@ end
 end
 
 theorem uses_split {k : Nat} {Γ : List Ty} {t : Ty} {e : Expr T k Γ t}
-    (h : ∀ s ∈ e.usesWith sitesC (·.entry (T.code.uses sitesC)), s ∈ P) : SitesIn P e.sites ∧ GlobalsIn P e.globals :=
+    (h : ∀ s ∈ e.reachedWith sitesC (·.row (T.code.reached sitesC)), s ∈ P) : SitesReach P e.sites ∧ GlobalsReach P e.globals :=
   ⟨fun r hr => ⟨sub_l (sub_l h) _ (List.mem_map.2 ⟨r, hr, rfl⟩), fun s hs => sub_r h s (List.mem_flatMap.2 ⟨r, hr, hs⟩)⟩,
     fun g hg s hs => sub_r (sub_l h) s (List.mem_flatMap.2 ⟨g, hg, hs⟩)⟩
 
 theorem Program.reach_look (hp : T.code.Placed W) {k : Nat} {t : Ty} (g : T.GlobalBelow k t)
-    (h : ∀ s ∈ g.2.entry (T.code.uses sitesC), s ∈ P) : Reach P W t (T.look g) := by
-  rw [T.code.uses_entry] at h
+    (h : ∀ s ∈ g.2.row (T.code.reached sitesC), s ∈ P) : Reach P W t (T.look g) := by
+  rw [T.code.reached_row] at h
   have h := uses_split P h
   rw [Program.look]
   exact ExprAt.reach P W T.look (fun g' h' => Program.reach_look hp g' h') (T.code.global g)
@@ -699,30 +702,30 @@ theorem Program.reach_look (hp : T.code.Placed W) {k : Nat} {t : Ty} (g : T.Glob
 termination_by g.2.place
 decreasing_by exact g'.2.place_lt
 
-theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (hu : ∀ s ∈ f.entry (T.code.uses sitesC), s ∈ P)
+theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (hu : ∀ s ∈ f.row (T.code.reached sitesC), s ∈ P)
     (xs : (Ty.tuple ps).den0 T) : Tazuna.Ir.Reach P (fun _ => True) r (f.apply xs) := by
-  rw [Closure.entry, T.code.uses_entry] at hu
+  rw [Closure.row, T.code.reached_row] at hu
   have h := uses_split P hu
   exact Reach_fn.1 (ExprAt.reach P _ T.look (fun g h => Program.reach_look P _ T.code.placed_true g h)
-    (T.code.site f.source).body (T.code.site f.source).body.placed_true h.1 h.2 _
-    (reaches_isStructureFree P _ f.Γ f.source.hΓ _)) _ (reaches_isStructureFree P _ ps f.hps _)
+    (T.code.site f.site).body (T.code.site f.site).body.placed_true h.1 h.2 _
+    (reaches_isStructureFree P _ f.Γ f.site.hΓ _)) _ (reaches_isStructureFree P _ ps f.hps _)
 
-theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV T d e) (hm : ∀ s ∈ m.entry.entry (T.code.uses sitesC), s ∈ P) (key : m.key.den0 T)
+theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV T d e) (hm : ∀ s ∈ m.entry.row (T.code.reached sitesC), s ∈ P) (key : m.key.den0 T)
     (st : m.state.den0 T) (data : d.den0 T) (now : Int) : ∀ req ∈ m.entryAt key st data now, req.Reach P :=
   fun req hr => Reach_dsl.1 (Reach_list.1 (RequestFun.reach_apply P m.entry hm (.inl (data, key, st, now, ()), ())) req hr)
 
 theorem ReactionV.reach_requestsAt {d e : Ty} (x : ReactionV T d e)
-    (hx : ∀ s ∈ x.react.entry (T.code.uses sitesC), s ∈ P) (ev : e.den0 T) (data : d.den0 T)
+    (hx : ∀ s ∈ x.react.row (T.code.reached sitesC), s ∈ P) (ev : e.den0 T) (data : d.den0 T)
     (now : Int) : ∀ req ∈ x.requestsAt ev data now, req.Reach P :=
   fun req hr => Reach_dsl.1 (Reach_list.1 (RequestFun.reach_apply P x.react hx ((.inl (data, now, ()), ev, ()))) req hr)
 
 end
 
-theorem Fun.eq_siteFn {Γ : List Ty} {t : Ty} (f : Fun T t) (s : StructureFreeSite T Γ t) (h : f.source.1 = s.source.1) :
+theorem Fun.eq_siteFn {Γ : List Ty} {t : Ty} (f : Fun T t) (s : StructureFreeSite T Γ t) (h : f.site.name = s.site.name) :
     ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := AnySite.eq_of_name (a := f.asSite) (b := s.any) h
   obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
-  simp only [Closure.asSite, AnySite.mk.injEq, true_and] at he
+  simp only [Closure.asSite, SomeSite.mk.injEq, true_and] at he
   obtain ⟨rfl, he⟩ := he
   simp only [heq_eq_eq] at he
   subst he
@@ -750,10 +753,10 @@ theorem shape_eq {e : Ty} {a b : PendingShape T e} (h : a.key = b.key) : a = b :
   obtain ⟨rfl, hrq⟩ := hrq
   cases eq_of_heq hrq
   have hsite : ∀ {Γ Γ' : List Ty} {t : Ty} {s : StructureFreeSite T Γ t} {s' : StructureFreeSite T Γ' t},
-      s.source.1 = s'.source.1 → (⟨Γ, s⟩ : (Γ : List Ty) × StructureFreeSite T Γ t) = ⟨Γ', s'⟩ := by
+      s.site.name = s'.site.name → (⟨Γ, s⟩ : (Γ : List Ty) × StructureFreeSite T Γ t) = ⟨Γ', s'⟩ := by
     intro Γ Γ' t s s' h
     have := AnySite.eq_of_name (a := s.any) (b := s'.any) h
-    simp only [AnySite.mk.injEq] at this
+    simp only [SomeSite.mk.injEq] at this
     obtain ⟨rfl, -, this⟩ := this
     cases s; cases s'; cases eq_of_heq this; rfl
   cases hsite hs

@@ -7,13 +7,13 @@ variable {T : Signatures}
 
 /-- A site whose function's type is structure-free. -/
 structure StructureFreeSite (T : Signatures) (Γ : List Ty) (t : Ty) where
-  source : T.Site Γ t
+  site : T.Site Γ t
   ht : t.isStructureFree T = true
 
 /-- A kept function: the site it was written at and the values it captured there. -/
 structure Closure (T : Signatures) (t : Ty) where
   Γ : List Ty
-  source : T.Site Γ t
+  site : T.Site Γ t
   env : (Ty.tuple Γ).den0 T
 
 structure Fun (T : Signatures) (t : Ty) extends Closure T t where
@@ -23,22 +23,19 @@ structure RequestFun (T : Signatures) (ps : List Ty) (r : Ty) extends Closure T 
   hps : (Ty.tuple ps).isStructureFree T = true
   hr : r.isStructureFree T = false
 
-abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun T t) : StructureFreeSite T f.Γ t := ⟨f.source, f.ht⟩
+abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun T t) : StructureFreeSite T f.Γ t := ⟨f.site, f.ht⟩
 
 def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) (env : (Ty.tuple Γ).den0 T) : Fun T t :=
-  ⟨⟨Γ, s.source, env⟩, s.ht⟩
+  ⟨⟨Γ, s.site, env⟩, s.ht⟩
 
-structure AnySite (T : Signatures) where
-  Γ : List Ty
-  t : Ty
-  source : T.Site Γ t
+abbrev AnySite (T : Signatures) := SomeSite T.Site
 
-def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.source⟩
+def Closure.asSite {t : Ty} (f : Closure T t) : AnySite T := ⟨f.Γ, t, f.site⟩
 
-abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.source⟩
+abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) : AnySite T := ⟨Γ, t, s.site⟩
 
 /-- A site is its name: its signature, so what it captures and its type, is the program's. -/
-theorem AnySite.eq_of_name {a b : AnySite T} (h : a.source.1 = b.source.1) : a = b := by
+theorem AnySite.eq_of_name {a b : AnySite T} (h : a.site.name = b.site.name) : a = b := by
   obtain ⟨Γ, t, n, ha⟩ := a
   obtain ⟨Γ', t', n', hb⟩ := b
   obtain rfl : n = n' := h

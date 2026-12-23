@@ -10,8 +10,8 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV T e → SiteName
-  | .command _ _ _ _ f _ => f.source.1
-  | .query _ _ _ _ f _ => f.source.1
+  | .command _ _ _ _ f _ => f.site.name
+  | .query _ _ _ _ f _ => f.site.name
 
 section
 variable {L : Layout} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
@@ -24,7 +24,7 @@ def responseEvs (P : List (AnySite T)) (v : ServiceV T) (name : DeclaredName) (t
   let ss := sitesOf P (.fn [t] (.list v.event))
   let E := T.code.evs name
   if v.quiet name && !t.mentions T name && ss.all (fun s => !(Ty.tuple s.1).mentions T name) then
-    some (ss.flatMap (·.2.source.2.entry E) ++ v.cascadeEvs name)
+    some (ss.flatMap (·.2.site.found.row E) ++ v.cascadeEvs name)
   else none
 
 def SymInput.evs (P : List (AnySite T)) (name : DeclaredName) : SymInput L v lf n → Option (List Nat)
@@ -36,7 +36,7 @@ def SymInput.evs (P : List (AnySite T)) (name : DeclaredName) : SymInput L v lf 
 
 def SymInput.live (P : List (AnySite T)) (inp : SymInput L v lf n) : Option (List SiteName) :=
   match eventDecl v with
-  | some name => (inp.evs P name).map fun ns => (v.liveSites name (fun k => ns.contains k) inp.isClock).map (·.source.1)
+  | some name => (inp.evs P name).map fun ns => (v.liveSites name (fun k => ns.contains k) inp.isClock).map (·.site.name)
   | none => none
 
 def SymInput.LiveJ (P : List (AnySite T)) (inp : SymInput L v lf n) (a : Step.Acc v) : Prop :=
@@ -64,7 +64,7 @@ theorem responseEvs_some {P : List (AnySite T)} {name : DeclaredName} {t : Ty} {
     exact List.mem_append_left _ (List.mem_flatMap.2 ⟨s, hs', hk⟩)
   · cases h
 
-theorem evs_entry {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P name = some ns)
+theorem evs_row {P : List (AnySite T)} {name : DeclaredName} {inp : SymInput L v lf n} {ns : List Nat} (h : inp.evs P name = some ns)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet name v ∧ (∀ k ∈ v.cascadeEvs name, k ∈ ns) ∧ Step.EntryOk P name (· ∈ ns) x ∧ x.isClock = inp.isClock := by
   cases inp with

@@ -3,8 +3,8 @@ import Tazuna.Ir.Canonical
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.Bounds
 
-/-! The order puts each datatype after the ones its fields use, as SMT-LIB's declarations
-need. -/
+/-! A service's layout: the kinds of its requests, and the datatypes of the types it meets. Each datatype is after the ones
+its fields use, as SMT-LIB's declarations need. -/
 
 namespace Tazuna.Smt
 
@@ -12,22 +12,22 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-def _root_.Tazuna.Ir.AnySite.tys (s : AnySite T) : List Ty := s.1 ++ (T.code.site s.source).body.collect tysV
+def _root_.Tazuna.Ir.AnySite.tys (s : AnySite T) : List Ty := s.1 ++ (T.code.site s.site).body.collect tysV
 
 def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
     Ensures (fun t => (Γ : List Ty) × StructureFreeSite T Γ t) i o j → Ensures (fun _ => SiteKey) i o j
   | _, .command => .command
-  | _, .query s => .query ⟨s.2.source.1, s.1⟩
+  | _, .query s => .query ⟨s.2.site.name, s.1⟩
 
 def _root_.Tazuna.Ir.ExternalShape.key {e : Ty} (sh : ExternalShape T e) : ExternalKey :=
-  ⟨e, sh.handle, sh.payload, sh.result, sh.rejection, sh.ensures.key, ⟨sh.onResponse.source.1, sh.responseΓ⟩⟩
+  ⟨e, sh.handle, sh.payload, sh.result, sh.rejection, sh.ensures.key, ⟨sh.onResponse.site.name, sh.responseΓ⟩⟩
 
 def ownKeys (es : List Ty) (P : List (AnySite T)) (h : HandleSite) : List OwnKey :=
   match h with
   | .ownCommand n _ e i j =>
-    (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n i j ⟨s.2.source.1, s.1⟩
+    (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n i j ⟨s.2.site.name, s.1⟩
   | .ownQuery n _ i o => es.flatMap fun e =>
-    (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.source.1, s.1⟩
+    (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site.name, s.1⟩
   | _ => []
 def stepTys (v : ServiceV T) : List Ty :=
   [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable, .tuple []] ++
@@ -48,19 +48,19 @@ theorem requests_mem_stepTys {v : ServiceV T} {m : MachineV T v.data v.event} (h
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
 -- (`CheckedService`) would otherwise unfold every function of the service.
 @[irreducible] def reachSites (U : ProgramUses T) (v : ServiceV T) : List (AnySite T) :=
-  (rootFuns v).flatMap (·.2.entry U.sites.1)
+  (rootFuns v).flatMap (·.2.row U.sites.1)
 
 def scopeFuns (v : ServiceV T) (b : BoundsV T Nat v.data) : List (AnyClosure T) :=
   rootFuns v ++ b.except.filterMap (·.of.fn?)
 
 @[irreducible] def reachTys (U : ProgramUses T) (v : ServiceV T) (b : BoundsV T Nat v.data) : List Ty :=
-  (scopeFuns v b).flatMap fun r => r.2.Γ ++ r.2.entry U.tys.1
+  (scopeFuns v b).flatMap fun r => r.2.Γ ++ r.2.row U.tys.1
 
 @[irreducible] def reachLits (U : ProgramUses T) (v : ServiceV T) : List (Ty × Nat) :=
-  (rootFuns v).flatMap (·.2.entry U.lits.1)
+  (rootFuns v).flatMap (·.2.row U.lits.1)
 
 @[irreducible] def reachCaps (v : ServiceV T) : List (Ty × Nat) :=
-  (rootFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T) (.tuple r.2.Γ) (Ty.up (.tuple r.2.Γ) r.2.source.hΓ r.2.env)
+  (rootFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T) (.tuple r.2.Γ) (Ty.up (.tuple r.2.Γ) r.2.site.hΓ r.2.env)
 
 /-- The event types of the service `v` whose functions reach the sites `S`. -/
 abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
@@ -69,14 +69,14 @@ abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
 
 def _root_.Tazuna.Ir.SendSite.sitesIn (w : SendSite T) (P : List (AnySite T)) : List (AnySite T) :=
   match w.site with
-  | some s => P.filter (·.source.1 == s.source.1)
+  | some s => P.filter (·.site.name == s.site.name)
   | none => P
 
 def _root_.Tazuna.Ir.SendSite.keys (es : List Ty) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : List OwnKey :=
   (w.handlesIn H).flatMap (ownKeys es (w.sitesIn P))
 
-/-! Order keys. The layout's table reads the types, and the program the digest of a site: by its content, so two services
-that say the same order alike. -/
+/-! Order keys. They read what a type or a site says and not its place in the program, so two services that say the same
+order alike. -/
 
 section
 variable {v : ServiceV T} (lf : LayoutFacts v)
@@ -118,13 +118,13 @@ abbrev Layout.ownKeys {v : ServiceV T} (lf : LayoutFacts v) (keys : List OwnKey)
   byName (OwnKey.order lf) (dedupBy (· == ·) (keys.filter fun k =>
     Ty.sorteds lf.table k.fields && (Ty.tuple k.fields).isStructureFree lf.table))
 
-/-- The kinds of the service `v`. -/
+/-- The kinds of requests the service `v` can have pending, and those it can send itself. -/
 def Layout.kindsOf {v : ServiceV T} (lf : LayoutFacts v) : Layout :=
   let S := reachSites lf.uses v
   let es := eventTys v S
   { externals := Layout.externalKeys lf es S,
     owns := Layout.ownKeys lf ((rootFuns v).flatMap fun r =>
-        (r.2.entry lf.uses.sends.1).flatMap (SendSite.keys es (r.2.entry lf.uses.sites.1) (r.2.entry lf.uses.handles.1))) }
+        (r.2.row lf.uses.sends.1).flatMap (SendSite.keys es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1))) }
 
 def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.data, Ty.option (.point .ms)] ++

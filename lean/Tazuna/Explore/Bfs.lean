@@ -335,8 +335,8 @@ def keptTys (v : ServiceV T) : List Ty :=
 
 def timeUses (v : ServiceV T) : List Ir.TimeUse :=
   let consts := T.code.consts
-  let uses := T.code.uses fun e => e.primUses (·.2.entry consts) Prim.computesTime
-  TimeUse.ofUses ((exploreFuns v).flatMap (·.2.entry uses)) ++
+  let uses := T.code.reached fun e => e.primUses (·.2.row consts) Prim.computesTime
+  TimeUse.ofUses ((exploreFuns v).flatMap (·.2.row uses)) ++
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum T (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum T (keptTys v) != .zero then [.keptTimes] else []
 

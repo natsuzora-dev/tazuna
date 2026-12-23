@@ -181,7 +181,7 @@ theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h 
       exact hd.elim
 
 theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun T t} (hf : ∀ R, Fun.Rel R f f) :
-    IdsIns (T := T) I f.Γ (Ty.up _ f.source.hΓ f.env) := by
+    IdsIns (T := T) I f.Γ (Ty.up _ f.site.hΓ f.env) := by
   obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
   refine IdsIn_tuple.1 (idsIn_of_self hI src.hΓ src.hF fun R => ?_)
   obtain ⟨env', he, hr⟩ := hf R

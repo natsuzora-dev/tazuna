@@ -18,7 +18,7 @@ def State.refs {k : Nat} {Γ : List Ty} {t : Ty} (e : ExprAt c.types (fun _ => G
 def linkDef {k : Nat} : {s : Signature} → (d : s.DefAt c.types (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W)) →
     Names st.table k d.body → s.Def st.toSignatures k
   | .global .., e, h => st.refs e h
-  | .site .., d, h => ⟨(SiteDefAt.ref d).ref, st.refs (SiteDefAt.body d) h⟩
+  | .site .., d, h => ⟨(SiteBodyAt.ref d).ref, st.refs (SiteBodyAt.body d) h⟩
 
 /-- A definition of the program with its place and signature, as one table holds them. -/
 abbrev Linked : Type := (k : Nat) × (s : Signature) × s.Def st.toSignatures k
@@ -38,7 +38,7 @@ theorem State.signature {k : Nat} {s : Signature} (h : st.table.signatures[k]? =
 def State.code : Code st.toSignatures :=
   let defs := st.defs.toArray
   let linked : Array (Linked st) := Array.ofFn fun k : Fin defs.size => st.linked k (by simpa [defs] using k.isLt)
-  { define := fun k _ h =>
+  { definition := fun k _ h =>
       have hk : k < linked.size := by simpa [linked, defs] using (st.signature h).1
       have e : linked[k] = st.linked k (st.signature h).1 := Array.getElem_ofFn _
       linked[k].def st (congrArg (·.1) e) ((congrArg (·.2.1) e).trans (st.signature h).2) }
@@ -46,7 +46,7 @@ def State.code : Code st.toSignatures :=
 /-- What holds of every definition linked holds of every definition of the program. -/
 theorem State.code_of {P : {k : Nat} → {s : Signature} → s.Def st.toSignatures k → Prop}
     (h : ∀ (k : Nat) (hk : k < st.defs.length), P (linkDef st _ (st.names k hk))) {k : Nat} {s : Signature}
-    (hs : st.table.signatures[k]? = some s) : P (st.code.define k s hs) := by
+    (hs : st.table.signatures[k]? = some s) : P (st.code.definition k s hs) := by
   have go : (x : Linked st) → x = st.linked k (st.signature hs).1 → (h1 : x.1 = k) → (h2 : x.2.1 = s) → P (x.def st h1 h2) := by
     rintro _ rfl h1 h2
     obtain ⟨hk, rfl⟩ := st.signature hs
@@ -71,7 +71,7 @@ theorem State.code_ok : st.code.All (Ty.Ok c.types g) := by
   exact ⟨fun x => (h x.2.getElem?_place).2, fun x => h x.2.getElem?_place⟩
 
 theorem State.code_placed : st.code.Placed W := by
-  have h := @State.code_of _ _ _ st (fun {_ s} d => (match s, d with | .global .., _ => True | .site .., d => W (SiteDefAt.ref d)) ∧
+  have h := @State.code_of _ _ _ st (fun {_ s} d => (match s, d with | .global .., _ => True | .site .., d => W (SiteBodyAt.ref d)) ∧
     d.body.Placed W) fun k hk => by
     have ⟨h1, h2⟩ := st.ok _ (List.getElem_mem hk)
     generalize st.names k hk = hn
@@ -80,7 +80,7 @@ theorem State.code_placed : st.code.Placed W := by
     obtain ⟨s, d⟩ := d
     cases s with
     | global => exact fun _ h2 _ => ⟨trivial, (refs_ok st h2).2⟩
-    | site => exact fun _ h2 _ => ⟨(SiteDefAt.ref d).holds, (refs_ok st h2).2⟩
+    | site => exact fun _ h2 _ => ⟨(SiteBodyAt.ref d).holds, (refs_ok st h2).2⟩
   exact ⟨fun x => (h x.2.getElem?_place).2, fun x => h x.2.getElem?_place⟩
 
 def tooDeep (n : GlobalName) (fuel : Nat) : LoadError W :=

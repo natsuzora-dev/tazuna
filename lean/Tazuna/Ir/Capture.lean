@@ -1,5 +1,7 @@
 import Tazuna.Ir.ExprWithin
 
+/-! A kept function's body over only the variables it uses, which are what it captures. -/
+
 namespace Tazuna.Ir
 
 variable {T : TypeTable}

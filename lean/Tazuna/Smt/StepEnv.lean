@@ -67,7 +67,7 @@ def siteFor (P : List (AnySite T)) (t : Ty) (k : SiteKey) : Option ((Γ : List T
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
 theorem siteFor_spec {P : List (AnySite T)} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : StructureFreeSite T Γ t}
-    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.source.1 = k.site ∧ Γ = k.Γ := by
+    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site.name = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs

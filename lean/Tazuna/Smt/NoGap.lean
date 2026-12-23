@@ -275,7 +275,7 @@ section
 variable (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     (H : List HandleSite)
 
-def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.source.1 = c.key.site ∧ s.1 = c.key.Γ
+def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site.name = c.key.site ∧ s.1 = c.key.Γ
 
 def Declares (h : HandleSite) : Prop :=
   ds.any (fun xd => h.declaredBy h.handle xd.2) = true
@@ -825,10 +825,10 @@ structure Covers (L : Layout) (P : List (AnySite T)) (ds : List (String × (Exte
 def _root_.Tazuna.Ir.SendSite.CoversEntry (L : Layout) (P : List (AnySite T)) (H : List HandleSite) (w : SendSite T) : Prop :=
   (∀ n r e i j, HandleSite.ownCommand n r e i j ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds T [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.command e n i j ⟨s.2.source.1, s.1⟩ ∈ L.owns) ∧
+      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.command e n i j ⟨s.2.site.name, s.1⟩ ∈ L.owns) ∧
   (∀ n r e i o, HandleSite.ownQuery n r i o ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds T [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.query e n i o ⟨s.2.source.1, s.1⟩ ∈ L.owns)
+      (Ty.tuple [i, .tuple s.1]).isStructureFree T = true → OwnKey.query e n i o ⟨s.2.site.name, s.1⟩ ∈ L.owns)
 
 theorem sitesIn_mono {w : SendSite T} {P P' : List (AnySite T)} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
   intro s hs
@@ -1272,7 +1272,7 @@ abbrev globalsV {T : Signatures} {k : Nat} : Visit T k ((t : Ty) × T.GlobalBelo
     | .global g => [⟨t, g⟩]
     | _ => []
 
-abbrev sitesV {T : Signatures} {k : Nat} : Visit T k ((Γ : List Ty) × (t : Ty) × T.SiteBelow k Γ t) where
+abbrev sitesV {T : Signatures} {k : Nat} : Visit T k (SomeSite (T.SiteBelow k)) where
   own e := match e with
     | .close s _ _ | .closeRequest s _ _ _ => [⟨_, _, s⟩]
     | _ => []
@@ -1300,24 +1300,24 @@ theorem ExprAt.sites_eq_collect {T : Signatures} {k : Nat} {Γ : List Ty} {t : T
 /-- The layout covers what a definition and every one it reaches use. -/
 structure CoversEntry (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {n : Nat} {s : Signature} (h : T.At n s) : Prop where
-  tys : ∀ u ∈ h.entry (T.code.uses tysC), Avail L T u
-  sites : ∀ x ∈ h.entry (T.code.uses sitesC), x ∈ P
-  handles : ∀ x ∈ h.entry (T.code.uses handlesC), HandleOk ds H x
-  sends : ∀ w ∈ h.entry (T.code.uses (sendsC (T.code.usesOf handlesC))), w.CoversEntry L P H
+  tys : ∀ u ∈ h.row (T.code.reached tysC), Avail L T u
+  sites : ∀ x ∈ h.row (T.code.reached sitesC), x ∈ P
+  handles : ∀ x ∈ h.row (T.code.reached handlesC), HandleOk ds H x
+  sends : ∀ w ∈ h.row (T.code.reached (sendsC (T.code.reachedOf handlesC))), w.CoversEntry L P H
 
 theorem CoversEntry.narrow {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
-    CoversEntry L P ds (h.entry (T.code.uses handlesC)) h :=
+    CoversEntry L P ds (h.row (T.code.reached handlesC)) h :=
   ⟨hc.tys, hc.sites, fun x hx => ⟨hx, (hc.handles x hx).2⟩,
     fun w hw => SendSite.CoversEntry.mono (hc.sends w hw) (fun _ h => h) fun x hx => (hc.handles x hx).1⟩
 
 /-- A table's code of each global the layout covers has only reportable gaps. -/
 def CodesSound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
     {n : Nat} (gs : GlobalCodes L T.toSignatures n) : Prop :=
-  ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.2.place < n) (H : List HandleSite), CoversEntry L P ds H g.2 →
-    Sound W (fun r => CodeOk W L P ds H a r.1) (gs.entry g.2 hn)
+  ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) (H : List HandleSite), CoversEntry L P ds H g.2 →
+    Sound W (fun r => CodeOk W L P ds H a r.1) (gs.entry g.found hn)
 
-theorem sound_globalCode {n m : Nat} {a : Ty} {p : (coded L a).Code → Prop} (g : T.GlobalBelow m a) (hn : g.2.place < n)
-    (gs : GlobalsIn L T.toSignatures n t) (h : Sound W (fun r => p r.1) (gs.val.entry g.2 hn)) :
+theorem sound_globalCode {n m : Nat} {a : Ty} {p : (coded L a).Code → Prop} (g : T.GlobalBelow m a) (hn : g.found.place < n)
+    (gs : GlobalsIn L T.toSignatures n t) (h : Sound W (fun r => p r.1) (gs.val.entry g.found hn)) :
     Sound W (fun r => p r.1.val) (globalCode g hn gs) := by
   unfold globalCode
   split <;> rename_i e <;> rw [e] at h <;> exact h
@@ -1325,8 +1325,8 @@ theorem sound_globalCode {n m : Nat} {a : Ty} {p : (coded L a).Code → Prop} (g
 variable {k n : Nat} {hk : k ≤ n} {gs : GlobalsIn L T.toSignatures n t}
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {args : Exprs T k Γ ps} {w : SendSite T}
-    (h : sendAt (T.code.usesOf handlesC) f args = some w) : sendPrim f = true ∧
-      w = ⟨(args.globalCallAt? 0).map fun x => x.2.2.entry (T.code.uses handlesC), args.closeSiteAt? 2⟩ := by
+    (h : sendAt (T.code.reachedOf handlesC) f args = some w) : sendPrim f = true ∧
+      w = ⟨(args.globalCallAt? 0).map fun x => x.2.2.row (T.code.reached handlesC), args.closeSiteAt? 2⟩ := by
   unfold sendAt at h
   split at h
   · cases h; exact ⟨by assumption, rfl⟩
@@ -1335,22 +1335,22 @@ theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr T k Γ (.fn ps r)} {arg
 theorem globalCall_code {Γ : List Ty} {a : Ty} (σ : CodesIn L Γ t) (n : Expr T k Γ a) {i : (t : Ty) × T.GlobalBelow k t}
     (hi : n.globalCall? = some i) (hgs : CodesSound W L P ds gs.val)
     (hg : ∀ y ∈ n.globals, CoversEntry L P ds H y.2.2) (ha : Avail L T a) :
-    SoundG W (fun o => CodeOk W L P ds (i.2.2.entry (T.code.uses handlesC)) a o.1.val) (encode hk n gs σ) := by
+    SoundG W (fun o => CodeOk W L P ds (i.2.2.row (T.code.reached handlesC)) a o.1.val) (encode hk n gs σ) := by
   unfold ExprAt.globalCall? at hi
   split at hi
   · rename_i v
     cases hi
     refine call_sound gs σ _ _ (R := fun _ => True) ?_ fun _ => by rw [encodes]; exact soundG_ofG trivial
     rw [encode]
-    have hf : SoundG W (fun o => CodeOk W L P ds (v.2.entry (T.code.uses handlesC)) _ o.1.val)
+    have hf : SoundG W (fun o => CodeOk W L P ds (v.2.row (T.code.reached handlesC)) _ o.1.val)
         (Build.pure (globalCode v (Nat.lt_of_lt_of_le v.2.place_lt hk) gs)) :=
-      sound_globalCode (p := CodeOk W L P ds (v.2.entry (T.code.uses handlesC)) _) v _ gs
+      sound_globalCode (p := CodeOk W L P ds (v.2.row (T.code.reached handlesC)) _) v _ gs
         (hgs _ _ v _ _ (hg ⟨_, v⟩ (by simp [ExprAt.globals])).narrow)
     exact soundG_mono hf fun _ hf u hu xs _ => hf u hu xs trivial ha
   · cases hi
 
 theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : CodesIn L Γ t) (oa : Expr T k Γ (.dsl .closure [u])) {s : AnySite T}
-    (hs : oa.closeSite? = some s) : KeepsOk (encode hk oa gs σ) fun _ o => (show ClosureCode from o.1.val).key.site = s.source.1 := by
+    (hs : oa.closeSite? = some s) : KeepsOk (encode hk oa gs σ) fun _ o => (show ClosureCode from o.1.val).key.site = s.site.name := by
   unfold ExprAt.closeSite? at hs
   split at hs
   · rename_i heq1 heq2
@@ -1363,7 +1363,7 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : CodesIn L Γ t) (oa : Expr 
   · cases hs
 
 theorem sitesOf_filter {P : List (AnySite T)} {a : Ty} {x : (Γ : List Ty) × StructureFreeSite T Γ a} (hx : x ∈ sitesOf P a)
-    (s : SiteName) (he : x.2.source.1 = s) : x ∈ sitesOf (P.filter (·.source.1 == s)) a :=
+    (s : SiteName) (he : x.2.site.name = s) : x ∈ sitesOf (P.filter (·.site.name == s)) a :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 
 theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T k Γ a} {es : Exprs T k Γ ts} {gs : GlobalsIn L T n t} {σ : CodesIn L Γ t}
@@ -1379,36 +1379,36 @@ def SendArgs (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : Li
     (H : List HandleSite) {k : Nat}
     {Γ : List Ty} {a b c : Ty} (n : Expr T k Γ a) (oa : Expr T k Γ (.dsl .closure [c]))
         (x : (codeds L [a, b, .dsl .closure [c]]).Code) : Prop :=
-  CodesOk W L P ds H _ x ∧ (∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.entry (T.code.uses handlesC)) a x.1) ∧
-    ∀ s, oa.closeSite? = some s → (show ClosureCode from x.2.2.1).key.site = s.source.1
+  CodesOk W L P ds H _ x ∧ (∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.row (T.code.reached handlesC)) a x.1) ∧
+    ∀ s, oa.closeSite? = some s → (show ClosureCode from x.2.2.1).key.site = s.site.name
 
 theorem sendArgs_code {Γ : List Ty} {a b c : Ty} (σ : CodesIn L Γ t) (n : Expr T k Γ a) (i : Expr T k Γ b)
     (oa : Expr T k Γ (.dsl .closure [c])) (hgs : CodesSound W L P ds gs.val)
     (hg : ∀ y ∈ n.globals, CoversEntry L P ds H y.2.2) (hn : Avail L T a)
     (h : SoundG W (fun o => CodesOk W L P ds H _ o.1.val) (encodes hk (.cons n (.cons i (.cons oa .nil))) gs σ)) :
     SoundG W (fun o => SendArgs W L P ds H (b := b) n oa o.1.val) (encodes hk (.cons n (.cons i (.cons oa .nil))) gs σ) :=
-  soundG_and h (encodes_cons_keeps (p := fun x => ∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.entry (T.code.uses handlesC)) a x)
+  soundG_and h (encodes_cons_keeps (p := fun x => ∀ k, n.globalCall? = some k → CodeOk W L P ds (k.2.2.row (T.code.reached handlesC)) a x)
     (q := fun x : (codeds L [b, .dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s →
-        (show ClosureCode from x.2.1).key.site = s.source.1)
+        (show ClosureCode from x.2.1).key.site = s.site.name)
     (fun X hX o ho _ hq => (globalCall_code σ n hq hgs hg hn).keeps X hX o ho) fun _ =>
     (encodes_cons_keeps (p := fun _ => True)
-      (q := fun x : (codeds L [.dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x.1).key.site = s.source.1)
+      (q := fun x : (codeds L [.dsl .closure [c]]).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x.1).key.site = s.site.name)
       .trivial fun _ => (encodes_cons_keeps (q := fun _ => True)
-        (p := fun x : (coded L (.dsl .closure [c])).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x).key.site = s.source.1)
+        (p := fun x : (coded L (.dsl .closure [c])).Code => ∀ s, oa.closeSite? = some s → (show ClosureCode from x).key.site = s.site.name)
         (fun X hX o ho _ hs => closeSite_code _ oa hs X hX o ho) fun _ => .trivial).mono fun _ _ _ h => h.1).mono fun _ _ _ h => h.2)
 
 /-- The site a send's closure is of is among those the send can name. -/
 theorem closureOk_sitesIn {a : Ty} {c : ClosureCode} (ho : ClosureOk P a c) {hs : Option (List HandleSite)} {site : Option (AnySite T)}
-    (h : ∀ s, site = some s → c.key.site = s.source.1) : ClosureOk (SendSite.sitesIn ⟨hs, site⟩ P) a c := by
+    (h : ∀ s, site = some s → c.key.site = s.site.name) : ClosureOk (SendSite.sitesIn ⟨hs, site⟩ P) a c := by
   obtain ⟨s, hs', hsite, hΓ⟩ := ho
   refine ⟨s, ?_, hsite, hΓ⟩
   cases site with
   | none => simpa [SendSite.sitesIn] using hs'
-  | some sid => simp only [SendSite.sitesIn]; exact sitesOf_filter hs' sid.source.1 (hsite.trans (h sid rfl))
+  | some sid => simp only [SendSite.sitesIn]; exact sitesOf_filter hs' sid.site.name (hsite.trans (h sid rfl))
 
 theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : CodesIn L Γ t)
     (f : Expr T k Γ (.fn ps r))
-    (args : Exprs T k Γ ps) (hf : f.Placed W) {w : SendSite T} (hsa : sendAt (T.code.usesOf handlesC) f args = some w)
+    (args : Exprs T k Γ ps) (hf : f.Placed W) {w : SendSite T} (hsa : sendAt (T.code.reachedOf handlesC) f args = some w)
     (hw : w.CoversEntry L P H)
     (hgs : CodesSound W L P ds gs.val) (hg : ∀ y ∈ args.globals, CoversEntry L P ds H y.2.2) (htys : ∀ u ∈ args.collect tysV, Avail L T u)
     (hargs : ∀ {u} (h : t.Le u), SoundG W (fun o => CodesOk W L P ds H ps o.1.val) (encodes hk args (gs.lift h) (σ.lift h)))
@@ -1451,9 +1451,9 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
 structure NodesOk (L : Layout) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
     {k : Nat} (c : {α : Type} → Visit T k α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail L T u
-  sites : ∀ s ∈ c sitesV, (⟨s.1, s.2.1, s.2.2.any⟩ : AnySite T) ∈ P
+  sites : ∀ s ∈ c sitesV, (⟨s.Γ, s.t, s.site.any⟩ : AnySite T) ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
-  sends : ∀ x ∈ c (sendsV (T.code.usesOf handlesC)), x.CoversEntry L P H
+  sends : ∀ x ∈ c (sendsV (T.code.reachedOf handlesC)), x.CoversEntry L P H
   globals : ∀ g ∈ c globalsV, CoversEntry L P ds H g.2.2
 
 theorem NodesOk.mono {c c' : {α : Type} → Visit T k α → List α} (h : NodesOk L P ds H c)
@@ -1503,7 +1503,7 @@ theorem encode_sound (hD : T.code.Placed W) (hC : Covers L P ds) : {Γ : List Ty
     cases hha : handleAt f with
     | some h => exact handleCall_sound gs σ f args h0.1 hha (hU.handles h (by simp [hha])) hargs
     | none =>
-      cases hsa : sendAt (T.code.usesOf handlesC) f args with
+      cases hsa : sendAt (T.code.reachedOf handlesC) f args with
       | some w =>
         exact sendCall_sound hC σ f args h0.1 hsa (hU.sends w (by simp [hsa])) hgs
           (fun w hw => hU.globals w (by simp [← ExprsAt.globals_eq_collect, hw]))
@@ -1641,9 +1641,9 @@ variable {L : Layout} {P : List (AnySite T)} {ds : List (String × (ExternalDecl
 
 /-- What the layout covers of a definition, it covers of the definition's own nodes and of each global it names. -/
 theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
-    NodesOk L P ds H (ExprAt.collect · (T.code.define h.place s h.getElem?_place).body) := by
+    NodesOk L P ds H (ExprAt.collect · (T.code.definition h.place s h.getElem?_place).body) := by
   obtain ⟨h1, h2, h3, h4⟩ := hc
-  simp only [T.code.uses_entry (h := h), ExprAt.usesWith, tysC, sitesC, handlesC, sendsC, List.mem_append, List.mem_flatMap,
+  simp only [T.code.reached_row (h := h), ExprAt.reachedWith, tysC, sitesC, handlesC, sendsC, List.mem_append, List.mem_flatMap,
     List.mem_map, ExprAt.globals_eq_collect,
     ExprAt.sites_eq_collect] at h1 h2 h3 h4
   exact ⟨fun u hu => h1 u (.inl (.inl hu)), fun x hx => h2 _ (.inl (.inl ⟨x, hx, rfl⟩)), fun x hx => h3 x (.inl (.inl hx)),
@@ -1659,39 +1659,39 @@ def EntrySound (W : NodeRef → Prop) (L : Layout) (P : List (AnySite T)) (ds : 
 variable (hD : T.code.Placed W) (hC : Covers L P ds)
 include hD hC
 
-theorem entryCode_sound {k : Nat} {t : TermTable} (gs : { gs : GlobalsIn L T.toSignatures k t // ∀ M, GlobalsOk (T := T) M gs })
-    (hgs : CodesSound W L P ds gs.1.val) : (s : Signature) → (d : s.Def T.toSignatures k) →
+theorem entryCode_sound {k : Nat} {t : TermTable} (gs : EncodedGlobals L T k t)
+    (hgs : CodesSound W L P ds gs.codes.val) : (s : Signature) → (d : s.Def T.toSignatures k) →
     EntrySound W L P ds s d (entryCode gs s d).val.1
   | .global _ a, e => by
     intro H hU h0
-    have h := encode_sound (hk := Nat.le_refl k) hD hC (H := H) e gs.1 hgs .nil trivial hU h0
+    have h := encode_sound (hk := Nat.le_refl k) hD hC (H := H) e gs.codes hgs .nil trivial hU h0
     unfold SoundG at h
     show Sound W _ (Except.map _ _)
-    cases e' : (encode (Nat.le_refl k) e gs.1 .nil).val <;> rw [e'] at h <;> exact h
+    cases e' : (encode (Nat.le_refl k) e gs.codes .nil).val <;> rw [e'] at h <;> exact h
   | .site .., _ => by exact trivial
 
 /-- The program's codes of its globals have only reportable gaps where the layout covers them. -/
 theorem globalCodes_sound : (n : Nat) → (h : n ≤ T.size) → {t : TermTable} →
-    CodesSound W L P ds (T.globalCodes L n h (t := t)).val.1.val
+    CodesSound W L P ds (T.globalCodes L n h (t := t)).val.codes.val
   | 0, _, _ => fun _ _ _ hn => nomatch hn
   | n + 1, h, t => by
     intro m a g hn H hc
     have ih := globalCodes_sound n (Nat.le_of_succ_le h) (t := t)
     have hs : T.signatures[n]? = some T.signatures[n] := Array.getElem?_eq_getElem h
-    have hent := entryCode_sound hD hC (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val ih _ (T.code.define n _ hs)
-    show Sound W _ ((GlobalCodes.push (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val.1.val _ hs
-      (entryCode (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val _ (T.code.define n _ hs)).val.1).entry g.2 hn)
+    have hent := entryCode_sound hD hC (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val ih _ (T.code.definition n _ hs)
+    show Sound W _ ((GlobalCodes.push (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val.codes.val _ hs
+      (entryCode (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val _ (T.code.definition n _ hs)).val.1).entry g.found hn)
     revert hent
-    generalize (entryCode (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val _ (T.code.define n _ hs)).val.1 = c
-    generalize (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val.1.val = gs at ih ⊢
+    generalize (entryCode (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val _ (T.code.definition n _ hs)).val.1 = c
+    generalize (T.globalCodes L n (Nat.le_of_succ_le h) (t := t)).val.codes.val = gs at ih ⊢
     generalize T.signatures[n] = s at hs c ⊢
     intro hent
     rcases Nat.lt_succ_iff_lt_or_eq.1 hn with hn' | hp
-    · rw [GlobalCodes.entry_of (gs.push s hs c) g.2 hn ((Vector.getElem_push_lt hn').trans (gs.entry_spec g.2 hn'))]
+    · rw [GlobalCodes.entry_of (gs.push s hs c) g.found hn ((Vector.getElem_push_lt hn').trans (gs.entry_spec g.found hn'))]
       exact ih m a g hn' H hc
     · subst hp
-      obtain rfl : s = .global g.1 _ := Option.some.inj (hs.symm.trans g.2.getElem?_place)
-      rw [GlobalCodes.entry_of (gs.push _ hs c) g.2 hn Vector.getElem_push_eq]
+      obtain rfl : s = .global g.name _ := Option.some.inj (hs.symm.trans g.found.getElem?_place)
+      rw [GlobalCodes.entry_of (gs.push _ hs c) g.found hn Vector.getElem_push_eq]
       exact hent H hc.nodes (hD.1 g.any)
 
 theorem siteCode_sound {Γ : List Ty} {a : Ty} {t : TermTable} (gs : GlobalTable L T t) (s : T.Site Γ a)

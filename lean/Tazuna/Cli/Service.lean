@@ -100,8 +100,8 @@ def abbrevDigest (d : String) (others : List String) : String :=
 def responseStep {e : Ty} (shs : List (PendingShape T e)) (k : Fin shs.length) :
     InputStep :=
   let base (sh : PendingShape T e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.source).label)
-  let dig (sh : PendingShape T e) : String := (T.info sh.onResponse.source).digest
+    (sh.external, sh.name, requesterText sh.requester, (T.info sh.onResponse.site).label)
+  let dig (sh : PendingShape T e) : String := (T.info sh.onResponse.site).digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))

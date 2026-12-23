@@ -139,19 +139,19 @@ def CapRel {t : Ty} (f : Fun T t) (v : Val) : Prop :=
 
 def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV T e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
-    r.rejection = key.rejection ∧ r.onResponse.source.1 = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
+    r.rejection = key.rejection ∧ r.onResponse.site.name = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelStructureFree L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
-    | some f, some sk => f.source.1 = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
+    | some f, some sk => f.site.name = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV T e → List Val → Prop
   | .command _ name i j a, .command name' i' j' value onResponse _, vals =>
-      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
+      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.site.name = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | .query _ name i o a, .query name' i' o' value onResponse _, vals =>
-      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.source.1 = a.site ∧ onResponse.Γ = a.Γ ∧
+      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.site.name = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
@@ -174,7 +174,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts T vs �
   RelWithAlts L (Dsl.val T) (RelDsl.val L) d
 
 def ClosureRel {t : Ty} (f : Fun T t) (c : ClosureCode) : Prop :=
-  AllIn ArgValid X c.env ∧ f.source.1 = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
+  AllIn ArgValid X c.env ∧ f.site.name = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env (X.dens M c.env)
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel X M L f c

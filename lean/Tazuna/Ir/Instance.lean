@@ -80,7 +80,7 @@ theorem scFits_written {T : TypeTable} {σ : List (String × Ty)} : {ps : List (
 
 namespace Instance
 
-abbrev Kept (a : Instance c g) := Lower.Kept W c.types g a.Below
+abbrev Kept (a : Instance c g) := Lower.PieceIndex W c.types g a.Below
 
 def context (a : Instance c g) : ElabContext W c.types g a.global a.Below a.Kept :=
   have hσ : ∀ p ∈ a.σ, Ty.Ok c.types g p.2 ∧ p.2.keptFree = true := fun p hp => a.ok p.2 (List.of_mem_zip hp).2
@@ -166,7 +166,7 @@ abbrev Def (W : NodeRef → Prop) (T : TypeTable) : Type :=
 /-- Each name the expression writes is of a definition before the `n`-th. -/
 def Names {T : TypeTable} (D : SignatureTable T) (n : Nat) {Γ : List Ty} {t : Ty}
     (e : ExprAt T (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W) Γ t) : Prop :=
-  e.Uses (fun t a => Signatures.At ⟨T, D⟩ n (.global a t)) fun Γ t s => Signatures.At ⟨T, D⟩ n (.site s Γ t)
+  e.Refs (fun t a => Signatures.At ⟨T, D⟩ n (.global a t)) fun Γ t s => Signatures.At ⟨T, D⟩ n (.site s Γ t)
 
 /-- The definitions made so far, each after those it names. -/
 structure State (c : LoadContext W) (g : Bool) where
@@ -207,7 +207,7 @@ theorem has_type {st : State c g} {a : Instance c g} {t u : Ty} (h : st.Has (.gl
 
 end State
 
-/-- The places of the constructs, in the order the source writes them; one written twice, by its place. -/
+/-- The positions in `ps`, in the order the source writes the constructs; two of one construct keep their order. -/
 def siteRanks (ps : List (RefIn W)) : List Nat :=
   ((ps.map (·.ref.node.index)).zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
 
@@ -237,7 +237,7 @@ theorem siteName_inj {i j : Nat} (hi : i < ps.size) (hj : j < ps.size) (h : site
 def named {Γ : List Ty} {t : Ty} (e : ExprAt c.types a.Below Lower.Place (RefIn W) Γ t) :
     ExprAt c.types (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W) Γ t :=
   e.map (fun _ _ => True) (fun _ _ _ => True) (fun b _ => b.1.name) (fun i _ => siteName a ps i) id
-    (e.uses_iff.2 ⟨fun _ _ => trivial, fun _ _ => trivial⟩)
+    (e.refs_iff.2 ⟨fun _ _ => trivial, fun _ _ => trivial⟩)
 
 def pieceDef (i : Fin ps.size) : Def W c.types :=
   let p := ps.pieces[i]
@@ -330,18 +330,18 @@ def State.define (st : State c g) (a : Instance c g) (hnew : ∀ t, ¬ st.Has (.
         obtain ⟨_, rfl⟩ := Array.getElem?_eq_some_iff.1 hp
         simp [pieceDef, hi', hΓ, ht]⟩
     unfold named Names
-    exact ExprAt.uses_map (qg := fun t b => st.Has (.global b.1.name t)) (qs := Lower.At ps.pieces j)
+    exact ExprAt.refs_map (qg := fun t b => st.Has (.global b.1.name t)) (qs := Lower.At ps.pieces j)
       (pg' := fun t n => Signatures.At ⟨c.types, table⟩ (st.defs.length + j) (.global n t))
       (ps' := fun Γ t n => Signatures.At ⟨c.types, table⟩ (st.defs.length + j) (.site n Γ t))
       (fun _ _ _ h => hglobal _ (Nat.le_add_right _ _) h) (fun Γ t i _ h => hsite Γ t i h) e _
-      (e.uses_iff.2 ⟨hs, (e.uses_iff.1 he).2⟩)
+      (e.refs_iff.2 ⟨hs, (e.refs_iff.1 he).2⟩)
   ⟨{  table
       defs := st.defs ++ ds
       signatures := by rw [List.map_append, st.signatures, htable]
       names := fun k hk => by
         by_cases hlt : k < st.defs.length
         · rw [List.getElem_append_left hlt]
-          exact ExprAt.uses_mono (fun _ _ h => hold k (Nat.le_of_lt hlt) h) (fun _ _ _ h => hold k (Nat.le_of_lt hlt) h) _ (st.names k hlt)
+          exact ExprAt.refs_mono (fun _ _ h => hold k (Nat.le_of_lt hlt) h) (fun _ _ _ h => hold k (Nat.le_of_lt hlt) h) _ (st.names k hlt)
         · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
           have hj : j < ds.length := by rw [List.length_append] at hk; omega
           have hds : ds.length = ps.size + 1 := by simp [ds, newDefs]

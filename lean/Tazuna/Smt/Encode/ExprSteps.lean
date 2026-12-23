@@ -115,11 +115,11 @@ theorem encodeBin_keeps {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y 
 
 /-- The globals' codes stand for their values, exactly where these fit. -/
 def GlobalsOk (M : SolverModel) {n : Nat} (gs : GlobalsIn L T n t) : Prop :=
-  ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.2.place < n) r, globalCode g hn gs = .ok r →
+  ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) r, globalCode g hn gs = .ok r →
     Stands (fun _ : Unit => True) (fun _ => T.fits L.count g) (Rel M L t a (T.look g) r.1.val)
         (FRel M L t a (T.look g) · r.1.val) (t.Holds M r.2.tm)
 
-theorem globalCode_lift {u : TermTable} (h : t.Le u) {n m : Nat} {a : Ty} (g : T.GlobalBelow m a) (hn : g.2.place < n)
+theorem globalCode_lift {u : TermTable} (h : t.Le u) {n m : Nat} {a : Ty} (g : T.GlobalBelow m a) (hn : g.found.place < n)
     (gs : GlobalsIn L T n t) :
     globalCode g hn (gs.lift h) = (globalCode g hn gs).map fun r => (r.1.up h, r.2.lift h) := by
   unfold globalCode

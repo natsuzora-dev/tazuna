@@ -348,13 +348,13 @@ def ExprAt.projection? (look : {t : Ty} → T.GlobalBelow k t → Option (String
 end
 
 def Code.projections {T : Signatures} (D : Code T) : Vector (Option (String × Nat)) T.size := D.table fun e tbl =>
-    e.projection? (·.entry tbl)
+    e.projection? (·.row tbl)
 
 section
 variable {T : Program}
 
 def CollectionV.projects {d : Ty} : CollectionV T d → Option (String × Nat)
-  | .table _ _ f | .bag _ f | .list _ f => (T.code.site f.source).body.projection? (·.2.entry T.code.projections)
+  | .table _ _ f | .bag _ f | .list _ f => (T.code.site f.site).body.projection? (·.2.row T.code.projections)
   | .instances .. => none
 
 def CollectionV.reads {d : Ty} (c : CollectionV T d) : Option String := c.projects.map (·.1)
@@ -543,7 +543,7 @@ def ExprAt.constArg (look : {t : Ty} → T.GlobalBelow k t → Arg) {Γ : List T
     | a => a
   | e => e.arg look
 
-def Code.consts {T : Signatures} (D : Code T) : Vector Arg T.size := D.table fun e tbl => e.constArg (·.entry tbl)
+def Code.consts {T : Signatures} (D : Code T) : Vector Arg T.size := D.table fun e tbl => e.constArg (·.row tbl)
 
 /-- A built-in the program names: called with these arguments, or as a value. -/
 inductive PrimUse where
@@ -603,8 +603,8 @@ def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : V
   (List.finRange T.size).foldr (fun k marks =>
       if marks[k.1]'k.2 then
         let e := T.code.body k k.2
-        let marks := e.globals.foldl (fun m g => m.set g.2.2.place true (Nat.lt_trans g.2.2.place_lt k.2)) marks
-        e.sites.foldl (fun m r => m.set r.2.2.2.place true (Nat.lt_trans r.2.2.2.place_lt k.2)) marks
+        let marks := e.globals.foldl (fun m g => m.set g.2.found.place true (Nat.lt_trans g.2.found.place_lt k.2)) marks
+        e.sites.foldl (fun m r => m.set r.site.found.place true (Nat.lt_trans r.site.found.place_lt k.2)) marks
       else marks)
     ((Vector.replicate T.size false).set root.place true root.place_lt)
 
@@ -612,7 +612,7 @@ def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : V
 def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size → Bool) : List PrimUse :=
   let consts := T.code.consts
   (List.finRange T.size).flatMap fun (k : Fin T.size) =>
-    if among k then (T.code.body k k.2).primUses (·.2.entry consts) want else []
+    if among k then (T.code.body k k.2).primUses (·.2.row consts) want else []
 
 /-- The built-ins `want` keeps that the spec function `spec` reaches: those only a model function reaches are not the
 spec's. -/
@@ -834,7 +834,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (NodeRef × H
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h =>
     if v.lists h then none else some ⟨v.ref, .unknownHandle h.kind h.name⟩
   let capturedKeys := (structureFreeSites T.sites).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable T then none else
-    some ⟨(T.code.site site.source).ref, .tableKey .captured site.source.1.global.text⟩
+    some ⟨(T.code.site site.site).ref, .tableKey .captured site.site.name.global.text⟩
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 def UnresolvedSpec.illegal (s : UnresolvedSpec T) (handles : List (NodeRef × HandleSite))

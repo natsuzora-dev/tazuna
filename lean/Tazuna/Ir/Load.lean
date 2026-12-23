@@ -1,5 +1,7 @@
 import Tazuna.Ir.Link
 
+/-! Loading: the IR of the modules to a program, with the spec and the models its root module defines, or what refuses it. -/
+
 namespace Tazuna.Ir.Load
 
 variable {W : NodeRef → Prop} {T : TypeTable}

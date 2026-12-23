@@ -17,6 +17,7 @@ abbrev signatures : Signatures := ⟨X, (SignatureTable.empty.append ss h.nodup 
 theorem getElem?_signatures (k : Nat) : (signatures X h).signatures[k]? = ss[k]? := by
   rw [← Array.getElem?_toList, (SignatureTable.empty.append ss h.nodup h.captures).2]; rfl
 
+/-- The body of each signature, over any number of definitions that holds those before it. -/
 abbrev Bodies : Type := (i : Fin ss.length) → (n : Nat) → i.1 ≤ n → Expr (signatures X h) n ss[i].captured ss[i].ty
 
 variable {X h}
@@ -41,7 +42,7 @@ def bodyAt (i : Nat) {s : Signature} (hs : ss[i]? = some s) (n : Nat) (hn : i �
   (List.getElem?_eq_some_iff.1 hs).2 ▸ b ⟨i, (List.getElem?_eq_some_iff.1 hs).1⟩ n hn
 
 def code : Code (signatures X h) where
-  define := fun k s hs =>
+  definition := fun k s hs =>
     let e := bodyAt b k ((getElem?_signatures X h k).symm.trans hs) k (Nat.le_refl k)
     match s, e with
     | .global .., e => e
@@ -67,7 +68,7 @@ theorem site_body [Contents b] {n : Nat} (name : SiteName) (i : Nat) {Γ : List 
     ((program b).code.site (site (h := h) name i hs hi)).body.eval (program b).look ρ =
       (bodyAt b i hs i (Nat.le_refl i)).eval (program b).look ρ := by
   have go : ∀ (k : Nat) (hk : (signatures X h).signatures[k]? = some (.site name Γ t)), k = i →
-      (SiteDefAt.body ((code b).define k _ hk)).eval (program b).look ρ = (bodyAt b i hs i (Nat.le_refl i)).eval (program b).look ρ := by
+      (SiteBodyAt.body ((code b).definition k _ hk)).eval (program b).look ρ = (bodyAt b i hs i (Nat.le_refl i)).eval (program b).look ρ := by
     rintro k hk rfl; rfl
   exact go _ _ ((site (X := X) (h := h) name i hs hi).2.place_eq ((getElem?_signatures X h i).trans hs))
 

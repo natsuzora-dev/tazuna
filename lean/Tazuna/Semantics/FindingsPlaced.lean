@@ -343,6 +343,22 @@ theorem Program.freshLabels_placed : ∀ x ∈ T.freshLabels, W x.2 := by
   rw [PrimUse.freshLabel?_ref hx]
   exact Program.placed_primUses h u hu
 
+theorem reachedLabels_placed {t : Ty} (f : Closure T t) : ∀ x ∈ f.row T.reachedLabels, W x.2 := by
+  intro x hx
+  refine Code.placed_collect (Q := fun x : String × NodeRef => W x.2) (fun e he x hx => ?_) h x (T.code.reached_sub _ f.site.found x hx)
+  obtain ⟨u, hu, hx⟩ := List.mem_filterMap.1 hx
+  rw [PrimUse.freshLabel?_ref hx]
+  exact ExprAt.placed_primUses e he u hu
+
+theorem freshLabelRules_placed {s : UnresolvedSpec T} : ∀ f ∈ freshLabelRules s, W f.ref := by
+  intro f hf
+  obtain ⟨v, -, hf⟩ := List.mem_flatMap.1 hf
+  rcases List.mem_append.1 hf with hf | hf <;>
+  · obtain ⟨x, -, hf⟩ := List.mem_flatMap.1 hf
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hf
+    obtain ⟨g, -, hy⟩ := List.mem_flatMap.1 (List.mem_eraseDups.1 (mem_of_laterDups hy))
+    exact reachedLabels_placed h g.2 y hy
+
 end
 
 end Tazuna.Ir

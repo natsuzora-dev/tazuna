@@ -126,7 +126,7 @@ structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   spec : SpecV T
   /-- The sites the spec function reaches, which are all a service's values name. -/
   sites : List (AnySite T)
-  sites_eq : sites = root.2.entry (T.code.uses sitesC)
+  sites_eq : sites = root.2.row (T.code.reached sitesC)
   reach : ∀ v ∈ spec.services, v.Reach sites W
   placed : T.code.Placed W
   checked : ∀ v ∈ spec.services, Checked T.sites W v
@@ -367,7 +367,7 @@ theorem pendingTys_embeddable {T : Program} {s : UnresolvedSpec T} {handles : Li
     obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hi⟩ := shapes_from (allShapes_of_mem hsh)
     have hin := shapes_inSites hreach hsh
     have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn T = false ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
-      fun x hx => ⟨x.source.hF, (hsites x hx).2⟩
+      fun x hx => ⟨x.site.hF, (hsites x hx).2⟩
     simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
     · rw [hks]

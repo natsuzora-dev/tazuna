@@ -56,9 +56,9 @@ theorem GlobalCodes.valid_entry {X : TermTable} {gs : GlobalCodes L T n} (hv : g
     rintro ⟨_, c⟩ rfl hc; exact hc
   exact key _ (Option.some.inj ((gs.signature _ hn).symm.trans h.getElem?_place)) (hv _ hn)
 
-def globalCode {a : Ty} (g : T.GlobalBelow m a) (hn : g.2.place < n) (gs : GlobalsIn L T n t) : Except EncodeGaps (CondIn L a t) :=
-  match h : gs.val.entry g.2 hn with
-  | .ok r => .ok (⟨r.1, (GlobalCodes.valid_entry gs.valid g.2 hn r h).1⟩, ⟨r.2.id, (GlobalCodes.valid_entry gs.valid g.2 hn r h).2⟩)
+def globalCode {a : Ty} (g : T.GlobalBelow m a) (hn : g.found.place < n) (gs : GlobalsIn L T n t) : Except EncodeGaps (CondIn L a t) :=
+  match h : gs.val.entry g.found hn with
+  | .ok r => .ok (⟨r.1, (GlobalCodes.valid_entry gs.valid g.found hn r h).1⟩, ⟨r.2.id, (GlobalCodes.valid_entry gs.valid g.found hn r h).2⟩)
   | .error e => .error e
 
 end

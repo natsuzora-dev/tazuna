@@ -167,7 +167,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
     obtain rfl := eq_of_heq h
     simp only [ensuresTerm]
     refine .bind (G.sel_keeps _) fun {t1} h1 b2 hb2 => ?_
-    refine .bind (tupleCodes_keeps (T := T) Γ' es.source.coded b2 0) fun {t2} h2 σe hσ => ?_
+    refine .bind (tupleCodes_keeps (T := T) Γ' es.site.coded b2 0) fun {t2} h2 σe hσ => ?_
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
     refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 o ho => ?_
     refine .bind (G.andT_holds _ _) fun {t5} h5 c hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
@@ -178,7 +178,7 @@ theorem ensuresTerm_keeps {e : Ty} (sh : PendingShape T e) (hi : sh.payload.term
       rw [← den_le l3X M (entry.valid.le l3).1]; exact hen
     obtain ⟨dn, nn, vals, hfe, hv2e, hrel2⟩ := (RelWith_tuple L).1 henv
     obtain rfl := find_det hfe E.h
-    have hσe : Rels M L t3 Γ' (Ty.up _ es.source.hΓ env) σe.val := hσ t3 h3 M [] vals _
+    have hσe : Rels M L t3 Γ' (Ty.up _ es.site.hΓ env) σe.val := hσ t3 h3 M [] vals _
       (by rw [hb2 t3 (by le_chain) M, hen3, SolverModel.sel_self _ (by simp)]; simpa using hv2e) rfl hrel2
     have hic : Smt.Rel (T := T) M L t3 si (Ty.up _ hd1 x) (CodeIn.ofTerm hi b1).val :=
       (rel_ofTerm (.refl _)).2
@@ -244,7 +244,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (G.and ⟨sl.val.flag.id, sl.2.1.le (by le_chain)⟩ a1).bind fun {t6} h6 hit =>
   (G.sel (s := .dt (senv.responseΓs _ hm).d) PE.d k 3
     ⟨(PE.view sl.val.entry).id, hev.le (by le_chain)⟩).bind fun {t7} h7 b3 =>
-  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.source.coded b3 0).bind fun {t8} h8 σa =>
+  (tupleCodes lf.shapes[k].responseΓ lf.shapes[k].onResponse.site.coded b3 0).bind fun {t8} h8 σa =>
   let vc : CodeIn L (responseTy lf.shapes[k].result lf.shapes[k].rejection) t8 :=
     CodeIn.ofTerm (responseTy_termCoded hsh.2 _) (answer.lift (by le_chain))
   (encodeOnResponse L senv.events hrd.onResponse (X0 := senv.tab) (h0.trans (by le_chain)) σa vc).bind fun {t9} h9 oe =>

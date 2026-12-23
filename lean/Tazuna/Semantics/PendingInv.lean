@@ -50,7 +50,7 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
       cases ens with
       | command =>
         have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isStructureFree T = true := by
-          have h1 := onA.source.hΓ; simp only [Ty.isStructureFree_tuple] at h1; simp [hin, h1]
+          have h1 := onA.site.hΓ; simp only [Ty.isStructureFree_tuple] at h1; simp [hin, h1]
         let rq : ExternalShape T v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toStructureFreeSite, hf⟩
         have hrq : rq ∈ externalShapes v P := by
           simp only [externalShapes, externalShapesAt, List.mem_flatMap]
@@ -73,7 +73,7 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
       cases ens with
       | query f =>
         have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isStructureFree T = true := by
-          have h1 := onA.source.hΓ; have h2 := f.source.hΓ
+          have h1 := onA.site.hΓ; have h2 := f.site.hΓ
           simp only [Ty.isStructureFree_tuple] at h1 h2; simp [hin, h1, h2]
         let rq : ExternalShape T v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toStructureFreeSite⟩, onA.Γ, onA.toStructureFreeSite, hf⟩
         have hrq : rq ∈ externalShapes v P := by
@@ -111,7 +111,7 @@ def RequestsReach (P : List (AnySite T)) {e : Ty} (reqs : List (Requester T × R
 def RequestsFrom (v : ServiceV T) (reqs : List (Requester T × RequestV T v.event)) : Prop := ∀ x ∈ reqs, FromRequester v x
 
 theorem machine_from {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (k : m.key.den0 T)
-    {req : RequestV T v.event} (he : req.Reach (m.entry.entry (T.code.uses sitesC))) : FromRequester v
+    {req : RequestV T v.event} (he : req.Reach (m.entry.row (T.code.reached sitesC))) : FromRequester v
         (.machine m.name ⟨m.key, k⟩, req) := by
   have hk : m.key.isStructureFree T = true := by
     have h := m.on.ht
@@ -122,7 +122,7 @@ theorem machine_from {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (k 
   exact .inl ⟨m, hm, rfl⟩
 
 theorem reaction_from {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) {req : RequestV T v.event}
-    (he : req.Reach (x.react.entry (T.code.uses sitesC))) : FromRequester v (.reaction x.name, req) := by
+    (he : req.Reach (x.react.row (T.code.reached sitesC))) : FromRequester v (.reaction x.name, req) := by
   refine ⟨[], .reaction x.name, _, ?_, rfl, ⟨(), rfl⟩, he⟩
   simp only [requesterShapes, List.mem_append, List.mem_map]
   exact .inr ⟨x, hx, rfl⟩

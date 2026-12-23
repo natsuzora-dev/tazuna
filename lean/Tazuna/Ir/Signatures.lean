@@ -38,6 +38,7 @@ deriving DecidableEq, Hashable
 
 structure SiteName where
   global : GlobalName
+  /-- Its place among the global's sites, as the source writes them, from 1. -/
   ordinal : Nat
 deriving DecidableEq, Hashable
 
@@ -66,7 +67,7 @@ def Signature.Captures (T : TypeTable) : Signature → Prop
   | .site _ Γ _ => Captured T Γ
 
 /-- The signatures of definitions over the types `T`, found by name. A definition's body names only definitions before it
-(`Code`), so the order of `signatures` is the evidence that evaluation ends; nothing else reads it. -/
+(`Code`), so the order of `signatures` is the evidence that evaluation ends. -/
 structure SignatureTable (T : TypeTable) where
   signatures : Array Signature
   nodup : (signatures.toList.map (·.name)).Nodup
@@ -141,10 +142,14 @@ abbrev size (T : Signatures) : Nat := T.signatures.size
 def At (T : Signatures) (n : Nat) (s : Signature) : Prop := ∃ k < n, T.signatures[k]? = some s
 
 /-- A global of type `t` among the first `n` definitions. -/
-def GlobalBelow (T : Signatures) (n : Nat) (t : Ty) : Type := {g : GlobalName // T.At n (.global g t)}
+structure GlobalBelow (T : Signatures) (n : Nat) (t : Ty) where
+  name : GlobalName
+  found : T.At n (.global name t)
 
 /-- A site among the first `n` definitions that captures `Γ` and whose function has the type `t`. -/
-def SiteBelow (T : Signatures) (n : Nat) (Γ : List Ty) (t : Ty) : Type := {s : SiteName // T.At n (.site s Γ t)}
+structure SiteBelow (T : Signatures) (n : Nat) (Γ : List Ty) (t : Ty) where
+  name : SiteName
+  found : T.At n (.site name Γ t)
 
 abbrev Global (T : Signatures) : Ty → Type := T.GlobalBelow T.size
 
@@ -180,12 +185,12 @@ theorem At.place_lt {n : Nat} {s : Signature} (h : T.At n s) : h.place < n := by
 theorem At.getElem?_place {n : Nat} {s : Signature} (h : T.At n s) : T.signatures[h.place]? = some s := by
   obtain ⟨k, -, hs⟩ := id h; rw [h.place_eq hs]; exact hs
 
-def GlobalBelow.any {n : Nat} {t : Ty} (g : T.GlobalBelow n t) : T.Global t := ⟨g.1, g.2.lt_size⟩
+def GlobalBelow.any {n : Nat} {t : Ty} (g : T.GlobalBelow n t) : T.Global t := ⟨g.name, g.found.lt_size⟩
 
-def SiteBelow.any {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : T.Site Γ t := ⟨s.1, s.2.lt_size⟩
+def SiteBelow.any {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : T.Site Γ t := ⟨s.name, s.found.lt_size⟩
 
 theorem SiteBelow.captures {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : Captured T Γ :=
-  T.captures _ s.2.mem
+  T.captures _ s.found.mem
 
 theorem SiteBelow.hΓ {n : Nat} {Γ : List Ty} {t : Ty} (s : T.SiteBelow n Γ t) : (Ty.tuple Γ).isStructureFree T = true :=
   s.captures.structureFree
