@@ -169,8 +169,8 @@ theorem ServiceV.machine_cut {m' : MachineV K.program v.data v.event} (hm : m' �
 
 theorem PendingShape.Rel.fields {T T' : Signatures} {ds : List (String × ExternalHandle)} {e : Ty} {sh : PendingShape T ds e}
     {sh' : PendingShape T' ds e} (h : sh.Rel sh') : sh.fields = sh'.fields := by
-  obtain ⟨⟨k, x, o⟩, r⟩ := sh
-  obtain ⟨⟨k', x', o'⟩, r'⟩ := sh'
+  obtain ⟨k, x, o, r⟩ := sh
+  obtain ⟨k', x', o', r'⟩ := sh'
   obtain ⟨hr, -, hk⟩ := h
   have h1 : r.fields = r'.fields := by cases hr <;> rfl
   have h2 : k.fields = k'.fields := by

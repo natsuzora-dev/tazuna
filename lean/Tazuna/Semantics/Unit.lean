@@ -134,10 +134,10 @@ theorem ServiceV.only_tysWithin (k : StepKind v) {Q : Ty → Prop} (hq : v.TysWi
       subscriptions := fun x hx => hq.decl.subscriptions x ((ServiceV.subscriptions_only k).subset hx) }
   declared := hq.declared
 
-/-- The service that has only the kind, as a checked spec of the program `K` keeps. -/
-def CheckedSpec.unit {W : NodeRef → Prop} (c : CheckedSpec T W) (hv : v ∈ c.spec.services) (k : StepKind v) (h : (v.only k).KeptBy K) :
-    CheckedSpec K.program (fun _ => True) :=
-  c.cut h ((c.checked v hv).only k) ((c.equivariant v hv).only k) (ServiceV.only_tysWithin k (c.ok v hv))
-    fun x hx => List.all_eq_true.1 (c.handles x hx) v hv
+theorem ServiceV.Sound.only (s : v.Sound) (k : StepKind v) : (v.only k).Sound where
+  checked := s.checked.only k
+  handles := s.handles
+  self := (s.equivariant.only k).self
+  ok := ServiceV.only_tysWithin k s.ok
 
 end Tazuna.Ir

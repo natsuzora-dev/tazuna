@@ -193,13 +193,10 @@ def ExternalKind.asks {e : Ty} (k : ExternalKind T e) : ExternalHandle := ⟨k.h
 abbrev ExternalKind.owner {e : Ty} (k : ExternalKind T e) : List (String × ExternalHandle) → Option String :=
   Step.requestOwner k.asks
 
-/-- A kind of request to one of the externals `ds`. -/
-structure ExternalShape (T : Signatures) (ds : List (String × ExternalHandle)) (e : Ty) extends ExternalKind T e where
+/-- What a pending request is, but for its id and values: a kind of request to one of the externals `ds`, and who sent it. -/
+structure PendingShape (T : Signatures) (ds : List (String × ExternalHandle)) (e : Ty) extends ExternalKind T e where
   external : String
   owned : toExternalKind.owner ds = some external
-deriving DecidableEq
-
-structure PendingShape (T : Signatures) (ds : List (String × ExternalHandle)) (e : Ty) extends ExternalShape T ds e where
   requester : RequesterShape T
 deriving DecidableEq
 
@@ -279,7 +276,7 @@ def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.declared 
   dedupBy (· == ·) ((requesterShapes v).flatMap fun (r, sites) =>
     (externalKindsAt v.declared v.event sites).filterMap fun k =>
       match h : k.owner v.declared with
-      | some x => some ⟨⟨k, x, h⟩, r⟩
+      | some x => some ⟨k, x, h, r⟩
       | none => none)
 
 theorem mem_shapes {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.declared v.event} :
@@ -291,7 +288,7 @@ theorem mem_shapes {O N : Type} {v : ServiceIn T O N} {sh : PendingShape T v.dec
     · cases h; exact ⟨S, hS, hk⟩
     · cases h
   · rintro ⟨S, hS, hk⟩
-    obtain ⟨⟨k, x, h⟩, r⟩ := sh
+    obtain ⟨k, x, h, r⟩ := sh
     refine ⟨(r, S), hS, k, ⟨by simp [h], hk⟩, ?_⟩
     split
     · rename_i h'; cases h.symm.trans h'; rfl

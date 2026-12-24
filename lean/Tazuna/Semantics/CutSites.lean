@@ -76,8 +76,8 @@ theorem PendingShape.ext_iff {T : Signatures} {ds : List (String × ExternalHand
     a = b ↔ a.requester = b.requester ∧ a.toExternalKind = b.toExternalKind := by
   constructor
   · rintro rfl; exact ⟨rfl, rfl⟩
-  · obtain ⟨⟨k, x, h⟩, r⟩ := a
-    obtain ⟨⟨k', x', h'⟩, r'⟩ := b
+  · obtain ⟨k, x, h, r⟩ := a
+    obtain ⟨k', x', h', r'⟩ := b
     rintro ⟨rfl, hk⟩
     obtain rfl : k = k' := hk
     cases h.symm.trans h'

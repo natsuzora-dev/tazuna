@@ -10,7 +10,7 @@ variable {T : Signatures} {L : Layout T} {t : TermTable}
 /-- The `i`th type argument. -/
 abbrev argOf (args : List Ty) (i : Nat) : Ty := (Ty.param i).inst args
 
-theorem plainArg {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) (i : Nat) :
+theorem structureFreeArg {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) (i : Nat) :
     (argOf args i).isStructureFree T = true :=
   (Ty.isStructureFree_inst (Prim.structureFreeOf h hp) (.param i)).trans rfl
 
@@ -106,12 +106,12 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok T args = true) 
   | .rule, _, _, _ => .ok <| closed fun _ => one (G.lit true)
   | .requestExternalCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let f : ClosureCode T (.fn [Ty.result (argOf args 2) (argOf args 3)] (.list (argOf args 0))) := xs.tl.tl.hd.val
-    bindE (externalT ⟨xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, f.site, plainArg h rfl 1⟩ x .nil
+    bindE (externalT ⟨xs.hd.val, argOf args 1, argOf args 2, some (argOf args 3), .command, f.site, structureFreeArg h rfl 1⟩ x .nil
       ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | .requestExternalQuery, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let g : ClosureCode T (.fn [argOf args 1, argOf args 2] .bool) := xs.hd.val.2
     let f : ClosureCode T (.fn [argOf args 2] (.list (argOf args 0))) := xs.tl.tl.hd.val
-    bindE (externalT ⟨xs.hd.val.1, argOf args 1, argOf args 2, none, .query g.site, f.site, plainArg h rfl 1⟩ x
+    bindE (externalT ⟨xs.hd.val.1, argOf args 1, argOf args 2, none, .query g.site, f.site, structureFreeArg h rfl 1⟩ x
       ⟨g.env, xs.hd.valid⟩ ⟨f.env, xs.tl.tl.hd.valid⟩) fun _ x => one (.pure x)
   | .requestCommand, _, args, h => .ok <| closed fun xs => termOf xs.tl.hd fun x =>
     let f : ClosureCode T (.fn [Ty.result Ty.nil (argOf args 3)] (.list (argOf args 1))) := xs.tl.tl.hd.val

@@ -164,22 +164,26 @@ theorem Checked.machinesComparable {v : ServiceV T} (hk : Checked v) : ∀ m ∈
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV T) (h : HandleSite) : Prop :=
   s.services.all (h.declaredIn ·.declared) = true
 
+/-- What check shows of one service of the program. -/
+structure ServiceV.Sound (v : ServiceV T) : Prop where
+  checked : Checked v
+  handles : ∀ h ∈ T.code.collect handlesC, h.declaredIn v.declared = true
+  self : ∀ R : ValRen, v.Self R
+  /-- Every type the service's structure names is a ground type of the table, as evaluation keeps `TysIn` (`Program.look_tysIn`). -/
+  ok : v.TysWithin (Ty.Ok T true)
+
+theorem ServiceV.Sound.within {v : ServiceV T} (h : v.Sound) : v.TysWithin (·.within T.has = true) := h.ok.mono fun _ h => h.within
+
 structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   loaded : Loaded T
   spec : SpecV T
   placedServices : ∀ v ∈ spec.services, W v.ref
   placed : T.code.Placed W
-  checked : ∀ v ∈ spec.services, Checked v
-  handles : ∀ h ∈ T.code.collect handlesC, h.Named spec
-  self : ∀ R : ValRen, ∀ v ∈ spec.services, v.Self R
-  /-- Every type each service's structure names is a ground type of the table, as evaluation keeps `TysIn`
-  (`Program.look_tysIn`). -/
-  ok : ∀ v ∈ spec.services, v.TysWithin (Ty.Ok T true)
+  sound : ∀ v ∈ spec.services, v.Sound
 
-theorem CheckedSpec.within (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.TysWithin (·.within T.has = true) :=
-  fun v hv => (c.ok v hv).mono fun _ h => h.within
+theorem CheckedSpec.program (c : CheckedSpec T W) : T.SoundAt W := ⟨c.loaded.sound, c.placed⟩
 
-theorem CheckedSpec.tys (c : CheckedSpec T W) : T.code.TysWithin := Code.tysWithin c.loaded.within
+theorem CheckedSpec.checked (c : CheckedSpec T W) (v : ServiceV T) (hv : v ∈ c.spec.services) : Checked v := (c.sound v hv).checked
 
 theorem none_of_ite {α : Type} {c : Prop} [Decidable c] {x : α} (h : (if c then none else some x) = none) : c := by
   split at h
@@ -504,9 +508,9 @@ theorem check_ok {T : Program} (p : Loaded T) {s : UnresolvedSpec T} {handles : 
     (h : UnresolvedSpec.illegal s handles (·.sentHandles T.uses) = []) :
     ∀ v ∈ (UnresolvedSpec.resolveChecked h).services, Checked v := by
   have hsites : ∀ x : AnySite T, (Ty.tuple x.Γ).paramsBelow 0 = true ∧ (Ty.tuple x.Γ).declOk T.decl = true :=
-    fun x => ⟨(p.sitesOk x).below rfl, (p.sitesOk x).decl⟩
-  have hloaded := loadedTys_of p.table h hQ hsites
-  have hok := wireOk_of p.table h hQ
+    fun x => ⟨(p.sound.sitesOk x).below rfl, (p.sound.sitesOk x).decl⟩
+  have hloaded := loadedTys_of p.sound.table h hQ hsites
+  have hok := wireOk_of p.sound.table h hQ
   intro w hw
   obtain ⟨v, hv, rfl⟩ := UnresolvedSpec.mem_resolve hw
   have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
@@ -532,10 +536,10 @@ theorem check_ok {T : Program} (p : Loaded T) {s : UnresolvedSpec T} {handles : 
   · exact none_of_ite (hstate ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm)))
-  · exact Ty.encodes_of_isPlain p.table _
+  · exact Ty.encodes_of_isPlain p.sound.table _
       (none_of_ite (hstate ⟨v.data, v.ref, .data, v.name⟩ (by simp [ServiceIn.stateTypesAt])))
       ((hQ.services v hv).decl.data.below rfl) (hQ.services v hv).decl.data.decl
-  · exact Ty.encodes_of_isPlain p.table _
+  · exact Ty.encodes_of_isPlain p.sound.table _
       (none_of_ite (hstate ⟨m.state, m.ref, .state, m.name⟩ (List.mem_cons_of_mem _
         (List.mem_map_of_mem (f := fun m => (⟨m.state, m.ref, .state, m.name⟩ : TypeAt)) hm))))
       (((hQ.services v hv).decl.machines m hm).2.below rfl) ((hQ.services v hv).decl.machines m hm).2.decl

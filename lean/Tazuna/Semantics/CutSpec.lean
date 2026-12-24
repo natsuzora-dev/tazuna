@@ -47,14 +47,7 @@ theorem all {P Q : Ty → Prop} (hPQ : ∀ t, t.within K.types.has = true → P 
       | site n Γ t => exact h.2 ⟨n, hs⟩
   exact ⟨fun g => key g.found.getElem?_place, fun s => key s.found.getElem?_place⟩
 
-theorem placed : K.program.code.Placed fun _ => True :=
-  ⟨fun _ => ExprAt.placed_of_all (fun _ => trivial) _, fun _ => ⟨trivial, ExprAt.placed_of_all (fun _ => trivial) _⟩⟩
-
-def loaded (p : Loaded T) : Loaded K.program where
-  declared := K.types.declarations.map (·, default)
-  declared_eq := (List.map_map ..).trans (List.map_id _)
-  table := p.table.le K.le
-  ok := K.all (fun _ w h => h.le K.le w) p.ok
+theorem sound (h : T.Sound) : K.program.Sound := ⟨h.table.le K.le, K.all (fun _ w h => h.le K.le w) h.types⟩
 
 theorem handles {h : HandleSite} (hh : h ∈ K.program.code.collect handlesC) : h ∈ T.code.collect handlesC := by
   obtain ⟨k, -, hk⟩ := List.mem_flatMap.1 hh
@@ -97,20 +90,12 @@ theorem ServiceV.Equivariant.cut_self (he : v.Equivariant) (R : ValRen) : (v.cut
   · obtain ⟨r, hr', rfl⟩ := List.mem_pmap.1 hr
     exact DeadlineV.cut_left _ (DeadlineV.cut_rel _ (forall2_self hs.deadlines r hr'))
 
-/-- The cut service as a spec of its own, checked. -/
-def CheckedSpec.cut (c : CheckedSpec T W) (chk : Checked v) (he : v.Equivariant) (ok : v.TysWithin (Ty.Ok T true))
-    (hd : ∀ h ∈ T.code.collect handlesC, h.declaredIn v.declared = true) : CheckedSpec K.program (fun _ => True) where
-  loaded := K.loaded c.loaded
-  spec := ⟨[v.cut h], []⟩
-  placedServices _ _ := trivial
-  placed := K.placed
-  checked _ hm := by cases List.mem_singleton.1 hm; exact chk.cut h he
-  handles x hx := by
-    show ([v.cut h].all _) = true
-    rw [List.all_cons, List.all_nil, Bool.and_true]
-    exact hd x (K.handles hx)
-  self R _ hm := by cases List.mem_singleton.1 hm; exact he.cut_self h R
-  ok _ hm := by cases List.mem_singleton.1 hm; exact (ServiceV.cut_tysWithin h (h.tys.and ok)).mono fun _ hq => hq.2.le K.le hq.1
+/-- What check shows of a service holds of its cut. -/
+theorem ServiceV.Sound.cut (s : v.Sound) : (v.cut h).Sound where
+  checked := s.checked.cut h s.equivariant
+  handles x hx := s.handles x (K.handles hx)
+  self := s.equivariant.cut_self h
+  ok := (ServiceV.cut_tysWithin h (h.tys.and s.ok)).mono fun _ hq => hq.2.le K.le hq.1
 
 end
 

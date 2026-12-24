@@ -551,11 +551,10 @@ theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   Fun.rel_iff.2 ⟨env', rfl, h⟩
 
-theorem CheckedSpec.equivariant (c : CheckedSpec T W) : ∀ v ∈ c.spec.services, v.Equivariant := by
-  intro v hv
-  have hk := c.checked v hv
-  refine ⟨?_, fun m hm => (hk.machinesComparable m hm).1, fun m hm => (hk.machinesComparable m hm).2, fun R => ?_⟩
-  · exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.1
-  · exact c.self R v hv
+theorem ServiceV.Sound.equivariant {v : ServiceV T} (s : v.Sound) : v.Equivariant where
+  caller := comparable_of_embeddable _ (stateTysOk_iff.1 s.checked.stateTysOk).2.2.2.2.1
+  keys m hm := (s.checked.machinesComparable m hm).1
+  states m hm := (s.checked.machinesComparable m hm).2
+  self := s.self
 
 end Tazuna.Ir

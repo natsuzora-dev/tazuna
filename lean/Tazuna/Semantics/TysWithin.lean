@@ -631,6 +631,6 @@ theorem Code.tysWithin {D : Code T} (h : D.Within T.has) : D.TysWithin where
     h
   args := Code.primArgs_of h
 
-theorem Loaded.sitesOk {T : Program} (p : Loaded T) (s : AnySite T) : Ty.Ok T true (.tuple s.1) := (p.ok.2 s.site).1
+theorem Program.Sound.sitesOk {T : Program} (h : T.Sound) (s : AnySite T) : Ty.Ok T true (.tuple s.1) := (h.types.2 s.site).1
 
 end Tazuna.Ir

@@ -122,7 +122,7 @@ theorem pending_fits (sh : PendingShape T ds e) (id : Nat) (fx : Ty.dens T sh.fi
     (sh.pending id fx).Fits S ↔ FitsVs S sh.fields fx := by
   obtain ⟨y, rfl⟩ : ∃ y, fx = Ty.up (.tuple sh.fields) sh.fields_isStructureFree y := ⟨Ty.down (.tuple sh.fields) sh.fields_isStructureFree fx, (Ty.up_down (.tuple sh.fields) _ fx).symm⟩
   refine Iff.trans ?_ (FitsV_tuple.symm.trans ((FitsV_up _ _ y).trans FitsV_tuple)).symm
-  obtain ⟨⟨⟨h, i, o, j, ens, f, hi⟩, x, hx⟩, r⟩ := sh
+  obtain ⟨⟨h, i, o, j, ens, f, hi⟩, x, hx, r⟩ := sh
   simp only [PendingShape.pending]
   erw [Ty.down_up]
   obtain ⟨kv, value, ens', env, _⟩ := y

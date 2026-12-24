@@ -24,7 +24,7 @@ theorem atShapes_start {v : ServiceV T} {snd : Requester T} {r : ExternalRequest
     AtShapes (shapes v) ⟨id, snd, x, r⟩ := by
   obtain ⟨q, S, hq, ⟨kv, rfl⟩, hr⟩ := hs
   obtain ⟨k, y, rfl, hin⟩ := r.of_kind hr
-  let sh : PendingShape T v.declared v.event := ⟨⟨k, x, hx⟩, q⟩
+  let sh : PendingShape T v.declared v.event := ⟨k, x, hx, q⟩
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 ((mem_shapes (sh := sh)).2 ⟨S, hq, hin⟩)
   refine ⟨pendingInj _ j hj (Ty.up (.tuple sh.fields) sh.fields_isStructureFree (kv, y)), (pendingOf_inj id _ j hj _).trans ?_⟩
   simp only [PendingShape.pending]; erw [Ty.down_up]

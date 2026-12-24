@@ -4,7 +4,7 @@ import Tazuna.Smt.Safe
 import Tazuna.Smt.Dead
 import Tazuna.Smt.DeadlineStepThm
 import Tazuna.Semantics.BehaviorTargetRel
-import Tazuna.Smt.UnitLayout
+import Tazuna.Smt.StepUnit
 import Tazuna.Semantics.DeadlineRel
 
 /-! What a kind of step does in the service that has only it, it does in the whole service. -/
@@ -224,13 +224,15 @@ theorem accepted_unit (hr : UnitStep h s x s' x') : (step ((v.only k).cut h) s' 
   | .halted _, .halted _, _ => simp
 
 /-- Where the terms of a service's step fit the counts, those of the unit's do. -/
-theorem stepFits_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv' : (v.only k).cut h ∈ c'.spec.services) (he : v.Equivariant) {lf : LayoutFacts v} {lf' : LayoutFacts ((v.only k).cut h)} {sl : Slots v} {sl' : Slots ((v.only k).cut h)}
-    (hc : sl'.count = sl.count) (hw : sl'.written = sl.written) (hr : UnitStep h s x s' x') :
-    StepFits (.ofService lf sl) v s x → StepFits (.ofService lf' sl') ((v.only k).cut h) s' x' := by
+theorem stepFits_unit (hs : v.Sound) {lf : LayoutFacts v} {lf' : LayoutFacts ((v.only k).cut h)} {sl : Slots v}
+    {L : Layout T} (hL : L = .ofService lf sl) {L' : Layout K.program} (hL' : L' = .ofService lf' (sl.unit h)) (hr : UnitStep h s x s' x') :
+    StepFits L v s x → StepFits L' ((v.only k).cut h) s' x' := by
+  subst hL hL'
+  have he := hs.equivariant
   have hv := ServiceV.unit_stepRel k h he ValRen.refl
   haveI : Runnable (T := K.program) ⟨⟨v.toServiceTys, ((v.only k).cut h).toServiceBody⟩, v.declared⟩ := ‹Runnable ((v.only k).cut h)›
-  have hS : (Layout.ofService lf' sl').count = (Layout.ofService lf sl).count := by rw [ofService_count, ofService_count, hc]
-  have hW : (Layout.ofService lf' sl').written = (Layout.ofService lf sl).written := hw
+  have hS : (Layout.ofService lf' (sl.unit h)).count = (Layout.ofService lf sl).count := by rw [ofService_count, ofService_count]; rfl
+  have hW : (Layout.ofService lf' (sl.unit h)).written = (Layout.ofService lf sl).written := rfl
   have hT := hv.program
   rintro ⟨h1, h2, h3, h4, h5, h6⟩
   have ha := (hv.apply.fits hT (Layout.ofService lf sl).count).1.1
@@ -250,7 +252,7 @@ theorem stepFits_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv'
     clear h1 h4 h5 h6 hr
     cases hx with
     | query => trivial
-    | _ => exact sitesFit_unit h c' hv' he lf lf' hc h2
+    | _ => exact sitesFit_unit h ((hs.only k).cut h) he lf lf' rfl h2
 
 theorem keepsDeadline_unit (chk : Checked v) (he : v.Equivariant) {d : DeadlineV T Nat v.data v.event} {d' : DeadlineV K.program Nat v.data v.event}
     (hd : d.Rel ValRen.refl d') (hr : UnitStep h s x s' x') : KeepsDeadline (v := (v.only k).cut h) S d' s' x' → KeepsDeadline S d s x := by
@@ -319,59 +321,53 @@ end Unmatched
 
 end
 
-/-! What prove shows of a unit's step it shows of the service's: the same claims over the two layouts, which give a collection the
-same slots. -/
-section Layouts
-variable {k : StepKind v} (h : (v.only k).KeptBy K) (chk : Checked v) (he : v.Equivariant) {lf : LayoutFacts v} {sl : Slots v} {L : Layout T} (hL : L = .ofService lf sl)
-  {v' : ServiceV K.program} {own : StepKind v'} (hk : (⟨v', own⟩ : Sigma StepKind) = ⟨(v.only k).cut h, k.unit h⟩)
-  {lf' : LayoutFacts v'} {sl' : Slots v'} {L' : Layout K.program} (hL' : L' = .ofService lf' sl')
-  (hc : sl'.count = sl.count) (hw : sl'.written = sl.written)
-include hL hL' hc in
-theorem count_unit : L'.count = L.count := by subst hL hL'; rw [ofService_count, ofService_count, hc]
+/-! What prove shows of a unit's steps it shows of the service's: a collection has the same room in the two layouts. -/
+namespace StepUnit.Asked
+variable {k : StepKind v} {h : (v.only k).KeptBy K} {hT : T.Sound} {hs : v.Sound} {sl : Slots v} (a : (StepUnit.of hT hs sl k h).Asked)
+  {lf : LayoutFacts v} {L : Layout T} (hL : L = .ofService lf sl)
 
-include hL hL' hw in
-theorem written_unit : L'.written = L.written := by subst hL hL'; exact hw
+include hL in
+theorem count_eq : a.L.count = L.count := by rw [a.L_eq, hL, ofService_count, ofService_count]; rfl
 
-variable [Runnable v] [Runnable v']
-include h chk he hL hk hL' hc hw
+include hL in
+theorem written_eq : a.L.written = L.written := by rw [a.L_eq, hL]; rfl
 
-theorem stays_of_unit {A : State v → Input v → Prop} (hq : own.Safe L'.count L'.written (fun _ _ => True) (StaysWithin L'.count L'.written)) :
+variable [Runnable v] [Runnable ((v.only k).cut h)]
+include hL
+
+theorem stays {A : State v → Input v → Prop} (hq : a.inp.kind.Safe a.L.count a.L.written (fun _ _ => True) (StaysWithin a.L.count a.L.written)) :
     k.Safe L.count L.written A (StaysWithin L.count L.written) := by
-  rw [count_unit hL hL' hc, written_unit hL hL' hw] at hq
-  cases hk
-  exact .of_unit h chk he (lf := lf) hq (fun hr => ⟨fun _ => trivial, staysWithin_unit h he hr⟩) fun _ _ hs hu => by
-    unfold StaysWithin; rw [hu]; exact hs.within
+  rw [a.count_eq hL, a.written_eq hL] at hq
+  exact .of_unit h hs.checked hs.equivariant (lf := lf) hq (fun hr => ⟨fun _ => trivial, staysWithin_unit h hs.equivariant hr⟩) fun _ _ hi hu => by
+    unfold StaysWithin; rw [hu]; exact hi.within
 
-theorem noFault_of_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv' : v' ∈ c'.spec.services) {g : FaultTarget} {b : Prop} (hq : own.Safe L'.count L'.written (fun s x => StepFits L' v' s x ∨ b) (NoFault g)) :
+theorem noFault {g : FaultTarget} {b : Prop} (hq : a.inp.kind.Safe a.L.count a.L.written (fun s x => StepFits a.L _ s x ∨ b) (NoFault g)) :
     k.Safe L.count L.written (fun s x => StepFits L v s x ∨ b) (NoFault g) := by
-  rw [count_unit hL hL' hc, written_unit hL hL' hw] at hq
-  cases hk
-  subst hL hL'
-  exact .of_unit h chk he (lf := lf) hq (fun hr => ⟨.imp_left (stepFits_unit h c' hv' he hc hw hr), noFault_unit h hr⟩) fun _ _ _ hu => noFault_unmatched hu
+  rw [a.count_eq hL, a.written_eq hL] at hq
+  exact .of_unit h hs.checked hs.equivariant (lf := lf) hq (fun hr => ⟨.imp_left (stepFits_unit h hs hL a.L_eq hr), noFault_unit h hr⟩)
+    fun _ _ _ hu => noFault_unmatched hu
 
-theorem unshown_of_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv' : v' ∈ c'.spec.services) {g : BehaviorTarget} (hg : g.byQuery = false) {b : Prop}
-    (hq : own.Safe L'.count L'.written (fun s x => StepFits L' v' s x ∨ b) (Unshown g)) :
+theorem unshown {g : BehaviorTarget} (hg : g.byQuery = false) {b : Prop}
+    (hq : a.inp.kind.Safe a.L.count a.L.written (fun s x => StepFits a.L _ s x ∨ b) (Unshown g)) :
     k.Safe L.count L.written (fun s x => StepFits L v s x ∨ b) (Unshown g) := by
-  rw [count_unit hL hL' hc, written_unit hL hL' hw] at hq
-  cases hk
-  subst hL hL'
-  exact .of_unit h chk he (lf := lf) hq (fun hr => ⟨.imp_left (stepFits_unit h c' hv' he hc hw hr), unshown_unit h hr⟩) fun _ _ _ hu =>
-    unshown_idle hg (.inr ⟨_, hu⟩)
+  rw [a.count_eq hL, a.written_eq hL] at hq
+  exact .of_unit h hs.checked hs.equivariant (lf := lf) hq (fun hr => ⟨.imp_left (stepFits_unit h hs hL a.L_eq hr), unshown_unit h hr⟩)
+    fun _ _ _ hu => unshown_idle hg (.inr ⟨_, hu⟩)
 
-theorem keepsDeadline_of_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv' : v' ∈ c'.spec.services) {j : Nat} {d : DeadlineV T Nat v.data v.event} {d' : DeadlineV K.program Nat v'.data v'.event}
-    (hd : v.deadlines[j]? = some d) (hd' : v'.deadlines[j]? = some d') {a b : Prop}
-    (hq : own.Safe L'.count L'.written
-      (fun s x => (StepFits L' v' s x ∨ a) ∧ (DeadlineStepFits L'.count d' s x ∨ b)) (KeepsDeadline L'.count d')) :
-    k.Safe L.count L.written (fun s x => (StepFits L v s x ∨ a) ∧ (DeadlineStepFits L.count d s x ∨ b)) (KeepsDeadline L.count d) := by
-  rw [count_unit hL hL' hc, written_unit hL hL' hw] at hq
-  cases hk
+theorem keepsDeadline {j : Nat} {d : DeadlineV T Nat v.data v.event} {d' : DeadlineV K.program Nat v.data v.event}
+    (hd : v.deadlines[j]? = some d) (hd' : (StepUnit.of hT hs sl k h).v.deadlines[j]? = some d') {b b' : Prop}
+    (hq : a.inp.kind.Safe a.L.count a.L.written
+      (fun s x => (StepFits a.L _ s x ∨ b) ∧ (DeadlineStepFits a.L.count d' s x ∨ b')) (KeepsDeadline a.L.count d')) :
+    k.Safe L.count L.written (fun s x => (StepFits L v s x ∨ b) ∧ (DeadlineStepFits L.count d s x ∨ b')) (KeepsDeadline L.count d) := by
+  rw [a.count_eq hL, a.written_eq hL] at hq
+  have chk := hs.checked
+  have he := hs.equivariant
   obtain ⟨d2, h2, hr⟩ := forall2_getElem? (ServiceV.deadlines_unit k h he) hd
   cases h2.symm.trans hd'
-  subst hL hL'
   exact .of_unit h chk he (lf := lf) hq
-    (fun hst => ⟨.imp (.imp_left (stepFits_unit h c' hv' he hc hw hst)) (.imp_left (deadlineStepFits_unit h chk he hr hst)), keepsDeadline_unit h chk he hr hst⟩)
+    (fun hst => ⟨.imp (.imp_left (stepFits_unit h hs hL a.L_eq hst)) (.imp_left (deadlineStepFits_unit h chk he hr hst)), keepsDeadline_unit h chk he hr hst⟩)
     fun _ _ _ hu => keepsDeadline_unmatched hu
 
-end Layouts
+end StepUnit.Asked
 
 end Tazuna.Smt

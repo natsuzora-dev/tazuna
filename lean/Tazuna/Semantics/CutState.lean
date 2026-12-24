@@ -112,7 +112,7 @@ theorem Step.PendingInv.keeps {s : State v} (hs : PendingInv s) : ∀ p ∈ s.pe
     obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
     exact (h.tys.decl.machines m hm).1
   rw [← hx, e]
-  obtain ⟨⟨⟨n, i, o, j, ens, f, hi⟩, x, o⟩, r⟩ := sh
+  obtain ⟨⟨n, i, o, j, ens, f, hi⟩, x, o, r⟩ := sh
   refine ⟨?_, h.tys.declared _ (ExternalKind.owner_mem o) _ List.mem_cons_self, fun f hf => ?_, hk _ hin.1⟩
   · cases r with
     | machine n k => exact hq k List.mem_cons_self
@@ -266,8 +266,8 @@ theorem PendingShape.Rel.pending_cut {ds : List (String × ExternalHandle)} {sh 
     (hp : p = ⟨p.id, sh.requester.requester y.1, sh.external, sh.toExternalKind.request y.2⟩) :
     ∃ y' : (Ty.tuple sh'.fields).den0 K.program, p.cut hk = ⟨p.id, sh'.requester.requester y'.1, sh'.external, sh'.toExternalKind.request y'.2⟩ := by
   obtain ⟨h1, h2, h3⟩ := hr
-  obtain ⟨⟨k, x, o⟩, r⟩ := sh
-  obtain ⟨⟨k', x', o'⟩, r'⟩ := sh'
+  obtain ⟨k, x, o, r⟩ := sh
+  obtain ⟨k', x', o', r'⟩ := sh'
   cases h2
   obtain ⟨i, q, x, req⟩ := p
   obtain ⟨-, rfl, rfl, rfl⟩ := Pending.mk.inj hp

@@ -252,14 +252,14 @@ theorem targetUnsat_of {g : FaultTarget} (h : ∀ p ∈ kr.kindStatus.about, p.1
 
 theorem BackedBy.noFault {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {g : FaultTarget} (hg : kr.targetUnsat g = true) :
     k.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ kr.bound = .unsat) (NoFault g) := by
-  refine a.noFault (noFault_of_questions a.asked fun s x hA => ⟨⟨_, _, a.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hA.elim .inr (h.bound · _)⟩)
+  refine a.noFault sv.L_eq (noFault_of_questions a.asked fun s x hA => ⟨⟨_, _, a.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hA.elim .inr (h.bound · _)⟩)
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have := List.all_eq_true.1 hg p hp
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
   exact hu (this.resolve_left fun hn => hn (ht.trans (hg'.trans (congrArg some hm))))
 
 theorem BackedBy.stays {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) (hb : kr.bound = .unsat) :
-    k.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) := a.stays (h.bound hb False)
+    k.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) := a.stays sv.L_eq (stays_of_bound a.asked (h.bound hb False))
 
 theorem BackedBy.keepsDeadline {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {j : Fin sv.v.deadlines.length}
     (hu : (kr.deadline j).status.target = .unsat) {b d : Prop} (hb : b → kr.bound = .unsat) (hd : d → (kr.deadline j).status.bound = .unsat) :
@@ -270,7 +270,7 @@ theorem BackedBy.keepsDeadline {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {j
   have hat := a.code_at j
   rw [Array.getElem?_eq_getElem hj] at hat
   have hdc := a.code_ok ⟨j, hj⟩
-  exact a.keepsDeadline (List.getElem?_eq_getElem j.2) hat.symm (keeps_of_questions a.asked ⟨_, hdc, a.deadline_eq ⟨j, hj⟩ ▸ h2 hu⟩ fun _ _ hA =>
+  exact a.keepsDeadline sv.L_eq (List.getElem?_eq_getElem j.2) hat.symm (keeps_of_questions a.asked ⟨_, hdc, a.deadline_eq ⟨j, hj⟩ ▸ h2 hu⟩ fun _ _ hA =>
     ⟨hA.1.imp_right fun hb' => h.bound (hb hb') False, hA.2.imp_right fun hd' => ⟨_, hdc, a.deadline_eq ⟨j, hj⟩ ▸ h1 (hd hd')⟩⟩)
 
 theorem BackedBy.unshown {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {b : (g : BehaviorTarget) × BehaviorRead o g} (hm : b ∈ bs)
@@ -278,7 +278,7 @@ theorem BackedBy.unshown {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {b : (g 
     k.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ F) (Unshown b.1) := by
   obtain ⟨gs, i, hi, e, hs⟩ := h.behaviors b hm hu
   rw [← e] at hq ⊢
-  refine a.unshown hq (unshown_of_questions a.asked hi hq fun s x hA =>
+  refine a.unshown sv.L_eq hq (unshown_of_questions a.asked hi hq fun s x hA =>
     ⟨hA.elim .inr fun hf => (h.bound (hF hf) False).imp_right False.elim, fun a' ha q hq' => ?_⟩)
   have e' : a.step.1 = a' := a.step.2.symm.trans ha
   subst e'
@@ -372,13 +372,13 @@ theorem Safe.only {K : StepKind r.sv.v → Prop} {A A' C : State r.sv.v → Inpu
 
 theorem kept (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is) :
     Step.Kept (run r.sv.v (Step.State.init r.sv.v) is).1 :=
-  (Step.Kept.init (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.initHolds).run (r.c.equivariant r.sv.v r.sv.mem) is hvalid
+  (Step.Kept.init r.sv.sound.checked r.sv.sound.equivariant r.sv.initHolds).run r.sv.sound.equivariant is hvalid
 
 theorem Bounded.within (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
     Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 :=
-  run_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.coded h.1 (fun k hk => h.2 k hk trivial) is
-    (.init (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.initHolds) (within_init r.sv.coded r.sv.init) hvalid hib
+  run_within r.sv.sound.checked r.sv.sound.equivariant r.sv.coded h.1 (fun k hk => h.2 k hk trivial) is
+    (.init r.sv.sound.checked r.sv.sound.equivariant r.sv.initHolds) (within_init r.sv.coded r.sv.init) hvalid hib
 
 /-- A step of a run within the written bounds is in the scope, or it answers no request. -/
 theorem Bounded.inScope_or (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
@@ -386,7 +386,7 @@ theorem Bounded.inScope_or (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : 
     InScope r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
       step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
         ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩ :=
-  Smt.inScope_or (r.c.checked r.sv.v r.sv.mem) r.sv.coded h.1 (kept is hvalid) (h.within is hvalid hib) hxb
+  Smt.inScope_or r.sv.sound.checked r.sv.coded h.1 (kept is hvalid) (h.within is hvalid hib) hxb
 
 theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf : g.covers f = true)
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
@@ -404,7 +404,7 @@ theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List
       ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨deadline, hm, hn, hb, hl⟩ := h
   let chk := r.c.checked r.sv.v r.sv.mem
-  let he := r.c.equivariant r.sv.v r.sv.mem
+  let he := r.sv.sound.equivariant
   ⟨deadline, hm, hn, fun xs has hib =>
     deadline_scoped chk he (b := True) (d := True) (fun k hk s x hs hof _ => hl k hk trivial s x hs hof trivial)
       r.sv.initHolds xs (targetAssumes_valid has)
@@ -443,7 +443,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
       ¬ r.sv.v.deadlines[j].Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨j, hn, hl⟩ := h
   ⟨j, hn, fun xs has hscope =>
-    deadline_scoped (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) (fun k hk => hl k hk trivial) r.sv.initHolds xs
+    deadline_scoped r.sv.sound.checked r.sv.sound.equivariant (fun k hk => hl k hk trivial) r.sv.initHolds xs
       (targetAssumes_valid has) hscope⟩
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)

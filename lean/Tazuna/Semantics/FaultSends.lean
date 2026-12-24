@@ -217,17 +217,16 @@ theorem Runnable.of_requests : Runnable v := by
 end
 
 section
-variable {s : SpecV T} {v : ServiceV T} (chk : Checked v)
-    (hv : v ∈ s.services)
-  (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.row (T.code.reached handlesC), h.Named s)
+variable {v : ServiceV T} (chk : Checked v)
+  (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.row (T.code.reached handlesC), h.declaredIn v.declared = true)
 
-include chk hv in
-theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV T v.event)
+include chk in
+theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.declaredIn v.declared = true) (req : RequestV T v.event)
     (h : Sent H (v.sentHandles T.uses) (.dsl .request [v.event]) req) : ReqOk v req := by
   replace h := Sent_request.1 h
   cases req with
   | external r =>
-    have hd := List.all_eq_true.1 (hH _ h) v hv
+    have hd := hH _ h
     simpa only [ReqOk, ExternalRequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome, HandleSite.declaredIn,
       List.any_eq_true] using hd
   | own o =>
@@ -251,7 +250,7 @@ theorem root_sent {r : AnyClosure T} (hr : r ∈ rootFuns v) : Sent (r.2.row (T.
   Closure.sent r.2 (fun _ hx => hx)
     (fun w hw _ hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hx⟩⟩)
 
-include chk hv hnamed
+include chk hnamed
 
 theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0 T) (st : m.state.den0 T)
     (data : v.data.den0 T) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
@@ -261,7 +260,7 @@ theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (k
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
   have hs := Sent_fn.1 (root_sent hr) (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ()))
     (sents_isStructureFree _ (by simpa using m.entry.hps) _)
-  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
+  exact reqOk_of_sent chk (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
 
 theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0 T)
     (data : v.data.den0 T) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
@@ -270,10 +269,10 @@ theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions)
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
   have hs := Sent_fn.1 (root_sent hr) (Ty.up _ x.react.hps (.inl (data, now, ()), ev, ()))
     (sents_isStructureFree _ (by simpa using x.react.hps) _)
-  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
+  exact reqOk_of_sent chk (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
 
 theorem runnable_of_checked : Runnable v :=
-  Runnable.of_requests (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)
+  Runnable.of_requests (fun _ hm => machine_effOk chk hnamed hm) (fun _ hx => reaction_effOk chk hnamed hx)
 
 end
 

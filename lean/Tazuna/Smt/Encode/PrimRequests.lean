@@ -53,7 +53,7 @@ theorem requestExternalCommand_ok : PrimOk T M L .requestExternalCommand := by
   refine fun xs (nm, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (externalT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => (RelWith_dsl (k := .request) (a := [_]) _).mpr ?_
   obtain ⟨_, env, rfl, he⟩ := closureRel_le (X' := X) (t := .fn _ (.list _)) (c := xs.tl.tl.hd.val) (by le_chain) hf
-  have hx := relV_up _ (plainArg hp rfl 1) (Ty.down _ (plainArg hp rfl 1) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
+  have hx := relV_up _ (structureFreeArg hp rfl 1) (Ty.down _ (structureFreeArg hp rfl 1) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
   obtain rfl : nm = _ := hn
   exact hr X hX (_, (), env, ()) ⟨hx, rfl, he⟩
 
@@ -64,7 +64,7 @@ theorem requestExternalQuery_ok : PrimOk T M L .requestExternalQuery := by
     one_keeps fun X hX => (RelWith_dsl (k := .request) (a := [_]) _).mpr ?_
   obtain ⟨_, env, rfl, he⟩ := closureRel_le (X' := X) (t := .fn _ (.list _)) (c := xs.tl.tl.hd.val) (by le_chain) hf
   obtain ⟨_, envg, rfl, heg⟩ := closureRel_le (X' := X) (t := .fn _ .bool) (c := xs.hd.val.2) (by le_chain) hg
-  have hx := relV_up _ (plainArg hp rfl 1) (Ty.down _ (plainArg hp rfl 1) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
+  have hx := relV_up _ (structureFreeArg hp rfl 1) (Ty.down _ (structureFreeArg hp rfl 1) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
   obtain rfl : nm = _ := hn
   exact hr X hX (_, envg, env, ()) ⟨hx, heg, he⟩
 
@@ -74,7 +74,7 @@ theorem requestCommand_ok : PrimOk T M L .requestCommand := by
   refine fun xs (cmd, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (ownT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => (RelWith_dsl (k := .request) (a := [_]) _).mpr ?_
   obtain ⟨_, env, rfl, he⟩ := closureRel_le (X' := X) (t := .fn _ (.list _)) (c := xs.tl.tl.hd.val) (by le_chain) hf
-  have hx := relV_up _ (plainArg hp rfl 2) (Ty.down _ (plainArg hp rfl 2) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
+  have hx := relV_up _ (structureFreeArg hp rfl 2) (Ty.down _ (structureFreeArg hp rfl 2) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
   replace hn : cmd.1.handle = xs.hd.val := hn
   have h := hr X hX (_, env, ()) ⟨hx, he⟩
   simp only [OwnKind.request, ← hn] at h
@@ -86,7 +86,7 @@ theorem requestQuery_ok : PrimOk T M L .requestQuery := by
   refine fun xs (q, x, f, _) ⟨hn, hx, hf, _⟩ => termOf_keeps (T := T) (M := M) fun it _ hit => .bind (ownT_keeps (M := M)) fun h1 r hr =>
     one_keeps fun X hX => (RelWith_dsl (k := .request) (a := [_]) _).mpr ?_
   obtain ⟨_, env, rfl, he⟩ := closureRel_le (X' := X) (t := .fn _ (.list _)) (c := xs.tl.tl.hd.val) (by le_chain) hf
-  have hx := relV_up _ (plainArg hp rfl 2) (Ty.down _ (plainArg hp rfl 2) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
+  have hx := relV_up _ (structureFreeArg hp rfl 2) (Ty.down _ (structureFreeArg hp rfl 2) x) _ (by erw [Ty.up_down]; exact hit X (by le_chain) x (Rel.le (by le_chain) hx))
   replace hn : q.1.handle = xs.hd.val := hn
   have h := hr X hX (_, env, ()) ⟨hx, he⟩
   simp only [OwnKind.request, ← hn] at h

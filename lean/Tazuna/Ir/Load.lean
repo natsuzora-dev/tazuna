@@ -842,8 +842,7 @@ def loadRoot (ty : Ty) {p : Surface.Program} (n : Numbered p) (root : String) (m
       loaded :=
         { declared := pr.declared.map fun (d, ref) => (d, ref.ref)
           declared_eq := by rw [List.map_map]; exact pr.declared_eq
-          table := pr.c.typesOk
-          ok := ms.st.code_ok }
+          sound := ⟨pr.c.typesOk, ms.st.code_ok⟩ }
       placed := ⟨ms.st.code_placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
       infos
       root := ⟨name, (ms.has _ hname).at_⟩

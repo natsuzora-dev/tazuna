@@ -275,13 +275,13 @@ theorem addTys_dts (L : LayoutTypes) (hL : L.types = [])
 end LayoutTypes
 
 /-- The service's layout declares every datatype under its layout table, which the step's script declares. -/
-theorem datatypes_ofService {W : NodeRef → Prop} (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services)
+theorem datatypes_ofService {v : ServiceV T} (hv : v.Sound)
     (lf : LayoutFacts v) {sl : Slots v} :
     ∃ dts, (Layout.ofService lf sl).datatypes? lf.table = some dts := by
   have h := LayoutTypes.addTys_dts (F := (requestKinds lf).fields) 
     { count := sl.count } rfl (fun e fs hfs t ht => by
       obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
-      have h := (sorted_ofService (sl := sl) c hv lf).requests _ (RequestKinds.mem_ofEvent.1 hk)
+      have h := (sorted_ofService (sl := sl) hv lf).requests _ (RequestKinds.mem_ofEvent.1 hk)
       exact ⟨LayoutTypes.isStructureFree_of_mem (by simpa using h.2) t ht, Ty.sorteds_iff.1 h.1 t ht⟩)
     (layoutTys lf (requestKinds lf)) (fun t ht => (mem_layoutTys.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (LayoutTypes.datatype_isSome_iff _ _ q).2 (h q hq))

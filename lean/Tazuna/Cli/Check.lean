@@ -102,9 +102,9 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
 
 def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
     (U : ProgramUses T) : ServiceAt c hv b :=
-  let lf := LayoutFacts.ofService hv U
+  let lf := LayoutFacts.ofService (c.sound v hv) c.loaded.sound U
   let L := Layout.ofService lf (.ofBounds lf b)
-  ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService hv (inputs_ofService hv lf)⟩
+  ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService (c.sound v hv) c.program (inputs_ofService c.program (c.sound v hv) lf)⟩
 
 /-- Whether check passes the service: its environment is built, so every handler is defined. -/
 def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
@@ -187,17 +187,18 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
         exact (hs.services u hu).ref
       placed := hplaced.code
-      checked := Ir.check_ok p hsQ h
-      handles := fun x hx => by
-        rw [← Ir.Code.handlesAt_snd] at hx
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-        exact Ir.handles_ok h y hy
-      self := fun R v hv => by
-        obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
-        exact Ir.UnresolvedService.self_resolve (hself R u hu)
-      ok := fun v hv => by
-        obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
-        exact Ir.UnresolvedService.tysWithin_resolve (hsQ.services u hu) }, ⟨_, rfl⟩⟩
+      sound := fun v hv => {
+        checked := Ir.check_ok p hsQ h v hv
+        handles := fun x hx => by
+          rw [← Ir.Code.handlesAt_snd] at hx
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+          exact List.all_eq_true.1 (Ir.handles_ok h y hy) v hv
+        self := fun R => by
+          obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
+          exact Ir.UnresolvedService.self_resolve (hself R u hu)
+        ok := by
+          obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
+          exact Ir.UnresolvedService.tysWithin_resolve (hsQ.services u hu) } }, ⟨_, rfl⟩⟩
   | findings, names =>
     .error ((findings ++ names).pmap (fun f h => brokenLine (places.at ⟨f.ref, h⟩) f.broken) fun f hf => (List.mem_append.1 hf).elim
       (fun hf => Ir.UnresolvedSpec.illegal_placed hs hplaced.code (Ir.Code.placed_handles hplaced.code) f (h ▸ hf))
@@ -231,7 +232,7 @@ private def specOf : Except Refusal { c : Ir.CheckedSpec s.program s.places.Writ
     (self_canon fun R => self_of_rel (Ir.Ty.relWith_dsl.1
       (Ir.Ty.relWith_fn.1 ((Ir.Program.Rel.refl s.program).look (R := R) s.rooted.root s.rooted.root rfl) () () trivial)))
     (Ir.UnresolvedSpec.tysWithin_canon (Ir.TysIn_dsl.1
-      (Ir.TysIn_fn.1 (Ir.Program.look_tysIn (Ir.Code.primArgs_of s.rooted.loaded.ok) s.rooted.root) () trivial)))
+      (Ir.TysIn_fn.1 (Ir.Program.look_tysIn (Ir.Code.primArgs_of s.rooted.loaded.sound.types) s.rooted.root) () trivial)))
 
 end
 
@@ -284,8 +285,8 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
       unless missing.isEmpty do throw missing
       return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
         built.attach.map fun ⟨⟨⟨v, hv⟩, s⟩, hx⟩ =>
-          ⟨⟨v, hv, s.lf, .ofBounds s.lf (bounds v hv), s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx)⟩,
-            bounds v hv, rfl, List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
+          ⟨v, hv, s.lf, bounds v hv, .ofBounds s.lf (bounds v hv), rfl, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
+            List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
     else
       throw (built.filterMap fun ⟨⟨v, hv⟩, x⟩ =>
         if initFits x.L x.lf then none

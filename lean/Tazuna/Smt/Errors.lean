@@ -59,9 +59,9 @@ def map {γ : α → Type} (f : (x : α) → β x → γ x) : {xs : List α} →
   | _, .nil => .nil
   | _, .cons b bs => .cons (f _ b) (bs.map f)
 
-def makeM {m : Type → Type} [Monad m] : (xs : List α) → ((x : α) → m (β x)) → m (PerItem β xs)
+def makeM {m : Type → Type} [Monad m] : (xs : List α) → ((x : α) → x ∈ xs → m (β x)) → m (PerItem β xs)
   | [], _ => pure .nil
-  | x :: xs, f => return .cons (← f x) (← makeM xs f)
+  | x :: xs, f => return .cons (← f x List.mem_cons_self) (← makeM xs fun y hy => f y (List.mem_cons_of_mem _ hy))
 
 def toSigma : {xs : List α} → PerItem β xs → List ((x : α) × β x)
   | _, .nil => []

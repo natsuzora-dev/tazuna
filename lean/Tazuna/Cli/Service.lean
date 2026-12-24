@@ -22,33 +22,30 @@ def noLeanValue : String := "holds a string with a surrogate code point, which n
 def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
   { scope := sc, named := T.namedIds root, spans := T.spans root, limits := Explore.kindLimits v }
 
-/-- A checked service as a solver reads it: its layout at some slots, and what its functions encode to there. -/
-structure Encoded (c : CheckedSpec T W) where
+/-- A checked service at a model's bounds, whose functions all have terms there. -/
+structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
   mem : v ∈ c.spec.services
   /-- Holds the service's pending shapes and layout table. -/
   lf : LayoutFacts v
+  b : BoundsV T Nat v.data
   sl : Slots v
+  sl_eq : sl = .ofBounds lf b
   L : Layout T
   L_eq : L = Layout.ofService lf sl
   senv : ServiceEnv L v lf
-
-instance {c : CheckedSpec T W} (e : Encoded c) : Runnable e.v := c.runnable e.mem
-
-theorem Encoded.chk {c : CheckedSpec T W} (e : Encoded c) : Checked e.v := c.checked e.v e.mem
-
-theorem Encoded.coded {c : CheckedSpec T W} (e : Encoded c) : StateCoded e.L e.lf :=
-  e.L_eq ▸ stateCoded_ofService e.chk e.lf
-
-/-- A checked service at a model's bounds, whose encodings all have terms. -/
-structure CheckedService (c : CheckedSpec T W) extends Encoded c where
-  b : BoundsV T Nat v.data
-  sl_eq : sl = .ofBounds lf b
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L lf = true
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
   fits : Bool
   fits_eq : fits = inputsFit L lf
+
+theorem CheckedService.sound {c : CheckedSpec T W} (s : CheckedService c) : s.v.Sound := c.sound s.v s.mem
+
+instance {c : CheckedSpec T W} (s : CheckedService c) : Runnable s.v := s.sound.runnable
+
+theorem CheckedService.coded {c : CheckedSpec T W} (s : CheckedService c) : StateCoded s.L s.lf :=
+  s.L_eq ▸ stateCoded_ofService s.sound.checked s.lf
 
 theorem CheckedService.initHolds {c : CheckedSpec T W} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=

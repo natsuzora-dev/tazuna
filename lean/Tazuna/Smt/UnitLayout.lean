@@ -226,12 +226,10 @@ theorem sorteds_unit (lf : LayoutFacts v) (lf' : LayoutFacts ((v.only k).cut h))
   have e : Ty.sorteds lf'.table ts = Ty.sorteds K.types ts := lf'.ofPush (motive := fun S => Ty.sorteds S.toTypeTable ts = _) (Ty.sorteds_le (K.program.toTypeTable.le_push lf'.decl) hw)
   exact lf.sorteds_push hw' ((Ty.sorteds_le K.le hw).trans (e.symm.trans hs))
 
-variable {W : NodeRef → Prop}
-
-theorem ownKinds_unit (c' : CheckedSpec K.program W) (hv' : (v.only k).cut h ∈ c'.spec.services) (lf : LayoutFacts v)
+theorem ownKinds_unit (hv' : ((v.only k).cut h).Sound) (lf : LayoutFacts v)
     (lf' : LayoutFacts ((v.only k).cut h)) {e : Ty}
     {k' : OwnKind K.program e} (hk : ⟨e, .own k'⟩ ∈ requestKinds lf') : ∃ k, ⟨e, .own k⟩ ∈ requestKinds lf ∧ OwnKindRel ⟨e, k⟩ ⟨e, k'⟩ := by
-  have hwk := requestKinds_within c' hv' lf' _ hk
+  have hwk := requestKinds_within hv' lf' _ hk
   unfold requestKinds at hk ⊢
   rcases List.mem_append.1 hk with hk | hk
   · obtain ⟨hk, -⟩ := (RequestKinds.mem_ordered _).1 hk
@@ -293,10 +291,10 @@ theorem ownCodesFit_unit (S : Ty → Nat) (he : v.Equivariant) {x : OwnKind T v.
       exact queryCodes_rel S hrel (hf r hr)
 
 /-- Where the codes of the service's own requests fit the counts, those of the unit's do. -/
-theorem sitesFit_unit (c' : CheckedSpec K.program W) (hv' : (v.only k).cut h ∈ c'.spec.services) (he : v.Equivariant) (lf : LayoutFacts v) (lf' : LayoutFacts ((v.only k).cut h)) {sl : Slots v}
+theorem sitesFit_unit (hv' : ((v.only k).cut h).Sound) (he : v.Equivariant) (lf : LayoutFacts v) (lf' : LayoutFacts ((v.only k).cut h)) {sl : Slots v}
     {sl' : Slots ((v.only k).cut h)} (hc : sl'.count = sl.count) : SitesFit (.ofService lf sl) v → SitesFit (.ofService lf' sl') ((v.only k).cut h) := by
   intro hf hl ⟨i, k'⟩ hk
-  obtain ⟨x, hx, hr⟩ := ownKinds_unit h c' hv' lf lf' (RequestKinds.mem_ofEvent.1 (List.mem_of_getElem? (RequestKinds.mem_owns.1 hk)))
+  obtain ⟨x, hx, hr⟩ := ownKinds_unit h hv' lf lf' (RequestKinds.mem_ofEvent.1 (List.mem_of_getElem? (RequestKinds.mem_owns.1 hk)))
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 (RequestKinds.mem_ofEvent.2 hx)
   have := ownCodesFit_unit h _ he hr (hf hl (j, x) (RequestKinds.mem_owns.2 hj))
   rw [ofService_count, hc, ← ofService_count lf sl]

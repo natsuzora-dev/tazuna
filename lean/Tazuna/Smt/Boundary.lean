@@ -52,13 +52,13 @@ end
 
 variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
-theorem initState_ofService (c : CheckedSpec T W) {v : ServiceV T} (lf : LayoutFacts v) {sl : Slots v}
-    (hv : v ∈ c.spec.services)
+theorem initState_ofService {v : ServiceV T} (lf : LayoutFacts v) {sl : Slots v}
+    (hv : v.Sound)
     (he : (embedV (T := T) (Layout.ofService lf sl) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
     (initState (Layout.ofService lf sl) lf).isSome := by
-  have hk := c.checked v hv
+  have hk := hv.checked
   have hs := stepTys_has (sl := sl) hk lf
-  have hL := sorted_ofService (sl := sl) c hv lf
+  have hL := sorted_ofService (sl := sl) hv lf
   obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
   obtain ⟨-, hw1, ht1, hf1⟩ := LayoutTypes.HasWith_table.1 (hs pendingTable (by simp [stepTys]))
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
@@ -215,16 +215,16 @@ theorem lacksType_named {L : Layout T} {t : Ty} (ha : Avail L T t) (hk : t.keysK
     exact absurd ⟨ha (sorted_of_embeddable t he), he, hk⟩ hn
 
 section
-variable {c : CheckedSpec T W} {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v)
+variable (hT : T.SoundAt W) {v : ServiceV T} (hv : v.Sound) (lf : LayoutFacts v)
     {sl : Slots v}
-include hv
+include hT hv
 
 /-- Each type of `kindTys` is available at the service's own layout and its tables' keys are keyable: each is the type
 of an input kind's value, or the caller's or the event's. -/
 theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
     Avail (Layout.ofService lf sl) T t ∧ t.keysKeyable T = true := by
-  have hK := (c.checked v hv).wireKeysKeyable
-  have hg := serviceGot_ofService (sl := sl) hv lf
+  have hK := hv.checked.wireKeysKeyable
+  have hg := serviceGot_ofService (sl := sl) hv hT lf
   have one : ∀ k : StepKind v, t ∈ k.valueTys lf →
       Avail (Layout.ofService lf sl) T t ∧ t.keysKeyable T = true := fun k h =>
     ⟨(kindAvail (sl := sl) v hK k).valueTys t h, (kindAvail (sl := sl) v hK k).2 t h⟩
@@ -241,7 +241,7 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
     exact one (.event i) (by simp [StepKind.valueTys, StepKind.values])
   · have hk := key_avail (sl := sl) (lf := lf) v hx
     exact ⟨lf.avail_pull hk.2 hk.1, hK _ (List.mem_append_right _ (List.mem_map_of_mem hx))⟩
-  · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
+  · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 hv.checked.stateTysOk
     exact ⟨avail_of_got hg.event, hep⟩
 
 /-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
@@ -254,11 +254,11 @@ theorem inputs_ofService :
     · cases hr
     · simp only [errorsOf, List.mem_map, List.mem_filter] at hr
       obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
-      obtain ⟨ha, hk⟩ := kindTys_avail hv lf ht
+      obtain ⟨ha, hk⟩ := kindTys_avail hT hv lf ht
       exact reportable_one (lacksType_named ha hk (by simpa using hn))
   · unfold initGap
     split
-    · rename_i he; exact soundG_orGap (initState_ofService c lf hv he)
+    · rename_i he; exact soundG_orGap (initState_ofService lf hv he)
     · exact soundG_orGap_of fun _ => nofun
 
 end

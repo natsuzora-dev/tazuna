@@ -325,7 +325,7 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     let tries := triesOf r.spec.load.rooted.root sc v
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
-      IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
+      IdFacts.of (c.checked v sv.mem) sv.sound.equivariant⟩
     let found := e.found
     let cov := found.coverage
     states := states + cov.levels.sum
@@ -335,7 +335,7 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     let firing := v.timerAssumptions
     let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
       match hm : e.found.pairs.get? (a, b) with
-      | some _ => let m := e.pairCovered chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
+      | some _ => let m := e.pairCovered chk sv.sound.equivariant hm; (a, b, some (m.trace chk, m.run.length))
       | none => (a, b, none)
     let pairPath (a b : InputKind) : String := tracePath (traceFile v (.pair a b))
     for (a, b, met) in pairs do

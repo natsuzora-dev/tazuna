@@ -107,7 +107,7 @@ def Steps.service (s : Steps) (name : String) : Except String Fixture :=
   | some ⟨v, hv⟩ => .ok ⟨s.c, v, hv⟩
   | none => .error s!"the step fixtures have no service {name}"
 
-abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService f.hv f.T.uses
+abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService (f.c.sound f.v f.hv) f.c.loaded.sound f.T.uses
 
 def Fixture.senv (f : Fixture) (L : Layout f.T) : Except String (ServiceEnv L f.v f.lf) :=
   encs (ServiceEnv.of L f.v (f.c.checked f.v f.hv).termTys f.lf)
@@ -133,7 +133,7 @@ def Fixture.response (f : Fixture) (k j : Nat) (slots : Nat) : Except String (St
 target's, each with the context it is asked after and the script that adds its goal. -/
 def stepQuestions (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (coded : StateCoded L f.lf)
     (case : StepCase f.v senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
-  have : Runnable f.v := f.c.runnable f.hv
+  have : Runnable f.v := (f.c.sound f.v f.hv).runnable
   let inp : SymInput f.lf senv.nT := ⟨case, stateWidth f.v⟩
   let a := stepAsk L f.v senv (f.c.checked f.v f.hv) coded inp
   let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.kind.sorts senv.inputs) false
@@ -249,7 +249,7 @@ variables, the requests' queue from place 0, the terms before the cascade, and t
 def cascadeRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (fuel : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
     Build t (fun u => StateIn L f.v u × Tm .bool) :=
-  have : Runnable f.v := f.c.runnable f.hv
+  have : Runnable f.v := (f.c.sound f.v f.hv).runnable
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
   (queueOf rs 0 fun r hr => (hrs r hr).le h1).bind fun h2 Q =>
@@ -269,7 +269,7 @@ def ownCommandRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) 
     {site : StructureFreeSite f.T [.int] (Ty.fn [Ty.result Ty.nil x.rejection] (.list f.v.event))}
     {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
     {t : TermTable} (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × Tm .bool) :=
-  have : Runnable f.v := f.c.runnable f.hv
+  have : Runnable f.v := (f.c.sound f.v f.hv).runnable
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
   (G.int 5).bind fun h2 five =>
@@ -300,7 +300,7 @@ def internalScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
 variable, and the request's own step. -/
 def dispRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
     Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
-  have : Runnable f.v := f.c.runnable f.hv
+  have : Runnable f.v := (f.c.sound f.v f.hv).runnable
   (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
   have hS := S.valid
   (G.var (L.sort (.dsl .request [f.v.event])) (stateWidth f.v)).bind fun h2 req =>

@@ -171,10 +171,10 @@ theorem NoModel.break_sound {r : Answered T} {g : FaultTarget}
     (nm : NoModel r.sv (breakCube r.sv.L r.sv.v r.sv.senv g) (r.breakDead g))
     (t : r.Trusted) (ht : nm.Trusted) {ys : List (Input r.sv.v)} {x : Input r.sv.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
-    (hin : RunIn r.sv.L r.sv.v (r.c.checked r.sv.v r.sv.mem).callerStructureFree (Step.State.init r.sv.v) (ys ++ [x]))
+    (hin : RunIn r.sv.L r.sv.v r.sv.sound.checked.callerStructureFree (Step.State.init r.sv.v) (ys ++ [x]))
     (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init r.sv.v) (ys ++ [x])) {f : Fault}
     (hf : (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
-  breakCert_sound (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (r.c.equivariant r.sv.v r.sv.mem) r.sv.initHolds r.sv.init
+  breakCert_sound r.sv.sound.checked r.sv.senv r.sv.coded r.sv.sound.equivariant r.sv.initHolds r.sv.init
     (fun _ => Answered.breakDead_dead t) nm.ok ht hlen hin (fun a ha => has (.run a) (by simp [breakAssumes, ha])) hf
 
 end

@@ -38,7 +38,7 @@ def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
     match readTrace c.spec text with
     | .error (n, e) => emit (LineOf.verifyMalformedFile at_ n e)
     | .ok (⟨v, hv⟩, lines) =>
-      have : Runnable v := c.runnable hv
+      have : Runnable v := (c.sound v hv).runnable
       match replayAt v cm.model.tryLimit lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.verifyDiffers at_ n expected actual)

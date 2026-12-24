@@ -196,17 +196,17 @@ section
 variable {c : CheckedSpec T W}
 
 /-- The kind's unit with what it is asked. -/
-structure UnitAsked (sv : Encoded c) (k : StepKind sv.v) where
+structure UnitAsked (sv : CheckedService c) (k : StepKind sv.v) where
   u : StepUnit
   eq : u = sv.unit k
   a : u.Asked
 
 namespace UnitAsked
-variable {sv : Encoded c} {k : StepKind sv.v} (x : UnitAsked sv k)
+variable {sv : CheckedService c} {k : StepKind sv.v} (x : UnitAsked sv k)
 
-def of (sv : Encoded c) (k : StepKind sv.v) : Except String (UnitAsked sv k) := do
+def of (sv : CheckedService c) (k : StepKind sv.v) (hk : k.writes = true) : Except String (UnitAsked sv k) := do
   let u : {u // u = sv.unit k} := ⟨_, rfl⟩
-  return ⟨u.1, u.2, ← u.1.ask⟩
+  return ⟨u.1, u.2, ← u.1.ask (by rw [u.2]; exact (k.writes_unit _).trans hk)⟩
 
 /-- The deadline's place among the unit's. -/
 def at_ (j : Fin sv.v.deadlines.length) : Fin x.a.codes.1.size :=
@@ -256,22 +256,22 @@ def _root_.Tazuna.Ir.BehaviorTarget.recordId (g : BehaviorTarget) : String := (T
 
 /-- A kind of step as prove asks about it: what the cache keeps under its unit's key, and the unit, made where a question is sent or a
 model is read. -/
-structure KindSource (sv : Encoded c) (asker : Asker) (k : StepKind sv.v) where
+structure KindSource (sv : CheckedService c) (asker : Asker) (k : StepKind sv.v) where
   key : KeyOf (sv.unitParts k) asker
   known : UnitRecord UnitRecord.Known
   unit : Thunk (Except String (UnitAsked sv k))
   /-- The question whether the step shows a behavior target, by the target's id: none where its terms show it unsat. Made together. -/
   shows : Thunk (Except String (Std.HashMap String (Option TypedScript)))
 
-def KindSource.of (sv : Encoded c) (asker : Asker) (behaviors : List BehaviorTarget) (solver : Solver) (k : StepKind sv.v)
-    (key : KeyOf (sv.unitParts k) asker) : IO (KindSource sv asker k) := do
-  let unit := Thunk.mk fun _ => UnitAsked.of sv k
+def KindSource.of (sv : CheckedService c) (asker : Asker) (behaviors : List BehaviorTarget) (solver : Solver) (k : StepKind sv.v)
+    (hk : k.writes = true) (key : KeyOf (sv.unitParts k) asker) : IO (KindSource sv asker k) := do
+  let unit := Thunk.mk fun _ => UnitAsked.of sv k hk
   return { key, known := ← UnitRecord.load solver key.text, unit
            shows := .mk fun _ => unit.get.map fun x =>
              .ofList ((behaviors.map (·.recordId)).zip (showsAsks x.a.L behaviors x.a.inp x.a.step.1)) }
 
 namespace KindSource
-variable {sv : Encoded c} {asker : Asker} {k : StepKind sv.v} (src : KindSource sv asker k) (o : Only)
+variable {sv : CheckedService c} {asker : Asker} {k : StepKind sv.v} (src : KindSource sv asker k) (o : Only)
 
 abbrev FaultAsked : Type := (g? : Option FaultTarget) × Kept (o.asks g?) Asked
 
@@ -1081,11 +1081,11 @@ variable {c : CheckedSpec T W} (sv : CheckedService c) (o : Only) (asker : Asker
 /-- What a kind's questions about faults and deadlines came to, with what the cache is to keep under the kind's key. -/
 structure KindCame (k : StepKind sv.v) where
   read : KindRead sv o k
-  src : KindSource sv.toEncoded asker k
+  src : KindSource sv asker k
   after : UnitRecord Entry
 
 /-- A kind's questions about faults and deadlines, and what their answers make together. -/
-def readKind (target? : String → Option FaultTarget) (step : InputStep) {k : StepKind sv.v} (src : KindSource sv.toEncoded asker k) :
+def readKind (target? : String → Option FaultTarget) (step : InputStep) {k : StepKind sv.v} (src : KindSource sv asker k) :
     Asks (Except String (KindCame sv o asker k)) :=
   let fault : KindSource.FaultAsked o → Asks (Except String (((g? : Option FaultTarget) × FaultRead o g?) × Option Entry))
     | ⟨g?, q⟩ =>
@@ -1119,7 +1119,7 @@ def readKind (target? : String → Option FaultTarget) (step : InputStep) {k : S
       Asks.all fault qs <*> Asks.each _ fun j _ => deadline j
 
 /-- The questions whether each kind shows the target, each with its kind's key, up to one whose known answer has a model. -/
-def showQuestions (id : String) : List ((k : StepKind sv.v) × KindSource sv.toEncoded asker k) → Except String (List (String × Asked))
+def showQuestions (id : String) : List ((k : StepKind sv.v) × KindSource sv asker k) → Except String (List (String × Asked))
   | [] => .ok []
   | ⟨_, src⟩ :: rest => do
     let q ← src.behavior id
@@ -1132,7 +1132,7 @@ def KindCame.record? {k : StepKind sv.v} (x : KindCame sv o asker k) (shows : Li
   if after == x.src.known.entries then none else some after
 
 /-- The service's questions, and what their answers make together, with each record that changed and its key. -/
-def readService (I : T.code.SiteInfos) (srcs : PerItem (KindSource sv.toEncoded asker) sv.proveKinds) :
+def readService (I : T.code.SiteInfos) (srcs : PerItem (KindSource sv asker) sv.proveKinds) :
     Asks (Except String (ServiceRead sv o × List (String × UnitRecord Entry))) :=
   let targets : Std.HashMap String FaultTarget := .ofList ((faultTargetsOf sv.v).map fun g => (g.recordId, g))
   let kinds := Asks.each sv.proveKinds fun k hk =>
@@ -1180,8 +1180,8 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
     pure #[]
   for sv in scopes do
     let behaviors := behaviorsOf sv.v
-    let srcs ← PerItem.makeM sv.proveKinds fun k =>
-      KindSource.of sv.toEncoded asker behaviors solver k (unitKey digests sv.sl (sv.marks k) k asker)
+    let srcs ← PerItem.makeM sv.proveKinds fun k hk =>
+      KindSource.of sv asker behaviors solver k (sv.proveKinds_writes hk) (unitKey digests sv.sl (sv.marks k) k asker)
     asked := (fun xs rd => xs.push ⟨sv, rd⟩) <$> asked <*>
       readService sv (opts.keeping sv.v) asker r.spec.load.rooted.infos srcs
   let some results ← asked.run solver opts.jobs | return none

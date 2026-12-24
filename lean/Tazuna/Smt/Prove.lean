@@ -477,6 +477,20 @@ def StepCase.atFirst : StepCase v n → Bool
   | ⟨.response _, j⟩ => j.1 == 0
   | ⟨.command _, _⟩ | ⟨.query _, _⟩ | ⟨.event _, _⟩ | ⟨.clock, _⟩ | ⟨.timer .., _⟩ => true
 
+/-- The slot prove asks at: a response's needs room for a request. -/
+def _root_.Tazuna.Ir.StepKind.firstSlot (n : Nat) : (k : StepKind v) → Option (k.Slot n)
+  | .response _ => if h : 0 < n then some ⟨0, h⟩ else none
+  | .command _ | .query _ | .event _ | .clock | .timer .. => some ()
+
+theorem _root_.Tazuna.Ir.StepKind.atFirst_firstSlot {k : StepKind v} {slot : k.Slot n} (h : k.firstSlot n = some slot) :
+    StepCase.atFirst ⟨k, slot⟩ = true := by
+  cases k with
+  | response =>
+    simp only [StepKind.firstSlot, Option.dite_none_right_eq_some, Option.some.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    rfl
+  | _ => rfl
+
 /-- The steps prove asks about: one per input, a response's at the first pending slot. -/
 def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput lf n) :=
   (stepInputs v lf n b).filter (·.atFirst)

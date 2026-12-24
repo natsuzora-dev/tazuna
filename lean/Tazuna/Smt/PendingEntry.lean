@@ -63,7 +63,7 @@ theorem fits_pending {sh : PendingShape T ds e} {r : RequesterShape T} {k : Exte
     (hK : RelStructureFree L (.tuple r.fields) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens T sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
       sh.pending id fx = ⟨id, r.requester kv, x, k.request y⟩ := by
-  obtain ⟨⟨k, x', hx'⟩, q⟩ := sh
+  obtain ⟨k, x', hx', q⟩ := sh
   obtain ⟨rfl, rfl⟩ := of_decide_eq_true hfit
   obtain rfl : x' = x := Option.some.inj (hx'.symm.trans hown)
   refine ⟨Ty.up (.tuple _) (PendingShape.fields_isStructureFree _) (kv, y), relStructureFrees_up _ _ _ _ ⟨_, _, rfl, hK, hy⟩, ?_⟩
