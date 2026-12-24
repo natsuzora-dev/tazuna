@@ -987,31 +987,37 @@ def ExprAt.liveUses {Γ : List Ty} {t : Ty} : Expr T k Γ t → List (AnySite T)
 
 mutual
 /-- Whether every value of the declaration `name` the expression's value holds is built with an allowed constructor,
-whatever its variables hold: what a constructor, a `let`, a `case`, a list or a function returns, a global that builds
-only allowed ones, or any value of a type that cannot hold one. -/
-def ExprAt.pure {Γ : List Ty} {t : Ty} : Expr T k Γ t → Bool
-  | @ExprAt.ctor _ _ _ _ _ n _ v es _ => (n != .declared name || ok v.val) && ExprsAt.pure es
-  | .tuple es _ => ExprsAt.pure es
-  | .list items _ => ItemsAt.pure items
-  | .let_ _ body => ExprAt.pure body
-  | .lam body => ExprAt.pure body
-  | .case _ cs _ _ => ClausesAt.pure cs
+where `A` marks the variables that hold only such values: what a constructor, a list or a function returns, a marked
+variable, a global that builds only allowed ones, a call or a part of such values, or any value of a type that cannot
+hold one. A `let` marks its variable, and a clause its pattern's, when what they are bound to is such a value. -/
+def ExprAt.pure {Γ : List Ty} {t : Ty} (A : List Bool) : Expr T k Γ t → Bool
+  | @ExprAt.ctor _ _ _ _ _ n _ v es _ => (n != .declared name || ok v.val) && ExprsAt.pure A es
+  | .tuple es _ => ExprsAt.pure A es
+  | .list items _ => ItemsAt.pure A items
+  | .let_ e body => ExprAt.pure (ExprAt.pure A e :: A) body
+  | @ExprAt.lam _ _ _ _ _ ps _ body => ExprAt.pure (List.replicate ps.length true ++ A) body
+  | .case e cs _ _ => ClausesAt.pure A (ExprAt.pure A e) cs
   | .global v => !t.mentions T name || (v.2.row E).all ok
+  | .var v => !t.mentions T name || A[v.idx]? == some true
+  | .call f args => !t.mentions T name || (ExprAt.pure A f && ExprsAt.pure A args)
+  | .field _ _ _ e _ | .index e _ _ => !t.mentions T name || ExprAt.pure A e
+  | .prim .. => true
   | _ => !t.mentions T name
-def ExprsAt.pure {Γ ts : List Ty} : Exprs T k Γ ts → Bool
+def ExprsAt.pure {Γ ts : List Ty} (A : List Bool) : Exprs T k Γ ts → Bool
   | .nil => true
-  | .cons e es => ExprAt.pure e && ExprsAt.pure es
-def ItemsAt.pure {Γ : List Ty} {t : Ty} : Items T k Γ t → Bool
+  | .cons e es => ExprAt.pure A e && ExprsAt.pure A es
+def ItemsAt.pure {Γ : List Ty} {t : Ty} (A : List Bool) : Items T k Γ t → Bool
   | .nil => true
-  | .cons e es => ExprAt.pure e && ItemsAt.pure es
-def ClausesAt.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses T k Γ t r sh ne → Bool
+  | .cons e es => ExprAt.pure A e && ItemsAt.pure A es
+def ClausesAt.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (A : List Bool) (subject : Bool) :
+    Clauses T k Γ t r sh ne → Bool
   | .nil => true
-  | .cons _ body rest => ExprAt.pure body && ClausesAt.pure rest
-  | .guarded _ _ body rest => ExprAt.pure body && ClausesAt.pure rest
+  | @ClausesAt.cons _ _ _ _ _ _ _ _ _ Δ _ body rest | @ClausesAt.guarded _ _ _ _ _ _ _ _ _ Δ _ _ body rest =>
+    ExprAt.pure (List.replicate Δ.length subject ++ A) body && ClausesAt.pure A subject rest
 end
 
 def ExprAt.pureFn {Γ : List Ty} {t : Ty} : Expr T k Γ t → Bool
-  | .lam body => ExprAt.pure name ok E body
+  | .lam body => ExprAt.pure name ok E [] body
   | _ => false
 
 end
@@ -1027,6 +1033,28 @@ theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts T vs) → (v : F
     erw [Alts.index_inr, Alts.index_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp]
   | _ :: _, .inl _, ⟨_ + 1, _⟩, _, hp => by cases hp
   | _ :: _, .inr _, ⟨0, _⟩, _, hp => by cases hp
+
+/-- The variables `A` marks hold only values built with allowed constructors. -/
+def Marked (name : DeclaredName) (okV : Nat → Prop) : List Bool → (Γ : List Ty) → Ty.dens T Γ → Prop
+  | a :: A, t :: Γ, (x, xs) => (a = true → Ok name okV t x) ∧ Marked name okV A Γ xs
+  | _, _, _ => True
+
+section
+variable {name : DeclaredName} {okV : Nat → Prop}
+
+theorem Marked.get : {A : List Bool} → {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → {ρ : Ty.dens T Γ} → Marked name okV A Γ ρ →
+    A[v.idx]? = some true → Ok name okV t (v.get ρ)
+  | [], _, _, _, _, _, h => by simp at h
+  | _ :: _, _ :: _, _, .here, (_, _), hA, h => hA.1 (by simpa [Var.idx] using h)
+  | _ :: _, _ :: _, _, .there v, (_, _), hA, h => Marked.get v hA.2 (by simpa [Var.idx] using h)
+
+theorem Marked.append {b : Bool} {A : List Bool} {Γ : List Ty} {ρ : Ty.dens T Γ} (hA : Marked name okV A Γ ρ) :
+    {Δ : List Ty} → (δ : Ty.dens T Δ) → (b = true → Oks name okV Δ δ) →
+    Marked name okV (List.replicate Δ.length b ++ A) (Δ ++ Γ) (Dens.append δ ρ)
+  | [], (), _ => hA
+  | _ :: _, (_, δ), h => ⟨fun hb => (h hb).1, Marked.append hA δ fun hb => (h hb).2⟩
+
+end
 
 section
 variable {name : DeclaredName} {okV : Nat → Prop} {ok : Nat → Bool}
@@ -1071,61 +1099,78 @@ include hok
 set_option linter.unusedSectionVars false
 
 mutual
-theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr T n Γ t) → ExprAt.pure name ok (T.code.evs name) e = true → (ρ : Ty.dens T Γ) →
-    Ok name okV t (e.eval T.look ρ)
-  | @ExprAt.ctor _ _ _ _ _ j _ v es _, h, ρ => by
+theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} {A : List Bool} : (e : Expr T n Γ t) →
+    ExprAt.pure name ok (T.code.evs name) A e = true → (ρ : Ty.dens T Γ) → Marked name okV A Γ ρ → Ok name okV t (e.eval T.look ρ)
+  | @ExprAt.ctor _ _ _ _ _ j _ v es _, h, ρ, hρ => by
     simp only [ExprAt.pure, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
     refine Ok_adt.2 ⟨fun e => ?_, ?_⟩
     · simp only [ExprAt.eval, Adt.toAlts_ofAlts, Alts.index_inj]
       exact hok _ (h.1.resolve_left (fun hn => hn e))
     simp only [ExprAt.eval, Adt.toAlts_ofAlts]
-    exact Alts.okAlts_inj v _ (ExprsAt.ok_pure es h.2 ρ)
-  | .tuple es _, h, ρ => Ok_tuple.2 (ExprsAt.ok_pure es h ρ)
-  | .list items _, h, ρ => Ok_list.2 (ItemsAt.ok_pure items h ρ)
-  | .let_ _ body, h, _ => ExprAt.ok_pure body h _
-  | .lam body, h, _ => Ok_fn.2 fun _ _ => ExprAt.ok_pure body h _
-  | .case _ cs _ _, h, ρ => ClausesAt.ok_pure cs h ρ _ _
-  | .global v, h, _ => by
+    exact Alts.okAlts_inj v _ (ExprsAt.ok_pure es h.2 ρ hρ)
+  | .tuple es _, h, ρ, hρ => Ok_tuple.2 (ExprsAt.ok_pure es h ρ hρ)
+  | .list items _, h, ρ, hρ => Ok_list.2 (ItemsAt.ok_pure items h ρ hρ)
+  | .let_ e body, h, ρ, hρ => ExprAt.ok_pure body h _ ⟨fun he => ExprAt.ok_pure e he ρ hρ, hρ⟩
+  | .lam body, h, _, hρ => Ok_fn.2 fun xs hxs => ExprAt.ok_pure body h _ (hρ.append xs fun _ => hxs)
+  | .case e cs _ _, h, ρ, hρ => ClausesAt.ok_pure cs h ρ hρ _ (fun he => ExprAt.ok_pure e he ρ hρ) _
+  | .global v, h, _, _ => by
     simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
     rcases h with h | h
     · exact ok_free _ h _
     · exact Program.look_ok v (fun k hk => hok k (List.all_eq_true.1 h k hk))
-  | .int _, _, _ | .str _, _, _ | .neg _, _, _ | .bool _, _, _ => by simp only [Ok]
-  | .var _, h, _ | .field .., h, _ | .index .., h, _ | .update .., h, _ | .call .., h, _ | .bin .., h, _
-  | .not _, h, _ | .prim .., h, _ | .close .., h, _ | .closeRequest .., h, _ =>
+  | .var v, h, ρ, hρ => by
+    simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
+    exact h.elim (fun h => ok_free _ h _) fun h => hρ.get v (eq_of_beq h)
+  | .call f args, h, ρ, hρ => by
+    simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true] at h
+    exact h.elim (fun h => ok_free _ h _) fun h => Ok_fn.1 (ExprAt.ok_pure f h.1 ρ hρ) _ (ExprsAt.ok_pure args h.2 ρ hρ)
+  | .field _ k _ e _, h, ρ, hρ => by
+    simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
+    exact h.elim (fun h => ok_free _ h _) fun h => Dens.ok_field _ k _ (Alts.ok_view _ (Ok_adt.1 (ExprAt.ok_pure e h ρ hρ)).2)
+  | .index e k _, h, ρ, hρ => by
+    simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
+    exact h.elim (fun h => ok_free _ h _) fun h => Dens.ok_get _ k (Ok_tuple.1 (ExprAt.ok_pure e h ρ hρ))
+  | .prim p args hp pl, _, _, _ => Prim.den_ok p pl args hp
+  | .int _, _, _, _ | .str _, _, _, _ | .neg _, _, _, _ | .bool _, _, _, _ => by simp only [Ok]
+  | .update .., h, _, _ | .bin .., h, _, _ | .not _, h, _, _ | .close .., h, _, _ | .closeRequest .., h, _, _ =>
     ok_free _ (by revert h; simp [ExprAt.pure]) _
-theorem ExprsAt.ok_pure {Γ ts : List Ty} : (es : Exprs T n Γ ts) → ExprsAt.pure name ok (T.code.evs name) es = true → (ρ : Ty.dens T Γ) →
+theorem ExprsAt.ok_pure {Γ ts : List Ty} {A : List Bool} : (es : Exprs T n Γ ts) →
+    ExprsAt.pure name ok (T.code.evs name) A es = true → (ρ : Ty.dens T Γ) → Marked name okV A Γ ρ →
     Oks name okV ts (ExprsAt.eval T.look es ρ)
-  | .nil, _, _ => trivial
-  | .cons e es, h, ρ => by
+  | .nil, _, _, _ => trivial
+  | .cons e es, h, ρ, hρ => by
     simp only [ExprsAt.pure, Bool.and_eq_true] at h
-    exact ⟨ExprAt.ok_pure e h.1 ρ, ExprsAt.ok_pure es h.2 ρ⟩
-theorem ItemsAt.ok_pure {Γ : List Ty} {t : Ty} : (items : Items T n Γ t) → ItemsAt.pure name ok (T.code.evs name) items = true →
-    (ρ : Ty.dens T Γ) → ∀ x ∈ ItemsAt.eval T.look items ρ, Ok name okV t x
-  | .nil, _, _, _, hx => by cases hx
-  | .cons e es, h, ρ, x, hx => by
+    exact ⟨ExprAt.ok_pure e h.1 ρ hρ, ExprsAt.ok_pure es h.2 ρ hρ⟩
+theorem ItemsAt.ok_pure {Γ : List Ty} {t : Ty} {A : List Bool} : (items : Items T n Γ t) →
+    ItemsAt.pure name ok (T.code.evs name) A items = true → (ρ : Ty.dens T Γ) → Marked name okV A Γ ρ →
+    ∀ x ∈ ItemsAt.eval T.look items ρ, Ok name okV t x
+  | .nil, _, _, _, _, hx => by cases hx
+  | .cons e es, h, ρ, hρ, x, hx => by
     simp only [ItemsAt.pure, Bool.and_eq_true] at h
     cases hx with
-    | head => exact ExprAt.ok_pure e h.1 ρ
-    | tail _ hx => exact ItemsAt.ok_pure es h.2 ρ x hx
-theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses T n Γ t r sh ne) →
-    ClausesAt.pure name ok (T.code.evs name) cs = true → (ρ : Ty.dens T Γ) → (x : t.den T) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
+    | head => exact ExprAt.ok_pure e h.1 ρ hρ
+    | tail _ hx => exact ItemsAt.ok_pure es h.2 ρ hρ x hx
+theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {A : List Bool} {subject : Bool} :
+    (cs : Clauses T n Γ t r sh ne) → ClausesAt.pure name ok (T.code.evs name) A subject cs = true → (ρ : Ty.dens T Γ) →
+    Marked name okV A Γ ρ → (x : t.den T) → (subject = true → Ok name okV t x) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
     Ok name okV r (ClausesAt.eval T.look cs ρ x h)
-  | .nil, _, _, _, h => False.elim (by simp at h)
-  | .cons p body rest, hp, ρ, x, h => by
+  | .nil, _, _, _, _, _, h => False.elim (by simp at h)
+  | .cons p body rest, hp, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.pure, Bool.and_eq_true] at hp
     simp only [ClausesAt.eval]
     split
-    · exact ExprAt.ok_pure body hp.1 _
-    · exact ClausesAt.ok_pure rest hp.2 ρ x _
-  | .guarded p g body rest, hp, ρ, x, h => by
+    · rename_i hm
+      exact ExprAt.ok_pure body hp.1 _ (hρ.append _ fun hs => Pat.ok_match p x hm (hx hs))
+    · exact ClausesAt.ok_pure rest hp.2 ρ hρ x hx _
+  | .guarded p g body rest, hp, ρ, hρ, x, hx, h => by
     simp only [ClausesAt.pure, Bool.and_eq_true] at hp
     simp only [ClausesAt.eval]
     split
-    · split
-      · exact ExprAt.ok_pure body hp.1 _
-      · exact ClausesAt.ok_pure rest hp.2 ρ x h
-    · exact ClausesAt.ok_pure rest hp.2 ρ x h
+    · rename_i hm
+      split
+      · exact ExprAt.ok_pure body hp.1 _ (hρ.append _ fun hs => Pat.ok_match p x hm (hx hs))
+      · exact ClausesAt.ok_pure rest hp.2 ρ hρ x hx h
+    · exact ClausesAt.ok_pure rest hp.2 ρ hρ x hx h
 end
 
 theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr T n Γ (.fn ps r)) (h : ExprAt.pureFn name ok (T.code.evs name) e = true)
@@ -1138,7 +1183,7 @@ theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr T n Γ (.fn ps r))
     obtain ⟨rfl, rfl⟩ := h1
     cases eq_of_heq h2
     intro h
-    exact ExprAt.ok_pure hok _ h _
+    exact ExprAt.ok_pure hok _ h _ trivial
   · intro h; cases h
 
 end
