@@ -68,8 +68,10 @@ same() {
     diff -r "$work/$1/examples/generated" "$work/$2/examples/generated" >/dev/null || fail "$3 changed the files written ($1, $2)"
   fi
 }
-# scripts <dir>: the scripts the run's cache holds, by content, without the direct keys.
-scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/direct/' || true; }
+# scripts <dir>: the scripts the run's cache holds, by content, without the records under kind/.
+# kinds <dir>: the records of the answers about one kind of step, by the key of what its questions read.
+scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/kind/' || true; }
+kinds() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep '/kind/' || true; }
 nonzero() {
   run=$1
   shift
@@ -145,8 +147,8 @@ done
 # An edit that changes no meaning changes no output, each from an empty cache: a comment, blank lines and an import
 # added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists
 # in the other order (listed), an unused local of a type nothing else has (typed), and the types moved to another
-# module (types-module) ask the same scripts, and only their direct keys may differ, as a key hashes the IR as the
-# converter printed it. Case clauses in the other order and a helper extracted from an `on_response` (moved) may
+# module (types-module) ask the same scripts, and only the keys of their kinds of step may differ, as a key hashes names
+# and definitions as the converter printed them. Case clauses in the other order and a helper extracted from an `on_response` (moved) may
 # change the scripts. A `decide` moved into a helper (helper, from rejecting) names the same targets with the same
 # verdicts, though its counterexamples may differ.
 run plain determinism/edits/src search m --model model
@@ -156,31 +158,33 @@ for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
 done
 # Where the spec is written reaches no question: with every line indented otherwise and a comment after each, the spec
-# proves the same from the first text's cache, which gains no script.
+# proves the same from the first text's cache, which gains no script and no kind of step.
 run respaced determinism/edits/src prove m --model model
 cp "$work/respaced/out.jsonl" "$work/respaced/first"
 scripts respaced >"$work/respaced/scripts"
+kinds respaced >"$work/respaced/kinds"
+[ -s "$work/respaced/kinds" ] || fail "prove kept no answers by kind of step"
 awk '/^$/ { print "\n"; next } { print "   " $0 " // moved" }' "$tests/determinism/edits/src/m.gleam" >"$work/respaced/src/m.gleam"
 rerun respaced prove m --model model
 cmp -s "$work/respaced/first" "$work/respaced/out.jsonl" || fail "moving the spec's text changed the lines"
 scripts respaced | cmp -s - "$work/respaced/scripts" || fail "moving the spec's text changed a script"
+kinds respaced | cmp -s - "$work/respaced/kinds" || fail "moving the spec's text changed the key of a kind of step"
 for v in rejecting helper; do
   sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*"kind":"\(Target\.[A-Za-z]*\)".*/\2 \1/p;}' "$work/$v/out.jsonl" >"$work/$v/targets"
 done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 
 # A service's lines depend on its own code alone (docs/guarantees.md): edits/ with a second service that has its own
-# types, literals and request (joined) prints the counter's lines, writes its files and asks its scripts as edits/
-# alone.
+# types, literals and request (joined) prints the counter's lines, writes its files, asks its scripts and keys its kinds
+# of step as edits/ alone.
 run joined joined search m --model model
 grep -v '"service":"ledger"' "$work/joined/out.jsonl" >"$work/joined/counter" || true
 mv "$work/joined/counter" "$work/joined/out.jsonl"
 rm -rf "$work/joined/examples/generated/ledger"
 same plain joined "another service in the spec"
-scripts joined >"$work/joined/scripts"
-scripts plain >"$work/plain/scripts"
+for v in joined plain; do { scripts "$v"; kinds "$v"; } >"$work/$v/scripts"; done
 while IFS= read -r s; do
-  grep -qxF "$s" "$work/joined/scripts" || fail "another service in the spec changed a script of the counter"
+  grep -qxF "$s" "$work/joined/scripts" || fail "another service in the spec changed a script or a kind's key of the counter"
 done <"$work/plain/scripts"
 
 # Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
