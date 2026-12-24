@@ -427,46 +427,59 @@ def Trusted : Prop := r.read.Trusted
 
 abbrev fits : Bool := r.sv.fits
 
-abbrev Kinds : List (SymInput r.sv.lf r.sv.senv.nT) :=
-  proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v)
+/-- The steps prove asks about. -/
+abbrev Inputs : List (SymInput r.sv.lf r.sv.senv.nT) := proveInputs r.sv.v r.sv.lf r.sv.senv.nT (stateWidth r.sv.v)
 
-/-- The step does what `C` says from every state a run can be in, on every input of the kind, where it is as `A` says. -/
-abbrev Safe (inp : SymInput r.sv.lf r.sv.senv.nT) (A C : State r.sv.v → Input r.sv.v → Prop) : Prop :=
-  inp.kind.Safe r.sv.L.count r.sv.L.written A C
+/-- Every step of a kind `K` holds of does what `C` says, where it is as `A` says: from every state a run can be in, on every
+input. A kind that changes no state, a query's, prove leaves out. -/
+def Safe (K : StepKind r.sv.v → Prop) (A C : State r.sv.v → Input r.sv.v → Prop) : Prop :=
+  ∀ k, k.writes = true → K k → k.Safe r.sv.L.count r.sv.L.written A C
+
+/-- Every step does. -/
+abbrev AllSafe (A C : State r.sv.v → Input r.sv.v → Prop) : Prop := r.Safe (fun _ => True) A C
 
 /-- No step goes past the bounds. -/
 def Bounded : Prop :=
-  inputsFit r.sv.L r.sv.lf = true ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (StaysWithin r.sv.L.count r.sv.L.written)
+  inputsFit r.sv.L r.sv.lf = true ∧ r.AllSafe (fun _ _ => True) (StaysWithin r.sv.L.count r.sv.L.written)
+
+variable {r} in
+/-- What prove shows of the steps it asks about of the kinds `K` holds of every one. -/
+theorem safe_of {K : StepKind r.sv.v → Prop} {A C : State r.sv.v → Input r.sv.v → Prop}
+    (h : ∀ inp ∈ r.Inputs, K inp.kind → inp.kind.Safe r.sv.L.count r.sv.L.written A C) : r.Safe K A C :=
+  fun _ hk hK => safe_of_inputs r.sv.senv hk fun inp hm e => h inp hm (e ▸ hK)
 
 theorem bounded_of (t : r.Trusted) (hb : r.read.boundsUnsat = true ∧ r.fits = true) : r.Bounded :=
-  ⟨r.sv.fits_eq ▸ hb.2, r.read.stays t hb.1⟩
+  ⟨r.sv.fits_eq ▸ hb.2, safe_of fun inp hm _ => r.read.stays t hb.1 inp hm⟩
 
 /-- What prove's proved verdict on the target rests on. -/
 def Proves : Target → Prop
-  | .fault g => r.Bounded ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (NoFault g)
+  | .fault g => r.Bounded ∧ r.AllSafe (fun _ _ => True) (NoFault g)
   | .deadline n => ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ r.Bounded ∧
-    ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (KeepsDeadline r.sv.L.count deadline)
+    r.AllSafe (fun _ _ => True) (KeepsDeadline r.sv.L.count deadline)
   | .behavior _ => False
 
 /-- What prove's verdict on the target within the bounds rests on. -/
 def ProvesWithin : Target → Prop
-  | .fault g => ∀ inp ∈ r.Kinds, r.Safe inp (StepFits r.sv.L r.sv.v) (NoFault g)
+  | .fault g => r.AllSafe (StepFits r.sv.L r.sv.v) (NoFault g)
   | .deadline n => ∃ j : Fin r.sv.v.deadlines.length, r.sv.v.deadlines[j].name = n ∧
-    ∀ inp ∈ r.Kinds, r.Safe inp (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
+    r.AllSafe (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
       (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ (r.read.deadline j).1.boundsUnsat = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j])
   | .behavior _ => False
 
 /-- What prove's unreachable verdict on the target rests on. -/
 def ShowsDead : Target → Prop
-  | .behavior g => g.byQuery = false ∧ r.Bounded ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (Unshown g)
+  | .behavior g => g.byQuery = false ∧ r.Bounded ∧ r.AllSafe (fun _ _ => True) (Unshown g)
   | .fault _ | .deadline _ => False
 
 /-- What prove's unreachable verdict on the target within the bounds rests on. -/
 def ShowsDeadWithin : Target → Prop
-  | .behavior g => g.byQuery = false ∧ ∀ inp ∈ r.Kinds, r.Safe inp (StepFits r.sv.L r.sv.v) (Unshown g)
+  | .behavior g => g.byQuery = false ∧ r.AllSafe (StepFits r.sv.L r.sv.v) (Unshown g)
   | .fault _ | .deadline _ => False
 
 variable {r}
+
+theorem Safe.only {K : StepKind r.sv.v → Prop} {A A' C : State r.sv.v → Input r.sv.v → Prop} (h : r.Safe K A C)
+    (hA : ∀ s x, A' s x → A s x) : r.Safe K A' C := fun k hk hK => (h k hk hK).only hA
 
 theorem kept (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is) :
     Step.Kept (run r.sv.v (Step.State.init r.sv.v) is).1 :=
@@ -475,7 +488,7 @@ theorem kept (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init
 theorem Bounded.within (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
     Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 :=
-  run_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv r.sv.coded h.1 h.2 is
+  run_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.coded h.1 (fun k hk => h.2 k hk trivial) is
     (.init (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.initHolds) (within_init r.sv.coded r.sv.init) hvalid hib
 
 /-- A step of a run within the written bounds is in the scope, or it answers no request. -/
@@ -492,7 +505,7 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) := by
   rcases h.1.inScope_or is (targetAssumes_valid has) hib hxb with hs | hu
-  · exact noFault_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm _ => h.2 inp hm) hs trivial f hf
+  · exact noFault_of_kinds (fun k hk _ => h.2 k hk trivial) hs trivial f hf
   · rw [hu]; exact nofun
 
 theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
@@ -504,9 +517,9 @@ theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List
   let chk := r.c.checked r.sv.v r.sv.mem
   let he := r.c.equivariant r.sv.v r.sv.mem
   ⟨deadline, hm, hn, fun xs has hib =>
-    deadline_scoped chk he r.sv.senv r.sv.coded (b := True) (d := True) (fun inp hm s x hs hof _ => hl inp hm s x hs hof trivial)
+    deadline_scoped chk he (b := True) (d := True) (fun k hk s x hs hof _ => hl k hk trivial s x hs hof trivial)
       r.sv.initHolds xs (targetAssumes_valid has)
-      (scope_of_bounds chk he r.sv.senv r.sv.coded hb.1 hb.2 trivial trivial xs _ (.init chk he r.sv.initHolds)
+      (scope_of_bounds chk he r.sv.coded hb.1 (fun k hk => hb.2 k hk trivial) trivial trivial xs _ (.init chk he r.sv.initHolds)
         (within_init r.sv.coded r.sv.init) (targetAssumes_valid has) hib)⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
@@ -517,7 +530,7 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
   let ⟨hg, hb, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
   match hb.inScope_or is hvalid hib hxb with
-  | .inl hs => unshown_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded hg hl hs trivial hno
+  | .inl hs => unshown_of_kinds hg (fun k hk => hl k hk trivial) hs trivial hno
   | .inr hu => unshown_idle hg (.inr ⟨_, hu⟩) hno
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
@@ -528,7 +541,7 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (hx : x.Fits r.sv.L.count)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
-  noFault_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm _ => h inp hm)
+  noFault_of_kinds (fun k hk _ => h k hk trivial)
     ⟨kept is (targetAssumes_valid has), hs, hxb, hx⟩ hfit f hf
 
 theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing : List Assumed)
@@ -541,7 +554,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
       ¬ r.sv.v.deadlines[j].Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨j, hn, hl⟩ := h
   ⟨j, hn, fun xs has hscope =>
-    deadline_scoped (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv r.sv.coded hl r.sv.initHolds xs
+    deadline_scoped (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) (fun k hk => hl k hk trivial) r.sv.initHolds xs
       (targetAssumes_valid has) hscope⟩
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
@@ -553,7 +566,7 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded h.1 h.2 ⟨kept is hvalid, hs, hxb, hx⟩ hfit hno
+  unshown_of_kinds h.1 (fun k hk => h.2 k hk trivial) ⟨kept is hvalid, hs, hxb, hx⟩ hfit hno
 
 end Answered
 

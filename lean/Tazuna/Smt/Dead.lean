@@ -297,12 +297,11 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
     rfl
   · exact unshown_idle hg halt hno
 
-theorem unshown_of_kinds {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
-    {g : BehaviorTarget} (hg : g.byQuery = false) {A : State v → Input v → Prop}
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Safe L.count L.written A (Unshown g))
-    {s : State v} {x : Input v} (h : InScope L.count L.written s x) (hA : A s x) : Unshown g s x := by
-  rcases step_covered chk senv coded h with ⟨inp, hm, hof⟩ | ⟨-, -, halt⟩
-  · exact hl inp hm s x h hof hA
+theorem unshown_of_kinds [Runnable v] {S : Ty → Nat} {w : Written} {g : BehaviorTarget} (hg : g.byQuery = false)
+    {A : State v → Input v → Prop} (hl : ∀ k : StepKind v, k.writes = true → k.Safe S w A (Unshown g))
+    {s : State v} {x : Input v} (h : InScope S w s x) (hA : A s x) : Unshown g s x := by
+  rcases step_covered h.kept x with ⟨k, hk, hof⟩ | ⟨-, -, halt⟩
+  · exact hl k hk s x h hof hA
   · exact unshown_idle hg halt
 
 end
