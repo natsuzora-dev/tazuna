@@ -5,11 +5,12 @@ import Tazuna.Version
 
 namespace Tazuna.Cli
 
-def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit :=
-  CheckedRoot.run root ir <| match c with
-    | .check => Tazuna.Cli.check
-    | .verify dir model => Tazuna.Cli.verify dir model
-    | .staged route model opts => Tazuna.Cli.staged route model opts
+def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit := do
+  let run ← match c with
+    | .check => pure Tazuna.Cli.check
+    | .verify dir model => pure (Tazuna.Cli.verify dir model)
+    | .staged route model opts => pure (Tazuna.Cli.staged (← Programs.start) route model opts)
+  CheckedRoot.run root ir run
 
 def badLine (args : List String) : CliM Unit :=
   emit (LineOf.usageArguments (match args with

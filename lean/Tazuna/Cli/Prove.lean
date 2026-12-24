@@ -748,7 +748,19 @@ structure ServiceTargets (c : CheckedSpec T W) where
   read : ServiceRead sv o
   targets : List (JudgedTarget sv.v)
 
+/-- The two programs a run takes answers from, hashed while the spec loads: each hash reads a file of many megabytes. -/
+structure Programs where
+  /-- The engine's own hash, for the answer cache's keys. -/
+  engine : Task (Except IO.Error String)
+  solver : Task (Except IO.Error Solver)
+
+def Programs.start : IO Programs :=
+  return ⟨← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath)),
+    ← IO.asTask (prio := .dedicated) Solver.find⟩
+
 structure Session where
+  /-- The engine's own hash. -/
+  engine : Task (Except IO.Error String)
   checked : CheckedRoot
   cm : CheckedModel checked.spec
   opts : Options
@@ -1173,7 +1185,6 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
   let opts := r.opts
   let solver := r.solver
   let c := r.spec.checked
-  let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let judged (s : ServiceV r.program) (t : Target) : Bool := opts.keeps s t
   let scopes := cm.services.filter fun sv => opts.only.isNone || (aimedOf sv.v).any (judged sv.v ·.target)
   if let some kept := opts.only then
@@ -1186,7 +1197,7 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
   let digests := Digests.of r.program
-  let asker := (← IO.ofExcept (← IO.wait engine)) :: solver.header
+  let asker := (← IO.ofExcept (← IO.wait r.engine)) :: solver.header
   let mut asked : Asks (Array ((sv : CheckedService c) × Except String (ServiceRead sv (opts.keeping sv.v) × List (String × UnitRecord Entry)))) :=
     pure #[]
   for sv in scopes do

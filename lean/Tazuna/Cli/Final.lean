@@ -132,11 +132,11 @@ def printBudgets (name : String) (m : ModelV T Nat) (scripts : Nat) (explored : 
     if (v : Int) ≤ b.limit then emit (LineOf.budgetWithin name measure v b.limit)
     else emit (LineOf.budgetOver name measure v b.limit)
 
-def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
+def startSession (programs : Programs) (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
-  let solver ← Solver.find
+  let solver ← IO.ofExcept (← IO.wait programs.solver)
   return some {
-    checked := c, cm, opts, stages
+    engine := programs.engine, checked := c, cm, opts, stages
     solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do
@@ -149,8 +149,8 @@ def endSession (r : Session) (spent : Option ExploreSpent) (services : List (Ser
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search clear
 `examples/generated` only once their stages start writing. -/
-def staged (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startSession model opts route c | return
+def staged (programs : Programs) (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startSession programs model opts route c | return
   let some p ← proveStage r | return
   let explored : CliM (Option (Explored r.spec.checked)) := do
     if opts.only.isNone then Dir.generated.clear
