@@ -50,9 +50,6 @@ theorem requests_mem_stepTys {v : ServiceV T} {m : MachineV T v.data v.event} (h
 @[irreducible] def reachTys (U : ProgramUses T) (v : ServiceV T) : List Ty :=
   (rootFuns v).flatMap fun r => r.2.Γ ++ r.2.row U.tys.1
 
-theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
-  ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
-
 /-- The event types of the service `v` whose functions reach the sites `S`. -/
 abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
   dedupBy (fun a b => (Ty.same a b).isSome)

@@ -6,6 +6,12 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
+theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
+  obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
+
+theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
+  ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
+
 section
 variable {d : Ty}
 

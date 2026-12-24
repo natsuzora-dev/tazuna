@@ -43,9 +43,6 @@ theorem LayoutFacts.relV_entry {L : Layout T} {v : ServiceV T} (lf : LayoutFacts
     (fun _ _ t _ hwt z u => relWith_pull lf.decl t hwt z u)).trans ?_
   exact (altsRel_up (T := T) dd 0 _ hsf _ w _ _ (fun _ _ t _ hs z u => relV_up_iff (T := T) t hs z u)).symm
 
-theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
-  obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
-
 section
 variable {ds : List (String × ExternalHandle)} {e : Ty} {L : Layout T}
 
