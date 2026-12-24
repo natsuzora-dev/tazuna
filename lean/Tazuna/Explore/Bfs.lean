@@ -462,6 +462,18 @@ def ErlangTerm.hash : ErlangTerm → UInt64
 
 instance : Hashable ErlangTerm := ⟨ErlangTerm.hash⟩
 
+/-- A node the search keeps: the inputs that reach it, last first, and its key, made once. -/
+structure KeptNode (v : ServiceV T) where
+  node : Node v
+  path : List (Input v)
+  key : ErlangTerm
+  key_eq : key = node.key
+
+def KeptNode.of (n : Node v) (path : List (Input v)) : KeptNode v := ⟨n, path, n.key, rfl⟩
+
+/-- A node with its place among those the search keeps. -/
+abbrev NodeAt (v : ServiceV T) := Nat × KeptNode v
+
 structure Hit (v : ServiceV T) where
   depth : Nat
   /-- The inputs reaching the node the input was taken at, last first. -/
@@ -510,7 +522,7 @@ abbrev Hits (κ : Type) (v : ServiceV T) := Array (κ × Hit v)
 def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
 
 structure BfsState (v : ServiceV T) where
-  nodes : Array (Node v × List (Input v))
+  nodes : Array (KeptNode v)
   seen : Std.HashSet ErlangTerm
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
@@ -523,53 +535,68 @@ structure BfsState (v : ServiceV T) where
 def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits κ v :=
   if hs.has c then hs else hs.push (c, hit)
 
-def keep (cap : Nat) (ps : List (Input v)) (x : Input v) (st : BfsState v) :
-    Option (Node v × ErlangTerm) → Array (Node v × List (Input v)) × Std.HashSet ErlangTerm × Bool
-  | some (n', key) =>
-    if st.full || st.seen.contains key then (st.nodes, st.seen, st.full)
+def keep (cap : Nat) (st : BfsState v) : Option (KeptNode v) → Array (KeptNode v) × Std.HashSet ErlangTerm × Bool
+  | some n =>
+    if st.full || st.seen.contains n.key then (st.nodes, st.seen, st.full)
     else if st.nodes.size ≥ cap then (st.nodes, st.seen, true)
-    else (st.nodes.push (n', x :: ps), st.seen.insert key, false)
+    else (st.nodes.push n, st.seen.insert n.key, false)
   | none => (st.nodes, st.seen, st.full)
 
 -- A key with no entry in a pair map has seen no kind yet.
 set_option linter.tazuna.silentDefault false in
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-/-- The search's state with what the input `x` did at the node of index `i`, path `ps` and key `nk`: its move, the node it
-moves to with its key, and its kind. A kind is noted at a key the search keeps a node of, as no other is ever run from. -/
-def record (cap k i : Nat) (ps : List (Input v)) (nk : ErlangTerm) (st : BfsState v) (x : Input v) (mv : Move v)
-    (next : Option (Node v × ErlangTerm)) (kind : Option InputKind) : BfsState v :=
-  let hit : Hit v := ⟨k + 1, ps, x⟩
-  let kept := keep cap ps x st next
-  { nodes := kept.1, seen := kept.2.1, classes := (classes v x mv.result).foldl (addHit hit) st.classes,
-    faults := match mv.result.outcome with
+/-- What a step did, as the search records it: the node it ran from, its input, its result, the deadlines it breaks, the
+node it moves to, if any, and its kind. -/
+structure Did (v : ServiceV T) where
+  start : NodeAt v
+  input : Input v
+  result : Stepped v
+  broken : List Nat
+  next : Option (KeptNode v)
+  kind : Option InputKind
+
+def Did.of (start : NodeAt v) (x : Input v) (mv : Move v) : Did v :=
+  ⟨start, x, mv.result, mv.broken, mv.next.map (.of · (x :: start.2.path)), inputKind v start.2.node.state x⟩
+
+/-- The search's state with what a step did. A kind is noted at a key the search keeps a node of, as no other is ever run
+from: once the search is full, a note at every other key would be a step to record. -/
+def record (cap k : Nat) (st : BfsState v) (d : Did v) : BfsState v :=
+  let hit : Hit v := ⟨k + 1, d.start.2.path, d.input⟩
+  let nk := d.start.2.key
+  let kept := keep cap st d.next
+  { nodes := kept.1, seen := kept.2.1, classes := (classes v d.input d.result).foldl (addHit hit) st.classes,
+    faults := match d.result.outcome with
       | .halted (.fault f) => addHit hit st.faults f
       | _ => st.faults
-    deadlines := mv.broken.foldl (addHit hit) st.deadlines,
+    deadlines := d.broken.foldl (addHit hit) st.deadlines,
     full := kept.2.2,
     stepsRun := st.stepsRun + 1
-    pairIn := match kind, mv.result.outcome, next with
-      | some a, .accepted, some (_, key) =>
-        let es := kindsAt st.pairIn key
-        if es.any (·.kind == a) || key == nk || !kept.2.1.contains key then st.pairIn else st.pairIn.insert key (es ++ [⟨a, i, ps, x⟩])
+    pairIn := match d.kind, d.result.outcome, d.next with
+      | some a, .accepted, some n =>
+        let es := kindsAt st.pairIn n.key
+        if es.any (·.kind == a) || n.key == nk || !kept.2.1.contains n.key then st.pairIn
+        else st.pairIn.insert n.key (es ++ [⟨a, d.start.1, d.start.2.path, d.input⟩])
       | _, _, _ => st.pairIn
-    pairOut := match kind with
+    pairOut := match d.kind with
       | some b =>
         let ks := kindsAt st.pairOut nk
-        if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
+        if !d.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
-def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v) (nk : ErlangTerm)
-    (st : BfsState v) (x : Input v) : BfsState v :=
-  let mv := move w n x
-  record cap k i ps nk st x mv (mv.next.map fun n' => (n', n'.key)) (inputKind v n.state x)
+def visit [Runnable v] (w : Written) (cap k : Nat) (p : NodeAt v) (st : BfsState v) (x : Input v) : BfsState v :=
+  record cap k st (.of p x (move w p.2.node x))
+
+/-- The nodes kept from `lo` to before `hi`, with their places. -/
+def nodesAt (st : BfsState v) (lo hi : Nat) : List (NodeAt v) :=
+  (List.range' lo (hi - lo)).filterMap fun i => st.nodes[i]?.map (i, ·)
+
+/-- Every input tried at the node, visited in turn. -/
+def visits [Runnable v] (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v) (p : NodeAt v) : BfsState v :=
+  (inputsOf sc p.2.node).foldl (visit w cap k p) st
 
 def level [Runnable v] (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
-  (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
-    | some (n, ps) =>
-      let nk := n.key
-      (inputsOf sc n).foldl (visit w cap k i ps n nk) st
-    | none => st) st
+  (nodesAt st lo hi).foldl (visits w sc cap k) st
 
 structure Levels (v : ServiceV T) where
   st : BfsState v
@@ -577,29 +604,28 @@ structure Levels (v : ServiceV T) where
   covered : Nat
   stopped : Stopped
 
-def levels [Runnable v] (w : Written) (sc : Tries T) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+/-- The levels of the search from `k` on, where `run k st lo hi` runs the level of the nodes from `lo` to before `hi`. -/
+def levels (run : Nat → BfsState v → Nat → Nat → BfsState v) (depth k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level w sc cap k st lo hi
+      let st' := run k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
       if st'.full then ⟨st', sizes, k + 1, .maxStates⟩
-      else levels w sc depth cap (k + 1) st' hi st'.nodes.size sizes
+      else levels run depth (k + 1) st' hi st'.nodes.size sizes
   else ⟨st, sizes, k, if lo = hi then .exhausted else .maxDepth⟩
 termination_by depth - k
 
 /-- The search's start: the initial state alone, which check keeps within the written bounds. -/
 def BfsState.init (v : ServiceV T) : BfsState v :=
-  { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
+  { nodes := #[.of (Node.init v) []], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
     faults := #[], deadlines := #[], full := false, stepsRun := 0, pairIn := {},
     pairOut := {} }
 
 def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (NodeStep v) :=
   (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
-    | some (n, _) =>
-      let nk := n.key
-      (kindsAt st.pairIn nk).foldl (fun acc e => (kindsAt st.pairOut nk).foldl (fun acc b => match acc.get? (e.kind, b) with
+    | some n => (kindsAt st.pairIn n.key).foldl (fun acc e => (kindsAt st.pairOut n.key).foldl (fun acc b => match acc.get? (e.kind, b) with
         | some s => if s.node ≤ e.step.node then acc else acc.insert (e.kind, b) e.step
         | none => acc.insert (e.kind, b) e.step) acc) acc
     | none => acc) {}
@@ -611,8 +637,12 @@ def foundOf (l : Levels v) : Found v :=
     pairs := kindPairs l.st
     coverage := { depth := l.covered, stopped := l.stopped, levels := l.sizes.toList, stepsRun := l.st.stepsRun } }
 
-def bfs (v : ServiceV T) [Runnable v] (w : Written) (sc : Tries T) (depth cap : Nat) : Found v :=
+/-- The search from the initial state, whose levels `run` runs. -/
+def search (v : ServiceV T) (run : Nat → BfsState v → Nat → Nat → BfsState v) (depth : Nat) : Levels v :=
   let st0 := BfsState.init v
-  foundOf (levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size])
+  levels run depth 0 st0 0 st0.nodes.size #[st0.nodes.size]
+
+def bfs (v : ServiceV T) [Runnable v] (w : Written) (sc : Tries T) (depth cap : Nat) : Found v :=
+  foundOf (search v (level w sc cap) depth)
 
 end Tazuna.Explore

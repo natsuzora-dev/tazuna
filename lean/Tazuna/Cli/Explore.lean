@@ -337,10 +337,11 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     let sc := (cm.scope v sv.mem).1
     let tries := triesOf r.spec.load.rooted.root sc v
     let chk := c.checked v sv.mem
+    have h0 : sv.L.written.state (State.init v) = true := by
+      have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _,
-      bfsRun_eq chk sv.sound.equivariant (copyOf r.checked sv) r.opts.jobs sv.L.written tries sc.maxDepth sc.maxStates,
-      by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
-      IdFacts.of chk sv.sound.equivariant⟩
+      bfsRun_eq chk sv.sound.equivariant (copyOf r.checked sv) r.opts.jobs sv.L.written tries sc.maxDepth sc.maxStates h0,
+      h0, IdFacts.of chk sv.sound.equivariant⟩
     let found := e.found
     let cov := found.coverage
     states := states + cov.levels.sum

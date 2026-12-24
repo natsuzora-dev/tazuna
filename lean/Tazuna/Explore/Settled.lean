@@ -188,13 +188,12 @@ theorem NodeBelow.key_bump (chk : Ir.Checked v) {n : Node v} (hn : NodeBelow n) 
 
 structure Settled (n : Node v) : Prop where
   below : NodeBelow n
-  pending : PendingInv n.state
   shown : sortIds (n.shown.filter (stateLeaves idLeaf n.state).contains) = n.shown
   watched : n.watch.length = v.deadlines.length
   due : ∀ q ∈ v.deadlines.zip n.watch, ∀ p ∈ q.2, ¬ n.state.now > p.2 + (q.1.within : Int)
 
 theorem Settled.init (hv : v.Equivariant) : Settled (Node.init v) :=
-  ⟨.init hv, init_inv, by simp [Node.init, sortIds], by simp [Node.init], fun q hq p hp => by
+  ⟨.init hv, by simp [Node.init, sortIds], by simp [Node.init], fun q hq p hp => by
     obtain ⟨_, -, h⟩ := List.mem_map.1 (List.of_mem_zip hq).2
     rw [← h] at hp; cases hp⟩
 
@@ -223,13 +222,12 @@ theorem sortIds_fixed (p : IdV → Bool) (xs : List IdV) : sortIds ((sortIds (xs
   rw [List.mergeSort_of_pairwise (le := IdV.le) ((List.pairwise_mergeSort (le := IdV.le) (fun _ _ _ => IdV.le_trans) IdV.le_total _).sublist (eraseDups_sublist _)),
     eraseDups_eraseDups]
 
-theorem Settled.next [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {n n' : Node v} (hn : Settled n) {x : Input v}
-    (hx : x ∈ inputsOf sc n) (h : (move w n x).next = some n') : Settled n' := by
-  have hb := hn.below.next chk hv hn.pending hx h
+theorem Settled.next [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {n n' : Node v} (hn : Settled n)
+    (hi : PendingInv n.state) {x : Input v} (hx : x ∈ inputsOf sc n) (h : (move w n x).next = some n') : Settled n' := by
+  have hb := hn.below.next chk hv hi hx h
   rcases move_next_taken_or h with ht | rfl
-  · have hi : PendingInv n'.state := by rw [move_next_state h]; exact step_inv _ hn.pending _
-    obtain rfl := move_next_taken h ht
-    refine ⟨hb, hi, sortIds_fixed _ _, by simp [watchNext, hn.watched], fun q hq p hp => ?_⟩
+  · obtain rfl := move_next_taken h ht
+    refine ⟨hb, sortIds_fixed _ _, by simp [watchNext, hn.watched], fun q hq p hp => ?_⟩
     obtain ⟨j, hj⟩ := List.getElem?_of_mem hq
     obtain ⟨h1, h2⟩ := List.getElem?_zip_eq_some.1 hj
     obtain ⟨trs, -, he⟩ := watch_next_get h1 h2
@@ -241,6 +239,12 @@ theorem Settled.next [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {n n
     · show ¬ (step v n.state x).state.now > (step v n.state x).state.now + _
       omega
   · exact hn
+
+theorem Reach.settled [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {k : Nat} {n : Node v} (h : Reach w sc k n) :
+    Settled n := by
+  induction h with
+  | init => exact .init hv
+  | step hr hx hn ih => exact ih.next chk hv hr.inv hx hn
 
 /-- A halted step that shows no id leaves the watched deadlines and the shown ids. -/
 theorem Settled.halted {n : Node v} (hn : Settled n) {x : Input v} {r : Stepped v} (hs : r.state.now = n.state.now)

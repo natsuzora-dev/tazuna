@@ -425,15 +425,15 @@ theorem mem_kindsAt_insert {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] 
     exact .inl ⟨by simpa using hk, h⟩
   · exact .inr h
 
-theorem keep_cases {cap : Nat} {ps : List (Input v)} {x : Input v} {st : BfsState v} (next : Option (Node v)) :
-    (keep cap ps x st (next.map fun n' => (n', n'.key))).1 = st.nodes ∨
+theorem keep_cases {cap : Nat} {st : BfsState v} (next : Option (KeptNode v)) :
+    (keep cap st next).1 = st.nodes ∨
     ∃ n', next = some n' ∧ st.seen.contains n'.key = false ∧
-      (keep cap ps x st (next.map fun n' => (n', n'.key))).1 = st.nodes.push (n', x :: ps) ∧
-      (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1 = st.seen.insert n'.key := by
+      (keep cap st next).1 = st.nodes.push n' ∧
+      (keep cap st next).2.1 = st.seen.insert n'.key := by
   cases next with
   | none => exact .inl rfl
   | some n' =>
-    simp only [Option.map, keep]
+    simp only [keep]
     split
     · exact .inl rfl
     · rename_i h1
@@ -442,17 +442,18 @@ theorem keep_cases {cap : Nat} {ps : List (Input v)} {x : Input v} {st : BfsStat
       · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h1
         exact .inr ⟨n', rfl, h1.2, rfl, rfl⟩
 
-theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List (Input v)} {n : Node v} {st : BfsState v} {x : Input v}
-    (hst : Witnessed w sc st) (hw : Walk w sc ps.reverse n) (hk : st.seen.contains n.key = true)
-    (hx : x ∈ inputsOf sc n) :
-    Witnessed w sc (visit w cap k i ps n n.key st x) ∧
-      ∀ key, st.seen.contains key = true → (visit w cap k i ps n n.key st x).seen.contains key = true := by
-  have hseen := (keep_spec (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next).1
-  have hhit : ∀ P : Node v → Input v → Prop, P n x → HitAt w sc ⟨k + 1, ps, x⟩ P := fun _ hp => ⟨n, hw, hx, hp⟩
-  have hcases := keep_cases (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next
-  unfold visit record
+theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k : Nat} {p : NodeAt v} {st : BfsState v} {x : Input v}
+    (hst : Witnessed w sc st) (hw : Walk w sc p.2.path.reverse p.2.node) (hk : st.seen.contains p.2.key = true)
+    (hx : x ∈ inputsOf sc p.2.node) :
+    Witnessed w sc (visit w cap k p st x) ∧
+      ∀ key, st.seen.contains key = true → (visit w cap k p st x).seen.contains key = true := by
+  have hseen := (keep_spec (cap := cap) (st := st) (Did.of p x (move w p.2.node x)).next).1
+  have hhit : ∀ P : Node v → Input v → Prop, P p.2.node x → HitAt w sc ⟨k + 1, p.2.path, x⟩ P := fun _ hp => ⟨p.2.node, hw, hx, hp⟩
+  have hcases := keep_cases (cap := cap) (st := st) (Did.of p x (move w p.2.node x)).next
+  dsimp only [Did.of] at hcases
+  unfold visit record Did.of
   dsimp only
-  refine ⟨⟨fun j hj => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun key e he => ?_, fun key b hb => ?_⟩,
+  refine ⟨⟨fun j hj => ?_, fun q hq => ?_, fun q hq => ?_, fun q hq => ?_, fun key e he => ?_, fun key b hb => ?_⟩,
     hseen⟩
   · rcases hcases with he | ⟨n', hn', hnew, he, hs⟩
     · simp only [he] at hj ⊢
@@ -463,26 +464,27 @@ theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List
         exact (hst.nodes j hlt).imp_right fun h => by simp [Std.HashSet.contains_insert, h]
       · have : j = st.nodes.size := by simp at hj; omega
         subst this
+        obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.1 hn'
         rw [Array.getElem_push_eq]
-        refine ⟨?_, by simp [Std.HashSet.contains_insert]⟩
-        rcases move_next_taken_or hn' with ht | rfl
-        · simpa using hw.snoc hf hx hn' ht
-        · rw [hk] at hnew; cases hnew
-  · rcases mem_foldl_addHit _ _ hp with hp | ⟨hp, he⟩
-    · exact hst.classes p hp
+        refine ⟨?_, by simp [KeptNode.of, Std.HashSet.contains_insert]⟩
+        rcases move_next_taken_or hm with ht | rfl
+        · simpa [KeptNode.of] using hw.snoc hf hx hm ht
+        · rw [show (KeptNode.of p.2.node _).key = p.2.key from p.2.key_eq.symm, hk] at hnew; cases hnew
+  · rcases mem_foldl_addHit _ _ hq with hq | ⟨hp, he⟩
+    · exact hst.classes q hq
     · rw [he]; exact hhit _ hp
-  · split at hp
+  · split at hq
     · rename_i f hf
-      rcases mem_addHit hp with hp | rfl
-      · exact hst.faults p hp
+      rcases mem_addHit hq with hq | rfl
+      · exact hst.faults q hq
       · exact hhit _ hf
-    · exact hst.faults p hp
-  · rcases mem_foldl_addHit _ _ hp with hp | ⟨hp, he⟩
-    · exact hst.deadlines p hp
+    · exact hst.faults q hq
+  · rcases mem_foldl_addHit _ _ hq with hq | ⟨hp, he⟩
+    · exact hst.deadlines q hq
     · rw [he]; exact hhit _ hp
   · dsimp only at he
     split at he
-    · rename_i a o nxt n'' key' hkind ho hnxt
+    · rename_i a m hkind ho hnxt
       split at he
       · exact hst.pairIn key e he
       · rename_i hnew
@@ -490,13 +492,9 @@ theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List
         · rcases List.mem_append.1 he' with he | he
           · exact hst.pairIn _ e he
           · rw [List.mem_singleton.1 he]
-            cases hm : (move w n x).next with
-            | none => rw [hm] at hnxt; cases hnxt
-            | some n' =>
-              rw [hm] at hnxt
-              simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hnxt
-              refine ⟨n, n', hw, hx, hkind, ho, hm, hnxt.2, fun e => hnew ?_⟩
-              simp [e]
+            obtain ⟨n', hm, rfl⟩ := Option.map_eq_some_iff.1 hnxt
+            refine ⟨p.2.node, n', hw, hx, hkind, ho, hm, rfl, fun e => hnew ?_⟩
+            rw [e, ← p.2.key_eq]; simp
         · exact hst.pairIn key e he
     · exact hst.pairIn key e he
   · dsimp only at hb
@@ -510,26 +508,25 @@ theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List
           · exact hst.pairOut _ b hb
           · rw [List.mem_singleton.1 hb]
             simp only [Bool.or_eq_true, Bool.not_eq_true', not_or] at hc
-            exact ⟨ps.reverse, n, hw, rfl, x, hx, hkind, by simpa [move, moveOf] using hc.1⟩
+            exact ⟨p.2.path.reverse, p.2.node, hw, p.2.key_eq.symm, x, hx, hkind, by simpa [move, moveOf] using hc.1⟩
         · exact hst.pairOut key b hb
     · exact hst.pairOut key b hb
 
 theorem level_witnessed [Runnable v] (hf : IdFacts v) {cap k : Nat} (lo hi : Nat) {st : BfsState v} (h : Witnessed w sc st) :
     Witnessed w sc (level w sc cap k st lo hi) := by
-  unfold level
-  refine foldl_inv (Witnessed w sc) (fun _ => True) _ (fun st i hst _ => ?_) _ st (fun _ _ => trivial) h
-  split
-  · rename_i n ps hget
-    obtain ⟨hj, he⟩ := Array.getElem?_eq_some_iff.1 hget
-    obtain ⟨hw, hk⟩ := hst.nodes i hj
-    rw [he] at hw hk
-    exact (foldl_inv (fun s => Witnessed w sc s ∧ s.seen.contains n.key = true) (· ∈ inputsOf sc n) _
-      (fun s x hs hx => (visit_witnessed hf hs.1 hw hs.2 hx).imp_right fun h => h _ hs.2) _ st (fun _ h => h)
-      ⟨hst, hk⟩).1
-  · exact hst
+  let I (s : BfsState v) : Prop := Witnessed w sc s ∧ ∀ key, st.seen.contains key = true → s.seen.contains key = true
+  refine (foldl_inv I (· ∈ nodesAt st lo hi) _ (fun s p hs hp => ?_) _ st (fun _ h => h) ⟨h, fun _ h => h⟩).1
+  obtain ⟨i, n⟩ := p
+  obtain ⟨hj, he⟩ := mem_nodesAt hp
+  obtain ⟨hw, hk⟩ := h.nodes i hj
+  rw [he, ← KeptNode.key_eq] at hk
+  rw [he] at hw
+  refine foldl_inv I (· ∈ inputsOf sc n.node) _ (fun s x hs hx => ?_) _ s (fun _ h => h) hs
+  have h' := visit_witnessed (cap := cap) (k := k) (p := (i, n)) hf hs.1 hw (hs.2 _ hk) hx
+  exact ⟨h'.1, fun key h => h'.2 key (hs.2 key h)⟩
 
 theorem levels_witnessed [Runnable v] (hf : IdFacts v) {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel → (st : BfsState v) →
-    (lo hi : Nat) → (sizes : Array Nat) → Witnessed w sc st → Witnessed w sc (levels w sc depth cap k st lo hi sizes).st
+    (lo hi : Nat) → (sizes : Array Nat) → Witnessed w sc st → Witnessed w sc (levels (level w sc cap) depth k st lo hi sizes).st
   | 0, k, hk0, st, lo, hi, sizes, h => by
     unfold levels
     have hk : ¬ k < depth := by omega
@@ -551,12 +548,11 @@ theorem init_witnessed [Runnable v] (hf : IdFacts v) : Witnessed w sc (BfsState.
   refine ⟨fun j hj => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun key e he => ?_, fun key b hb => ?_⟩
   · have : j = 0 := by simp [BfsState.init] at hj; omega
     subst this
-    exact ⟨Walk.init hf, by simp [BfsState.init]⟩
+    exact ⟨Walk.init hf, by simp [BfsState.init, KeptNode.of]⟩
   all_goals simp_all [BfsState.init, kindsAt]
 
 theorem bfs_witnessed [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
-    Witnessed w sc (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
-      #[(BfsState.init v).nodes.size]).st :=
+    Witnessed w sc (search v (level w sc cap) depth).st :=
   levels_witnessed hf _ 0 (Nat.le_refl _) _ _ _ _ (init_witnessed hf)
 
 theorem bfs_classes [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
@@ -592,7 +588,7 @@ theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : Nod
     refine foldl_inv Q (fun _ => True) _ (fun acc j hacc _ => ?_) _ _ (fun _ _ => trivial)
       (fun ab val hv => by simp at hv)
     split
-    · rename_i n _ _
+    · rename_i n _
       refine foldl_inv Q (· ∈ kindsAt st.pairIn n.key) _ (fun acc e hacc he => ?_) _ acc (fun _ h => h) hacc
       refine foldl_inv Q (· ∈ kindsAt st.pairOut n.key) _ (fun acc b hacc hb => ?_) _ acc (fun _ h => h) hacc
       split
