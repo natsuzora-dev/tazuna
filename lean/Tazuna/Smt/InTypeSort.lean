@@ -604,7 +604,7 @@ type within the table before the push is in it after (`inSort_push`). -/
 theorem datatype?_push (d : CheckedDecl T.has) {t : Ty} (h : t.within T.has = true) :
     L.datatype? L.requests.fields (T.push d) t = L.datatype? L.requests.fields T t := by
   cases t with
-  | adt i a => simp only [LayoutTypes.datatype?, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+  | adt i a => simp only [LayoutTypes.datatype?, TypeDecl.altsAt_le (T.le_push d) (Ty.within_adt.1 h).1 a]
   | dsl k args => cases k <;> (try rcases args with _ | ⟨e, _ | _⟩) <;> rfl
   | _ => rfl
 

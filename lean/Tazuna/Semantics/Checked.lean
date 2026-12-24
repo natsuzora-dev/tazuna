@@ -35,6 +35,64 @@ as its equality (`Ty.comparable`), so a value written reads back as the same val
 def _root_.Tazuna.Ir.ServiceIn.wireOk {O N : Type} (v : ServiceIn T O N) : Bool :=
   v.wireTys.all fun t => t.encodes T && t.comparable T
 
+section
+variable {v : ServiceV T} (hv : v.TysWithin (·.within T.has = true))
+include hv
+
+/-- An external kind's fields are within the program's table: the declared payload and the sites' captured types. -/
+theorem externalKind_within {e : Ty} {k : ExternalKind T e} (hk : (k.owner v.declared).isSome = true) :
+    ∀ t ∈ k.fields, t.within T.has = true := by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hk
+  have hd := ExternalKind.owner_mem hx
+  intro t ht
+  simp only [ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with rfl | rfl | rfl
+  · exact hv.declared _ hd _ List.mem_cons_self
+  · rcases k.ensures.capturedΓ_cases with he | ⟨s, -, he⟩ <;> simp only [ExternalKind.ensuresΓ] <;> rw [he]
+    · simp
+    · exact s.2.site.captures.within
+  · exact k.onResponse.2.site.captures.within
+
+theorem shapeFields_within {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shapes v) : ∀ t ∈ sh.fields, t.within T.has = true := by
+  refine fun t ht => (List.mem_cons.1 ht).elim (fun h => ?_) (externalKind_within hv (by simp [sh.owned]) t)
+  subst h
+  simp only [Ty.within_tuple]
+  intro t ht
+  obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
+  exact (hv.decl.machines m hm).1
+
+theorem stateTys_within : ∀ t ∈ v.stateTys, t.within T.has = true := by
+  intro t ht
+  simp only [ServiceIn.stateTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
+  rcases ht with ((rfl | ⟨m, hm, rfl⟩) | ht) | rfl | rfl
+  · exact hv.decl.data
+  · exact Ty.within_table.2 (hv.decl.machines m hm)
+  · obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
+    exact shapeFields_within hv hsh t ht
+  · exact hv.decl.event
+  · exact hv.decl.caller
+
+theorem wireTys_within : ∀ t ∈ v.wireTys, t.within T.has = true := by
+  intro t ht
+  simp only [ServiceIn.wireTys, ServiceIn.lineTypes, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases ht with ((⟨x, ((((rfl | rfl) | ⟨c, hc, rfl | rfl⟩) | ⟨q, hq, rfl | rfl⟩) | ⟨c, hc, rfl | rfl⟩) | ⟨q, hq, rfl | rfl⟩, rfl⟩ | ⟨s, hs, rfl⟩) |
+    ⟨x, hx, ht⟩) | ⟨m, hm, rfl⟩
+  · exact hv.decl.caller
+  · exact hv.decl.event
+  · exact (hv.command hc).1
+  · exact (hv.command hc).2
+  · exact (hv.query hq).1
+  · exact (hv.query hq).2
+  · exact (hv.ownCommand hc).1
+  · exact (hv.ownCommand hc).2
+  · exact (hv.ownQuery hq).1
+  · exact (hv.ownQuery hq).2
+  · exact hv.decl.subscriptions s hs
+  · exact hv.declared x hx t ht
+  · exact (hv.decl.machines m hm).1
+
+end
+
 structure Checked (v : ServiceV T) : Prop where
   keys : ∀ m ∈ v.machines, m.key.orderable T = true
   outputs : ∀ x ∈ v.queries, x.result.isFn = false
@@ -108,8 +166,6 @@ def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV T) (h : HandleSite) : Prop :=
 
 structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   loaded : Loaded T
-  /-- The program holds the model functions beside it. -/
-  root : T.Global (.fn [] Ty.spec)
   spec : SpecV T
   placedServices : ∀ v ∈ spec.services, W v.ref
   placed : T.code.Placed W

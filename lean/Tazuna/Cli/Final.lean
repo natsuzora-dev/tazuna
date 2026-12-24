@@ -13,7 +13,7 @@ stages settled nothing and where they looked. -/
 inductive TargetEnd (t : Target) where
   | proof (assumes : List Assumed)
   | run (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
-  | neither (opens : List (LineOf.Open T)) (looked : List LineOf.Looked)
+  | neither (opens : List (LineOf.Open)) (looked : List LineOf.Looked)
 
 /-- How far a target's end settles it. -/
 inductive Settled where
@@ -22,7 +22,7 @@ inductive Settled where
   /-- Neither; `unanswered` where a question the stages asked has no answer. -/
   | neither (unanswered : Bool)
 
-def TargetEnd.settled {t : Target} : TargetEnd (T := T) t → Settled
+def TargetEnd.settled {t : Target} : TargetEnd t → Settled
   | .proof _ => .proof
   | .run .. => .run
   | .neither os _ => .neither !os.isEmpty
@@ -35,14 +35,14 @@ def TargetKind.of (property : Bool) : Settled → TargetKind
   | .run => if property then .violated else .reached
   | .neither unanswered => if property || unanswered then .undecided else .notFound
 
-def firstRun {t : Target} : List (Later (T := T) t) → Option (TargetEnd (T := T) t)
+def firstRun {t : Target} : List (Later t) → Option (TargetEnd t)
   | [] => none
   | .met b tr st f :: _ => some (.run b tr st f)
   | _ :: ls => firstRun ls
 
 /-- What explore's and search's ends and prove's verdict come to: a run a later stage found, else prove's proof,
 else neither. -/
-def TargetEnd.of {t : Target} (later : List (Later (T := T) t)) : Option (ProveEnd T t) → TargetEnd (T := T) t
+def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd T t) → TargetEnd t
   | p =>
     let opened := later.filterMap (·.opened?)
     let looked := later.filterMap (·.looked?)
@@ -55,9 +55,9 @@ def TargetEnd.of {t : Target} (later : List (Later (T := T) t)) : Option (ProveE
       | some ⟨.unproved _ os, _⟩ | some ⟨.undecided os, _⟩ => .neither (os.1 ++ opened) looked
       | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
-def Flow.result {t : Target} (f : Flow T t) : TargetEnd (T := T) t := TargetEnd.of f.later f.prove?
+def Flow.result {t : Target} (f : Flow T t) : TargetEnd t := TargetEnd.of f.later f.prove?
 
-theorem firstRun_met {t : Target} (ls : List (Later (T := T) t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
+theorem firstRun_met {t : Target} (ls : List (Later t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
     ∃ b tr st fl, firstRun ls = some (.run b tr st fl) := by
   induction ls with
   | nil => obtain ⟨_, _, _, _, h⟩ := h; cases h
@@ -71,7 +71,7 @@ theorem firstRun_met {t : Target} (ls : List (Later (T := T) t)) (h : ∃ b tr s
       obtain ⟨b, tr, st, fl, h⟩ := h
       simp only [firstRun]; exact ih ⟨b, tr, st, fl, by simpa using h⟩
 
-theorem firstRun_none {t : Target} (ls : List (Later (T := T) t)) (h : ∀ b tr st fl, Later.met b tr st fl ∉ ls) :
+theorem firstRun_none {t : Target} (ls : List (Later t)) (h : ∀ b tr st fl, Later.met b tr st fl ∉ ls) :
     firstRun ls = none := by
   induction ls with
   | nil => rfl
@@ -99,7 +99,7 @@ theorem Flow.result_proof {t : Target} {f : Flow T t} {p : ProveEnd T t} (hp : f
 /-- The line of a target with the end `r`: its type says the line is of the kind `TargetKind.of` gives, the
 spec's table of verdicts. -/
 def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV T Nat rt) (limit : Int) :
-    (r : TargetEnd (T := T) a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
+    (r : TargetEnd a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
   | .proof as =>
     match a.target.breakable with
     | true => LineOf.holds a model b as
@@ -141,9 +141,9 @@ def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedR
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
-  for ⟨sv, runs⟩ in services do
-    for t in runs do
-      let some ⟨_, l⟩ := targetLine r.rm sv t | continue
+  for sr in services do
+    for t in sr.targets do
+      let some ⟨_, l⟩ := targetLine r.rm sr.sv t | continue
       if let some (file, tr) := t.testInput then writeTrace file tr
       emit l
 
@@ -162,7 +162,7 @@ def staged (route : Route) (model : String) (opts : Options) (c : CheckedRoot) :
     endSession r (some e.spent) e.services
   | .search =>
     let some e ← explored | return
-    let some ss ← searchStage r p e | return
+    let some ss ← searchStage r e | return
     endSession r (some e.spent) ss
 
 end Tazuna.Cli

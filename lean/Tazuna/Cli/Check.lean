@@ -182,7 +182,6 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
   | [], [] =>
     .ok ⟨{
       loaded := p
-      root
       spec := Ir.UnresolvedSpec.resolveChecked h
       placedServices := fun v hv => by
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
@@ -279,14 +278,14 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
   if hg : built.all (·.2.passes) = true then
     if hi : built.all (fun x => initFits x.2.L x.2.lf) = true then
       let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-        (Explore.untried (triesOf c (scope v hv).1 v) v).map fun (k, fs) =>
+        (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
           ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
             (fs.map fun (path, l) => (path, l.name))⟩
       unless missing.isEmpty do throw missing
       return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
-        built.attach.zipIdx.map fun (⟨⟨⟨v, hv⟩, s⟩, hx⟩, place) =>
-          ⟨v, place, hv, bounds v hv, s.lf, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
-            List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
+        built.attach.map fun ⟨⟨⟨v, hv⟩, s⟩, hx⟩ =>
+          ⟨⟨v, hv, s.lf, .ofBounds s.lf (bounds v hv), s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx)⟩,
+            bounds v hv, rfl, List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
     else
       throw (built.filterMap fun ⟨⟨v, hv⟩, x⟩ =>
         if initFits x.L x.lf then none

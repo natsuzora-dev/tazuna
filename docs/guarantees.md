@@ -198,7 +198,8 @@ A whole path, with the working directory, may be at most 259 UTF-16 units on Win
 tazuna refuses a longer path with a `System.error` line before it creates any directory.
 
 The answer cache in `prove-cache/` keeps answers apart per Z3 build and finds each answer by one of two keys.
-`prove` first looks a question up by a key of the engine, the IR's printed text, the root module, the model, and the question, without building the script.
+`prove` first looks up all its questions about one kind of step, such as one command's, by a key of the engine and of what those questions read: the definitions and types that the step uses, the service, and the model's bounds.
+So an edit asks again only the kinds of step that read what it changed, and moving code or editing a comment asks none.
 Where that finds nothing, it builds the script and looks the answer up by the SHA-256 of the script.
 So another release never finds an answer it did not write, and the cache needs no version.
 
@@ -221,10 +222,10 @@ Everything between them is proved or checked.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. A cached answer is trusted the same way, since the answer cache finds it by its script and Z3 build, as [tazuna writes only its write targets](#tazuna-writes-only-its-write-targets) describes.
 - The five official Z3 builds of the version the release pins, one per platform, giving the same answer to the same script. Each push samples this: every e2e golden runs on all five platforms, and the shop bench's search must match linux-x64's byte for byte.
-- The answer cache directory, `build/tazuna/prove-cache` in the Gleam project. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
-- The engine's determinism. The answer cache's first key names no script, so `prove` trusts the engine to build the same script from the same program. No two programs print the same text (`readProgram_print_inj`).
+- The answer cache directory, `build/tazuna/prove-cache` in the Gleam project. The engine reads an answer file there as Z3's answer to the script its name keys, and a file under `kind/` as the answers to the questions about the kind of step its name keys, and checks nothing else of them, so you trust that only the engine writes there.
+- The engine's determinism. The answer cache's first key names no script, so `prove` trusts the engine to build the same script from the same parts of a program. Lean proves that a key which stands for other parts would take two texts with one SHA-256 (`UnitParts.key_inj`).
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and [Limits](#limits) says how a spec's strings keep to it.
-- SHA-256, which the engine computes itself.
+- SHA-256, which the engine computes itself, to give no two texts it hashes one value.
 - That nothing puts a symbolic link below a write target's root while a run writes there: tazuna checks each name of a path and then writes, in two steps.
 - The release. You trust the release workflow, which publishes the engine and z3 that the checks ran and pins their SHA-256, as [Each run checks the engine and z3](#each-run-checks-the-engine-and-z3) describes. You also trust that nothing changes the two files in the user cache directory between those checks and the run. With `TAZUNA_ENGINE` set, you trust that engine instead.
 

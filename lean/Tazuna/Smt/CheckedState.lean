@@ -16,7 +16,7 @@ include lf in
 theorem entry_embeddable (he : ∀ t ∈ pendingTys v, t.embeddable T = true) :
     pendingEntry.embeddable lf.table = true := by
   rw [pendingEntry]
-  exact Ty.embeddable_adt.2 fun a ha t ht => lf.ofPush ((Ty.embeddable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
+  exact Ty.embeddable_adt.2 fun a ha t ht => lf.ofPush ((Ty.embeddable_le (T.le_push _) (lf.pending_within (lf.mem_pendingTys ha ht))).trans
     (he t (lf.mem_pendingTys ha ht)))
 
 include lf in
@@ -28,13 +28,13 @@ include lf in
 theorem entry_keysKeyable (hk : ∀ t ∈ pendingTys v, t.keysKeyable T = true) :
     pendingEntry.keysKeyable lf.table = true := by
   simp only [pendingEntry, Ty.keysKeyable_adt, List.all_eq_true]
-  exact fun a ha t ht => lf.ofPush ((Ty.keysKeyable_push _ (lf.pending_within (lf.mem_pendingTys ha ht))).trans
+  exact fun a ha t ht => lf.ofPush ((Ty.keysKeyable_le (T.le_push _) (lf.pending_within (lf.mem_pendingTys ha ht))).trans
     (hk t (lf.mem_pendingTys ha ht)))
 
 include lf in
 /-- The layout table reads a state type the spec's table embeds as sorted. -/
 theorem sorted_state {t : Ty} (ht : t ∈ v.stateTys) (he : t.embeddable T = true) : t.sorted lf.table = true :=
-  lf.ofPush ((Ty.sorted_push _ (lf.within t ht)).trans (sorted_of_embeddable t he))
+  lf.ofPush ((Ty.sorted_le (T.le_push _) (lf.within t ht)).trans (sorted_of_embeddable t he))
 
 include lf in
 /-- What the layout holds of a state type under its table, it holds under the spec's table. -/
@@ -130,7 +130,7 @@ theorem inputTys_has (hk : Checked v) (lf : LayoutFacts v) : ∀ t ∈ inputTys 
   intro t ht
   have he := sorted_of_embeddable t (inputTys_embeddable hk t ht)
   have put : t.within T.has = true → t ∈ stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf) → (Layout.ofService lf sl).Has T t := fun hw hm =>
-    lf.has_pull (ofService_has lf sl t (mem_layoutTys.2 ⟨hm, sortable_of_sorted _ (lf.ofPush ((Ty.sorted_push _ hw).trans he))⟩))
+    lf.has_pull (ofService_has lf sl t (mem_layoutTys.2 ⟨hm, sortable_of_sorted _ (lf.ofPush ((Ty.sorted_le (T.le_push _) hw).trans he))⟩))
   simp only [inputTys, List.mem_append, List.mem_cons, List.mem_map] at ht
   rcases ht with (((rfl | ⟨x, hx, rfl⟩) | ⟨sh, hsh, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨m, hm, rfl⟩
   · exact put lf.tys.caller (by simp [stepTys])

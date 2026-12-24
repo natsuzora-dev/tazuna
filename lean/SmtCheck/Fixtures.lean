@@ -39,10 +39,10 @@ def T : Program where
   code := ⟨fun k _ h => absurd h (by simp [signatures, SignatureTable.empty])⟩
 
 theorem altsAt_shape : TypeDecl.altsAt T (.declared shapeName) [] = shapeAlts :=
-  (TypeDecl.altsAt_push recDecl (by decide) _).trans
-    ((TypeDecl.altsAt_push pairDecl (by decide) _).trans (TypeDecl.altsAt_push_self shapeDecl _))
+  (TypeDecl.altsAt_le (TypeTable.le_push recDecl) (by decide) _).trans
+    ((TypeDecl.altsAt_le (TypeTable.le_push pairDecl) (by decide) _).trans (TypeDecl.altsAt_push_self shapeDecl _))
 theorem altsAt_pair : TypeDecl.altsAt T (.declared pairName) [] = pairAlts :=
-  (TypeDecl.altsAt_push recDecl (by decide) _).trans (TypeDecl.altsAt_push_self pairDecl _)
+  (TypeDecl.altsAt_le (TypeTable.le_push recDecl) (by decide) _).trans (TypeDecl.altsAt_push_self pairDecl _)
 theorem altsAt_rec : TypeDecl.altsAt T (.declared recName) [] = recAlts := TypeDecl.altsAt_push_self recDecl _
 
 /-- The table is a map, so the variants are known by proof, not by unfolding. -/

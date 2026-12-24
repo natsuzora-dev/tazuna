@@ -201,15 +201,39 @@ def faultOutcome : Ir.Fault → FieldEl n 4 k outcomeShape
   | .invalidOwnRequest r rs => obj% outcomeShape "fault"
       { cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
-def outcome (o : Ir.Outcome T) : FieldEl n 4 k outcomeShape :=
+/-- An outcome as a line shows it, without the value a step answers. -/
+inductive Ending where
+  | accepted
+  | resolved
+  | rejected
+  | invalid (why : Ir.Inadmissible)
+  | notEnabled (why : Ir.NotEnabled)
+  | fault (f : Ir.Fault)
+
+def Ending.of : Ir.Outcome T → Ending
+  | .accepted => .accepted
+  | .halted (.resolved _) => .resolved
+  | .halted (.rejected _) => .rejected
+  | .halted (.invalid w) => .invalid w
+  | .halted (.notEnabled w) => .notEnabled w
+  | .halted (.fault f) => .fault f
+
+def Ending.settles : Ending → Bool
+  | .accepted | .fault (.invariant _) => true
+  | _ => false
+
+theorem Ending.settles_of (o : Ir.Outcome T) : (Ending.of o).settles = o.settles := by
+  rcases o with _ | (_ | _ | _ | _ | (_ | _ | _ | _)) <;> rfl
+
+def outcome (o : Ending) : FieldEl n 4 k outcomeShape :=
   match o with
   | .accepted => obj% outcomeShape "accepted" {}
-  | .halted (.resolved _) => obj% outcomeShape "resolved" {}
-  | .halted (.rejected _) => obj% outcomeShape "rejected" {}
-  | .halted (.invalid .callers) => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
-  | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
-  | .halted (.notEnabled w) => obj% outcomeShape "notEnabled" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
-  | .halted (.fault f) => faultOutcome f
+  | .resolved => obj% outcomeShape "resolved" {}
+  | .rejected => obj% outcomeShape "rejected" {}
+  | .invalid .callers => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
+  | .invalid (.rules rs) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
+  | .notEnabled w => obj% outcomeShape "notEnabled" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
+  | .fault f => faultOutcome f
 
 /-- The line of a fault at a trace's line: the fault as `cause`, with what it names beside, as an outcome gives it. -/
 def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fault)
@@ -228,18 +252,17 @@ def bounds {d : Ir.Ty} (b : Ir.BoundsV T Nat d) : FieldEl n 3 k (LineField.spec 
     | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.maxItems : Int) }
     | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, maxItems := (c.maxItems : Int) } }
 
-theorem outcome_after (k : Kind) (o : Ir.Outcome T) (rest : Before) :
+theorem outcome_after (k : Kind) (o : Ending) (rest : Before) :
     Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .cause], [Ir.Fault.Tag.invariant.name])], none⟩ =
       bif o.settles then .present else .absent := by
   cases o with
   | accepted => rfl
-  | halted h => cases h with
-    | fault f => cases f <;> rfl
-    | invalid w => cases w <;> rfl
-    | notEnabled w => cases w <;> rfl
-    | _ => rfl
+  | fault f => cases f <;> rfl
+  | invalid w => cases w <;> rfl
+  | notEnabled w => cases w <;> rfl
+  | _ => rfl
 
 /-- A target line's head: its service, its target, and its id, which `--only` keeps it by. -/
 structure Aim where
@@ -330,10 +353,10 @@ inductive Undecided where
   | unreadModel (gap : String)
 
 /-- A counterexample to induction: the state and input of a step that breaks the target, and how it ends. -/
-structure Cex (T : Ir.Signatures) where
+structure Cex where
   state : Trace.CanonicalWire
   input : Trace.CanonicalWire
-  outcome : Ir.Outcome T
+  outcome : Ending
   /-- The state the step reaches before its invariant check, which it reaches exactly where its outcome says so
   (`step_settled`, `settled_of_settles`). -/
   after : outcome.settles = true → Trace.CanonicalWire
@@ -361,26 +384,26 @@ def Asker.name : Asker → {t // t ∈ askers}
   | .search => ⟨"search", by decide⟩
 
 /-- Why the stages settled nothing of a target. -/
-inductive Open (T : Ir.Signatures) where
+inductive Open where
   /-- A counterexample to induction at the question `step` of the input kind, and for a deadline the trigger whose
   due time the step lets go, where it is waiting, and the parts it breaks. -/
-  | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex T) (trigger : Option Trace.CanonicalWire)
+  | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
     (breaks : Option (List Ir.DeadlineV.Part))
   | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
   | noAnswer (by_ : Asker) (cause : Smt.Unknown)
   | unread (by_ : Asker) (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
 
 /-- Why the question `step` of the input kind has no answer, as an `open` entry. -/
-def Undecided.atStep (kind : Ir.InputKind) (step : InputStep) : Undecided → Open T
+def Undecided.atStep (kind : Ir.InputKind) (step : InputStep) : Undecided → Open
   | .unknown c => .noAnswerAtStep kind step c
   | .unreadModel g => .unread .prove (some (kind, step)) g
 
 /-- Why the stage's question about the whole target has no answer, as an `open` entry. -/
-def Undecided.whole (by_ : Asker) : Undecided → Open T
+def Undecided.whole (by_ : Asker) : Undecided → Open
   | .unknown c => .noAnswer by_ c
   | .unreadModel g => .unread by_ none g
 
-def openEntry (limit : Int) (o : Open T) : FieldEl n 5 k openShape :=
+def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
   match o with
   | .notInductive kind st c trigger breaks =>
     match ho : c.outcome.settles with
@@ -418,7 +441,7 @@ def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (ls
   line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .notFound, looked := ls.map looked }
 
-def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (limit : Int) (os : List (Open T))
+def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (limit : Int) (os : List (Open))
     (ls : List Looked) : LineOf (.target .undecided) :=
   line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .undecided, «open» := os.map (openEntry limit), looked := ls.map looked }

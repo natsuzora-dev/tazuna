@@ -15,7 +15,6 @@ structure Loaded (T : Program) where
   declared_eq : declared.map (·.1) = T.declarations
   table : TableOk T
   ok : T.code.All (Ty.Ok T true)
-  infos : T.code.SiteInfos
 
 structure Loaded.Placed {T : Program} (W : NodeRef → Prop) (p : Loaded T) : Prop where
   code : T.code.Placed W

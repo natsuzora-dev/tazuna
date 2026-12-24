@@ -73,8 +73,8 @@ inductive BuildFile where
   | scripts
   /-- The answer of the z3 build `z3` to the script `key`. -/
   | answer (z3 key : Digest)
-  /-- The script whose answer is the question `key`'s, for the z3 build `z3`. -/
-  | direct (z3 key : Digest)
+  /-- What the z3 build `z3` answered to the questions about the kind of step with the key `key`. -/
+  | kind (z3 key : Digest)
 
 def irSuffix : String := ".ir.json"
 
@@ -82,7 +82,7 @@ def BuildFile.names : BuildFile → List String
   | .ir r => [r.name ++ irSuffix]
   | .scripts => ["scripts"]
   | .answer z k => ["prove-cache", z.name, k.name ++ ".answer"]
-  | .direct z k => ["prove-cache", z.name, "direct", k.name]
+  | .kind z k => ["prove-cache", z.name, "kind", k.name]
 
 def BuildFile.place (f : BuildFile) : Place := ⟨.build, f.names⟩
 
@@ -92,10 +92,10 @@ def belowRoot (names : List String) : Nat := (names.map (·.length + 1)).sum
 /-- The length of `claim`'s random part, so a claimed name is this and its suffix. -/
 def claimLength : Nat := 16
 
-/-- The longest path below `build/tazuna`, a cache answer or a direct entry. -/
+/-- The longest path below `build/tazuna`, a cache answer. -/
 def buildLongest : Nat := 85
 
-private theorem fixedNames : "scripts".length = 7 ∧ "prove-cache".length = 11 ∧ "direct".length = 6 ∧
+private theorem fixedNames : "scripts".length = 7 ∧ "prove-cache".length = 11 ∧ "kind".length = 4 ∧
     ".answer".length = 7 ∧ irSuffix.length = 8 := by decide
 
 theorem BuildFile.below_le (f : BuildFile) : belowRoot f.names ≤ buildLongest := by

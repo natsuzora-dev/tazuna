@@ -87,7 +87,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Cli.Answered.faultProof_within, ``Tazuna.Cli.Answered.faultProof_proved, ``Tazuna.Smt.inputKinds_covered,
-    ``Tazuna.Cli.QName.words_inj, ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.explored_faults_targeted,
+    ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.explored_faults_targeted,
     ``Tazuna.Cli.Answered.within_fault,
     ``Tazuna.Cli.Answered.proves_fault,
     ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
@@ -109,7 +109,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
     ``Tazuna.Cli.Answered.deadlineProof_within, ``Tazuna.Cli.Answered.deadlineProof_proved,
     ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
-    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print]
+    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b
     | .error e => throwError "could not read the theorems explain names: {e}"

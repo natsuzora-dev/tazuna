@@ -11,6 +11,7 @@ inductive StepKind (v : ServiceV T) where
   | event (i : Fin v.subscriptions.length)
   | clock
   | timer (j : Fin v.machines.length) (timed : (v.machines.get j).timers.isSome = true)
+deriving DecidableEq
 
 /-- Every response is one pick, as an input alone does not say which request it answers. -/
 inductive PickKind (v : ServiceV T) where

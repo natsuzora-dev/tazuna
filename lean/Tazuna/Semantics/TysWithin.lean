@@ -496,6 +496,15 @@ theorem ServiceIn.TysWithin.mono {O N : Type} {Q' : Ty → Prop} (hQ : ∀ t, Q 
     fun d hm => hd d (h.decl.declarations d hm), fun s hs => hQ _ (h.decl.subscriptions s hs)⟩,
     fun x hx t ht => hQ t (h.declared x hx t ht)⟩
 
+theorem ServiceIn.TysWithin.and {O N : Type} {Q' : Ty → Prop} {v : ServiceIn T O N} (h : v.TysWithin Q) (h' : v.TysWithin Q') :
+    v.TysWithin fun t => Q t ∧ Q' t := by
+  have hd : ∀ {r e c : Ty} (d : DeclaredV T r e c), d.TysWithin Q → d.TysWithin Q' → d.TysWithin fun t => Q t ∧ Q' t := fun d h h' => by
+    cases d <;> simp_all [DeclaredV.TysWithin]
+  exact ⟨⟨⟨h.decl.data, h'.decl.data⟩, ⟨h.decl.event, h'.decl.event⟩, ⟨h.decl.caller, h'.decl.caller⟩,
+    fun m hm => ⟨⟨(h.decl.machines m hm).1, (h'.decl.machines m hm).1⟩, (h.decl.machines m hm).2, (h'.decl.machines m hm).2⟩,
+    fun d hm => hd d (h.decl.declarations d hm) (h'.decl.declarations d hm), fun s hs => ⟨h.decl.subscriptions s hs, h'.decl.subscriptions s hs⟩⟩,
+    fun x hx t ht => ⟨h.declared x hx t ht, h'.declared x hx t ht⟩⟩
+
 theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec T} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
   refine ⟨fun v hv => ?_, fun x hx => ?_⟩
   · obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)

@@ -654,7 +654,7 @@ theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun T ps r) (
   rw [Closure.row, T.code.reached_row] at hu
   have h := uses_split P hu
   exact Reach_fn.1 (ExprAt.reach P _ T.look (fun g h => Program.reach_look P _ T.code.placed_true g h)
-    (T.code.site f.site).body (T.code.site f.site).body.placed_true h.1 h.2 _
+    (T.code.site f.site).body ((T.code.site f.site).body.placed_of_all fun _ => trivial) h.1 h.2 _
     (reaches_isStructureFree P _ f.Γ f.site.hΓ _)) _ (reaches_isStructureFree P _ ps f.hps _)
 
 theorem MachineV.reach_entryAt {d e : Ty} (m : MachineV T d e) (hm : ∀ s ∈ m.entry.row (T.code.reached sitesC), s ∈ P) (key : m.key.den0 T)

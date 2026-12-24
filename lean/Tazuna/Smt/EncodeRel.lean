@@ -1,5 +1,6 @@
 import Tazuna.Smt.Layout
 import Tazuna.Smt.Fits
+import Tazuna.Semantics.Retable
 
 namespace Tazuna.Smt
 
@@ -347,77 +348,10 @@ theorem relStructureFrees_up (ts : List Ty) (h : (Ty.tuple ts).isStructureFree T
 
 end
 
-/-! ### Reading a value under an extended table
+/-! ### Reading a value under a larger table -/
 
-A type within `T` means the same carrier under `T.push d` (`Ty.semWith_push`); `Ty.pullV` casts a value along it, and
-`relWith_pull` says the encoding relation does not see the cast. -/
-
-section push
-variable {T : Ir.TypeTable} {L : LayoutTypes} {D : Dsl → List Ty → Carrier} (d : CheckedDecl T.has)
-
-/-- A value read under `T` as the same value read under `T.push d`. -/
-def Ty.pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) : (Ty.semWith D (T.push d) t).1 :=
-  cast (congrArg Sigma.fst (Ty.semWith_push d h)).symm y
-
-/-- A value read under `T.push d` as the same value read under `T`. -/
-def Ty.pushV {t : Ty} (h : t.within T.has = true) (x : (Ty.semWith D (T.push d) t).1) : (Ty.semWith D T t).1 :=
-  cast (congrArg Sigma.fst (Ty.semWith_push d h)) x
-
-def Ty.pullAlts {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true)
-    (y : (Ty.semAltsWith D T vs).1) : (Ty.semAltsWith D (T.push d) vs).1 :=
-  cast (congrArg Sigma.fst (Ty.semAltsWith_push d h)).symm y
-
-@[simp] theorem Ty.pushV_pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) :
-    Ty.pushV d h (Ty.pullV d h y) = y := by simp [Ty.pushV, Ty.pullV]
-
-theorem Ty.map_pushV_pullV {t : Ty} (h : t.within T.has = true) (ys : List (Ty.semWith D T t).1) :
-    (ys.map (Ty.pullV d h)).map (Ty.pushV d h) = ys := by
-  simp [List.map_map, Function.comp_def]
-
-@[simp] theorem Ty.pullV_pushV {t : Ty} (h : t.within T.has = true) (x : (Ty.semWith D (T.push d) t).1) :
-    Ty.pullV d h (Ty.pushV d h x) = x := by simp [Ty.pushV, Ty.pullV]
-
-theorem Ty.pullV_tuple {t : Ty} {ts : List Ty} (h : (Ty.tuple (t :: ts)).within T.has = true)
-    (ht : t.within T.has = true) (hts : (Ty.tuple ts).within T.has = true) (y : (Ty.semWith D T (.tuple (t :: ts))).1) :
-    Ty.pullV d h y = ((Ty.pullV d ht y.1, Ty.pullV d hts y.2) : (Ty.semWith D (T.push d) (.tuple (t :: ts))).1) := by
-  obtain ⟨a, b⟩ := y
-  unfold Ty.pullV; exact cast_prod _ _ _ a b
-
-theorem Ty.pullV_list {t : Ty} (h : (Ty.list t).within T.has = true) (ht : t.within T.has = true)
-    (ys : (Ty.semWith D T (.list t)).1) : Ty.pullV d h ys = ys.map (Ty.pullV d ht) := by
-  unfold Ty.pullV; exact cast_list _ _ ys
-
-theorem Ty.pullV_bag {t : Ty} (h : (Ty.bag t).within T.has = true) (ht : t.within T.has = true)
-    (ys : (Ty.semWith D T (.bag t)).1) : Ty.pullV d h ys = ys.map (Ty.pullV d ht) := by
-  unfold Ty.pullV; exact cast_list _ _ ys
-
-theorem Ty.pullV_table {k w : Ty} (h : (Ty.table k w).within T.has = true) (hk : k.within T.has = true)
-    (hw : w.within T.has = true) (y : (Ty.semWith D T (.table k w)).1) :
-    (Ty.pullV d h y).1 = y.1.map fun p => (Ty.pullV d hk p.1, Ty.pullV d hw p.2) := by
-  unfold Ty.pullV
-  exact cast_table_val _ _ _ _ (Ty.semWith_push d hk).symm (Ty.semWith_push d hw).symm _ y
-
-theorem Ty.pullAlts_inl (a : Alt Ty) (vs : List (Alt Ty)) (h : ∀ b ∈ a :: vs, ∀ u ∈ b.tys, u.within T.has = true)
-    (ha : (Ty.tuple a.tys).within T.has = true) (y : (Ty.semsWith D T a.tys).1) :
-    Ty.pullAlts d h (.inl y) = .inl (Ty.pullV d ha y) := by
-  unfold Ty.pullAlts Ty.pullV
-  exact cast_sumL _ (congrArg Sigma.fst (Ty.semAltsWith_push d fun b hb => h b (List.mem_cons_of_mem _ hb))).symm _ y
-
-theorem Ty.pullAlts_inr (a : Alt Ty) (vs : List (Alt Ty)) (h : ∀ b ∈ a :: vs, ∀ u ∈ b.tys, u.within T.has = true)
-    (hvs : ∀ b ∈ vs, ∀ u ∈ b.tys, u.within T.has = true) (y : (Ty.semAltsWith D T vs).1) :
-    Ty.pullAlts d h (.inr y) = .inr (Ty.pullAlts d hvs y) := by
-  unfold Ty.pullAlts
-  exact cast_sumR (congrArg Sigma.fst (Ty.semWith_push (D := D) d (t := .tuple a.tys)
-    (Ty.within_tuple.2 (h a List.mem_cons_self)))).symm _ _ y
-
-/-- A declared type's value pulled to `T.push d` is its variants' value pulled, read at the same variants. -/
-theorem Ty.pullV_adt {n : TypeName} {args : List Ty} (h : (Ty.adt n args).within T.has = true)
-    (y : (Ty.semWith D T (.adt n args)).1) :
-    Adt.toAlts (Ty.pullV d h y) =
-      cast (congrArg (fun vs => (Ty.semAltsWith D (T.push d) vs).1)
-        (TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 args).symm)
-        (Ty.pullAlts d (TypeDecl.altsAt_within (Ty.within_adt.1 h).2) (Adt.toAlts y)) := by
-  simp only [Adt.toAlts, Ty.pullV, Ty.pullAlts, cast_cast]
+section
+variable {T T' : Ir.TypeTable} {L : LayoutTypes} {D : Dsl → List Ty → Carrier} (hT : T.Le T')
 
 theorem altsRelMem_cast {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop} {T' : TypeTable} (dd k : Nat)
     {vs vs' : List (Alt Ty)} (e : vs = vs') (x : (Ty.semAltsWith D T' vs).1) (v : Val) :
@@ -428,16 +362,16 @@ theorem altsRelMem_cast {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val
 
 theorem rels_pull : (ts : List Ty) → (h : (Ty.tuple ts).within T.has = true) →
     (y : (Ty.semsWith D T ts).1) → (vals : List Val) →
-    (r : (t : Ty) → t ∈ ts → (Ty.semWith D (T.push d) t).1 → Val → Prop) →
+    (r : (t : Ty) → t ∈ ts → (Ty.semWith D T' t).1 → Val → Prop) →
     (r' : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → Val → Prop) →
-    (∀ t ht (hw : t.within T.has = true) z w, r t ht (Ty.pullV d hw z) w ↔ r' t ht z w) →
-    (RelsMem ts (Ty.pullV d h y) vals r ↔ RelsMem ts y vals r')
+    (∀ t ht (hw : t.within T.has = true) z w, r t ht (Ty.pullV hT hw z) w ↔ r' t ht z w) →
+    (RelsMem ts (Ty.pullV hT h y) vals r ↔ RelsMem ts y vals r')
   | [], _, _, _, _, _, _ => Iff.rfl
   | t :: ts, h, (y1, y2), vals, r, r', hr => by
     have h' := Ty.within_tuple.1 h
     have ht : t.within T.has = true := h' t List.mem_cons_self
     have hts : (Ty.tuple ts).within T.has = true := Ty.within_tuple.2 fun u hu => h' u (List.mem_cons_of_mem _ hu)
-    erw [Ty.pullV_tuple d h ht hts]
+    erw [Ty.pullV_tuple hT h ht hts]
     simp only [RelsMem]
     exact exists_congr fun v => exists_congr fun vs => and_congr_right fun _ =>
       and_congr (hr t _ ht _ _) (rels_pull ts hts y2 vs _ _ (fun u hu => hr u _))
@@ -445,26 +379,26 @@ theorem rels_pull : (ts : List Ty) → (h : (Ty.tuple ts).within T.has = true) �
 theorem altsRel_pull (dd : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true) →
     (y : (Ty.semAltsWith D T vs).1) → (v : Val) →
-    (r : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → (Ty.semWith D (T.push d) t).1 → Val → Prop) →
+    (r : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → (Ty.semWith D T' t).1 → Val → Prop) →
     (r' : (a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → (Ty.semWith D T t).1 → Val → Prop) →
-    (∀ a ha t ht (hw : t.within T.has = true) z w, r a ha t ht (Ty.pullV d hw z) w ↔ r' a ha t ht z w) →
-    (AltsRelMem dd k vs (Ty.pullAlts d h y) v r ↔ AltsRelMem dd k vs y v r')
+    (∀ a ha t ht (hw : t.within T.has = true) z w, r a ha t ht (Ty.pullV hT hw z) w ↔ r' a ha t ht z w) →
+    (AltsRelMem dd k vs (Ty.pullAlts hT h y) v r ↔ AltsRelMem dd k vs y v r')
   | _, [], _, y, _, _, _, _ => nomatch y
   | k, a :: vs, h, .inl x, v, r, r', hr => by
     have ha : (Ty.tuple a.tys).within T.has = true := Ty.within_tuple.2 (h a List.mem_cons_self)
-    erw [Ty.pullAlts_inl d a vs h ha x]
+    erw [Ty.pullAlts_inl hT a vs h ha x]
     simp only [AltsRelMem]
-    exact exists_congr fun vals => and_congr_right fun _ => rels_pull d a.tys ha _ vals _ _ (fun t ht => hr a _ t ht)
+    exact exists_congr fun vals => and_congr_right fun _ => rels_pull hT a.tys ha _ vals _ _ (fun t ht => hr a _ t ht)
   | k, a :: vs, h, .inr y, v, r, r', hr => by
     have hvs : ∀ b ∈ vs, ∀ u ∈ b.tys, u.within T.has = true := fun b hb => h b (List.mem_cons_of_mem _ hb)
-    erw [Ty.pullAlts_inr d a vs h hvs y]
+    erw [Ty.pullAlts_inr hT a vs h hvs y]
     simp only [AltsRelMem]
     exact altsRel_pull dd (k + 1) vs hvs y v _ _ (fun b hb => hr b _)
 
-/-- The encoding relation of a type within `T` does not see the table pushed past it. -/
+/-- The encoding relation of a type within `T` does not see which of the two tables reads it. -/
 theorem relWith_pull {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop} : (t : Ty) →
     (h : t.within T.has = true) → (y : (Ty.semWith D T t).1) → (v : Val) →
-    (RelWith (T := T.push d) L D dsl t (Ty.pullV d h y) v ↔ RelWith (T := T) L D dsl t y v)
+    (RelWith (T := T') L D dsl t (Ty.pullV hT h y) v ↔ RelWith (T := T) L D dsl t y v)
   | .int, _, _, _ => by rw [RelWith_int, RelWith_int]; exact Iff.rfl
   | .span, _, _, _ => by rw [RelWith_span, RelWith_span]; exact Iff.rfl
   | .point _, _, _, _ => by rw [RelWith_point, RelWith_point]; exact Iff.rfl
@@ -480,38 +414,38 @@ theorem relWith_pull {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val �
     rw [Ty.pullV_adt]
     refine exists_congr fun dd => exists_congr fun n => ?_
     refine and_congr_right fun _ => ?_
-    refine (altsRelMem_cast dd 0 (TypeDecl.altsAt_push d hi a).symm _ v).trans ?_
-    exact altsRel_pull d dd 0 _ _ _ v _ _ (fun _ _ t _ hw z w => relWith_pull t hw z w)
+    refine (altsRelMem_cast dd 0 (TypeDecl.altsAt_le hT hi a).symm _ v).trans ?_
+    exact altsRel_pull hT dd 0 _ _ _ v _ _ (fun _ _ t _ hw z w => relWith_pull t hw z w)
   | .tuple ts, h, y, v => by
     refine (RelWith_tuple L).trans (Iff.trans ?_ (RelWith_tuple L).symm)
     exact exists_congr fun dd => exists_congr fun n => exists_congr fun vals => and_congr_right fun _ =>
-      and_congr_right fun _ => rels_pull d ts h y vals _ _ (fun t _ hw z w => relWith_pull t hw z w)
+      and_congr_right fun _ => rels_pull hT ts h y vals _ _ (fun t _ hw z w => relWith_pull t hw z w)
   | .bag t, h, ys, v => by
     have ht : t.within T.has = true := by simpa [Ty.within] using h
     rw [RelWith_bag, RelWith_bag]
     constructor
     · rintro ⟨dd, n, dt, sv, h1, h3, h4, h5, zs, hp, hh⟩
-      rw [Ty.pullV_bag d h ht] at hp
-      refine ⟨dd, n, dt, sv, h1, h3, h4, h5, zs.map (Ty.pushV d ht), ?_, ?_⟩
-      · have := hp.map (Ty.pushV d ht)
-        erw [Ty.map_pushV_pullV d ht] at this
+      rw [Ty.pullV_bag hT h ht] at hp
+      refine ⟨dd, n, dt, sv, h1, h3, h4, h5, zs.map (Ty.pushV hT ht), ?_, ?_⟩
+      · have := hp.map (Ty.pushV hT ht)
+        erw [Ty.map_pushV_pullV hT ht] at this
         exact this
       · exact forall2_map _ (fun z vs ⟨u, hu, hzu⟩ =>
           ⟨u, hu, (relWith_pull t ht _ u).1 (by rw [Ty.pullV_pushV]; exact hzu)⟩) hh
     · rintro ⟨dd, n, dt, sv, h1, h3, h4, h5, zs, hp, hh⟩
-      rw [Ty.pullV_bag d h ht]
-      exact ⟨dd, n, dt, sv, h1, h3, h4, h5, zs.map (Ty.pullV d ht), hp.map _,
+      rw [Ty.pullV_bag hT h ht]
+      exact ⟨dd, n, dt, sv, h1, h3, h4, h5, zs.map (Ty.pullV hT ht), hp.map _,
         forall2_map _ (fun z vs ⟨u, hu, hzu⟩ => ⟨u, hu, (relWith_pull t ht _ u).2 hzu⟩) hh⟩
   | .list t, h, ys, v => by
     have ht : t.within T.has = true := by simpa [Ty.within] using h
-    rw [RelWith_list, RelWith_list, Ty.pullV_list d h ht]
+    rw [RelWith_list, RelWith_list, Ty.pullV_list hT h ht]
     constructor
     · rintro ⟨dd, n, dt, sv, h1, h3, h4, h5, hh⟩
       refine ⟨dd, n, dt, sv, h1, h3, h4, h5, ?_⟩
-      have := forall2_map (R := fun z vs => ∃ u, vs = [u] ∧ RelWith (T := T.push d) L D dsl t z u)
-        (R' := fun z vs => ∃ u, vs = [u] ∧ RelWith (T := T) L D dsl t z u) (Ty.pushV d ht)
+      have := forall2_map (R := fun z vs => ∃ u, vs = [u] ∧ RelWith (T := T') L D dsl t z u)
+        (R' := fun z vs => ∃ u, vs = [u] ∧ RelWith (T := T) L D dsl t z u) (Ty.pushV hT ht)
         (fun z vs ⟨u, hu, hzu⟩ => ⟨u, hu, (relWith_pull t ht _ u).1 (by rw [Ty.pullV_pushV]; exact hzu)⟩) hh
-      erw [Ty.map_pushV_pullV d ht] at this
+      erw [Ty.map_pushV_pullV hT ht] at this
       exact this
     · rintro ⟨dd, n, dt, sv, h1, h3, h4, h5, hh⟩
       exact ⟨dd, n, dt, sv, h1, h3, h4, h5,
@@ -520,11 +454,11 @@ theorem relWith_pull {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val �
     have h' : k.within T.has = true ∧ w.within T.has = true := by simpa [Ty.within] using h
     have hk := h'.1
     have hw := h'.2
-    rw [RelWith_table, RelWith_table, Ty.pullV_table d h hk hw]
-    let pl : (Ty.semWith D T k).1 × (Ty.semWith D T w).1 → (Ty.semWith D (T.push d) k).1 × (Ty.semWith D (T.push d) w).1 :=
-      fun p => (Ty.pullV d hk p.1, Ty.pullV d hw p.2)
-    let ps : (Ty.semWith D (T.push d) k).1 × (Ty.semWith D (T.push d) w).1 → (Ty.semWith D T k).1 × (Ty.semWith D T w).1 :=
-      fun p => (Ty.pushV d hk p.1, Ty.pushV d hw p.2)
+    rw [RelWith_table, RelWith_table, Ty.pullV_table hT h hk hw]
+    let pl : (Ty.semWith D T k).1 × (Ty.semWith D T w).1 → (Ty.semWith D T' k).1 × (Ty.semWith D T' w).1 :=
+      fun p => (Ty.pullV hT hk p.1, Ty.pullV hT hw p.2)
+    let ps : (Ty.semWith D T' k).1 × (Ty.semWith D T' w).1 → (Ty.semWith D T k).1 × (Ty.semWith D T w).1 :=
+      fun p => (Ty.pushV hT hk p.1, Ty.pushV hT hw p.2)
     have hps : ∀ p, ps (pl p) = p := fun p => by simp [ps, pl]
     constructor
     · rintro ⟨dd, n, dt, sv, h1, h3, h4, h5, zs, hp, hh⟩
@@ -540,7 +474,7 @@ theorem relWith_pull {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val �
           ⟨zk, zv, hz, (relWith_pull k hk _ zk).2 h1, (relWith_pull w hw _ zv).2 h2⟩) hh⟩
 termination_by t => t.size T
 
-end push
+end
 
 section
 variable {T : Ir.Signatures} {M : SolverModel} {L : Layout T} {X : TermTable}

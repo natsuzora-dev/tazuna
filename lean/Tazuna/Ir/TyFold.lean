@@ -35,9 +35,10 @@ theorem fold_adt (T : TypeTable) (n : TypeName) (args : List Ty) :
       have := TypeTable.has_of_lookup (e ▸ TypeTable.lookup_of_mem hm)
       rw [← TypeTable.lookup_isSome, show T.lookup n = none from hd] at this; cases this
 
-theorem meanings_push {T : TypeTable} (d : CheckedDecl T.has) :
-    ∀ n : TypeName, n.within T.has = true → A.meanings (T.push d) n = A.meanings T n :=
-  withPrelude_congr (declsOf_push d.fresh)
+theorem meanings_le {T T' : TypeTable} (h : T.Le T') :
+    ∀ n : TypeName, n.within T.has = true → A.meanings T' n = A.meanings T n :=
+  withPrelude_congr fun n hn => declsFrom_unique T.ordered (fun _ hd => declsFrom_mem T'.ordered _ (TypeTable.mem_of_lookup
+    ((h.lookup _ (TypeTable.has_of_lookup (TypeTable.lookup_of_mem hd))).trans (TypeTable.lookup_of_mem hd)))) nofun n (.inr hn)
 
 /-- The meaning of `t` read from the table's memo `M`: `fold` (`foldBy_eq`). -/
 def foldBy {T : TypeTable} (M : A.Memo T.declarations) (t : Ty) : α := A.interpBy M.meaning none t
@@ -59,18 +60,17 @@ theorem foldBy_adt {T : TypeTable} (M : A.Memo T.declarations) (n : TypeName) (a
   rw [foldBy_eq, fold_adt, foldAlts, interpAlts, interpVariants_eq_map]
   congr; funext a; congr; funext t; exact (foldBy_eq M t).symm
 
-/-- A pushed declaration changes the meaning of no type that names only earlier ones. -/
-theorem fold_push {T : TypeTable} (d : CheckedDecl T.has) {t : Ty}
-    (ht : t.within T.has = true) : A.fold (T.push d) t = A.fold T t := interp_congr (meanings_push d) none t ht
+/-- A type within the table means the same in one that has its declarations. -/
+theorem fold_le {T T' : TypeTable} (hT : T.Le T') {t : Ty}
+    (ht : t.within T.has = true) : A.fold T' t = A.fold T t := interp_congr (meanings_le hT) none t ht
 
-theorem foldAlts_push {T : TypeTable} (d : CheckedDecl T.has) {vs : List (Alt Ty)}
-    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.has = true) : A.foldAlts (T.push d) vs = A.foldAlts T vs :=
-  congrArg A.alts (interpVariants_congr (meanings_push d) none vs h)
+theorem foldAlts_le {T T' : TypeTable} (hT : T.Le T') {vs : List (Alt Ty)}
+    (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.has = true) : A.foldAlts T' vs = A.foldAlts T vs :=
+  congrArg A.alts (interpVariants_congr (meanings_le hT) none vs h)
 
-/-- Pushing a declaration changes the memo's meaning of no type within the table before it. -/
-theorem foldBy_push {T : TypeTable} (d : CheckedDecl T.has) (M : A.Memo T.declarations)
-    (M' : A.Memo (T.push d).declarations) {t : Ty} (ht : t.within T.has = true) : A.foldBy M' t = A.foldBy M t := by
-  rw [foldBy_eq, foldBy_eq, fold_push d ht]
+theorem foldBy_le {T T' : TypeTable} (hT : T.Le T') (M : A.Memo T.declarations)
+    (M' : A.Memo T'.declarations) {t : Ty} (ht : t.within T.has = true) : A.foldBy M' t = A.foldBy M t := by
+  rw [foldBy_eq, foldBy_eq, fold_le hT ht]
 
 section
 variable (hdsl : ∀ k ts ts' xs, A.dsl k ts xs = A.dsl k ts' xs)
@@ -127,11 +127,10 @@ theorem isStructureFreess_eq_foldAlts (vs : List (Alt Ty)) :
     show (isStructureFree T (.tuple a.tys) && isStructureFreess T vs) = (structureFreeAlg.fold T (.tuple a.tys) && _)
     rw [ih, isStructureFree_eq_fold]; rfl
 
-/-- A pushed declaration changes no variant list's structure-freedom whose fields name only earlier declarations. -/
-theorem isStructureFreess_push (d : CheckedDecl T.has) {vs : List (Alt Ty)}
+theorem isStructureFreess_le {T' : TypeTable} (hT : T.Le T') {vs : List (Alt Ty)}
     (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.has = true) :
-    isStructureFreess (T.push d) vs = isStructureFreess T vs := by
-  rw [isStructureFreess_eq_foldAlts, isStructureFreess_eq_foldAlts, structureFreeAlg.foldAlts_push d h]
+    isStructureFreess T' vs = isStructureFreess T vs := by
+  rw [isStructureFreess_eq_foldAlts, isStructureFreess_eq_foldAlts, structureFreeAlg.foldAlts_le hT h]
 section
 variable {t k v r : Ty} {ts ps : List Ty} {i : TypeName} {u : TimeUnit} {d : Dsl}
 

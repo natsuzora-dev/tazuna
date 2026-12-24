@@ -120,14 +120,6 @@ theorem Request.sent (r : Request) : ∃ (t : TermTable) (S : Script t) (lits : 
   · cases r with
     | bound => exact own q.bound header
     | target j => exact own (q.target j) header
-    | breaks g =>
-      refine ⟨_, _, ?lits, q.anyGoals (· == g), q.targets_tree (· == g), rfl, ?_⟩
-      rotate_left
-      exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
-    | breaksAny =>
-      refine ⟨_, _, ?anyLits, q.anyGoals fun _ => true, q.targets_tree fun _ => true, rfl, ?_⟩
-      rotate_left
-      exact Script.sharedPrefix_ask (q.kind.targetsScript q.datatypes q.tys q.vars) header _
   · exact own s header
 
 /-- A request sends its question's text. -/

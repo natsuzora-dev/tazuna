@@ -125,7 +125,7 @@ theorem HasWith_push {L : LayoutTypes} {D : Dsl → List Ty → Prop} {T : TypeT
     rw [HasWith_tuple, HasWith_tuple]
     exact and_congr_left' (forall₂_congr fun t ht => HasWith_push d t (hw t ht))
   | .adt i a, h => by
-    rw [HasWith_adt, HasWith_adt, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+    rw [HasWith_adt, HasWith_adt, TypeDecl.altsAt_le (T.le_push d) (Ty.within_adt.1 h).1 a]
     exact and_congr_left' (forall₂_congr fun v hv => forall₂_congr fun t ht =>
       HasWith_push d t (TypeDecl.altsAt_within (Ty.within_adt.1 h).2 v hv t ht))
   | .list t, h => by

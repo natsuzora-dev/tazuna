@@ -5,7 +5,7 @@ namespace Tazuna.Ir
 variable {T : TypeTable}
 
 /-! Predicates on types that read declared types through their variants: each is a fold (`TyAlg`) read through its
-table memo, so `TyAlg.foldBy_adt` states a declared type's case and `TyAlg.foldBy_push` its weakening for all of them. -/
+table memo, so `TyAlg.foldBy_adt` states a declared type's case and `TyAlg.foldBy_le` its weakening for all of them. -/
 
 /-- Whether each value of the type is a plain value: the type holds no function and no `tazuna` type, `Fresh`
 included. -/
@@ -172,17 +172,35 @@ theorem Ty.sorteds_iff : Ty.sorteds T ts = true ↔ ∀ t ∈ ts, Ty.sorted T t 
 
 end
 
-/-! Weakening: pushing a declaration keeps each predicate of a type within the table before it (`altsAt_push`; the
-pushed declaration's name is not one such a type mentions). Restriction: a predicate that asks something of every
+/-! Weakening: a table with the declarations of `T` keeps each predicate of a type within `T` (`altsAt_le`). Restriction: a predicate that asks something of every
 variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
+section
+variable {T' : TypeTable} (hT : T.Le T')
+include hT
+
+theorem Ty.sorted_le {t : Ty} (h : t.within T.has = true) : Ty.sorted T' t = Ty.sorted T t :=
+  TyAlg.foldBy_le hT _ _ h
+
+theorem Ty.isPlain_le {t : Ty} (h : t.within T.has = true) : Ty.isPlain T' t = Ty.isPlain T t := TyAlg.foldBy_le hT _ _ h
+
+theorem Ty.encodes_le {t : Ty} (h : t.within T.has = true) : Ty.encodes T' t = Ty.encodes T t := TyAlg.foldBy_le hT _ _ h
+
+theorem Ty.orderable_le {t : Ty} (h : t.within T.has = true) : Ty.orderable T' t = Ty.orderable T t := TyAlg.foldBy_le hT _ _ h
+
+theorem Ty.keysKeyable_le {t : Ty} (h : t.within T.has = true) : Ty.keysKeyable T' t = Ty.keysKeyable T t :=
+  congrArg Prod.snd (TyAlg.foldBy_le hT _ _ h)
+
+theorem Ty.isStructureFree_le {t : Ty} (hw : t.within T.has = true) (h : Ty.isStructureFree T t = true) :
+    Ty.isStructureFree T' t = true :=
+  (TyAlg.foldBy_le hT _ _ hw).trans h
+
+theorem Ty.sorteds_le {ts : List Ty} (hw : ∀ t ∈ ts, t.within T.has = true) : Ty.sorteds T' ts = Ty.sorteds T ts := by
+  simpa using Ty.sorted_le hT (Ty.within_tuple.2 hw)
+
+end
+
 section push
 variable (d : CheckedDecl T.has)
-
-theorem Ty.sorted_push {t : Ty} (h : t.within T.has = true) : Ty.sorted (T.push d) t = Ty.sorted T t :=
-  TyAlg.foldBy_push d _ _ h
-
-theorem Ty.keysKeyable_push {t : Ty} (h : t.within T.has = true) : Ty.keysKeyable (T.push d) t = Ty.keysKeyable T t :=
-  congrArg Prod.snd (TyAlg.foldBy_push d _ _ h)
 
 theorem Ty.sorted_pull : (t : Ty) → Ty.sorted (T.push d) t = true → Ty.sorted T t = true
   | .tuple ts, h => by
@@ -220,13 +238,6 @@ theorem Ty.isStructureFree_pull : (t : Ty) → Ty.isStructureFree (T.push d) t =
   | .dsl k a, h => by simpa using h
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ | .param _, _ => rfl
 termination_by t => t.size T
-
-theorem Ty.isStructureFree_push {t : Ty} (hw : t.within T.has = true) (h : Ty.isStructureFree T t = true) :
-    Ty.isStructureFree (T.push d) t = true :=
-  (TyAlg.foldBy_push d _ _ hw).trans h
-
-theorem Ty.sorteds_push {ts : List Ty} (hw : ∀ t ∈ ts, t.within T.has = true) : Ty.sorteds (T.push d) ts = Ty.sorteds T ts := by
-  simpa using Ty.sorted_push d (Ty.within_tuple.2 hw)
 
 end push
 
@@ -311,10 +322,10 @@ theorem Ty.embeddable_tuple {ts : List Ty} : (Ty.tuple ts).embeddable T = true �
     Ty.isStructureFrees_iff]
   exact ⟨fun h t ht => ⟨h.1 t ht, h.2 t ht⟩, fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩⟩
 
-theorem Ty.embeddable_push (d : CheckedDecl T.has) {t : Ty} (h : t.within T.has = true) :
-    Ty.embeddable (T.push d) t = Ty.embeddable T t := by
-  rw [Ty.embeddable, Ty.embeddable, Ty.sorted_push d h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
-    Ty.structureFreeAlg.fold_push d h]
+theorem Ty.embeddable_le {T' : TypeTable} (hT : T.Le T') {t : Ty} (h : t.within T.has = true) :
+    Ty.embeddable T' t = Ty.embeddable T t := by
+  rw [Ty.embeddable, Ty.embeddable, Ty.sorted_le hT h, Ty.isStructureFree_eq_fold, Ty.isStructureFree_eq_fold,
+    Ty.structureFreeAlg.fold_le hT h]
 
 theorem comparable_of_embeddable (t : Ty) (h : t.embeddable T = true) : t.comparable T = true :=
   Ty.comparable_of_sorted t (sorted_of_embeddable t h) (isStructureFree_of_embeddable t h)

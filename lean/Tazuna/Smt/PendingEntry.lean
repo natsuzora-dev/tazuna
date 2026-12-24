@@ -27,7 +27,7 @@ theorem LayoutFacts.relV_entry {L : Layout T} {v : ServiceV T} (lf : LayoutFacts
     congrArg Sigma.fst (lf.sem_eq.trans (Ty.semAltsWith_isStructureFree (D := Dsl.val T) (fun _ => rfl) _ hsf))
   have hy : Adt.toAlts (n := .declared .pending) (args := []) y =
       cast (congrArg (fun vs => (Ty.semAltsWith (Dsl.val lf.table) lf.table vs).1) lf.altsAt.symm)
-        (Ty.upAlts (T := lf.table) _ hsf' (Ty.pullAlts lf.decl hw (cast e y))) := by
+        (Ty.upAlts (T := lf.table) _ hsf' (Ty.pullAlts (T.le_push lf.decl) hw (cast e y))) := by
     simp only [Adt.toAlts, Ty.upAlts, Ty.pullAlts]
     exact eq_of_heq ((cast_heq _ _).trans
       ((cast_heq _ _).trans ((cast_heq _ _).trans ((cast_heq _ _).trans (cast_heq _ _)))).symm)
@@ -39,9 +39,12 @@ theorem LayoutFacts.relV_entry {L : Layout T} {v : ServiceV T} (lf : LayoutFacts
   refine (altsRelMem_cast dd 0 lf.altsAt.symm _ w).trans ?_
   refine (altsRel_up (T := lf.table) dd 0 _ hsf' _ w _ _
     (fun _ _ t _ hs z u => relV_up_iff (L := L.toLayoutTypes.bare) t hs z u)).trans ?_
-  refine (altsRel_pull lf.decl dd 0 _ hw _ w _ _
-    (fun _ _ t _ hwt z u => relWith_pull lf.decl t hwt z u)).trans ?_
+  refine (altsRel_pull (T.le_push lf.decl) dd 0 _ hw _ w _ _
+    (fun _ _ t _ hwt z u => relWith_pull (T.le_push lf.decl) t hwt z u)).trans ?_
   exact (altsRel_up (T := T) dd 0 _ hsf _ w _ _ (fun _ _ t _ hs z u => relV_up_iff (T := T) t hs z u)).symm
+
+theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
+  obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
 
 section
 variable {ds : List (String × ExternalHandle)} {e : Ty} {L : Layout T}

@@ -487,10 +487,10 @@ def BoundObligation (L : Layout T) (v : ServiceV T) [Runnable v]
 theorem questions_bound [Runnable v] {chk : Checked v}
     {senv : ServiceEnv L v lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∃ q ∈ qs, q.target = none ∧ q.ask = (stepAsk L v senv chk coded inp).bound := by
+    ∃ q ∈ qs, q.target = none ∧ q.goalFalse = false ∧ q.ask = (stepAsk L v senv chk coded inp).bound := by
   simp only [questions] at hq
   obtain ⟨-, rfl⟩ := hq
-  exact ⟨_, List.mem_cons_self .., rfl, rfl⟩
+  exact ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩
 
 theorem question_fault [Runnable v] (chk : Checked v)
     (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)

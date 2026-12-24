@@ -14,8 +14,9 @@ Dir       Linter
 Enum      Linter
 Trust     Linter
 Wire      Linter
-Ir        Linter Version Sha256 Enum Wire
-Semantics Linter Ir Enum
+Image     Linter Wire
+Ir        Linter Version Sha256 Enum Wire Image
+Semantics Linter Image Ir Enum
 Trace     Linter Ir Semantics Wire
 Smt       Linter Toolchain Sha256 Dir Ir Semantics
 Explore   Linter Ir Semantics Trace

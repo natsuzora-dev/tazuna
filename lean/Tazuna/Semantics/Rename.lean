@@ -4,7 +4,7 @@ import Tazuna.Semantics.Lists
 
 namespace Tazuna.Ir
 
-variable {T T' : Signatures}
+variable {T T' : TypeTable}
 
 structure PartialBijection where
   rel : Nat → Nat → Prop
@@ -493,6 +493,9 @@ theorem Ty.rel0_deq {R : ValRen} : (t : Ty) → t.comparable T = true → t.comp
   | .fn .., hc, _, _, _, _, _, _, _ => by simp at hc
 termination_by t => t.size T
 
+section
+variable {T T' : Signatures}
+
 /-- Functions written at one site whose captured values relate, as Erlang compares two funs: by their code and their
 environment. A site is the same in two programs where its name is. -/
 inductive Closure.Rel (R : ValRen) {t : Ty} : Closure T t → Closure T' t → Prop
@@ -572,7 +575,7 @@ structure RuleV.Rel {t : Ty} (x : RuleV T t) (y : RuleV T' t) : Prop where
   holds : Fun.Rel R x.holds y.holds
 
 /-- Outside callers relate by their values, the service itself trivially. -/
-def Side.CallersRel : (s : Side) → s.Callers T → s.Callers T' → Prop
+def Side.CallersRel {T T' : TypeTable} : (s : Side) → s.Callers T → s.Callers T' → Prop
   | .outside c, xs, ys => Ty.rel0 R (.list c) xs.1 ys.1
   | .own, _, _ => True
 
@@ -763,6 +766,10 @@ theorem Multi.map_iff {f : β → α} {f' : β' → α'} {g' : α' → β'} (hfg
   · rintro ⟨zs, h, hz⟩
     exact ⟨zs.map f', forall2_map_iff.2 h, hz.map f'⟩
 
+/-- Relating a list's images is relating the list by the relation at each image. -/
+theorem Multi.map_left_iff {r : α → β' → Prop} {f : β → α} {xs : List β} {ys : List β'} : Multi r (xs.map f) ys ↔ Multi (fun a b => r (f a) b) xs ys :=
+  exists_congr fun _ => and_congr forall2_map_left_iff Iff.rfl
+
 end Up
 
 theorem forall2_congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a b ↔ r' a b) :
@@ -883,5 +890,6 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree T = true) 
     exact Iff.rfl
 termination_by t => t.size T
 
-end Tazuna.Ir
+end
 
+end Tazuna.Ir

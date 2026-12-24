@@ -100,6 +100,14 @@ def eachVariant (c : List (List Shape) → List Ty → Bool) (rows : List (List 
   | [] => true
   | a :: vs => c (specialize k a.tys.length rows) (a.tys ++ ts) && eachVariant c rows ts (k + 1) vs
 
+theorem eachVariant_congr {c c' : List (List Shape) → List Ty → Bool} {rows : List (List Shape)} {ts : List Ty} :
+    (k : Nat) → (vs : List (Alt Ty)) → (∀ a ∈ vs, ∀ r, c r (a.tys ++ ts) = c' r (a.tys ++ ts)) →
+    eachVariant c rows ts k vs = eachVariant c' rows ts k vs
+  | _, [], _ => rfl
+  | k, a :: vs, h => by
+    simp only [eachVariant, h a (List.mem_cons_self ..),
+      eachVariant_congr (k + 1) vs fun b hb => h b (List.mem_cons_of_mem _ hb)]
+
 def covers (T : TypeTable) : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
@@ -495,10 +503,10 @@ end
 /-! A property of every construct an expression names. The body of a site it names is another definition's. -/
 
 section
-variable {Gl : Ty → Type} {S : List Ty → Ty → Type} (W : NodeRef → Prop)
+variable {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type} (W : R → Prop)
 
 mutual
-def ExprAt.Placed {Γ : List Ty} {t : Ty} : ExprAt T Gl S NodeRef Γ t → Prop
+def ExprAt.Placed {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
   | .prim _ _ _ pl => W pl.ref
   | .ctor _ es pl | .tuple es pl => W pl ∧ ExprsAt.Placed es
@@ -511,23 +519,23 @@ def ExprAt.Placed {Γ : List Ty} {t : Ty} : ExprAt T Gl S NodeRef Γ t → Prop
   | .case e cs _ pl => W pl ∧ ExprAt.Placed e ∧ ClausesAt.Placed cs
   | .list items pl => W pl ∧ ItemsAt.Placed items
   | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.Placed env
-def ExprsAt.Placed {Γ ts : List Ty} : ExprsAt T Gl S NodeRef Γ ts → Prop
+def ExprsAt.Placed {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → Prop
   | .nil => True
   | .cons e es => ExprAt.Placed e ∧ ExprsAt.Placed es
-def ItemsAt.Placed {Γ : List Ty} {t : Ty} : ItemsAt T Gl S NodeRef Γ t → Prop
+def ItemsAt.Placed {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → Prop
   | .nil => True
   | .cons e es => ExprAt.Placed e ∧ ItemsAt.Placed es
-def PatchAt.Placed {Γ ts : List Ty} : PatchAt T Gl S NodeRef Γ ts → Prop
+def PatchAt.Placed {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → Prop
   | .nil => True
   | .keep rest => PatchAt.Placed rest
   | .set e rest => ExprAt.Placed e ∧ PatchAt.Placed rest
-def ClausesAt.Placed {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S NodeRef Γ t r sh ne → Prop
+def ClausesAt.Placed {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S R Γ t r sh ne → Prop
   | .nil => True
   | .cons _ body rest => ExprAt.Placed body ∧ ClausesAt.Placed rest
   | .guarded _ g body rest => ExprAt.Placed g ∧ ExprAt.Placed body ∧ ClausesAt.Placed rest
 end
 
-def Code.Placed {T : Signatures} (D : Code T) : Prop :=
+def Code.Placed {T : Signatures} (W : NodeRef → Prop) (D : Code T) : Prop :=
   (∀ {t : Ty} (g : T.Global t), (D.global g).Placed W) ∧
     ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t), W (D.site s).ref ∧ (D.site s).body.Placed W
 

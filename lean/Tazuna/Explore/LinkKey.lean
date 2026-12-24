@@ -184,7 +184,9 @@ section Node
 variable {R : Renaming}
 
 theorem ctrs_multi {a b : Node v} (h : NodeRen R a b) : Multi R.ctr.rel a.ctrs b.ctrs := by
-  obtain ⟨⟨hdata, hms, hpend, -⟩, hshown, hwatch⟩ := h
+  obtain ⟨hst, hshown, hwatch⟩ := h
+  have hpend := hst.pending
+  obtain ⟨hdata, hms, -⟩ := hst
   unfold Node.ctrs stateLeaves
   refine (((leaves_multi _ _ _ hdata).append (machineLeaves_multi hms)).append
     (Multi.flatMap (fun p q h => pendingLeaves_multi h) (Multi.of_forall2 hpend))).append ?_ |>.append ?_
@@ -234,7 +236,9 @@ theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {d e : Ty} (hR : �
 theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
   obtain ⟨R, hmo, hwo, hr⟩ := h
   have hctrs := ctrs_multi hr
-  obtain ⟨⟨hdata, hms, hpend, hnow, hfresh, hnext⟩, hshown, hwatch⟩ := hr
+  obtain ⟨hst, hshown, hwatch⟩ := hr
+  have hpend := hst.pending
+  obtain ⟨hdata, hms, -, hnow, hfresh, hnext⟩ := hst
   have hsh : R.ctr.shift = -a.state.now - -b.state.now := by
     have : b.state.now = a.state.now + R.ctr.shift := hnow
     omega

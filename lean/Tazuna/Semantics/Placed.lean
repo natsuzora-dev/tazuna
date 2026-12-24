@@ -27,16 +27,8 @@ theorem ExprAt.placed_collect {α : Type} {v : Visit T k α} {Q : α → Prop}
     ClausesAt.collect_cons, ClausesAt.collect_guarded, List.mem_append, List.not_mem_nil] at ha
   all_goals grind
 
-theorem ExprAt.placed_true {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : e.Placed fun _ => True := by
-  revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed fun _ => True) (motive_2 := fun _ _ es => es.Placed fun _ => True)
-    (motive_3 := fun _ _ es => es.Placed fun _ => True) (motive_4 := fun _ _ p => p.Placed fun _ => True)
-    (motive_5 := fun _ _ _ _ _ cs => cs.Placed fun _ => True)
-  all_goals intros
-  all_goals simp_all [ExprAt.Placed, ExprsAt.Placed, ItemsAt.Placed, PatchAt.Placed, ClausesAt.Placed]
-
 theorem Code.placed_true (D : Code T) : D.Placed fun _ => True :=
-  ⟨fun g => (D.global g).placed_true, fun s => ⟨trivial, (D.site s).body.placed_true⟩⟩
+  ⟨fun g => (D.global g).placed_of_all fun _ => trivial, fun s => ⟨trivial, (D.site s).body.placed_of_all fun _ => trivial⟩⟩
 
 theorem Code.placed_body {D : Code T} (h : D.Placed W) (k : Nat) (hk : k < T.size) : (D.body k hk).Placed W :=
   D.body_of (Q := fun e => e.Placed W) h.1 (fun s => (h.2 s).2) k hk

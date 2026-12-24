@@ -20,7 +20,7 @@ def Var.get : {Γ : List Ty} → {t : Ty} → Var Γ t → Ty.dens T Γ → t.de
   | _ :: _, _, .there v, (_, xs) => v.get xs
 
 section
-variable {T' : Signatures} {D D' : Dsl → List Ty → Carrier}
+variable {T T' : TypeTable} {D D' : Dsl → List Ty → Carrier}
 
 namespace Dens
 
@@ -183,15 +183,6 @@ theorem flatten_mapMem_multi {β : Type} {Q : β → β → Prop} : {ts : List T
   | _ :: _, _, _, _, h, (x, xs), (y, ys), hr => by
     simp only [Dens.mapMem_cons, List.flatten_cons]
     exact (h _ _ x y hr.1).append (flatten_mapMem_multi (fun t m => h t (List.mem_cons_of_mem _ m)) xs ys hr.2)
-
-/-- A test over a tuple's values reads related tuples alike when it reads each pair of related values alike. -/
-theorem all_rel2 : {ts : List Ty} → {p q : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → Bool} →
-    {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D T t).1 → Prop} → (∀ t m a b, r t m a b → p t m a = q t m b) →
-    {x y : (Ty.semsWith D T ts).1} → Dens.Rel2 ts r x y → Dens.all ts x p = Dens.all ts y q
-  | [], _, _, _, _, (), (), _ => rfl
-  | _ :: _, _, _, _, h, (x, xs), (y, ys), hr => by
-    simp only [Dens.all]
-    rw [h _ _ x y hr.1, all_rel2 (fun t m => h t (List.mem_cons_of_mem _ m)) hr.2]
 
 /-- Related tuples read alike by readers that read each pair of related values alike. -/
 theorem mapMem_rel2 {β : Type} : {ts : List Ty} → {f g : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → β} →

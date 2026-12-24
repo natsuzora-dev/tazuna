@@ -156,16 +156,26 @@ theorem NoModel.reach_sound {g : BehaviorTarget}
   reachCert_sound (c.checked s.v s.mem) s.senv nm.ok ht hlen hin
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
-theorem NoModel.break_sound {g : FaultTarget}
-    {asks : KindAnswers s.L s.v (c.checked s.v s.mem) s.senv s.coded}
-    (nm : NoModel s (breakCube s.L s.v s.senv g) (breakDead g asks))
-    (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
+/-- prove's answers show that no step that takes `k` breaks the target. -/
+def Answered.breakDead (r : Answered T) (g : FaultTarget) (k : PickKind r.sv.v) : Bool :=
+  r.read.kinds.toSigma.all fun p => p.1.pick != k || p.2.targetUnsat g
+
+theorem Answered.breakDead_dead {r : Answered T} (t : r.Trusted) {g : FaultTarget} {k : PickKind r.sv.v} (h : r.breakDead g k = true) :
+    BreakDead r.sv.L g k := fun κ hw hk => by
+  refine Answered.safe_of (r := r) (K := fun κ => κ.pick = k) (fun p hp hpk => ?_) κ hw hk
+  obtain ⟨_, hb⟩ := t.unit hp
+  have := List.all_eq_true.1 h p hp
+  exact (hb.noFault (by simpa [hpk] using this)).only fun _ _ => .inl
+
+theorem NoModel.break_sound {r : Answered T} {g : FaultTarget}
+    (nm : NoModel r.sv (breakCube r.sv.L r.sv.v r.sv.senv g) (r.breakDead g))
+    (t : r.Trusted) (ht : nm.Trusted) {ys : List (Input r.sv.v)} {x : Input r.sv.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
-    (hin : RunIn s.L s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
-    (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init s.v) (ys ++ [x])) {f : Fault}
-    (hf : (step s.v (run s.v (Step.State.init s.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
-  breakCert_sound (c.checked s.v s.mem) s.senv (c.equivariant s.v s.mem) s.initHolds s.init hkinds nm.ok ht hlen hin
-    (fun a ha => has (.run a) (by simp [breakAssumes, ha])) hf
+    (hin : RunIn r.sv.L r.sv.v (r.c.checked r.sv.v r.sv.mem).callerStructureFree (Step.State.init r.sv.v) (ys ++ [x]))
+    (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init r.sv.v) (ys ++ [x])) {f : Fault}
+    (hf : (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
+  breakCert_sound (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (r.c.equivariant r.sv.v r.sv.mem) r.sv.initHolds r.sv.init
+    (fun _ => Answered.breakDead_dead t) nm.ok ht hlen hin (fun a ha => has (.run a) (by simp [breakAssumes, ha])) hf
 
 end
 
@@ -294,25 +304,14 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-def breakAnyDead {L : Layout T} {v : ServiceV T} [Runnable v]
-    {chk : Checked v} {lf : LayoutFacts v}
-    {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
-    (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L v chk senv coded)) :
-    IO (Except String (List Bool)) := do
-  let ts ← xs.zipIdx.mapM fun (e, k) => do
-    let q := e.ask.toQuestionEnv
-    let r : Request := .kind q solver.header ⟨q.targetsPrefix solver.header, rfl⟩ .breaksAny
-    IO.asTask (prio := .dedicated) do allUnsat solver inputs [((QName.breaks si k).words, r)]
-  return (← waitAll ts).mapM id
-
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
-behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
+behavior target, of `breakCube` and `Answered.breakDead` for a fault target. A run it found carries the answer of the trace
 builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
-  | brk (g : FaultTarget) (asks : KindAnswers s.L s.v (c.checked s.v s.mem) s.senv s.coded) {cube : CubeFn s.L s.v s.senv}
-    {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L s.v s.senv g) (hd : dead = breakDead g asks)
+  | brk (g : FaultTarget) {o : Only} (read : ServiceRead s o) {cube : CubeFn s.L s.v s.senv}
+    {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L s.v s.senv g) (hd : dead = Answered.breakDead ⟨s, o, read⟩ g)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
 def Searched.target {c : CheckedSpec T W} {s : CheckedService c} : Searched s → Target
@@ -322,7 +321,7 @@ def Searched.target {c : CheckedSpec T W} {s : CheckedService c} : Searched s �
 /-- What a target's search came to, as explore's is: its fields come from the search's end, as its theorem
 reads it; and the trace of a run it found. -/
 def Searched.later {c : CheckedSpec T W} {s : CheckedService c} (file : String) (firing : List Assumed) :
-    (res : Searched s) → Later (T := T) res.target × Option TraceFile
+    (res : Searched s) → Later res.target × Option TraceFile
   | .reach _ _ (.found d b) => (.met .search (tracePath file) d (), some b.out)
   | .reach _ _ (.noModel nm) => (.looked (.searched nm.certs.length (deadAssumes firing)), none)
   | .brk _ _ _ _ (.found d b) => (.met .search (tracePath file) d b.out.2, some b.out.1)
@@ -330,31 +329,28 @@ def Searched.later {c : CheckedSpec T W} {s : CheckedService c} (file : String) 
   | .reach _ _ (.undecided u _) => (.opened (u.whole .search), none)
   | .brk _ _ _ _ (.undecided u _) => (.opened (u.whole .search), none)
 
-def searchStage (r : Session) (p : Proven r.spec.checked) (e : Explored r.spec.checked) :
+def searchStage (r : Session) (e : Explored r.spec.checked) :
     CliM (Option (List (ServiceTargets r.spec.checked))) := do
   let cm := r.cm
   let opts := r.opts
   let c := r.spec.checked
   let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
-  let inputs := p.inputs
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
-  -- and the target with it, and the target as it is for any other. The job that asks which kinds break no fault target
-  -- starts ahead of every target's job.
-  let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (JudgedTarget sv.v)))) :=
+  -- and the target with it, and the target as it is for any other.
+  let asked : Batch (Array ((run : ServiceTargets c) × Array (Except String (JudgedTarget run.sv.v)))) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1
-    let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (JudgedTarget sv.v)))) :=
+    let mut batch : Batch (Array ((run : ServiceTargets c) × Array (Except String (JudgedTarget run.sv.v)))) :=
       pure #[]
     for run in e.services do
       let sv := run.sv
-      let si := sv.place
       let v := sv.v
       let L := sv.L
       let taken := run.targets.filter (·.flow matches .toSearch ..)
       let unchanged (t : JudgedTarget v) : IO (Except String (JudgedTarget v)) := pure (.ok t)
       if taken.isEmpty then
-        batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
+        batch := (fun xs rs => xs.push ⟨run, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
         continue
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd r.program res.target) (e : Later res.target) :
@@ -362,63 +358,32 @@ def searchStage (r : Session) (p : Proven r.spec.checked) (e : Explored r.spec.c
         let file := traceFile v res.target.exampleOf
         let (l, tr) := res.later file v.timerAssumptions
         { toAimed := ⟨res.target, o⟩, flow := .searched p e l, testInput := tr.map (file, ·) }
-      -- Which kinds' steps break no fault target, asked once for the service's fault targets.
-      -- The kinds' steps, built once for the service's fault targets.
-      let ks : {xs // xs = kindAsks L v (c.checked sv.v sv.mem) sv.senv sv.coded} :=
-          ⟨kindAsks L v (c.checked sv.v sv.mem) sv.senv sv.coded, rfl⟩
-      let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String (List Bool))) ←
-        if hf : taken.any (·.target matches .fault _) then do
-          let t ← pool.start (breakAnyDead solver inputs si ks.1)
-          pure fun _ => t
-        else pure fun hf' => absurd hf' hf
-      let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (JudgedTarget v)) :=
-        match t, ht with
-        | ⟨⟨.behavior g, o⟩, .toSearch p _ e, _⟩, _ => do
+      let job (t : JudgedTarget v) : IO (Except String (JudgedTarget v)) :=
+        match t with
+        | ⟨⟨.behavior g, o⟩, .toSearch p _ e, _⟩ => do
           return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L v sv.senv g)
               (fun _ _ => ⟨_, rfl⟩) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
-        | ⟨⟨.fault g, o⟩, .toSearch p h' e, _⟩, ht =>
-          let asks : IO (Except String (KindAnswers L v (c.checked sv.v sv.mem) sv.senv sv.coded)) := do
-            match ← IO.ofExcept (← IO.wait (anyDead (List.any_eq_true.2 ⟨_, List.mem_filter.2 ⟨ht, rfl⟩, rfl⟩))) with
-            | .error m => return .error m
-            | .ok any =>
-              let ts ← (ks.1.zipIdx.zip any).mapM fun ((e, k), a) => do
-                let q := e.ask.toQuestionEnv
-                if a || q.breakFolds g then return none
-                let r : Request := .kind q solver.header ⟨q.targetsPrefix solver.header, rfl⟩ (.breaks g)
-                some <$> IO.asTask (prio := .dedicated) do allUnsat solver inputs [((QName.brk si ti k).words, r)]
-              let mut brk : Array Bool := #[]
-              for t in ts do
-                match t with
-                | none => brk := brk.push false
-                | some t => match ← IO.ofExcept (← IO.wait t) with
-                  | .error m => return .error m
-                  | .ok u => brk := brk.push u
-              pure (.ok (ks, any, brk.toList))
-          do
-            match ← asks with
-            | .error m => pure (.error m)
-            | .ok asks =>
-              let res ← searchDepths solver sv (Target.fault g).idInService builders ds (breakCube L v sv.senv g)
-                (fun B ps => breakCube_some ps.2 B) (breakDead g asks)
-                (Built.of (breakTrace (c.checked v sv.mem) g))
-              pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
-        | ⟨⟨.deadline _, _⟩, .toSearch _ h _, _⟩, _ => absurd rfl (Target.route_search h _)
-        | t, _ => unchanged t
-      batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*>
-        Batch.all (run.targets.attach.zipIdx.toArray.map fun (⟨t, ht⟩, ti) => job t ht ti)
+        | ⟨⟨.fault g, o⟩, .toSearch p _ e, _⟩ => do
+          return (← searchDepths solver sv (Target.fault g).idInService builders ds (breakCube L v sv.senv g)
+              (fun B ps => breakCube_some ps.2 B) (Answered.breakDead ⟨sv, run.o, run.read⟩ g)
+              (Built.of (breakTrace (c.checked v sv.mem) g))).map fun res => searched (.brk g run.read rfl rfl res) o p e
+        | ⟨⟨.deadline _, _⟩, .toSearch _ h _, _⟩ => absurd rfl (Target.route_search h _)
+        | t => unchanged t
+      batch := (fun xs rs => xs.push ⟨run, rs⟩) <$> batch <*>
+        Batch.all (run.targets.toArray.map job)
     batch.start pool⟩
   let some results ← runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ asked
     | return none
   let mut services : Array (ServiceTargets c) := #[]
-  for ⟨sv, rs⟩ in results do
-    let mut targets : Array (JudgedTarget sv.v) := #[]
+  for ⟨run, rs⟩ in results do
+    let mut targets : Array (JudgedTarget run.sv.v) := #[]
     for res in rs do
       let t ← match res with
         | .ok r => pure r
         | .error m => return ← stop m
       targets := targets.push t
-    services := services.push ⟨sv, targets.toList⟩
+    services := services.push { run with targets := targets.toList }
   return some services.toList
 
 end Tazuna.Cli

@@ -190,18 +190,6 @@ theorem within_runIn [Runnable v] (chk : Checked v) (he : v.Equivariant) (senv :
     intro s hk ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
     exact ih _ (hk.step he hx) hxs hins (within_fits chk senv (coded := coded) hk hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.pick_of_decode {n : Nat} {M : SolverModel}
-    {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {x : Input v} (h : inp.decode M L hc = some x) :
-    inp.kind.pick = x.pick := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
-  cases kd with
-  | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
-  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query h; rfl
-  | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response h; rfl
-  | event => obtain ⟨_, rfl, -⟩ := decode_event h; rfl
-  | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
-  | timer j => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl
-
 inductive Cover (v : ServiceV T) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
     List (PickKind v) → Prop
   | leaf {ps : List (PickKind v)} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps

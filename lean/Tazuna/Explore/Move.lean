@@ -1,4 +1,5 @@
 import Tazuna.Explore.Link
+import Tazuna.Semantics.BoundedRel
 import Tazuna.Trace.ReplayOk
 import Tazuna.Trace.Write
 
@@ -132,7 +133,7 @@ theorem pendingLeaves_rel {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
 
 theorem stateLeaves_rel {s s' : State v} (h : StateRen R s s') : Multi Q (stateLeaves leaf s) (stateLeaves leaf s') :=
   ((leavesIn_rel hleaf _ _ _ h.1).append (machineLeaves_rel hleaf h.2.1)).append
-    (Multi.flatMap (fun _ _ hab => pendingLeaves_rel hleaf hab) (Multi.of_forall2 h.2.2.1))
+    (Multi.flatMap (fun _ _ hab => pendingLeaves_rel hleaf hab) (Multi.of_forall2 h.pending))
 
 end StateLeaves
 
@@ -540,7 +541,7 @@ theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
     have hd := domainOf_rel hmo h sc hts .query none (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Renaming.query i hc hx)
       (cands_rel hd _ _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ _ hcaller)
-  · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
+  · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.pending
     have htys := Trace.atShapes_tys (ha p hp)
     obtain ⟨id, snd, ext, xr⟩ := p
     obtain ⟨id', snd', ext', xr'⟩ := q
@@ -555,92 +556,6 @@ theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs
-
-section Written
-variable {P : ValRen} (n : Option Nat)
-
-theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
-
-theorem Ty.maxItemsOk_rel : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y → Ty.maxItemsOk n t x = Ty.maxItemsOk n t y
-  | .list t, xs, ys, h => by
-    have h' : Forall2 (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_list.1 h
-    simp only [Ty.maxItemsOk, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
-  | .bag t, xs, ys, h => by
-    have h' : Multi (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_bag.1 h
-    simp only [Ty.maxItemsOk, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
-  | .table k w, x, y, h => by
-    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := Ty.relWith_table.1 h
-    have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
-        y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
-      Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel k he.1, Ty.maxItemsOk_rel w he.2]) h'
-    simp only [Ty.maxItemsOk, Multi.length_eq h', ha]
-  | .tuple ts, _, _, h => by
-    rw [Ty.maxItemsOk_tuple, Ty.maxItemsOk_tuple]
-    exact Dens.all_rel2 (fun t _ a b hab => Ty.maxItemsOk_rel t hab) (Ty.relWith_tuple.1 h)
-  | .adt i a, _, _, h => by
-    rw [Ty.maxItemsOk_adt, Ty.maxItemsOk_adt]
-    exact Alts.rel2_view (S := Eq) (F := fun _ z => Ty.maxItemsOks n _ z) (G := fun _ z => Ty.maxItemsOks n _ z)
-      (fun v a b hab => Dens.all_rel2 (fun t _ a b hab => Ty.maxItemsOk_rel t hab) hab) _ _ (Ty.relWith_adt.1 h)
-  | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .span, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
-  | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => by simp only [Ty.maxItemsOk]
-termination_by t => t.size T
-
-theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
-  | .list t, xs, ys, h => by
-    have h' : Forall2 (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_list.1 h
-    simp only [Ty.named, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
-  | .bag t, xs, ys, h => by
-    have h' : Multi (Ty.rel0 P t) (xs : List (t.den0 T)) (ys : List (t.den0 T)) := Ty.relWith_bag.1 h
-    simp only [Ty.named, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
-  | .table k w, x, y, h => by
-    have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := Ty.relWith_table.1 h
-    have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
-        y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
-      Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel n k he.1, Ty.maxItemsOk_rel n w he.2]) h'
-    simp only [Ty.named, Multi.length_eq h', ha]
-  | .tuple _, _, _, h | .adt .., _, _, h | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .span, _, _, h
-  | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.maxItemsOk_rel n _ h
-
-theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base T ts).1} →
-    Ty.relsWith (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
-  | _, [], _, _, _ => rfl
-  | j, t :: ts, x, y, h => by
-    have hf : w.field j t x.1 = w.field j t y.1 := by
-      unfold Written.field
-      split
-      · exact Ty.named_rel _ _ t h.1
-      · exact Ty.maxItemsOk_rel _ t h.1
-    exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
-
-theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base T vs).1} →
-    Alts.Rel2 (fun _ a b => Ty.relsWith (Dsl.rel0 P) P _ a b) x y → w.alts vs x = w.alts vs y
-  | [], x, _, _ => nomatch x
-  | _ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 _ h
-  | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-
-theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0 T} → Ty.rel0 P t x y →
-    w.data t x = w.data t y
-  | .adt _ _, _, _, h => Written.alts_rel w _ (Ty.relWith_adt.1 h)
-  | .list _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .tuple _, _, _, h | .int, _, _, h | .str, _, _, h
-  | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
-  | .dsl .., _, _, h => Ty.maxItemsOk_rel w.maxItems _ h
-
-theorem Written.instances_rel (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → {l l' : Step.Machines ms} →
-    Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
-  | [], .nil, .nil, _ => rfl
-  | m :: ms, .cons l _, .cons l' _, h => by
-    replace h := Step.Machines.renaming_cons.1 h
-    have ha : (l.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) =
-        l'.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state :=
-      forall2_all_eq (fun _ _ hi => by rw [Ty.maxItemsOk_rel w.maxItems m.key hi.1, Ty.maxItemsOk_rel w.maxItems m.state hi.2]) h.1
-    simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
-
-theorem Written.state_ren (w : Written) {v : ServiceV T} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
-    w.state s = w.state s' := by
-  simp only [Written.state, Written.data_rel w _ h.1, Written.instances_rel w _ h.2.1]
-
-end Written
 
 section Moves
 variable {v : ServiceV T} {R : Renaming}
@@ -671,7 +586,7 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
   | clock _ => rfl
   | timer _ _ => rfl
   | @response to to' w w' hto hw =>
-    have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.2.2.1
+    have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.pending
     cases hw with
     | mk hxy =>
       simp only [inputKind]
@@ -816,7 +731,7 @@ theorem move_rel [Runnable v] (w : Written) (ho : v.Equivariant) (hmo : R.ctr.Mo
     rcases oc with _ | (_ | _ | _ | _ | _) <;>
       rcases oc' with _ | (_ | _ | _ | _ | _) <;>
       first | exact .none | exact .some h | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
-      (dsimp only; rw [Written.state_ren w hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+      (dsimp only; rw [Written.state_rel w (ho.stepRel R.ctr).machines.rel hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hx hr, hw.2⟩)
   · show (step v a.state x).outcome = .accepted ↔ (step v b.state x').outcome = .accepted
     revert hro

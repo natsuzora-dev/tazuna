@@ -116,10 +116,10 @@ theorem bind_fill_isSome {α : Type} (g : α → Option (List Val)) (xs : List �
     exact ⟨fun hn => ⟨(mapM_isSome_iff g xs).1 (by simp [h]), hn⟩, fun hh => hh.2⟩
 
 section
-variable {L : LayoutTypes} {D : Dsl → List Ty → Prop} {caps : List (Ty × Nat)}
+variable {L : LayoutTypes} {D : Dsl → List Ty → Carrier} {caps : List (Ty × Nat)}
 
-theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
-    (∀ t ∈ ts, ∀ y : t.den T, (∀ p ∈ Ty.sizes t y, p ∈ caps) → FitsV L.count t y) →
+theorem fitsVs_of_sizes : (ts : List Ty) → (x : (Ty.semsWith D T ts).1) →
+    (∀ t ∈ ts, ∀ y : (Ty.semWith D T t).1, (∀ p ∈ Ty.sizes t y, p ∈ caps) → FitsV L.count t y) →
     (∀ p ∈ (Dens.mapMem ts x fun t _ z => Ty.sizes t z).flatten, p ∈ caps) → FitsVs L.count ts x
   | [], _, _, _ => trivial
   | t :: ts, (x, xs), ih, hs => by
@@ -128,7 +128,7 @@ theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
       fitsVs_of_sizes ts xs (fun u hu => ih u (List.mem_cons_of_mem _ hu)) fun p hp => hs p (.inr hp)⟩
 
 theorem fitsV_of_sizes (hc : ∀ u, longestCap caps u ≤ L.count u) :
-    (t : Ty) → (x : t.den T) → (∀ p ∈ Ty.sizes t x, p ∈ caps) →
+    (t : Ty) → (x : (Ty.semWith D T t).1) → (∀ p ∈ Ty.sizes t x, p ∈ caps) →
     FitsV L.count t x
   | .list t, xs, hs => by
     simp only [Ty.sizes, List.mem_cons] at hs

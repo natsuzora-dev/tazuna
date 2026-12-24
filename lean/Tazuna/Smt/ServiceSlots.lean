@@ -15,7 +15,7 @@ open Tazuna.Ir
   (rootFuns v).flatMap (·.2.row U.lits.1)
 
 @[irreducible] def reachCaps (v : ServiceV T) : List (Ty × Nat) :=
-  (rootFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T) (.tuple r.2.Γ) (Ty.up (.tuple r.2.Γ) r.2.site.hΓ r.2.env)
+  (rootFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T.toTypeTable) (.tuple r.2.Γ) r.2.env
 
 /-- The collection types a value of the type holds, the type's own first. -/
 def Ty.collections (T : TypeTable) : Ty → List Ty

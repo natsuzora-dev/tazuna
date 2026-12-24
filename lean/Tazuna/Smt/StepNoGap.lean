@@ -413,13 +413,7 @@ theorem ownTarget_some {k : OwnKind T v.event} (hk : ⟨v.event, .own k⟩ ∈ r
 
 theorem shape_within {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shapes v) :
     (∀ t ∈ sh.fields, t.within T.has = true) ∧ (responseTy sh.result sh.rejection).within T.has = true := by
-  refine ⟨fun t ht => (List.mem_cons.1 ht).elim (fun h => ?_) (externalKind_within c hv (by simp [sh.owned]) t),
-    (Ty.within_fn.1 (site_within c sh.onResponse.2.site)).1 _ (by simp)⟩
-  subst h
-  simp only [Ty.within_tuple]
-  intro t ht
-  obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
-  exact ((c.within v hv).decl.machines m hm).1
+  exact ⟨shapeFields_within (c.within v hv) hsh, (Ty.within_fn.1 (site_within c sh.onResponse.2.site)).1 _ (by simp)⟩
 
 theorem shape_ground : ∀ sh ∈ shapes v, ∀ t ∈ sh.fields, t.paramsBelow 0 = true :=
   shapes_ground (c.ok v hv) fun x => (c.loaded.ok.2 x.site).1.below rfl

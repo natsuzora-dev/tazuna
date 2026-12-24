@@ -74,15 +74,15 @@ theorem Sorted_push {L : Layout T} (t : Ty) (h : t.within T.has = true) (w : Val
 
 theorem isStructureFree_push {t : Ty} (hw : t.within T.has = true) (h : Ty.isStructureFree T t = true) :
     Ty.isStructureFree lf.table t = true :=
-  lf.ofPush (Ty.isStructureFree_push (d := lf.decl) hw h)
+  lf.ofPush (Ty.isStructureFree_le (T.le_push lf.decl) hw h)
 
 theorem isStructureFreess_push {vs : List (Alt Ty)} (h : ∀ v ∈ vs, ∀ f ∈ v.fields, f.ty.within T.has = true) :
     Ty.isStructureFreess lf.table vs = Ty.isStructureFreess T vs :=
-  lf.ofPush (Ty.isStructureFreess_push lf.decl h)
+  lf.ofPush (Ty.isStructureFreess_le (T.le_push lf.decl) h)
 
 theorem sorteds_push {fs : List Ty} (hw : ∀ t ∈ fs, t.within T.has = true) (h : Ty.sorteds T fs = true) :
     Ty.sorteds lf.table fs = true :=
-  lf.ofPush ((Ty.sorteds_push lf.decl hw).trans h)
+  lf.ofPush ((Ty.sorteds_le (T.le_push lf.decl) hw).trans h)
 
 theorem sorted_pull (t : Ty) (h : Ty.sorted lf.table t = true) : Ty.sorted T t = true :=
   Ty.sorted_pull lf.decl t (lf.toPush (motive := fun T => Ty.sorted T.toTypeTable t = true) h)
@@ -163,7 +163,7 @@ theorem sem_eq : pendingEntry.sem lf.table = Ty.semAltsWith (Dsl.val T) T (pendi
   have hT := lf.structureFree_spec
   have hfold : Ty.semAltsWith Dsl.base lf.table (pendingAlts 0 lf.shapes) =
       Ty.semAltsWith Dsl.base T (pendingAlts 0 lf.shapes) := by
-    rw [lf.table_eq]; exact congrFun (Ty.semAlg.foldAlts_push lf.decl lf.fields_within) Dsl.base
+    rw [lf.table_eq]; exact congrFun (Ty.semAlg.foldAlts_le (T.le_push lf.decl) lf.fields_within) Dsl.base
   have hT' : Ty.isStructureFreess lf.table (pendingAlts 0 lf.shapes) = true := by
     rw [lf.isStructureFreess_push lf.fields_within]; exact hT
   rw [Ty.sem, pendingEntry, Ty.semWith_adt, lf.altsAt,

@@ -115,13 +115,6 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
     exact .inl ⟨rfl, fun M => TermTable.not_holds_of_folds (e ▸ hf) M⟩
   · exact .inr (by simp only [e]; rfl)
 
-variable {L} in
-theorem showsAsks_length [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : (showsAsks L gs inp a).length = gs.length := by
-  unfold showsAsks
-  simp only [List.length_map, List.length_zip, List.length_attach, TermTable.falses_eq, Nat.min_self]
-  exact (forall2_length (showsHits_keeps gs inp a _ (.refl _))).symm
-
 end
 
 section

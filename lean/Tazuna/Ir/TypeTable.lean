@@ -174,10 +174,15 @@ theorem lookup_push (n : DeclaredName) : (T.push d).lookup n = if d.name = n the
 theorem lookup_push_of_has {n : DeclaredName} (h : T.has n = true) : (T.push d).lookup n = T.lookup n := by
   rw [lookup_push, ite_eq_right]; rintro rfl; rw [d.fresh] at h; cases h
 
-theorem decl_push {n : TypeName} {e : TypeDecl} (h : T.decl n = some e) : (T.push d).decl n = some e :=
-  match n with
-  | .prelude _ => h
-  | .declared _ => (lookup_push_of_has (has_of_lookup h)).trans h
+/-- `T'` declares each type of `T` as `T` does, so a type within `T` means the same under both. -/
+structure Le (T T' : TypeTable) : Prop where
+  lookup : ∀ n, T.has n = true → T'.lookup n = T.lookup n
+
+theorem le_push (d : CheckedDecl T.has) : T.Le (T.push d) := ⟨fun _ h => lookup_push_of_has h⟩
+
+theorem Le.decl {T' : TypeTable} (h : T.Le T') : {n : TypeName} → {e : TypeDecl} → T.decl n = some e → T'.decl n = some e
+  | .prelude _, _, he => he
+  | .declared n, _, he => (h.lookup n (has_of_lookup he)).trans he
 
 end TypeTable
 
@@ -246,18 +251,18 @@ theorem TypeTable.wireKeys_nodup (T : TypeTable) (n : TypeName) (args : List Ty)
     rw [← e]; exact (decl_distinct hd).2.2 v hv
   · nofun
 
-theorem TypeDecl.altsAt_push {T : TypeTable} (d : CheckedDecl T.has) {n : TypeName} (hn : n.within T.has = true)
-    (args : List Ty) : TypeDecl.altsAt (T.push d) n args = TypeDecl.altsAt T n args := by
+theorem TypeDecl.altsAt_le {T T' : TypeTable} (h : T.Le T') {n : TypeName} (hn : n.within T.has = true)
+    (args : List Ty) : TypeDecl.altsAt T' n args = TypeDecl.altsAt T n args := by
   cases n with
   | prelude p => rfl
-  | declared n => simp only [altsAt_declared, TypeTable.lookup_push_of_has (show T.has n = true from hn)]
+  | declared n => simp only [altsAt_declared, h.lookup n hn]
 
 /-- Restriction: a declared type's variants before a push are those after it, or none (the pushed name has no
 declaration before it). -/
 theorem TypeDecl.altsAt_pull {T : TypeTable} (d : CheckedDecl T.has) (n : TypeName)
     (args : List Ty) : TypeDecl.altsAt T n args = TypeDecl.altsAt (T.push d) n args ∨ TypeDecl.altsAt T n args = [] := by
   cases hn : n.within T.has with
-  | true => exact .inl (altsAt_push d hn args).symm
+  | true => exact .inl (altsAt_le (T.le_push d) hn args).symm
   | false =>
     rcases altsAt_cases T n args with ⟨e, he, -⟩ | ⟨-, h⟩
     · rw [← TypeTable.decl_isSome, he] at hn; cases hn

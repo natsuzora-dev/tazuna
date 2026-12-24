@@ -308,10 +308,24 @@ theorem interpVariants_noParam (env env' : Env α) {d : TypeDecl} (h : d.noParam
 
 end
 
-theorem declsOf_push {l : List Declaration} {d : Declaration} (hf : Declaration.names l d.name = false) :
-    ∀ n, Declaration.names l n = true → A.declsOf (l ++ [d]) n = A.declsOf l n := fun n hn => by
-  rw [declsOf, declsFrom_append]
-  exact ite_eq_right fun e => by rw [e, hf] at hn; cases hn
+/-- Meanings `F` that read each declaration of `ds` from `F` itself are the ones its order builds. -/
+theorem declsFrom_unique {F : Decls α} {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
+    (∀ d ∈ ds, F d.name = A.entry (A.withPrelude F) d.decl) → (∀ n, N n = true → F n = S n) →
+    ∀ n, N n = true ∨ Declaration.names ds n = true → F n = A.declsFrom S ds n
+  | _, [], _, _, hS, n, hn => hS n (hn.resolve_right (by simp [Declaration.names]))
+  | S, d :: ds, h, hF, hS, n, hn => by
+    refine declsFrom_unique h.2.2 (fun e he => hF e (List.mem_cons_of_mem _ he)) (fun m hm => ?_) n ?_
+    · by_cases e : m = d.name
+      · subst e
+        rw [extend, ite_eq_left rfl, hF d List.mem_cons_self]
+        exact entry_congr (withPrelude_congr hS) h.2.1
+      · rw [extend, ite_eq_right e]
+        exact hS m (by simpa [Declaration.adding, Ne.symm e] using hm)
+    · simp only [Declaration.names, Declaration.adding, List.any_cons, Bool.or_eq_true] at hn ⊢
+      rcases hn with hn | hn | hn
+      · exact .inl (.inl hn)
+      · exact .inl (.inr hn)
+      · exact .inr hn
 
 /-- A declaration's meaning as a table keeps it: computed once where it reads no argument. -/
 inductive Meaning (α : Type u) where

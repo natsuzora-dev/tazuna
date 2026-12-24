@@ -201,8 +201,8 @@ def push (T : Signatures) (d : CheckedDecl T.has) : Signatures where
       obtain ⟨hw, hd, hf⟩ := h
       refine ⟨?_, ?_, ?_⟩
       · rw [TypeTable.has_push]; exact Ty.within_mono (fun n hn => by simp [Declaration.adding, hn]) _ hw
-      · rw [← hd]; exact TyAlg.foldBy_push d _ _ hw
-      · rw [← hf]; exact TyAlg.foldBy_push d _ _ hw
+      · rw [← hd]; exact TyAlg.foldBy_le (T.le_push d) _ _ hw
+      · rw [← hf]; exact TyAlg.foldBy_le (T.le_push d) _ _ hw
   places := T.places
   places_eq := T.places_eq
 

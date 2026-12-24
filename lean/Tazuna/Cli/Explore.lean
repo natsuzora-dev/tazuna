@@ -291,7 +291,7 @@ inductive ExploreFound (Met : Type) (Unmet : Prop) where
   | unmet (h : Unmet)
 
 def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Met U) (path : String)
-    (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later (T := T) t × Option TraceFile :=
+    (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later t × Option TraceFile :=
   match l with
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
   | .unmet _ => (.looked looked, none)
@@ -310,17 +310,19 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
   let mut services : Array (ServiceTargets c) := #[]
   let mut states := 0
   let mut stepsRun := 0
-  for ⟨sv, runs⟩ in p.services do
+  for sr in p.services do
+    let sv := sr.sv
+    let runs := sr.targets
     let v := sv.v
     -- No file of a target the run judges is left from an earlier run: one is written only with its line.
     for pr in runs do
       unless pr.flow matches .omitted do unwriteTrace (traceFile v pr.target.exampleOf)
     -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
-      services := services.push ⟨sv, runs⟩
+      services := services.push sr
       continue
     let sc := (cm.scope v sv.mem).1
-    let tries := triesOf c sc v
+    let tries := triesOf r.spec.load.rooted.root sc v
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
@@ -376,7 +378,7 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
       judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }
-    services := services.push ⟨sv, judged.toList⟩
+    services := services.push { sr with targets := judged.toList }
   return some { services := services.toList, spent := ⟨states, stepsRun⟩ }
 
 end Tazuna.Cli

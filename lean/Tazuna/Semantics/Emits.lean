@@ -1158,7 +1158,7 @@ theorem ExprAt.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr T n Γ t) (h : e.okIn n
 theorem ExprAt.reach_uses {Γ : List Ty} {t : Ty} (e : Expr T n Γ t) (hs : ∀ s ∈ e.reachedWith sitesC (·.row (T.code.reached sitesC)), s ∈ P)
     (ρ : Ty.dens T Γ) (hρ : Reaches P (fun _ => True) Γ ρ) : Reach P (fun _ => True) t (e.eval T.look ρ) := by
   have h := uses_split P hs
-  exact ExprAt.reach P _ T.look (Program.reach_look P _ T.code.placed_true) e e.placed_true h.1 h.2 ρ hρ
+  exact ExprAt.reach P _ T.look (Program.reach_look P _ T.code.placed_true) e (e.placed_of_all fun _ => trivial) h.1 h.2 ρ hρ
 
 mutual
 theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr T n Γ t) →

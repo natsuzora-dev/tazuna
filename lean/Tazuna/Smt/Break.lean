@@ -1,34 +1,11 @@
 import Tazuna.Smt.Cube
+import Tazuna.Smt.Safe
 
 namespace Tazuna.Smt
 
 variable {T : Ir.Program}
 
 open Tazuna.Ir
-
-/-- Whether the step's goal of breaking a target equal to `g` folds to false in the step's fork. -/
-def QuestionEnv.breakFolds (q : QuestionEnv) (g : FaultTarget) : Bool :=
-  let r := q.anyGoal (· == g)
-  r.tab.foldsFalse r.val.tm r.val.valid
-
-section
-variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} [Runnable v]
-
-theorem stepAsk_breaks (chk : Checked v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
-    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L v senv chk coded inp = a)
-    {p : FaultTarget → Bool} {g : FaultTarget} (hp : p g = true) :
-    BreaksBy L (a.anyGoal p).tab g inp a.t.val.out (a.anyGoal p).val.tm := by
-  intro M s x f hrel hf hg
-  subst ha
-  obtain ⟨g', hg', rfl, hb⟩ := rel_faults hrel hf g (List.contains_iff_mem.1 hg)
-  have hK := stepAsk_means L v senv chk coded inp (QuestionEnv.anyGoal _ p).le
-  obtain ⟨c, hc, rfl, hh⟩ := forall2_mem_left hK.goalsMean g' ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg')
-  show ((QuestionEnv.anyGoal _ p).val.den M).toBool = true
-  rw [Build.val_den]
-  exact QuestionEnv.anyGoal_holds _ p hc hp ((TermTable.Holds.le (QuestionEnv.anyGoal _ p).le
-    ((stepAsk L v senv chk coded inp).kind.val.valid_goals c hc).1).1 ((hh M).2 hb))
-
-end
 
 section
 variable (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v} [Runnable v]
@@ -155,46 +132,15 @@ end
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
-/-- A step's question of a goal built in a fork of its table is satisfiable where the step is taken and the goal
-holds wherever the step's out is the step. -/
-theorem stepAsk_goal_unsat [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
-    {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L v senv chk coded inp = a)
-    {M : SolverModel} {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
-    (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
-    (hheld : Step.invariants s = []) {hc : v.caller.isStructureFree T = true} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true)
-    (hxb : L.written.input x = true) (hb : StepFits L v s x)
-    (hM : ∀ n (h : n < (stateTys v ++ inp.tys).length), VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n))
-    (hsel : LayoutSorted L lf.table (stateTys v ++ inp.tys) M) {r : Build a.kind.tab (TmIn · .bool)}
-    (hu : Unsat L lf.table (a.ask r)) (hhold : a.t.val.out.Rel r.tab M L lf s x (step v s x) → r.tab.Holds M r.val.tm) :
-    False := by
-  have hrel := stepAsk_rel_at chk senv ha hS hsupp hkeys hheld hx hcase hsb hxb (.inr hb) r.le
-  obtain ⟨hside, hheld', hcond, -⟩ := stepAsk_step chk senv ha hS hsupp hkeys hheld hx hcase hsb hxb (.inr hb)
-  have hfs := stepAsk_fields L v senv chk coded inp
-  subst ha
-  refine stepAsk_goal chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheld' hcond
-    (hu.refutes_at hfs.2.1 (by
-      show L.datatypes? lf.table = some (stepAsk L v senv chk coded inp).datatypes
-      rw [hfs.1]; exact senv.hdatatypes) ?_ M hM hsel) (hhold hrel)
-  show (stepAsk L v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L v senv chk coded inp).vars
-  rw [hfs.2.1, hfs.2.2, List.mapM_append, stateSorts_eq, SymInput.tys, StepKind.sorts_eq senv.inputs]
-  rfl
+variable (L) in
+/-- No step that takes `k` within the bounds breaks `g`. -/
+def BreakDead [Runnable v] (g : FaultTarget) (k : PickKind v) : Prop :=
+  ∀ κ : StepKind v, κ.writes = true → κ.pick = k → κ.Safe L.count L.written (StepFits L v) (NoFault g)
 
 variable (L) in
-/-- No step that takes `k` breaks a target of `g`: for each input kind, its question of breaking `g` or of breaking
-any target is unsatisfiable, or its goal of breaking `g` folds to false. -/
-def BreakDead [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
-    (g : FaultTarget)
-    (k : PickKind v) : Prop :=
-  v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L lf = true ∧
-    ∀ inp ∈ stepInputs v lf senv.nT (stateWidth v), ∃ a, stepAsk L v senv chk coded inp = a ∧
-      (inp.kind.pick = k → Unsat L lf.table (a.script (.breaks g)) ∨ Unsat L lf.table (a.script .breaksAny) ∨
-        a.breakFolds g = true)
-
-variable (L) in
-abbrev BreakCover [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
+abbrev BreakCover [Runnable v] (senv : ServiceEnv L v lf)
     (g : FaultTarget) (d : Nat) : List (PickKind v) → Prop :=
-  Cover v d (CubeClosed L (breakCube L v senv g) d) (BreakDead L chk senv coded g)
+  Cover v d (CubeClosed L (breakCube L v senv g) d) (BreakDead L g)
 
 theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun seen s (ys ++ [x]) →
@@ -204,8 +150,9 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
-    {g : FaultTarget} {d : Nat} (hc : BreakCover L chk senv coded g d [])
+theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (he : v.Equivariant)
+    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true)
+    {g : FaultTarget} {d : Nat} (hc : BreakCover L senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
@@ -215,7 +162,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
   obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
   obtain ⟨hshYs, hshX⟩ := shownRun_last ys _ _ hshown
   refine Bool.eq_false_iff.2 fun hg => ?_
-  suffices h : ∀ ps, BreakCover L chk senv coded g d ps →
+  suffices h : ∀ ps, BreakCover L senv g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.pick) = ps → False from
     h [] hc (by simp; omega)
   intro ps hcov
@@ -330,7 +277,6 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     · rw [List.mem_singleton.1 ha] at hna
       exact hna hq0'
   | @dead ps k hk hd =>
-    obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx
     have hxk : x.pick = k := by
       have h1 := congrArg List.getLast? hx
@@ -340,26 +286,11 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
       · simpa using h1
     have hW := within_runIn chk he senv (coded := coded) hinit h0 ys hshYs.valid hinYs
     have hkept := (Step.Kept.init chk he hinit).run he ys hshYs.valid
-    obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 (inputVals_isSome hinX.1)
-    rcases covered chk senv (coded := coded) hkept hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
-    · simp only [List.append_nil] at hM hsel
-      have hpk : inp.kind.pick = k := (SymInput.pick_of_decode hxd).trans hxk
-      obtain ⟨a, ha, hun⟩ := hasks inp hmem
-      rw [ha] at hS hcase
-      have hM' : ∀ n (h : n < (stateTys v ++ inp.tys).length),
-          VarSorted L lf.table (stateTys v ++ inp.tys)[n] (M.vars n) := fun n h => varSorted_of_sorted (hM n h)
-      have hb := stepAsk_breaks chk senv ha (p := (· == g)) (g := g) (beq_self_eq_true g)
-      have hba := stepAsk_breaks chk senv ha (p := fun _ => true) (g := g) rfl
-      rcases hun hpk with hu | hu | hf0
-      · exact stepAsk_goal_unsat chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 hinX.2.2 hM' hsel
-          (r := a.anyGoal (· == g)) hu fun hrel => hb M _ x f hrel hf hg
-      · exact stepAsk_goal_unsat chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 hinX.2.2 hM' hsel
-          (r := a.anyGoal fun _ => true) hu fun hrel => hba M _ x f hrel hf hg
-      · have hrel := stepAsk_rel_at chk senv ha hS hkept.below hkept.keys hkept.held hxd hcase hW.written hinX.2.1 (.inr hinX.2.2)
-          (a.anyGoal (· == g)).le
-        exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ (a.anyGoal _).val.valid ▸ hf0) M
-          (hb M _ x f hrel hf hg)
-    · exact h.1 f hf
+    rcases fits_of_inputVals chk coded hkept (inputVals_isSome hinX.1) with hfx | hu
+    · rcases step_covered hkept x with ⟨κ, hw, hof⟩ | ⟨hno, -⟩
+      · exact hd κ hw (hof.pick.trans hxk) _ x ⟨hkept, hW, hinX.2.1, hfx⟩ hof hinX.2.2 f hg hf
+      · exact hno f hf
+    · rw [hu] at hf; cases hf
   | @split ps hp _ ih =>
     intro hx
     have hj : 0 < d - ps.length := by omega
@@ -367,14 +298,15 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
-theorem noModel_breaks_upto [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {coded : StateCoded L lf}
-    {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover L chk senv coded g d [])
+theorem noModel_breaks_upto [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf) (he : v.Equivariant)
+    (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L lf = true)
+    {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover L senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
     (hin : RunIn L v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
-  noModel_breaks chk senv (hc (ys.length + 1) (by omega) hlen) rfl hin hshown hno hf
+  noModel_breaks chk senv coded he hinit h0 (hc (ys.length + 1) (by omega) hlen) rfl hin hshown hno hf
 
 end
 

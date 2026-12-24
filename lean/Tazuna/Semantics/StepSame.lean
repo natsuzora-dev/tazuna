@@ -57,16 +57,17 @@ abbrev Input.Same (now now' : Int) : Input v → Input v → Prop := Input.Shift
 
 theorem StateShift.ren {s s' : State v} (h : StateShift d s s') : StateRen (Renaming.shifted d) s s' := by
   obtain ⟨hdata, hmach, hpend, hnow, hf, hn⟩ := h
-  exact ⟨hdata, hmach, hpend, hnow, fun k => show _ = _ by rw [hf], fun k => show _ = _ by rw [hn]⟩
+  exact .of ⟨hdata, hmach, hpend, hnow, fun k => show _ = _ by rw [hf], fun k => show _ = _ by rw [hn]⟩
 
 theorem StateRen.shift {s s' : State v} (h : StateRen (Renaming.shifted d) s s') : StateShift d s s' := by
-  obtain ⟨hdata, hmach, hpend, hnow, hf, hn⟩ := h
+  have hpend := h.pending
+  obtain ⟨hdata, hmach, -, hnow, hf, hn⟩ := h
   exact ⟨hdata, hmach, hpend, hnow, hf 0, hn 0⟩
 
 theorem step_shift [Runnable v] (ho : v.Equivariant) {s s' : State v} (hs : StateShift d s s') {x x' : Input v}
     (hx : Input.Shift d s.now s'.now x x') : SteppedShift d (step v s x) (step v s' x') := by
   obtain ⟨hst, hout, hev, hol⟩ := step_ren ho (PartialBijection.mono_of_eq ValRen.shifted_rel) hs.ren hx
-  exact ⟨hst.shift, hout, hev, hol⟩
+  exact ⟨StateRen.shift hst, hout, hev, hol⟩
 
 theorem step_same [Runnable v] (ho : v.Equivariant) {s s' : State v} (hs : StateSame s s') {x x' : Input v}
     (hx : Input.Same s.now s'.now x x') :

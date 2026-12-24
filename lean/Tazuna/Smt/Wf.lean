@@ -278,7 +278,7 @@ theorem Sorted_push {T : Ir.TypeTable} (d : CheckedDecl T.has) : (t : Ty) → t.
       (SortedVsMem_congr ts vals fun t ht z => Sorted_push d t (hw t ht) z))
   | .adt i a, h, w => by
     simp only [Sorted]
-    rw [TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
+    rw [TypeDecl.altsAt_le (T.le_push d) (Ty.within_adt.1 h).1 a]
     exact exists_congr fun _ => exists_congr fun _ => and_congr_right' (SortedAltsMem_congr _ 0 _ w
       fun v hv t ht z => Sorted_push d t (TypeDecl.altsAt_within (Ty.within_adt.1 h).2 v hv t ht) z)
   | .list t, h, w | .bag t, h, w => by

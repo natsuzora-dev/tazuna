@@ -215,7 +215,7 @@ theorem key_link (chk : Ir.Checked v)
   simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hcs, hws, hdata, hmach, hpend, hshown, hwatch⟩ := h
   refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb),
-    keyRen_mono (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb), ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
+    keyRen_mono (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb), ⟨.of ⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
   · exact keyBy_read hR hsh v.data hcmp.1 _ _ (fun c h => hA c (ctrs_data h))
       (fun c h => hB c (ctrs_data h)) hdata
   · exact machines_read hR hsh (fun m hm => ⟨hv.keys m hm, hv.states m hm⟩) _ _

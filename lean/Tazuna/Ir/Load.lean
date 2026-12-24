@@ -334,7 +334,7 @@ def appendTypes (err : Surface.TypeDef (RefIn W) → String → LoadError W) :
         params := TypeDecl.paramsBelow_iff.2 fun v hv f hf => ((hvs v hv).1 f hf).1
         within := TypeDecl.within_iff.2 fun v hv f hf => Ty.within_of_declOk _ ((hvs v hv).1 f hf).2.2.1 }
     have hT' : TableOk (T.push d) := ⟨fun d' hd' v hv f hf => by
-      have mono := Ty.declOk_mono fun n e => TypeTable.decl_push (d := d) (n := n) (e := e)
+      have mono := Ty.declOk_mono fun n _ => (T.le_push d).decl (n := n)
       rcases List.mem_append.1 hd' with hd' | hd'
       · obtain ⟨h3, h5, h6, h7⟩ := hT.declared d' hd' v hv f hf
         exact ⟨h3, mono _ h5, h6, h7⟩
@@ -826,6 +826,7 @@ structure Rooted (W : NodeRef → Prop) (ty : Ty) where
   program : Program
   loaded : Loaded program
   placed : loaded.Placed W
+  infos : program.code.SiteInfos
   root : program.Global ty
   models : List (String × program.Global modelTy)
 
@@ -842,9 +843,9 @@ def loadRoot (ty : Ty) {p : Surface.Program} (n : Numbered p) (root : String) (m
         { declared := pr.declared.map fun (d, ref) => (d, ref.ref)
           declared_eq := by rw [List.map_map]; exact pr.declared_eq
           table := pr.c.typesOk
-          ok := ms.st.code_ok
-          infos }
+          ok := ms.st.code_ok }
       placed := ⟨ms.st.code_placed, fun d hd => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hd; exact x.2.holds⟩
+      infos
       root := ⟨name, (ms.has _ hname).at_⟩
       models := ms.models.map fun (x, m) => (x, ⟨m.1, m.2.at_⟩) }
 

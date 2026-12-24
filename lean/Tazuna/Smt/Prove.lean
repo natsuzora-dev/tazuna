@@ -982,13 +982,10 @@ def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix 
 
 end TypedScript
 
-/-- Which of a step's questions to build: the bound's, the `j`th target's, whether the step breaks a target equal to
-`g`, or whether it breaks any target. -/
+/-- Which of a step's questions to build: the bound's, or the `j`th target's. -/
 inductive KindRequest where
   | bound
   | target (j : Nat)
-  | breaks (g : FaultTarget)
-  | breaksAny
 
 structure Question (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput lf n
@@ -1382,52 +1379,20 @@ def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List 
   { datatypes := datatypes, vars := vars, shows := List.range tys.length, asserts := K.targetsContext,
     valid := fun _ hx => K.valid_targetsContext hx }
 
-/-- The goal that one of the targets that meet `p` is broken, built in a fork of the step's table. -/
--- Irreducible, as is `goal`: types name it.
-@[irreducible] def anyGoal (p : FaultTarget → Bool) : Build q.kind.tab (TmIn · .bool) :=
-  (G.anyT ((q.kind.val.goals.filter (p ·.1)).map (·.2)) fun _ hx =>
-    have ⟨g, hg, e⟩ := List.mem_map.1 hx
-    e ▸ Tm.Valid.le (q.kind.val.valid_goals g (List.mem_filter.1 hg).1) (TermTable.le_fork _)).weaken (TermTable.le_fork _)
-
-theorem anyGoal_holds (p : FaultTarget → Bool) {M : SolverModel} {g : FaultTarget × Tm .bool} (hg : g ∈ q.kind.val.goals)
-    (hp : p g.1 = true) (h : q.kind.tab.Holds M g.2) : ((q.anyGoal p).den M).toBool = true := by
-  unfold anyGoal
-  rw [Build.weaken_den, G.anyT_den]
-  refine List.any_eq_true.2 ⟨g.2, List.mem_map_of_mem (List.mem_filter.2 ⟨hg, hp⟩), ?_⟩
-  exact (TermTable.Holds.le (TermTable.le_fork _) (q.kind.val.valid_goals g hg).1).2 h
-
-def askAny (p : FaultTarget → Bool) : TypedScript := q.ask (q.anyGoal p)
-
-/-- The step's targets' prefix means the context of `askAny`'s question. -/
-theorem targets_tree (p : FaultTarget → Bool) :
-    (q.kind.targetsScript q.datatypes q.tys q.vars).tree = (q.askAny p).contextScript.tree := by
-  simp only [Script.tree, KindTable.targetsScript, askAny, ask, askWith, TypedScript.contextScript,
-    TypedScript.script, Rooted.of_val, List.append_nil, TreeScript.mk.injEq, and_true, true_and]
-  exact List.map_congr_left fun x hx =>
-    (TermTable.tree_le (q.anyGoal p).le (q.kind.valid_targetsContext hx).1).symm
-
 /-- The step's question that `r` names. -/
 def script : KindRequest → TypedScript
   | .bound => q.bound
   | .target j => q.target j
-  | .breaks g => q.askAny (· == g)
-  | .breaksAny => q.askAny fun _ => true
 
 /-- The prefix the step's questions about targets share, built where one of them is sent first. -/
 def targetsPrefix (header : List String) : Thunk (SharedPrefix q.kind.tab) :=
   Thunk.mk fun _ => (q.kind.targetsScript q.datatypes q.tys q.vars).sharedPrefix header
-
-/-- The goal of `askAny`, as goals after the step's targets' prefix. -/
-def anyGoals (p : FaultTarget → Bool) : Goals q.kind.tab :=
-  ⟨(q.anyGoal p).tab, (q.anyGoal p).le, [(q.anyGoal p).val.tm], fun _ hx => (List.mem_singleton.1 hx) ▸ (q.anyGoal p).val.valid⟩
 
 /-- The step's question that `r` names as sent: the bound's after its own context, every other after the step's
 targets' prefix `targets`. -/
 def sent (targets : SharedPrefix q.kind.tab) (header : List String) : KindRequest → Prefixed
   | .bound => q.bound.prefixed header
   | .target j => targets.ask (q.target j).goals
-  | .breaks g => targets.ask (q.anyGoals (· == g))
-  | .breaksAny => targets.ask (q.anyGoals fun _ => true)
 
 end QuestionEnv
 

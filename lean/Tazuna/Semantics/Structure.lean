@@ -133,7 +133,7 @@ inductive Side where
 
 /-- Whom a command or query of the side admits: its outside callers, at least one as `outside(first, others)` gives,
 or none to list for the service itself. -/
-@[reducible] def Side.Callers (T : Signatures) : Side → Type
+@[reducible] def Side.Callers (T : TypeTable) : Side → Type
   | .outside c => { xs : List (c.den0 T) // xs ≠ [] }
   | .own => Unit
 

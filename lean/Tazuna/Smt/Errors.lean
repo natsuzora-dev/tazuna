@@ -55,6 +55,14 @@ def find [DecidableEq α] : {xs : List α} → PerItem β xs → (x : α) → x 
   | [], .nil, _, h => absurd h List.not_mem_nil
   | y :: _, .cons b bs, x, h => if hx : x = y then hx ▸ b else bs.find x ((List.mem_cons.1 h).resolve_left hx)
 
+def map {γ : α → Type} (f : (x : α) → β x → γ x) : {xs : List α} → PerItem β xs → PerItem γ xs
+  | _, .nil => .nil
+  | _, .cons b bs => .cons (f _ b) (bs.map f)
+
+def makeM {m : Type → Type} [Monad m] : (xs : List α) → ((x : α) → m (β x)) → m (PerItem β xs)
+  | [], _ => pure .nil
+  | x :: xs, f => return .cons (← f x) (← makeM xs f)
+
 def toSigma : {xs : List α} → PerItem β xs → List ((x : α) × β x)
   | _, .nil => []
   | _, .cons b bs => ⟨_, b⟩ :: bs.toSigma

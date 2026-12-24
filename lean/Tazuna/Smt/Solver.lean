@@ -182,46 +182,35 @@ def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : 
 def Solver.runCached (s : Solver) (q : Prefixed) : IO (Answer × Keyed) :=
   s.askPrefixed q.pre q.goals
 
-def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
+/-- Where the cache keeps a script's answer: the script's key, its names back, and what it shows. -/
+structure KeptAnswer where
+  key : String
+  back : Array Nat
+  shows : List Nat
+deriving DecidableEq
 
-def entryText (q : Keyed) (scripts : Nat) : String :=
-  let nums (ns : List Nat) : String := " ".intercalate (ns.map toString)
-  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{scripts}"
+/-- What the cache keeps of a question: how many scripts it sent, and where its answer is, none for unsat. -/
+structure Entry where
+  scripts : Nat
+  kept : Option KeptAnswer
+deriving DecidableEq
 
-def entryOf (text : String) : Option (String × Array Nat × List Nat × Nat) :=
-  let nums (line : String) : Option (List Nat) := ((line.splitOn " ").filter (· ≠ "")).mapM String.toNat?
-  match text.splitOn "\n" with
-  | [key, back, shows, scripts] => do
-    pure (key, (← nums back).toArray, ← nums shows, ← scripts.toNat?)
-  | _ => none
+/-- A question no script was sent for, whose terms show it unsat. -/
+def Entry.folded : Entry := ⟨0, none⟩
 
-def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Nat)) := do
-  let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place.path
-  if ← entry.pathExists then
-    let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
-    let answerFile := (Dir.BuildFile.answer s.z3.digest (.of key)).place.path
-    if ← answerFile.pathExists then
-      return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
-  return none
+/-- The answer that the entry names, none where its file is gone. -/
+def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
+  let some k := e.kept | return some .unsat
+  let answerFile := (Dir.BuildFile.answer s.z3.digest (.of k.key)).place.path
+  unless ← answerFile.pathExists do return none
+  return some ((Answer.parse (← IO.FS.readFile answerFile) k.shows).named k.back)
 
-/-- The answer the cache keeps under the direct key, its scripts counted as sent. -/
-def Solver.recall (s : Solver) (direct : String) : IO (Option Answer) := do
-  let some (a, t) ← s.cached direct | return none
-  s.count t
-  return some a
-
-/-- Asks z3 the script, without looking in the cache first, and keeps the answer under the direct key. -/
-def Solver.askUncached (s : Solver) (direct : String) (script : Prefixed) : IO Answer := do
-  let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place
+/-- Asks z3 the script, and gives its answer with what the cache keeps of it, none for an answer another run may not get. -/
+def Solver.send (s : Solver) (script : Prefixed) : IO (Answer × Option Entry) := do
   let mine ← IO.mkRef 0
   let (a, q) ← { s with scripts := mine }.runCached script
   let t ← mine.get
   s.count t
-  if a.cacheable then entry.write (entryText q t)
-  return a
-
-def Solver.ask (s : Solver) (direct : String) (script : Prefixed) : IO Answer := do
-  if let some a ← s.recall direct then return a
-  s.askUncached direct script
+  return (a, if a.cacheable then some ⟨t, if a matches .unsat then none else some ⟨q.key, q.names.back, q.shows⟩⟩ else none)
 
 end Tazuna.Smt

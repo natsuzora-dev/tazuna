@@ -50,7 +50,7 @@ theorem State.code_of {P : {k : Nat} → {s : Signature} → s.Def st.toSignatur
 
 theorem refs_ok {k : Nat} {Γ : List Ty} {t : Ty} {e : ExprAt c.types (fun _ => GlobalName) (fun _ _ => SiteName) (RefIn W) Γ t}
     {h : Names st.table k e} (ok : e.All (Ty.Ok c.types g)) : (st.refs e h).All (Ty.Ok c.types g) ∧ (st.refs e h).Placed W :=
-  ⟨ExprAt.all_map e _ ok, ExprAt.placed_map (fun r => r.holds) e _⟩
+  ⟨ExprAt.all_map e _ ok, ExprAt.placed_map e _ (ExprAt.placed_of_all (fun r => r.holds) e)⟩
 
 theorem State.code_ok : st.code.All (Ty.Ok c.types g) := by
   have h := @State.code_of _ _ _ st (fun {_ s} d => Ty.Ok c.types g (.tuple s.captured) ∧ d.body.All (Ty.Ok c.types g)) fun k hk => by

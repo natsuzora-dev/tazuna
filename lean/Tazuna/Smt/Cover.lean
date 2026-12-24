@@ -306,6 +306,9 @@ theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × Extern
   rfl
 
 /-- A step is of one kind. -/
+theorem _root_.Tazuna.Ir.StepKind.Of.pick {s : State v} {x : Input v} {k : StepKind v} (h : k.Of s x) : k.pick = x.pick := by
+  cases k <;> simp only [StepKind.Of] at h <;> grind [StepKind.pick, Input.pick]
+
 theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : StepKind v} (h : k.Of s x) (h' : k'.Of s x) :
     k = k' := by
   cases k <;> cases k' <;> simp only [StepKind.Of] at h h'
@@ -726,7 +729,7 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
     (ha : stepAsk L v senv chk coded inp = a) (hu : Unsat L lf.table a.bound) :
     a.bound.Refuted M := by
   subst ha
-  obtain ⟨q, hq, -, hqa⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
+  obtain ⟨q, hq, -, -, hqa⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
   have ht := questions_tys rfl q hq
   have hd := questions_dts rfl q hq
   have hv := questions_vars rfl q hq
@@ -772,7 +775,7 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
   refine question_fault chk senv inp hqs ha hS hk.below hk.keys hk.held hxd hcase hsb hxb ?_ g f hf
     fun q hq' hg => hno q hq' (htg q hq' hg)
   rcases hor with hb | hfit
-  · obtain ⟨q, hq, -, hqa⟩ := questions_bound hqs
+  · obtain ⟨q, hq, -, -, hqa⟩ := questions_bound hqs
     have hn := hno q hq (.inl (hqa ▸ hb))
     rw [hqa] at hn
     exact .inl hn

@@ -298,17 +298,4 @@ theorem readProgram_print (p : Program) :
     Wire.parse p.toWire.print = .ok p.toWire ∧ readProgram p.toWire = .ok p :=
   ⟨Wire.parse_print _ p.toWire_canonical, readProgram_toWire p⟩
 
-/-- Two IR values that read as programs print the same text only if they are the same program, so the answer cache's
-key, which hashes that text, never keys two programs. -/
-theorem readProgram_print_inj {j j' : Wire} {p p' : Program} (h : readProgram j = .ok p)
-    (h' : readProgram j' = .ok p') (e : j.print = j'.print) : p = p' := by
-  rw [← toWire_of_readProgram h, ← toWire_of_readProgram h'] at e
-  have hw : p.toWire = p'.toWire := by
-    have := Wire.parse_print _ p.toWire_canonical
-    rw [e, Wire.parse_print _ p'.toWire_canonical] at this
-    exact (Except.ok.inj this).symm
-  have := readProgram_toWire p
-  rw [hw, readProgram_toWire] at this
-  exact (Except.ok.inj this).symm
-
 end Tazuna.Ir.Surface

@@ -469,9 +469,11 @@ def longestLit (lits : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t w
   | none => 0
 
 /-- The length of each collection a value holds, with its type. -/
-def Ty.sizes : (t : Ty) → t.den T → List (Ty × Nat)
-  | .list t, xs => (.list t, (show List (t.den T) from xs).length) :: (show List (t.den T) from xs).flatMap (Ty.sizes t)
-  | .bag t, xs => (.bag t, (show List (t.den T) from xs).length) :: (show List (t.den T) from xs).flatMap (Ty.sizes t)
+def Ty.sizes {T : TypeTable} {D : Dsl → List Ty → Carrier} : (t : Ty) → (Ty.semWith D T t).1 → List (Ty × Nat)
+  | .list t, xs => (.list t, (show List (Ty.semWith D T t).1 from xs).length) ::
+    (show List (Ty.semWith D T t).1 from xs).flatMap (Ty.sizes t)
+  | .bag t, xs => (.bag t, (show List (Ty.semWith D T t).1 from xs).length) ::
+    (show List (Ty.semWith D T t).1 from xs).flatMap (Ty.sizes t)
   | .table k w, x => (.table k w, x.1.length) :: x.1.flatMap fun e => Ty.sizes k e.1 ++ Ty.sizes w e.2
   | .tuple ts, x => (Dens.mapMem ts x fun t _ y => Ty.sizes t y).flatten
   | .adt _ _, x =>

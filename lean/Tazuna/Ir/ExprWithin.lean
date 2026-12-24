@@ -86,39 +86,48 @@ section
 variable {W : NodeRef → Prop} {fr : R → NodeRef}
 
 mutual
-theorem ExprAt.placed_map (hr : ∀ r, W (fr r)) {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl S R Γ t) → (u : e.Refs pg ps) →
-    (e.map pg ps fg fs fr u).Placed W
-  | .int _, _ | .str _, _ | .bool _, _ | .var _, _ | .global _, _ => trivial
-  | .prim .., _ => hr _
-  | .ctor _ es _, u | .tuple es _, u => ⟨hr _, ExprsAt.placed_map hr es u⟩
-  | .field _ _ _ e _, u | .index e _ _, u => ⟨hr _, ExprAt.placed_map hr e u⟩
-  | .lam e, u | .not e, u | .neg e, u => ExprAt.placed_map hr e u
-  | .update _ e p _, u => ⟨hr _, ExprAt.placed_map hr e u.1, PatchAt.placed_map hr p u.2⟩
-  | .call g args, u => ⟨ExprAt.placed_map hr g u.1, ExprsAt.placed_map hr args u.2⟩
-  | .let_ e b, u => ⟨ExprAt.placed_map hr e u.1, ExprAt.placed_map hr b u.2⟩
-  | .bin _ e b _, u => ⟨hr _, ExprAt.placed_map hr e u.1, ExprAt.placed_map hr b u.2⟩
-  | .case e cs _ _, u => ⟨hr _, ExprAt.placed_map hr e u.1, ClausesAt.placed_map hr cs u.2⟩
-  | .list items _, u => ⟨hr _, ItemsAt.placed_map hr items u⟩
-  | .close _ env _, u | .closeRequest _ env _ _, u => ExprsAt.placed_map hr env u.2
-theorem ExprsAt.placed_map (hr : ∀ r, W (fr r)) {Γ ts : List Ty} : (es : ExprsAt T Gl S R Γ ts) → (u : es.Refs pg ps) →
-    (es.map pg ps fg fs fr u).Placed W
-  | .nil, _ => trivial
-  | .cons e es, u => ⟨ExprAt.placed_map hr e u.1, ExprsAt.placed_map hr es u.2⟩
-theorem ItemsAt.placed_map (hr : ∀ r, W (fr r)) {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl S R Γ t) → (u : es.Refs pg ps) →
-    (es.map pg ps fg fs fr u).Placed W
-  | .nil, _ => trivial
-  | .cons e es, u => ⟨ExprAt.placed_map hr e u.1, ItemsAt.placed_map hr es u.2⟩
-theorem PatchAt.placed_map (hr : ∀ r, W (fr r)) {Γ ts : List Ty} : (p : PatchAt T Gl S R Γ ts) → (u : p.Refs pg ps) →
-    (p.map pg ps fg fs fr u).Placed W
-  | .nil, _ => trivial
-  | .keep rest, u => PatchAt.placed_map hr rest u
-  | .set e rest, u => ⟨ExprAt.placed_map hr e u.1, PatchAt.placed_map hr rest u.2⟩
-theorem ClausesAt.placed_map (hr : ∀ r, W (fr r)) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : ClausesAt T Gl S R Γ t r sh ne) → (u : cs.Refs pg ps) → (cs.map pg ps fg fs fr u).Placed W
-  | .nil, _ => trivial
-  | .cons _ body rest, u => ⟨ExprAt.placed_map hr body u.1, ClausesAt.placed_map hr rest u.2⟩
-  | .guarded _ g body rest, u => ⟨ExprAt.placed_map hr g u.1, ExprAt.placed_map hr body u.2.1, ClausesAt.placed_map hr rest u.2.2⟩
+theorem ExprAt.placed_map {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl S R Γ t) → (u : e.Refs pg ps) →
+    e.Placed (fun r => W (fr r)) → (e.map pg ps fg fs fr u).Placed W
+  | .int _, _, _ | .str _, _, _ | .bool _, _, _ | .var _, _, _ | .global _, _, _ => trivial
+  | .prim .., _, h => h
+  | .ctor _ es _, u, h | .tuple es _, u, h => ⟨h.1, ExprsAt.placed_map es u h.2⟩
+  | .field _ _ _ e _, u, h | .index e _ _, u, h => ⟨h.1, ExprAt.placed_map e u h.2⟩
+  | .lam e, u, h | .not e, u, h | .neg e, u, h => ExprAt.placed_map e u h
+  | .update _ e p _, u, h => ⟨h.1, ExprAt.placed_map e u.1 h.2.1, PatchAt.placed_map p u.2 h.2.2⟩
+  | .call g args, u, h => ⟨ExprAt.placed_map g u.1 h.1, ExprsAt.placed_map args u.2 h.2⟩
+  | .let_ e b, u, h => ⟨ExprAt.placed_map e u.1 h.1, ExprAt.placed_map b u.2 h.2⟩
+  | .bin _ e b _, u, h => ⟨h.1, ExprAt.placed_map e u.1 h.2.1, ExprAt.placed_map b u.2 h.2.2⟩
+  | .case e cs _ _, u, h => ⟨h.1, ExprAt.placed_map e u.1 h.2.1, ClausesAt.placed_map cs u.2 h.2.2⟩
+  | .list items _, u, h => ⟨h.1, ItemsAt.placed_map items u h.2⟩
+  | .close _ env _, u, h | .closeRequest _ env _ _, u, h => ExprsAt.placed_map env u.2 h
+theorem ExprsAt.placed_map {Γ ts : List Ty} : (es : ExprsAt T Gl S R Γ ts) → (u : es.Refs pg ps) →
+    es.Placed (fun r => W (fr r)) → (es.map pg ps fg fs fr u).Placed W
+  | .nil, _, _ => trivial
+  | .cons e es, u, h => ⟨ExprAt.placed_map e u.1 h.1, ExprsAt.placed_map es u.2 h.2⟩
+theorem ItemsAt.placed_map {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl S R Γ t) → (u : es.Refs pg ps) →
+    es.Placed (fun r => W (fr r)) → (es.map pg ps fg fs fr u).Placed W
+  | .nil, _, _ => trivial
+  | .cons e es, u, h => ⟨ExprAt.placed_map e u.1 h.1, ItemsAt.placed_map es u.2 h.2⟩
+theorem PatchAt.placed_map {Γ ts : List Ty} : (p : PatchAt T Gl S R Γ ts) → (u : p.Refs pg ps) →
+    p.Placed (fun r => W (fr r)) → (p.map pg ps fg fs fr u).Placed W
+  | .nil, _, _ => trivial
+  | .keep rest, u, h => PatchAt.placed_map rest u h
+  | .set e rest, u, h => ⟨ExprAt.placed_map e u.1 h.1, PatchAt.placed_map rest u.2 h.2⟩
+theorem ClausesAt.placed_map {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : ClausesAt T Gl S R Γ t r sh ne) → (u : cs.Refs pg ps) → cs.Placed (fun r => W (fr r)) → (cs.map pg ps fg fs fr u).Placed W
+  | .nil, _, _ => trivial
+  | .cons _ body rest, u, h => ⟨ExprAt.placed_map body u.1 h.1, ClausesAt.placed_map rest u.2 h.2⟩
+  | .guarded _ g body rest, u, h =>
+    ⟨ExprAt.placed_map g u.1 h.1, ExprAt.placed_map body u.2.1 h.2.1, ClausesAt.placed_map rest u.2.2 h.2.2⟩
 end
+
+/-- Where every place has the property, every expression's do. -/
+theorem ExprAt.placed_of_all {V : R → Prop} (h : ∀ r, V r) {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : e.Placed V := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed V) (motive_2 := fun _ _ es => es.Placed V)
+    (motive_3 := fun _ _ es => es.Placed V) (motive_4 := fun _ _ p => p.Placed V) (motive_5 := fun _ _ _ _ _ cs => cs.Placed V)
+  all_goals intros
+  all_goals simp_all [ExprAt.Placed, ExprsAt.Placed, ItemsAt.Placed, PatchAt.Placed, ClausesAt.Placed]
 
 end
 
@@ -263,6 +272,76 @@ theorem ClausesAt.refs_map (hg : ∀ t g h, qg t g → pg' t (fg g h)) (hs : ∀
 end
 
 end
+
+end
+
+section
+variable {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type}
+
+mutual
+/-- The types an expression's parts have, its own first (`ExprAt.all_iff`). -/
+def ExprAt.tys {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : List Ty := t :: ExprAt.partTys e
+def ExprAt.partTys {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List Ty
+  | .int _ | .str _ | .bool _ | .var _ | .global _ => []
+  | .prim _ args _ _ => args
+  | .ctor _ es _ | .tuple es _ => ExprsAt.tys es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => e.ty :: ExprAt.partTys e
+  | .update _ e p _ => e.ty :: ExprAt.partTys e ++ PatchAt.tys p
+  | .call g args => g.ty :: ExprAt.partTys g ++ ExprsAt.tys args
+  | .let_ e b | .bin _ e b _ => e.ty :: ExprAt.partTys e ++ b.ty :: ExprAt.partTys b
+  | .case e cs _ _ => e.ty :: ExprAt.partTys e ++ ClausesAt.tys cs
+  | .list items _ => ItemsAt.tys items
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.tys env
+def ExprsAt.tys {Γ ts : List Ty} : ExprsAt T Gl S R Γ ts → List Ty
+  | .nil => []
+  | .cons e es => e.ty :: ExprAt.partTys e ++ ExprsAt.tys es
+def ItemsAt.tys {Γ : List Ty} {t : Ty} : ItemsAt T Gl S R Γ t → List Ty
+  | .nil => []
+  | .cons e es => e.ty :: ExprAt.partTys e ++ ItemsAt.tys es
+def PatchAt.tys {Γ ts : List Ty} : PatchAt T Gl S R Γ ts → List Ty
+  | .nil => []
+  | .keep rest => PatchAt.tys rest
+  | .set e rest => e.ty :: ExprAt.partTys e ++ PatchAt.tys rest
+def ClausesAt.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt T Gl S R Γ t r sh ne → List Ty
+  | .nil => []
+  | .cons _ body rest => body.ty :: ExprAt.partTys body ++ ClausesAt.tys rest
+  | .guarded _ g body rest => g.ty :: ExprAt.partTys g ++ body.ty :: ExprAt.partTys body ++ ClausesAt.tys rest
+end
+
+variable {P : Ty → Prop}
+
+mutual
+theorem ExprAt.parts_iff {Γ : List Ty} {t : Ty} : (e : ExprAt T Gl S R Γ t) → (e.Parts P ↔ ∀ u ∈ e.partTys, P u)
+  | .int _ | .str _ | .bool _ | .var _ | .global _ => by simp [ExprAt.Parts, ExprAt.partTys]
+  | .prim .. => Iff.rfl
+  | .ctor _ es _ | .tuple es _ => ExprsAt.all_iff es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => by simp [ExprAt.Parts, ExprAt.partTys, ExprAt.parts_iff e]
+  | .update _ e p _ => by simp [ExprAt.Parts, ExprAt.partTys, ExprAt.parts_iff e, PatchAt.all_iff p, or_imp, forall_and, and_assoc]
+  | .call g args => by simp [ExprAt.Parts, ExprAt.partTys, ExprAt.parts_iff g, ExprsAt.all_iff args, or_imp, forall_and, and_assoc]
+  | .let_ e b | .bin _ e b _ => by simp [ExprAt.Parts, ExprAt.partTys, ExprAt.parts_iff e, ExprAt.parts_iff b, or_imp, forall_and, and_assoc]
+  | .case e cs _ _ => by simp [ExprAt.Parts, ExprAt.partTys, ExprAt.parts_iff e, ClausesAt.all_iff cs, or_imp, forall_and, and_assoc]
+  | .list items _ => ItemsAt.all_iff items
+  | .close _ env _ | .closeRequest _ env _ _ => ExprsAt.all_iff env
+theorem ExprsAt.all_iff {Γ ts : List Ty} : (es : ExprsAt T Gl S R Γ ts) → (es.All P ↔ ∀ u ∈ es.tys, P u)
+  | .nil => by simp [ExprsAt.All, ExprsAt.tys]
+  | .cons e es => by simp [ExprsAt.All, ExprsAt.tys, ExprAt.parts_iff e, ExprsAt.all_iff es, or_imp, forall_and, and_assoc]
+theorem ItemsAt.all_iff {Γ : List Ty} {t : Ty} : (es : ItemsAt T Gl S R Γ t) → (es.All P ↔ ∀ u ∈ es.tys, P u)
+  | .nil => by simp [ItemsAt.All, ItemsAt.tys]
+  | .cons e es => by simp [ItemsAt.All, ItemsAt.tys, ExprAt.parts_iff e, ItemsAt.all_iff es, or_imp, forall_and, and_assoc]
+theorem PatchAt.all_iff {Γ ts : List Ty} : (p : PatchAt T Gl S R Γ ts) → (p.All P ↔ ∀ u ∈ p.tys, P u)
+  | .nil => by simp [PatchAt.All, PatchAt.tys]
+  | .keep rest => PatchAt.all_iff rest
+  | .set e rest => by simp [PatchAt.All, PatchAt.tys, ExprAt.parts_iff e, PatchAt.all_iff rest, or_imp, forall_and, and_assoc]
+theorem ClausesAt.all_iff {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : ClausesAt T Gl S R Γ t r sh ne) →
+    (cs.All P ↔ ∀ u ∈ cs.tys, P u)
+  | .nil => by simp [ClausesAt.All, ClausesAt.tys]
+  | .cons _ body rest => by simp [ClausesAt.All, ClausesAt.tys, ExprAt.parts_iff body, ClausesAt.all_iff rest, or_imp, forall_and, and_assoc]
+  | .guarded _ g body rest => by
+    simp [ClausesAt.All, ClausesAt.tys, ExprAt.parts_iff g, ExprAt.parts_iff body, ClausesAt.all_iff rest, or_imp, forall_and, and_assoc]
+end
+
+theorem ExprAt.all_iff {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : e.All P ↔ ∀ u ∈ e.tys, P u := by
+  simp [ExprAt.tys, ExprAt.All, ExprAt.parts_iff e]
 
 end
 

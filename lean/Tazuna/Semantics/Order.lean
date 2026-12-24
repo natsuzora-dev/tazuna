@@ -8,7 +8,7 @@ binaries by code points. -/
 
 namespace Tazuna.Ir
 
-variable {T : Signatures}
+variable {T : TypeTable}
 
 /-- A map holds its keys in ascending order and its values in key order. -/
 inductive ErlangTerm where

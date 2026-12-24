@@ -100,19 +100,18 @@ theorem Ty.semWith_adt (D : Dsl → List Ty → Carrier) (T : TypeTable) (n : Ty
 theorem Ty.semAltsWith_cons (D : Dsl → List Ty → Carrier) (T : TypeTable) (a : Alt Ty) (vs : List (Alt Ty)) :
     Ty.semAltsWith D T (a :: vs) = Carrier.sum (Ty.semsWith D T a.tys) (Ty.semAltsWith D T vs) := rfl
 
-section push
-variable {D : Dsl → List Ty → Carrier} {T : TypeTable} (d : CheckedDecl T.has)
+section
+variable {D : Dsl → List Ty → Carrier} {T T' : TypeTable} (hT : T.Le T')
+include hT
 
-/-- A type within `T` means the same carrier under `T.push d`: an extension of the table adds a declaration and
-changes none before it. -/
-theorem Ty.semWith_push {t : Ty} (h : t.within T.has = true) : Ty.semWith D (T.push d) t = Ty.semWith D T t :=
-  congrFun (Ty.semAlg.fold_push d h) D
+theorem Ty.semWith_le {t : Ty} (h : t.within T.has = true) : Ty.semWith D T' t = Ty.semWith D T t :=
+  congrFun (Ty.semAlg.fold_le hT h) D
 
-theorem Ty.semAltsWith_push {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true) :
-    Ty.semAltsWith D (T.push d) vs = Ty.semAltsWith D T vs :=
-  congrFun (Ty.semAlg.foldAlts_push d fun a ha f hf => h a ha f.ty (List.mem_map_of_mem hf)) D
+theorem Ty.semAltsWith_le {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true) :
+    Ty.semAltsWith D T' vs = Ty.semAltsWith D T vs :=
+  congrFun (Ty.semAlg.foldAlts_le hT fun a ha f hf => h a ha f.ty (List.mem_map_of_mem hf)) D
 
-end push
+end
 
 /-- `==` read across an equality of carriers. -/
 theorem Carrier.beq_cast (S S' : Carrier) (e : S = S') (a b : S.1) :

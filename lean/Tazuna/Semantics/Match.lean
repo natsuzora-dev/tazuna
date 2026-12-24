@@ -169,14 +169,6 @@ theorem eachVariant_get (c : List (List Shape) → List Ty → Bool) (rows : Lis
     exact this
 
 
-theorem eachVariant_congr {c c' : List (List Shape) → List Ty → Bool} {rows : List (List Shape)} {ts : List Ty} :
-    (k : Nat) → (vs : List (Alt Ty)) → (∀ a ∈ vs, ∀ r, c r (a.tys ++ ts) = c' r (a.tys ++ ts)) →
-    eachVariant c rows ts k vs = eachVariant c' rows ts k vs
-  | _, [], _ => rfl
-  | k, a :: vs, h => by
-    simp only [eachVariant, h a (List.mem_cons_self ..),
-      eachVariant_congr (k + 1) vs fun b hb => h b (List.mem_cons_of_mem _ hb)]
-
 theorem covers_succ : (n : Nat) → (rows : List (List Shape)) → (ts : List Ty) → Ty.sizes T ts ≤ n →
     covers T (n + 1) rows ts = covers T n rows ts
   | _, rows, [], _ => by simp [covers]
