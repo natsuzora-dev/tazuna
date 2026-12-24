@@ -399,7 +399,6 @@ def wireTypes : HandleSite → List Ty
   | .query _ _ _ i o | .ownQuery _ _ i o => [i, o]
   | h => h.types
 
-/-- An external's handle is among those the externals declare. -/
 def declaredIn (ds : List (String × ExternalHandle)) : HandleSite → Bool
   | .external x => ds.any (·.2 == x)
   | _ => true

@@ -75,7 +75,6 @@ def LayoutTypes.findFrom (t : Ty) : List Ty → Nat → Option Nat
 structure LayoutTypes where
   count : Ty → Nat
   types : List Ty := []
-  /-- Each type's place in `types` and its slots. -/
   index : Std.HashMap Ty (Nat × Nat) := {}
   index_eq : ∀ t, index[t]? = (LayoutTypes.findFrom t types 0).map (·, count t) := by intro t; simp [LayoutTypes.findFrom]
 

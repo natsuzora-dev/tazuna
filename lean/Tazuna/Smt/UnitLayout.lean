@@ -2,8 +2,6 @@ import Tazuna.Semantics.Unit
 import Tazuna.Smt.FaultSound
 import Tazuna.Smt.StepFitsRel
 
-/-! A unit's layout has no kind of own request that the service's lacks. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -195,7 +193,6 @@ theorem reachCaps_unit : ∀ p ∈ reachCaps ((v.only k).cut h), p ∈ reachCaps
   cases hr with
   | mk hk => exact List.mem_flatMap.2 ⟨_, hm, sizes_push K.le hk.within.1 _ ▸ hp⟩
 
-/-- The service's slots, for its unit: a state holds what steps of other kinds wrote. -/
 def Slots.unit (sl : Slots v) : Slots ((v.only k).cut h) where
   counts := sl.counts
   written := sl.written
@@ -219,7 +216,6 @@ theorem eventTys_unit (U : ProgramUses T) (U' : ProgramUses K.program) :
       · cases he; exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, hxv, rfl⟩)
       · cases he
 
-/-- The unit's kinds have sorts where the service's have: each table reads their types as the program's does. -/
 theorem sorteds_unit (lf : LayoutFacts v) (lf' : LayoutFacts ((v.only k).cut h)) {ts : List Ty} (hw : ∀ t ∈ ts, t.within K.types.has = true)
     (hs : Ty.sorteds lf'.table ts = true) : Ty.sorteds lf.table ts = true := by
   have hw' : ∀ t ∈ ts, t.within T.has = true := fun t ht => Ty.within_mono (fun _ => K.le.has) t (hw t ht)
@@ -290,7 +286,6 @@ theorem ownCodesFit_unit (S : Ty → Nat) (he : v.Equivariant) {x : OwnKind T v.
       obtain ⟨r, hr, hrel⟩ := optionRel_some (ownQuery_ren (R := ⟨ValRen.refl, PartialBijection.refl⟩) (ds := v.declared) hv n i o) hr'
       exact queryCodes_rel S hrel (hf r hr)
 
-/-- Where the codes of the service's own requests fit the counts, those of the unit's do. -/
 theorem sitesFit_unit (hv' : ((v.only k).cut h).Sound) (he : v.Equivariant) (lf : LayoutFacts v) (lf' : LayoutFacts ((v.only k).cut h)) {sl : Slots v}
     {sl' : Slots ((v.only k).cut h)} (hc : sl'.count = sl.count) : SitesFit (.ofService lf sl) v → SitesFit (.ofService lf' sl') ((v.only k).cut h) := by
   intro hf hl ⟨i, k'⟩ hk

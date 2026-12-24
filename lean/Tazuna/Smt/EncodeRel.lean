@@ -348,8 +348,6 @@ theorem relStructureFrees_up (ts : List Ty) (h : (Ty.tuple ts).isStructureFree T
 
 end
 
-/-! ### Reading a value under a larger table -/
-
 section
 variable {T T' : Ir.TypeTable} {L : LayoutTypes} {D : Dsl → List Ty → Carrier} (hT : T.Le T')
 
@@ -395,7 +393,6 @@ theorem altsRel_pull (dd : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     simp only [AltsRelMem]
     exact altsRel_pull dd (k + 1) vs hvs y v _ _ (fun b hb => hr b _)
 
-/-- The encoding relation of a type within `T` does not see which of the two tables reads it. -/
 theorem relWith_pull {dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop} : (t : Ty) →
     (h : t.within T.has = true) → (y : (Ty.semWith D T t).1) → (v : Val) →
     (RelWith (T := T') L D dsl t (Ty.pullV hT h y) v ↔ RelWith (T := T) L D dsl t y v)

@@ -2,8 +2,6 @@ import Tazuna.Smt.CheckedState
 import Tazuna.Smt.PendingEntry
 import Tazuna.Smt.Response
 
-/-! The states whose collections stay within given item counts, and that a layout with those counts has their values. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -88,7 +86,6 @@ def _root_.Tazuna.Ir.Ensures.Fits {T : Signatures} {i o : Ty} (S : Ty → Nat) :
   | _, .command => True
   | _, .query f => FitsV S (.tuple f.Γ) f.env
 
-/-- What the request captured, its payload and its requester's key fit the counts `S`. -/
 def _root_.Tazuna.Ir.Step.Pending.Fits {T : Signatures} {e : Ty} (S : Ty → Nat) (p : Step.Pending T e) : Prop :=
   (match p.requester with
     | .machine _ k => FitsV S k.1 k.2
@@ -199,7 +196,6 @@ theorem embedPending_iff (coded : StateCoded L lf) (pv : PendingVal lf) :
   exact (and_iff_right (by simp only [FitsV])).trans
     ((embed_iff pendingEntry (LayoutTypes.HasWith_table.1 hh).2.1 he e.2).symm.trans (entry_fits coded e.1 e.2))
 
-/-- A state's values are in the layout where its collections fit the layout's counts. -/
 theorem embedState_iff (coded : StateCoded L lf) {s : State v} {pv : PendingVal lf} (hpv : pendingList lf pv = s.pending) :
     (embedState L s pv).isSome ↔ FitsV L.count v.data s.data ∧ MachinesFit L.count s.machines ∧
       (∀ p ∈ s.pending, p.Fits L.count) ∧ s.pending.length ≤ L.count pendingTable := by

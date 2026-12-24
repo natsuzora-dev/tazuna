@@ -227,7 +227,6 @@ structure MachineTys where
   key : Ty
   state : Ty
 
-/-- What a machine of the types `μ` holds. -/
 structure MachineBody (T : Signatures) (d e : Ty) (μ : MachineTys) where
   name : String
   instances : Fun T (Ty.fn [d] (.bag μ.key))
@@ -306,7 +305,6 @@ def DeclaredV.externalHandle? {d e c : Ty} : DeclaredV T d e c → Option Extern
   | .externalQuery n i o _ _ => some ⟨n, i, o, none⟩
   | .command _ | .query _ | .ownCommand _ | .ownQuery _ | .topic .. => none
 
-/-- The external's commands and queries, each with the external's name. -/
 def ExternalV.handles (x : ExternalV T) : List (String × ExternalHandle) :=
   x.declarations.filterMap fun d => d.externalHandle?.map (x.name, ·)
 

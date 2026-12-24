@@ -1,15 +1,12 @@
 import Tazuna.Semantics.CutChecked
 import Tazuna.Semantics.Kept
 
-/-! A state of a service as one of the cut service. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {K : Closed T}
 
 open Step
 
-/-- What a kept function reaches is kept. -/
 theorem Closed.keeps_reached {f : AnyClosure T} (hf : K.Keeps f) {s : AnySite T} (hs : s ∈ f.2.row (T.code.reached sitesC)) :
     K.has[s.site.found.place]'s.site.found.place_lt = true := by
   obtain ⟨s', -, h⟩ := forall2_mem_left (Closure.cut_row f.2 hf) s hs
@@ -44,7 +41,6 @@ def ExternalRequestV.cut (r : ExternalRequestV T e) (h : r.KeptBy K) : ExternalR
   onResponse := r.onResponse.cut h.onResponse
   structureFree := (Ty.isStructureFree_eq_le K.le h.payload).trans r.structureFree
 
-/-- A value that crosses the wire, in the cut program. -/
 def WireVal.cut (K : Closed T) (w : WireVal T) (h : w.1.within K.types.has = true) : WireVal K.program := ⟨w.1, Ty.pushV K.le h w.2⟩
 
 theorem WireVal.cut_rel {R : ValRen} {w : WireVal T} (h : w.1.within K.types.has = true) (hs : WireVal.Rel R w w) : WireVal.Rel R w (w.cut K h) := by
@@ -97,7 +93,6 @@ def State.cut (s : State v) (hp : ∀ p ∈ s.pending, p.KeptBy K) : State (v.cu
   pending_nodup := (congrArg List.Nodup (map_pmap_congr Pending.cut _ _ _ _ fun _ _ => rfl)).mpr s.pending_nodup
 
 include h in
-/-- Every request a state keeps is one the cut keeps the functions of. -/
 theorem Step.PendingInv.keeps {s : State v} (hs : PendingInv s) : ∀ p ∈ s.pending, p.KeptBy K := by
   intro p hp
   obtain ⟨x, hx⟩ := hs p hp
@@ -222,7 +217,6 @@ theorem MachineV.keysAt_cut {m : MachineV T d e} (hk : m.KeptBy K) (hs : Machine
     (instanceKeys_rel (m := m.toMachineBody) (m' := (m.cut hk).toMachineBody) K.rel ((MachineV.rel_iff _).1 hr)
       (Ty.rel0_push hw hd data) hc hc')
 
-/-- Keys that read as the listed ones read, in the cut program, as what the cut program lists. -/
 theorem Ty.erls_push {t : Ty} (hw : t.within K.types.has = true) (hc : t.comparable T = true) : {is ks : List (t.den0 T)} → {ks' : List (t.den0 K.program)} →
     is.map (Ty.erl t) = ks.map (Ty.erl t) → Forall2 (Ty.rel0 ValRen.refl t) ks ks' →
     is.map (fun x => Ty.erl (T := K.program) t (Ty.pushV K.le hw x)) = ks'.map (Ty.erl t)

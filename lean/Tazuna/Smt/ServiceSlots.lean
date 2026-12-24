@@ -1,8 +1,6 @@
 import Tazuna.Smt.State
 import Tazuna.Smt.Bounds
 
-/-! How many items each collection of a service has room for in its scripts. -/
-
 namespace Tazuna.Smt
 
 variable {T : Ir.Program}
@@ -63,7 +61,6 @@ def Counts.at (c : Counts) (t : Ty) : Nat := match c.own.find? fun p => (Ty.same
   | some p => p.2
   | none => Counts.usual c.rest t
 
-/-- The collections a list literal of the type can fill. -/
 def filledBy : Ty → List Ty
   | .list a => .list a :: .bag a :: match a with
     | .tuple [k, w] => [.table k w]
@@ -73,12 +70,10 @@ def filledBy : Ty → List Ty
 section
 variable (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat))
 
-/-- Every collection type whose room can differ from the usual one. -/
 def ownTys : List Ty :=
   dedupBy (fun a b => (Ty.same a b).isSome)
     (b.except.map (·.of.ty) ++ v.machines.map (·.table) ++ held ++ lits.flatMap (fun p => filledBy p.1) ++ caps.map (·.1))
 
-/-- `stepSlots` as data. -/
 def Counts.of : Counts where
   rest := b.maxItems
   own := byName (fun p => Canonical.ty T p.1 "") ((ownTys v b held lits caps).filterMap fun t =>
@@ -167,9 +162,7 @@ of one step takes those of its whole service, since a state holds what other ste
 structure Slots (v : ServiceV T) where
   counts : Counts
   written : Written
-  /-- What the service's functions captured fits. -/
   caps : ∀ t, longestCap (reachCaps v) t ≤ counts.at t
-  /-- A machine's keys, all of them, fit where its instances do. -/
   instances : ∀ m ∈ v.machines, counts.at (.bag m.key) ≤ counts.at m.table
 
 abbrev Slots.count {v : ServiceV T} (sl : Slots v) : Ty → Nat := sl.counts.at
@@ -193,7 +186,6 @@ theorem stepSlots_instances (m : MachineV T v.data v.event) (hm : m ∈ v.machin
 
 end
 
-/-- The slots a scope's bounds give the service. -/
 def Slots.ofBounds {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Slots v where
   counts := .of v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)
   written := b.written
@@ -203,7 +195,6 @@ def Slots.ofBounds {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.da
 theorem Slots.ofBounds_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) (t : Ty) :
     (Slots.ofBounds lf b).count t = stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v) t := Counts.of_at ..
 
-/-- No collection is given fewer slots than the scope writes for it. -/
 theorem maxItems_le_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) {c : BoundV T Nat v.data}
     (hc : c ∈ b.except) : c.maxItems ≤ (Slots.ofBounds lf b).count c.of.ty := by
   refine Nat.le_trans (maxItems_le_slots b c hc) ?_

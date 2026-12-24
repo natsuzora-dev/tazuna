@@ -8,7 +8,6 @@ namespace Tazuna
 
 open Trace CanonicalWire
 
-/-- The hash of a value as it is printed. -/
 def wireDigest (w : CanonicalWire) : String := Sha256.hex w.1.print.toUTF8
 
 /-- Of the texts hashed for the one and for the other, SHA-256 gives no two that differ one hash. -/
@@ -27,12 +26,11 @@ open Tazuna.Ir
 
 /-- Who asks a unit's questions, as its key names it: the engine by its hash, and the options that head every script it sends. -/
 structure Asker where
-  engine : String
+  engineHash : String
   header : List String
 
-/-- The text of a unit's key: the digests of its definitions, and its other parts. -/
 def keyWire (asker : Asker) (digests : List String) (types : List CanonicalWire) (service counts written kind : CanonicalWire) : CanonicalWire :=
-  arr [image (asker.engine :: asker.header), image digests, arr types, service, counts, written, kind]
+  arr [image (asker.engineHash :: asker.header), image digests, arr types, service, counts, written, kind]
 
 def UnitParts.keyWire (p : UnitParts) (asker : Asker) : CanonicalWire :=
   Smt.keyWire asker (p.program.definitions.map wireDigest) p.program.types p.service p.counts p.written p.kind
@@ -51,18 +49,15 @@ theorem UnitParts.key_inj {p q : UnitParts} {asker asker' : Asker} (hs : Apart (
   obtain ⟨⟨_, _⟩, _, _, _, _⟩ := q
   cases h1; cases arr_inj h2; cases h3; cases h4; cases h5; cases h6; rfl
 
-/-- The key of the unit made of the parts. -/
 structure KeyOf (p : UnitParts) (asker : Asker) where
   text : String
   eq : text = p.key asker
 
-/-- The digest of each of the program's definitions, as every unit's key reads it. -/
 abbrev Digests (T : Program) : Type :=
   {xs : Vector String T.size // xs = Vector.ofFn fun k => wireDigest (T.definitionImage (fun _ => image (default : NodeRef)) k)}
 
 def Digests.of (T : Program) : Digests T := ⟨_, rfl⟩
 
-/-- `UnitParts.key` of a unit, from the program's digests. -/
 def unitKey {T : Program} (ds : Digests T) {v : ServiceV T} (sl : Slots v) (K : Marks T.code) (k : StepKind v) (asker : Asker) :
     KeyOf (unitParts sl K k) asker :=
   ⟨wireDigest (keyWire asker (K.places.map (ds.1[·])) (K.types.declarations.map image)

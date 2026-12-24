@@ -105,7 +105,6 @@ theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
     · simp [hev]
   exact fun t ht => ofService_has lf sl t (mem_layoutTys.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
-/-- An input's types have SMT values: check has each cross the wire. -/
 theorem inputTys_embeddable (hk : Checked v) {lf : LayoutFacts v} : ∀ t ∈ inputTys lf, t.embeddable T = true := by
   have hw : ∀ t ∈ v.wireTys, t.embeddable T = true := fun t ht =>
     Ty.embeddable_of_encodes (Bool.and_eq_true _ _ ▸ List.all_eq_true.1 hk.wire t ht).1

@@ -1,8 +1,6 @@
 import Tazuna.Semantics.CutSites
 import Tazuna.Semantics.Checked
 
-/-! A cut service is checked where the service is. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {K : Closed T}
@@ -96,7 +94,6 @@ theorem any_pmap_congr {α β : Type} {p : α → Prop} (f : ∀ a, p a → β) 
   | x :: xs, H, e => by
     rw [List.pmap_cons, List.any_cons, List.any_cons, e, any_pmap_congr f xs _ e]
 
-/-- A kept function and its cut. -/
 inductive AnyClosure.CutTo (K : Closed T) : AnyClosure T → AnyClosure K.program → Prop
   | mk {t : Ty} {f : Closure T t} (h : K.Keeps f.any) : AnyClosure.CutTo K f.any (f.cut h).any
 
@@ -220,7 +217,6 @@ theorem ServiceV.lists_cut (x : HandleSite) : v.lists x = (v.cut h).lists x := b
   | ownQuery => exact ((congrArg (List.any · _) (ServiceV.ownQueries_cut h)).trans (any_pmap_congr _ _ _ fun _ _ => rfl)).symm
   | _ => rfl
 
-/-- A declaration of the cut is one of the service's. -/
 theorem ServiceV.declaration_cut {d : DeclaredV K.program v.data v.event v.caller} (hd : d ∈ (v.cut h).declarations) :
     (∃ x ∈ v.commands, ∃ hk, d = .command (CommandEntry.cut x hk)) ∨ (∃ x ∈ v.queries, ∃ hk, d = .query (QueryEntry.cut x hk)) ∨
       (∃ x ∈ v.ownCommands, ∃ hk, d = .ownCommand (CommandEntry.cut x hk)) ∨ ∃ x ∈ v.ownQueries, ∃ hk, d = .ownQuery (QueryEntry.cut x hk) := by

@@ -1,8 +1,6 @@
 import Tazuna.Semantics.CutState
 import Tazuna.Semantics.CutSpec
 
-/-! A step of one kind, taken by the service that has only that kind, over the program it runs. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {K : Closed T} {v : ServiceV T}
@@ -62,7 +60,6 @@ theorem ServiceV.machine_at_cut (h : v.KeptBy K) (j : Nat) (hj : j < v.machines.
     ∃ hk, (v.cut h).machines.get ⟨j, Nat.lt_of_lt_of_eq hj (machines_length_cut h).symm⟩ = (v.machines.get ⟨j, hj⟩).cut hk :=
   ⟨h.machine (List.get_mem _ _), List.getElem_pmap _ _ _⟩
 
-/-- The kind among the kinds of the service that has only it. -/
 def StepKind.unit : (k : StepKind v) → (h : (v.only k).KeptBy K) → StepKind ((v.only k).cut h)
   | .command i, h => .command ⟨0, (congrArg List.length (ServiceV.commands_cut h)).trans (List.length_pmap.trans (congrArg List.length (ServiceV.commands_only_command i))) ▸ Nat.one_pos⟩
   | .query i, h => .query ⟨0, (congrArg List.length (ServiceV.queries_cut h)).trans (List.length_pmap.trans (congrArg List.length (ServiceV.queries_only_query i))) ▸ Nat.one_pos⟩
@@ -74,7 +71,6 @@ def StepKind.unit : (k : StepKind v) → (h : (v.only k).KeptBy K) → StepKind 
       rw [e]
       exact (MachineV.timers_cut hk).trans ht)
 
-/-- A command's payload is one of the related command's. -/
 theorem CommandEntry.Rel.payload_cut {R : ValRen} {d e : Ty} {s : Side} {x : CommandEntry T d e s} {y : CommandEntry K.program d e s}
     (h : x.Rel R y) (hw : x.payload.within K.types.has = true) (hc : x.payload.comparable T = true) (a : x.payload.den0 T) :
     ∃ b : y.payload.den0 K.program, WireVal.Rel ValRen.refl ⟨_, a⟩ ⟨_, b⟩ := by
@@ -88,7 +84,6 @@ theorem QueryEntry.Rel.payload_cut {R : ValRen} {d : Ty} {s : Side} {x : QueryEn
 theorem Checked.wireComparable (chk : Checked v) {t : Ty} (ht : t ∈ v.wireTys) : t.comparable T = true :=
   (Bool.and_eq_true _ _ ▸ List.all_eq_true.1 chk.wire t ht).2
 
-/-- The types a service's structure names. -/
 def ServiceV.tys (v : ServiceV T) : List Ty :=
   v.data :: v.event :: v.caller :: v.machines.flatMap (fun m => [m.key, m.state]) ++ v.declarations.flatMap DeclaredV.wireTypes ++
     v.subscriptions.map (·.event) ++ v.declared.flatMap (·.2.types)
@@ -104,7 +99,6 @@ theorem ServiceV.tysWithin_iff {v : ServiceV T} {Q : Ty → Prop} : v.TysWithin 
   · rintro ⟨h1, h2, h3, ⟨⟨h4, h5⟩, h6⟩, h7⟩
     exact ⟨⟨h1, h2, h3, fun m hm => by simpa using h4 m hm, fun d hd => DeclaredV.tysWithin_iff.2 (h5 d hd), h6⟩, h7⟩
 
-/-- The part of the program the service runs: its functions with all that they name, and the types it names. -/
 def ServiceV.marks (v : ServiceV T) (hT : T.code.Within T.has) : Marks T.code :=
   T.code.close hT ((rootFuns v).map fun f => ⟨f.2.site.found.place, f.2.site.found.place_lt⟩) v.tys
 

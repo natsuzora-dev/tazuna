@@ -1,8 +1,6 @@
 import Tazuna.Image
 import Tazuna.Ir.Cut
 
-/-! A definition written so that no two are written the same. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -187,7 +185,6 @@ theorem Pats.image_inj : {ts Δ Δ' : List Ty} → (ps : Pats T ts Δ) → (qs :
     rfl
 end
 
-/-- What is written of the names and the references in an expression. -/
 structure NameImage (Gl : Ty → Type) (S : List Ty → Ty → Type) (R : Type) where
   global : (t : Ty) → Gl t → CanonicalWire
   site : (Γ : List Ty) → (t : Ty) → S Γ t → CanonicalWire
@@ -267,7 +264,6 @@ theorem ExprAt.tag_eq {Γ Δ : List Ty} {t u : Ty} {e : ExprAt T Gl S R Γ t} {e
   obtain ⟨_, h2⟩ := k e'
   exact (node_inj.1 (h1.symm.trans (h.trans h2))).1
 
-/-- What is written of a name or a reference gives it, with its type. -/
 structure NameImage.Inj : Prop where
   global : ∀ {t u : Ty} (g : Gl t) (g' : Gl u), N.global t g = N.global u g' → (⟨t, g⟩ : (t : Ty) × Gl t) = ⟨u, g'⟩
   site : ∀ {Γ Δ : List Ty} {t u : Ty} (s : S Γ t) (s' : S Δ u), N.site Γ t s = N.site Δ u s' →
@@ -275,7 +271,6 @@ structure NameImage.Inj : Prop where
   ref : ∀ r r', N.ref r = N.ref r' → r = r'
 
 section
-/-- What is written as the expression is, is it. -/
 abbrev ExprAt.Inj {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : Prop := ∀ {u : Ty} (e' : ExprAt T Gl S R Γ u),
   e.image N = e'.image N → (⟨t, e⟩ : (t : Ty) × ExprAt T Gl S R Γ t) = ⟨u, e'⟩
 

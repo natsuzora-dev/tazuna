@@ -96,7 +96,6 @@ abbrev Instances.Renaming (R : ValRen) {μ : MachineTys} {m : MachineBody T d e 
     List (Instance ⟨μ, m⟩) → List (Instance ⟨μ, m'⟩) → Prop :=
   Forall2 (Instance.Rel R)
 
-/-- Machine for machine, of the same types. -/
 inductive Machines.Renaming (R : ValRen) : {ms : List (MachineV T d e)} → {ms' : List (MachineV T' d e)} → Machines ms →
     Machines ms' → Prop
   | nil : Machines.Renaming R .nil .nil
@@ -123,7 +122,6 @@ theorem machineStep_ren (hT : Program.Rel T T') (hmo : R.Mono) {μ : MachineTys}
     (forall2_find? (fun _ _ hab => Ty.rel0_deq μ.key hc hc' hk hab.1) hl)) (Ty.sortBy_ren hmo hc hc' hd)
   exact ⟨forall2_map2 (fun _ _ h => h.1) hr, forall2_flatMap2 (fun _ _ h => h.2) hr⟩
 
-/-- Machines that relate one by one, their keys comparable in both programs. -/
 structure MachinesRel (R : ValRen) (ms : List (MachineV T d e)) (ms' : List (MachineV T' d e)) : Prop where
   rel : Forall2 (MachineV.Rel R) ms ms'
   keys : ∀ m ∈ ms, m.key.comparable T = true
@@ -189,7 +187,6 @@ theorem _root_.Tazuna.Ir.ServiceV.Equivariant.stepRel {v : ServiceV T} (hv : v.E
   ⟨.refl T, h.apply, DeclaredV.rel_ownCommands R h.declarations, DeclaredV.rel_ownQueries R h.declarations,
     ⟨h.machines, hv.keys, hv.keys⟩, h.reactions, h.invariants, rfl, hv.caller, hv.caller⟩
 
-/-- The requests relate in order, but for the first list's of the ids `out`, which the second lacks. All of them are below `n`. -/
 def PendingBut (R : Renaming) (out : List Nat) (n : Nat) {e : Ty} (ps : List (Pending T e)) (ps' : List (Pending T' e)) : Prop :=
   Forall2 (Pending.Rel R) (ps.filter (!out.contains ·.id)) ps' ∧ ∀ i ∈ out, i < n
 
@@ -675,7 +672,6 @@ theorem fireAt_ren {ms : List (MachineV T d e)} {ms' : List (MachineV T' d e)} (
 
 end Fire
 
-/-- Timers of the machines at one place, whose keys relate. -/
 inductive TimerRen (R : ValRen) {d e : Ty} {ms : List (MachineV T d e)} {ms' : List (MachineV T' d e)} :
     Option (TimerAt ms) → Option (TimerAt ms') → Prop
   | none : TimerRen R none none
@@ -886,8 +882,6 @@ theorem begin_ren {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩,
   | clock ht => exact tick_ren hv hs ht .none
   | timer htm => exact tick_ren hv hs hs.now htm
 
-/-- Steps of two services from related states on related inputs end related, where the second state holds the request a
-response answers. -/
 theorem step_rel {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds⟩} (hx : Input.Rel R s.now s'.now x x')
     (ho : ∀ to w, x = .response to w → to ∉ out) : SteppedBut R out (step ⟨⟨τ, b⟩, ds⟩ s x) (step ⟨⟨τ, b'⟩, ds⟩ s' x') := by
   have h := begin_ren hv hmo hs hx ho
@@ -920,11 +914,9 @@ theorem mono_inv {P : ValRen} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2
 
 end Inverse
 
-/-! One service on both sides. -/
 section One
 variable {v : ServiceV T}
 
-/-- Inputs of one service that name one handler, with values the renaming relates. -/
 inductive Input.Renaming (R : Ir.Renaming) (now now' : Int) : Input v → Input v → Prop
   | command (i : Fin v.commands.length) {c c' : v.caller.den0 T} {x x' : (v.commands.get i).payload.den0 T} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →

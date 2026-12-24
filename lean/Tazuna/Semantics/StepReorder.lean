@@ -148,7 +148,6 @@ namespace Step
 section Rel
 variable {d e : Ty}
 
-/-- Instances of two machines of the same types. -/
 def Instance.Rel (R : ValRen) {μ : MachineTys} {m : MachineBody T d e μ} {m' : MachineBody T' d e μ} (i : Instance ⟨μ, m⟩)
     (j : Instance ⟨μ, m'⟩) : Prop :=
   Ty.rel0 R μ.key i.key j.key ∧ Ty.rel0 R μ.state i.state j.state

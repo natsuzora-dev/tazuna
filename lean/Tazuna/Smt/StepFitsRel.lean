@@ -2,8 +2,6 @@ import Tazuna.Semantics.BoundedRel
 import Tazuna.Smt.FitsRel
 import Tazuna.Smt.Step
 
-/-! Related steps of two services fit the counts alike, where the second state holds the request a response answers. -/
-
 namespace Tazuna.Ir
 
 theorem forall2_getElem?_rel {α β : Type} {r : α → β → Prop} : {xs : List α} → {ys : List β} → Forall2 r xs ys → (k : Nat) →
@@ -528,7 +526,6 @@ theorem tickFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State
     have hok : ∀ x ∈ reqs, ReqOk ⟨⟨τ, b⟩, ds⟩ x.2 := Runnable.fire _ _ _ hf'
     exact finishFits_rel hv hmo S w (start_ren h2 hok hok' (AccBut.ofState h1)) (h s1 reqs hf' hok)
 
-/-- A step whose terms fit the counts takes a related step's, from a state of fewer pending requests, to fit them. -/
 theorem stepFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateBut R out s s')
     {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds⟩} (hx : Input.Rel R s.now s'.now x x')
     (ho : ∀ to a, x = .response to a → to ∉ out) : stepFits S w s x → stepFits S w s' x' := by

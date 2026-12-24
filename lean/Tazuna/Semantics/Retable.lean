@@ -8,11 +8,9 @@ namespace Tazuna.Ir
 section
 variable {T T' : TypeTable} {D : Dsl → List Ty → Carrier} (hT : T.Le T')
 
-/-- A value read under `T` as the same value read under `T'`. -/
 def Ty.pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) : (Ty.semWith D T' t).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_le hT h)).symm y
 
-/-- A value read under `T'` as the same value read under `T`. -/
 def Ty.pushV {t : Ty} (h : t.within T.has = true) (x : (Ty.semWith D T' t).1) : (Ty.semWith D T t).1 :=
   cast (congrArg Sigma.fst (Ty.semWith_le hT h)) x
 
@@ -23,7 +21,6 @@ def Ty.pullAlts {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.withi
 @[simp] theorem Ty.pushV_pullV {t : Ty} (h : t.within T.has = true) (y : (Ty.semWith D T t).1) :
     Ty.pushV hT h (Ty.pullV hT h y) = y := by simp [Ty.pushV, Ty.pullV]
 
-/-- Reading values under the smaller table keeps whether they are equal. -/
 theorem Ty.pushV_beq {t : Ty} (h : t.within T.has = true) (x y : (Ty.semWith D T' t).1) :
     (Ty.semWith D T t).2 (Ty.pushV hT h x) (Ty.pushV hT h y) = (Ty.semWith D T' t).2 x y := cast_sem _ _ (Ty.semWith_le hT h) x y
 
@@ -67,7 +64,6 @@ theorem Ty.pullAlts_inr (a : Alt Ty) (vs : List (Alt Ty)) (h : ∀ b ∈ a :: vs
   exact cast_sumR (congrArg Sigma.fst (Ty.semWith_le (D := D) hT (t := .tuple a.tys)
     (Ty.within_tuple.2 (h a List.mem_cons_self)))).symm _ _ y
 
-/-- A declared type's value pulled to `T'` is its variants' value pulled, read at the same variants. -/
 theorem Ty.pullV_adt {n : TypeName} {args : List Ty} (h : (Ty.adt n args).within T.has = true)
     (y : (Ty.semWith D T (.adt n args)).1) :
     Adt.toAlts (Ty.pullV hT h y) =

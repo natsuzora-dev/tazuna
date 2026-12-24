@@ -1,14 +1,11 @@
 import Tazuna.Semantics.CutChecked
 
-/-! A cut service is a checked spec of the cut program. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {W : NodeRef → Prop} (K : Closed T)
 
 namespace Closed
 
-/-- What the cut of a definition has when the definition has `P` holds of the cut's. -/
 theorem definition_of {P : {s : Signature} → {k : Nat} → s.Def T k → Prop} {Q : {s : Signature} → {k : Nat} → {U : Signatures} → s.Def U k → Prop}
     (hP : ∀ (i : Fin K.places.length) {s : Signature}, (∀ t ∈ s.captured, t.within K.types.has = true) →
       ∀ (d : s.Def T K.places[i]) h w, P d → Q (K.cutDef i d h w))
@@ -20,7 +17,6 @@ theorem definition_of {P : {s : Signature} → {k : Nat} → s.Def T k → Prop}
 
 end Closed
 
-/-- What holds of the definitions names find holds of every definition. -/
 theorem Code.definition_of {D : Code T} {P : {s : Signature} → {k : Nat} → s.Def T k → Prop}
     (h : ∀ {s : Signature} (h : T.At T.size s), P (D.definition h.place s h.getElem?_place)) (k : Nat) (s : Signature)
     (e : T.signatures[k]? = some s) : P (D.definition k s e) := by
@@ -90,7 +86,6 @@ theorem ServiceV.Equivariant.cut_self (he : v.Equivariant) (R : ValRen) : (v.cut
   · obtain ⟨r, hr', rfl⟩ := List.mem_pmap.1 hr
     exact DeadlineV.cut_left _ (DeadlineV.cut_rel _ (forall2_self hs.deadlines r hr'))
 
-/-- What check shows of a service holds of its cut. -/
 theorem ServiceV.Sound.cut (s : v.Sound) : (v.cut h).Sound where
   checked := s.checked.cut h s.equivariant
   handles x hx := s.handles x (K.handles hx)

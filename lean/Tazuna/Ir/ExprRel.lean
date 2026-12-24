@@ -8,12 +8,10 @@ namespace Tazuna.Ir
 section
 variable {T : TypeTable} {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type}
 
-/-- A constructor whose variant is named among variants known to be its type's. -/
 def ExprAt.ctorOf {Γ : List Ty} {i : TypeName} {args : List Ty} {vs : List (Alt Ty)} (h : TypeDecl.altsAt T i args = vs) (v : Fin vs.length)
     (es : ExprsAt T Gl S R Γ (vs.get v).tys) (ref : R) : ExprAt T Gl S R Γ (.adt i args) := by
   subst h; exact .ctor v es ref
 
-/-- `ExprAt.ctorOf`, for a pattern. -/
 def Pat.ctorOf {i : TypeName} {args Δ : List Ty} {vs : List (Alt Ty)} (h : TypeDecl.altsAt T i args = vs) (v : Fin vs.length)
     (ps : Pats T (vs.get v).tys Δ) : Pat T (.adt i args) Δ := by
   subst h; exact .ctor v ps
@@ -59,7 +57,6 @@ section
 variable {T T' : Signatures} {k k' : Nat}
 
 mutual
-/-- The same code: globals and sites are named, and one name is one definition (`Program.Rel`). -/
 inductive Expr.Rel : {Γ : List Ty} → {t : Ty} → Expr T k Γ t → Expr T' k' Γ t → Prop
   | int {Γ} (n : Int) : Expr.Rel (Γ := Γ) (.int n) (.int n)
   | str {Γ} (s : Str) : Expr.Rel (Γ := Γ) (.str s) (.str s)
@@ -197,7 +194,6 @@ end
 
 end
 
-/-- What two programs both define, at one type, they define the same. -/
 structure Program.Rel (T T' : Program) : Prop where
   global : ∀ {t : Ty} (g : T.Global t) (g' : T'.Global t), g.name = g'.name → Expr.Rel (T.code.global g) (T'.code.global g')
   site : ∀ {Γ : List Ty} {t : Ty} (s : T.Site Γ t) (s' : T'.Site Γ t), s.name = s'.name →

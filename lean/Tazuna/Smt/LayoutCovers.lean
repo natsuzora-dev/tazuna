@@ -230,8 +230,6 @@ theorem stepEnv_ofService {v : ServiceV T} (hv : v.Sound) {sl : Slots v}
       soundG_look (P := fun _ => True) (by rw [Found.of_eq (t := Ty.option (.point .ms)) hO]; trivial) fun _ _ _ => soundG_pure trivial
   all_goals simp_all [pendingTable]
 
-/-- The layout covers the external kinds of the sites `S`. A kind the spec's table sorts is sorted under the layout's too,
-since its fields are within the spec's table (`Ty.sorted_le`). -/
 theorem covers_uses {v : ServiceV T} (hv : v.Sound) (lf : LayoutFacts v) {sl : Slots v} {S : List (AnySite T)}
     (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v) :
     Covers (Layout.ofService lf sl) S v.declared where
@@ -319,8 +317,6 @@ theorem site_within (hT : T.Sound) {Γ : List Ty} {t : Ty} (s : T.Site Γ t) : t
   rw [T.code.reached_row]
   exact List.mem_append_left _ (List.mem_append_left _ (ExprAt.tys_head (T.code.site s).body))
 
-/-- Restriction of `Avail` to the table before a push, for a type within it: the two tables sort it alike
-(`Ty.sorted_le`) and the layout's holding restricts (`Layout.Has_pull`). -/
 theorem Avail.pull {L : Layout T} (d : CheckedDecl T.has) {u : Ty} (h : Avail L (T.push d) u)
     (hw : u.within T.has = true) : Avail L T u :=
   fun hs => Layout.Has_pull d (h ((Ty.sorted_le (T.le_push d) hw).trans hs))

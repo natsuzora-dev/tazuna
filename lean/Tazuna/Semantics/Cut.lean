@@ -4,8 +4,6 @@ import Tazuna.Semantics.TysWithin
 import Tazuna.Semantics.StepShift
 import Tazuna.Semantics.StepKind
 
-/-! A service cut to a part of its program that has all the service's functions and what they run. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {K : Closed T} {R : ValRen}
@@ -23,7 +21,6 @@ theorem Closure.cut_rel {t : Ty} {f : Closure T t} (h : K.Keeps f.any) (hs : Clo
   cases hs with
   | mk _ he => exact .mk rfl ((Ty.rel0_push_right K.le h.within.1).2 he)
 
-/-- What a relation asks of a function is its site's name and what it captured, which the cut keeps. -/
 theorem Closure.cut_left {T' : Signatures} {t : Ty} {f : Closure T t} {g : Closure T' t} (h : K.Keeps f.any) (hs : Closure.Rel R f g) :
     Closure.Rel R (f.cut h) g := by
   cases hs with
@@ -67,7 +64,6 @@ theorem RuleV.cuts_left {t : Ty} {rs : List (RuleV T t)} {ys : List (RuleV T' t)
     (hs : Forall2 (RuleV.Rel R) rs ys) : Forall2 (RuleV.Rel R) (RuleV.cuts rs h) ys :=
   forall2_pmap_left (fun _ hk _ hr => ⟨hr.name, Closure.cut_left hk hr.holds⟩) h hs
 
-/-- The callers a side lists, in the cut. -/
 def Side.Callers.cut (K : Closed T) : (s : Side) → s.Callers T → (∀ c, s = .outside c → c.within K.types.has = true) → s.Callers K.program
   | .outside c, xs, h => ⟨xs.1.map (Ty.pushV K.le (h c rfl)), fun e => xs.2 (List.map_eq_nil_iff.1 e)⟩
   | .own, _, _ => ()
@@ -219,7 +215,6 @@ def ServiceV.only (k : StepKind v) : ServiceV T :=
       | .event i => [v.subscriptions.get i]
       | .command _ | .query _ | .response _ | .clock | .timer .. => [] }
 
-/-- `K` keeps the service's functions and types. -/
 structure ServiceV.KeptBy (K : Closed T) : Prop where
   funs : ∀ f ∈ rootFuns v, K.Keeps f
   tys : v.TysWithin (·.within K.types.has = true)
@@ -256,7 +251,6 @@ theorem deadline {r : DeadlineV T Nat v.data v.event} (hm : r ∈ v.deadlines) :
 
 end ServiceV.KeptBy
 
-/-- The service over the program `K` keeps. -/
 def ServiceV.cut (v : ServiceV T) (h : v.KeptBy K) : ServiceV K.program where
   toServiceTys := v.toServiceTys
   name := v.name

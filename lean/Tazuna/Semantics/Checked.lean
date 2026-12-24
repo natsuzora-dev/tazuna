@@ -39,7 +39,6 @@ section
 variable {v : ServiceV T} (hv : v.TysWithin (·.within T.has = true))
 include hv
 
-/-- An external kind's fields are within the program's table: the declared payload and the sites' captured types. -/
 theorem externalKind_within {e : Ty} {k : ExternalKind T e} (hk : (k.owner v.declared).isSome = true) :
     ∀ t ∈ k.fields, t.within T.has = true := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hk
@@ -164,7 +163,6 @@ theorem Checked.machinesComparable {v : ServiceV T} (hk : Checked v) : ∀ m ∈
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV T) (h : HandleSite) : Prop :=
   s.services.all (h.declaredIn ·.declared) = true
 
-/-- What check shows of one service of the program. -/
 structure ServiceV.Sound (v : ServiceV T) : Prop where
   checked : Checked v
   handles : ∀ h ∈ T.code.collect handlesC, h.declaredIn v.declared = true

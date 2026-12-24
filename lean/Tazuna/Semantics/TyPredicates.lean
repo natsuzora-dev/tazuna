@@ -172,8 +172,6 @@ theorem Ty.sorteds_iff : Ty.sorteds T ts = true ↔ ∀ t ∈ ts, Ty.sorted T t 
 
 end
 
-/-! Weakening: a table with the declarations of `T` keeps each predicate of a type within `T` (`altsAt_le`). Restriction: a predicate that asks something of every
-variant holds before a push of any type it holds of after it (`mem_altsAt_pull`). -/
 section
 variable {T' : TypeTable} (hT : T.Le T')
 include hT

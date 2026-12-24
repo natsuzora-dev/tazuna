@@ -1,8 +1,6 @@
 import Tazuna.Smt.Within
 import Tazuna.Smt.StepFitsRel
 
-/-! Related states of two programs are within the same item counts. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir Step
@@ -79,7 +77,6 @@ theorem Pending.fits_rel {R : Renaming} {e : Ty} {p : Pending T e} {q : Pending 
       | command => exact .rfl
       | query h => exact env h
 
-/-- A state is within the counts where a related one of another service is. -/
 theorem Within.rel {τ : ServiceTys} {b : ServiceBody T (SubscriptionV T String) Nat τ} {b' : ServiceBody T' (SubscriptionV T' String) Nat τ}
     {ds : List (String × ExternalHandle)} {R : Renaming} {w : Written} (hms : Forall2 (MachineV.Rel R.ctr) b.machines b'.machines)
     {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateRen R s s') : Within S w s ↔ Within S w s' := by

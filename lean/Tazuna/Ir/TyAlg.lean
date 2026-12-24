@@ -308,7 +308,6 @@ theorem interpVariants_noParam (env env' : Env α) {d : TypeDecl} (h : d.noParam
 
 end
 
-/-- Meanings `F` that read each declaration of `ds` from `F` itself are the ones its order builds. -/
 theorem declsFrom_unique {F : Decls α} {N : DeclaredName → Bool} : {S : Decls α} → {ds : List Declaration} → Declaration.Ordered N ds →
     (∀ d ∈ ds, F d.name = A.entry (A.withPrelude F) d.decl) → (∀ n, N n = true → F n = S n) →
     ∀ n, N n = true ∨ Declaration.names ds n = true → F n = A.declsFrom S ds n

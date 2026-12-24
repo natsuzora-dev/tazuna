@@ -71,7 +71,6 @@ theorem placed_canon {W : Ir.NodeRef → Prop} {s : Ir.UnresolvedSpec T} (h : s.
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hx)
     exact ⟨fun d hd => (h.externals y hy).declarations d (Ir.mem_byNameThen.1 hd), (h.externals y hy).ref⟩
 
-/-- A spec related to itself is made of services related to themselves. -/
 theorem self_of_rel {R : Ir.ValRen} {s : Ir.UnresolvedSpec T}
     (h : Ir.Forall2 (Ir.ServiceDecl.Rel R) (s.services.map (·.decl)) (s.services.map (·.decl))) : ∀ v ∈ s.services, v.Self R :=
   fun v hv =>

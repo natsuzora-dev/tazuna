@@ -201,10 +201,8 @@ structure Entry where
   answer : AnswerKept
 deriving DecidableEq
 
-/-- A question no script was sent for, whose terms show it unsat. -/
-def Entry.folded : Entry := ⟨0, .unsat⟩
+def Entry.unsatUnsent : Entry := ⟨0, .unsat⟩
 
-/-- The answer that the entry names, none where its file is gone. -/
 def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
   let .file k := e.answer | return some .unsat
   let answerFile := (Dir.BuildFile.answer s.z3.digest (.of k.key)).place.path

@@ -66,19 +66,18 @@ theorem keeps_front [Runnable v] {deadline : DeadlineV T Nat v.data v.event} {F 
     rw [← hev] at h1; simp only [← hb, ← hr] at h2; rw [← hr, ← hev, ← hdata] at h3
     exact ⟨h1, h2, h3⟩
 
-/-- The deadline's functions stay within the bounds at the step, for every trigger the scope holds. -/
 def DeadlineStepFits [Runnable v] (S : Ty → Nat) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v) : Prop :=
   ∀ tr, FitsV S v.event tr → DeadlineFits S deadline s x tr
 
 abbrev KeepsDeadline [Runnable v] (S : Ty → Nat) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v) : Prop :=
   deadline.Keeps (instFitsAt S v.machines) (fun tr => FitsV S v.event tr) s x
 
-/-- What a step of a run stays within for a deadline's claim to speak of it: `b` and `d` say that prove showed the
+/-- What a step of a run stays within for a deadline's claim to speak of it: `stepWithin` and `deadlineWithin` say that prove showed the
 step and the deadline's functions to stay within the bounds. -/
-def DeadlineScope [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (b d : Prop) (s : State v) (x : Input v) : Prop :=
+def DeadlineScope [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (stepWithin deadlineWithin : Prop) (s : State v) (x : Input v) : Prop :=
   Within L.count L.written s ∧ L.written.input x = true ∧
     (x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩) ∧
-    (StepFits L v s x ∨ b) ∧ (DeadlineStepFits L.count deadline s x ∨ d)
+    (StepFits L v s x ∨ stepWithin) ∧ (DeadlineStepFits L.count deadline s x ∨ deadlineWithin)
 
 theorem keeps_quiet [Runnable v] {S : Ty → Nat} {deadline : DeadlineV T Nat v.data v.event} {s : State v} {x : Input v}
     (hna : (step v s x).outcome ≠ .accepted) (hdata : (step v s x).state.data = s.data) (hnow : (step v s x).state.now = s.now) :
@@ -391,8 +390,6 @@ theorem state_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : 
       rw [(Step.step_front s x).1, h])) (hfit.imp_left stepFits_front.2)
     (hrf.imp_left fun h tr htr => deadlineFits_front.2 (h tr htr)))
 
-/-- What the kind's question whether the deadline breaks, where unsatisfiable, shows of the steps `A`, each within the
-bounds or of a kind whose bound questions are unsatisfiable. -/
 theorem keeps_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
     {deadline : DeadlineV T Nat v.data v.event} {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v))
     (hl : DeadlineObligation L chk senv coded deadline inp) {A : State v → Input v → Prop}

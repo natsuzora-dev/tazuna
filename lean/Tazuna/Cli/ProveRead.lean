@@ -12,9 +12,7 @@ import Tazuna.Smt.UnitKey
 import Tazuna.Semantics.TargetsCover
 
 /-! What prove's questions came to, read off the answers each question holds by pure functions that return each fact
-a verdict's theorem rests on. The one premise left is `ServiceRead.Trusted`: what was read of a kind of step lists the
-questions of a unit with the kind's key, each with its own answer, and Z3's unsat to a question's script means the
-script has no model. -/
+a verdict's theorem rests on. The one premise left is `ServiceRead.Trusted`. -/
 
 namespace Tazuna.Cli
 
@@ -154,35 +152,27 @@ def Only.asks (o : Only) : Option FaultTarget → Bool
 /-- Whether prove asks which steps show the target: not a query's, which only a query's response shows, nor one `--only` leaves out. -/
 def Only.asksShown (o : Only) (g : BehaviorTarget) : Bool := !g.byQuery && o.keeps (.behavior g)
 
-/-- One question about faults of a step with what it came to. -/
 abbrev FaultRead (o : Only) (g? : Option FaultTarget) : Type := Kept (o.asks g?) (QuestionAnswer (StepShown g?))
 
-/-- What a step's bound and target questions about a deadline came to. -/
 abbrev DeadlineRead (o : Only) (j : Fin sv.v.deadlines.length) : Type :=
   Kept (o.keeps (.deadline sv.v.deadlines[j].name)) (QuestionAnswer Unit × QuestionAnswer DeadlineShown)
 
 /-- What the questions whether some step shows the target came to together: unsat where each step's was. -/
 abbrev BehaviorRead (o : Only) (g : BehaviorTarget) : Type := Kept (o.asksShown g) (QuestionAnswer Unit)
 
-/-- The service's behavior targets. -/
 def behaviorsOf (v : ServiceV T) : List BehaviorTarget := dedupBy (· == ·) (Tazuna.Ir.targets v (ruleNamesOf v))
 
-/-- What prove read of one kind of step: each question by what it asks, with what it came to. It holds no unit: what the answers say of
-one is `BackedBy`. -/
 structure KindRead (o : Only) (k : StepKind sv.v) where
   step : InputStep
-  /-- The step's questions about faults, in their order. -/
   faults : List ((g? : Option FaultTarget) × FaultRead o g?)
   deadlines : PerItem (DeadlineRead sv o) (List.finRange sv.v.deadlines.length)
 
-/-- What prove read of the service. -/
 structure ServiceRead (o : Only) where
   kinds : PerItem (KindRead sv o) sv.proveKinds
   behaviors : PerItem (BehaviorRead o) (behaviorsOf sv.v)
 
 variable {sv}
 
-/-- What the bound and the target question came to. -/
 def DeadlineRead.status {o : Only} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : DeadlineStatus :=
   match Kept.get? r with
   | some (b, t) => ⟨b.status, t.status⟩
@@ -193,7 +183,6 @@ variable {o : Only} {k : StepKind sv.v} (kr : KindRead sv o k)
 
 def KindRead.deadline (j : Fin sv.v.deadlines.length) : DeadlineRead sv o j := kr.deadlines.find j (List.mem_finRange j)
 
-/-- What the step's bound question came to. -/
 def KindRead.bound : Status := boundOf ((kr.faults.filter (·.1.isNone)).map fun p => Kept.status p.2)
 
 def KindRead.kindStatus : KindStatus := ⟨kr.bound, kr.faults.filterMap fun p => p.1.map (·, Kept.status p.2)⟩
@@ -223,7 +212,6 @@ def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
   ∀ p ∈ sr.kinds.toSigma, ∃ (u : StepUnit) (a : u.Asked) (asker : Asker), u.parts.key asker = (sv.unitParts p.1).key asker ∧
     Apart (u.parts.hashed asker) ((sv.unitParts p.1).hashed asker) ∧ p.2.BackedBy sr.behaviors.toSigma a
 
-/-- The unit was this kind's, as its key makes it. -/
 theorem ServiceRead.Trusted.unit {sr : ServiceRead sv o} (ht : sr.Trusted) {p : (k : StepKind sv.v) × KindRead sv o k} (hp : p ∈ sr.kinds.toSigma) :
     ∃ a : (sv.unit p.1).Asked, p.2.BackedBy sr.behaviors.toSigma a := by
   obtain ⟨u, a, _, h, hs, hb⟩ := ht p hp
@@ -291,11 +279,9 @@ def ServiceRead.statuses (sr : ServiceRead sv o) : List KindStatus := sr.kinds.t
 /-- Every input kind's bound question is unsat. -/
 def ServiceRead.boundsUnsat (sr : ServiceRead sv o) : Bool := sr.kinds.toSigma.all (·.2.bound == .unsat)
 
-/-- What each kind's questions about the deadline came to. -/
 def ServiceRead.deadline (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) : List DeadlineStatus :=
   sr.kinds.toSigma.map fun p => (p.2.deadline j).status
 
-/-- The deadline's bound question is unsat at every input kind. -/
 def ServiceRead.deadlineBoundsUnsat (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) : Bool := (sr.deadline j).all (·.bound == .unsat)
 
 end
@@ -321,15 +307,12 @@ input. A kind that changes no state, a query's, prove leaves out. -/
 def Safe (K : StepKind r.sv.v → Prop) (A C : State r.sv.v → Input r.sv.v → Prop) : Prop :=
   ∀ k, k.writes = true → K k → k.Safe r.sv.L.count r.sv.L.written A C
 
-/-- Every step does. -/
 abbrev AllSafe (A C : State r.sv.v → Input r.sv.v → Prop) : Prop := r.Safe (fun _ => True) A C
 
-/-- No step goes past the bounds. -/
 def Bounded : Prop :=
   inputsFit r.sv.L r.sv.lf = true ∧ r.AllSafe (fun _ _ => True) (StaysWithin r.sv.L.count r.sv.L.written)
 
 variable {r} in
-/-- What prove shows of the kinds it asks about holds of every one. -/
 theorem safe_of {K : StepKind r.sv.v → Prop} {A C : State r.sv.v → Input r.sv.v → Prop}
     (h : ∀ p ∈ r.read.kinds.toSigma, K p.1 → p.1.Safe r.sv.L.count r.sv.L.written A C) : r.Safe K A C :=
   fun _ hk hK => safe_of_inputs r.sv.senv hk fun inp hm e => by
@@ -380,7 +363,6 @@ theorem Bounded.within (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step
   run_within r.sv.sound.checked r.sv.sound.equivariant r.sv.coded h.1 (fun k hk => h.2 k hk trivial) is
     (.init r.sv.sound.checked r.sv.sound.equivariant r.sv.initHolds) (within_init r.sv.coded r.sv.init) hvalid hib
 
-/-- A step of a run within the written bounds is in the scope, or it answers no request. -/
 theorem Bounded.inScope_or (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) {x : Input r.sv.v} (hxb : r.sv.L.written.input x = true) :
     InScope r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨

@@ -174,7 +174,6 @@ theorem lookup_push (n : DeclaredName) : (T.push d).lookup n = if d.name = n the
 theorem lookup_push_of_has {n : DeclaredName} (h : T.has n = true) : (T.push d).lookup n = T.lookup n := by
   rw [lookup_push, ite_eq_right]; rintro rfl; rw [d.fresh] at h; cases h
 
-/-- `T'` declares each type of `T` as `T` does, so a type within `T` means the same under both. -/
 structure Le (T T' : TypeTable) : Prop where
   lookup : ∀ n, T.has n = true → T'.lookup n = T.lookup n
 

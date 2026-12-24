@@ -1,8 +1,6 @@
 import Tazuna.Ir.TypeTextInj
 import Tazuna.Ir.TypeCut
 
-/-! A declared type has the same fingerprint in every table that declares it so. -/
-
 namespace Tazuna.Ir
 
 theorem Ty.within_head {N : DeclaredName → Bool} {t : Ty} (h : t.within N = true) :
@@ -74,7 +72,6 @@ theorem names_of_ordered {N : DeclaredName → Bool} {ds : List Declaration} (h 
   have := (Declaration.find_of_mem' h d hd).1
   rw [beq_iff_eq.1 e, hn] at this; cases this
 
-/-- A declaration's fingerprint reads the table's own. -/
 theorem fingerprintsFrom_named {n : DeclaredName} {e : TypeDecl} : {N : DeclaredName → Bool} → {ds : List Declaration} → {F : Fingerprints} →
     Declaration.Ordered N ds → Declaration.find ds n = some e → fingerprintsFrom F ds n = fingerprint (fingerprintsFrom F ds) ⟨n, e⟩
   | N, d :: ds, F, h, he => by

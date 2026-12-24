@@ -488,7 +488,6 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
-/-- A record names the answers of an earlier run: read back it gives them, all but one whose file is gone. -/
 def recordCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let sat : TreeScript := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : TreeScript := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }

@@ -21,21 +21,18 @@ variable (u : StepUnit)
 
 instance : Runnable u.v := u.sound.runnable
 
-/-- Units made of the same parts are one unit, whatever programs they were cut from. -/
 theorem parts_inj {u u' : StepUnit} (h : u.parts = u'.parts) : u = u' := by
   obtain ⟨x, c, t, s⟩ := u
   obtain ⟨y, c', _, _⟩ := u'
   obtain rfl := UnitValue.parts_inj ⟨c, s.checked.dataPlain, s.checked.declarationsGround, s.checked.machinesGround⟩ c' h
   rfl
 
-/-- The unit of one kind of a checked service's steps, over the part of the program its functions run. -/
 def of {T : Program} {K : Closed T} {v : ServiceV T} (hT : T.Sound) (s : v.Sound) (sl : Slots v) (k : StepKind v) (h : (v.only k).KeptBy K) : StepUnit where
   toUnitValue := .of sl k h
   canonical := K.canonical_program
   program_sound := K.sound hT
   sound := (s.only k).cut h
 
-/-- What a unit's steps are asked, worked out from the unit. -/
 structure Asked where
   lf : LayoutFacts u.v
   L : Layout u.program
@@ -46,7 +43,6 @@ structure Asked where
   asked : (⟨⟨u.kind, slot⟩, stateWidth u.v⟩ : SymInput lf senv.nT) ∈ proveInputs u.v lf senv.nT (stateWidth u.v)
   step : {a // stepAsk L u.v senv u.sound.checked coded ⟨⟨u.kind, slot⟩, stateWidth u.v⟩ = a}
   qs : {p // questions L u.v senv u.sound.checked coded ⟨⟨u.kind, slot⟩, stateWidth u.v⟩ = p}
-  /-- What the unit's deadlines encode to, in their order. -/
   codes : {xs : Array (Sigma fun d => DeadlineCode L d) // xs = senv.code.deadlines.toSigma.toArray}
 
 /-- Check passed the service, so each of its functions has terms and none of the unit's lacks them. -/
@@ -69,7 +65,6 @@ def ask (hk : u.kind.writes = true) : Except String u.Asked :=
 namespace Asked
 variable {u} (a : u.Asked)
 
-/-- The one step the unit is asked about: a response's answers the first request pending. -/
 abbrev inp : SymInput a.lf a.senv.nT := ⟨⟨u.kind, a.slot⟩, stateWidth u.v⟩
 
 abbrev Question : Type := Smt.Question a.L u.v a.lf a.senv.nT
@@ -86,7 +81,6 @@ theorem code_ok (j : Fin a.codes.1.size) : a.codes.1[j].2.Ok a.senv.tab := by
   have h : a.codes.1[j] ∈ a.codes.1 := Array.getElem_mem j.2
   exact a.senv.ok.code.deadlines _ (List.mem_toArray.1 ((congrArg (a.codes.1[j] ∈ ·) a.codes.2).mp h))
 
-/-- The questions about the unit's deadline at `j`. -/
 def deadline (j : Fin a.codes.1.size) : DeadlineQuestions :=
   let x := a.codes.1[j]
   deadlineQuestions a.L u.sound.checked a.coded a.senv x.1 x.2 (a.code_ok j)

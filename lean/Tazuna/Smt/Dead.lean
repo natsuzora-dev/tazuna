@@ -260,7 +260,6 @@ theorem unshown_idle [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) 
   · exact query_unshown hg _ i c y
   · rw [h]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
-/-- What the kind's dead question about a target, where unsatisfiable, shows of the steps `A` that fit the bounds. -/
 theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
     {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v)) {gs : List BehaviorTarget} {j : Nat} (hj : j < gs.length)
     (hg : gs[j].byQuery = false) {A : State v → Input v → Prop}

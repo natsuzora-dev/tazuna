@@ -2,16 +2,12 @@ import Tazuna.Ir.ExprRel
 import Tazuna.Semantics.Uses
 import Tazuna.Semantics.Lists
 
-/-! Programs that define alike what both name (`Program.Rel`) collect alike over what they define: a `Visit` that reads
-nothing but what `Expr.Rel` keeps gives related lists, over one body and over all that a definition reaches. -/
-
 namespace Tazuna.Ir
 
 theorem forall2_eq {α : Type} : {xs ys : List α} → Forall2 Eq xs ys → xs = ys
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨h, hs⟩ => h ▸ forall2_eq hs ▸ rfl
 
-/-- One name at one type. -/
 inductive GlobalRel {T T' : Signatures} {k k' : Nat} : (t : Ty) × T.GlobalBelow k t → (t : Ty) × T'.GlobalBelow k' t → Prop
   | mk {t : Ty} {g : T.GlobalBelow k t} {g' : T'.GlobalBelow k' t} : g.name = g'.name → GlobalRel ⟨t, g⟩ ⟨t, g'⟩
 
@@ -97,7 +93,6 @@ theorem Clauses.Rel.sites {Γ : List Ty} {t r : Ty} {sh sh' : List Shape} {ne ne
   | _, _, .guarded _ hg h h' => forall2_append (forall2_append hg.sites h.sites) h'.sites
 end
 
-/-- Visits that take related lists from related expressions, and enter the same calls. -/
 structure Visit.Rel {α β : Type} (r : α → β → Prop) (v : Visit T k α) (v' : Visit T' k' β) : Prop where
   own : ∀ {Γ : List Ty} {t : Ty} {e : Expr T k Γ t} {e' : Expr T' k' Γ t}, Expr.Rel e e' → Forall2 r (v.own e) (v'.own e')
   head : ∀ {Γ ps : List Ty} {u : Ty} {f : Expr T k Γ (.fn ps u)} {f' : Expr T' k' Γ (.fn ps u)} {args : Exprs T k Γ ps}
@@ -168,7 +163,6 @@ theorem Program.Rel.body (hT : Program.Rel T T') {n n' : Nat} {s : Signature} (h
 
 variable {α β : Type} {r : α → β → Prop} {f : Collect T α} {f' : Collect T' β}
 
-/-- What a definition both programs have reaches is alike in both. -/
 theorem Program.Rel.reached (hT : Program.Rel T T')
     (hf : ∀ {k k' : Nat} {Γ : List Ty} {t : Ty} {e : Expr T k Γ t} {e' : Expr T' k' Γ t}, Expr.Rel e e' → Forall2 r (f e) (f' e'))
     {n n' : Nat} {s : Signature} (h : T.At n s) (h' : T'.At n' s) :
@@ -194,7 +188,6 @@ theorem Expr.Rel.sitesC {k k' : Nat} {Γ : List Ty} {t : Ty} {e : Expr T k Γ t}
     Forall2 SiteRel (Tazuna.Ir.sitesC e) (Tazuna.Ir.sitesC e') :=
   forall2_map2 (fun _ _ h => by cases h with | mk e => exact .mk e) h.sites
 
-/-- The primitive an expression names, at its literals. -/
 def ExprAt.prim? {T : Signatures} {k : Nat} {Γ : List Ty} {t : Ty} : Expr T k Γ t → Option ((p : Prim) × List Ty × p.Lit)
   | .prim p ts _ pl => some ⟨p, ts, pl.lit⟩
   | _ => none
@@ -240,7 +233,6 @@ theorem Expr.Rel.handlesC {k k' : Nat} {Γ : List Ty} {t : Ty} {e : Expr T k Γ 
   | call h => simp only [handleAt_rel h]; exact forall2_refl_of fun _ _ => rfl
   | _ => trivial
 
-/-- What a program sends, but for its sites' place in it. -/
 structure SendSite.Rel (w : SendSite T) (w' : SendSite T') : Prop where
   handles : w.handles = w'.handles
   site : Option.Rel SiteRel w.site w'.site

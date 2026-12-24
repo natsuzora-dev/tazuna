@@ -273,7 +273,6 @@ theorem inputTy_fits (chk : Checked v) (coded : StateCoded L lf) {t : Ty} (ht : 
 theorem shape_inputTy {sh : PendingShape T v.declared v.event} (hsh : sh ∈ shapes v) : responseTy sh.result sh.rejection ∈ inputTys lf :=
   List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (f := fun sh => responseTy sh.result sh.rejection) (lf.shapes_eq ▸ hsh))))
 
-/-- A response has the type a shape of the service's requests asks for, or it answers no request. -/
 theorem response_shape [Runnable v] {s : State v} (hk : Step.Kept s) (to : Nat) (a : WireVal T) :
     (∃ sh ∈ shapes v, a.1 = responseTy sh.result sh.rejection) ∨ step v s (.response to a) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   obtain ⟨t, value⟩ := a
@@ -291,7 +290,6 @@ theorem response_inputTy [Runnable v] {s : State v} (hk : Step.Kept s) (to : Nat
     a.1 ∈ inputTys lf ∨ step v s (.response to a) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ :=
   (response_shape hk to a).imp_left fun ⟨_, hsh, e⟩ => e ▸ shape_inputTy hsh
 
-/-- An input whose collections are within the layout's counts has its values in the layout, or answers no request. -/
 theorem inputVals_of_fits [Runnable v] (chk : Checked v) (coded : StateCoded L lf) {s : State v} (hk : Step.Kept s) {x : Input v}
     (hx : x.Fits L.count) : (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T), FitsV L.count t y →
@@ -322,7 +320,6 @@ theorem inputVals_of_fits [Runnable v] (chk : Checked v) (coded : StateCoded L l
   | query => exact .inl rfl
   | clock => exact .inl rfl
 
-/-- The converse of `inputVals_of_fits`. -/
 theorem fits_of_inputVals [Runnable v] (chk : Checked v) (coded : StateCoded L lf) {s : State v} (hk : Step.Kept s) {x : Input v}
     (hx : (inputVals L chk.callerStructureFree x).isSome) : x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T) w, embedV (T := T) L t (Ty.up t h y) = some w → FitsV L.count t y :=

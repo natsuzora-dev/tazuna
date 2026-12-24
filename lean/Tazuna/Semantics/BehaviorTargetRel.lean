@@ -2,8 +2,6 @@ import Tazuna.Semantics.BehaviorTarget
 import Tazuna.Semantics.StepShift
 import Tazuna.Semantics.UsesRel
 
-/-! Related steps on related inputs reach the same behavior targets. -/
-
 namespace Tazuna.Ir
 
 open Step

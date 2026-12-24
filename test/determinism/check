@@ -68,8 +68,6 @@ same() {
     diff -r "$work/$1/examples/generated" "$work/$2/examples/generated" >/dev/null || fail "$3 changed the files written ($1, $2)"
   fi
 }
-# scripts <dir>: the scripts the run's cache holds, by content, without the records under kind/.
-# kinds <dir>: the records of the answers about one kind of step, by the key of what its questions read.
 scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/kind/' || true; }
 kinds() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep '/kind/' || true; }
 nonzero() {
@@ -148,7 +146,7 @@ done
 # added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists
 # in the other order (listed), an unused local of a type nothing else has (typed), and the types moved to another
 # module (types-module) ask the same scripts, and only the keys of their kinds of step may differ, as a key hashes names
-# and definitions as the converter printed them. Case clauses in the other order and a helper extracted from an `on_response` (moved) may
+# and definitions. Case clauses in the other order and a helper extracted from an `on_response` (moved) may
 # change the scripts. A `decide` moved into a helper (helper, from rejecting) names the same targets with the same
 # verdicts, though its counterexamples may differ.
 run plain determinism/edits/src search m --model model

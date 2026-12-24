@@ -1,7 +1,5 @@
 import Tazuna.Ir.ExprImage
 
-/-! An expression over a table that has its types, its names renamed to those written the same, is written the same. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -78,7 +76,6 @@ section
 variable {T : TypeTable} {Gl Gl' : Ty → Type} {S S' : List Ty → Ty → Type} {R R' : Type}
   {pg : (t : Ty) → Gl t → Prop} {ps : (Γ : List Ty) → (t : Ty) → S Γ t → Prop}
 
-/-- The renaming keeps what is written of each name and reference. -/
 structure NameImage.Renames (N : NameImage Gl S R) (N' : NameImage Gl' S' R') (fg : {t : Ty} → (g : Gl t) → pg t g → Gl' t)
     (fs : {Γ : List Ty} → {t : Ty} → (s : S Γ t) → ps Γ t s → S' Γ t) (fr : R → R') : Prop where
   global : ∀ {t : Ty} (g : Gl t) (h : pg t g), N'.global t (fg g h) = N.global t g

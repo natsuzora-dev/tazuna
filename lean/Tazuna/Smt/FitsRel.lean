@@ -1,9 +1,6 @@
 import Tazuna.Smt.Fits
 import Tazuna.Semantics.Equivariance
 
-/-! Related code on related values fits alike: whether each collection it makes stays within the counts, and so for each
-application of a function it returns. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -13,7 +10,6 @@ variable {T T' : Signatures} {R : ValRen} {r : Ty}
 
 variable (R) in
 mutual
-/-- Two functions' applications fit alike on related arguments. -/
 def Fitting.Rel : (t : Ty) → Fitting T t → Fitting T' t → Prop
   | .fn ps r, f, g => ∀ xs ys φ ψ, Ty.relsV R ps xs ys → Fittings.Rel ps φ ψ →
       ((f xs φ).1 ↔ (g ys ψ).1) ∧ Fitting.Rel r (f xs φ).2 (g ys ψ).2
@@ -170,7 +166,6 @@ variable {T T' : Signatures} {R : ValRen} {k k' : Nat} (S : Ty → Nat)
 variable {look : {t : Ty} → T.GlobalBelow k t → t.den T} {look' : {t : Ty} → T'.GlobalBelow k' t → t.den T'}
 variable {gf : {t : Ty} → T.GlobalBelow k t → Prop × Fitting T t} {gf' : {t : Ty} → T'.GlobalBelow k' t → Prop × Fitting T' t}
 
-/-- Two results of a walk agree: both computed within the counts or neither, and their applications fit alike. -/
 def FitRel (R : ValRen) (t : Ty) (x : Prop × Fitting T t) (y : Prop × Fitting T' t) : Prop := (x.1 ↔ y.1) ∧ Fitting.Rel R t x.2 y.2
 
 theorem ExprAt.fits_ctorOf {Γ : List Ty} {i : TypeName} {args : List Ty} {vs : List (Alt Ty)} (h : TypeDecl.altsAt T i args = vs)

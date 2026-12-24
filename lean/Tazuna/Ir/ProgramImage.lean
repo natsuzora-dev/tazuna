@@ -1,8 +1,6 @@
 import Tazuna.Ir.CutImage
 import Tazuna.Ir.Cut
 
-/-! A program written so that no two are written the same, and the part of one that a cut keeps written as the cut is. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -64,7 +62,6 @@ theorem Signature.DefAt.image_inj (H : N.Inj) : {s : Signature} → {d d' : s.De
 
 end
 
-/-- What a program is made of: its types and its definitions, each with its signature. -/
 structure ProgramParts where
   types : List CanonicalWire
   definitions : List CanonicalWire
@@ -75,7 +72,6 @@ def Program.definitionImage (T : Program) (ref : NodeRef → CanonicalWire) (k :
 def Program.parts (T : Program) : ProgramParts :=
   ⟨T.declarations.map image, (List.finRange T.size).map (T.definitionImage image)⟩
 
-/-- The table that adding the signatures makes: what a table holds beside them is worked out from them. -/
 def SignatureTable.ofSignatures {T : TypeTable} (S : SignatureTable T) : SignatureTable T :=
   (SignatureTable.empty.append S.signatures.toList (by simpa [SignatureTable.empty] using S.nodup)
     fun s h => S.captures s (Array.mem_toList_iff.1 h)).1
@@ -120,7 +116,6 @@ theorem canonical_program : K.program.Canonical where
     refine SignatureTable.append_congr ?_ _ _ _ _
     exact K.table.2
 
-/-- The cut's parts, read off the program: no cut is made for them. -/
 def parts : ProgramParts :=
   ⟨K.types.declarations.map image, K.places.map (T.definitionImage fun _ => image (default : NodeRef))⟩
 

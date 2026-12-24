@@ -121,7 +121,6 @@ theorem ClausesAt.placed_map {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
     ⟨ExprAt.placed_map g u.1 h.1, ExprAt.placed_map body u.2.1 h.2.1, ClausesAt.placed_map rest u.2.2 h.2.2⟩
 end
 
-/-- Where every place has the property, every expression's do. -/
 theorem ExprAt.placed_of_all {V : R → Prop} (h : ∀ r, V r) {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : e.Placed V := by
   revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed V) (motive_2 := fun _ _ es => es.Placed V)
@@ -279,7 +278,6 @@ section
 variable {Gl : Ty → Type} {S : List Ty → Ty → Type} {R : Type}
 
 mutual
-/-- The types an expression's parts have, its own first (`ExprAt.all_iff`). -/
 def ExprAt.tys {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t) : List Ty := t :: ExprAt.partTys e
 def ExprAt.partTys {Γ : List Ty} {t : Ty} : ExprAt T Gl S R Γ t → List Ty
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []

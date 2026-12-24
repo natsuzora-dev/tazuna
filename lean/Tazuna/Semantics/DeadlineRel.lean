@@ -1,8 +1,6 @@
 import Tazuna.Semantics.Deadline
 import Tazuna.Semantics.StepShift
 
-/-! A deadline breaks at a step where a related one breaks at a related step of the same times. -/
-
 namespace Tazuna.Ir
 
 section
@@ -36,7 +34,6 @@ variable {T T' : Program} {τ : ServiceTys} {b : ServiceBody T (SubscriptionV T 
   {ds : List (String × ExternalHandle)} {R : Renaming} [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩]
   {x : DeadlineV T Nat τ.data τ.event} {y : DeadlineV T' Nat τ.data τ.event}
 
-/-- Steps that relate break related deadlines at the same parts. -/
 theorem DeadlineV.broken_rel (hT : Program.Rel T T') (h : x.Rel R.ctr y) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : Step.StateRen R s s')
     {i : Input ⟨⟨τ, b⟩, ds⟩} {i' : Input ⟨⟨τ, b'⟩, ds⟩} (hr : Step.SteppedBut R [] (step _ s i) (step _ s' i')) {tr : τ.event.den0 T} {tr' : τ.event.den0 T'}
     (ht : Ty.rel0 R.ctr τ.event tr tr') (p : DeadlineV.Part) :

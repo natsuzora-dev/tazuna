@@ -166,7 +166,6 @@ theorem Ty.relWith_adt_of {n : TypeName} {args : List Ty} {vs : List (Alt Ty)} (
   simp only [Ty.relsWith, Ty.relWith]
   exact ⟨fun ⟨_, hr⟩ => hr, fun hr => ⟨h', hr⟩⟩
 
-/-- A type of the prelude has the same variants in every program. -/
 theorem Ty.relWith_prelude {p : PreludeTy} {args : List Ty} {a : (Ty.semWith D T (.adt (.prelude p) args)).1}
     {b : (Ty.semWith D' T' (.adt (.prelude p) args)).1} :
     Ty.relWith RD R (.adt (.prelude p) args) a b ↔
@@ -516,7 +515,6 @@ theorem Fun.rel_iff {R : ValRen} {t : Ty} {f g : Fun T t} :
     cases h
     exact .mk rfl he
 
-/-- Values with their types: of one type, and related. -/
 inductive WireVal.Rel (R : ValRen) : WireVal T → WireVal T' → Prop
   | mk {t : Ty} {x : t.den0 T} {y : t.den0 T'} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
 
@@ -574,7 +572,6 @@ structure RuleV.Rel {t : Ty} (x : RuleV T t) (y : RuleV T' t) : Prop where
   name : x.name = y.name
   holds : Fun.Rel R x.holds y.holds
 
-/-- Outside callers relate by their values, the service itself trivially. -/
 def Side.CallersRel {T T' : TypeTable} : (s : Side) → s.Callers T → s.Callers T' → Prop
   | .outside c, xs, ys => Ty.rel0 R (.list c) xs.1 ys.1
   | .own, _, _ => True
@@ -694,7 +691,6 @@ theorem DeclaredV.rel_ownQueries {ds : List (DeclaredV T d e c)} {ds' : List (De
     Forall2 (QueryEntry.Rel R) (ds.filterMap DeclaredV.ownQuery?) (ds'.filterMap DeclaredV.ownQuery?) :=
   forall2_filterMap (fun _ _ h => by cases h <;> constructor; assumption) h
 
-/-- Each handler of the service is related to itself. -/
 abbrev ServiceIn.Self {O N : Type} (v : ServiceIn T O N) : Prop :=
   v.toServiceBody.Rel R (fun _ x y => SubscriptionDecl.Rel R x.toSubscriptionDecl y.toSubscriptionDecl) v.toServiceBody
 
@@ -766,7 +762,6 @@ theorem Multi.map_iff {f : β → α} {f' : β' → α'} {g' : α' → β'} (hfg
   · rintro ⟨zs, h, hz⟩
     exact ⟨zs.map f', forall2_map_iff.2 h, hz.map f'⟩
 
-/-- Relating a list's images is relating the list by the relation at each image. -/
 theorem Multi.map_left_iff {r : α → β' → Prop} {f : β → α} {xs : List β} {ys : List β'} : Multi r (xs.map f) ys ↔ Multi (fun a b => r (f a) b) xs ys :=
   exists_congr fun _ => and_congr forall2_map_left_iff Iff.rfl
 

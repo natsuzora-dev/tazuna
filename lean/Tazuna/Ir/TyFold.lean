@@ -60,7 +60,6 @@ theorem foldBy_adt {T : TypeTable} (M : A.Memo T.declarations) (n : TypeName) (a
   rw [foldBy_eq, fold_adt, foldAlts, interpAlts, interpVariants_eq_map]
   congr; funext a; congr; funext t; exact (foldBy_eq M t).symm
 
-/-- A type within the table means the same in one that has its declarations. -/
 theorem fold_le {T T' : TypeTable} (hT : T.Le T') {t : Ty}
     (ht : t.within T.has = true) : A.fold T' t = A.fold T t := interp_congr (meanings_le hT) none t ht
 

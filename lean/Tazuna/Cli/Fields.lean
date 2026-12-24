@@ -201,7 +201,6 @@ def faultOutcome : Ir.Fault → FieldEl n 4 k outcomeShape
   | .invalidOwnRequest r rs => obj% outcomeShape "fault"
       { cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
-/-- An outcome as a line shows it, without the value a step answers. -/
 inductive Ending where
   | accepted
   | resolved

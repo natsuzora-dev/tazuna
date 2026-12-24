@@ -7,8 +7,6 @@ import Tazuna.Semantics.BehaviorTargetRel
 import Tazuna.Smt.StepUnit
 import Tazuna.Semantics.DeadlineRel
 
-/-! What a kind of step does in the service that has only it, it does in the whole service. -/
-
 namespace Tazuna.Smt
 
 variable {T : Ir.Program}
@@ -46,14 +44,12 @@ theorem find_cut {e : Ty} {to : Nat} : {ps : List (Pending T e)} → (hk : ∀ p
 section
 variable {k : StepKind v} (h : (v.only k).KeptBy K)
 
-/-- The state as one of the service that has only the kind: the two have the same machines. -/
 def _root_.Tazuna.Ir.State.only (k : StepKind v) (s : State v) : State (v.only k) :=
   { data := s.data, machines := s.machines, pending := s.pending, now := s.now, fresh := s.fresh, nextId := s.nextId,
     pending_lt := s.pending_lt, pending_nodup := s.pending_nodup }
 
 theorem kept_only {s : State v} (hs : Kept s) : Kept (s.only k) := ⟨hs.below, hs.keys, hs.pending, hs.held⟩
 
-/-- The state of the service that has only the kind, over the program it runs. -/
 def unitState {s : State v} (hs : Kept s) : State ((v.only k).cut h) := (s.only k).cut h ((kept_only hs).pending.keeps h)
 
 theorem unit_rel (chk : Checked v) {s : State v} (hs : Kept s) :
@@ -117,7 +113,6 @@ theorem input_unit (chk : Checked v) (he : v.Equivariant) {s : State v} (hs : Ke
       rw [e]; exact ⟨Ty.pushV K.le hk.tys.1 y, .mk (Ty.rel0_push hk.tys.1 (he.keys _ (List.get_mem _ _)) y)⟩
     exact ⟨.timer ⟨_, y'⟩, ⟨_, rfl, rfl⟩, .timer (.some rfl hy)⟩
 
-/-- A step of the service and one of the unit, from related states on related inputs. -/
 structure UnitStep [Runnable v] [Runnable ((v.only k).cut h)] (s : State v) (x : Input v) (s' : State ((v.only k).cut h)) (x' : Input ((v.only k).cut h)) :
     Prop where
   state : StateRen (b := v.toServiceBody) (b' := ((v.only k).cut h).toServiceBody) (ds := v.declared) ⟨ValRen.refl, PartialBijection.refl⟩ s s'
@@ -158,8 +153,6 @@ theorem _root_.Tazuna.Ir.Written.input_rel (w : Written) {τ : ServiceTys} {T' :
 
 variable [Runnable v] [Runnable ((v.only k).cut h)]
 
-/-- What the unit's steps of the kind do, the service's do, where the two claims are carried between a step and its like (`link`).
-A response that answers no request halts, whatever its type (`hu`). -/
 theorem _root_.Tazuna.Ir.StepKind.Safe.of_unit (chk : Checked v) (he : v.Equivariant) {lf : LayoutFacts v} {S : Ty → Nat} {w : Written}
     {A C : State v → Input v → Prop} {A' C' : State ((v.only k).cut h) → Input ((v.only k).cut h) → Prop} (hq : (k.unit h).Safe S w A' C')
     (link : ∀ {s x s' x'}, UnitStep h s x s' x' → (A s x → A' s' x') ∧ (C' s' x' → C s x))
@@ -223,7 +216,6 @@ theorem accepted_unit (hr : UnitStep h s x s' x') : (step ((v.only k).cut h) s' 
   | .accepted, .accepted, _ => simp
   | .halted _, .halted _, _ => simp
 
-/-- Where the terms of a service's step fit the counts, those of the unit's do. -/
 theorem stepFits_unit (hs : v.Sound) {lf : LayoutFacts v} {lf' : LayoutFacts ((v.only k).cut h)} {sl : Slots v}
     {L : Layout T} (hL : L = .ofService lf sl) {L' : Layout K.program} (hL' : L' = .ofService lf' (sl.unit h)) (hr : UnitStep h s x s' x') :
     StepFits L v s x → StepFits L' ((v.only k).cut h) s' x' := by
@@ -321,7 +313,6 @@ end Unmatched
 
 end
 
-/-! What prove shows of a unit's steps it shows of the service's: a collection has the same room in the two layouts. -/
 namespace StepUnit.Asked
 variable {k : StepKind v} {h : (v.only k).KeptBy K} {hT : T.Sound} {hs : v.Sound} {sl : Slots v} (a : (StepUnit.of hT hs sl k h).Asked)
   {lf : LayoutFacts v} {L : Layout T} (hL : L = .ofService lf sl)

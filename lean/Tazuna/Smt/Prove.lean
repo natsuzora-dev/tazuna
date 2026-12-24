@@ -477,7 +477,6 @@ def StepCase.atFirst : StepCase v n → Bool
   | ⟨.response _, j⟩ => j.1 == 0
   | ⟨.command _, _⟩ | ⟨.query _, _⟩ | ⟨.event _, _⟩ | ⟨.clock, _⟩ | ⟨.timer .., _⟩ => true
 
-/-- The slot prove asks at: a response's needs room for a request. -/
 def _root_.Tazuna.Ir.StepKind.firstSlot (n : Nat) : (k : StepKind v) → Option (k.Slot n)
   | .response _ => if h : 0 < n then some ⟨0, h⟩ else none
   | .command _ | .query _ | .event _ | .clock | .timer .. => some ()
@@ -996,7 +995,6 @@ def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix 
 
 end TypedScript
 
-/-- Which of a step's questions to build: the bound's, or the `j`th target's. -/
 inductive KindRequest where
   | bound
   | target (j : Nat)

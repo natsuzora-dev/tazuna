@@ -1,8 +1,6 @@
 import Tazuna.Semantics.Cut
 import Tazuna.Semantics.UsesRel
 
-/-! The request shapes of a cut service are the service's, in order. -/
-
 namespace Tazuna.Ir
 
 variable {T : Program} {K : Closed T}
@@ -131,7 +129,6 @@ theorem externalKindsAt_rel (ds : List (String × ExternalHandle)) (e : Ty) {xs 
   · exact forall2_flatMap_mem (fun s _ s' hs => hmk n i o none (hd _ hx _ List.mem_cons_self) (.query hs)) (sitesOf_rel h _)
   · exact hmk n i o (some j) (hd _ hx _ List.mem_cons_self) .command
 
-/-- What a kept function reaches is alike in both programs. -/
 theorem Closure.cut_row {t : Ty} (f : Closure T t) (h : K.Keeps f.any) :
     Forall2 SiteRel (f.row (T.code.reached sitesC)) ((f.cut h).row (K.program.code.reached sitesC)) :=
   K.rel.reached (fun h => h.sitesC) _ _

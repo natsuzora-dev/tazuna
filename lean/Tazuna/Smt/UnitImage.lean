@@ -2,8 +2,6 @@ import Tazuna.Semantics.ServiceImage
 import Tazuna.Semantics.Unit
 import Tazuna.Smt.UnitLayout
 
-/-! What a unit is made of, written so that no two units are written the same, and read off the whole program. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -37,8 +35,6 @@ open Tazuna.Ir Tazuna.Trace CanonicalWire
 
 instance : Image Counts := .by_ (fun c => (c.rest, c.own)) fun a b h => by cases a; cases b; cases h; rfl
 
-/-- All that prove's questions about one kind of step are made from: the part of the program its functions run, the service with that kind only,
-and the room its collections have. -/
 structure UnitValue where
   program : Program
   v : ServiceV program
@@ -79,7 +75,6 @@ variable {T : Program} {K : Closed T} {v : ServiceV T}
 def UnitValue.of (sl : Slots v) (k : StepKind v) (h : (v.only k).KeptBy K) : UnitValue :=
   ⟨K.program, (v.only k).cut h, sl.unit h, k.unit h⟩
 
-/-- The kind as its unit writes it, where it is the first of its sort. -/
 abbrev _root_.Tazuna.Ir.StepKind.unitImage (k : StepKind v) : CanonicalWire := k.imageAt fun _ => 0
 
 theorem _root_.Tazuna.Ir.StepKind.image_unit (k : StepKind v) (h : (v.only k).KeptBy K) : (k.unit h).image = k.unitImage := by

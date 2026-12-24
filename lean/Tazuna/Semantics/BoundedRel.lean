@@ -1,13 +1,10 @@
 import Tazuna.Semantics.StepShift
 import Tazuna.Semantics.Bounded
 
-/-! Related values and states of two programs are within the same written bounds. -/
-
 namespace Tazuna.Ir
 
 variable {T T' : Signatures}
 
-/-- Related tuples read alike by checks that read each pair of related values alike. -/
 theorem Dens.all_rel {D D' : Dsl → List Ty → Carrier} : {ts : List Ty} → {p : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → Bool} →
     {q : (t : Ty) → t ∈ ts → (Ty.semWith D' T' t).1 → Bool} →
     {r : (t : Ty) → t ∈ ts → (Ty.semWith D T t).1 → (Ty.semWith D' T' t).1 → Prop} → (∀ t m a b, r t m a b → p t m a = q t m b) →

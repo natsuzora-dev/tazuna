@@ -8,7 +8,6 @@ namespace Tazuna.Ir
 section
 variable {T : Signatures}
 
-/-- A definition with its place and its signature. -/
 abbrev Entry (T : Signatures) : Type := (k : Nat) × (s : Signature) × s.Def T k
 
 def Entry.def : (x : Entry T) → {k : Nat} → {s : Signature} → x.1 = k → x.2.1 = s → s.Def T k
@@ -18,7 +17,6 @@ theorem Entry.def_of {P : {k : Nat} → {s : Signature} → s.Def T k → Prop} 
     (h1 : x.1 = k) → (h2 : x.2.1 = s) → P (x.def h1 h2)
   | ⟨_, _, _⟩, h, _, _, rfl, rfl => h
 
-/-- The code of one entry for each signature, each made once. -/
 def Code.ofEntries (n : Nat) (f : Fin n → Entry T)
     (h : ∀ (k : Nat) (s : Signature), T.signatures[k]? = some s → ∃ hk : k < n, (f ⟨k, hk⟩).1 = k ∧ (f ⟨k, hk⟩).2.1 = s) : Code T :=
   let xs := Array.ofFn f
@@ -42,8 +40,6 @@ variable {T : Signatures} {U : TypeTable} (hU : U.Le T) {T' : SignatureTable U} 
   {pg : (t : Ty) → T.GlobalBelow k t → Prop} {ps : (Γ : List Ty) → (t : Ty) → T.SiteBelow k Γ t → Prop}
   {fg : {t : Ty} → (g : T.GlobalBelow k t) → pg t g → {g' : Signatures.GlobalBelow ⟨U, T'⟩ k' t // g.name = g'.name}}
   {fs : {Γ : List Ty} → {t : Ty} → (s : T.SiteBelow k Γ t) → ps Γ t s → {s' : Signatures.SiteBelow ⟨U, T'⟩ k' Γ t // s.name = s'.name}} {fr : NodeRef → NodeRef}
-
-/-! An expression whose references are renamed to those of the same names, over a table that has its types, is the same code. -/
 
 theorem Clauses.Rel.cons_cast {Γ : List Ty} {t r : Ty} {sh sh' : List Shape} {ne : Bool} {a b : Shape} {cs : Clauses T k Γ t r sh ne}
     (e : a = b) {cs' : Clauses ⟨U, T'⟩ k' Γ t r (a :: sh') true} (h : Clauses.Rel cs cs') :
@@ -107,19 +103,15 @@ end
 section
 variable {T : Signatures}
 
-/-- The places an expression names. -/
 def ExprAt.places {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : List (Fin k) :=
   e.globals.map (fun g => ⟨g.2.found.place, g.2.found.place_lt⟩) ++ e.sites.map fun s => ⟨s.site.found.place, s.site.found.place_lt⟩
 
-/-- The type arguments a definition's name writes. -/
 def Signature.nameArgs : Signature → List Ty
   | .global n _ => n.args
   | .site n _ _ => n.global.args
 
-/-- The types a definition names. -/
 def Code.tysAt (D : Code T) (k : Nat) (hk : k < T.size) : List Ty := T.signatures[k].captured ++ (D.body k hk).tys
 
-/-- Which definitions to keep, with each one all that it names, and a table that has their types. -/
 structure Marks (D : Code T) where
   has : Vector Bool T.size
   closed : ∀ (k : Nat) (hk : k < T.size), has[k] = true → ∀ j ∈ (D.body k hk).places, has[j] = true
@@ -187,7 +179,6 @@ theorem Code.Within.tysAt {D : Code T} (hD : D.Within T.has) (k : Nat) (hk : k <
   | global => exact nofun
   | site => exact Ty.within_tuple.1 (Signature.Captures.eq_2 .. ▸ this).within
 
-/-- The definitions at `roots` with all that they name, and the types they and `ts` name. -/
 def Code.close (D : Code T) (hD : D.Within T.has) (roots : List (Fin T.size)) (ts : List Ty) : Marks D :=
   let m := D.closeBelow T.size (Nat.le_refl _) (markAll (Vector.replicate T.size false) roots)
   let ks := (List.finRange T.size).filter fun k : Fin T.size => m[k]
@@ -219,7 +210,6 @@ variable {T : Program} (K : Marks T.code)
 
 namespace Marks
 
-/-- The kept places, in the program's order. -/
 def places : List (Fin T.size) := (List.finRange T.size).filter fun k => K.has[k]
 
 theorem mem_places {k : Fin T.size} : k ∈ K.places ↔ K.has[k] = true := by simp [places]
@@ -264,7 +254,6 @@ theorem getElem?_signatures {k : Nat} {s : Signature} :
   · rintro ⟨h, rfl⟩
     exact ⟨_, List.getElem?_eq_getElem h, rfl⟩
 
-/-- A kept definition before a kept one is before it in the cut too. -/
 theorem at_ {k : Nat} (hk : k < K.places.length) {s : Signature} (h : T.At K.places[k] s)
     (hh : K.has[h.place]'h.lt_size.place_lt = true) : K.signatures.At k s := by
   obtain ⟨i, hi, he⟩ := List.getElem_of_mem ((K.mem_places (k := ⟨h.place, h.lt_size.place_lt⟩)).2 hh)
@@ -290,7 +279,6 @@ theorem atSize {n : Nat} {s : Signature} (h : T.At n s) (hh : K.has[h.place]'h.l
   simp only [he]
   exact (Array.getElem?_eq_some_iff.1 h.getElem?_place).2
 
-/-- An expression names only kept definitions. -/
 def Names {k : Nat} (hk : k ≤ T.size) {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : Prop :=
   e.Refs (fun _ g => K.has[g.found.place]'(Nat.lt_of_lt_of_le g.found.place_lt hk) = true)
     fun _ _ s => K.has[s.found.place]'(Nat.lt_of_lt_of_le s.found.place_lt hk) = true
@@ -332,7 +320,6 @@ theorem entries_all (k : Nat) (s : Signature) (hs : K.signatures.signatures[k]? 
   let ⟨h, e⟩ := K.getElem?_signatures.1 hs
   ⟨h, rfl, e⟩
 
-/-- The kept definitions as a program. -/
 def program : Program := ⟨K.signatures, .ofEntries _ K.entry K.entries_all⟩
 
 theorem definition_rel {k : Nat} {s : Signature} (hs : K.program.signatures[k]? = some s) :
@@ -348,7 +335,6 @@ end
 structure Closed (T : Program) extends Marks T.code where
   cut : {p : (S : SignatureTable types) × Code ⟨types, S⟩ // p = ⟨toMarks.table.1, toMarks.program.code⟩}
 
-/-- The program that the marks keep. -/
 def Marks.cut {T : Program} (K : Marks T.code) : Closed T := ⟨K, _, rfl⟩
 
 section
@@ -356,7 +342,6 @@ variable {T : Program} (K : Closed T)
 
 namespace Closed
 
-/-- The kept definitions as a program, over the types they name. -/
 def program : Program := ⟨⟨K.types, K.cut.1.1⟩, K.cut.1.2⟩
 
 theorem getElem?_signatures {k : Nat} {s : Signature} :
@@ -374,7 +359,6 @@ theorem definition_rel {k : Nat} {s : Signature} (hs : K.program.signatures[k]? 
   rcases K with ⟨M, _, rfl⟩
   exact M.definition_rel hs
 
-/-- The types of a kept site are kept. -/
 theorem site_within {Γ : List Ty} {t : Ty} (s : K.program.Site Γ t) :
     (Ty.tuple Γ).within K.types.has = true ∧ t.within K.types.has = true := by
   obtain ⟨n, hn⟩ := s
@@ -386,7 +370,6 @@ theorem site_within {Γ : List Ty} {t : Ty} (s : K.program.Site Γ t) :
   rw [e] at ha hb
   exact ⟨Ty.within_tuple.2 ha, hb⟩
 
-/-- A kept site's name reads the same over the kept types. -/
 theorem siteName {Γ : List Ty} {t : Ty} (s : K.program.Site Γ t) : Canonical.siteName K.program s.name = Canonical.siteName T s.name := by
   obtain ⟨n, hn⟩ := s
   obtain ⟨h, e⟩ := K.getElem?_signatures.1 hn.getElem?_place
@@ -395,7 +378,6 @@ theorem siteName {Γ : List Ty} {t : Ty} (s : K.program.Site Γ t) : Canonical.s
   rw [e] at this
   exact TypeTable.siteName_le K.le this
 
-/-- What the cut keeps is the program's. -/
 theorem rel : Program.Rel T K.program where
   global g g' h := by
     obtain ⟨j, hj, hr⟩ := K.definition_rel g'.found.getElem?_place

@@ -25,7 +25,6 @@ theorem arr_inj {ws vs : List CanonicalWire} (h : arr ws = arr vs) : ws = vs := 
   simp only [arr, Wire.arr.injEq] at h
   exact List.map_inj_right (fun _ _ => Subtype.ext) |>.1 h
 
-/-- A constructor's number and what it holds. -/
 def node (tag : Nat) (kids : List CanonicalWire) : CanonicalWire := arr (num tag :: kids)
 
 theorem node_inj {m n : Nat} {ws vs : List CanonicalWire} : node m ws = node n vs ↔ m = n ∧ ws = vs :=
@@ -43,7 +42,6 @@ open CanonicalWire
 
 namespace Image
 
-/-- A value written as another that determines it. -/
 @[reducible] def by_ {α β : Type} [Image β] (f : α → β) (h : ∀ a b, f a = f b → a = b) : Image α :=
   ⟨fun a => image (f a), fun e => h _ _ (inj e)⟩
 
@@ -66,7 +64,6 @@ instance {α : Type} [Image α] : Image (List α) := ⟨fun xs => arr (xs.map im
 
 instance {α : Type} [Image α] : Image (Option α) := by_ Option.toList fun a b h => by cases a <;> cases b <;> simp_all
 
-/-- A pair whose second part's type its first part gives. -/
 instance {α : Type} {F : α → Type} [Image α] [∀ a, Image (F a)] : Image ((a : α) × F a) :=
   ⟨fun x => arr [image x.1, image x.2], fun {x y} h => by
     obtain ⟨a, x⟩ := x

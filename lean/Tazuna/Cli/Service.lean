@@ -22,7 +22,6 @@ def noLeanValue : String := "holds a string with a surrogate code point, which n
 def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
   { scope := sc, named := T.namedIds root, spans := T.spans root, limits := Explore.kindLimits v }
 
-/-- A checked service at a model's bounds, whose functions all have terms there. -/
 structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
   mem : v ∈ c.spec.services

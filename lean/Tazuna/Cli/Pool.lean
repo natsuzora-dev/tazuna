@@ -54,7 +54,6 @@ def Firsts.answer : Firsts → Smt.Answer
   | .decided a | .open (some a) => a
   | .open none => .unsat
 
-/-- A question: what the cache keeps of it with the answer, or what to build to send it. -/
 inductive Asked where
   | known (e : Entry) (a : Smt.Answer)
   | send (r : Request)
@@ -64,7 +63,6 @@ structure Came where
   answer : Smt.Answer
   entries : List (Option Entry)
 
-/-- Asks the questions in order from where `f` stands. -/
 def askFirsts (solver : Solver) : List Asked → Firsts → IO Came
   | [], f => pure ⟨f.answer, []⟩
   | _, .decided a => pure ⟨a, []⟩
@@ -75,7 +73,6 @@ def askFirsts (solver : Solver) : List Asked → Firsts → IO Came
     let c ← askFirsts solver rest (f.add a)
     return { c with entries := e :: c.entries }
 
-/-- Whether the known answers do not decide the questions. -/
 def sends : List Asked → Firsts → Bool
   | [], _ | _, .decided _ => false
   | .known _ a :: rest, f => sends rest (f.add a)
@@ -129,12 +126,10 @@ that was taken. -/
 def Asks.first {κ : Type} (qs : List (κ × Asked)) : Asks (Smt.Answer × List (κ × Option Entry)) :=
   ⟨.one, .one (qs.map (·.2)), fun | .one a => (a.answer, (qs.map (·.1)).zip a.entries)⟩
 
-/-- One `Asks` per item of the list, whose results make a list in the items' order. -/
 def Asks.all {α β ε : Type} (f : α → Asks (Except ε β)) : List α → Asks (Except ε (List β))
   | [] => pure (.ok [])
   | x :: xs => (fun y ys => return (← y) :: (← ys)) <$> f x <*> Asks.all f xs
 
-/-- One `Asks` per item of the list, each read as the item it was made for. -/
 def Asks.each {α ε : Type} {β : α → Type} : (xs : List α) → (f : (x : α) → x ∈ xs → Asks (Except ε (β x))) → Asks (Except ε (PerItem β xs))
   | [], _ => pure (.ok .nil)
   | x :: xs, f => (fun y ys => return .cons (← y) (← ys)) <$> f x List.mem_cons_self <*>

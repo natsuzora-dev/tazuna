@@ -266,7 +266,6 @@ def invariants (s : State v) : List InvariantRule :=
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
-/-- The first external that declares what a request is for. -/
 def requestOwner (x : ExternalHandle) (ds : List (String × ExternalHandle)) : Option String := (ds.find? (·.2 == x)).map (·.1)
 
 def _root_.Tazuna.Ir.ExternalRequestV.asks {T : Signatures} {e : Ty} (r : ExternalRequestV T e) : ExternalHandle :=

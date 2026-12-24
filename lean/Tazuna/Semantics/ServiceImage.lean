@@ -3,8 +3,6 @@ import Tazuna.Semantics.ValueImage
 import Tazuna.Semantics.Cut
 import Tazuna.Semantics.Checked
 
-/-! A service written so that no two over one program are written the same, and its cut written as it is. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -17,7 +15,6 @@ class Printed (α : Type) where
 
 namespace Printed
 
-/-- What a value written through another needs: the other determines it. -/
 @[reducible] def by_ {α β : Type} [Printed β] (f : α → β) (h : ∀ a b, f a = f b → a = b) : Printed α :=
   ⟨fun ρ a => write ρ (f a), fun a => Ground (f a), fun {_} hr {_ _} g e => h _ _ (inj hr g e)⟩
 
@@ -37,7 +34,6 @@ instance {α : Type} [Printed α] : Printed (List α) :=
 
 instance {α : Type} [Printed α] : Printed (Option α) := by_ Option.toList fun a b h => by cases a <;> cases b <;> simp_all
 
-/-- A pair whose second part's type its first part gives. -/
 instance {α : Type} {F : α → Type} [Printed α] [∀ a, Printed (F a)] : Printed ((a : α) × F a) :=
   ⟨fun ρ x => arr [write ρ x.1, write ρ x.2], fun x => Ground x.1 ∧ Ground x.2, fun {_} hr {x y} g h => by
     obtain ⟨a, x⟩ := x
@@ -57,7 +53,6 @@ open Printed
 section
 variable {T : Signatures} {d e c : Ty}
 
-/-- A value of the type, as the type gives what it holds. -/
 @[reducible] def valuePrinted (T : TypeTable) (t : Ty) : Printed (t.den0 T) := ⟨fun _ => t.valueImage, fun _ => t.holdsFn T = false, fun {_} _ {_ _} g => t.valueImage_inj g _ _⟩
 
 /-- By its name, which gives the types of what it captures. -/
@@ -113,7 +108,6 @@ instance : Printed (SubscriptionV T String e) :=
 
 end
 
-/-- A declaration of an external or a topic stands for nothing a step reads, so a service cut to a kind of step has none. -/
 instance {d e c : Ty} {T : Signatures} : Printed (DeclaredV T d e c) where
   write ρ
     | .command x => node 0 [write ρ x]
@@ -140,7 +134,6 @@ instance {d e c : Ty} {T : Signatures} : Printed (DeclaredV T d e c) where
 
 instance : Image ExternalHandle := .by_ (fun x => (x.handle, x.payload, x.result, x.rejection)) fun a b h => by cases a; cases b; cases h; rfl
 
-/-- What a service holds of its types, as what is written of it. -/
 def ServiceV.printed {T : Signatures} (v : ServiceV T) (ρ : NodeRef → CanonicalWire) : CanonicalWire :=
   arr [image (v.data, v.event, v.caller), image v.name, v.data.valueImage v.initial, write ρ v.apply, write ρ v.declarations, write ρ v.subscriptions,
     write ρ v.machines, write ρ v.reactions, write ρ v.invariants, write ρ v.deadlines, image v.cascadeLimit, ρ v.ref, image v.declared]
@@ -194,7 +187,6 @@ theorem Checked.machinesGround {T : Program} {v : ServiceV T} (chk : Checked v) 
 section
 variable {T : Program} {K : Closed T} {ρ : NodeRef → CanonicalWire} {d e : Ty}
 
-/-- Every place written as the one a cut has. -/
 abbrev unplaced (ρ : NodeRef → CanonicalWire) : NodeRef → CanonicalWire := fun _ => ρ default
 
 theorem write_pmap {α β : Type} [Printed α] [Printed β] {ρ' : NodeRef → CanonicalWire} {p : α → Prop} {f : (a : α) → p a → β}
@@ -250,11 +242,9 @@ theorem DeadlineV.write_cut (r : DeadlineV T Nat d e) (h : r.KeptBy K) : write �
 theorem SubscriptionV.write_cut (x : SubscriptionV T String e) (h : K.Keeps x.wrap.any) : write ρ (x.cut h) = write (unplaced ρ) x :=
   two rfl (two rfl (two (Fun.write_cut _ h) rfl))
 
-/-- The service with its declarations as a cut orders them. -/
 def ServiceV.ordered (v : ServiceV T) : ServiceV T :=
   { v with declarations := v.commands.map .command ++ v.queries.map .query ++ v.ownCommands.map .ownCommand ++ v.ownQueries.map .ownQuery }
 
-/-- A cut service is written as the service is with no places, so the cut need not be made to be written. -/
 theorem ServiceV.printed_cut (v : ServiceV T) (h : v.KeptBy K) : (v.cut h).printed ρ = v.ordered.printed (unplaced ρ) := by
   have key {α : Type} [Printed α] {β : Type} [Printed β] {ρ' : NodeRef → CanonicalWire} {p : α → Prop} {f : (a : α) → p a → β}
       (hf : ∀ a h, write ρ (f a h) = write ρ' a) {k : Nat} {xs : List α} (h : ∀ a ∈ xs, p a) :

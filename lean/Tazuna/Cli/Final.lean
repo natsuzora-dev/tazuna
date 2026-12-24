@@ -136,7 +136,7 @@ def startSession (programs : Programs) (name : String) (opts : Options) (stages 
   let some cm ← c.model name | return none
   let solver ← IO.ofExcept (← IO.wait programs.solver)
   return some {
-    engine := programs.engine, checked := c, cm, opts, stages
+    engineHash := programs.engineHash, checked := c, cm, opts, stages
     solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do

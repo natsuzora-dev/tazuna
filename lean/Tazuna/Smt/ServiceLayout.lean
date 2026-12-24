@@ -114,7 +114,6 @@ def requestKinds : RequestKinds T :=
 
 end
 
-/-- The types of the values an input prove asks about carries. -/
 def inputTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
   v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)

@@ -1,13 +1,10 @@
 import Tazuna.Ir.TypeTable
 
-/-! The part of a type table that some of its types reach, as a table of its own. -/
-
 namespace Tazuna.Ir
 
 namespace Ty
 
 mutual
-/-- The declared types a type names. -/
 def declared : Ty → List DeclaredName
   | .adt (.declared n) ts => n :: declareds ts
   | .adt (.prelude _) ts | .tuple ts | .dsl _ ts => declareds ts
@@ -142,7 +139,6 @@ end Declaration
 
 namespace TypeTable
 
-/-- The table with more declarations after its own. -/
 def pushAll (T : TypeTable) : (ds : List Declaration) → Declaration.Ordered T.has ds → (∀ d ∈ ds, d.decl.Distinct) →
     (∀ d ∈ ds, d.decl.paramsBelow = true) → {T' : TypeTable // T'.declarations = T.declarations ++ ds}
   | [], _, _, _ => ⟨T, by simp⟩
@@ -151,7 +147,6 @@ def pushAll (T : TypeTable) : (ds : List Declaration) → Declaration.Ordered T.
       (by rw [has_push]; exact h.2.2) (fun e he => hd e (List.mem_cons_of_mem _ he)) fun e he => hp e (List.mem_cons_of_mem _ he)
     ⟨T', by rw [e]; simp [push]⟩
 
-/-- The table that pushing the declarations makes: what a table holds beside them is worked out from them. -/
 def ofDeclarations (T : TypeTable) : TypeTable := (empty.pushAll T.declarations T.ordered T.distinct T.params).1
 
 theorem ofDeclarations_congr {T T' : TypeTable} (h : T.declarations = T'.declarations) : T.ofDeclarations = T'.ofDeclarations := by
@@ -167,7 +162,6 @@ theorem ofDeclarations_pushAll {ds : List Declaration} (h1 h2 h3) :
 
 variable (T : TypeTable) (ns : List DeclaredName)
 
-/-- The declarations of `ns` with all that they name. -/
 def keep : {T' : TypeTable // T'.Le T ∧ (∀ n ∈ ns, T.has n = true → T'.has n = true) ∧ T'.ofDeclarations = T'} :=
   let m := Declaration.close T.declarations (.ofList ns)
   let r := empty.pushAll (T.declarations.filter (m.contains ·.name))

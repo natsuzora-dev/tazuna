@@ -627,7 +627,6 @@ theorem ExprAt.eval_ctorOf {Γ : List Ty} {i : TypeName} {args : List Ty} {vs : 
   subst h; rfl
 
 mutual
-/-- The same code takes related values to related values, when the globals it names mean related values. -/
 theorem Expr.Rel.eval (hG : ∀ {t : Ty} {g : T.GlobalBelow k t} {g' : T'.GlobalBelow k' t}, g.name = g'.name →
     Ty.relV R t (look g) (look' g'))
     {Γ : List Ty} {t : Ty} : {e : Expr T k Γ t} → {e' : Expr T' k' Γ t} → Expr.Rel e e' →

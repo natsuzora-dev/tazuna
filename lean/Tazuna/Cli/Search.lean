@@ -156,7 +156,6 @@ theorem NoModel.reach_sound {g : BehaviorTarget}
   reachCert_sound (c.checked s.v s.mem) s.senv nm.ok ht hlen hin
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
-/-- prove's answers show that no step that takes `k` breaks the target. -/
 def Answered.breakDead (r : Answered T) (g : FaultTarget) (k : PickKind r.sv.v) : Bool :=
   r.read.kinds.toSigma.all fun p => p.1.pick != k || p.2.targetUnsat g
 
@@ -304,9 +303,6 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
 
 end
 
-/-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
-behavior target, of `breakCube` and `Answered.breakDead` for a fault target. A run it found carries the answer of the trace
-builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
@@ -336,8 +332,6 @@ def searchStage (r : Session) (e : Explored r.spec.checked) :
   let c := r.spec.checked
   let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
-  -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
-  -- and the target with it, and the target as it is for any other.
   let asked : Batch (Array ((run : ServiceTargets c) × Array (Except String (JudgedTarget run.sv.v)))) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1

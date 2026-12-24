@@ -133,7 +133,6 @@ section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
 variable (L) in
-/-- No step that takes `k` within the bounds breaks `g`. -/
 def BreakDead [Runnable v] (g : FaultTarget) (k : PickKind v) : Prop :=
   ∀ κ : StepKind v, κ.writes = true → κ.pick = k → κ.Safe L.count L.written (StepFits L v) (NoFault g)
 

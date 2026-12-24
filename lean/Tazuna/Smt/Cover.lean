@@ -305,7 +305,6 @@ theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × Extern
   cases RequesterShape.eq_of_requester hr
   rfl
 
-/-- A step is of one kind. -/
 theorem _root_.Tazuna.Ir.StepKind.Of.pick {s : State v} {x : Input v} {k : StepKind v} (h : k.Of s x) : k.pick = x.pick := by
   cases k <;> simp only [StepKind.Of] at h <;> grind [StepKind.pick, Input.pick]
 

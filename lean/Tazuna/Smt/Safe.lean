@@ -10,7 +10,7 @@ open Tazuna.Ir
 
 variable {T : Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
-/-- A step prove speaks of: its state is one a run can be in, within the scope, and so is its input. -/
+/-- A step prove speaks of: its state keeps what every state of a run keeps, and it and the input are within the scope. -/
 structure InScope (S : Ty → Nat) (w : Written) (s : State v) (x : Input v) : Prop where
   kept : Step.Kept s
   within : Within S w s
@@ -25,8 +25,6 @@ theorem _root_.Tazuna.Ir.StepKind.Safe.only {S : Ty → Nat} {w : Written} {k : 
     (h : k.Safe S w A C) (hA : ∀ s x, A' s x → A s x) : k.Safe S w A' C :=
   fun s x hs hof ha => h s x hs hof (hA s x ha)
 
-/-- What prove shows of the step it asks about holds of every step of the kind: a response needs a request pending, so where
-the layout holds none, where prove asks about none, no response is in the scope. -/
 theorem safe_of_inputs (senv : ServiceEnv L v lf) {A C : State v → Input v → Prop} {k : StepKind v} (hk : k.writes = true)
     (h : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind = k → inp.kind.Safe L.count L.written A C) :
     k.Safe L.count L.written A C := by
@@ -54,7 +52,6 @@ def NoFault (g : FaultTarget) (s : State v) (x : Input v) : Prop :=
 
 variable {S : Ty → Nat} {w : Written} {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
 
-/-- A step is of a kind that can change the state, or it changes nothing. -/
 theorem step_covered {s : State v} (hk : Step.Kept s) (x : Input v) :
     (∃ k : StepKind v, k.writes = true ∧ k.Of (s.front x) x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ (step v s x).state = s ∧
@@ -98,7 +95,6 @@ theorem stays_of_kinds (hq : ∀ k : StepKind v, k.writes = true → k.Safe S w 
   · exact hq k hk s x h hof trivial
   · unfold StaysWithin; rw [hs]; exact h.within
 
-/-- An input within the written bounds is in the scope where every input of its type fits, or answers no request. -/
 theorem inScope_or (chk : Checked v) (coded : StateCoded L lf) (hin : inputsFit L lf = true) {s : State v} (hk : Step.Kept s) (hW : Within L.count L.written s)
     {x : Input v} (hxb : L.written.input x = true) :
     InScope L.count L.written s x ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ :=
@@ -114,7 +110,6 @@ theorem run_within (chk : Checked v) (he : v.Equivariant) (coded : StateCoded L 
       ((inScope_or chk coded hin hk hW (hib x List.mem_cons_self)).elim (stays_of_kinds hb) fun hu => by rw [hu]; exact hW)
       hxs fun y hy => hib y (List.mem_cons_of_mem _ hy)
 
-/-- What the kind's bound question, where unsatisfiable, shows. -/
 theorem stays_of_bound {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v))
     (hb : BoundObligation L v chk senv coded False inp) :
     inp.kind.Safe L.count L.written (fun _ _ => True) (StaysWithin L.count L.written) := by
@@ -134,7 +129,6 @@ theorem stays_of_bound {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v l
     · rw [he]; exact h.within
   · unfold StaysWithin; rw [hs]; exact h.within
 
-/-- What the kind's questions about the target, where unsatisfiable, show of the steps `A` that fit the bounds. -/
 theorem noFault_of_questions {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v)) {g : FaultTarget}
     {A : State v → Input v → Prop} (hq : ∀ s x, A s x → FaultObligation L v chk senv coded g (StepFits L v s x) inp) :
     inp.kind.Safe L.count L.written A (NoFault g) := by

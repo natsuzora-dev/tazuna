@@ -1,8 +1,6 @@
 import Tazuna.Image
 import Tazuna.Semantics.Retable
 
-/-! A structure-free value written so that no two values of its type are written the same. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Trace CanonicalWire
@@ -118,7 +116,6 @@ theorem Dens.mapMem_go_pull {D : Dsl → List Ty → Carrier} {β : Type} {ts : 
     rw [Ty.pullV_tuple hT h hu hus y]
     exact congr (congrArg List.cons (hf u _ hu y.1)) (mapMem_go_pull hf us _ hus y.2)
 
-/-- What a function reads a declared type's values as, by the variant's number and its fields, it reads the same over the larger table. -/
 theorem Alts.view_pull {D : Dsl → List Ty → Carrier} {β : Type} {f : (t : Ty) → (Ty.semWith D T' t).1 → β} {f' : (t : Ty) → (Ty.semWith D T t).1 → β} :
     {vs : List (Alt Ty)} → (h : ∀ a ∈ vs, ∀ u ∈ a.tys, u.within T.has = true) →
     (∀ a ∈ vs, ∀ t ∈ a.tys, ∀ (hw : t.within T.has = true) (y : (Ty.semWith D T t).1), f t (Ty.pullV hT hw y) = f' t y) →

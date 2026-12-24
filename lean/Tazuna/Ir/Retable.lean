@@ -1,7 +1,5 @@
 import Tazuna.Ir.ExprRel
 
-/-! An expression read over a table that has the declarations of the types it names. -/
-
 namespace Tazuna.Ir
 
 section
@@ -248,7 +246,6 @@ theorem ClausesAt.tys_retable {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : 
     simp only [ClausesAt.retable, ClausesAt.tys, ExprAt.tys_retable g h.1, ExprAt.tys_retable body h.2.1, ClausesAt.tys_retable rest ht h.2.2]
 end
 
-/-- What every type of the expression has over the one table, given it is within the other, it has over the other. -/
 theorem ExprAt.all_retable {P Q : Ty → Prop} (hPQ : ∀ t, t.within T'.has = true → P t → Q t) {Γ : List Ty} {t : Ty} (e : ExprAt T Gl S R Γ t)
     (h : e.Within T'.has) (hP : e.All P) : (e.retable hT h).All Q := by
   rw [ExprAt.all_iff, ExprAt.tys, ExprAt.tys_retable, ← ExprAt.tys]
