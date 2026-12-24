@@ -24,7 +24,9 @@ def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV
 
 structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
-  mem : v ∈ c.spec.services
+  /-- Its place among the spec's services. -/
+  pos : Nat
+  at_pos : c.spec.services[pos]? = some v
   /-- Holds the service's pending shapes and layout table. -/
   lf : LayoutFacts v
   b : BoundsV T Nat v.data
@@ -38,6 +40,8 @@ structure CheckedService (c : CheckedSpec T W) where
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
   fits : Bool
   fits_eq : fits = inputsFit L lf
+
+theorem CheckedService.mem {c : CheckedSpec T W} (s : CheckedService c) : s.v ∈ c.spec.services := List.mem_of_getElem? s.at_pos
 
 theorem CheckedService.sound {c : CheckedSpec T W} (s : CheckedService c) : s.v.Sound := c.sound s.v s.mem
 

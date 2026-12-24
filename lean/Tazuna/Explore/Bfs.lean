@@ -536,7 +536,7 @@ set_option linter.tazuna.silentDefault false in
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
 /-- The search's state with what the input `x` did at the node of index `i`, path `ps` and key `nk`: its move, the node it
-moves to with its key, and its kind. -/
+moves to with its key, and its kind. A kind is noted at a key the search keeps a node of, as no other is ever run from. -/
 def record (cap k i : Nat) (ps : List (Input v)) (nk : ErlangTerm) (st : BfsState v) (x : Input v) (mv : Move v)
     (next : Option (Node v × ErlangTerm)) (kind : Option InputKind) : BfsState v :=
   let hit : Hit v := ⟨k + 1, ps, x⟩
@@ -551,7 +551,7 @@ def record (cap k i : Nat) (ps : List (Input v)) (nk : ErlangTerm) (st : BfsStat
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
         let es := kindsAt st.pairIn key
-        if es.any (·.kind == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [⟨a, i, ps, x⟩])
+        if es.any (·.kind == a) || key == nk || !kept.2.1.contains key then st.pairIn else st.pairIn.insert key (es ++ [⟨a, i, ps, x⟩])
       | _, _, _ => st.pairIn
     pairOut := match kind with
       | some b =>

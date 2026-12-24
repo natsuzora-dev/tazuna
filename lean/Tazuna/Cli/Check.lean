@@ -276,16 +276,19 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
   let built : List (BuiltService c bounds) :=
     c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U⟩
   if hg : built.all (·.2.passes) = true then
-    if hi : built.all (fun x => initFits x.2.L x.2.lf) = true then
+    if hinit : built.all (fun x => initFits x.2.L x.2.lf) = true then
       let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
         (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
           ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
             (fs.map fun (path, l) => (path, l.name))⟩
       unless missing.isEmpty do throw missing
+      have hv : built.map (·.1.1) = c.spec.services := by simp [built, Function.comp_def]
       return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
-        built.attach.map fun ⟨⟨⟨v, hv⟩, s⟩, hx⟩ =>
-          ⟨v, hv, s.lf, bounds v hv, .ofBounds s.lf (bounds v hv), rfl, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
-            List.all_eq_true.1 hi _ hx, inputsFit s.L s.lf, rfl⟩⟩
+        built.zipIdx.attach.map fun ⟨(⟨⟨v, hmem⟩, s⟩, i), hi⟩ =>
+          have hb := List.mk_mem_zipIdx_iff_getElem?.1 hi
+          have hx := List.mem_of_getElem? hb
+          ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, .ofBounds s.lf (bounds v hmem), rfl, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
+            List.all_eq_true.1 hinit _ hx, inputsFit s.L s.lf, rfl⟩⟩
     else
       throw (built.filterMap fun ⟨⟨v, hv⟩, x⟩ =>
         if initFits x.L x.lf then none
@@ -324,10 +327,29 @@ def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError
   if models.length = tried.length then return ⟨j, s, models⟩
   else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
+theorem checkRoot_spec {root text : String} {p : RootParts} (h : checkRoot root text = .ok p) : checkSpec p.ir root = .ok p.spec := by
+  unfold checkRoot at h
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+  cases hj : (irWire text).mapError fun e => [invalidIrLine e] with
+  | error => rw [hj] at h; cases h
+  | ok j =>
+    rw [hj] at h
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i s hs
+      split at h
+      · cases h; exact hs
+      · cases h
+
 /-- Every subcommand that reads a spec runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot extends RootParts where
   root : String
   checkBuilt : ∃ text, checkRoot root text = .ok toRootParts
+
+theorem CheckedRoot.checkSpec (c : CheckedRoot) : Cli.checkSpec c.ir c.root = .ok c.spec :=
+  let ⟨_, h⟩ := c.checkBuilt
+  checkRoot_spec h
 
 /-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do

@@ -303,6 +303,19 @@ theorem explored_faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : Serv
   obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
+/-- A task's own copy of the service: check's work on the same IR again. -/
+def copyOf (c : CheckedRoot) (sv : CheckedService c.spec.checked) : Copy sv.v := fun _ =>
+  match h : checkSpec c.ir c.root with
+  | .ok s =>
+    have hs : s = c.spec := Except.ok.inj (h.symm.trans c.checkSpec)
+    match hv : s.checked.spec.services[sv.pos]? with
+    | some v => ⟨⟨_, v, (s.checked.sound v (List.mem_of_getElem? hv)).runnable⟩, by
+        subst hs
+        obtain rfl : v = sv.v := Option.some.inj (hv.symm.trans sv.at_pos)
+        rfl⟩
+    | none => absurd hv (by subst hs; simp [sv.at_pos])
+  | .error _ => absurd (h.symm.trans c.checkSpec) nofun
+
 def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explored r.spec.checked)) := do
   let cm := r.cm
   let name := r.name
@@ -325,7 +338,7 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     let tries := triesOf r.spec.load.rooted.root sc v
     let chk := c.checked v sv.mem
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _,
-      bfsRun_eq chk sv.sound.equivariant sv.L.written tries sc.maxDepth sc.maxStates,
+      bfsRun_eq chk sv.sound.equivariant (copyOf r.checked sv) r.opts.jobs sv.L.written tries sc.maxDepth sc.maxStates,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of chk sv.sound.equivariant⟩
     let found := e.found

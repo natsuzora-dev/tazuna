@@ -52,7 +52,8 @@ structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x 
   faults : ∀ f, (move w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
   deadlines : ∀ j ∈ (move w n x).broken, st.deadlines.has j = true
   pairIn : ∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
-    (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ kindsAt st.pairIn n'.key, e.kind = a
+    (move w n x).next = some n' → n'.key ≠ n.key →
+      (∃ e ∈ kindsAt st.pairIn n'.key, e.kind = a) ∨ st.full = true ∧ st.seen.contains n'.key = false
   pairOut : ∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
     b ∈ kindsAt st.pairOut n.key
 
@@ -65,28 +66,30 @@ structure Extends (st st' : BfsState v) : Prop where
   nodes : ∀ i (h : i < st.nodes.size), st'.nodes[i]'(Nat.lt_of_lt_of_le h size) = st.nodes[i]
   pairIn : ∀ key e, e ∈ kindsAt st.pairIn key → e ∈ kindsAt st'.pairIn key
   pairOut : ∀ key b, b ∈ kindsAt st.pairOut key → b ∈ kindsAt st'.pairOut key
-  full : st.full = true → st'.full = true
+  full : st.full = true → st'.full = true ∧ st'.seen = st.seen
 
 theorem Extends.refl (st : BfsState v) : Extends st st :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, Nat.le_refl _, fun _ _ => rfl, fun _ _ h => h,
-    fun _ _ h => h, id⟩
+    fun _ _ h => h, fun h => ⟨h, rfl⟩⟩
 
 theorem Extends.trans {st st' st'' : BfsState v} (h : Extends st st') (h' : Extends st' st'') : Extends st st'' :=
   ⟨fun c hc => h'.classes c (h.classes c hc), fun f hf => h'.faults f (h.faults f hf),
     fun j hj => h'.deadlines j (h.deadlines j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
     fun i hi => (h'.nodes i (Nat.lt_of_lt_of_le hi h.size)).trans (h.nodes i hi),
     fun k e he => h'.pairIn k e (h.pairIn k e he), fun k b hb => h'.pairOut k b (h.pairOut k b hb),
-    h'.full ∘ h.full⟩
+    fun hf => let ⟨h1, e1⟩ := h.full hf; let ⟨h2, e2⟩ := h'.full h1; ⟨h2, e2.trans e1⟩⟩
 
 theorem Recorded.mono [Runnable v] {st st' : BfsState v} (h : Extends st st') {n : Node v} {x : Input v} (hr : Recorded w st n x) :
     Recorded w st' n x :=
   ⟨fun c hc => h.classes c (hr.classes c hc), fun f hf => h.faults f (hr.faults f hf),
     fun j hj => h.deadlines j (hr.deadlines j hj),
-    fun a n' hk ha hn hne => (hr.pairIn a n' hk ha hn hne).imp fun e he => ⟨h.pairIn _ e he.1, he.2⟩,
+    fun a n' hk ha hn hne => (hr.pairIn a n' hk ha hn hne).imp (fun ⟨e, he⟩ => ⟨e, h.pairIn _ e he.1, he.2⟩)
+      fun ⟨hf, hs⟩ => ⟨(h.full hf).1, (h.full hf).2 ▸ hs⟩,
     fun b hk hf => h.pairOut _ b (hr.pairOut b hk hf)⟩
 
 structure Good [Runnable v] (w : Written) (sc : Tries T) (st : BfsState v) : Prop where
   seen : ∀ key, st.seen.contains key = true → ∃ i, ∃ h : i < st.nodes.size, (st.nodes[i]).1.key = key
+  known : ∀ i (h : i < st.nodes.size), st.seen.contains (st.nodes[i]).1.key = true
   reach : ∀ i (h : i < st.nodes.size), ∃ k, Reach w sc k (st.nodes[i]).1
 
 section AddHit
@@ -131,16 +134,18 @@ theorem keep_spec (next : Option (Node v)) :
     ((keep cap ps x st (next.map fun n' => (n', n'.key))).1 = st.nodes ∧
         (∀ key, (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1.contains key = true → st.seen.contains key = true) ∨
       ∃ n', next = some n' ∧ (keep cap ps x st (next.map fun n' => (n', n'.key))).1 = st.nodes.push (n', x :: ps) ∧
+        (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1.contains n'.key = true ∧
         ∀ key, (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1.contains key = true → st.seen.contains key = true ∨ n'.key = key) ∧
     (∀ n', next = some n' → (keep cap ps x st (next.map fun n' => (n', n'.key))).2.2 = true ∨ (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1.contains n'.key = true) ∧
-    (st.full = true → (keep cap ps x st (next.map fun n' => (n', n'.key))).2.2 = true) := by
+    (st.full = true → (keep cap ps x st (next.map fun n' => (n', n'.key))).2.2 = true ∧
+      (keep cap ps x st (next.map fun n' => (n', n'.key))).2.1 = st.seen) := by
   cases next with
-  | none => exact ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, (fun _ h => nomatch h), fun h => h⟩
+  | none => exact ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, (fun _ h => nomatch h), fun h => ⟨h, rfl⟩⟩
   | some n' =>
     simp only [Option.map, keep]
     by_cases h1 : (st.full || st.seen.contains n'.key) = true
     · rw [ite_eq_left_iff.2 (fun h => absurd h1 h)]
-      refine ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, fun m hm => ?_, fun h => h⟩
+      refine ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, fun m hm => ?_, fun h => ⟨h, rfl⟩⟩
       cases hm
       simpa [Bool.or_eq_true] using h1
     · rw [ite_eq_right_iff.2 (fun h => absurd h h1)]
@@ -149,7 +154,7 @@ theorem keep_spec (next : Option (Node v)) :
       · rw [ite_eq_left_iff.2 (fun h => absurd h2 h)]
         exact ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, fun _ _ => .inl rfl, fun h => absurd h (by simp [h1.1])⟩
       · rw [ite_eq_right_iff.2 (fun h => absurd h h2)]
-        refine ⟨fun key h => ?_, .inr ⟨n', rfl, rfl, fun key h => ?_⟩, fun m hm => ?_, fun h => ?_⟩
+        refine ⟨fun key h => ?_, .inr ⟨n', rfl, rfl, by simp [Std.HashSet.contains_insert], fun key h => ?_⟩, fun m hm => ?_, fun h => ?_⟩
         · simp [Std.HashSet.contains_insert, h]
         · simp only [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
           exact h.symm
@@ -177,7 +182,8 @@ theorem visit_pairs [Runnable v] :
     (∀ key b, b ∈ kindsAt st.pairOut key → b ∈ kindsAt (visit w cap k i ps n n.key st x).pairOut key) ∧
     (∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
       (move w n x).next = some n' → n'.key ≠ n.key →
-      ∃ e ∈ kindsAt (visit w cap k i ps n n.key st x).pairIn n'.key, e.kind = a) ∧
+      (∃ e ∈ kindsAt (visit w cap k i ps n n.key st x).pairIn n'.key, e.kind = a) ∨
+        (visit w cap k i ps n n.key st x).full = true ∧ (visit w cap k i ps n n.key st x).seen.contains n'.key = false) ∧
     (∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
       b ∈ kindsAt (visit w cap k i ps n n.key st x).pairOut n.key) := by
   refine ⟨fun key e he => ?_, fun key b hb => ?_, fun a n' hk ho hn hne => ?_, fun b hk hf => ?_⟩
@@ -193,14 +199,16 @@ theorem visit_pairs [Runnable v] :
       · exact hb
       · exact mem_kindsAt_append hb
     · exact hb
-  · simp only [visit, record, hk, ho, hn, Option.map]
+  · have hs := (keep_spec (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next).2.2.1 n' hn
+    simp only [visit, record, hk, ho, hn, Option.map] at hs ⊢
     split
     · rename_i hc
-      have hany : (kindsAt st.pairIn n'.key).any (·.kind == a) = true := by
-        simpa [hne] using hc
-      obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hany
-      exact ⟨e, he, by simpa using hea⟩
-    · exact ⟨⟨a, i, ps, x⟩, mem_kindsAt_append_self, rfl⟩
+      simp only [Bool.or_eq_true, beq_iff_eq, hne, or_false, Bool.not_eq_true'] at hc
+      rcases hc with hc | hc
+      · obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hc
+        exact .inl ⟨e, he, by simpa using hea⟩
+      · exact .inr ⟨hs.resolve_right (by simp [hc]), hc⟩
+    · exact .inl ⟨⟨a, i, ps, x⟩, mem_kindsAt_append_self, rfl⟩
   · simp only [visit, record, hk, hf, Bool.not_true, Bool.false_or]
     split
     · next hc => simpa using hc
@@ -236,15 +244,22 @@ theorem visit_spec [Runnable v] (hg : Good w sc st) (hn : ∃ k, Reach w sc k n)
   unfold visit record at p1 p2 p3 p4 ⊢
   dsimp only at p1 p2 p3 p4 ⊢
   obtain ⟨hk1, hk2, hk3, hk4⟩ := hk
-  refine ⟨⟨fun key hkey => ?_, fun j hj => ?_⟩,
+  refine ⟨⟨fun key hkey => ?_, fun j hj => ?_, fun j hj => ?_⟩,
     ⟨hc.1, hf.1, hr.1, hk1, ?_, ?_, p1, p2, hk4⟩, ⟨hc.2, hf.2, hr.2, p3, p4⟩, hk3⟩
-  · rcases hk2 with ⟨he, hs⟩ | ⟨n', hnext, he, hs⟩
+  · rcases hk2 with ⟨he, hs⟩ | ⟨n', hnext, he, -, hs⟩
     · obtain ⟨j, hj, e⟩ := hg.seen key (hs key hkey)
       exact ⟨j, by rw [he]; exact hj, by simp only [he]; exact e⟩
     · rcases hs key hkey with hs | hs
       · obtain ⟨j, hj, e⟩ := hg.seen key hs
         exact ⟨j, by rw [he]; simp; omega, by simp only [he, Array.getElem_push_lt hj]; exact e⟩
       · exact ⟨st.nodes.size, by rw [he]; simp, by simp only [he, Array.getElem_push_eq]; exact hs⟩
+  · rcases hk2 with ⟨he, -⟩ | ⟨n', -, he, hself, -⟩
+    · simp only [he] at hj ⊢; exact hk1 _ (hg.known j hj)
+    · simp only [he] at hj ⊢
+      by_cases hlt : j < st.nodes.size
+      · rw [Array.getElem_push_lt hlt]; exact hk1 _ (hg.known j hlt)
+      · obtain rfl : j = st.nodes.size := by simp at hj; omega
+        rw [Array.getElem_push_eq]; exact hself
   · rcases hk2 with ⟨he, -⟩ | ⟨n', hnext, he, -⟩
     · simp only [he] at hj ⊢; exact hg.reach j hj
     · simp only [he] at hj ⊢
@@ -279,7 +294,7 @@ def Done [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x : Input v)
 
 theorem Done.mono [Runnable v] {st st' : BfsState v} (h : Extends st st') {n : Node v} {x : Input v} (hd : Done w st n x) :
     Done w st' n x :=
-  ⟨hd.1.mono h, fun n' hn => (hd.2 n' hn).imp (h.full ·) (h.seen _ ·)⟩
+  ⟨hd.1.mono h, fun n' hn => (hd.2 n' hn).imp (h.full · |>.1) (h.seen _ ·)⟩
 
 theorem level_spec [Runnable v] {cap k : Nat} {st : BfsState v} (hg : Good w sc st) (lo hi : Nat) (hhi : hi ≤ st.nodes.size) :
     Good w sc (level w sc cap k st lo hi) ∧ Extends st (level w sc cap k st lo hi) ∧
@@ -556,11 +571,13 @@ theorem levels_spec [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {dept
     · simp only [hk, ↓reduceIte]
       exact stop_case chk hv hg hhi hpl hC hT hE hD1 hD2 (by split <;> simp_all)
 theorem good_init [Runnable v] (h0 : w.state (State.init v) = true) : Good w sc (BfsState.init v) := by
-  refine ⟨fun key h => ⟨0, by simp [BfsState.init], ?_⟩, fun i h => ⟨0, ?_⟩⟩
+  refine ⟨fun key h => ⟨0, by simp [BfsState.init], ?_⟩, fun i h => ?_, fun i h => ⟨0, ?_⟩⟩
   · simp only [BfsState.init, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
     rcases h with h | h
     · simpa [BfsState.init] using h
     · simp at h
+  · obtain rfl : i = 0 := by simp [BfsState.init] at h; omega
+    simp [BfsState.init]
   · have : i = 0 := by simp [BfsState.init] at h; omega
     subst this
     simpa [BfsState.init] using Reach.init h0
@@ -884,7 +901,8 @@ theorem explore_pairs_sound [Runnable v] (chk : Ir.Checked v)
     have hinvi := hk0.inv
     have hne : n''.key ≠ (st.nodes[i]).1.key := fun he =>
       hch (hs.trans (Sim.tail hsim ⟨key_link chk hv hinv'' hinvi he, hinv'', hinvi⟩).symm)
-    obtain ⟨⟨a', s0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
+    obtain ⟨⟨a', s0⟩, he, hea⟩ := ((hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne).resolve_right
+      fun hf => by have := hg.known i' hi'; rw [hkey, hf.2] at this; cases this
     cases hea
     obtain ⟨k1, hk1⟩ := hg.reach i' hi'
     have hinvi' := hk1.inv
