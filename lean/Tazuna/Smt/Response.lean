@@ -200,7 +200,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (k : Fin (shapes v).length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
-    Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => ResponseIn L v lf u × StepCondIn u) :=
   have hm : (lf.shape k) ∈ lf.shapes := List.getElem_mem _
   have hsh := senv.tys.shapes _ (lf.mem_shapes hm)
   have hrd := senv.ok.responses _ (PerItem.get_mem _ (lf.shapeAt k))
@@ -242,15 +242,12 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
     (S.fresh.lift (by le_chain)) pT
     (eo.1.lift (by le_chain))).bind fun {t16} h16 fr =>
-  (G.lit true).bind fun {t17} h17 tu =>
-  (G.andT (eo.2.lift (by le_chain)) (fr.2.lift h17)).bind fun {t18} h18 a4 =>
-  (G.ite (en.1.lift (by le_chain)) a4 (tu.lift h18)).bind fun {t19} h19 i1 =>
-  (G.andT (en.2.lift (by le_chain)) i1).bind fun {t20} h20 a3 =>
-  (G.andT (oe.2.2.lift (by le_chain)) a3).bind fun {t21} h21 a2 =>
-  (G.andT (oe.2.1.lift (by le_chain)) a2).bind
-    fun {t22} h22 a1' =>
-  (G.ite (hit.lift (by le_chain)) a1' (tu.lift (by le_chain))).bind
-    fun {t23} h23 cond =>
+  (fr.2.and (eo.2.lift (by le_chain))).bind fun {t17} h17 a4 =>
+  (a4.when (en.1.lift (by le_chain))).bind fun {t18} h18 i1 =>
+  (i1.and (en.2.lift (by le_chain))).bind fun {t19} h19 a3 =>
+  (a3.and (oe.2.2.lift (by le_chain))).bind fun {t20} h20 a2 =>
+  (a2.and (oe.2.1.lift (by le_chain))).bind fun {t21} h21 a1' =>
+  (a1'.when (hit.lift (by le_chain))).bind fun {t22} h22 cond =>
   .pure (⟨⟨hit.tm, en.1.tm, fr.1.val⟩, (hit.lift (by le_chain)).valid,
     en.1.valid.le (by le_chain),
     fr.1.valid.le (by le_chain)⟩, cond)
@@ -302,9 +299,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
         RelV (T := T) L _ (Ty.up _ (lf.shape k).response_isStructureFree value) (X.den M answer.id) →
         (∀ env : (Ty.tuple (lf.shape k).responseΓ).den0 T,
           J (Step.applyEvents { state := s.filterPending (·.id != to) } (((lf.shape k).onResponse.2.fn env).fn (value, ())))) →
-        (X.Holds M r.2.tm ↔ (X.Holds M r.1.val.hit →
+        (X.Holds M r.2.full.tm ↔ (X.Holds M r.1.val.hit →
           ∀ p, s.pending.find? (·.id == to) = some p → responseFits L.count L.written s p to ⟨_, value⟩)) ∧
-        (X.Holds M r.2.tm → X.Holds M r.1.val.hit →
+        (X.Holds M r.2.full.tm → X.Holds M r.1.val.hit →
           r.1.val.Rel X M L lf s to (step v s (.response to ⟨_, value⟩)) ∧
           ∀ p, s.pending.find? (·.id == to) = some p →
             ∀ h : responseTy (lf.shape k).result (lf.shape k).rejection = responseTy p.request.result p.request.rejection,
@@ -344,13 +341,12 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   refine Build.Keeps.bind (G.filterSlots_keeps _ _ _ _) fun {t14} h14 kept hkept => ?_
   refine Build.Keeps.bind (G.slotsTerm_keeps _) fun {t15} h15 pT hpT => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t16} h16 fr hfr => ?_
-  refine Build.Keeps.bind (G.lit_keeps _) fun {t17} h17 tu ht => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t18} h18 a4 ha4 => ?_
-  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t19} h19 i1 hi1 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t20} h20 a3 ha3 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t21} h21 a2 ha2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t22} h22 a1' ha1' => ?_
-  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t23} h23 cond hcond => fun X hX => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t17} h17 a4 ha4 => ?_
+  refine Build.Keeps.bind (StepCondIn.when_holds _ _) fun {t18} h18 i1 hi1 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t19} h19 a3 ha3 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t20} h20 a2 ha2 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t21} h21 a1' ha1' => ?_
+  refine Build.Keeps.bind (StepCondIn.when_holds _ _) fun {t22} h22 cond hcond => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨PS, PSh⟩ := PS
   obtain ⟨sl, slh⟩ := sl
@@ -361,7 +357,6 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   obtain ⟨kept, kepth⟩ := kept
   obtain ⟨⟨fo, hfoV⟩, cf⟩ := fr
   have hev : (Found.view senv.pending sl.entry).Valid t2 := found_view_valid _ slh.2.2.1
-  have x22 : t22.Le X := by le_chain
   have x21 : t21.Le X := by le_chain
   have x20 : t20.Le X := by le_chain
   have x19 : t19.Le X := by le_chain
@@ -393,16 +388,12 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
     rw [hhit X x6 M, ha1 X x5 M, TmIn.lift_id, heq X x3 M, his X x4 M]
     simp only [pendingHit, pendingSlotV, TmIn.lift_id, ← hd1, ← hd2, ← hd3, toBool_bool]
     rfl
-  have htX : X.Holds M tu.tm := holds_of_true (c := tu.tm) (ht X x17) M
-  have hcondH : X.Holds M cond.tm ↔ (X.Holds M hit.tm → X.Holds M a1'.tm) := by
-    rw [hcond X hX M]; simp only [TmIn.lift_tm, htX, implies_true, and_true]
-  have ha1H := ha1' X x22 M
-  have ha2H := ha2 X x21 M
-  have ha3H := ha3 X x20 M
-  have ha4H := ha4 X x18 M
-  have hi1H : X.Holds M i1.tm ↔ (X.Holds M holds.tm → X.Holds M a4.tm) := by
-    rw [hi1 X x19 M]; simp only [TmIn.lift_tm, htX, implies_true, and_true]
-  refine holds_guarded hcondH fun hhitH => ?_
+  have ha1H := ha1' X x21 M
+  have ha2H := ha2 X x20 M
+  have ha3H := ha3 X x19 M
+  have ha4H := ha4 X x17 M
+  have hi1H : X.Holds M i1.full.tm ↔ (X.Holds M holds.tm → X.Holds M a4.full.tm) := hi1 X x18 M
+  refine holds_guarded (hcond X hX M) fun hhitH => ?_
   have hhb := hhitH
   simp only [Holds, TmIn.tm, TmIn.lift_id, hhit X x6 M, ha1 X x5 M, heq X x3 M,
     his X x4 M, toBool_bool, Bool.and_eq_true] at hhb
@@ -530,7 +521,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
     simp only [responseFits, Ty_same_rfl]
     rw [hOA, hEns, hValR, hholds]
     have e45 : X.Holds M c1.tm → X.Holds M c2.tm → X.Holds M c3.tm →
-        (X.Holds M i1.tm ↔
+        (X.Holds M i1.full.tm ↔
         (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true →
           eventsFit L.count s' ((sh.onResponse.2.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
             finishFits L.count L.written (Step.applyEvents { state := s' }
@@ -582,7 +573,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
       rw [hb]
       split <;> rfl
     have hnil : (sh.pending to (f0, f1, f2, f3, ())).request.holds value = true →
-        X.Holds M cf.tm ∧ AccRel X M L lf { state := s' } o S.val.fresh 0
+        X.Holds M cf.full.tm ∧ AccRel X M L lf { state := s' } o S.val.fresh 0
           (.ok (Step.applyEvents { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onResponse.fn
             (value, ())))) := by
       intro hhold

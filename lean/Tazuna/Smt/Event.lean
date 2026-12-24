@@ -13,7 +13,7 @@ variable (L : Layout T)
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
-    Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => FinishIn L v lf u × StepCondIn u) :=
   have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
   (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
@@ -24,8 +24,8 @@ def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (StateIn.running (S.lift (by le_chain)) q)).bind fun h4 eo =>
   (encodeFinish L senv live (by le_chain) (S.now.lift (by le_chain))
     (S.fresh.lift (by le_chain)) (S.pending.lift (by le_chain)) eo.1).bind fun h5 fr =>
-  (G.andT (eo.2.lift h5) fr.2).bind fun h6 a =>
-  (G.andT (wr.2.lift (by le_chain)) a).bind fun h7 cond =>
+  (fr.2.and (eo.2.lift h5)).bind fun h6 a =>
+  (a.and (wr.2.lift (by le_chain))).bind fun h7 cond =>
   .pure (fr.1.lift (by le_chain), cond)
 
 end
@@ -52,9 +52,9 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
         RelV (T := T) L _ (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (X.den M sv.id) →
         J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]) →
         let ev := (v.subscriptions.get i).wrap.fn (value, ())
-        (X.Holds M r.2.tm ↔ eventStepFits L.count L.written s i value) ∧
-        (X.Holds M r.2.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
-        (X.Holds M r.2.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
+        (X.Holds M r.2.full.tm ↔ eventStepFits L.count L.written s i value) ∧
+        (X.Holds M r.2.full.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
+        (X.Holds M r.2.full.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
   refine Build.Keeps.bind (HandlerDef.callOpenIn_exact (senv.ok.code.wraps _ (PerItem.get_mem _ i))
     v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
@@ -62,8 +62,8 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t4} h4 eo heo => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t5} h5 fr hfr => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a ha => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t6} h6 a ha => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t7} h7 cond hcond => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨et, cw⟩ := wr
   obtain ⟨⟨o, eoh⟩, c⟩ := eo

@@ -62,7 +62,7 @@ theorem cti_sound [Runnable v] (chk : Checked v)
     (senv : ServiceEnv L v lf)
     (inp : SymInput lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
-    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)
+    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.full.script.tree.asserts, Holds M a)
     {s : State v} (hS : (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf =
       some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :

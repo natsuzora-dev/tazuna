@@ -69,7 +69,7 @@ def askFirsts (solver : Solver) : List Asked → Firsts → IO Came
   | q :: rest, f => do
     let (a, e) ← match q with
       | .known e a => do solver.count e.scripts; pure (a, some e)
-      | .send r => solver.send r.prefixed
+      | .send r => solver.send r.first? r.prefixed
     let c ← askFirsts solver rest (f.add a)
     return { c with entries := e :: c.entries }
 

@@ -46,7 +46,7 @@ variable (L : Layout T)
 def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.commands.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort (v.commands.get i).payload)) :
-    Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
+    Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × StepCondIn u) :=
   have hx := List.get_mem v.commands i
   have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
   (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.code.validates hce.callers.1 h0
@@ -62,10 +62,9 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     (S.pending.lift (by le_chain)) (dd.1.after.lift (by le_chain))).bind fun h7 fr =>
   (RulesIn.all ⟨dd.1.val.ensures, fun p hp => (hd.ensures p hp).le (by le_chain)⟩).bind fun h8 al =>
   (G.and ⟨dd.1.val.ok.id, hd.ok.le (by le_chain)⟩ al).bind fun h9 good =>
-  (G.lit true).bind fun h10 tt =>
-  (G.ite (good.lift h10) (fr.2.lift (by le_chain)) tt).bind fun h11 ie =>
-  (G.andT (dd.2.lift (by le_chain)) ie).bind fun h12 rest =>
-  (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun h13 g =>
+  ((fr.2.lift (by le_chain)).when good).bind fun h10 ie =>
+  (ie.and (dd.2.lift (by le_chain))).bind fun h11 rest =>
+  (rest.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain))).bind fun h12 g =>
   .pure (⟨⟨ac.1.val, (v.commands.get i).name, dd.1.val, fr.1.val⟩, ac.1.valid.le (by le_chain), hd.le (by le_chain),
     fr.1.valid.le (by le_chain)⟩, g)
 
@@ -114,9 +113,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
           J (Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events)) →
         let x := v.commands.get i
         let ctx := Step.ctx s s.data caller payload
-        (X.Holds M r.2.tm ↔ commandFits L.count L.written s x caller payload) ∧
-        (X.Holds M r.2.tm → r.1.val.Rel X M L lf s i (step v s (.command i caller payload))) ∧
-        (X.Holds M r.2.tm → ∀ a, Step.admit x.callers x.validates caller payload = none →
+        (X.Holds M r.2.full.tm ↔ commandFits L.count L.written s x caller payload) ∧
+        (X.Holds M r.2.full.tm → r.1.val.Rel X M L lf s i (step v s (.command i caller payload))) ∧
+        (X.Holds M r.2.full.tm → ∀ a, Step.admit x.callers x.validates caller payload = none →
           Step.execCommand { state := s } x ctx = .ok (.accepted a) → QueueCoded L a) := by
   have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
   unfold encodeCommand
@@ -133,10 +132,9 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t7} h7 fr hfr => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun {t8} h8 al hal => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 good hgood => ?_
-  refine Build.Keeps.bind (G.lit_holds _) fun {t10} h10 tt htt => ?_
-  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t11} h11 ie hie => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 rest hrest => ?_
-  refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t13} h13 g hg => fun X hX => ?_
+  refine Build.Keeps.bind (StepCondIn.when_holds _ _) fun {t10} h10 ie hie => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t11} h11 rest hrest => ?_
+  refine Build.Keeps.bind (StepCondIn.gate_holds _ _ _) fun {t12} h12 g hg => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨adm, hadmV⟩, c1⟩ := ac
   obtain ⟨⟨dc, ddh⟩, cd⟩ := dd
@@ -167,18 +165,17 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
       (hacc : AccRel X M L lf { state := s1 } dc.after f1.tm 0 (.ok (Step.applyEvents { state := s1 } events))) =>
     (hfr X (by le_chain)).2 M hfA hfI hcfx s { state := s1 } _ rfl hR.now hR.pending hacc
       (hJ events hdv)
-  have htX : X.Holds M tt.tm := (htt X (by le_chain) M).2 rfl
   have hgoodH : X.Holds M good.tm ↔ X.Holds M dc.ok ∧ brokenIn X M dc.ensures = [] := by
     rw [hgood X (by le_chain) M, TmIn.tm_mk, hal X (by le_chain) M, brokenIn_nil]
-  have hrestH : X.Holds M rest.tm ↔ X.Holds M cd.tm ∧ (X.Holds M good.tm → X.Holds M cf.tm) := by
+  have hrestH : X.Holds M rest.full.tm ↔ X.Holds M cd.tm ∧ (X.Holds M good.tm → X.Holds M cf.full.tm) := by
     rw [hrest X (by le_chain) M, hie X (by le_chain) M]
-    simp only [TmIn.lift_tm, htX, implies_true, and_true]
+    exact .rfl
   have hgH := hg X hX M
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · unfold commandFits
     rw [hgH, In.lift_val, hokH]
     refine imp_congr_right fun _ => ?_
-    have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
+    have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.full.tm) ↔
         (Step.broken (rulesAt (v.commands.get i).validates payload) = [] →
           (v.commands.get i).decide.appFits L.count ((Step.ctx s s.data caller payload), ()) ∧ decidedFits L.count L.written s1 (v.commands.get i) (Step.ctx s s.data caller payload) ((v.commands.get i).decide.fn ((Step.ctx s s.data caller payload), ())))) :=
         fun hc1 => by
@@ -204,7 +201,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
         intro R E
         simp only [decidedFits]
         have tail : (v.commands.get i).decide.appFits L.count ((Step.ctx s s.data caller payload), ()) ∧ decideFits L.count s1 (v.commands.get i) (Step.ctx s s.data caller payload) (.inl (events, ())) →
-            ((X.Holds M good.tm → X.Holds M cf.tm) ↔
+            ((X.Holds M good.tm → X.Holds M cf.full.tm) ↔
               (Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.data caller payload) (Step.reactAll s1 events).1.data)) = [] →
                 finishFits L.count L.written (Step.applyEvents { state := s1 } events))) := fun h => by
           obtain ⟨hokt, hbe, hacc, -⟩ := R (E.2 h)
@@ -259,7 +256,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
         | cons n ns => rfl
         | nil =>
           simp only
-          have hcfH : X.Holds M cf.tm := hct (hgoodH.2 ⟨by simp [Holds, hokt], by rw [hbe0, ← hr]; exact hbe'⟩)
+          have hcfH : X.Holds M cf.full.tm := hct (hgoodH.2 ⟨by simp [Holds, hokt], by rw [hbe0, ← hr]; exact hbe'⟩)
           have Fin := (F events hdec hacc).2 hcfH
           rw [happly] at Fin
           exact Fin

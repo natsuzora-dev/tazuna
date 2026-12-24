@@ -49,6 +49,11 @@ def toList : {ms : List (MachineV T d e)} → PerMachine (fun _ => β) ms → Li
   | _, .nil => []
   | _, .cons x xs => x :: xs.toList
 
+theorem toList_of_toSigma : {ms : List (MachineV T d e)} → (xs : PerMachine (fun _ => β) ms) →
+    {p : (_ : MachineV T d e) × β} → p ∈ xs.toSigma → p.2 ∈ xs.toList
+  | _, .cons _ xs, _, h => (List.mem_cons.1 h).elim (fun e => e ▸ List.mem_cons_self)
+      fun h => List.mem_cons_of_mem _ (xs.toList_of_toSigma h)
+
 def map {β γ : MachineV T d e → Type} (f : {m : MachineV T d e} → β m → γ m) :
     {ms : List (MachineV T d e)} → PerMachine β ms → PerMachine γ ms
   | _, .nil => .nil

@@ -951,10 +951,6 @@ variable (L : Layout T) {v : ServiceV T}
 def trigVar {lf : LayoutFacts v} {n : Nat} (inp : SymInput lf n) : Nat :=
   stateWidth v + inp.tys.length
 
-/-- The question with one more variable, of type `ty` and sort `srt`. -/
-def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) : TypedScript :=
-  { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt] }
-
 structure DeadlineGoalIn (t : TermTable) where
   trigger : TmIn t .bool
   bound : TmIn t .bool
@@ -1139,8 +1135,8 @@ theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked v) 
 /-- A step's two questions about a deadline: whether the deadline's functions fail to fit, and whether the step breaks
 the deadline. -/
 structure DeadlineQuestions where
-  bound : TypedScript
-  target : TypedScript
+  bound : Posed
+  target : Posed
 
 /-- A step's deadline questions about its goals (`deadlineGoals`), each after the step's targets' prefix and the trigger's well-formedness,
 with the trigger's variable added. -/
@@ -1149,9 +1145,9 @@ def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked v) (coded
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
     (a : StepAsk L v lf inp.kind) (ha : stepAsk L v senv chk coded inp = a) : DeadlineQuestions :=
   have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
-  ⟨(a.askWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.bound⟩ fun _ hx =>
+  ⟨(a.poseWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.bound⟩ fun _ hx =>
       List.mem_singleton.1 hx ▸ E.val.trigger.valid).addVar v.event senv.inputs.trigger.sort,
-    (a.askWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.target⟩ fun _ hx =>
+    (a.poseWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.target⟩ fun _ hx =>
       List.mem_singleton.1 hx ▸ E.val.trigger.valid).addVar v.event senv.inputs.trigger.sort⟩
 
 /-- The questions built after any copy of the step's ask are those built after the ask itself. -/

@@ -720,8 +720,8 @@ structure ReachedAt (L : Layout T) (v : ServiceV T) [Runnable v]
   kept : Step.Kept s
   bounded : L.written.state s = true
   inBounds : L.written.input x = true
-  unsat : ∀ q : TypedScript, q.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.datatypes →
-    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → q.Refuted M
+  unsat : ∀ q : Posed, q.full.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.full.datatypes →
+    q.full.tys.mapM L.sort? = some q.full.vars → q.Unsat L lf.table → q.full.Refuted M
 
 theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT} {M : SolverModel} {s : State v}
     {x : Input v} (r : ReachedAt L v chk senv coded inp M s x) {a : StepAsk L v lf inp.kind}
@@ -733,7 +733,7 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
   have hd := questions_dts rfl q hq
   have hv := questions_vars rfl q hq
   rw [hqa] at ht hd hv
-  exact r.unsat _ ht hd hv hu
+  exact r.unsat _ ht hd hv (.inl hu)
 
 theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
@@ -752,7 +752,7 @@ def FaultObligation (L : Layout T) (v : ServiceV T) [Runnable v]
     (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput lf senv.nT) : Prop :=
   (∃ gs qs, questions L v senv chk coded inp = (gs, qs) ∧
-    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
+    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → q.ask.Unsat L lf.table ∨ q.goalFalse = true) ∧
     BoundObligation L v chk senv coded F inp
 
 theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g : FaultTarget) (f : Fault)
@@ -765,7 +765,7 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
   have ha : stepAsk L v senv chk coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → q.ask.Refuted M := fun q hq' hu =>
+  have hno : ∀ q ∈ qs, q.ask.Unsat L lf.table ∨ q.goalFalse = true → q.ask.full.Refuted M := fun q hq' hu =>
     hu.elim (fun hu => hu.refutes_at (questions_tys hqs q hq') (questions_dts hqs q hq')
       (questions_vars hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       (fun hd => questions_goalFalse hqs q hq' hd M)
@@ -775,7 +775,7 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
     fun q hq' hg => hno q hq' (htg q hq' hg)
   rcases hor with hb | hfit
   · obtain ⟨q, hq, -, -, hqa⟩ := questions_bound hqs
-    have hn := hno q hq (.inl (hqa ▸ hb))
+    have hn := hno q hq (.inl (hqa ▸ .inl hb))
     rw [hqa] at hn
     exact .inl hn
   · exact .inr (stepFits_front.2 hfit)

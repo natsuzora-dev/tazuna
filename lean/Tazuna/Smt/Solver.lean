@@ -179,7 +179,21 @@ def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : 
   if let some r ← s.askOrSplit p goals then return r
   s.askExact p goals
 
-def Solver.runCached (s : Solver) (q : Prefixed) : IO (Answer × Keyed) :=
+/-- Asks the question asked before another: the abstract variant alone, or the exact script where it has none. Its answer
+where it is unsat, which settles the question after it, or does not read, so a crash never decides which question
+answers; else none, and the question after it is the caller's to ask. -/
+def Solver.askFirst (s : Solver) (q : Prefixed) : IO (Option (Answer × Keyed)) := do
+  let k := match q.pre.absAsk q.goals with
+    | some (_, k) => k
+    | none => q.pre.exactAsk q.goals
+  match ← s.runKeyed k with
+  | .unsat => return some (.unsat, k)
+  | .failed out => return some (.failed out, k)
+  | .sat _ | .satNoLeanValue | .solverUnknown _ => return none
+
+def Solver.runCached (s : Solver) (first? : Option Prefixed) (q : Prefixed) : IO (Answer × Keyed) := do
+  if let some first := first? then
+    if let some r ← s.askFirst first then return r
   s.askPrefixed q.pre q.goals
 
 /-- Where the cache keeps a script's answer: the script's key, its names back, and what it shows. -/
@@ -209,10 +223,11 @@ def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
   unless ← answerFile.pathExists do return none
   return some ((Answer.parse (← IO.FS.readFile answerFile) k.shows).named k.back)
 
-/-- Asks z3 the script, and gives its answer with what the cache keeps of it, none for an answer another run may not get. -/
-def Solver.send (s : Solver) (script : Prefixed) : IO (Answer × Option Entry) := do
+/-- Asks z3 the script, after the one asked before it, if any, and gives its answer with what the cache keeps of it, none
+for an answer another run may not get. -/
+def Solver.send (s : Solver) (first? : Option Prefixed) (script : Prefixed) : IO (Answer × Option Entry) := do
   let mine ← IO.mkRef 0
-  let (a, q) ← { s with scripts := mine }.runCached script
+  let (a, q) ← { s with scripts := mine }.runCached first? script
   let t ← mine.get
   s.count t
   let kept : Option AnswerKept := match a with

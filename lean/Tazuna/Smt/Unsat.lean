@@ -67,10 +67,6 @@ theorem Script.holds_iff {t : TermTable} (S : Script t) (M : SolverModel) :
 
 namespace TypedScript
 
-/-- One of the question's assertions fails in `M`, read in its table. -/
-def Refuted (q : TypedScript) (M : SolverModel) : Prop :=
-  ∃ x ∈ q.asked.val.context ++ q.asked.val.asserts, ¬ q.asked.tab.Holds M x
-
 theorem refuted_iff (q : TypedScript) (M : SolverModel) : q.Refuted M ↔ ∃ a ∈ q.script.tree.asserts, ¬ Holds M a := by
   simp only [Refuted, Script.tree, script]
   constructor
@@ -107,38 +103,44 @@ theorem abs_text {q : TypedScript} {t : TermTable} {S : Script t} (hS : S.tree =
 
 end TypedScript
 
-/-- What a request sends: its question's goals after a prefix that means the question's context. -/
-theorem Request.sent (r : Request) : ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t),
-    S.tree = r.script.contextScript.tree ∧
-    g.val.val.map g.tab.tree = r.script.asked.val.asserts.map r.script.asked.tab.tree ∧
-      r.prefixed = ⟨S.sentPrefix r.header lits, g⟩ := by
-  have own (s : TypedScript) (header : List String) : ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t),
-      S.tree = s.contextScript.tree ∧ g.val.val.map g.tab.tree = s.asked.val.asserts.map s.asked.tab.tree ∧
-        s.prefixed header = ⟨S.sentPrefix header lits, g⟩ :=
-    ⟨_, _, _, s.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
+/-- What is sent for a question: its goals after a prefix that means its context. -/
+def Prefixed.Sends (p : Prefixed) (q : TypedScript) (header : List String) : Prop :=
+  ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t), S.tree = q.contextScript.tree ∧
+    g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree ∧ p = ⟨S.sentPrefix header lits, g⟩
+
+theorem TypedScript.prefixed_sends (q : TypedScript) (header : List String) : (q.prefixed header).Sends q header :=
+  ⟨_, _, _, q.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
+
+/-- What is sent for a question is its text. -/
+theorem Prefixed.Sends.exact_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header) :
+    (p.pre.exactAsk p.goals).text () = q.script.text header := by
+  obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
+  exact q.exact_text hS header lits g hg
+
+/-- The abstract variant sent for a question, where one is, is the text of a script that means its abstract variant. -/
+theorem Prefixed.Sends.abs_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header)
+    {a : AbstractPrefix p.pre.exact.get} {k : Keyed} (ha : p.pre.absAsk p.goals = some (a, k)) :
+    ∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
+  obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
+  exact ⟨lits, TypedScript.abs_text hS hg ha⟩
+
+/-- A request sends its question. -/
+theorem Request.sent (r : Request) : r.prefixed.Sends r.posed.full r.header := by
   rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
   · cases r with
-    | bound => exact own q.bound header
-    | target j => exact own (q.target j) header
-  · exact own s header
+    | bound => exact q.bound.prefixed_sends header
+    | target j => exact (q.target j).prefixed_sends header
+  · exact s.full.prefixed_sends header
 
-/-- A request sends its question's text. -/
-theorem Request.exact_text (r : Request) :
-    (r.prefixed.pre.exactAsk r.prefixed.goals).text () = r.script.script.text r.header := by
-  obtain ⟨_, S, lits, g, hS, hg, he⟩ := r.sent
-  rw [he]
-  exact r.script.exact_text hS r.header lits g hg
-
-/-- A request's abstract variant, where it sends one, is the text of a script that means its question's abstract
-variant. -/
-theorem Request.abs_text (r : Request) {a : AbstractPrefix r.prefixed.pre.exact.get} {k : Keyed}
-    (h : r.prefixed.pre.absAsk r.prefixed.goals = some (a, k)) :
-    ∃ lits u, ∃ V : Script u, r.script.script.tree.absWith lits = some V.tree ∧ k.text () = V.text r.header := by
-  obtain ⟨_, S, lits, g, hS, hg, he⟩ := r.sent
-  revert a h
-  rw [he]
-  intro a h
-  exact ⟨lits, TypedScript.abs_text hS hg h⟩
+/-- A request sends the question asked before its question, where there is one. -/
+theorem Request.first_sent (r : Request) {p : Prefixed} (h : r.first? = some p) :
+    ∃ f, r.posed.first? = some f ∧ p.Sends f.ask r.header := by
+  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
+  · cases r with
+    | bound => cases h
+    | target j => cases h; exact ⟨_, rfl, (q.targetFirst j).ask.prefixed_sends header⟩
+  · obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨f, hf, f.ask.prefixed_sends header⟩
 
 /-- Z3's unsat answer, read in the question's table: every model whose variables are in their sorts fails one of the
 question's assertions. -/
@@ -159,6 +161,18 @@ theorem Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} 
     (hd : L.datatypes? T = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
     (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) : q.Refuted M := by
   subst ht; exact h.refutes M hM (hS _ _ hd hv)
+
+/-- Z3's unsat answer to a question as prove poses it: to the question, or to the one asked before it. -/
+def Posed.Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (p : Posed) : Prop :=
+  Smt.Unsat L T p.full ∨ ∃ f, p.first? = some f ∧ Smt.Unsat L T f.ask
+
+theorem Posed.Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {p : Posed} (h : p.Unsat L T) {tys : List Ty}
+    (ht : p.full.tys = tys) (hd : L.datatypes? T = some p.full.datatypes) (hv : p.full.tys.mapM L.sort? = some p.full.vars)
+    (M : SolverModel) (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) :
+    p.full.Refuted M := by
+  rcases h with h | ⟨f, -, h⟩
+  · exact h.refutes_at ht hd hv M hM hS
+  · exact f.narrows M (h.refutes_at (f.tys.trans ht) (f.datatypes ▸ hd) (by rw [f.tys, f.vars]; exact hv) M hM hS)
 
 section
 variable {X : TermTable} {M : SolverModel}
@@ -193,7 +207,7 @@ variable {T : Ir.Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.Refuted M := by
+    ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.full.Refuted M := by
   intro q hq' hd M
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, hj, rfl⟩
   · cases hd
@@ -202,7 +216,7 @@ theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L
     rw [KindTable.falses, TermTable.falses_eq, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
     obtain ⟨x, hx, rfl⟩ := hf
     refine ⟨x.2, ?_, TermTable.not_holds_of_folds hd M⟩
-    simp only [QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,
+    simp only [QuestionEnv.script, QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,
       or_true]
 
 end

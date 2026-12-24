@@ -22,6 +22,8 @@ inductive StepOut (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) : StepKin
 structure EncodedStep (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) where
   out : StepOut L v lf k
   cond : Tm .bool
+  /-- What is left of the condition without the invariants' side conditions (`StepCondIn`). -/
+  free : Tm .bool
   codes : Tm .bool
   sites : Tm .bool
 
@@ -62,10 +64,13 @@ def StepOut.Valid (X : TermTable) {k : StepKind v} : StepOut L v lf k → Prop
   | .event o => o.Valid X
   | .clock o | .timer o => o.Valid X
 
-/-- The terms a step is read through are in `X`: its out lines, its condition and its codes' and sites' conditions. -/
+/-- The terms a step is read through are in `X`: its out lines, its condition, with what is left of it holding wherever
+it does, and its codes' and sites' conditions. -/
 structure EncodedStep.Valid (X : TermTable) {k : StepKind v} (t : EncodedStep L v lf k) : Prop where
   out : t.out.Valid X
   cond : t.cond.Valid X
+  free : t.free.Valid X
+  frees : ∀ X', X.Le X' → ∀ M, X'.Holds M t.cond → X'.Holds M t.free
   codes : t.codes.Valid X
   sites : t.sites.Valid X
 
@@ -82,7 +87,7 @@ instance {k : StepKind v} : Stays (α := StepOut L v lf k) (StepOut.Valid ·) :=
 
 theorem EncodedStep.Valid.le {k : StepKind v} {e : EncodedStep L v lf k} {X X' : TermTable} (h : e.Valid X)
     (hle : X.Le X') : e.Valid X' :=
-  ⟨h.out.le hle, h.cond.le hle, h.codes.le hle, h.sites.le hle⟩
+  ⟨h.out.le hle, h.cond.le hle, h.free.le hle, fun X hX => h.frees X (hle.trans hX), h.codes.le hle, h.sites.le hle⟩
 
 instance {k : StepKind v} : Stays (α := EncodedStep L v lf k) (EncodedStep.Valid ·) := ⟨fun h hle => h.le hle⟩
 
@@ -179,7 +184,8 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (by le_chain)⟩ ff).bind
       fun {t5} h5 cd =>
     (sitesT senv (by le_chain)).bind fun {t6} h6 sT =>
-    .pure ⟨⟨.command oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (cd.lift h6).valid,
+    .pure ⟨⟨.command oc.1.val, oc.2.full.tm, oc.2.free.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.full.lift (by le_chain)).valid,
+      (oc.2.free.lift (by le_chain)).valid, fun X hX => oc.2.frees X (by le_chain), (cd.lift h6).valid,
       sT.valid⟩
   | ⟨⟨.query i, _⟩, b⟩ =>
     have hqe := senv.ok.code.queries _ (PerItem.get_mem _ i)
@@ -190,7 +196,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
       (senv.queryContexts _ (List.get_mem _ i)) (by le_chain) (S.lift (by le_chain))
       (sc.lift h2) si).bind fun {t3} h3 oc =>
     (G.lit true).bind fun {t4} h4 tT =>
-    .pure ⟨⟨.query oc.1.val, oc.2.tm, (senv.code.queries.get i).2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid,
+    .pure ⟨⟨.query oc.1.val, oc.2.tm, oc.2.tm, (senv.code.queries.get i).2, tT.tm⟩, oc.1.valid.le h4, (oc.2.lift h4).valid, (oc.2.lift h4).valid, fun _ _ _ h => h,
       hqe.2.1.le (by le_chain), tT.valid⟩
   | ⟨⟨.response k, j⟩, b⟩ =>
     (G.var .int b).bind fun {t1} h1 tT =>
@@ -199,7 +205,8 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
       vT).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
-    .pure ⟨⟨.response oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (ff.lift h5).valid,
+    .pure ⟨⟨.response oc.1.val, oc.2.full.tm, oc.2.free.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.full.lift (by le_chain)).valid,
+      (oc.2.free.lift (by le_chain)).valid, fun X hX => oc.2.frees X (by le_chain), (ff.lift h5).valid,
       sT.valid⟩
   | ⟨⟨.event i, _⟩, b⟩ =>
     have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
@@ -209,8 +216,9 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.built.fits.le (by le_chain)⟩ ff).bind
       fun {t4} h4 cd =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
-    .pure ⟨⟨.event oc.1.val, oc.2.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain),
-      (oc.2.lift (by le_chain)).valid, (cd.lift h5).valid, sT.valid⟩
+    .pure ⟨⟨.event oc.1.val, oc.2.full.tm, oc.2.free.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain),
+      (oc.2.full.lift (by le_chain)).valid,
+      (oc.2.free.lift (by le_chain)).valid, fun X hX => oc.2.frees X (by le_chain), (cd.lift h5).valid, sT.valid⟩
   | ⟨⟨.clock, _⟩, b⟩ =>
     (G.var .int b).bind fun {t1} h1 aT =>
     (G.add (S.now.lift h1) aT).bind fun {t2} h2 tT =>
@@ -218,7 +226,8 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
       fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
-    .pure ⟨⟨.clock oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.lift (by le_chain)).valid, (ff.lift h5).valid,
+    .pure ⟨⟨.clock oc.1.val, oc.2.full.tm, oc.2.free.tm, ff.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.full.lift (by le_chain)).valid,
+      (oc.2.free.lift (by le_chain)).valid, fun X hX => oc.2.frees X (by le_chain), (ff.lift h5).valid,
       sT.valid⟩
   | ⟨⟨.timer j _, _⟩, b⟩ =>
     (G.var (L.sort (v.machines.get j).key) b).bind fun {t1} h1 kT =>
@@ -227,7 +236,8 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
     (sitesT senv (by le_chain)).bind fun {t4} h4 sT =>
     have l4 := h3.trans h4
-    .pure ⟨⟨.timer oc.1.val, oc.2.tm, ff.tm, sT.tm⟩, oc.1.valid.le l4, (oc.2.lift l4).valid, (ff.lift h4).valid,
+    .pure ⟨⟨.timer oc.1.val, oc.2.full.tm, oc.2.free.tm, ff.tm, sT.tm⟩, oc.1.valid.le l4, (oc.2.full.lift l4).valid, (oc.2.free.lift l4).valid,
+      fun X hX => oc.2.frees X (l4.trans hX), (ff.lift h4).valid,
       sT.valid⟩
 
 /-- A step: its codes' condition is exact for the input kind's handlers fitting and its sites' for the own requests'

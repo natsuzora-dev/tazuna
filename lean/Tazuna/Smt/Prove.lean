@@ -628,6 +628,50 @@ theorem instBrokenT_keeps (sel : String) (checks : List InstanceChecks) {t : Ter
   · rintro ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩; exact ⟨cs, hm, c, hc, h⟩
   · rintro ⟨cs, hm, c, hc, h⟩; exact ⟨_, ⟨cs, hm, c, hc, rfl⟩, h⟩
 
+/-- An invariant rule of the service, or of an occupied instance of the machine, named `rule` fails. -/
+def InvariantBroken {v : ServiceV T} (X : TermTable) (M : SolverModel) (rules : List (String × Tm .bool))
+    (checks : PerMachine (fun _ => InstanceChecks) v.machines) : Option String → String → Prop
+  | none, rule => ∃ p ∈ rules, p.1 = rule ∧ ¬ X.Holds M p.2
+  | some m, rule => ∃ cs ∈ machineChecks m checks, ∃ c ∈ cs.slots, X.Holds M c.occupied ∧
+      ∃ p ∈ c.rules, p.1 = rule ∧ ¬ X.Holds M p.2
+
+def invariantBrokenT {v : ServiceV T} {t : TermTable} (rules : RulesIn t) (checks : ChecksIn v.machines t) :
+    Option String → String → Build t (TmIn · .bool)
+  | none, rule => brokenT rule rules.val rules.valid
+  | some m, rule => instBrokenT rule (machineChecks m checks.val) fun cs hcs => by
+    obtain ⟨⟨m', cs'⟩, hp, he⟩ := List.mem_filterMap.1 hcs
+    dsimp only at he
+    split at he
+    · cases he
+      exact checks.valid _ hp
+    · cases he
+
+theorem invariantBrokenT_keeps {v : ServiceV T} {t : TermTable} (rules : RulesIn t) (checks : ChecksIn v.machines t)
+    (mach : Option String) (rule : String) : (invariantBrokenT rules checks mach rule).Keeps fun X c =>
+      ∀ M, (X.Holds M c.tm ↔ InvariantBroken X M rules.val checks.val mach rule) := by
+  unfold invariantBrokenT
+  cases mach with
+  | none => exact brokenT_keeps _ _ _
+  | some m => exact instBrokenT_keeps _ _ _
+
+/-- Where the invariants hold, none of them is broken. -/
+theorem InvariantBroken.not_of_held {v : ServiceV T} {X : TermTable} {M : SolverModel} {rules : List (String × Tm .bool)}
+    {checks : PerMachine (fun _ => InstanceChecks) v.machines} (hr : ∀ p ∈ rules, X.Holds M p.2)
+    (hc : ∀ cs ∈ checks.toList, instBroken X M cs = []) (mach : Option String) (rule : String) :
+    ¬ InvariantBroken X M rules checks mach rule := by
+  cases mach with
+  | none => exact fun ⟨p, hp, _, hn⟩ => hn (hr p hp)
+  | some m =>
+    rintro ⟨cs, hcs, c, hc', ho, p, hp, -, hn⟩
+    obtain ⟨⟨m', cs'⟩, hs, he⟩ := List.mem_filterMap.1 hcs
+    dsimp only at he
+    split at he
+    · cases he
+      have hb := hc cs (PerMachine.toList_of_toSigma checks hs)
+      simp only [instBroken, List.flatMap_eq_nil_iff, List.mem_mergeSort, List.mem_filter] at hb
+      exact hn ((brokenIn_nil ..).1 (hb c ⟨hc', ho⟩) p hp)
+    · cases he
+
 theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) :
     (a.admittedAnd rest).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       X.Holds M a.val.callerOk ∧ (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
@@ -794,29 +838,16 @@ theorem StepOut.finish?_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermT
   | event o => cases h; exact ho
   | clock o | timer o => cases h; exact ho.finish
 
-/-- What `FinishIn.broken` builds means: an invariant rule of the service, or of an occupied instance of the
-machine, named `rule` fails. -/
-def FinishOut.Broken (X : TermTable) (M : SolverModel) (fo : FinishOut L v lf) : Option String → String → Prop
-  | none, rule => ∃ p ∈ fo.invariants, p.1 = rule ∧ ¬ X.Holds M p.2
-  | some m, rule => ∃ cs ∈ machineChecks m fo.checks, ∃ c ∈ cs.slots, X.Holds M c.occupied ∧
-      ∃ p ∈ c.rules, p.1 = rule ∧ ¬ X.Holds M p.2
+/-- What `FinishIn.broken` builds means (`InvariantBroken`). -/
+def FinishOut.Broken (X : TermTable) (M : SolverModel) (fo : FinishOut L v lf) : Option String → String → Prop :=
+  InvariantBroken X M fo.invariants fo.checks
 
-def FinishIn.broken {t : TermTable} (fo : FinishIn L v lf t) : Option String → String → Build t (TmIn · .bool)
-  | none, rule => brokenT rule fo.val.invariants fo.valid.invariants
-  | some m, rule => instBrokenT rule (machineChecks m fo.val.checks) fun cs hcs => by
-    obtain ⟨⟨m', cs'⟩, hp, he⟩ := List.mem_filterMap.1 hcs
-    dsimp only at he
-    split at he
-    · cases he
-      exact fo.valid.checks _ hp
-    · cases he
+def FinishIn.broken {t : TermTable} (fo : FinishIn L v lf t) : Option String → String → Build t (TmIn · .bool) :=
+  invariantBrokenT ⟨fo.val.invariants, fo.valid.invariants⟩ ⟨fo.val.checks, fo.valid.checks⟩
 
 theorem FinishIn.broken_keeps {t : TermTable} (fo : FinishIn L v lf t) (mach : Option String) (rule : String) :
-    (fo.broken mach rule).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ fo.val.Broken X M mach rule) := by
-  unfold FinishIn.broken
-  cases mach with
-  | none => exact brokenT_keeps _ _ _
-  | some m => exact instBrokenT_keeps _ _ _
+    (fo.broken mach rule).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ fo.val.Broken X M mach rule) :=
+  invariantBrokenT_keeps _ _ _ _
 
 def AdmitIn.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej) (rule : String)
     (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Build t (TmIn · .bool) :=
@@ -993,7 +1024,33 @@ def goals : Goals q.asked.tab :=
 /-- The question sent after its context. -/
 def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix header).ask q.goals
 
+/-- One of the question's assertions fails in `M`, read in its table. -/
+def Refuted (M : SolverModel) : Prop :=
+  ∃ x ∈ q.asked.val.context ++ q.asked.val.asserts, ¬ q.asked.tab.Holds M x
+
+/-- The question with one more variable, of type `ty` and sort `srt`. -/
+def addVar (ty : Ty) (srt : SmtSort) : TypedScript := { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt] }
+
 end TypedScript
+
+/-- A question that says less than `q`, over the same variables: what refutes it refutes `q`, so where it is unsat `q`
+need not be asked. -/
+structure First (q : TypedScript) where
+  ask : TypedScript
+  datatypes : ask.datatypes = q.datatypes
+  tys : ask.tys = q.tys
+  vars : ask.vars = q.vars
+  narrows : ∀ M, ask.Refuted M → q.Refuted M
+
+/-- A question as prove poses it: the question, and the one asked before it, if any. The first is chosen from the spec
+alone, so which of the two answered does not rest on what an earlier run kept. -/
+structure Posed where
+  full : TypedScript
+  first? : Option (First full)
+
+def Posed.addVar (p : Posed) (ty : Ty) (srt : SmtSort) : Posed :=
+  ⟨p.full.addVar ty srt, p.first?.map fun f =>
+    ⟨f.ask.addVar ty srt, f.datatypes, congrArg (· ++ [ty]) f.tys, congrArg (· ++ [srt]) f.vars, f.narrows⟩⟩
 
 inductive KindRequest where
   | bound
@@ -1004,7 +1061,7 @@ structure Question (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat
   target : Option FaultTarget
   /-- Which of the step's questions it is (`QuestionEnv.script`), and so the prefix it is sent after. -/
   request : KindRequest
-  ask : TypedScript
+  ask : Posed
   goalFalse : Bool
 
 def stateTys (v : ServiceV T) : List Ty :=
@@ -1093,7 +1150,9 @@ theorem stateContext_keeps (chk : Checked v) {lf : LayoutFacts v} (coded : State
 end
 
 /-- A step's questions as nodes of `t`: its context, its side conditions, its held invariants, its condition, the
-bound question's assertion, and each target with its goal, in the targets' order. -/
+bound question's assertion, and each target with its goal, in the targets' order. For the first questions (`First`):
+what is left of the side conditions and of the condition without the invariants', and each invariant target with that
+invariant held before the step. -/
 structure KindRoots (t : TermTable) where
   context : List (Tm .bool)
   side : Tm .bool
@@ -1101,12 +1160,24 @@ structure KindRoots (t : TermTable) where
   cond : Tm .bool
   bound : Tm .bool
   goals : List (FaultTarget × Tm .bool)
+  codes : Tm .bool
+  free : Tm .bool
+  owns : List (FaultTarget × Tm .bool)
   valid_context : AllIn Tm.Valid t context
   valid_side : side.Valid t
   valid_held : held.Valid t
   valid_cond : cond.Valid t
   valid_bound : bound.Valid t
   valid_goals : AllIn RuleValid t goals
+  valid_codes : codes.Valid t
+  valid_free : free.Valid t
+  valid_owns : AllIn RuleValid t owns
+
+/-- Each part of a first question's context holds in `X` wherever the full question's part it stands for does. -/
+structure KindRoots.Narrows {t : TermTable} (K : KindRoots t) (X : TermTable) : Prop where
+  codes : ∀ M, X.Holds M K.side → X.Holds M K.codes
+  free : ∀ M, X.Holds M K.cond → X.Holds M K.free
+  owns : ∀ p ∈ K.owns, ∀ M, X.Holds M K.held → X.Holds M p.2
 
 /-- A step's questions with their table. -/
 abbrev KindTable := Rooted KindRoots
@@ -1117,6 +1188,17 @@ variable (K : KindTable)
 /-- The context with the side conditions, the held invariants and the condition: what the questions about targets
 are asked after. -/
 def targetsContext : List (Tm .bool) := K.val.context ++ [K.val.side, K.val.held, K.val.cond]
+
+/-- What the first questions about targets are asked after: the context with what is left of the side conditions and
+of the condition without the invariants'. -/
+def firstContext : List (Tm .bool) := K.val.context ++ [K.val.codes, K.val.free]
+
+/-- What the first question about the `j`th target asserts: the target's own invariant held before the step, if it is
+one, and its goal. -/
+def firstAsserts (j : Nat) : List (Tm .bool) :=
+  match K.val.goals[j]? with
+  | some p => (K.val.owns.filter (·.1 == p.1)).map (·.2) ++ [p.2]
+  | none => []
 
 /-- Whether each goal folds to `false` with no parameters (`TermTable.falses`). -/
 def falses : List Bool := K.tab.falses (K.val.goals.map (·.2)) fun _ h =>
@@ -1130,17 +1212,42 @@ theorem valid_targetsContext {x : Tm .bool} (h : x ∈ K.targetsContext) : x.Val
   · exact K.val.valid_held
   · exact K.val.valid_cond
 
+theorem mem_firstAsserts {j : Nat} {x : Tm .bool} (h : x ∈ K.firstAsserts j) :
+    ∃ p, K.val.goals[j]? = some p ∧ ((∃ o ∈ K.val.owns, o.2 = x) ∨ p.2 = x) := by
+  unfold firstAsserts at h
+  cases hg : K.val.goals[j]? with
+  | none => simp [hg] at h
+  | some p =>
+    simp only [hg, List.mem_append, List.mem_map, List.mem_filter, List.mem_singleton] at h
+    exact ⟨p, rfl, h.imp (fun ⟨o, ho, e⟩ => ⟨o, ho.1, e⟩) Eq.symm⟩
+
+theorem valid_firstAsserts {j : Nat} {x : Tm .bool} (h : x ∈ K.firstAsserts j) : x.Valid K.tab := by
+  obtain ⟨p, hp, ⟨o, ho, rfl⟩ | rfl⟩ := K.mem_firstAsserts h
+  · exact K.val.valid_owns o ho
+  · exact K.val.valid_goals p (List.mem_of_getElem? hp)
+
+theorem valid_firstContext {x : Tm .bool} (h : x ∈ K.firstContext) : x.Valid K.tab := by
+  simp only [firstContext, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with h | rfl | rfl
+  · exact K.val.valid_context _ h
+  · exact K.val.valid_codes
+  · exact K.val.valid_free
+
 end KindTable
+
+/-- What a step's questions declare: the datatypes, and the variables with their types. -/
+structure QuestionVars where
+  datatypes : List Datatype
+  tys : List Ty
+  vars : List SmtSort
 
 /-- What a step's questions are built from. It holds no part of the encoded step, so a question built from it where
 it is sent, on a pool thread, cannot keep the service's IR alive and make every later walk of the IR count references
 atomically. -/
-structure QuestionEnv where
-  datatypes : List Datatype
-  tys : List Ty
-  vars : List SmtSort
+structure QuestionEnv extends QuestionVars where
   /-- The step's questions' nodes, in a fork of the service's table. -/
   kind : KindTable
+  narrows : kind.val.Narrows kind.tab
 
 section
 variable (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v}
@@ -1151,10 +1258,30 @@ structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) extends
   /-- The state the step starts from: the solver variables from 0. -/
   S : StateIn L v kind.tab
 
+def StepAsk.ofNodes {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (vars : QuestionVars)
+    (E : Build t fun u => StateIn L v u × EncodedIn L v lf k u × KindRoots u) (h : E.val.2.2.Narrows E.tab) : StepAsk L v lf k :=
+  ⟨⟨vars, .of E.tab E.val.2.2, h⟩, E.val.2.1, E.val.1⟩
+
 /-- The targets a step's questions are about, in their order. -/
 def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput lf n} (t : EncodedStep L v lf inp.kind) :
     List FaultTarget :=
   dedupBy (· == ·) t.out.targets
+
+/-- The target's own invariant holds; for a target that is no invariant, `true`. -/
+def ownHeldT {v : ServiceV T} {t : TermTable} (rules : RulesIn t) (checks : ChecksIn v.machines t) :
+    FaultTarget → Build t (TmIn · .bool)
+  | .invariant mach rule => (invariantBrokenT rules checks mach rule).bind fun _ b => G.not b
+  | _ => G.lit true
+
+theorem ownHeldT_holds {v : ServiceV T} {t : TermTable} (rules : RulesIn t) (checks : ChecksIn v.machines t)
+    (g : FaultTarget) : (ownHeldT rules checks g).Keeps fun X c => ∀ M, (∀ p ∈ rules.val, X.Holds M p.2) →
+      (∀ cs ∈ checks.val.toList, instBroken X M cs = []) → X.Holds M c.tm := by
+  unfold ownHeldT
+  split
+  · refine Build.Keeps.bind (invariantBrokenT_keeps _ _ _ _) fun h b hb => (G.not_holds _).mono fun X hX hn M hr hc => ?_
+    rw [hn M, hb X ((G.not _).le.trans hX) M]
+    exact InvariantBroken.not_of_held hr hc _ _
+  · exact (G.lit_holds true).mono fun _ _ h M _ _ => (h M).2 rfl
 
 theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .bool} {asked : List (Tm .bool)}
     (h1 : wf.Valid X) (h2 : iwf.Valid X) (h3 : below.Valid X) (h4 : names.Valid X) (h5 : case.Valid X)
@@ -1207,15 +1334,23 @@ invariants, condition, bound and each target's goal, built from `t`. -/
   (G.mapT (V := RuleValid) id (stepTargets L v es.val) fun hle g _ =>
     (StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ g).bind fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind
     fun {t21} h21 goals =>
+  (G.andT ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ ⟨es.val.sites.id, he.sites.le (by le_chain)⟩).bind fun {t22} h22 codes =>
+  have hrules : AllIn RuleValid t22 ri.1.val := fun p hp => (ri.1.valid p hp).le (by le_chain)
+  have hchecks : ChecksValid t22 rc.1.val := fun p hp c hc =>
+    let h := rc.1.valid p hp c hc; ⟨h.occupied.le (by le_chain), h.key.le (by le_chain), fun q hq => (h.rules q hq).le (by le_chain)⟩
+  (G.mapT (V := RuleValid) id (invariantTargets ri.1.val rc.1.val) fun hle g _ =>
+    (ownHeldT (v := v) ⟨ri.1.val, fun p hp => (hrules p hp).le hle⟩ ⟨rc.1.val, fun p hp => AllIn.le (hchecks p hp) hle⟩ g).bind
+      fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind fun {t23} h23 owns =>
   .pure ⟨S.lift (by le_chain), es.lift (by le_chain),
     ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.tm] ++ asked.map (·.tm), side.tm, held.tm,
-      es.val.cond, bound.tm, goals.val,
+      es.val.cond, bound.tm, goals.val, codes.tm, es.val.free, owns.val,
       kindContext_valid (ctx.wf.lift (by le_chain)).valid (iwf.lift (by le_chain)).valid (ctx.below.lift (by le_chain)).valid
         (ctx.names.lift (by le_chain)).valid (case.lift (by le_chain)).valid
         (shape.valid.le (by le_chain))
         (fun x hx => by obtain ⟨c, -, rfl⟩ := List.mem_map.1 hx; exact (c.lift (by le_chain)).valid),
       (side.lift (by le_chain)).valid, (held.lift (by le_chain)).valid, he.cond.le (by le_chain),
-      (bound.lift (by le_chain)).valid, goals.valid⟩⟩
+      (bound.lift (by le_chain)).valid, goals.valid.le (by le_chain), (codes.lift (by le_chain)).valid,
+      he.free.le (by le_chain), owns.valid⟩⟩
 
 open TermTable in
 /-- What a step's question nodes mean in `X` (`kindNodes_keeps`), at the state variables `S`: the step's terms
@@ -1270,6 +1405,7 @@ structure KindMeans [Runnable v] (chk : Checked v) (X : TermTable) (S : SymState
         checksBroken X M v.machines checks = instancesBroken dat tnow sms))
   boundMeans : ∀ M, X.Holds M K.bound ↔ ¬ X.Holds M K.side ∨ (X.Holds M K.held ∧ ¬ X.Holds M K.cond)
   goalsMean : Forall2 (fun g p => p.1 = g ∧ ∀ M, X.Holds M p.2 ↔ t.out.Breaks X M g) (stepTargets L v t) K.goals
+  narrows : K.Narrows X
 
 
 open TermTable in
@@ -1299,9 +1435,15 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
   refine Build.Keeps.bind (boundT_holds _ _ _) fun h20 bound hbound => ?_
   refine Build.Keeps.bind (G.mapT_keeps (R := fun g X p => p.1 = g ∧ ∀ M, (X.Holds M p.2 ↔ es.val.out.Breaks X M g))
     _ _ fun g _ _ hle => Build.Keeps.bind (StepOutIn.breaks_keeps _ g) fun _ _ hx X hX => ⟨rfl, hx X hX⟩) fun h21 goals hgoals => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun h22 codes hcodes => ?_
+  refine Build.Keeps.bind (G.mapT_keeps (R := fun _ X p => ∀ M, (∀ p ∈ ri.1.val, X.Holds M p.2) →
+      (∀ cs ∈ rc.1.val.toList, instBroken X M cs = []) → X.Holds M p.2)
+    _ _ fun g _ _ hle => Build.Keeps.bind (ownHeldT_holds _ _ g) fun _ _ hx X hX => hx X hX) fun h23 owns howns => ?_
   intro X hX
   dsimp only [Build.pure, In.lift_val]
-  have e20 := h21.trans hX
+  have e22 := h23.trans hX
+  have e21 := h22.trans e22
+  have e20 := h21.trans e21
   have e19 := h20.trans e20
   have e18 := h19.trans e19
   have e16 := h18.trans e18
@@ -1324,7 +1466,10 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
   have hiwfX := hiwf X e4
   have hriX := hri X e10
   have hckX := hrc X e11
-  refine ⟨hS X e1, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_⟩
+  have hsideX : ∀ M, X.Holds M side.tm ↔ X.Holds M es.val.codes ∧ X.Holds M a3.tm := fun M => hside X e15 M
+  have hheldX : ∀ M, X.Holds M held.tm ↔ (∀ p ∈ ri.1.val, X.Holds M p.2) ∧ ∀ cs ∈ rc.1.val.toList, instBroken X M cs = [] :=
+    fun M => by rw [hheld X e19 M, TmIn.lift_tm, hhr X e16 M, hhc2 X e18 M]
+  refine ⟨hS X e1, htX.1, htX.2, rfl, ?_, ?_, hbound X e20, ?_, ?_⟩
   · refine ⟨ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.tm, bc.tm, ic.tm, _, rfl,
       fun c hc => ?_, hctxX.1, hctxX.2, fun M => (hiwfX M).1, fun M => (hiwfX M).2, hcase X e5, hshape X e6, hbc X e7,
       hic X e8⟩
@@ -1337,16 +1482,26 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
     refine ⟨ri.1.val, ri.2.tm, rc.1.val, rc.2.tm, (ri.2.lift e10).valid, fun p hp => (ri.1.valid p hp).le e10,
       fun p hp => (rc.1.valid p hp).le e11,
       (rc.2.lift e11).valid, fun M => ?_, fun M => ?_, hriX, hckX⟩
-    · rw [hside X e15 M, TmIn.tm_mk, ha3 X e14 M, TmIn.tm_mk, ha2 X e13 M, TmIn.tm_mk, hfitsX M, ha1 X e12 M,
+    · rw [hsideX M, ha3 X e14 M, TmIn.tm_mk, ha2 X e13 M, TmIn.tm_mk, hfitsX M, ha1 X e12 M,
         TmIn.lift_tm]
-    · rw [hheld X e19 M, TmIn.lift_tm, hhr X e16 M, hhc2 X e18 M]
-  · exact hgoals X hX
+    · exact hheldX M
+  · exact hgoals X e21
+  · refine ⟨fun M h => ?_, fun M => es.valid.frees X e2 M, fun p hp M h => ?_⟩
+    · obtain ⟨hc, h3⟩ := (hsideX M).1 h
+      exact (hcodes X e22 M).2 ⟨hc, ((ha3 X e14 M).1 h3).1⟩
+    · obtain ⟨g, -, hg⟩ := forall2_mem_right (howns X hX) p hp
+      exact hg M ((hheldX M).1 h).1 ((hheldX M).1 h).2
+
+theorem kindNodes_narrows [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT)
+    {t : TermTable} (h0 : senv.tab.Le t) :
+    (kindNodes L v senv chk coded inp h0).val.2.2.Narrows (kindNodes L v senv chk coded inp h0).tab :=
+  (kindNodes_keeps L v senv chk coded inp h0 _ (TermTable.Le.refl _)).narrows
 
 /-- The step's questions, its nodes built in a fork of the service's table. -/
 def stepAsk [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     StepAsk L v lf inp.kind :=
-  have E := kindNodes L v senv chk coded inp (t := senv.tab.fork) (TermTable.le_fork _)
-  ⟨⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.kind.sorts senv.inputs, .of E.tab E.val.2.2⟩, E.val.2.1, E.val.1⟩
+  .ofNodes L ⟨senv.datatypes, stateTys v ++ inp.tys, stateSorts lf coded ++ inp.kind.sorts senv.inputs⟩
+    (kindNodes L v senv chk coded inp (TermTable.le_fork _)) (kindNodes_narrows L v senv chk coded inp (TermTable.le_fork _))
 end
 
 namespace QuestionEnv
@@ -1375,6 +1530,38 @@ def askWith (ctx : List (Tm .bool)) (r : Build q.kind.tab (TmIn · .bool)) (hv :
 /-- The question of the goal `r`, built from the step's table, after the step's targets' prefix. -/
 def ask (r : Build q.kind.tab (TmIn · .bool)) : TypedScript := q.askWith [] r fun _ h => nomatch h
 
+/-- Where a part of the first questions' context fails, a part of the targets' does. -/
+theorem firstContext_refutes {M : SolverModel} {x : Tm .bool} (hx : x ∈ q.kind.firstContext) (hn : ¬ q.kind.tab.Holds M x) :
+    ∃ y ∈ q.kind.targetsContext, ¬ q.kind.tab.Holds M y := by
+  simp only [KindTable.firstContext, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with hx | rfl | rfl
+  · exact ⟨x, List.mem_append_left _ hx, hn⟩
+  · exact ⟨q.kind.val.side, by simp [KindTable.targetsContext], fun h => hn (q.narrows.codes M h)⟩
+  · exact ⟨q.kind.val.cond, by simp [KindTable.targetsContext], fun h => hn (q.narrows.free M h)⟩
+
+/-- `askWith`'s question, with no invariant held in its first question. -/
+def poseWith (ctx : List (Tm .bool)) (r : Build q.kind.tab (TmIn · .bool)) (hv : ∀ x ∈ ctx, x.Valid r.tab) : Posed :=
+  ⟨q.askWith ctx r hv, some
+    { ask := ⟨q.datatypes, q.tys, q.vars, .of r.tab ⟨q.kind.firstContext ++ ctx, [r.val.tm], fun x hx => by
+        simp only [List.mem_append, List.mem_singleton] at hx
+        rcases hx with (hx | hx) | rfl
+        · exact (q.kind.valid_firstContext hx).le r.le
+        · exact hv x hx
+        · exact r.val.valid⟩⟩
+      datatypes := rfl, tys := rfl, vars := rfl
+      narrows := fun M ⟨x, hx, hn⟩ => by
+        simp only [Rooted.of_val, List.mem_append, List.mem_singleton] at hx
+        rcases hx with (hx | hx) | rfl
+        · obtain ⟨y, hy, hny⟩ := q.firstContext_refutes hx fun h =>
+            hn ((TermTable.Holds.le r.le (q.kind.valid_firstContext hx).1).2 h)
+          exact ⟨y, List.mem_append_left _ (List.mem_append_left _ hy),
+            fun h => hny ((TermTable.Holds.le r.le (q.kind.valid_targetsContext hy).1).1 h)⟩
+        · exact ⟨x, List.mem_append_left _ (List.mem_append_right _ hx), hn⟩
+        · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), hn⟩ }⟩
+
+/-- `ask`'s question, with no invariant held in its first question. -/
+def pose (r : Build q.kind.tab (TmIn · .bool)) : Posed := q.poseWith [] r fun _ h => nomatch h
+
 /-- The question of the `j`th target's goal after the step's targets' prefix. -/
 def target (j : Nat) : TypedScript :=
   ⟨q.datatypes, q.tys, q.vars,
@@ -1385,41 +1572,62 @@ def target (j : Nat) : TypedScript :=
       · obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hx
         exact q.kind.val.valid_goals p (List.mem_of_getElem? hp)⟩⟩
 
-/-- The script a step's questions about targets are asked after. -/
-def _root_.Tazuna.Smt.KindTable.targetsScript (K : KindTable) (datatypes : List Datatype) (tys : List Ty)
-    (vars : List SmtSort) : Script K.tab :=
-  { datatypes := datatypes, vars := vars, shows := List.range tys.length, asserts := K.targetsContext,
-    valid := fun _ hx => K.valid_targetsContext hx }
+/-- The first question of the `j`th target: its own invariant held, if it is one, and no other. -/
+def targetFirst (j : Nat) : First (q.target j) where
+  ask := ⟨q.datatypes, q.tys, q.vars, .of q.kind.tab ⟨q.kind.firstContext, q.kind.firstAsserts j, fun x hx =>
+    (List.mem_append.1 hx).elim q.kind.valid_firstContext q.kind.valid_firstAsserts⟩⟩
+  datatypes := rfl
+  tys := rfl
+  vars := rfl
+  narrows := fun M ⟨x, hx, hn⟩ => by
+    rcases List.mem_append.1 hx with hx | hx
+    · obtain ⟨y, hy, hny⟩ := q.firstContext_refutes hx hn
+      exact ⟨y, List.mem_append_left _ hy, hny⟩
+    · obtain ⟨p, hp, ⟨o, ho, rfl⟩ | rfl⟩ := q.kind.mem_firstAsserts hx
+      · exact ⟨q.kind.val.held, List.mem_append_left _ (show _ ∈ q.kind.targetsContext by simp [KindTable.targetsContext]), fun h => hn (q.narrows.owns o ho M h)⟩
+      · exact ⟨p.2, List.mem_append_right _ (show p.2 ∈ (q.kind.val.goals[j]?.map (·.2)).toList by simp [hp]), hn⟩
 
 /-- The step's question that `r` names. -/
-def script : KindRequest → TypedScript
-  | .bound => q.bound
-  | .target j => q.target j
+def script : KindRequest → Posed
+  | .bound => ⟨q.bound, none⟩
+  | .target j => ⟨q.target j, some (q.targetFirst j)⟩
 
-/-- The prefix the step's questions about targets share, built where one of them is sent first. -/
-def targetsPrefix (header : List String) : Thunk (SharedPrefix q.kind.tab) :=
-  Thunk.mk fun _ => (q.kind.targetsScript q.datatypes q.tys q.vars).sharedPrefix header
+/-- The prefixes the step's questions about targets share, the full ones' and the first ones', each built where one of
+its questions is sent first. -/
+structure Prefixes where
+  full : Thunk (SharedPrefix q.kind.tab)
+  first : Thunk (SharedPrefix q.kind.tab)
+
+def prefixes (header : List String) : q.Prefixes :=
+  let after (context : {xs : List (Tm .bool) // ∀ x ∈ xs, x.Valid q.kind.tab}) := Thunk.mk fun _ =>
+    Script.sharedPrefix { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length,
+                          asserts := context.1, valid := context.2 } header
+  ⟨after ⟨_, fun _ => q.kind.valid_targetsContext⟩, after ⟨_, fun _ => q.kind.valid_firstContext⟩⟩
 
 /-- The step's question that `r` names as sent: the bound's after its own context, every other after the step's
-targets' prefix `targets`. -/
-def sent (targets : SharedPrefix q.kind.tab) (header : List String) : KindRequest → Prefixed
+targets' prefix. -/
+def sent (ps : q.Prefixes) (header : List String) : KindRequest → Prefixed
   | .bound => q.bound.prefixed header
-  | .target j => targets.ask (q.target j).goals
+  | .target j => ps.full.get.ask (q.target j).goals
+
+/-- The first question of the one `r` names as sent, after the step's first questions' prefix. -/
+def sentFirst (ps : q.Prefixes) : KindRequest → Option Prefixed
+  | .bound => none
+  | .target j => some (ps.first.get.ask (q.targetFirst j).ask.goals)
 
 end QuestionEnv
 
-/-- A question for the solver pool, as data: what to build, built where it is sent. Its only closure is the targets'
-prefix's memo, which holds the step's script alone, so nothing a pool thread reaches through it is the service's IR. -/
+/-- A question for the solver pool, as data: what to build, built where it is sent. Its only closures are the targets'
+prefixes' memos, which hold the step's scripts alone, so nothing a pool thread reaches through it is the service's IR. -/
 inductive Request where
-  /-- A step's question, with the prefix of its targets' questions, shared by reference by every request made with it. -/
-  | kind (q : QuestionEnv) (header : List String)
-      (targets : {p : Thunk (SharedPrefix q.kind.tab) // p = q.targetsPrefix header}) (r : KindRequest)
-  /-- A question sent after its own context. -/
-  | own (s : TypedScript) (header : List String)
+  /-- A step's question, with the prefixes of its targets' questions, shared by reference by every request made with them. -/
+  | kind (q : QuestionEnv) (header : List String) (targets : {p : q.Prefixes // p = q.prefixes header}) (r : KindRequest)
+  /-- A question sent after its own context, and its first after its own. -/
+  | own (s : Posed) (header : List String)
 
 namespace Request
 
-def script : Request → TypedScript
+def posed : Request → Posed
   | .kind q _ _ r => q.script r
   | .own s _ => s
 
@@ -1427,8 +1635,12 @@ def header : Request → List String
   | .kind _ header _ _ | .own _ header => header
 
 def prefixed : Request → Prefixed
-  | .kind q header targets r => q.sent targets.1.get header r
-  | .own s header => s.prefixed header
+  | .kind q header targets r => q.sent targets.1 header r
+  | .own s header => s.full.prefixed header
+
+def first? : Request → Option Prefixed
+  | .kind q _ targets r => q.sentFirst targets.1 r
+  | .own s header => s.first?.map (·.ask.prefixed header)
 
 end Request
 
@@ -1468,10 +1680,10 @@ variable {L v senv} in
 theorem mem_questions [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
-    q = ⟨inp, none, .bound, (stepAsk L v senv chk coded inp).bound, false⟩ ∨
+    q = ⟨inp, none, .bound, (stepAsk L v senv chk coded inp).script .bound, false⟩ ∨
       ∃ j g f, ((stepAsk L v senv chk coded inp).kind.val.goals.zip (stepAsk L v senv chk coded inp).kind.falses)[j]? =
           some (g, f) ∧
-        q = ⟨inp, some g.1, .target j, (stepAsk L v senv chk coded inp).target j, f⟩ := by
+        q = ⟨inp, some g.1, .target j, (stepAsk L v senv chk coded inp).script (.target j), f⟩ := by
   simp only [questions, questionsOf, Prod.mk.injEq] at hq
   obtain ⟨-, rfl⟩ := hq
   rcases List.mem_cons.1 h with rfl | h
@@ -1492,21 +1704,21 @@ variable {L v senv} in
 theorem questions_ask [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.ask.datatypes = senv.datatypes ∧ q.ask.tys = stateTys v ++ inp.tys ∧
-      q.ask.vars = stateSorts lf coded ++ inp.kind.sorts senv.inputs := by
+    ∀ q ∈ qs, q.ask.full.datatypes = senv.datatypes ∧ q.ask.full.tys = stateTys v ++ inp.tys ∧
+      q.ask.full.vars = stateSorts lf coded ++ inp.kind.sorts senv.inputs := by
   intro q hq'
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> exact stepAsk_fields L v senv chk coded inp
 
 variable {L v senv} in
 theorem questions_dts [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes :=
+    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.full.datatypes :=
   fun q hq' => (questions_ask hq q hq').1 ▸ senv.hdatatypes
 
 variable {L v senv} in
 theorem questions_vars [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
+    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.full.tys.mapM L.sort? = some q.ask.full.vars := by
   intro q hq'
   obtain ⟨-, ht, hv⟩ := questions_ask hq q hq'
   rw [ht, hv, List.mapM_append, stateSorts_eq, show inp.tys.mapM L.sort? = _ from inp.kind.sorts_eq senv.inputs]
@@ -1515,7 +1727,7 @@ theorem questions_vars [Runnable v] {chk : Checked v} {coded : StateCoded L lf} 
 variable {L v senv} in
 theorem questions_tys [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys :=
+    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.full.tys = stateTys v ++ inp.tys :=
   fun q hq' => (questions_ask hq q hq').2.1
 
 end

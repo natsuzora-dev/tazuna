@@ -84,10 +84,10 @@ theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTar
 /-- The dead question of each target in `gs` at one step: the targets' hits (`showsHits`) judged false together
 (`TermTable.falses`); none where the target's hit folds to false. -/
 def showsAsks {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
-    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : List (Option TypedScript) :=
+    (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : List (Option Posed) :=
   let r := showsHits L gs inp a
   (r.val.val.attach.zip (r.tab.falses r.val.val r.val.valid)).map fun p =>
-    if p.2 then none else some (a.ask ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
+    if p.2 then none else some (a.pose ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
 
 variable {L} in
 /-- The `j`th dead question at a step is none where its hit holds in no model, or the question of its hit: a term
@@ -98,7 +98,7 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
         a.t.val.out.Rel r.tab M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
         Hits v gs[j] x (step v s x) → r.tab.Holds M r.val.tm) ∧
       ((showsAsks L gs inp a)[j]? = some none ∧ (∀ M, ¬ r.tab.Holds M r.val.tm) ∨
-        (showsAsks L gs inp a)[j]? = some (some (a.ask r))) := by
+        (showsAsks L gs inp a)[j]? = some (some (a.pose r))) := by
   let R := showsHits L gs inp a
   have hm := showsHits_keeps gs inp a R.tab (.refl _)
   simp only [] at hm
@@ -128,7 +128,7 @@ def ShowsObligation (gs : List BehaviorTarget) (j : Nat) {lf : LayoutFacts v}
     (inp : SymInput lf senv.nT) : Prop :=
   BoundObligation L v chk senv coded F inp ∧
     ∀ a, stepAsk L v senv chk coded inp = a → ∀ q, (showsAsks L gs inp a)[j]? = some (some q) →
-      Unsat L lf.table q
+      q.Unsat L lf.table
 
 end
 
@@ -226,7 +226,7 @@ end
 theorem step_unshown {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf} (gs : List BehaviorTarget) {j : Nat} (hj : j < gs.length)
     {inp : SymInput lf senv.nT} {a : StepAsk L v lf inp.kind} (ha : stepAsk L v senv chk coded inp = a)
-    (hshow : ∀ q, (showsAsks L gs inp a)[j]? = some (some q) → q.Refuted M)
+    (hshow : ∀ q, (showsAsks L gs inp a)[j]? = some (some q) → q.full.Refuted M)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x)
@@ -280,7 +280,7 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
     refine step_unshown chk senv gs hj ha (fun q hq => ?_) r.state r.kept.below r.kept.keys r.kept.held
       r.input r.case r.bounded r.inBounds (hor.imp (r.ask ha) stepFits_front.2) (fun f => ho ▸ hno f)
     obtain ⟨hit, -, hq'⟩ := showsAsks_get gs (stepAsk L v senv chk coded inp) hj
-    obtain rfl : q = (stepAsk L v senv chk coded inp).ask hit := by
+    obtain rfl : q = (stepAsk L v senv chk coded inp).pose hit := by
       rcases hq' with ⟨h, -⟩ | h <;> rw [h] at hq <;> cases hq; rfl
     refine r.unsat _ hfs.2.1 (hfs.1.symm ▸ senv.hdatatypes :
       L.datatypes? lf.table = some (stepAsk L v senv chk coded inp).datatypes) ?_ (hshow _ hq)

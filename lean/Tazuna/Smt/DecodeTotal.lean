@@ -108,8 +108,8 @@ theorem questions_decode [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (se
     (hbase : inp.base = stateWidth v) {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
-    (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n))
-    (hctx : ∀ a ∈ q.ask.contextScript.tree.asserts, Holds M a) :
+    (hM : ∀ n (h : n < q.ask.full.tys.length), VarSorted L lf.table q.ask.full.tys[n] (M.vars n))
+    (hctx : ∀ a ∈ q.ask.full.contextScript.tree.asserts, Holds M a) :
     ∃ s x, (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf = some s ∧
       inp.decode M L chk.callerStructureFree = some x := by
   have htys := questions_tys hq q hqm
@@ -121,7 +121,7 @@ theorem questions_decode [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (se
     (lf.Sorted_push _ (inp.kind.tys_within _ (List.getElem_mem h)) _).1 (hip n h)
   have K := stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)
   obtain ⟨wf, iwf, below, _, _, _, _, _, _, hcx, -, -, htot, -, hitot, -⟩ := K.contextMeans
-  have hctx' := (q.ask.contextScript.holds_iff M).1 hctx
+  have hctx' := (q.ask.full.contextScript.holds_iff M).1 hctx
   have hX : ∀ c ∈ (stepAsk L v senv chk coded inp).kind.val.context,
       (stepAsk L v senv chk coded inp).kind.tab.Holds M c := by
     rcases mem_questions hq hqm with rfl | ⟨j, g, f, -, rfl⟩

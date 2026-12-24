@@ -715,7 +715,7 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (time : TmIn t .int)
     (tm : Option ((j : Fin v.machines.length) × TmIn t (L.sort (v.machines.get j).key))) :
-    Build t (fun u => ClockIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => ClockIn L v lf u × StepCondIn u) :=
   let tm0 : ClockKeyIn L v.machines t := ⟨tm.map fun k => ⟨k.1, k.2.tm⟩, fun k hk => by
     obtain ⟨k', -, rfl⟩ := Option.map_eq_some_iff.1 hk
     exact k'.2.valid⟩
@@ -744,10 +744,9 @@ def encodeClock {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Servi
     R.news.valid.le (by le_chain), R.owns.valid.le (by le_chain), AllIn.nil⟩).bind fun h8 fr =>
   (timelyT (S.now.lift (by le_chain)) (time.lift (by le_chain))
     (lt.lift (by le_chain))).bind fun h9 tl =>
-  (G.lit true).bind fun h10 u =>
-  (G.ite (fd.lift (by le_chain)) (fr.2.lift (by le_chain)) u).bind fun h11 ci =>
-  (G.andT (rf.2.lift (by le_chain)) ci).bind fun h12 c2 =>
-  (G.andT (r0.2.lift (by le_chain)) c2).bind fun h13 cond =>
+  ((fr.2.lift h9).when (fd.lift (by le_chain))).bind fun h10 ci =>
+  (ci.and (rf.2.lift (by le_chain))).bind fun h11 c2 =>
+  (c2.and (r0.2.lift (by le_chain))).bind fun h12 cond =>
   .pure (⟨⟨tl.tm, fd.tm, fr.1.val⟩, tl.valid.le (by le_chain), fd.valid.le (by le_chain), fr.1.valid.le (by le_chain)⟩, cond)
 
 end
@@ -773,12 +772,12 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
         X.den M time.id = .int t → TimerDen X M L v.machines (tm.map fun k => ⟨k.1, k.2.tm⟩) tr →
         (∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) → J (Step.start { state := s' } reqs hok)) →
         let r' := (Step.tick s t tr).finish s
-        (X.Holds M r.2.tm ↔
+        (X.Holds M r.2.full.tm ↔
           clockFit L.count { s with now := t } tr ∧
           ∀ s' reqs, Step.fire { s with now := t } tr = some (s', reqs) →
             ∀ hok, finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
-        (X.Holds M r.2.tm → r.1.val.Rel X M L lf s t r') ∧
-        (X.Holds M r.2.tm → ∀ s' reqs, Step.fire { s with now := t } tr = some (s', reqs) →
+        (X.Holds M r.2.full.tm → r.1.val.Rel X M L lf s t r') ∧
+        (X.Holds M r.2.full.tm → ∀ s' reqs, Step.fire { s with now := t } tr = some (s', reqs) →
           ∀ hok, QueueCoded L (Step.start { state := s' } reqs hok)) := by
   have hshp := lf.shapesHold
   unfold encodeClock
@@ -791,18 +790,16 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
   refine Build.Keeps.bind (G.add_keeps _ _) fun {t7} h7 nid hnid => ?_
   refine Build.Keeps.bind (encodeFinish_keeps chk _ hJc _ _ _ _ _) fun {t8} h8 fr hfr => ?_
   refine Build.Keeps.bind (timelyT_keeps (v := v) _ _ _) fun {t9} h9 tl htl => ?_
-  refine Build.Keeps.bind (G.lit_keeps _) fun {t10} h10 u hu => ?_
-  refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t11} h11 ci hci => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 c2 hc2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 cond hcond => fun X hX => ?_
+  refine Build.Keeps.bind (StepCondIn.when_holds _ _) fun {t10} h10 ci hci => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t11} h11 c2 hc2 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t12} h12 cond hcond => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨tmss, r0h⟩, ct⟩ := r0
   obtain ⟨⟨os, rfh⟩, cf⟩ := rf
   obtain ⟨news, n, owns, no⟩ := R
   obtain ⟨⟨fo, hfoV⟩, cfin⟩ := fr
   intro M hfA hfI hcfx s hR t tr htime htm hJ
-  have x12 : t12.Le X := h13.trans hX
-  have x11 : t11.Le X := h12.trans x12
+  have x11 : t11.Le X := h12.trans hX
   have x10 : t10.Le X := h11.trans x11
   have x9 : t9.Le X := h10.trans x10
   have x8 : t8.Le X := h9.trans x9
@@ -853,19 +850,18 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
   have fin : ∀ s' reqs hok, Step.fire { s with now := t } tr = some (s', reqs) →
       AccRel X M L lf { state := { s with now := t } } ⟨⟨S.val.data, os.map (·.table), nid.tm, no.tm⟩, news.val, owns.val, []⟩ S.val.fresh 0
         (.ok (Step.start { state := s' } reqs hok)) →
-      (X.Holds M cfin.tm ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
-      (X.Holds M cfin.tm → Finished X M L lf fo s { state := { s with now := t } }
+      (X.Holds M cfin.full.tm ↔ finishFits L.count L.written (Step.start { state := s' } reqs hok)) ∧
+      (X.Holds M cfin.full.tm → Finished X M L lf fo s { state := { s with now := t } }
         (Step.finish s (Step.start { state := s' } reqs hok))) :=
     fun s' reqs hok hfire hdone =>
       hfins M hfA hfI hcfx s { state := { s with now := t } } _ rfl htime hR.pending hdone
         (hJ s' reqs hok hfire)
-  have ec : X.Holds M cond.tm ↔ X.Holds M ct.tm ∧ X.Holds M cf.tm ∧ X.Holds M ci.tm :=
-    (hcond X hX M).trans (and_congr Iff.rfl (hc2 X x12 M))
-  have eci : X.Holds M ci.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin.tm) := by
-    show (X.den M ci.id).toBool = true ↔ _
-    have h : X.den M ci.id = if (X.den M fd.id).toBool then X.den M cfin.id else X.den M u.id := hci X x11 M
-    rw [h, hfds M, hu X x10 M]
-    cases foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) <;> simp [Val.toBool, TermTable.Holds, TmIn.tm]
+  have ec : X.Holds M cond.full.tm ↔ X.Holds M ct.tm ∧ X.Holds M cf.tm ∧ X.Holds M ci.full.tm :=
+    (hcond X hX M).trans (and_congr Iff.rfl (hc2 X x11 M))
+  have eci : X.Holds M ci.full.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin.full.tm) := by
+    rw [hci X x10 M]
+    simp only [TermTable.Holds, TmIn.lift_tm, show X.den M fd.tm.id = _ from hfds M, toBool_bool]
+    exact .rfl
   refine ⟨?_, fun hc => ?_, fun hc s' reqs hfire hok => ?_⟩
   · rw [ec, ET.1, eci]
     unfold clockFit

@@ -255,7 +255,7 @@ structure KindSource (sv : CheckedService c) (asker : Asker) (k : StepKind sv.v)
   known : UnitRecord UnitRecord.Known
   unit : Thunk (Except String (UnitAsked sv k))
   /-- The question whether the step shows a behavior target, by the target's id: none where its terms show it unsat. Made together. -/
-  shows : Thunk (Except String (Std.HashMap String (Option TypedScript)))
+  shows : Thunk (Except String (Std.HashMap String (Option Posed)))
 
 def KindSource.of (sv : CheckedService c) (asker : Asker) (behaviors : List BehaviorTarget) (solver : Solver) (k : StepKind sv.v)
     (hk : k.writes = true) (key : KeyOf (sv.unitParts k) asker) : IO (KindSource sv asker k) := do
@@ -283,7 +283,7 @@ def faults (target? : String → Option FaultTarget) : Except String (List (Faul
   | none => do
     let x ← src.unit.get
     let env := x.a.step.1.toQuestionEnv
-    let targets := env.targetsPrefix asker.header
+    let targets := env.prefixes asker.header
     return x.a.qs.1.2.mapIdx fun i q =>
       if hk : o.asks q.target = true then
         ⟨q.target, .of hk <| match src.known.fault? i (q.target.map (·.recordId)) with
@@ -301,7 +301,7 @@ def deadline (j : Fin sv.v.deadlines.length) : Except String (DeadlinePair Asked
   | known => do
     let x ← src.unit.get
     let qs := x.a.deadline (x.deadlineIndex j)
-    let asked (known? : Option UnitRecord.Known) (s : TypedScript) : Asked := match known? with
+    let asked (known? : Option UnitRecord.Known) (s : Posed) : Asked := match known? with
       | some (e, a) => .known e a
       | none => .send (.own s asker.header)
     return ⟨asked known.bound qs.bound, asked known.target qs.target⟩

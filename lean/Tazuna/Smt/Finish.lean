@@ -2,6 +2,7 @@ import Tazuna.Smt.Cascade
 import Tazuna.Smt.Written
 import Tazuna.Smt.ServiceCode
 import Tazuna.Smt.HandlerCall
+import Tazuna.Smt.StepCond
 
 namespace Tazuna.Smt
 
@@ -93,7 +94,7 @@ the instances' checks and fittings and the written bounds. -/
 def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (now fresh : TmIn t .int) (pending : TmIn t (L.sort pendingTable)) (o : EventsIn L v lf t) :
-    Build t (fun u => FinishIn L v lf u × TmIn u .bool) :=
+    Build t (fun u => FinishIn L v lf u × StepCondIn u) :=
   have hfin := senv.ok.code.service
   (G.lit false).bind fun {t1} h1 f0 =>
   (encodeSettle L senv live v.cascadeLimit 0 (by le_chain) (now.lift h1) (o.owns.lift h1)
@@ -110,13 +111,11 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   (boundsT L (done.running.data.lift (by le_chain))
     (done.running.tables.lift (by le_chain))).bind fun {t7} h7 cb =>
   (SettleIn.faultT (sc.1.lift (by le_chain))).bind fun {t8} h8 ft =>
-  (G.lit true).bind fun {t9} h9 tu =>
-  (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t10} h10 a1 =>
-  (G.andT (rk.2.lift (by le_chain)) a1).bind fun {t11} h11 a2 =>
-  (G.andT (ri.2.lift (by le_chain)) a2).bind fun {t12} h12 a3 =>
-  (G.andT (pp.2.lift (by le_chain)) a3).bind fun {t13} h13 a4 =>
-  (G.ite (ft.lift (by le_chain)) (tu.lift (by le_chain)) a4).bind fun {t14} h14 a5 =>
-  (G.andT (sc.2.lift (by le_chain)) a5).bind fun {t15} h15 c =>
+  (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t9} h9 a1 =>
+  (StepCondIn.withRules (rk.2.lift (by le_chain)) (ri.2.lift (by le_chain)) a1).bind fun {t10} h10 k1 =>
+  (k1.and (pp.2.lift (by le_chain))).bind fun {t11} h11 k2 =>
+  (k2.whenNot (ft.lift (by le_chain))).bind fun {t12} h12 k3 =>
+  (k3.and (sc.2.lift (by le_chain))).bind fun {t13} h13 c =>
   .pure (⟨⟨sc.1.val, pp.1.tm, o.val.events ++ sc.1.val.terms.done.events,
       o.val.news ++ sc.1.val.terms.done.news, ri.1.val, rk.1.val⟩,
     sc.1.valid.le (by le_chain), pp.1.valid.le (by le_chain),
@@ -192,8 +191,8 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
       ∀ (s0 : State v) (a r1 : Step.Acc v), a.own = [] → X.den M now.id = .int a.state.now →
         PendingRel L lf (X.den M pending.id) a.state.pending → AccRel X M L lf a o.val fresh.tm 0 (.ok r1) →
         J r1 →
-        (X.Holds M r.2.tm ↔ finishFits L.count L.written r1) ∧
-        (X.Holds M r.2.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
+        (X.Holds M r.2.full.tm ↔ finishFits L.count L.written r1) ∧
+        (X.Holds M r.2.full.tm → Finished X M L lf r.1.val s0 a (Step.finish s0 r1)) := by
   unfold encodeFinish
   refine Build.Keeps.bind (G.lit_keeps _) fun {t1} h1 f0 hf0 => ?_
   refine Build.Keeps.bind (encodeSettle_keeps chk senv hJ _ _ _ _ _ _) fun {t2} h2 sc hsc => ?_
@@ -203,13 +202,11 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
   refine Build.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
   refine Build.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_
   refine Build.Keeps.bind (SettleIn.faultT_holds _) fun {t8} h8 ft hft => ?_
-  refine Build.Keeps.bind (G.lit_holds _) fun {t9} h9 tu htu => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a1 ha1 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t12} h12 a3 ha3 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 a4 ha4 => ?_
-  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t14} h14 a5 ha5 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t15} h15 c hc => fun X hX => ?_
+  refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 a1 ha1 => ?_
+  refine Build.Keeps.bind (StepCondIn.withRules_holds _ _ _) fun {t10} h10 k1 hk1 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t11} h11 k2 hk2 => ?_
+  refine Build.Keeps.bind (StepCondIn.whenNot_holds _ _) fun {t12} h12 k3 hk3 => ?_
+  refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t13} h13 c hc => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨so, sov⟩, cs⟩ := sc
   obtain ⟨pT, cp⟩ := pp
@@ -226,11 +223,10 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
   obtain ⟨-, hset⟩ := hsc X (by le_chain) M hfA hcx
   have hS := hset _ hJ1 (show OwnRel X M L o.val.owns _ 0 by simpa [hown] using hw1.owns) hf0X
     ⟨hnow, hw1.fresh, ⟨hw1.data, hw1.machines⟩, by simpa [hown, hl1] using hw1.counts⟩
-  have ht1X : X.Holds M tu.tm := (htu X (by le_chain) M).2 rfl
-  have hcond : X.Holds M c.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.tm → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
+  have hcond : X.Holds M c.full.tm ↔ X.Holds M cs.tm ∧ (¬ X.Holds M ft.tm → X.Holds M cp.tm ∧ X.Holds M ci.tm ∧ X.Holds M ck.tm ∧
       X.Holds M cf.tm ∧ X.Holds M cb.tm) := by
-    rw [hc X hX M, ha5 X (by le_chain) M, ha4 X (by le_chain) M, ha3 X (by le_chain) M, ha2 X (by le_chain) M, ha1 X (by le_chain) M]
-    simp only [TmIn.lift_tm, ht1X, implies_true, true_and]
+    rw [hc X hX M, hk3 X (by le_chain) M, hk2 X (by le_chain) M, hk1 X (by le_chain) M, ha1 X (by le_chain) M]
+    exact .rfl
   have hftH : X.Holds M cs.tm → (X.Holds M ft.tm ↔ (so.fault? X M).isSome = true) := fun hcs => by
     rw [hft X (by le_chain) M]
     unfold Holds; rw [← Bool.or_eq_true, ← (hS.2 hcs).1, In.lift_val]

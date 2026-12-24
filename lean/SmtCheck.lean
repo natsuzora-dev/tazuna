@@ -491,7 +491,7 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
 def recordCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let sat : TreeScript := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : TreeScript := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
-  let send (script : TreeScript) := do solver.send (← IO.ofExcept (script.prefixed solver.header))
+  let send (script : TreeScript) := do solver.send none (← IO.ofExcept (script.prefixed solver.header))
   let (a, e) ← send sat
   let (b, f) ← send unsat
   let record : Cli.UnitRecord Entry := { faults := some [(none, f), (some "g", e)], deadlines := [], shows := ∅ }

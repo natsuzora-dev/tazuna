@@ -190,15 +190,15 @@ def KindRead.kindStatus : KindStatus := ⟨kr.bound, kr.faults.filterMap fun p =
 /-- The target's questions at the kind are unsat. -/
 def KindRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != some g || Kept.status p.2 == .unsat
 
-/-- The answers read are those to the questions `a`: the questions ask what was read, and each unsat one's script has no model. -/
+/-- The answers read are those to the questions `a`: the questions ask what was read, and each unsat one's script, or that of the question asked before it, has no model. -/
 structure KindRead.BackedBy (behaviors : List ((g : BehaviorTarget) × BehaviorRead o g)) {u : StepUnit} (a : u.Asked) : Prop where
   faults : Forall2 (fun (p : (g? : Option FaultTarget) × FaultRead o g?) (q : a.Question) =>
-    p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat a.L a.lf.table q.ask ∨ q.goalFalse = true)) kr.faults a.qs.1.2
+    p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat a.L a.lf.table ∨ q.goalFalse = true)) kr.faults a.qs.1.2
   deadlines : ∀ (j : Fin sv.v.deadlines.length) (h : j.1 < a.codes.1.size),
-    ((kr.deadline j).status.bound = .unsat → Unsat a.L a.lf.table (a.deadline ⟨j, h⟩).bound) ∧
-      ((kr.deadline j).status.target = .unsat → Unsat a.L a.lf.table (a.deadline ⟨j, h⟩).target)
+    ((kr.deadline j).status.bound = .unsat → (a.deadline ⟨j, h⟩).bound.Unsat a.L a.lf.table) ∧
+      ((kr.deadline j).status.target = .unsat → (a.deadline ⟨j, h⟩).target.Unsat a.L a.lf.table)
   behaviors : ∀ b ∈ behaviors, Kept.status b.2 = .unsat → ∃ (gs : List BehaviorTarget) (i : Nat) (h : i < gs.length), gs[i] = b.1 ∧
-    ∀ q, (showsAsks a.L gs a.inp a.step.1)[i]? = some (some q) → Unsat a.L a.lf.table q
+    ∀ q, (showsAsks a.L gs a.inp a.step.1)[i]? = some (some q) → q.Unsat a.L a.lf.table
 
 end
 
@@ -222,14 +222,17 @@ namespace KindRead
 variable {k : StepKind sv.v} {kr : KindRead sv o k} {bs : List ((g : BehaviorTarget) × BehaviorRead o g)}
 
 theorem BackedBy.fault {u : StepUnit} {a : u.Asked} (h : kr.BackedBy bs a) {q : a.Question} (hq : q ∈ a.qs.1.2) :
-    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat a.L a.lf.table q.ask ∨ q.goalFalse = true) :=
+    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat a.L a.lf.table ∨ q.goalFalse = true) :=
   forall2_mem_right h.faults q hq
 
 theorem BackedBy.bound {u : StepUnit} {a : u.Asked} (h : kr.BackedBy bs a) (hb : kr.bound = .unsat) (F : Prop) : a.BoundObligation F := by
   obtain ⟨q, hq, hn, hf, e⟩ := questions_bound a.qs.2
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have hs := boundOf_unsat hb (Kept.status p.2) (List.mem_map.2 ⟨p, List.mem_filter.2 ⟨hp, by simp [ht, hn]⟩, rfl⟩)
-  exact .inl (e ▸ (hu hs).resolve_right (by simp [hf]))
+  refine .inl ?_
+  rcases e ▸ (hu hs).resolve_right (by simp [hf]) with h | ⟨_, h, -⟩
+  · exact h
+  · cases h
 
 theorem targetUnsat_of {g : FaultTarget} (h : ∀ p ∈ kr.kindStatus.about, p.1 = g → p.2 = .unsat) : kr.targetUnsat g = true := by
   refine List.all_eq_true.2 fun p hp => ?_
