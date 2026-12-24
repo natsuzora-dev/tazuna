@@ -1,14 +1,13 @@
 #!/bin/sh
 # Prints the release's THIRD-PARTY-NOTICES.txt: what tazuna-engine-* and z3-* hold, and each part's license, from the
-# Lean toolchain of lean/lean-toolchain, the official z3 build scripts/z3 keeps, and notices/. Fails when the engine's
-# link line names a library that has no part below, so a Lean upgrade that links something new cannot ship without its
-# notice. The link line differs per platform, so every platform runs it.
+# Lean toolchain of lean/lean-toolchain and notices/. Fails when the engine's link line names a library that has no part
+# below, so a Lean upgrade that links something new cannot ship without its notice. The link line differs per platform,
+# so every platform runs it.
 # Usage: scripts/notices
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 unix() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else echo "$1"; fi; }
 prefix=$(unix "$(cd "$root/lean" && lean --print-prefix)")
-z3_home=$(unix "$("$root/scripts/z3")")
 lean_version=$(sed 's/.*://' "$root/lean/lean-toolchain")
 z3_version=$("$root/scripts/toolchain" z3)
 repo=$("$root/scripts/toolchain" repository)
@@ -45,7 +44,7 @@ section() {
 section LICENSE "$root/LICENSE"
 section lean-LICENSE "$prefix/LICENSE"
 section lean-LICENSES "$prefix/LICENSES"
-for f in mimalloc-LICENSE gmp-COPYING.LESSERv3 gmp-COPYINGv3 libuv-LICENSE libuv-LICENSE-extra openssl-LICENSE.txt; do
+for f in mimalloc-LICENSE gmp-COPYING.LESSERv3 gmp-COPYINGv3 libuv-LICENSE libuv-LICENSE-extra openssl-LICENSE.txt \
+  z3-LICENSE.txt; do
   section "$f" "$root/notices/$f"
 done
-section z3-LICENSE.txt "$z3_home/LICENSE.txt"

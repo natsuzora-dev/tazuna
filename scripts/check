@@ -21,7 +21,7 @@ unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.
     lake env lean --stdin >/dev/null 2>&1 || echo "$root ($checker)"
 done)
 [ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add #check_tazuna_writes <root> to the module named: $unchecked"; exit 1; }
-scripts/z3 >/dev/null
+scripts/z3
 scripts/check-release
 
 # gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks

@@ -4,7 +4,7 @@
 # Hex read them.
 #
 # The one Z3 release the engine runs.
-z3 5.4.1
+z3 5.4.2
 elan 4.2.4
 # Erlang/OTP: the oldest release the README accepts, and the newest, which CI runs by default.
 otp 28 29
@@ -12,10 +12,11 @@ otp 28 29
 # uname names it, the first word of `uname -s` and `uname -m`, which scripts/toolchain host reads; its system as Erlang
 # names it, os:type()'s name and the first word of the architecture, which the launcher reads through the engine pin and
 # whose nt marks a system that names executables *.exe (scripts/toolchain exe); the GitHub runner that builds and checks
-# it; the elan release asset and its SHA-256; and the official Z3 build, the SHA-256 of its zip and that of the z3
-# executable in it. The z3 build's name ends in the oldest system it runs on, which is the platform's floor.
-platform darwin-arm64 Darwin-arm64 darwin/aarch64 macos-15 aarch64-apple-darwin.tar.gz 7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5 arm64-osx-13.3 a4a878121e81dfc297d027dd0b51dc4f08feb4296d6ecace42bfbc87a29d6d58 1485ac407f26fcd71712c6f050da178b3b00f7dbabafb95a7059d2a2add10e22
-platform darwin-x64 Darwin-x86_64 darwin/x86_64 macos-15-intel x86_64-apple-darwin.tar.gz 8a340b309d8ed2e96f930761fa223b3af57a38f5d253b53ac90293c9516f8cd4 x64-osx-13.3 79e93b0564b82bf2c1b355df130bab543b1ff88d597c985632770fea05f1b249 380e9673b8b31aa2757017a16bf420775f096f39873263cc89bcef9ec62f4906
-platform linux-x64 Linux-x86_64 linux/x86_64 ubuntu-24.04 x86_64-unknown-linux-gnu.tar.gz 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63 x64-glibc-2.39 b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85 2bb3e9e79cf9e256ac703f5c7cfb5e68958bdb74a372275ecd59828446f4a59e
-platform linux-arm64 Linux-aarch64 linux/aarch64 ubuntu-24.04-arm aarch64-unknown-linux-gnu.tar.gz 05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9 arm64-glibc-2.38 9e8f781f15a423ede5bd491b665966dbb607d9f9c4f9f9b502116f271d1b050f bb00f9bcb966efc6f853d9908c2a4e38bd45a5f20b76434dd876fc58382824ca
-platform win32-x64 MINGW64-x86_64 nt/AMD64 windows-2025 x86_64-pc-windows-msvc.zip fad2e980a191c15884cc1d80d170ffc5fa84f3774541020145b66d1a644c6111 x64-win f16e991e1c883b0cee30c78eb445343e1a3f49c142aa7dead7d6c35f9cc44934 3d51a3aacb54506245e205759ee553ac358f1e4b64eccbd056125b685b26b780
+# it; the elan release asset and its SHA-256; and the official Z3 build, an archive of the Z3 release, its SHA-256 and
+# that of the z3 executable in it. The archive's name says the oldest system the build runs on, which is the platform's
+# floor. Linux x64 takes the release's Python wheel, since the z3 in its zip needs glibc 2.43, newer than its runner's.
+platform darwin-arm64 Darwin-arm64 darwin/aarch64 macos-15 aarch64-apple-darwin.tar.gz 7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5 z3-5.4.2-arm64-osx-13.3.zip 1254694224ee8547970820df3aabacb95bbbc1f4ba78028c2496a1aaf8ea0279 983e684fd992456538a028c9f1a55b563ebd407a014c82d86cd08a045bbb343f
+platform darwin-x64 Darwin-x86_64 darwin/x86_64 macos-15-intel x86_64-apple-darwin.tar.gz 8a340b309d8ed2e96f930761fa223b3af57a38f5d253b53ac90293c9516f8cd4 z3-5.4.2-x64-osx-13.3.zip 0fe76a756f5ed63d2d92a326d3fa97f77db203285ff37722ba14ff9b8fafb3e8 0ff7928182a922dcf1bb9c18a78f42a54243279f5efddc855adeb64dde61ebc9
+platform linux-x64 Linux-x86_64 linux/x86_64 ubuntu-24.04 x86_64-unknown-linux-gnu.tar.gz 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63 z3_solver-5.4.2.0-py3-none-manylinux_2_27_x86_64.whl 67f73676d9989378e7375a6e27229a57da17d6da3bf950cd7844c79224c185a7 c7fa2690620b64a803176d6246a2d2f0157af811c954f4cd573162efab01e8bc
+platform linux-arm64 Linux-aarch64 linux/aarch64 ubuntu-24.04-arm aarch64-unknown-linux-gnu.tar.gz 05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9 z3-5.4.2-arm64-glibc-2.38.zip 4aba6ec4d8de8cffd82508ed0235a0b6db2a3c91bc4a08b1ae3765b16f841359 e8a5a29adb5275b5c866c02c46feebf077e6d506708fc329b4185e6c4d2969a9
+platform win32-x64 MINGW64-x86_64 nt/AMD64 windows-2025 x86_64-pc-windows-msvc.zip fad2e980a191c15884cc1d80d170ffc5fa84f3774541020145b66d1a644c6111 z3-5.4.2-x64-win.zip f726a44748326d07a63fae4dfdd420b05b2995aca17a17bba821286b25a4bfc9 bd26dbee6a585f701b798d9e8a86109f78c5f15d80dd8237e8619bcef49d7103

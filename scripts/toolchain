@@ -5,7 +5,7 @@
 #        scripts/toolchain version | gleam | repository  gleam.toml's version, Gleam floor, and GitHub repository URL
 #        scripts/toolchain platforms                  each platform's name, one per line
 #        scripts/toolchain platform <name> <field>    one field of its line: uname, erlang, runner, elan, elan-sha256,
-#                                                     z3-build, z3-zip-sha256 or z3-sha256
+#                                                     z3-archive, z3-archive-sha256 or z3-sha256
 #        scripts/toolchain floor <name>               the oldest system it runs on, "glibc <v>" or "macOS <v>"; none on
 #                                                     Windows
 #        scripts/toolchain exe <name>                 the suffix of its executables' names: .exe where Erlang names the
@@ -28,8 +28,8 @@ one() {
 }
 column() {
   case $1 in
-    uname) echo 2 ;; erlang) echo 3 ;; runner) echo 4 ;; elan) echo 5 ;; elan-sha256) echo 6 ;; z3-build) echo 7 ;;
-    z3-zip-sha256) echo 8 ;; z3-sha256) echo 9 ;;
+    uname) echo 2 ;; erlang) echo 3 ;; runner) echo 4 ;; elan) echo 5 ;; elan-sha256) echo 6 ;; z3-archive) echo 7 ;;
+    z3-archive-sha256) echo 8 ;; z3-sha256) echo 9 ;;
     *) fail "a platform line has no field ${1:-}" ;;
   esac
 }
@@ -50,11 +50,14 @@ repository() {
   toml 's|^repository = .*user = "\([^"]*\)".*repo = "\([^"]*\)".*|https://github.com/\1/\2|p' "GitHub repository"
 }
 floor() {
-  z3=$(field "$1" z3-build)
-  case $z3 in
-    *-glibc-*) echo "glibc ${z3##*-}" ;;
-    *-osx-*) echo "macOS ${z3##*-}" ;;
-    *) echo ;;
+  archive=$(field "$1" z3-archive)
+  case $archive in
+    *-glibc-*.zip) floor=${archive##*-}; echo "glibc ${floor%.zip}" ;;
+    # manylinux_<major>_<minor>_<machine> is Python's name for the glibc a wheel needs.
+    *-manylinux_*.whl) echo "$archive" | sed 's/.*-manylinux_\([0-9]*\)_\([0-9]*\)_.*/glibc \1.\2/' ;;
+    *-osx-*.zip) floor=${archive##*-}; echo "macOS ${floor%.zip}" ;;
+    *-win.zip) echo ;;
+    *) fail "the z3 archive $archive names no system" ;;
   esac
 }
 

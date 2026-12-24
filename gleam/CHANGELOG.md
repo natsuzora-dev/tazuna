@@ -15,6 +15,8 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 - `prove`, `explore` and `search` read the events, rejections, requests, next machine state, machine instances, timers, deadline times, wrapped events and query results a handler returns from the handler's own branches, so a question no longer leaves the solver to find out which variant each of them is, and asks nothing about an event, rejection or request the branches cannot return. A handler called at a value of known variant, such as `apply` at such an event, is written as that variant's own function. On large specs the solver answers questions it left unknown, so a target that was `Target.undecided` can now hold or show a counterexample; where the solver shows a state that is not inductive (`open`) or counts its questions (`spent`), it may give a different one.
 - `stateDurable` says that the run starts in the spec's initial state as well, with no data from before the trace. A verdict always rested on it, and no line said so.
 - The `~` digest that tells apart types of one name, and the digest that tells apart responses of one name, read a declared type by its module, name and declaration, so namesakes in different modules always print apart.
+- The solver is Z3 5.4.2, up from 5.4.1. It takes less time on a question that holds strings, so `prove` from an empty cache is faster on a large spec. The answers an earlier version kept are asked again, and an example that a line shows can be another one.
+- On Linux x64 the release needs glibc 2.27 or later, where it needed 2.39.
 
 ## [0.7.2] - 2026-12-15
 
