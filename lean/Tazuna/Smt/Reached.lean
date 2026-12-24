@@ -104,10 +104,6 @@ theorem pending_shape {v : ServiceV T} {s : State v} (hs : Step.PendingInv s) {p
 
 end
 
-def inputTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
-  v.caller :: v.commands.map (·.payload) ++ lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
-    v.subscriptions.map (·.event) ++ v.machines.map (·.key)
-
 def collAtLeast (L : LayoutTypes) (u : Ty) (items : List Ty) : Option Nat → Bool
   | some n => match L.coll? u items with
     | some (_, k, _) => decide (n ≤ k)
@@ -270,54 +266,75 @@ theorem within_init (coded : StateCoded L lf) (h : initFits L lf = true) : Withi
   obtain ⟨h1, h2, h3, h4⟩ := (embedState_iff coded (s := Step.State.init v) rfl).1 h.1
   exact ⟨h1, h2, h3, h4, h.2⟩
 
-theorem inputs_fit [Runnable v] (chk : Checked v) (hin : inputsFit L lf = true) {s : State v}
-    (hk : Step.Kept s) (x : Input v) (hxb : L.written.input x = true) :
-    (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
-  have hall : ∀ t ∈ inputTys lf, t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := fun t ht => by
-    simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
-  have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T), Ty.maxItemsOk L.written.maxItems t y = true →
-      (embedV (T := T) L t (Ty.up t h y)).isSome :=
-    fun t ht h y hy => embed_of_fitsAll (T := T) _ t (hall t ht).2 h y hy
+theorem inputTy_fits (chk : Checked v) (coded : StateCoded L lf) {t : Ty} (ht : t ∈ inputTys lf) (h : t.isStructureFree T = true) (y : t.den0 T) :
+    (embedV (T := T) L t (Ty.up t h y)).isSome ↔ FitsV L.count t y :=
+  (embed_iff t (coded.inputs t ht) (inputTys_embeddable chk t ht) _).trans (FitsV_up ..)
+
+/-- A response of the type its request asks for is of an input's type, or it answers no request. -/
+theorem response_inputTy [Runnable v] {s : State v} (hk : Step.Kept s) (to : Nat) (a : WireVal T) :
+    a.1 ∈ inputTys lf ∨ step v s (.response to a) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
+  obtain ⟨t, value⟩ := a
+  cases hf : s.pending.find? (·.id == to) with
+  | none => exact .inr (Step.step_unmatched fun p h => by rw [hf] at h; cases h)
+  | some p =>
+    cases hsame : Ty.same t (responseTy p.request.result p.request.rejection) with
+    | none => exact .inr (Step.step_unmatched fun p' h => by rw [hf] at h; cases h; exact hsame)
+    | some e =>
+      obtain ⟨rfl⟩ := e
+      obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hk.pending (List.mem_of_find?_eq_some hf)
+      refine .inl ?_
+      show responseTy p.request.result p.request.rejection ∈ inputTys lf
+      rw [ho, hr]
+      exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (lf.shapes_eq ▸ hsh))))
+
+/-- An input whose collections are within the layout's counts has its values in the layout, or answers no request. -/
+theorem inputVals_of_fits [Runnable v] (chk : Checked v) (coded : StateCoded L lf) {s : State v} (hk : Step.Kept s) {x : Input v}
+    (hx : x.Fits L.count) : (inputVals L chk.callerStructureFree x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
+  have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T), FitsV L.count t y →
+      ∃ w, embedV (T := T) L t (Ty.up t h y) = some w := fun t ht h y hy =>
+    Option.isSome_iff_exists.1 ((inputTy_fits chk coded ht h y).2 hy)
   cases x with
   | command i caller payload =>
-    left
-    simp only [Written.input, Bool.and_eq_true] at hxb
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (hfit v.caller (by simp [inputTys]) chk.callerStructureFree caller hxb.1)
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _ (List.mem_append_left _
+    obtain ⟨c, hc⟩ := hfit v.caller (by simp [inputTys]) chk.callerStructureFree caller hx.1
+    obtain ⟨w, hw⟩ := hfit _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))))
-      (v.commands.get i).payload_isStructureFree payload hxb.2)
-    simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some]
-  | query => left; rfl
+      (v.commands.get i).payload_isStructureFree payload hx.2
+    exact .inl (by simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some])
   | response to a =>
-    obtain ⟨t, value⟩ := a
-    cases hf : s.pending.find? (·.id == to) with
-    | none => exact .inr (Step.step_unmatched fun p h => by rw [hf] at h; cases h)
-    | some p =>
-      cases hsame : Ty.same t (responseTy p.request.result p.request.rejection) with
-      | none => exact .inr (Step.step_unmatched fun p' h => by rw [hf] at h; cases h; exact hsame)
-      | some e =>
-        obtain ⟨he⟩ := e
-        left
-        obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hk.pending (List.mem_of_find?_eq_some hf)
-        subst he
-        have ht : responseTy p.request.result p.request.rejection ∈ inputTys lf := by
-          rw [ho, hr]
-          exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (lf.shapes_eq ▸ hsh))))
-        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value hxb)
-        simp [inputVals, (hall _ ht).1, hw]
+    refine (response_inputTy (lf := lf) hk to a).imp_left fun ht => ?_
+    have hs := isStructureFree_of_embeddable _ (inputTys_embeddable chk a.1 ht)
+    obtain ⟨w, hw⟩ := hfit a.1 ht hs a.2 hx
+    simp [inputVals, hs, hw]
   | event i value =>
-    left
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _
+    obtain ⟨w, hw⟩ := hfit _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))
-      (v.subscriptions.get i).event_isStructureFree value hxb)
-    simp only [inputVals, hw, Option.map_some, Option.isSome_some]
-  | clock advance => left; rfl
+      (v.subscriptions.get i).event_isStructureFree value hx
+    exact .inl (by simp only [inputVals, hw, Option.map_some, Option.isSome_some])
   | timer t =>
-    left
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
+    obtain ⟨w, hw⟩ := hfit _
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
-      (v.machines.get t.machine).key_isStructureFree t.key hxb)
-    simp only [inputVals, hw, Option.map_some, Option.isSome_some]
+      (v.machines.get t.machine).key_isStructureFree t.key hx
+    exact .inl (by simp only [inputVals, hw, Option.map_some, Option.isSome_some])
+  | query => exact .inl rfl
+  | clock => exact .inl rfl
+
+theorem inputs_fit [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (hin : inputsFit L lf = true) {s : State v}
+    (hk : Step.Kept s) (x : Input v) (hxb : L.written.input x = true) :
+    x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
+  have hfit : ∀ t ∈ inputTys lf, ∀ y : t.den0 T, Ty.maxItemsOk L.written.maxItems t y = true → FitsV L.count t y := fun t ht y hy => by
+    obtain ⟨h, hf⟩ : t.isStructureFree T = true ∧ fitsAll L T L.written.maxItems t = true := by
+      simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
+    exact (inputTy_fits chk coded ht h y).1 (embed_of_fitsAll (T := T) _ t hf h y hy)
+  cases x with
+  | command i caller payload =>
+    simp only [Written.input, Bool.and_eq_true] at hxb
+    exact .inl ⟨hfit v.caller (by simp [inputTys]) caller hxb.1, hfit _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩)))))) payload hxb.2⟩
+  | response to a => exact (response_inputTy (lf := lf) hk to a).imp_left fun ht => hfit a.1 ht a.2 hxb
+  | event i value => exact .inl (hfit _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩)))) value hxb)
+  | timer t => exact .inl (hfit _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩))) t.key hxb)
+  | query | clock => exact .inl trivial
 
 end
 

@@ -105,19 +105,60 @@ theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
     · simp [hev]
   exact fun t ht => ofService_has lf sl t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
-/-- The layout `L` codes the service's state: its types have SMT values (`ok`) and `L` holds each step type under
-the service's layout table (`has`). -/
+/-- An input's types have SMT values: check has each cross the wire. -/
+theorem inputTys_embeddable (hk : Checked v) {lf : LayoutFacts v} : ∀ t ∈ inputTys lf, t.embeddable T = true := by
+  have hw : ∀ t ∈ v.wireTys, t.embeddable T = true := fun t ht =>
+    Ty.embeddable_of_encodes (Bool.and_eq_true _ _ ▸ List.all_eq_true.1 hk.wire t ht).1
+  intro t ht
+  simp only [inputTys, List.mem_append, List.mem_cons, List.mem_map] at ht
+  rcases ht with (((rfl | ⟨x, hx, rfl⟩) | ⟨sh, hsh, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨m, hm, rfl⟩
+  · exact hw _ (ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes]))
+  · exact hw _ (ServiceIn.wire_of_line (what := x.name ++ " payload") (by simp [ServiceIn.lineTypes]; grind))
+  · have hx := ExternalKind.owner_mem sh.owned
+    have hr : ∀ u ∈ sh.asks.types, u.embeddable T = true := fun u hu =>
+      hw u (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hx, hu⟩)))
+    have ho : sh.result.embeddable T = true := hr _ (by simp [ExternalHandle.types, ExternalKind.asks])
+    cases hj : sh.rejection with
+    | none => exact ho
+    | some j =>
+      have := hr j (by simp [ExternalHandle.types, ExternalKind.asks, hj])
+      exact Ty.embeddable_adt.2 (by simp [ho, this])
+  · exact hw _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hx))))
+  · exact hw _ (List.mem_append_right _ (List.mem_map_of_mem hm))
+
+theorem inputTys_has (hk : Checked v) (lf : LayoutFacts v) : ∀ t ∈ inputTys lf, (Layout.ofService lf sl).Has T t := by
+  intro t ht
+  have he := sorted_of_embeddable t (inputTys_embeddable hk t ht)
+  have put : t.within T.has = true → t ∈ stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf) → (Layout.ofService lf sl).Has T t := fun hw hm =>
+    lf.has_pull (ofService_has lf sl t (List.mem_filter.2 ⟨hm, sortable_of_sorted _ (lf.ofPush ((Ty.sorted_push _ hw).trans he))⟩))
+  simp only [inputTys, List.mem_append, List.mem_cons, List.mem_map] at ht
+  rcases ht with (((rfl | ⟨x, hx, rfl⟩) | ⟨sh, hsh, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨m, hm, rfl⟩
+  · exact put lf.tys.caller (by simp [stepTys])
+  · refine put (lf.command_within hx) (List.mem_append_right _ ?_)
+    simp only [useTys, List.mem_append, List.mem_flatMap]
+    exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, by simp⟩))))))
+  · refine put (lf.shapesWithin sh hsh).2 (List.mem_append_right _ ?_)
+    simp only [useTys, List.mem_append]
+    exact .inl (.inr (List.mem_map_of_mem hsh))
+  · refine put (lf.tys.subscriptions x hx) (List.mem_append_right _ ?_)
+    simp only [useTys, List.mem_append]
+    exact .inl (.inl (.inr (List.mem_map_of_mem hx)))
+  · exact (LayoutTypes.HasWith_tuple.1 (lf.has_pull (stepTys_has hk lf _ (keyTuple_mem_stepTys hm)))).1 _ List.mem_cons_self
+
+/-- The layout `L` codes the service's states and inputs: their types have SMT values (`ok`), and `L` holds each step type under
+the service's layout table (`has`) and each input's type under the spec's (`inputs`). -/
 structure StateCoded (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Prop where
   ok : v.stateTysOk = true
   has : ∀ t ∈ stepTys v, L.Has lf.table t
+  inputs : ∀ t ∈ inputTys lf, L.Has T t
 
 instance {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} : Decidable (StateCoded L lf) :=
-  decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has lf.table t)
-    ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
+  decidable_of_iff (v.stateTysOk = true ∧ (∀ t ∈ stepTys v, L.Has lf.table t) ∧ ∀ t ∈ inputTys lf, L.Has T t)
+    ⟨fun h => ⟨h.1, h.2.1, h.2.2⟩, fun h => ⟨h.1, h.2, h.3⟩⟩
 
 theorem stateCoded_ofService (hk : Checked v) (lf : LayoutFacts v) : StateCoded
     (Layout.ofService lf sl) lf :=
-  ⟨hk.stateTysOk, stepTys_has hk lf⟩
+  ⟨hk.stateTysOk, stepTys_has hk lf, inputTys_has hk lf⟩
 
 theorem wf_isSome {L : Layout T} (lf : LayoutFacts v) (coded : StateCoded L lf) {t : TermTable} (S : StateIn L v t) :
     (S.wf L lf).isSome := by

@@ -374,17 +374,17 @@ def Answered.DeadlineBounded (r : Answered T) (K : InputKind) (j : Fin r.sv.v.de
 def Answered.KindBacked (r : Answered T) (K : InputKind) : KindQuestion r.sv.v → KindHolds → Prop
   | .fault g, .proved => r.Bounded ∧ ∀ inp, r.Takes K inp → r.Safe inp (fun _ _ => True) (NoFault g)
   | .fault g, .withinBounds => ∀ inp, r.Takes K inp → r.Safe inp (StepFits r.sv.L r.sv.v) (NoFault g)
-  | .deadline j, .proved => r.Bounded ∧ ∀ inp, r.Takes K inp → r.Safe inp (fun _ _ => True) (KeepsDeadline r.sv.L r.sv.v.deadlines[j])
+  | .deadline j, .proved => r.Bounded ∧ ∀ inp, r.Takes K inp → r.Safe inp (fun _ _ => True) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j])
   | .deadline j, .withinBounds => ∀ inp, r.Takes K inp → r.Safe inp
-      (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.KindBounded K) ∧ (DeadlineStepFits r.sv.L r.sv.v.deadlines[j] s x ∨ r.DeadlineBounded K j))
-      (KeepsDeadline r.sv.L r.sv.v.deadlines[j])
+      (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.KindBounded K) ∧ (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ r.DeadlineBounded K j))
+      (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j])
   | .bounds, _ | .deadlineBounds _, _ => False
 
 section
 variable {r : Answered T}
 
 theorem Answered.takes_of {K : InputKind} {s : State r.sv.v} {x : Input r.sv.v} (hk : inputKind r.sv.v s x = some K)
-    {inp : SymInput r.sv.lf r.sv.senv.nT} (hm : inp ∈ r.Kinds) (hof : inp.kind.Of r.sv.lf (s.front x) x) :
+    {inp : SymInput r.sv.lf r.sv.senv.nT} (hm : inp ∈ r.Kinds) (hof : inp.kind.Of (s.front x) x) :
     r.Takes K inp :=
   ⟨hm, inputKind_of hof ((inputKind_front s x).trans hk)⟩
 
@@ -407,7 +407,7 @@ theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.Kind
     (hk : inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K)
     (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
+    (hx : x.Fits r.sv.L.count)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   noFault_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm hof => h inp (Answered.takes_of hk hm hof))
@@ -421,7 +421,7 @@ theorem Answered.deadlineProof_proved {K : InputKind} {j : Fin r.sv.v.deadlines.
       (∀ y ∈ is, r.sv.L.written.input y = true) →
       Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
         ∀ x, r.sv.L.written.input x = true → inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
-          KeepsDeadline r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
+          KeepsDeadline r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
   intro is has hib
   refine ⟨h.1.within is (targetAssumes_valid has) hib, fun x hxb hk => ?_⟩
   exact keeps_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm hof => h.2 inp (Answered.takes_of hk hm hof))
@@ -434,12 +434,12 @@ theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.
         a.Holds (Step.State.init r.sv.v) is) →
       ∀ x, inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
       Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 → r.sv.L.written.input x = true →
-      ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome ∨
+      (x.Fits r.sv.L.count ∨
         step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
           ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩) →
       (StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨ r.KindBounded K) →
-      (DeadlineStepFits r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨ r.DeadlineBounded K j) →
-      KeepsDeadline r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
+      (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨ r.DeadlineBounded K j) →
+      KeepsDeadline r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
   fun is has _ hk hW hxb hx hfit hrf =>
     keeps_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm hof => h inp (Answered.takes_of hk hm hof))
       (hx.imp_left fun hx => ⟨Answered.kept is (targetAssumes_valid has), hW, hxb, hx⟩) ⟨hfit, hrf⟩
@@ -606,8 +606,8 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
   have safe (t : r.Trusted) {inp} (h : r.Takes K inp) {b d : Prop}
       (hb : b → BoundObligation r.sv.L r.sv.v (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded False inp)
       (hd : ∀ rr ∈ rk.asks, d → rr.inp.kind.inputKind r.sv.lf = K.unsplit → rr.status.bound = .unsat) :
-      r.Safe inp (fun s x => (StepFits r.sv.L r.sv.v s x ∨ b) ∧ (DeadlineStepFits r.sv.L r.sv.v.deadlines[j] s x ∨ d))
-        (KeepsDeadline r.sv.L r.sv.v.deadlines[j]) :=
+      r.Safe inp (fun s x => (StepFits r.sv.L r.sv.v s x ∨ b) ∧ (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ d))
+        (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) :=
     let ⟨rr, hrr, e, he⟩ := asked h
     hr ▸ e ▸ DeadlineRead.keeps (t.2.1 rk hrk rr hrr) (e ▸ h.1) (target hrr he) (e ▸ hb) fun h => hd rr hrr h he
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ rk.left = false ∧
@@ -1029,7 +1029,7 @@ theorem noFaults (t : r.Trusted) {g : FaultTarget} (h : r.faultStatus g = .prove
 theorem keepsDeadlines (t : r.Trusted) {j : Fin r.sv.v.deadlines.length}
     (h : r.deadlineStatus j = .proved ∨ r.deadlineStatus j = .withinBounds) :
     ∀ inp ∈ r.Kinds, r.Safe inp (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
-      (DeadlineStepFits r.sv.L r.sv.v.deadlines[j] s x ∨ (r.read.deadline j).1.boundsUnsat = true)) (KeepsDeadline r.sv.L r.sv.v.deadlines[j]) := by
+      (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ (r.read.deadline j).1.boundsUnsat = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) := by
   intro inp hm
   have hin := hm
   obtain ⟨hrk, hr⟩ := (r.read.deadline j).2

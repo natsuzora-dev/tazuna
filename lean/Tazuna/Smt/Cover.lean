@@ -270,14 +270,21 @@ theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (ca
   rw [hs]
   obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv hb <;> nofun
 
-def _root_.Tazuna.Ir.StepKind.Of (lf : LayoutFacts v) (s : State v) (x : Input v) : StepKind v → Prop
+def _root_.Tazuna.Ir.StepKind.Of (s : State v) (x : Input v) : StepKind v → Prop
   | .command i => ∃ c y, x = .command i c y
   | .query i => ∃ c y, x = .query i c y
-  | .response k => ∃ to a, ∃ fx : Ty.dens T (lf.shape k).fields, x = .response to a ∧
-      s.pending.find? (·.id == to) = some ((lf.shape k).pending to fx)
+  | .response k => ∃ to a, ∃ fx : Ty.dens T ((shapes v).get k).fields, x = .response to a ∧
+      s.pending.find? (·.id == to) = some (((shapes v).get k).pending to fx)
   | .event i => ∃ y, x = .event i y
   | .clock => ∃ advance, x = .clock advance
   | .timer j _ => ∃ r, x = .timer r ∧ r.machine = j
+
+theorem _root_.Tazuna.Ir.StepKind.Of.response {s : State v} {k : Fin (shapes v).length} {to : Nat} {a : WireVal T}
+    (h : ∃ fx : Ty.dens T (lf.shape k).fields, s.pending.find? (·.id == to) = some ((lf.shape k).pending to fx)) :
+    (StepKind.response k).Of s (.response to a) := by
+  rw [lf.shape_eq] at h
+  obtain ⟨fx, h⟩ := h
+  exact ⟨to, a, fx, rfl, h⟩
 
 theorem _root_.Tazuna.Ir.RequesterShape.eq_of_requester : {r r' : RequesterShape T} → {x : (Ty.tuple r.fields).den0 T} →
     {x' : (Ty.tuple r'.fields).den0 T} → r.requester x = r'.requester x' → r = r'
@@ -299,7 +306,7 @@ theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × Extern
   rfl
 
 /-- A step is of one kind. -/
-theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : StepKind v} (h : k.Of lf s x) (h' : k'.Of lf s x) :
+theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : StepKind v} (h : k.Of s x) (h' : k'.Of s x) :
     k = k' := by
   cases k <;> cases k' <;> simp only [StepKind.Of] at h h'
   case response.response k k' =>
@@ -307,7 +314,7 @@ theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : 
     obtain ⟨_, _, fx', hx, hf'⟩ := h'
     cases hx
     have he := PendingShape.eq_of_pending (Option.some.inj (hf.symm.trans hf'))
-    have hnd : lf.shapes.Nodup := lf.shapes_eq ▸ (dedupBy_pairwise (· == ·) _).imp fun h e => by simp [e] at h
+    have hnd : (shapes v).Nodup := (dedupBy_pairwise (· == ·) _).imp fun h e => by simp [e] at h
     exact congrArg _ (Fin.ext (hnd.getElem_inj.1 he))
   all_goals grind
 
@@ -346,13 +353,14 @@ theorem proveInputs_unique {n b : Nat} {inp inp' : SymInput lf n} (h : inp ∈ p
   | response => exact Fin.ext ((beq_iff_eq.1 ha).trans (beq_iff_eq.1 ha').symm)
   | _ => rfl
 
-theorem inputKind_of {s : State v} {x : Input v} {K : InputKind} {k : StepKind v} (h : k.Of lf s x)
+theorem inputKind_of {s : State v} {x : Input v} {K : InputKind} {k : StepKind v} (h : k.Of s x)
     (hk : inputKind v s x = some K) : k.inputKind lf = K.unsplit := by
   cases k with
   | command i | query i => obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
   | response k =>
     obtain ⟨_, _, _, rfl, hf⟩ := h
-    simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk; rfl
+    simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk
+    simp only [StepKind.inputKind, lf.shape_eq]; rfl
   | event i | clock => obtain ⟨_, rfl⟩ := h; cases hk; rfl
   | timer j => obtain ⟨_, rfl, hj⟩ := h; cases hk; subst hj; rfl
 
@@ -445,7 +453,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
     (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
-      inp.kind.Of lf s x ∧ CoveredWith L v chk senv coded etys ws inp s x) ∨
+      inp.kind.Of s x ∧ CoveredWith L v chk senv coded etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
@@ -614,7 +622,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
           change t = responseTy (lf.shape k).result (lf.shape k).rejection at he
           subst he
           refine .inl ⟨⟨⟨.response k, j⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩,
-            fun h => by simp [StepCase.atFirst, hj0 h], ⟨_, _, fx, rfl, hf⟩, hc, M,
+            fun h => by simp [StepCase.atFirst, hj0 h], .response ⟨fx, hf⟩, hc, M,
             hinS _ ⟨Sorted_int _, sorted_of_embed hw, trivial⟩,
         hinT _ ⟨inTypeSort_int (Sorted_int _), embedV_inTypeSort hw, trivial⟩, hS _, ?_,
             ((stepAsk_means L v senv chk coded _ (TermTable.Le.refl _)).hit M).2 (by
@@ -673,7 +681,7 @@ theorem covered_front_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of lf (s.front x) x ∧
+    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
       CoveredWith L v chk senv coded etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
@@ -690,7 +698,7 @@ theorem covered_front_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v
 theorem covered_front [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of lf (s.front x) x ∧
+    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
       Covered L v chk senv coded inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
@@ -728,7 +736,7 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
 theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
     (hxb : L.written.input x = true) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of lf (s.front x) x ∧
+    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
       ∃ M, ReachedAt L v chk senv coded inp M (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧

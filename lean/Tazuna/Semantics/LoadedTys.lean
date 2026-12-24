@@ -149,4 +149,27 @@ theorem Ty.isPlain_of_encodes : (t : Ty) → t.encodes T = true → t.isPlain T 
     exact Ty.isPlain_of_encodes t (h a ha t ht)
 termination_by t => t.size T
 
+theorem Ty.sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = true
+  | .int, _ | .str, _ | .bool, _ | .point _, _ | .id, _ | .span, _ => by simp
+  | .param _, h | .fn .., h | .dsl .., h => by simp at h
+  | .list t, h => by rw [Ty.encodes_list] at h; rw [Ty.sorted_list]; exact Ty.sorted_of_encodes t h
+  | .bag t, h => by rw [Ty.encodes_bag] at h; rw [Ty.sorted_bag]; exact Ty.sorted_of_encodes t h
+  | .table k v, h => by
+    rw [Ty.encodes_table, Bool.and_eq_true] at h
+    rw [Ty.sorted_table]
+    simp [Ty.sorted_of_encodes k h.1, Ty.sorted_of_encodes v h.2]
+  | .tuple ts, h => by
+    simp only [Ty.encodes_tuple, List.all_eq_true] at h
+    simp only [Ty.sorted_tuple, Ty.sorteds_iff]
+    exact fun t ht => Ty.sorted_of_encodes t (h t ht)
+  | .adt i args, h => by
+    simp only [Ty.sorted_adt, List.all_eq_true]
+    intro a ha t ht
+    simp only [Ty.encodes_adt, List.all_eq_true] at h
+    exact Ty.sorted_of_encodes t (h a ha t ht)
+termination_by t => t.size T
+
+theorem Ty.embeddable_of_encodes {t : Ty} (h : t.encodes T = true) : t.embeddable T = true :=
+  embeddable_of_sorted t (Ty.sorted_of_encodes t h) (Ty.isStructureFree_of_isPlain t (Ty.isPlain_of_encodes t h)).1
+
 end Tazuna.Ir

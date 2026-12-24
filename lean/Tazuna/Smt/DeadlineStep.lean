@@ -105,8 +105,8 @@ section
 variable {L : Layout T} {v : ServiceV T} {n : Nat}
 open TermTable
 
-def ClockFits (L : Layout T) (s : State v) : Input v → Prop
-  | .clock _ => timersFit L.count s.data s.machines
+def ClockFits (S : Ty → Nat) (s : State v) : Input v → Prop
+  | .clock _ => timersFit S s.data s.machines
   | _ => True
 
 /-- The time the step of `x` from `now` ends at: a clock input's advance moves it. -/
@@ -116,27 +116,27 @@ def _root_.Tazuna.Ir.Input.nowAfter (now : Int) : Input v → Int
 
 /-- What `deadline` needs to fit at the step of `x` from `s` once it is accepted, with `tr` the waiting trigger: its
 functions at the step's events and at the trigger. -/
-def DeadlineAppFits [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
+def DeadlineAppFits [Runnable v] (S : Ty → Nat) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
     (tr : v.event.den0 T) : Prop :=
-  (∀ ev ∈ (step v s x).events, deadline.after.appFits L.count (ev, ()) ∧
-    (∀ ev' ∈ (step v s x).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
-    deadline.at_.appFits L.count ((step v s x).state.data, ev, ())) ∧
-  deadline.at_.appFits L.count (s.data, tr, ()) ∧
-  (∀ ev ∈ (step v s x).events, deadline.then_.appFits L.count (tr, ev, ())) ∧
-  deadline.at_.appFits L.count ((step v s x).state.data, tr, ())
+  (∀ ev ∈ (step v s x).events, deadline.after.appFits S (ev, ()) ∧
+    (∀ ev' ∈ (step v s x).events, deadline.then_.appFits S (ev, ev', ())) ∧
+    deadline.at_.appFits S ((step v s x).state.data, ev, ())) ∧
+  deadline.at_.appFits S (s.data, tr, ()) ∧
+  (∀ ev ∈ (step v s x).events, deadline.then_.appFits S (tr, ev, ())) ∧
+  deadline.at_.appFits S ((step v s x).state.data, tr, ())
 
-def DeadlineFits [Runnable v] (L : Layout T) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
+def DeadlineFits [Runnable v] (S : Ty → Nat) (deadline : DeadlineV T Nat v.data v.event) (s : State v) (x : Input v)
     (tr : v.event.den0 T) : Prop :=
-  (deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1 ∧
-    ((step v s x).outcome = .accepted → DeadlineAppFits L deadline s x tr)
+  (deadline.after.fits S).1 ∧ (deadline.then_.fits S).1 ∧ (deadline.at_.fits S).1 ∧
+    ((step v s x).outcome = .accepted → DeadlineAppFits S deadline s x tr)
 
 theorem kindTimelyT_keeps {lf : LayoutFacts v} (hc : v.caller.isStructureFree T = true) {X0 : TermTable}
     {mes : PerMachine (MachineEnv L) v.machines} (hmes : ∀ p ∈ mes.toSigma, p.2.Ok X0) {t : TermTable} (h0 : X0.Le t)
     (S : StateIn L v t) (inp : SymInput lf n) :
     (kindTimelyT L hmes h0 S inp).Keeps fun X t => ∀ M s x, StateRel X M L lf S.val s →
-      inp.decode M L hc = some x → (X.Holds M t.tm ↔ ClockFits L s x ∧ Step.timelyAt s x = true) := by
+      inp.decode M L hc = some x → (X.Holds M t.tm ↔ ClockFits L.count s x ∧ Step.timelyAt s x = true) := by
   have hothers : (G.lit true : Build t (TmIn · .bool)).Keeps fun X t => ∀ M s (x : Input v), (∀ k, x ≠ .clock k) →
-      (X.Holds M t.tm ↔ ClockFits L s x ∧ Step.timelyAt s x = true) :=
+      (X.Holds M t.tm ↔ ClockFits L.count s x ∧ Step.timelyAt s x = true) :=
     (G.lit_holds true).mono fun X _ ht M s x hk => by
       refine iff_of_true ((ht M).2 rfl) ?_
       cases x with
@@ -820,7 +820,7 @@ theorem deadlineGoalT_keeps [Runnable v] (hc : v.caller.isStructureFree T = true
         ∀ s x tv, StateRel X M L lf S.val s → inp.decode M L hc = some x →
         o.val.Rel X M L lf s x (step v s x) → (step v s x).outcome = .accepted →
         RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (X.den M tr.id) →
-        (X.Holds M r.fits.tm ↔ DeadlineAppFits L deadline s x tv) ∧
+        (X.Holds M r.fits.tm ↔ DeadlineAppFits L.count deadline s x tv) ∧
         (X.Holds M r.fits.tm → (X.Holds M r.opens.tm ↔ deadline.broken s x tv .opensLate = true) ∧
           (X.Holds M r.waits.tm ↔ deadline.broken s x tv .movesLater = true ∨
             deadline.broken s x tv .passes = true)) := by
@@ -1003,12 +1003,12 @@ def DeadlineGoalMeans [Runnable v] {lf : LayoutFacts v} (hc : v.caller.isStructu
   WfClaim (L := L) (T := T) v.event (fun M => M.vars (trigVar inp)) X r.trigger.tm ∧
   ∀ M s x tv, StateRel X M L lf S s → inp.decode M L hc = some x → out.Rel X M L lf s x (step v s x) →
     RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tv) (M.vars (trigVar inp)) →
-    (X.Holds M r.bound.tm ↔ (ClockFits L s x ∧ Step.timelyAt s x = true) ∧
+    (X.Holds M r.bound.tm ↔ (ClockFits L.count s x ∧ Step.timelyAt s x = true) ∧
       (¬ ((deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1) ∨
-        ((step v s x).outcome = .accepted ∧ ¬ DeadlineAppFits L deadline s x tv))) ∧
-    (X.Holds M r.target.tm ↔ (ClockFits L s x ∧ Step.timelyAt s x = true) ∧
+        ((step v s x).outcome = .accepted ∧ ¬ DeadlineAppFits L.count deadline s x tv))) ∧
+    (X.Holds M r.target.tm ↔ (ClockFits L.count s x ∧ Step.timelyAt s x = true) ∧
       ((deadline.after.fits L.count).1 ∧ (deadline.then_.fits L.count).1 ∧ (deadline.at_.fits L.count).1) ∧
-      (step v s x).outcome = .accepted ∧ DeadlineAppFits L deadline s x tv ∧
+      (step v s x).outcome = .accepted ∧ DeadlineAppFits L.count deadline s x tv ∧
       (deadline.broken s x tv .opensLate = true ∨ (instFitsAt L.count v.machines s.data ∧
         (deadline.broken s x tv .movesLater = true ∨ deadline.broken s x tv .passes = true))))
 

@@ -216,7 +216,7 @@ theorem KindRead.targetUnsat_of {kr : KindRead sv o} {g : FaultTarget} (h : ∀ 
 
 theorem KindRead.noFault {kr : KindRead sv o} (ht : kr.Trusted) (hm : kr.inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v))
     {g : FaultTarget} (hg : kr.targetUnsat g = true) :
-    kr.inp.kind.Safe sv.L sv.lf (c.checked sv.v sv.mem).callerStructureFree
+    kr.inp.kind.Safe sv.L.count sv.L.written
       (fun s x => StepFits sv.L sv.v s x ∨ kr.kindStatus.bound = .unsat) (NoFault g) := by
   refine noFault_of_questions (chk := c.checked sv.v sv.mem) (coded := sv.coded) hm fun s x hA =>
     ⟨⟨_, _, kr.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hA.elim .inr (KindRead.boundObligation ht · _)⟩
@@ -264,8 +264,8 @@ def DeadlineRead.Trusted {deadline : DeadlineV T Nat sv.v.data sv.v.event} (rr :
 theorem DeadlineRead.keeps {deadline : DeadlineV T Nat sv.v.data sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted)
     (hm : rr.inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)) (hu : rr.status.target = .unsat) {b d : Prop}
     (hb : b → BoundObligation sv.L sv.v (c.checked sv.v sv.mem) sv.senv sv.coded False rr.inp) (hd : d → rr.status.bound = .unsat) :
-    rr.inp.kind.Safe sv.L sv.lf (c.checked sv.v sv.mem).callerStructureFree
-      (fun s x => (StepFits sv.L sv.v s x ∨ b) ∧ (DeadlineStepFits sv.L deadline s x ∨ d)) (KeepsDeadline sv.L deadline) := by
+    rr.inp.kind.Safe sv.L.count sv.L.written
+      (fun s x => (StepFits sv.L sv.v s x ∨ b) ∧ (DeadlineStepFits sv.L.count deadline s x ∨ d)) (KeepsDeadline sv.L.count deadline) := by
   unfold DeadlineRead.Trusted at ht
   rcases e : rr.qs with ⟨p, dc, hdc, hq⟩
   rw [e] at ht
@@ -316,7 +316,7 @@ theorem ShowsAsked.unshown {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : 
     {A : State sv.v → Input sv.v → Prop} (hA : ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v), ∀ s x, A s x →
       BoundObligation sv.L sv.v (c.checked sv.v sv.mem) sv.senv sv.coded (StepFits sv.L sv.v s x) inp) :
     ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
-      inp.kind.Safe sv.L sv.lf (c.checked sv.v sv.mem).callerStructureFree A (Unshown sh.target) := by
+      inp.kind.Safe sv.L.count sv.L.written A (Unshown sh.target) := by
   intro inp hinp
   refine unshown_of_questions (chk := c.checked sv.v sv.mem) (coded := sv.coded) hinp sh.hj sh.byQuery fun s x h =>
     ⟨hA inp hinp s x h, fun a ha q hq => ?_⟩
@@ -402,7 +402,7 @@ theorem ServiceRead.boundObligations {sr : ServiceRead sv o} (ht : sr.Trusted) (
 
 theorem ServiceRead.stays {sr : ServiceRead sv o} (ht : sr.Trusted) (hb : sr.boundsUnsat = true) :
     ∀ inp ∈ proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v),
-      inp.kind.Safe sv.L sv.lf (c.checked sv.v sv.mem).callerStructureFree (fun _ _ => True) (StaysWithin sv.L) :=
+      inp.kind.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) :=
   fun inp hm => stays_of_bound hm (sr.boundObligations ht hb False inp hm)
 
 /-- The deadline's bound question is unsat at every input kind. -/
@@ -432,11 +432,11 @@ abbrev Kinds : List (SymInput r.sv.lf r.sv.senv.nT) :=
 
 /-- The step does what `C` says from every state a run can be in, on every input of the kind, where it is as `A` says. -/
 abbrev Safe (inp : SymInput r.sv.lf r.sv.senv.nT) (A C : State r.sv.v → Input r.sv.v → Prop) : Prop :=
-  inp.kind.Safe r.sv.L r.sv.lf (r.c.checked r.sv.v r.sv.mem).callerStructureFree A C
+  inp.kind.Safe r.sv.L.count r.sv.L.written A C
 
 /-- No step goes past the bounds. -/
 def Bounded : Prop :=
-  inputsFit r.sv.L r.sv.lf = true ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (StaysWithin r.sv.L)
+  inputsFit r.sv.L r.sv.lf = true ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (StaysWithin r.sv.L.count r.sv.L.written)
 
 theorem bounded_of (t : r.Trusted) (hb : r.read.boundsUnsat = true ∧ r.fits = true) : r.Bounded :=
   ⟨r.sv.fits_eq ▸ hb.2, r.read.stays t hb.1⟩
@@ -445,7 +445,7 @@ theorem bounded_of (t : r.Trusted) (hb : r.read.boundsUnsat = true ∧ r.fits = 
 def Proves : Target → Prop
   | .fault g => r.Bounded ∧ ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (NoFault g)
   | .deadline n => ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ r.Bounded ∧
-    ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (KeepsDeadline r.sv.L deadline)
+    ∀ inp ∈ r.Kinds, r.Safe inp (fun _ _ => True) (KeepsDeadline r.sv.L.count deadline)
   | .behavior _ => False
 
 /-- What prove's verdict on the target within the bounds rests on. -/
@@ -453,7 +453,7 @@ def ProvesWithin : Target → Prop
   | .fault g => ∀ inp ∈ r.Kinds, r.Safe inp (StepFits r.sv.L r.sv.v) (NoFault g)
   | .deadline n => ∃ j : Fin r.sv.v.deadlines.length, r.sv.v.deadlines[j].name = n ∧
     ∀ inp ∈ r.Kinds, r.Safe inp (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
-      (DeadlineStepFits r.sv.L r.sv.v.deadlines[j] s x ∨ (r.read.deadline j).1.boundsUnsat = true)) (KeepsDeadline r.sv.L r.sv.v.deadlines[j])
+      (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ (r.read.deadline j).1.boundsUnsat = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j])
   | .behavior _ => False
 
 /-- What prove's unreachable verdict on the target rests on. -/
@@ -481,10 +481,10 @@ theorem Bounded.within (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step
 /-- A step of a run within the written bounds is in the scope, or it answers no request. -/
 theorem Bounded.inScope_or (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) {x : Input r.sv.v} (hxb : r.sv.L.written.input x = true) :
-    InScope r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
+    InScope r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
       step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
         ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩ :=
-  Smt.inScope_or (r.c.checked r.sv.v r.sv.mem) h.1 (kept is hvalid) (h.within is hvalid hib) hxb
+  Smt.inScope_or (r.c.checked r.sv.v r.sv.mem) r.sv.coded h.1 (kept is hvalid) (h.within is hvalid hib) hxb
 
 theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf : g.covers f = true)
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
@@ -525,7 +525,7 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
+    (hx : x.Fits r.sv.L.count)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   noFault_of_kinds (r.c.checked r.sv.v r.sv.mem) r.sv.senv r.sv.coded (fun inp hm _ => h inp hm)
@@ -535,7 +535,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
     (unproved : List Target) :
     ∃ j : Fin r.sv.v.deadlines.length, r.sv.v.deadlines[j].name = n ∧ ∀ xs,
       (∀ a ∈ targetAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
-      Step.EachStep (DeadlineScope r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree r.sv.v.deadlines[j]
+      Step.EachStep (DeadlineScope r.sv.L r.sv.v.deadlines[j]
           (r.read.boundsUnsat = true) ((r.read.deadline j).1.boundsUnsat = true))
         (Step.State.init r.sv.v) xs →
       ¬ r.sv.v.deadlines[j].Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
@@ -549,7 +549,7 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
+    (hx : x.Fits r.sv.L.count)
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
   let ⟨hvalid, hno⟩ := deadAssumes_run has

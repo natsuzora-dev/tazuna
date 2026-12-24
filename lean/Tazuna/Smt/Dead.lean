@@ -272,9 +272,11 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
     {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v)) {gs : List BehaviorTarget} {j : Nat} (hj : j < gs.length)
     (hg : gs[j].byQuery = false) {A : State v → Input v → Prop}
     (hl : ∀ s x, A s x → ShowsObligation L gs j chk senv coded (StepFits L v s x) inp) :
-    inp.kind.Safe L lf chk.callerStructureFree A (Unshown gs[j]) := by
+    inp.kind.Safe L.count L.written A (Unshown gs[j]) := by
   intro s x h hof hA hno
-  obtain ⟨_, hivs⟩ := Option.isSome_iff_exists.1 h.fits
+  rcases inputVals_of_fits chk coded h.kept h.fits with hv | hu
+  case inr => exact unshown_idle hg (.inr ⟨_, hu⟩) hno
+  obtain ⟨_, hivs⟩ := Option.isSome_iff_exists.1 hv
   rcases reached_kind chk senv h.kept h.within x hivs h.written with ⟨inp', hm', hof', M, r⟩ | ⟨-, -, -, halt⟩
   · cases proveInputs_unique hm hm' (hof.unique hof')
     obtain ⟨hor, hshow⟩ := hl s x hA
@@ -297,8 +299,8 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
 
 theorem unshown_of_kinds {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (coded : StateCoded L lf)
     {g : BehaviorTarget} (hg : g.byQuery = false) {A : State v → Input v → Prop}
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Safe L lf chk.callerStructureFree A (Unshown g))
-    {s : State v} {x : Input v} (h : InScope L chk.callerStructureFree s x) (hA : A s x) : Unshown g s x := by
+    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Safe L.count L.written A (Unshown g))
+    {s : State v} {x : Input v} (h : InScope L.count L.written s x) (hA : A s x) : Unshown g s x := by
   rcases step_covered chk senv coded h with ⟨inp, hm, hof⟩ | ⟨-, -, halt⟩
   · exact hl inp hm s x h hof hA
   · exact unshown_idle hg halt

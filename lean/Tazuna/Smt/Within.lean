@@ -106,6 +106,15 @@ structure Within {v : ServiceV T} (S : Ty → Nat) (w : Written) (s : State v) :
   slots : s.pending.length ≤ S pendingTable
   written : w.state s = true
 
+/-- Every collection the input holds has at most the items `S` gives its type. A query's are not looked at, as prove asks nothing
+about its step. -/
+def _root_.Tazuna.Ir.Input.Fits {v : ServiceV T} (S : Ty → Nat) : Input v → Prop
+  | .command i caller payload => FitsV S v.caller caller ∧ FitsV S (v.commands.get i).payload payload
+  | .response _ ⟨t, value⟩ => FitsV S t value
+  | .event i value => FitsV S (v.subscriptions.get i).event value
+  | .timer t => FitsV S (v.machines.get t.machine).key t.key
+  | .query .. | .clock _ => True
+
 section
 variable {S : Ty → Nat} {ds : List (String × ExternalHandle)} {e : Ty}
 

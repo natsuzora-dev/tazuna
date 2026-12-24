@@ -52,6 +52,9 @@ abbrev shapeAt {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).leng
 abbrev shape {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : PendingShape T v.declared v.event :=
   lf.shapes.get (lf.shapeAt k)
 
+theorem shape_eq {v : ServiceV T} (lf : LayoutFacts v) (k : Fin (Ir.shapes v).length) : lf.shape k = (Ir.shapes v).get k := by
+  simp [shape, lf.shapes_eq]
+
 theorem mem_shapes {v : ServiceV T} (lf : LayoutFacts v) {sh : PendingShape T v.declared v.event} (h : sh ∈ lf.shapes) :
     sh ∈ Ir.shapes v :=
   lf.shapes_eq ▸ h
