@@ -32,7 +32,7 @@ which a trace knows by its name. The two never meet, so no fresh id equals an ou
 inductive IdV where
   | fresh (step : Nat) (label : Str)
   | named (name : Str)
-deriving DecidableEq, Repr, Inhabited
+deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- A carrier type with Gleam's `==` on it. -/
 abbrev Carrier := (α : Type) × (α → α → Bool)

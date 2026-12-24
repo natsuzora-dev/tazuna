@@ -52,8 +52,16 @@ def anonNames (named : List Str) (count : Nat) : List Str :=
       if named.contains (Ir.nameStr k) then go fuel (n + 1) (k + 1) else Ir.nameStr k :: go fuel n (k + 1)
   go (count + named.length) count 0
 
-def Node.ids (sc : Tries T) (n : Node v) (count : Nat) : List IdV :=
-  n.shown ++ sortIds ((stateLeaves idLeaf n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
+/-- What the values tried at a node are drawn from, but for the model's: the ids shown so far, the named ids its state
+holds, and the instants. -/
+structure Drawn where
+  shown : List IdV
+  named : List IdV
+  instants : List Int
+deriving DecidableEq, Hashable
+
+def Drawn.ids (sc : Tries T) (d : Drawn) (count : Nat) : List IdV :=
+  d.shown ++ sortIds (d.named ++ (sc.named ++ anonNames sc.named count).map .named)
 
 def Node.held (n : Node v) : List Int :=
   let s := n.state
@@ -158,6 +166,9 @@ def Node.clockTimes (sc : Tries T) (n : Node v) : List Int :=
   (((around (now :: sc.scope.advances.map (now + ·) ++ spread sc.lengths n.held)).map (max now)).mergeSort
     (· ≤ ·)).eraseDups
 
+def Node.drawn (sc : Tries T) (n : Node v) : Drawn :=
+  ⟨n.shown, sortIds ((stateLeaves idLeaf n.state).filter IdV.isNamed), n.times sc⟩
+
 theorem times_cover (sc : Tries T) (n : Node v) (x : Int) :
     ∃ c ∈ n.times sc, ∀ q ∈ spread sc.lengths (n.state.now :: n.held), (x < q ↔ c < q) ∧ (q < x ↔ q < c) :=
   around_cover (by simp [spread]) x
@@ -203,13 +214,13 @@ def strPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValueP
 
 def datePool (vs : ValuesV Nat) : ValuePool Int := ValuePool.of (· ≤ ·) [] vs.dates
 
-def domainOf (sc : Tries T) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
+def domainOf (v : ServiceV T) (sc : Tries T) (d : Drawn) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
   let vs := valuesOf v sc.scope kind owner name
   let ls := sc.limitsOf kind name
   { ints := fun p => (intPool vs ls p).all (· ≤ ·), strs := fun p => (strPool vs ls p).all strLe,
     dates := fun _ => (datePool vs).all (· ≤ ·),
-    ids := n.ids sc vs.outsideIds, instants := times, items := sc.scope.maxItems }
+    ids := d.ids sc vs.outsideIds, instants := d.instants, items := sc.scope.maxItems }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand
@@ -346,24 +357,27 @@ def timerLines (n : Node v) : List (Input v) :=
   (List.finRange v.machines.length).flatMap fun j =>
     ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
-def inputsOf (sc : Tries T) (n : Node v) : List (Input v) :=
-  let s := n.state
-  let ts := n.times sc
-  let commands := (List.finRange v.commands.length).flatMap fun i =>
-    let d := domainOf sc n ts .command none (v.commands.get i).name
-    (cands d .caller v.caller).flatMap fun c => (cands d .payload (v.commands.get i).payload).map (.command i c ·)
-  let queries := (List.finRange v.queries.length).flatMap fun i =>
-    let d := domainOf sc n ts .query none (v.queries.get i).name
-    (cands d .caller v.caller).flatMap fun c => (cands d .payload (v.queries.get i).payload).map (.query i c ·)
-  let responses := s.pending.flatMap fun p =>
+/-- The commands and queries tried where values are drawn from `d`. -/
+def asked (v : ServiceV T) (sc : Tries T) (d : Drawn) : List (Input v) :=
+  ((List.finRange v.commands.length).flatMap fun i =>
+    let dom := domainOf v sc d .command none (v.commands.get i).name
+    (cands dom .caller v.caller).flatMap fun c => (cands dom .payload (v.commands.get i).payload).map (.command i c ·)) ++
+  (List.finRange v.queries.length).flatMap fun i =>
+    let dom := domainOf v sc d .query none (v.queries.get i).name
+    (cands dom .caller v.caller).flatMap fun c => (cands dom .payload (v.queries.get i).payload).map (.query i c ·)
+
+/-- The other inputs tried at the node: responses, events, clock lines and timer lines. -/
+def arriving (sc : Tries T) (n : Node v) (d : Drawn) : List (Input v) :=
+  let responses := n.state.pending.flatMap fun p =>
     let t := responseTy p.request.result p.request.rejection
-    (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .payload t).map fun x =>
+    (cands (domainOf v sc d (requestKind p.request) (some p.external) p.request.name) .payload t).map fun x =>
       .response p.id ⟨t, x⟩
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
-    (cands (domainOf sc n ts .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name) .payload
+    (cands (domainOf v sc d .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name) .payload
       (v.subscriptions.get i).event).map (.event i ·)
-  commands ++ queries ++ responses ++ events ++
-    (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n
+  responses ++ events ++ (n.clockTimes sc).map (fun t => .clock (t - n.state.now).toNat) ++ timerLines n
+
+def inputsOf (sc : Tries T) (n : Node v) : List (Input v) := asked v sc (n.drawn sc) ++ arriving sc n (n.drawn sc)
 
 section
 variable (w : Written)
@@ -521,14 +535,12 @@ def keep (cap : Nat) (ps : List (Input v)) (x : Input v) (st : BfsState v) :
 set_option linter.tazuna.silentDefault false in
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
-    (nk : ErlangTerm) (st : BfsState v)
-    (x : Input v) : BfsState v :=
-  let mv := move w n x
+/-- The search's state with what the input `x` did at the node of index `i`, path `ps` and key `nk`: its move, the node it
+moves to with its key, and its kind. -/
+def record (cap k i : Nat) (ps : List (Input v)) (nk : ErlangTerm) (st : BfsState v) (x : Input v) (mv : Move v)
+    (next : Option (Node v × ErlangTerm)) (kind : Option InputKind) : BfsState v :=
   let hit : Hit v := ⟨k + 1, ps, x⟩
-  let next := mv.next.map fun n' => (n', n'.key)
   let kept := keep cap ps x st next
-  let kind := inputKind v n.state x
   { nodes := kept.1, seen := kept.2.1, classes := (classes v x mv.result).foldl (addHit hit) st.classes,
     faults := match mv.result.outcome with
       | .halted (.fault f) => addHit hit st.faults f
@@ -546,6 +558,11 @@ def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : 
         let ks := kindsAt st.pairOut nk
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
+
+def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v) (nk : ErlangTerm)
+    (st : BfsState v) (x : Input v) : BfsState v :=
+  let mv := move w n x
+  record cap k i ps nk st x mv (mv.next.map fun n' => (n', n'.key)) (inputKind v n.state x)
 
 def level [Runnable v] (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
@@ -587,14 +604,15 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (NodeStep
         | none => acc.insert (e.kind, b) e.step) acc) acc
     | none => acc) {}
 
-def bfs (v : ServiceV T) [Runnable v] (w : Written) (sc : Tries T) (depth cap : Nat) :
-    Found v :=
+def foundOf (l : Levels v) : Found v :=
+  { classes := l.st.classes.toList
+    faults := l.st.faults.toList
+    deadlines := l.st.deadlines.toList.mergeSort fun a b => a.1 ≤ b.1
+    pairs := kindPairs l.st
+    coverage := { depth := l.covered, stopped := l.stopped, levels := l.sizes.toList, stepsRun := l.st.stepsRun } }
+
+def bfs (v : ServiceV T) [Runnable v] (w : Written) (sc : Tries T) (depth cap : Nat) : Found v :=
   let st0 := BfsState.init v
-  let ⟨st, sizes, covered, stopped⟩ := levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
-  { classes := st.classes.toList
-    faults := st.faults.toList
-    deadlines := st.deadlines.toList.mergeSort fun a b => a.1 ≤ b.1
-    pairs := kindPairs st
-    coverage := { depth := covered, stopped, levels := sizes.toList, stepsRun := st.stepsRun } }
+  foundOf (levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size])
 
 end Tazuna.Explore

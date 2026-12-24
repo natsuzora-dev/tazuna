@@ -344,23 +344,25 @@ end Domain
 section Nodes
 variable {v : ServiceV T} {R : Renaming}
 
-theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries T) (count : Nat) :
+structure DrawnRel (P : ValRen) (a b : Drawn) : Prop where
+  shown : Forall2 (IdV.Rel P) a.shown b.shown
+  named : Forall2 (IdV.Rel P) a.named b.named
+  instants : Forall2 (P.point .ms) a.instants b.instants
+
+theorem ids_rel (hmo : R.ctr.Mono) {a b : Drawn} (h : DrawnRel R.ctr a b) (sc : Tries T) (count : Nat) :
     Forall2 (IdV.Rel R.ctr) (a.ids sc count) (b.ids sc count) := by
   have hc : ∀ x ∈ (sc.named ++ anonNames sc.named count).map IdV.named, IdV.Rel R.ctr x x := fun x hx => by
     obtain ⟨s, -, rfl⟩ := List.mem_map.1 hx
     exact .inl ⟨s, rfl, rfl⟩
-  have hs := sortIds_rel hmo ((Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
-    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateLeaves_rel idLeaf_rel h.state)).append
-    (Multi.of_forall2 (forall2_refl_of hc)))
-  exact forall2_append h.shown hs
+  exact forall2_append h.shown
+    (sortIds_rel hmo ((Multi.of_forall2 h.named).append (Multi.of_forall2 (forall2_refl_of hc))))
 
 theorem point_add {P : ValRen} {a b : Int} (h : P.point .ms a b) (w : Int) : P.point .ms (a + w) (b + w) :=
   ValRen.point_ms_of (by rw [ValRen.point_ms_eq h]; omega)
 
-theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries T) {ts ts' : List Int}
-    (ht : Forall2 (R.ctr.point .ms) ts ts') (kind : DeclKind) (owner : Option String) (name : String) :
-    DomRel R.ctr (domainOf sc a ts kind owner name) (domainOf sc b ts' kind owner name) :=
-  ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
+theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Drawn} (h : DrawnRel R.ctr a b) (sc : Tries T) (kind : DeclKind)
+    (owner : Option String) (name : String) : DomRel R.ctr (domainOf v sc a kind owner name) (domainOf v sc b kind owner name) :=
+  ⟨rfl, rfl, rfl, ids_rel hmo h sc _, h.instants, rfl⟩
 
 theorem timers_rel {data data' : v.data.den0 T} (hdata : Ty.rel0 R.ctr v.data data data') :
     {ms : List (MachineV T v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
@@ -523,22 +525,28 @@ theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht :
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
 
+theorem drawn_rel (ho : v.Equivariant) (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
+    DrawnRel R.ctr (a.drawn sc) (b.drawn sc) :=
+  ⟨h.shown, sortIds_rel hmo (Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
+    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateLeaves_rel idLeaf_rel h.state)),
+    times_rel ho sc h⟩
+
 theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
     (hmo : R.ctr.Mono) (sc : Tries T) {a b : Node v} (ha : PendingInv a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
   have hcaller := hw _ Trace.caller_wire
-  have hts := times_rel ho sc h
-  unfold inputsOf
+  have hd := drawn_rel ho hmo sc h
+  unfold inputsOf asked arriving
   simp only
-  refine forall2_append (forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
-    (forall2_map2 (fun _ _ ht => .clock (point_advance h.state ht)) (clockTimes_rel ho sc h))) (timerLines_rel ho h)
+  refine forall2_append (forall2_append ?_ ?_) (forall2_append (forall2_append (forall2_append ?_ ?_)
+    (forall2_map2 (fun _ _ ht => .clock (point_advance h.state ht)) (clockTimes_rel ho sc h))) (timerLines_rel ho h))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .command none (v.commands.get i).name
+    have hd := domainOf_rel (v := v) hmo hd sc .command none (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Renaming.command i hc hx)
       (cands_rel hd _ _ (hw _ (Trace.command_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .query none (v.queries.get i).name
+    have hd := domainOf_rel (v := v) hmo hd sc .query none (v.queries.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Renaming.query i hc hx)
       (cands_rel hd _ _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.pending
@@ -549,10 +557,10 @@ theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
     cases hext
     cases hreq with
     | mk name payload result rejection hval hholds hon =>
-      exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
+      exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo hd sc _ _ name.name) _ _
         (responseTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name
+    have hd := domainOf_rel (v := v) hmo hd sc .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs

@@ -181,19 +181,19 @@ theorem visit_pairs [Runnable v] :
     (∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
       b ∈ kindsAt (visit w cap k i ps n n.key st x).pairOut n.key) := by
   refine ⟨fun key e he => ?_, fun key b hb => ?_, fun a n' hk ho hn hne => ?_, fun b hk hf => ?_⟩
-  · simp only [visit]
+  · simp only [visit, record]
     split
     · split
       · exact he
       · exact mem_kindsAt_append he
     · exact he
-  · simp only [visit]
+  · simp only [visit, record]
     split
     · split
       · exact hb
       · exact mem_kindsAt_append hb
     · exact hb
-  · simp only [visit, hk, ho, hn, Option.map]
+  · simp only [visit, record, hk, ho, hn, Option.map]
     split
     · rename_i hc
       have hany : (kindsAt st.pairIn n'.key).any (·.kind == a) = true := by
@@ -201,7 +201,7 @@ theorem visit_pairs [Runnable v] :
       obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hany
       exact ⟨e, he, by simpa using hea⟩
     · exact ⟨⟨a, i, ps, x⟩, mem_kindsAt_append_self, rfl⟩
-  · simp only [visit, hk, hf, Bool.not_true, Bool.false_or]
+  · simp only [visit, record, hk, hf, Bool.not_true, Bool.false_or]
     split
     · next hc => simpa using hc
     · exact mem_kindsAt_append_self
@@ -233,7 +233,7 @@ theorem visit_spec [Runnable v] (hg : Good w sc st) (hn : ∃ k, Reach w sc k n)
         exact addHit_self _ _ _
       | _ => exact ⟨fun _ h => h, fun _ h => nomatch h⟩
   have hk := keep_spec (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next
-  unfold visit at p1 p2 p3 p4 ⊢
+  unfold visit record at p1 p2 p3 p4 ⊢
   dsimp only at p1 p2 p3 p4 ⊢
   obtain ⟨hk1, hk2, hk3, hk4⟩ := hk
   refine ⟨⟨fun key hkey => ?_, fun j hj => ?_⟩,

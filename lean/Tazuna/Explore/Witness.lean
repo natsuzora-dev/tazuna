@@ -159,25 +159,25 @@ theorem cands_ids (d : Domain) (p : Place) : (t : Ty) → ∀ y ∈ cands (T := 
       (view_mem_altChoices z hz) i hi
 termination_by t => t.size T
 
-theorem nodeIds_shown {n : Node v} {count : Nat} {i : IdV} (h : i ∈ n.ids sc count) :
+theorem nodeIds_shown {n : Node v} {count : Nat} {i : IdV} (h : i ∈ (n.drawn sc).ids sc count) :
     i ∈ n.shown ∨ IdV.isNamed i = true := by
-  simp only [Node.ids, sortIds, List.mem_append, List.mem_eraseDups, List.mem_mergeSort, List.mem_filter,
+  simp only [Drawn.ids, Node.drawn, sortIds, List.mem_append, List.mem_eraseDups, List.mem_mergeSort, List.mem_filter,
     List.mem_map] at h
   rcases h with h | ⟨-, h⟩ | ⟨s, -, rfl⟩
   · exact .inl h
   · exact .inr h
   · exact .inr rfl
 
-theorem domainIds_shown {n : Node v} {ts : List Int} {kind : DeclKind} {owner : Option String} {name : String}
-    {p : Place} {t : Ty} {y : t.den0 T} (hy : y ∈ cands (domainOf sc n ts kind owner name) p t) :
+theorem domainIds_shown {n : Node v} {kind : DeclKind} {owner : Option String} {name : String}
+    {p : Place} {t : Ty} {y : t.den0 T} (hy : y ∈ cands (domainOf v sc (n.drawn sc) kind owner name) p t) :
     ∀ i ∈ Ir.idsOf t y, i ∈ n.shown ∨ IdV.isNamed i = true :=
   fun i hi => nodeIds_shown (cands_ids _ p t y hy i ((idsOf_perm t y).mem_iff.1 hi))
 
 theorem inputs_shown {n : Node v} (hn : StateIds (fun i => IdV.isNamed i = true ∨ i ∈ n.shown) n.state) {x : Input v}
     (hx : x ∈ inputsOf sc n) : ∀ i ∈ x.ids, i ∈ n.shown ∨ IdV.isNamed i = true := by
   intro i hi
-  simp only [inputsOf, List.mem_append, List.mem_flatMap, List.mem_map] at hx
-  rcases hx with ((((⟨j, -, c, hc, inp, hinp, rfl⟩ | ⟨j, -, c, hc, inp, hinp, rfl⟩) | ⟨p, -, y, hy, rfl⟩) |
+  simp only [inputsOf, asked, arriving, List.mem_append, List.mem_flatMap, List.mem_map] at hx
+  rcases hx with (⟨j, -, c, hc, inp, hinp, rfl⟩ | ⟨j, -, c, hc, inp, hinp, rfl⟩) | ((⟨p, -, y, hy, rfl⟩ |
     ⟨j, -, y, hy, rfl⟩) | ⟨t, -, rfl⟩) | hcl
   · simp only [Input.ids, List.mem_append] at hi
     exact hi.elim (domainIds_shown hc i) (domainIds_shown hinp i)
@@ -450,7 +450,7 @@ theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List
   have hseen := (keep_spec (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next).1
   have hhit : ∀ P : Node v → Input v → Prop, P n x → HitAt w sc ⟨k + 1, ps, x⟩ P := fun _ hp => ⟨n, hw, hx, hp⟩
   have hcases := keep_cases (cap := cap) (ps := ps) (x := x) (st := st) (move w n x).next
-  unfold visit
+  unfold visit record
   dsimp only
   refine ⟨⟨fun j hj => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun key e he => ?_, fun key b hb => ?_⟩,
     hseen⟩

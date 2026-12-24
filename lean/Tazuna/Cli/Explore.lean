@@ -1,6 +1,6 @@
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Target
-import Tazuna.Explore.Witness
+import Tazuna.Explore.Run
 
 namespace Tazuna.Cli
 
@@ -323,15 +323,16 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
       continue
     let sc := (cm.scope v sv.mem).1
     let tries := triesOf r.spec.load.rooted.root sc v
-    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _, rfl,
+    let chk := c.checked v sv.mem
+    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _,
+      bfsRun_eq chk sv.sound.equivariant sv.L.written tries sc.maxDepth sc.maxStates,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
-      IdFacts.of (c.checked v sv.mem) sv.sound.equivariant⟩
+      IdFacts.of chk sv.sound.equivariant⟩
     let found := e.found
     let cov := found.coverage
     states := states + cov.levels.sum
     stepsRun := stepsRun + cov.stepsRun
     let caps := exploreCaps name tries
-    let chk := c.checked v sv.mem
     let firing := v.timerAssumptions
     let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
       match hm : e.found.pairs.get? (a, b) with
