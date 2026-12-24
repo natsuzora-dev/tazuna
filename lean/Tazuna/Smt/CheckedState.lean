@@ -103,7 +103,7 @@ theorem stepTys_has (hk : Checked v) (lf : LayoutFacts v) :
       simp only [MachineV.table, Ty.sorted_table, Bool.and_eq_true] at h
       simp [h.1]
     · simp [hev]
-  exact fun t ht => ofService_has lf sl t (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
+  exact fun t ht => ofService_has lf sl t (mem_layoutTys.2 ⟨List.mem_append_left _ (List.mem_append_left _ ht), hsort t ht⟩)
 
 /-- An input's types have SMT values: check has each cross the wire. -/
 theorem inputTys_embeddable (hk : Checked v) {lf : LayoutFacts v} : ∀ t ∈ inputTys lf, t.embeddable T = true := by
@@ -130,7 +130,7 @@ theorem inputTys_has (hk : Checked v) (lf : LayoutFacts v) : ∀ t ∈ inputTys 
   intro t ht
   have he := sorted_of_embeddable t (inputTys_embeddable hk t ht)
   have put : t.within T.has = true → t ∈ stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf) → (Layout.ofService lf sl).Has T t := fun hw hm =>
-    lf.has_pull (ofService_has lf sl t (List.mem_filter.2 ⟨hm, sortable_of_sorted _ (lf.ofPush ((Ty.sorted_push _ hw).trans he))⟩))
+    lf.has_pull (ofService_has lf sl t (mem_layoutTys.2 ⟨hm, sortable_of_sorted _ (lf.ofPush ((Ty.sorted_push _ hw).trans he))⟩))
   simp only [inputTys, List.mem_append, List.mem_cons, List.mem_map] at ht
   rcases ht with (((rfl | ⟨x, hx, rfl⟩) | ⟨sh, hsh, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨m, hm, rfl⟩
   · exact put lf.tys.caller (by simp [stepTys])

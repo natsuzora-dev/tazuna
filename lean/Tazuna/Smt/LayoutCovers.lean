@@ -96,9 +96,6 @@ theorem allSorted_addTys (F : Ty → List (List Ty)) (L : LayoutTypes) (hL : All
 
 end LayoutTypes
 
-theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
-  ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
-
 theorem mem_eventTys {v : ServiceV T} {Γ : List Ty} {u e : Ty} {s : StructureFreeSite T Γ (.fn [u] (.list e))}
     {S : List (AnySite T)} (h : s.any ∈ S) : e ∈ eventTys v S := by
   rw [mem_dedupBy ty_same_iff]
@@ -214,7 +211,7 @@ theorem sorted_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.sp
     (fun e fs hfs => by
       obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
       exact requestKinds_sorted lf _ (RequestKinds.mem_ofEvent.1 hk))
-    _ fun t ht => (List.mem_filter.1 ht).2
+    _ fun t ht => (mem_layoutTys.1 ht).2
   requests k hk := by
     have hs := k.2.fields_isStructureFree
     simp only [Ty.isStructureFree_tuple, Ty.isStructureFrees_iff] at hs ⊢
@@ -240,7 +237,7 @@ theorem stepEnv_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.s
   have hpd := defaultT_isSome (t := pendingEntry) hL hpt.2.1
     (sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1))
   obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (LayoutTypes.HasWith_adt.1 (ofService_has lf sl (Ty.option (.point .ms))
-    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2
+    (mem_layoutTys.2 ⟨List.mem_append_right _ (by simp [useTys]), by simp [Ty.sortable, Ty.option]⟩))).2
   unfold StepEnv.of
   split
   · exact soundG_bind (soundG_orGap hd) fun _ _ _ => soundG_bind (soundG_orGap hpd) fun _ _ _ =>
@@ -356,7 +353,7 @@ theorem LayoutFacts.avail_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout
 theorem avail_layout {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) {u : Ty}
     (hu : u ∈ stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf)) :
     Avail (Layout.ofService lf sl) lf.table u :=
-  fun hs => ofService_has lf sl u (List.mem_filter.2 ⟨hu, sortable_of_sorted u hs⟩)
+  fun hs => ofService_has lf sl u (mem_layoutTys.2 ⟨hu, sortable_of_sorted u hs⟩)
 
 /-- A type of the service's step within the spec's table is available in its layout under that table. -/
 theorem avail_ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) {u : Ty}

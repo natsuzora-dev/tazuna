@@ -50,6 +50,9 @@ theorem requests_mem_stepTys {v : ServiceV T} {m : MachineV T v.data v.event} (h
 @[irreducible] def reachTys (U : ProgramUses T) (v : ServiceV T) : List Ty :=
   (rootFuns v).flatMap fun r => r.2.Γ ++ r.2.row U.tys.1
 
+theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
+  ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
+
 /-- The event types of the service `v` whose functions reach the sites `S`. -/
 abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
   dedupBy (fun a b => (Ty.same a b).isSome)
@@ -139,12 +142,19 @@ def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : RequestKinds T) : List Ty 
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++
     K.flatMap (·.2.stepTys)
 
+/-- The types a step of the service meets that have sorts, each once: adding one to a layout walks all its parts. -/
+def layoutTys {v : ServiceV T} (lf : LayoutFacts v) (K : RequestKinds T) : List Ty :=
+  (dedupBy (fun a b => (Ty.same a b).isSome) (stepTys v ++ reachTys lf.uses v ++ useTys lf K)).filter (Ty.sortable lf.table)
+
+theorem mem_layoutTys {v : ServiceV T} {lf : LayoutFacts v} {K : RequestKinds T} {t : Ty} :
+    t ∈ layoutTys lf K ↔ t ∈ stepTys v ++ reachTys lf.uses v ++ useTys lf K ∧ t.sortable lf.table = true := by
+  rw [layoutTys, List.mem_filter, mem_dedupBy ty_same_iff]
+
 /-- The types are read under the service's layout table, so the pending entry's variants are the service's pending
 shapes. -/
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : Layout T :=
   let K := requestKinds lf
-  { toLayoutTypes := LayoutTypes.addTys K.fields lf.table { count := sl.count }
-      ((stepTys v ++ reachTys lf.uses v ++ useTys lf K).filter (Ty.sortable lf.table))
+  { toLayoutTypes := LayoutTypes.addTys K.fields lf.table { count := sl.count } (layoutTys lf K)
     requests := K
     written := sl.written }
 
@@ -152,8 +162,7 @@ def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : Layo
   (LayoutTypes.addTys_le _ _ _ _).count
 
 theorem ofService_has {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) :
-    ∀ t ∈ (stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf)).filter (Ty.sortable lf.table),
-      (Layout.ofService lf sl).Has lf.table t :=
+    ∀ t ∈ layoutTys lf (requestKinds lf), (Layout.ofService lf sl).Has lf.table t :=
   LayoutTypes.addTys_has _ _ _ _
 
 theorem collD_of_has_list {T : TypeTable} {S : Signatures} {L : Layout S} {t : Ty} (h : L.Has T (.list t)) : ∃ x, collD L T (.list t) [t] = .ok x := by

@@ -283,8 +283,7 @@ theorem datatypes_ofService {W : NodeRef → Prop} (c : CheckedSpec T W) {v : Se
       obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
       have h := (sorted_ofService (sl := sl) c hv lf).requests _ (RequestKinds.mem_ofEvent.1 hk)
       exact ⟨LayoutTypes.isStructureFree_of_mem (by simpa using h.2) t ht, Ty.sorteds_iff.1 h.1 t ht⟩)
-    ((stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf)).filter (Ty.sortable lf.table))
-    (fun t ht => (List.mem_filter.1 ht).2)
+    (layoutTys lf (requestKinds lf)) (fun t ht => (mem_layoutTys.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (LayoutTypes.datatype_isSome_iff _ _ q).2 (h q hq))
 
 end Tazuna.Smt
