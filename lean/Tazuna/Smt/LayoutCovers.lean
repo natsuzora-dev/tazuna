@@ -9,10 +9,10 @@ open Tazuna.Ir
 namespace LayoutTypes
 variable {T : TypeTable}
 
-def AllSorted (L : LayoutTypes) (T : TypeTable) : Prop := ∀ p ∈ L.types, p.1.sorted T = true
+def AllSorted (L : LayoutTypes) (T : TypeTable) : Prop := ∀ t ∈ L.types, t.sorted T = true
 
-theorem allSorted_push {L : LayoutTypes} (h : AllSorted L T) {t : Ty} (ht : t.sorted T = true) (n : Nat) :
-    AllSorted (L.push t n) T := by
+theorem allSorted_push {L : LayoutTypes} (h : AllSorted L T) {t : Ty} (ht : t.sorted T = true) :
+    AllSorted (L.push t) T := by
   unfold push; split
   · exact h
   · refine fun p hp => ?_
@@ -25,40 +25,40 @@ theorem sortables_mem : {ts : List Ty} → Ty.sortables T ts = true → ∀ t �
   | _ :: _, h, t, .tail _ ht => by simp only [Ty.sortables, Bool.and_eq_true] at h; exact sortables_mem h.2 t ht
 
 section
-variable {slots : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes}
+variable {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes}
 
 theorem allSorted_addTyWith (hd : ∀ L k a, AllSorted L T → (Ty.dsl k a).sortable T = true → AllSorted (dsl L k a) T) :
-    (L : LayoutTypes) → AllSorted L T → (t : Ty) → t.sortable T = true → AllSorted (addTyWith slots dsl T L t) T
+    (L : LayoutTypes) → AllSorted L T → (t : Ty) → t.sortable T = true → AllSorted (addTyWith dsl T L t) T
   | L, h, .tuple ts, ht => by
     have hs : Ty.sorteds T ts = true := by simpa [Ty.sortable] using ht
     have hm : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sorteds_iff] using hs
     rw [addTyWith_tuple]
     exact allSorted_push (foldlMem_inv (P := (AllSorted · T)) ts L _
-      (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm u hu))) h) (by simpa using hs) _
+      (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm u hu))) h) (by simpa using hs)
   | L, h, .adt i a, ht => by
     have hs : (Ty.adt i a).sorted T = true := by simpa [Ty.sortable] using ht
     have hm : ∀ v ∈ TypeDecl.altsAt T i a, ∀ u ∈ v.tys, u.sorted T = true := by simpa using hs
     rw [addTyWith_adt]
     exact allSorted_push (foldlMem_inv (P := (AllSorted · T)) _ L _ (fun v hv L h =>
       foldlMem_inv (P := (AllSorted · T)) v.tys L _
-        (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm v hv u hu))) h) h) hs _
-  | L, h, .id, _ => by rw [addTyWith]; exact allSorted_push h (by simp) _
+        (fun u hu L h => allSorted_addTyWith hd L h u (sortable_of_sorted u (hm v hv u hu))) h) h) hs
+  | L, h, .id, _ => by rw [addTyWith]; exact allSorted_push h (by simp)
   | L, h, .list t, ht => by
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [hs]) _) (by simpa using hs) _
+      (by simp [hs])) (by simpa using hs)
   | L, h, .bag t, ht => by
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd L h t (sortable_of_sorted t hs))
-      (by simp [hs]) _) (by simpa using hs) _
+      (by simp [hs])) (by simpa using hs)
   | L, h, .table k v, ht => by
     have hs : k.sorted T = true ∧ v.sorted T = true := by simpa [Ty.sortable] using ht
     rw [addTyWith]
     exact allSorted_push (allSorted_push (allSorted_addTyWith hd _ (allSorted_addTyWith hd L h k
       (sortable_of_sorted k hs.1)) v (sortable_of_sorted v hs.2))
-      (by simp [hs]) _) (by simp [hs]) _
+      (by simp [hs])) (by simp [hs])
   | L, h, .fn ps r, ht => by
     simp only [Ty.sortable, Bool.and_eq_true] at ht
     rw [addTyWith_fn]
@@ -71,27 +71,27 @@ termination_by _ _ t => t.size T
 
 theorem allSorted_addTysWith (hd : ∀ L k a, AllSorted L T → (Ty.dsl k a).sortable T = true → AllSorted (dsl L k a) T)
     (L : LayoutTypes) (h : AllSorted L T) (ts : List Ty) (ht : ∀ t ∈ ts, t.sortable T = true) :
-    AllSorted (addTysWith slots dsl T L ts) T :=
+    AllSorted (addTysWith dsl T L ts) T :=
   foldlMem_inv (P := (AllSorted · T)) ts L _ (fun u hu L h => allSorted_addTyWith hd L h u (ht u hu)) h
 
 end
 
-theorem allSorted_fold (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, Ty.sorteds T fs = true) →
-    (L : LayoutTypes) → AllSorted L T → AllSorted (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) T
+theorem allSorted_fold : (fss : List (List Ty)) → (∀ fs ∈ fss, Ty.sorteds T fs = true) →
+    (L : LayoutTypes) → AllSorted L T → AllSorted (fss.foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L) T
   | [], _, _, h => h
-  | fs :: fss, hf, L, h => allSorted_fold slots fss (fun fs' h' => hf fs' (by simp [h'])) _
+  | fs :: fss, hf, L, h => allSorted_fold fss (fun fs' h' => hf fs' (by simp [h'])) _
       (allSorted_addTysWith (fun _ _ _ h _ => h) L h fs fun t ht =>
         sortable_of_sorted t (by have := hf fs (by simp); simp only [Ty.sorteds_iff] at this; exact this t ht))
 
-theorem allSorted_addTys (slots : Ty → Nat) (F : Ty → List (List Ty)) (L : LayoutTypes) (hL : AllSorted L T)
+theorem allSorted_addTys (F : Ty → List (List Ty)) (L : LayoutTypes) (hL : AllSorted L T)
     (hk : ∀ e, ∀ fs ∈ F e, Ty.sorteds T fs = true) (ts : List Ty) (hts : ∀ t ∈ ts, t.sortable T = true) :
-    AllSorted (addTys slots F T L ts) T := by
+    AllSorted (addTys F T L ts) T := by
   unfold addTys
   refine allSorted_addTysWith ?_ L hL ts hts
   intro L' k a h' hka
   split
   · rename_i e
-    exact allSorted_push (allSorted_fold _ _ (hk e) L' h') (by simpa [Ty.sortable] using hka) _
+    exact allSorted_push (allSorted_fold _ (hk e) L' h') (by simpa [Ty.sortable] using hka)
   · exact h'
 
 end LayoutTypes
@@ -210,7 +210,7 @@ theorem requestKinds_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c
 /-- The service's layout is sorted under its layout table (and so under the spec's, `SortedLayout.pull`). -/
 theorem sorted_ofService (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (lf : LayoutFacts v) {sl : Slots v} :
     SortedLayout (Layout.ofService lf sl) lf.table where
-  types := LayoutTypes.allSorted_addTys _ _ {} (fun _ h => absurd h List.not_mem_nil)
+  types := LayoutTypes.allSorted_addTys _ { count := sl.count } (fun _ h => absurd h List.not_mem_nil)
     (fun e fs hfs => by
       obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
       exact requestKinds_sorted lf _ (RequestKinds.mem_ofEvent.1 hk))
@@ -315,8 +315,7 @@ end
 section
 variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
-theorem envCodes_sound {caps : List (Ty × Nat)}
-    (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+theorem envCodes_sound {caps : List (Ty × Nat)} (hc : ∀ u, longestCap caps u ≤ L.count u) :
     (Γ : List Ty) → (hd : Ty.isStructureFrees T Γ = true) → (hf : Ty.holdsFns T Γ = false) → (ρ : Ty.dens T Γ) →
     (∀ u ∈ Γ, Avail L T u) → (∀ p ∈ (Dens.mapMem Γ ρ fun t _ z => Ty.sizes t z).flatten, p ∈ caps) →
     {X : TermTable} → SoundG W (fun σ => CodesOk W L P ds H Γ σ.1.val) (envCodes (L := L) Γ hd hf ρ (t := X))
@@ -329,7 +328,7 @@ theorem envCodes_sound {caps : List (Ty × Nat)}
     have hw := embedT_eq_none.1 hy
     have hh := ha t (by simp) hst
     have he := (embed_iff t hh (embeddable_of_sorted t hst (isStructureFrees_cons hd).1) x).2
-      (fitsV_of_sizes hc t hh (isStructureFrees_cons hd).1 x fun p hp => hs p (by simp [Dens.mapMem_cons, hp]))
+      (fitsV_of_sizes hc t x fun p hp => hs p (by simp [Dens.mapMem_cons, hp]))
     simp [hw] at he
 
 end
@@ -495,7 +494,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (c : CheckedSpec T W) {v : Servi
   have hs : ∀ p ∈ (Dens.mapMem f.Γ (Ty.up _ f.site.hΓ f.env) fun t _ z => Ty.sizes t z).flatten, p ∈ reachCaps v :=
     fun p hp => by
       unfold reachCaps; exact List.mem_flatMap.2 ⟨f.any, hr, by rw [Ty.sizes]; exact hp⟩
-  exact soundG_bind (envCodes_sound (caps_le_ofService lf sl) _ _ _ _
+  exact soundG_bind (envCodes_sound (fun u => by rw [ofService_count]; exact sl.caps u) _ _ _ _
       (fun u hu => avail_root hr u (List.mem_append_left _ hu)
         (Ty.within_tuple.1 f.site.captures.within u hu)) hs) fun _ σ hσ =>
     AnySite.code_ofService c hv f.asSite hr (fun _ _ h => h) hfree _ σ.1 hσ

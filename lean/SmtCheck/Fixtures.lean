@@ -71,8 +71,8 @@ def svcLayout {T : Program} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat) 
     (lits : List (Ty × Nat) := []) : Layout T :=
   let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
   let K := requestKinds lf
-  let types := LayoutTypes.addTys (stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v))
-    K.fields lf.table {} ((stepTys v ++ reachTys lf.uses v ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
+  let types := LayoutTypes.addTys K.fields lf.table
+    { count := stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v) } ((stepTys v ++ reachTys lf.uses v ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))
   { toLayoutTypes := types, requests := K, written := b.written }
 
 def enc {α : Type} (x : Except EncodeGaps α) : Except String α := x.mapError fun r => s!"no encoding: {repr r}"

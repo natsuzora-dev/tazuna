@@ -189,9 +189,8 @@ theorem collD_ok {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d 
 theorem collD_dtOf {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.dtOf c = d :=
   LayoutTypes.dtOf_eq (collD_ok h).1
 
-theorem collD_count {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.count c = n := by
-  obtain ⟨hf, -⟩ := collD_ok h
-  simp [LayoutTypes.count, hf]
+theorem collD_count {L : LayoutTypes} {T : TypeTable} {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L T c item = .ok (d, n, dt)) : L.count c = n :=
+  LayoutTypes.count_of_find (collD_ok h).1
 
 theorem foldl_add (acc : Int) (l : List Int) : l.foldl (· + ·) acc = acc + l.sum := by
   induction l generalizing acc with

@@ -32,8 +32,8 @@ theorem mapM_mapM_isSome {α β : Type} (f : α → Option β) (vs : List (List 
     (vs.mapM (fun fs : List α => fs.mapM f)).isSome = true ↔ ∀ fs ∈ vs, ∀ u ∈ fs, (f u).isSome = true := by
   rw [mapM_isSome_iff]; exact forall₂_congr fun fs _ => mapM_isSome_iff f fs
 
-theorem datatype_isSome_iff (F : Ty → List (List Ty)) (L : LayoutTypes) (t : Ty) (n : Nat) :
-    (L.datatype? F T (t, n)).isSome = true ↔ L.DatatypeCondition F T t := by
+theorem datatype_isSome_iff (F : Ty → List (List Ty)) (L : LayoutTypes) (t : Ty) :
+    (L.datatype? F T t).isSome = true ↔ L.DatatypeCondition F T t := by
   cases t with
   | tuple ts =>
     simp only [datatype?, DatatypeCondition]
@@ -73,10 +73,10 @@ theorem datatypeCondition_le {L L' : LayoutTypes} (h : Le L L') : (t : Ty) → L
 
 theorem sort?_bool (L : LayoutTypes) : (L.sort? Ty.bool).isSome = true := rfl
 
-def DatatypesOk (F : Ty → List (List Ty)) (L : LayoutTypes) (T : TypeTable) : Prop := ∀ p ∈ L.types, L.DatatypeCondition F T p.1
+def DatatypesOk (F : Ty → List (List Ty)) (L : LayoutTypes) (T : TypeTable) : Prop := ∀ t ∈ L.types, L.DatatypeCondition F T t
 
-theorem datatypesOk_push {L : LayoutTypes} (h : DatatypesOk F L T) (t : Ty) (n : Nat) (ht : (L.push t n).DatatypeCondition F T t) :
-    DatatypesOk F (L.push t n) T := by
+theorem datatypesOk_push {L : LayoutTypes} (h : DatatypesOk F L T) (t : Ty) (ht : (L.push t).DatatypeCondition F T t) :
+    DatatypesOk F (L.push t) T := by
   intro p hp
   unfold push at hp ht ⊢
   split at hp
@@ -84,7 +84,7 @@ theorem datatypesOk_push {L : LayoutTypes} (h : DatatypesOk F L T) (t : Ty) (n :
   · rename_i hs
     simp only [hs, Bool.false_eq_true, ↓reduceDIte] at ht ⊢
     rcases List.mem_append.1 hp with hp | hp
-    · exact datatypeCondition_le (push_le L t n |> fun hl => by unfold push at hl; simpa [hs] using hl) _ (h p hp)
+    · exact datatypeCondition_le (push_le L t |> fun hl => by unfold push at hl; simpa [hs] using hl) _ (h p hp)
     · simp only [List.mem_singleton] at hp; subst hp; exact ht
 
 /-- A fact of each item that later layouts keep holds of every item after the fold adds them in turn. -/
@@ -99,15 +99,15 @@ theorem foldlMem_mem {α : Type} (P : α → LayoutTypes → Prop) (hP : ∀ x L
     · exact foldlMem_mem P hP ys _ (fun z _ L => hle z _ L) (fun z _ L => hx z _ L) _ x hm
 
 section
-variable {slots : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} (ok : Ty → Prop)
+variable {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} (ok : Ty → Prop)
 
 theorem addTyWith_sort?
     (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true) (L : LayoutTypes)
-    (t : Ty) (hok : ok t) (ht : t.sorted T = true) : ((addTyWith slots dsl T L t).sort? t).isSome = true := by
+    (t : Ty) (hok : ok t) (ht : t.sorted T = true) : ((addTyWith dsl T L t).sort? t).isSome = true := by
   cases t with
-  | tuple => rw [addTyWith_tuple]; exact sort?_of_find _ ht (find?_push _ _ _)
-  | adt => rw [addTyWith_adt]; exact sort?_of_find _ ht (find?_push _ _ _)
-  | id | list | bag | table => rw [addTyWith]; exact sort?_of_find _ ht (find?_push _ _ _)
+  | tuple => rw [addTyWith_tuple]; exact sort?_of_find _ ht (find?_push _ _)
+  | adt => rw [addTyWith_adt]; exact sort?_of_find _ ht (find?_push _ _)
+  | id | list | bag | table => rw [addTyWith]; exact sort?_of_find _ ht (find?_push _ _)
   | dsl k a =>
     by_cases hk : ∃ e, k = .request ∧ a = [e]
     · obtain ⟨e, rfl, rfl⟩ := hk
@@ -121,7 +121,7 @@ theorem addTyWith_sort?
 theorem foldlMem_sort? (hd : ∀ L k a, Le L (dsl L k a))
     (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true)
     (L : LayoutTypes) (ts : List Ty) :
-    ∀ t ∈ ts, ok t → t.sorted T = true → ((foldlMem ts L fun u _ L => addTyWith slots dsl T L u).sort? t).isSome = true :=
+    ∀ t ∈ ts, ok t → t.sorted T = true → ((foldlMem ts L fun u _ L => addTyWith dsl T L u).sort? t).isSome = true :=
   foldlMem_mem (fun t L => ok t → t.sorted T = true → (L.sort? t).isSome = true)
     (fun _ _ _ h hp ho hs => sort?_isSome_le h _ (hp ho hs)) ts _ (fun u _ L => addTyWith_le hd L u)
     (fun u _ L => addTyWith_sort? ok hdsl L u) L
@@ -147,13 +147,13 @@ variable (hc : OkClosed ok T) (hd : ∀ L k a, Le L (dsl L k a))
 include hc hd hdsl hds
 
 theorem addTyWith_dts : (L : LayoutTypes) → DatatypesOk F L T → (t : Ty) → ok t → t.sortable T = true →
-    DatatypesOk F (addTyWith slots dsl T L t) T
+    DatatypesOk F (addTyWith dsl T L t) T
   | L, h, .tuple ts, hok, ht => by
     have hs : ∀ u ∈ ts, u.sorted T = true := by simpa [Ty.sortable, Ty.sorteds_iff] using ht
     rw [addTyWith_tuple]
     have hf := foldlMem_inv (P := (DatatypesOk F · T)) ts L _
       (fun u hu L h => addTyWith_dts L h u (hc.tuple ts hok u hu) (sortable_of_sorted u (hs u hu))) h
-    exact datatypesOk_push hf _ _ fun u hu => sort?_isSome_le (push_le _ _ _) u
+    exact datatypesOk_push hf _ fun u hu => sort?_isSome_le (push_le _ _) u
       (foldlMem_sort? ok hd hdsl L ts u hu (hc.tuple ts hok u hu) (hs u hu))
   | L, h, .adt i a, hok, ht => by
     have hs : ∀ v ∈ TypeDecl.altsAt T i a, ∀ u ∈ v.tys, u.sorted T = true := by simpa [Ty.sortable] using ht
@@ -161,48 +161,48 @@ theorem addTyWith_dts : (L : LayoutTypes) → DatatypesOk F L T → (t : Ty) →
     have hf := foldlMem_inv (P := (DatatypesOk F · T)) _ L _ (fun v hv L h =>
       foldlMem_inv (P := (DatatypesOk F · T)) v.tys L _ (fun u hu L h =>
         addTyWith_dts L h u (hc.adt i a hok v hv u hu) (sortable_of_sorted u (hs v hv u hu))) h) h
-    refine datatypesOk_push hf _ _ fun v hv u hu => sort?_isSome_le (push_le _ _ _) u ?_
+    refine datatypesOk_push hf _ fun v hv u hu => sort?_isSome_le (push_le _ _) u ?_
     exact foldlMem_mem (fun v L => ∀ u ∈ v.tys, ok u → u.sorted T = true → (L.sort? u).isSome = true)
       (fun _ _ _ h hp u hu ho hs => sort?_isSome_le h _ (hp u hu ho hs)) _ _
       (fun v _ L => foldlMem_le v.tys _ (fun u _ L => addTyWith_le hd L u) L)
       (fun v _ L => foldlMem_sort? ok hd hdsl L v.tys) L v hv u hu (hc.adt i a hok v hv u hu) (hs v hv u hu)
-  | L, h, .id, _, _ => by rw [addTyWith]; exact datatypesOk_push h _ _ trivial
+  | L, h, .id, _, _ => by rw [addTyWith]; exact datatypesOk_push h _ trivial
   | L, h, .list t, hok, ht => by
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     have h1 := addTyWith_dts L h t (hc.list t hok) (sortable_of_sorted t hs)
     rw [addTyWith]
-    refine datatypesOk_push (datatypesOk_push h1 _ _ ?_) _ _
-      (sort?_of_find _ (sorted_slot hs) (isSome_le (push_le _ _ _) (find?_push _ _ _)))
+    refine datatypesOk_push (datatypesOk_push h1 _ ?_) _
+      (sort?_of_find _ (sorted_slot hs) (isSome_le (push_le _ _) (find?_push _ _)))
     intro u hu
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl
     · exact sort?_bool _
-    · exact sort?_isSome_le (push_le _ _ _) _ (addTyWith_sort? ok hdsl L u (hc.list u hok) hs)
+    · exact sort?_isSome_le (push_le _ _) _ (addTyWith_sort? ok hdsl L u (hc.list u hok) hs)
   | L, h, .bag t, hok, ht => by
     have hs : t.sorted T = true := by simpa [Ty.sortable] using ht
     have h1 := addTyWith_dts L h t (hc.bag t hok) (sortable_of_sorted t hs)
     rw [addTyWith]
-    refine datatypesOk_push (datatypesOk_push h1 _ _ ?_) _ _
-      (sort?_of_find _ (sorted_slot hs) (isSome_le (push_le _ _ _) (find?_push _ _ _)))
+    refine datatypesOk_push (datatypesOk_push h1 _ ?_) _
+      (sort?_of_find _ (sorted_slot hs) (isSome_le (push_le _ _) (find?_push _ _)))
     intro u hu
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl
     · exact sort?_bool _
-    · exact sort?_isSome_le (push_le _ _ _) _ (addTyWith_sort? ok hdsl L u (hc.bag u hok) hs)
+    · exact sort?_isSome_le (push_le _ _) _ (addTyWith_sort? ok hdsl L u (hc.bag u hok) hs)
   | L, h, .table k w, hok, ht => by
     have hs : k.sorted T = true ∧ w.sorted T = true := by simpa [Ty.sortable] using ht
     have hk1 := addTyWith_dts L h k (hc.table k w hok).1 (sortable_of_sorted k hs.1)
     have hw1 := addTyWith_dts _ hk1 w (hc.table k w hok).2 (sortable_of_sorted w hs.2)
     rw [addTyWith]
-    refine datatypesOk_push (datatypesOk_push hw1 _ _ ?_) _ _
-      (sort?_of_find _ (sorted_slot2 hs.1 hs.2) (isSome_le (push_le _ _ _) (find?_push _ _ _)))
+    refine datatypesOk_push (datatypesOk_push hw1 _ ?_) _
+      (sort?_of_find _ (sorted_slot2 hs.1 hs.2) (isSome_le (push_le _ _) (find?_push _ _)))
     intro u hu
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
     rcases hu with rfl | rfl | rfl
     · exact sort?_bool _
-    · exact sort?_isSome_le ((addTyWith_le hd _ w).trans (push_le _ _ _)) _
+    · exact sort?_isSome_le ((addTyWith_le hd _ w).trans (push_le _ _)) _
         (addTyWith_sort? ok hdsl L u (hc.table u w hok).1 hs.1)
-    · exact sort?_isSome_le (push_le _ _ _) _ (addTyWith_sort? ok hdsl _ u (hc.table k u hok).2 hs.2)
+    · exact sort?_isSome_le (push_le _ _) _ (addTyWith_sort? ok hdsl _ u (hc.table k u hok).2 hs.2)
   | L, h, .fn ps r, hok, ht => by
     simp only [Ty.sortable, Bool.and_eq_true] at ht
     rw [addTyWith_fn]
@@ -215,7 +215,7 @@ theorem addTyWith_dts : (L : LayoutTypes) → DatatypesOk F L T → (t : Ty) →
 termination_by _ _ t => t.size T
 
 theorem addTysWith_dts (L : LayoutTypes) (h : DatatypesOk F L T) (ts : List Ty) (ht : ∀ t ∈ ts, ok t ∧ t.sortable T = true) :
-    DatatypesOk F (addTysWith slots dsl T L ts) T :=
+    DatatypesOk F (addTysWith dsl T L ts) T :=
   foldlMem_inv (P := (DatatypesOk F · T)) ts L _
     (fun u hu L h => addTyWith_dts ok hc hd hdsl hds L h u (ht u hu).1 (ht u hu).2) h
 
@@ -236,44 +236,40 @@ theorem okClosed_true : OkClosed (fun _ => True) T :=
   ⟨fun _ _ _ _ => trivial, fun _ _ _ _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial,
     fun _ _ _ => ⟨trivial, trivial⟩, fun _ _ _ => ⟨fun _ _ => trivial, trivial⟩⟩
 
-theorem fold_dts (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree T = true ∧ t.sorted T = true) →
-    (L : LayoutTypes) → DatatypesOk F L T → DatatypesOk F (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) T
+theorem fold_dts : (fss : List (List Ty)) → (∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree T = true ∧ t.sorted T = true) →
+    (L : LayoutTypes) → DatatypesOk F L T → DatatypesOk F (fss.foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L) T
   | [], _, _, h => h
-  | fs :: fss, hf, L, h => fold_dts slots fss (fun fs' h' => hf fs' (by simp [h'])) _
+  | fs :: fss, hf, L, h => fold_dts fss (fun fs' h' => hf fs' (by simp [h'])) _
       (addTysWith_dts (fun t => t.isStructureFree T = true) okClosed_isStructureFree (fun L _ _ => Le.refl L)
         (fun _ _ he => by simp at he) (fun _ _ _ h _ _ => h) L h fs
         fun t ht => ⟨(hf fs (by simp) t ht).1, sortable_of_sorted t (hf fs (by simp) t ht).2⟩)
 
-theorem fold_sort? (slots : Ty → Nat) : (fss : List (List Ty)) → (L : LayoutTypes) → ∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree T = true →
-    t.sorted T = true → ((fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L).sort? t).isSome = true
+theorem fold_sort? : (fss : List (List Ty)) → (L : LayoutTypes) → ∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree T = true →
+    t.sorted T = true → ((fss.foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L).sort? t).isSome = true
   | [], _, _, h, _, _, _, _ => nomatch h
   | gs :: fss, L, fs, hm, t, ht, hd, hs => by
     rcases List.mem_cons.1 hm with rfl | hm
-    · exact sort?_isSome_le (fold_le slots T fss _) _ (foldlMem_sort? (fun t => t.isStructureFree T = true)
+    · exact sort?_isSome_le (fold_le T fss _) _ (foldlMem_sort? (fun t => t.isStructureFree T = true)
         (fun L _ _ => Le.refl L) (fun _ _ he => by simp at he) L fs t ht hd hs)
-    · exact fold_sort? slots fss _ fs hm t ht hd hs
+    · exact fold_sort? fss _ fs hm t ht hd hs
 
-theorem addRequest_dts (slots : Ty → Nat) (L : LayoutTypes) (e : Ty) (h : DatatypesOk F L T)
+theorem addRequest_dts (L : LayoutTypes) (e : Ty) (h : DatatypesOk F L T)
     (hk : ∀ fs ∈ F e, ∀ t ∈ fs, t.isStructureFree T = true ∧ t.sorted T = true) :
-    DatatypesOk F (addRequest slots F T L e) T := by
-  refine datatypesOk_push (fold_dts slots _ hk L h) _ _ ?_
-  exact fun fs hfs u hu => sort?_isSome_le (push_le _ _ _) u
-    (fold_sort? slots _ L fs hfs u hu (hk fs hfs u hu).1 (hk fs hfs u hu).2)
+    DatatypesOk F (addRequest F T L e) T := by
+  refine datatypesOk_push (fold_dts _ hk L h) _ ?_
+  exact fun fs hfs u hu => sort?_isSome_le (push_le _ _) u
+    (fold_sort? _ L fs hfs u hu (hk fs hfs u hu).1 (hk fs hfs u hu).2)
 
-theorem addTys_dts (slots : Ty → Nat) (L : LayoutTypes) (hL : L.types = [])
+theorem addTys_dts (L : LayoutTypes) (hL : L.types = [])
     (hk : ∀ e, ∀ fs ∈ F e, ∀ t ∈ fs, t.isStructureFree T = true ∧ t.sorted T = true) (ts : List Ty)
-    (hts : ∀ t ∈ ts, t.sortable T = true) : DatatypesOk F (addTys slots F T L ts) T := by
+    (hts : ∀ t ∈ ts, t.sortable T = true) : DatatypesOk F (addTys F T L ts) T := by
   unfold addTys
-  refine addTysWith_dts (fun _ => True) okClosed_true ?_ ?_ ?_ L (fun p hp => by simp [hL] at hp) ts
+  refine addTysWith_dts (fun _ => True) okClosed_true (addTysDsl_le F T) ?_ ?_ L (fun p hp => by simp [hL] at hp) ts
     fun t ht => ⟨trivial, hts t ht⟩
-  · intro L' k a
-    split
-    · rename_i e; exact addRequest_le _ F T L' e
-    · exact Le.refl L'
-  · intro L' e _; exact find?_push _ _ _
+  · intro L' e _; exact find?_push _ _
   · intro L' k a h' _ _
     split
-    · exact addRequest_dts _ L' _ h' (hk _)
+    · exact addRequest_dts L' _ h' (hk _)
     · exact h'
 
 end LayoutTypes
@@ -282,13 +278,13 @@ end LayoutTypes
 theorem datatypes_ofService {W : NodeRef → Prop} (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services)
     (lf : LayoutFacts v) {sl : Slots v} :
     ∃ dts, (Layout.ofService lf sl).datatypes? lf.table = some dts := by
-  have h := LayoutTypes.addTys_dts (F := (requestKinds lf).fields) (sl.count)
-    {} rfl (fun e fs hfs t ht => by
+  have h := LayoutTypes.addTys_dts (F := (requestKinds lf).fields) 
+    { count := sl.count } rfl (fun e fs hfs t ht => by
       obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hfs
       have h := (sorted_ofService (sl := sl) c hv lf).requests _ (RequestKinds.mem_ofEvent.1 hk)
       exact ⟨LayoutTypes.isStructureFree_of_mem (by simpa using h.2) t ht, Ty.sorteds_iff.1 h.1 t ht⟩)
     ((stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf)).filter (Ty.sortable lf.table))
     (fun t ht => (List.mem_filter.1 ht).2)
-  exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (LayoutTypes.datatype_isSome_iff _ _ q.1 q.2).2 (h q hq))
+  exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (LayoutTypes.datatype_isSome_iff _ _ q).2 (h q hq))
 
 end Tazuna.Smt

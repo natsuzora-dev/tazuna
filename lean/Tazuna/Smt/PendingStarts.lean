@@ -761,7 +761,7 @@ theorem encodePending_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
   obtain ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩ := (RelWith_table L).1 htbl
   obtain ⟨rfl, rfl, rfl⟩ := LayoutTypes.coll?_det (collD_coll h1) hc0
   have hT := hUd M sv0 (by rw [hv, hdt]) hl hw0
-  have hc : L.count pendingTable = senv.nT := by simp [LayoutTypes.count, (collD_ok h1).1]
+  have hc : L.count pendingTable = senv.nT := LayoutTypes.count_of_find (collD_ok h1).1
   refine ⟨?_, fun hcH hbelow hnd => ?_⟩
   · rw [hexact M sv sv0 hS hw hT hw0, ← holds2_length hh, ← holds2_length hh0, ← forall2_length hq, hxs.length_eq,
       List.length_zipIdx, hp0.length_eq, hl, ← hlist.length_eq, pendingList, List.length_map, hc]

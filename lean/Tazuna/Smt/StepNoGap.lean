@@ -327,11 +327,6 @@ theorem LayoutFacts.got_pull {v : ServiceV T} (lf : LayoutFacts v) {L : Layout T
     (h : Got L lf.table t) : Got L T t :=
   Got.pull (lf.toPush h)
 
-theorem count_ofService {lf : LayoutFacts v} {t : Ty} {x : Nat × Nat} (h : (Layout.ofService lf sl).find? t = some x) :
-    x.2 = LayoutTypes.requestSlots (sl.count) (requestKinds lf).fields t := by
-  have := ofService_count lf sl (t := t) (by simp [h])
-  simpa [LayoutTypes.count, h] using this
-
 end
 
 theorem shapes_wire {v : ServiceV T} (sh : PendingShape T v.declared v.event) :
@@ -507,7 +502,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
     got_of_avail (avail_stepTy v (requests_mem_stepTys hm) (by simp [hw.decl.event])) (by simp [sorted_of_embeddable _ hee]),
     got_of_avail (avail_stepTy v (keyTuple_mem_stepTys hm) (by simp [(hw.decl.machines m hm).1])) (by simp [hkey])⟩
   intro x y hx hy
-  rw [count_ofService v hx, count_ofService v hy]
+  rw [← LayoutTypes.count_of_find hx, ← LayoutTypes.count_of_find hy, ofService_count]
   exact sl.instances m hm
 
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted T = true := by

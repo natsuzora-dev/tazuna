@@ -67,15 +67,17 @@ def onFirst {α β : Type} (d : β) : (xs : List α) → ((x : α) → x ∈ xs 
   | [], _ => d
   | x :: _, f => f x List.mem_cons_self
 
-def LayoutTypes.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
+def LayoutTypes.findFrom (t : Ty) : List Ty → Nat → Option Nat
   | [], _ => none
-  | (u, n) :: ts, d => if (Ty.same u t).isSome then some (d, n) else findFrom t ts (d + 1)
+  | u :: ts, d => if (Ty.same u t).isSome then some d else findFrom t ts (d + 1)
 
-/-- The types that have a datatype, each after those its fields use, with the slots of its collections. -/
+/-- The types that have a datatype, each after those its fields use, and the slots of each collection type. -/
 structure LayoutTypes where
-  types : List (Ty × Nat) := []
+  count : Ty → Nat
+  types : List Ty := []
+  /-- Each type's place in `types` and its slots. -/
   index : Std.HashMap Ty (Nat × Nat) := {}
-  index_eq : ∀ t, index[t]? = LayoutTypes.findFrom t types 0 := by intro t; simp [LayoutTypes.findFrom]
+  index_eq : ∀ t, index[t]? = (LayoutTypes.findFrom t types 0).map (·, count t) := by intro t; simp [LayoutTypes.findFrom]
 
 /-- The kinds of request a service makes, each with its event type. A kind's constructor is its place among those of its
 event type. -/
@@ -134,13 +136,13 @@ same way by every layout with these datatypes. -/
 
 @[irreducible] def LayoutTypes.find? (L : LayoutTypes) (t : Ty) : Option (Nat × Nat) := L.index[t]?
 
-theorem LayoutTypes.find?_eq_findFrom (L : LayoutTypes) (t : Ty) : L.find? t = LayoutTypes.findFrom t L.types 0 := by
+theorem LayoutTypes.find?_eq_findFrom (L : LayoutTypes) (t : Ty) : L.find? t = (LayoutTypes.findFrom t L.types 0).map (·, L.count t) := by
   rw [LayoutTypes.find?]; exact L.index_eq t
 
-theorem LayoutTypes.findFrom_append (t : Ty) : (xs ys : List (Ty × Nat)) → (d : Nat) →
+theorem LayoutTypes.findFrom_append (t : Ty) : (xs ys : List Ty) → (d : Nat) →
     LayoutTypes.findFrom t (xs ++ ys) d = (LayoutTypes.findFrom t xs d).or (LayoutTypes.findFrom t ys (d + xs.length))
   | [], ys, d => by simp [LayoutTypes.findFrom]
-  | (u, n) :: xs, ys, d => by
+  | u :: xs, ys, d => by
     simp only [List.cons_append, LayoutTypes.findFrom, List.length_cons]
     split
     · rfl
@@ -181,24 +183,22 @@ theorem LayoutTypes.coll?_isSome {L : LayoutTypes} {c : Ty} {item : List Ty} :
     rintro ⟨⟨d, n⟩, h1⟩ ⟨⟨dt, m⟩, h2⟩
     exact h _ _ _ _ h1 h2
 
-theorem LayoutTypes.findFrom_eq (t : Ty) (ts : List (Ty × Nat)) (d : Nat) :
-    LayoutTypes.findFrom t ts d =
-      ((ts.zipIdx d).find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) := by
+theorem LayoutTypes.findFrom_eq (t : Ty) (ts : List Ty) (d : Nat) :
+    LayoutTypes.findFrom t ts d = ((ts.zipIdx d).find? fun (u, _) => (Ty.same u t).isSome).map (·.2) := by
   induction ts generalizing d with
   | nil => rfl
   | cons x ts ih =>
-    obtain ⟨u, n⟩ := x
     simp only [LayoutTypes.findFrom, List.zipIdx_cons, List.find?_cons]
     split <;> simp_all
 
 theorem LayoutTypes.find?_eq (L : LayoutTypes) (t : Ty) :
-    L.find? t = (L.types.zipIdx.find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) :=
-  (L.find?_eq_findFrom t).trans (LayoutTypes.findFrom_eq t L.types 0)
+    L.find? t = (L.types.zipIdx.find? fun (u, _) => (Ty.same u t).isSome).map fun (_, d) => (d, L.count t) := by
+  rw [L.find?_eq_findFrom, LayoutTypes.findFrom_eq, Option.map_map]; rfl
 
-def LayoutTypes.count (L : LayoutTypes) (t : Ty) : Nat :=
-  match L.find? t with
-  | some (_, n) => n
-  | none => 0
+theorem LayoutTypes.count_of_find {L : LayoutTypes} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : L.count t = n := by
+  rw [L.find?_eq] at h
+  obtain ⟨_, -, e⟩ := Option.map_eq_some_iff.1 h
+  exact (Prod.mk.inj e).2
 
 def LayoutTypes.dtOf (L : LayoutTypes) (t : Ty) : Nat :=
   match L.find? t with
@@ -297,13 +297,13 @@ def lacksKind (T : TypeTable) (name : String) (fields : List Ty) : EncodeGap :=
 /-- Every type of the layout has a sort under the table `T'`, and so have the fields of its requests, which are
 structure-free under it. -/
 structure SortedLayout (L : Layout T) (T' : TypeTable) : Prop where
-  types : ∀ p ∈ L.types, p.1.sorted T' = true
+  types : ∀ t ∈ L.types, t.sorted T' = true
   requests : ∀ k ∈ L.requests, Ty.sorteds T' k.2.fields = true ∧ (Ty.tuple k.2.fields).isStructureFree T' = true
 
 /-- Restriction: a layout sorted under a pushed table is sorted under the table before. -/
 theorem SortedLayout.pull {L : Layout T} {T' : TypeTable} {d : CheckedDecl T'.has} (h : SortedLayout L (T'.push d)) :
     SortedLayout L T' where
-  types p hp := Ty.sorted_pull d _ (h.types p hp)
+  types t ht := Ty.sorted_pull d t (h.types t ht)
   requests k hk := ⟨Ty.sorted_pull d (.tuple _) (h.requests k hk).1, Ty.isStructureFree_pull d _ (h.requests k hk).2⟩
 
 section
@@ -361,26 +361,25 @@ end
 
 namespace LayoutTypes
 
-theorem index_push (L : LayoutTypes) (t : Ty) (n : Nat) (h : ¬(L.find? t).isSome) (u : Ty) :
-    (L.index.insert t (L.types.length, n))[u]? = LayoutTypes.findFrom u (L.types ++ [(t, n)]) 0 := by
-  rw [Std.HashMap.getElem?_insert, LayoutTypes.findFrom_append, ← L.index_eq u]
-  have h0 : LayoutTypes.findFrom t L.types 0 = none := Option.not_isSome_iff_eq_none.1 (L.find?_eq_findFrom t ▸ h)
+theorem index_push (L : LayoutTypes) (t : Ty) (h : ¬(L.find? t).isSome) (u : Ty) :
+    (L.index.insert t (L.types.length, L.count t))[u]? = (LayoutTypes.findFrom u (L.types ++ [t]) 0).map (·, L.count u) := by
+  have h0 : LayoutTypes.findFrom t L.types 0 = none := by simpa [L.find?_eq_findFrom t] using h
+  rw [Std.HashMap.getElem?_insert, LayoutTypes.findFrom_append]
   by_cases e : t = u
   · subst e
-    simp [LayoutTypes.findFrom, Ty_same_rfl, L.index_eq t, h0]
+    simp [LayoutTypes.findFrom, Ty_same_rfl, h0]
   · have hs : (Ty.same t u).isSome = false := by
       cases hc : Ty.same t u with
       | none => rfl
       | some p => exact absurd p.down e
-    simp [LayoutTypes.findFrom, hs, e]
+    simp [LayoutTypes.findFrom, hs, e, L.index_eq u]
 
-def push (L : LayoutTypes) (t : Ty) (n : Nat := 0) : LayoutTypes :=
+def push (L : LayoutTypes) (t : Ty) : LayoutTypes :=
   if h : (L.find? t).isSome then L
-  else { L with types := L.types ++ [(t, n)], index := L.index.insert t (L.types.length, n),
-                index_eq := index_push L t n h }
+  else { L with types := L.types ++ [t], index := L.index.insert t (L.types.length, L.count t), index_eq := index_push L t h }
 
 section
-variable (slots : Ty → Nat) (dsl : LayoutTypes → Dsl → List Ty → LayoutTypes)
+variable (dsl : LayoutTypes → Dsl → List Ty → LayoutTypes)
 
 /-- The layout with every type a value of `t` holds, `t` last; a declared type after its variants' field types. -/
 def addTyWith (T : TypeTable) (L : LayoutTypes) : Ty → LayoutTypes
@@ -388,51 +387,46 @@ def addTyWith (T : TypeTable) (L : LayoutTypes) : Ty → LayoutTypes
   | .adt i a =>
     (foldlMem (TypeDecl.altsAt T i a) L fun a0 _ L => foldlMem a0.tys L fun u _ L => addTyWith T L u).push (.adt i a)
   | .id => L.push .id
-  | .list t => ((addTyWith T L t).push (.tuple [Ty.bool, t])).push (.list t) (slots (.list t))
+  | .list t => ((addTyWith T L t).push (.tuple [Ty.bool, t])).push (.list t)
   | .fn ps r => addTyWith T (foldlMem ps L fun u _ L => addTyWith T L u) r
-  | .bag t => ((addTyWith T L t).push (.tuple [Ty.bool, t])).push (.bag t) (slots (.bag t))
+  | .bag t => ((addTyWith T L t).push (.tuple [Ty.bool, t])).push (.bag t)
   | .table k v =>
-    (((addTyWith T (addTyWith T L k) v)).push (.tuple [Ty.bool, k, v])).push (.table k v) (slots (.table k v))
+    (((addTyWith T (addTyWith T L k) v)).push (.tuple [Ty.bool, k, v])).push (.table k v)
   | .dsl k a => dsl L k a
   | .int | .str | .point _ | .param _ | .span | .bool => L
 termination_by t => t.size T
 
-def addTysWith (T : TypeTable) (L : LayoutTypes) (ts : List Ty) : LayoutTypes := foldlMem ts L fun u _ L => addTyWith slots dsl T L u
+def addTysWith (T : TypeTable) (L : LayoutTypes) (ts : List Ty) : LayoutTypes := foldlMem ts L fun u _ L => addTyWith dsl T L u
 
 def addTyssWith (T : TypeTable) (L : LayoutTypes) (vs : List (Alt Ty)) : LayoutTypes :=
-  foldlMem vs L fun a _ L => addTysWith slots dsl T L a.tys
+  foldlMem vs L fun a _ L => addTysWith dsl T L a.tys
 
-@[simp] theorem addTysWith_nil {T : TypeTable} {L : LayoutTypes} : addTysWith slots dsl T L [] = L := rfl
+@[simp] theorem addTysWith_nil {T : TypeTable} {L : LayoutTypes} : addTysWith dsl T L [] = L := rfl
 @[simp] theorem addTysWith_cons {T : TypeTable} {L : LayoutTypes} {t : Ty} {ts : List Ty} :
-    addTysWith slots dsl T L (t :: ts) = addTysWith slots dsl T (addTyWith slots dsl T L t) ts := rfl
+    addTysWith dsl T L (t :: ts) = addTysWith dsl T (addTyWith dsl T L t) ts := rfl
 
-@[simp] theorem addTyssWith_nil {T : TypeTable} {L : LayoutTypes} : addTyssWith slots dsl T L [] = L := rfl
+@[simp] theorem addTyssWith_nil {T : TypeTable} {L : LayoutTypes} : addTyssWith dsl T L [] = L := rfl
 @[simp] theorem addTyssWith_cons {T : TypeTable} {L : LayoutTypes} {a : Alt Ty} {vs : List (Alt Ty)} :
-    addTyssWith slots dsl T L (a :: vs) = addTyssWith slots dsl T (addTysWith slots dsl T L a.tys) vs := rfl
+    addTyssWith dsl T L (a :: vs) = addTyssWith dsl T (addTysWith dsl T L a.tys) vs := rfl
 
 theorem addTyWith_tuple {T : TypeTable} {L : LayoutTypes} {ts : List Ty} :
-    addTyWith slots dsl T L (.tuple ts) = (addTysWith slots dsl T L ts).push (.tuple ts) := by
+    addTyWith dsl T L (.tuple ts) = (addTysWith dsl T L ts).push (.tuple ts) := by
   rw [addTyWith]; rfl
 theorem addTyWith_adt {T : TypeTable} {L : LayoutTypes} {n : TypeName} {a : List Ty} :
-    addTyWith slots dsl T L (.adt n a) = (addTyssWith slots dsl T L (TypeDecl.altsAt T n a)).push (.adt n a) := by
+    addTyWith dsl T L (.adt n a) = (addTyssWith dsl T L (TypeDecl.altsAt T n a)).push (.adt n a) := by
   rw [addTyWith]; rfl
 theorem addTyWith_fn {T : TypeTable} {L : LayoutTypes} {ps : List Ty} {r : Ty} :
-    addTyWith slots dsl T L (.fn ps r) = addTyWith slots dsl T (addTysWith slots dsl T L ps) r := by
+    addTyWith dsl T L (.fn ps r) = addTyWith dsl T (addTysWith dsl T L ps) r := by
   rw [addTyWith]; rfl
 
 variable (F : Ty → List (List Ty))
 
 /-- Adds the request type of the event `e`, whose constructors have the fields `F e`, after the types of those fields. -/
 def addRequest (T : TypeTable) (L : LayoutTypes) (e : Ty) : LayoutTypes :=
-  ((F e).foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L).push (.dsl .request [e])
-
-def requestSlots : Ty → Nat
-  | .list (.dsl .request [e]) => if (F e).isEmpty then 0 else slots (.list (.dsl .request [e]))
-  | t => slots t
+  ((F e).foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L).push (.dsl .request [e])
 
 def addTys (T : TypeTable) (L : LayoutTypes) (ts : List Ty) : LayoutTypes :=
-  addTysWith (requestSlots slots F) (fun L k a => match k, a with
-    | .request, [e] => addRequest (requestSlots slots F) F T L e | _, _ => L) T L ts
+  addTysWith (fun L k a => match k, a with | .request, [e] => addRequest F T L e | _, _ => L) T L ts
 
 end
 
@@ -441,17 +435,18 @@ def sort? (L : LayoutTypes) (t : Ty) : Option SmtSort :=
   | some s => some s
   | none => (L.find? t).map fun (d, _) => .dt d
 
-def datatype? (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) : Ty × Nat → Option Datatype
-  | (.tuple ts, _) => do pure ⟨[← ts.mapM L.sort?]⟩
+def datatype? (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) : Ty → Option Datatype
+  | .tuple ts => do pure ⟨[← ts.mapM L.sort?]⟩
   -- A datatype needs a constructor (SMT-LIB declares none without one), so a type without variants gets one that codes
   -- no value; so does the request datatype with no kind.
-  | (.adt i a, _) => match TypeDecl.altsAt T i a with
+  | .adt i a => match TypeDecl.altsAt T i a with
     | [] => some ⟨[[]]⟩
     | vs => do pure ⟨← vs.mapM (·.tys.mapM L.sort?)⟩
-  | (.id, _) => some ⟨[[.int, .str], [.str]]⟩
-  | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, t]))]⟩
-  | (.table k v, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, k, v]))]⟩
-  | (.dsl .request [e], _) => match F e with
+  | .id => some ⟨[[.int, .str], [.str]]⟩
+  | .bag t => do pure ⟨[List.replicate (L.count (.bag t)) (← L.sort? (.tuple [Ty.bool, t]))]⟩
+  | .list t => do pure ⟨[List.replicate (L.count (.list t)) (← L.sort? (.tuple [Ty.bool, t]))]⟩
+  | .table k v => do pure ⟨[List.replicate (L.count (.table k v)) (← L.sort? (.tuple [Ty.bool, k, v]))]⟩
+  | .dsl .request [e] => match F e with
     | [] => some ⟨[[]]⟩
     | fss => do pure ⟨← fss.mapM (·.mapM L.sort?)⟩
   | _ => none

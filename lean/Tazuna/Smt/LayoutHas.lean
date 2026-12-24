@@ -8,28 +8,29 @@ namespace LayoutTypes
 
 structure Le (L L' : LayoutTypes) : Prop where
   types : ∃ more, L'.types = L.types ++ more
+  count : L'.count = L.count
 
-theorem Le.refl (L : LayoutTypes) : Le L L := ⟨⟨[], by simp⟩⟩
+theorem Le.refl (L : LayoutTypes) : Le L L := ⟨⟨[], by simp⟩, rfl⟩
 
 theorem Le.trans {L₁ L₂ L₃ : LayoutTypes} (a : Le L₁ L₂) (b : Le L₂ L₃) : Le L₁ L₃ := by
-  obtain ⟨m1, h1⟩ := a
-  obtain ⟨m2, h2⟩ := b
-  exact ⟨m1 ++ m2, by rw [h2, h1, List.append_assoc]⟩
+  obtain ⟨⟨m1, h1⟩, c1⟩ := a
+  obtain ⟨⟨m2, h2⟩, c2⟩ := b
+  exact ⟨⟨m1 ++ m2, by rw [h2, h1, List.append_assoc]⟩, c2.trans c1⟩
 
 theorem find?_le {L L' : LayoutTypes} (h : Le L L') {t : Ty} {x : Nat × Nat} (hx : L.find? t = some x) :
     L'.find? t = some x := by
-  obtain ⟨more, hm⟩ := h
-  simp only [find?_eq, hm, List.zipIdx_append, List.find?_append] at hx ⊢
+  obtain ⟨⟨more, hm⟩, hc⟩ := h
+  simp only [find?_eq, hm, hc, List.zipIdx_append, List.find?_append] at hx ⊢
   obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
   simp [hy]
 
-theorem push_le (L : LayoutTypes) (t : Ty) (n : Nat) : Le L (L.push t n) := by
+theorem push_le (L : LayoutTypes) (t : Ty) : Le L (L.push t) := by
   unfold push
   split
   · exact Le.refl L
-  · exact ⟨[(t, n)], rfl⟩
+  · exact ⟨⟨[t], rfl⟩, rfl⟩
 
-theorem find?_push (L : LayoutTypes) (t : Ty) (n : Nat) : (L.push t n |>.find? t).isSome = true := by
+theorem find?_push (L : LayoutTypes) (t : Ty) : (L.push t |>.find? t).isSome = true := by
   unfold push
   split
   · assumption
@@ -232,24 +233,24 @@ theorem foldlMem_le {α : Type} : (xs : List α) → (f : (x : α) → x ∈ xs 
   | _ :: xs, _, hf, L => (hf _ _ L).trans (foldlMem_le xs _ (fun y _ L => hf y _ L) _)
 
 section
-variable {slots : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} {T : TypeTable}
+variable {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} {T : TypeTable}
 
-theorem addTyWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : LayoutTypes) → (t : Ty) → Le L (addTyWith slots dsl T L t)
+theorem addTyWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : LayoutTypes) → (t : Ty) → Le L (addTyWith dsl T L t)
   | L, .tuple ts => by
     rw [addTyWith_tuple]
-    exact (foldlMem_le ts _ (fun u _ L => addTyWith_le hd L u) L).trans (push_le _ _ _)
+    exact (foldlMem_le ts _ (fun u _ L => addTyWith_le hd L u) L).trans (push_le _ _)
   | L, .adt i a => by
     rw [addTyWith_adt]
     exact (foldlMem_le _ _ (fun (v : Alt Ty) _ L => foldlMem_le v.tys _ (fun u _ L => addTyWith_le hd L u) L) L).trans
-      (push_le _ _ _)
-  | L, .id => by rw [addTyWith]; exact push_le _ _ _
+      (push_le _ _)
+  | L, .id => by rw [addTyWith]; exact push_le _ _
   | L, .list t => by
-    rw [addTyWith]; exact ((addTyWith_le hd L t).trans (push_le _ _ _)).trans (push_le _ _ _)
+    rw [addTyWith]; exact ((addTyWith_le hd L t).trans (push_le _ _)).trans (push_le _ _)
   | L, .bag t => by
-    rw [addTyWith]; exact ((addTyWith_le hd L t).trans (push_le _ _ _)).trans (push_le _ _ _)
+    rw [addTyWith]; exact ((addTyWith_le hd L t).trans (push_le _ _)).trans (push_le _ _)
   | L, .table k v => by
     rw [addTyWith]
-    exact (((addTyWith_le hd L k).trans (addTyWith_le hd _ v)).trans (push_le _ _ _)).trans (push_le _ _ _)
+    exact (((addTyWith_le hd L k).trans (addTyWith_le hd _ v)).trans (push_le _ _)).trans (push_le _ _)
   | L, .fn ps r => by
     rw [addTyWith_fn]
     exact (foldlMem_le ps _ (fun u _ L => addTyWith_le hd L u) L).trans (addTyWith_le hd _ r)
@@ -258,22 +259,22 @@ theorem addTyWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : LayoutTypes) → 
 termination_by _ t => t.size T
 
 theorem addTysWith_le (hd : ∀ L k a, Le L (dsl L k a)) (L : LayoutTypes) (ts : List Ty) :
-    Le L (addTysWith slots dsl T L ts) :=
+    Le L (addTysWith dsl T L ts) :=
   foldlMem_le ts _ (fun u _ L => addTyWith_le hd L u) L
 
 theorem addTyssWith_le (hd : ∀ L k a, Le L (dsl L k a)) (L : LayoutTypes) (vs : List (Alt Ty)) :
-    Le L (addTyssWith slots dsl T L vs) :=
+    Le L (addTyssWith dsl T L vs) :=
   foldlMem_le vs _ (fun v _ L => addTysWith_le hd L v.tys) L
 
 variable {D : LayoutTypes → Dsl → List Ty → Prop}
 
 /-- Adding the types in turn, each one's `HasWith` survives the later ones. -/
 theorem addTysWith_hasMem (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a) :
-    (ts : List Ty) → (∀ t ∈ ts, ∀ L, HasWith (addTyWith slots dsl T L t) (D (addTyWith slots dsl T L t)) T t) →
-    (L : LayoutTypes) → HasWiths (addTysWith slots dsl T L ts) (D (addTysWith slots dsl T L ts)) T ts
+    (ts : List Ty) → (∀ t ∈ ts, ∀ L, HasWith (addTyWith dsl T L t) (D (addTyWith dsl T L t)) T t) →
+    (L : LayoutTypes) → HasWiths (addTysWith dsl T L ts) (D (addTysWith dsl T L ts)) T ts
   | [], _, _ => nofun
   | t :: ts, ih, L => by
-    have h1 := addTysWith_le (slots := slots) (T := T) hd (addTyWith slots dsl T L t) ts
+    have h1 := addTysWith_le (T := T) hd (addTyWith dsl T L t) ts
     intro u hu
     rcases List.mem_cons.1 hu with rfl | hu
     · exact HasWith.mono h1 (hDm _ _ h1) u (ih u List.mem_cons_self L)
@@ -281,11 +282,11 @@ theorem addTysWith_hasMem (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le
 
 theorem addTyssWith_hasMem (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a) :
     (vs : List (Alt Ty)) →
-    (∀ v ∈ vs, ∀ t ∈ v.tys, ∀ L, HasWith (addTyWith slots dsl T L t) (D (addTyWith slots dsl T L t)) T t) →
-    (L : LayoutTypes) → HasWithss (addTyssWith slots dsl T L vs) (D (addTyssWith slots dsl T L vs)) T vs
+    (∀ v ∈ vs, ∀ t ∈ v.tys, ∀ L, HasWith (addTyWith dsl T L t) (D (addTyWith dsl T L t)) T t) →
+    (L : LayoutTypes) → HasWithss (addTyssWith dsl T L vs) (D (addTyssWith dsl T L vs)) T vs
   | [], _, _ => nofun
   | v :: vs, ih, L => by
-    have h1 := addTyssWith_le (slots := slots) (T := T) hd (addTysWith slots dsl T L v.tys) vs
+    have h1 := addTyssWith_le (T := T) hd (addTysWith dsl T L v.tys) vs
     intro w hw u hu
     rcases List.mem_cons.1 hw with rfl | hw
     · exact HasWith.mono h1 (hDm _ _ h1) u
@@ -294,37 +295,37 @@ theorem addTyssWith_hasMem (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', L
 
 theorem addTyWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a)
     (hD : ∀ L k a, D (dsl L k a) k a) : (L : LayoutTypes) → (t : Ty) →
-    HasWith (addTyWith slots dsl T L t) (D (addTyWith slots dsl T L t)) T t
+    HasWith (addTyWith dsl T L t) (D (addTyWith dsl T L t)) T t
   | L, .tuple ts => by
     rw [addTyWith_tuple]
-    exact HasWith_tuple.2 ⟨HasWiths.mono (push_le _ _ _) (hDm _ _ (push_le _ _ _)) ts
-      (addTysWith_hasMem hd hDm ts (fun t _ L => addTyWith_has hd hDm hD L t) L), find?_push _ _ _⟩
+    exact HasWith_tuple.2 ⟨HasWiths.mono (push_le _ _) (hDm _ _ (push_le _ _)) ts
+      (addTysWith_hasMem hd hDm ts (fun t _ L => addTyWith_has hd hDm hD L t) L), find?_push _ _⟩
   | L, .adt i a => by
     rw [addTyWith_adt]
-    exact HasWith_adt.2 ⟨fun v hv t ht => HasWith.mono (push_le _ _ _) (hDm _ _ (push_le _ _ _)) t
-      (addTyssWith_hasMem hd hDm _ (fun _ _ t _ L => addTyWith_has hd hDm hD L t) L v hv t ht), find?_push _ _ _⟩
-  | L, .id => by rw [addTyWith]; exact HasWith_id.2 (find?_push _ _ _)
+    exact HasWith_adt.2 ⟨fun v hv t ht => HasWith.mono (push_le _ _) (hDm _ _ (push_le _ _)) t
+      (addTyssWith_hasMem hd hDm _ (fun _ _ t _ L => addTyWith_has hd hDm hD L t) L v hv t ht), find?_push _ _⟩
+  | L, .id => by rw [addTyWith]; exact HasWith_id.2 (find?_push _ _)
   | L, .list t => by
     rw [addTyWith]
-    have h2 := (push_le (addTyWith slots dsl T L t) (.tuple [Ty.bool, t]) 0).trans (push_le _ (.list t) (slots (.list t)))
+    have h2 := (push_le (addTyWith dsl T L t) (.tuple [Ty.bool, t])).trans (push_le _ (.list t))
     exact HasWith_list.2 ⟨HasWith.mono h2 (hDm _ _ h2) t (addTyWith_has hd hDm hD L t),
-      isSome_le (push_le _ _ _) (find?_push _ _ _), find?_push _ _ _⟩
+      isSome_le (push_le _ _) (find?_push _ _), find?_push _ _⟩
   | L, .bag t => by
     rw [addTyWith]
-    have h2 := (push_le (addTyWith slots dsl T L t) (.tuple [Ty.bool, t]) 0).trans (push_le _ (.bag t) (slots (.bag t)))
+    have h2 := (push_le (addTyWith dsl T L t) (.tuple [Ty.bool, t])).trans (push_le _ (.bag t))
     exact HasWith_bag.2 ⟨HasWith.mono h2 (hDm _ _ h2) t (addTyWith_has hd hDm hD L t),
-      isSome_le (push_le _ _ _) (find?_push _ _ _), find?_push _ _ _⟩
+      isSome_le (push_le _ _) (find?_push _ _), find?_push _ _⟩
   | L, .table k v => by
     rw [addTyWith]
-    have h2 := (push_le (addTyWith slots dsl T (addTyWith slots dsl T L k) v) (.tuple [Ty.bool, k, v]) 0).trans
-      (push_le _ (.table k v) (slots (.table k v)))
+    have h2 := (push_le (addTyWith dsl T (addTyWith dsl T L k) v) (.tuple [Ty.bool, k, v])).trans
+      (push_le _ (.table k v))
     have h3 := (addTyWith_le hd _ v).trans h2
     exact HasWith_table.2 ⟨HasWith.mono h3 (hDm _ _ h3) k (addTyWith_has hd hDm hD L k),
       HasWith.mono h2 (hDm _ _ h2) v (addTyWith_has hd hDm hD _ v),
-      isSome_le (push_le _ _ _) (find?_push _ _ _), find?_push _ _ _⟩
+      isSome_le (push_le _ _) (find?_push _ _), find?_push _ _⟩
   | L, .fn ps r => by
     rw [addTyWith_fn]
-    have h1 := addTyWith_le (slots := slots) (T := T) hd (addTysWith slots dsl T L ps) r
+    have h1 := addTyWith_le (T := T) hd (addTysWith dsl T L ps) r
     exact HasWith_fn.2 ⟨HasWiths.mono h1 (hDm _ _ h1) ps
       (addTysWith_hasMem hd hDm ps (fun t _ L => addTyWith_has hd hDm hD L t) L), addTyWith_has hd hDm hD _ r⟩
   | L, .dsl k a => by rw [addTyWith]; exact HasWith_dsl.2 (hD L k a)
@@ -333,46 +334,51 @@ termination_by _ t => t.size T
 
 theorem addTysWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a)
     (hD : ∀ L k a, D (dsl L k a) k a) (L : LayoutTypes) (ts : List Ty) :
-    HasWiths (addTysWith slots dsl T L ts) (D (addTysWith slots dsl T L ts)) T ts :=
+    HasWiths (addTysWith dsl T L ts) (D (addTysWith dsl T L ts)) T ts :=
   addTysWith_hasMem hd hDm ts (fun t _ L => addTyWith_has hd hDm hD L t) L
 
 end
 
-theorem fold_le (slots : Ty → Nat) (T : TypeTable) : (fss : List (List Ty)) → (L : LayoutTypes) →
-    Le L (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L)
+theorem fold_le (T : TypeTable) : (fss : List (List Ty)) → (L : LayoutTypes) →
+    Le L (fss.foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L)
   | [], L => Le.refl L
-  | fs :: fss, L => (addTysWith_le (fun L _ _ => Le.refl L) L fs).trans (fold_le slots T fss _)
+  | fs :: fss, L => (addTysWith_le (fun L _ _ => Le.refl L) L fs).trans (fold_le T fss _)
 
-theorem fold_has (slots : Ty → Nat) (T : TypeTable) : (fss : List (List Ty)) → (L : LayoutTypes) →
-    ∀ fs ∈ fss, HasWiths (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) T L fs) L) (fun _ _ => True) T fs
+theorem fold_has (T : TypeTable) : (fss : List (List Ty)) → (L : LayoutTypes) →
+    ∀ fs ∈ fss, HasWiths (fss.foldl (fun L fs => addTysWith (fun L _ _ => L) T L fs) L) (fun _ _ => True) T fs
   | [], _, _, h => nomatch h
   | fs :: fss, L, fs', h => by
     rcases List.mem_cons.1 h with rfl | h
-    · exact HasWiths.mono (fold_le slots T fss _) (fun _ _ _ => trivial) fs'
+    · exact HasWiths.mono (fold_le T fss _) (fun _ _ _ => trivial) fs'
         (addTysWith_has (D := fun _ _ _ => True) (fun L _ _ => Le.refl L) (fun _ _ _ _ _ _ => trivial)
           (fun _ _ _ => trivial) L fs')
-    · exact fold_has slots T fss _ fs' h
+    · exact fold_has T fss _ fs' h
 
-theorem addRequest_le (slots : Ty → Nat) (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (e : Ty) : Le L (addRequest slots F T L e) :=
-  (fold_le slots T _ L).trans (push_le _ _ _)
+theorem addRequest_le (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (e : Ty) : Le L (addRequest F T L e) :=
+  (fold_le T _ L).trans (push_le _ _)
 
-theorem addRequest_has (slots : Ty → Nat) (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (e : Ty) :
-    HasDsl F (addRequest slots F T L e) T .request [e] := by
-  exact ⟨fun fs h => HasWiths.mono (push_le _ _ _) (fun _ _ _ => trivial) fs (fold_has slots T _ L fs h),
-    find?_push _ _ _⟩
+theorem addRequest_has (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (e : Ty) :
+    HasDsl F (addRequest F T L e) T .request [e] := by
+  exact ⟨fun fs h => HasWiths.mono (push_le _ _) (fun _ _ _ => trivial) fs (fold_has T _ L fs h),
+    find?_push _ _⟩
 
-theorem addTys_has (slots : Ty → Nat) (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (ts : List Ty) :
-    HasWiths (addTys slots F T L ts) (HasDsl F (addTys slots F T L ts) T) T ts := by
+theorem addTysDsl_le (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (k : Dsl) (a : List Ty) :
+    Le L (match k, a with | .request, [e] => addRequest F T L e | _, _ => L) := by
+  split
+  · exact addRequest_le _ _ L _
+  · exact Le.refl L
+
+theorem addTys_le (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (ts : List Ty) : Le L (addTys F T L ts) :=
+  addTysWith_le (addTysDsl_le F T) L ts
+
+theorem addTys_has (F : Ty → List (List Ty)) (T : TypeTable) (L : LayoutTypes) (ts : List Ty) :
+    HasWiths (addTys F T L ts) (HasDsl F (addTys F T L ts) T) T ts := by
   unfold addTys
-  refine addTysWith_has (D := fun L => HasDsl F L T) ?_ (fun _ _ h => HasDsl.mono h) ?_ L ts
-  · intro L k a
-    split
-    · exact addRequest_le _ _ _ L _
-    · exact Le.refl L
-  · intro L k a
-    split
-    · exact addRequest_has _ _ _ L _
-    · unfold HasDsl; split <;> simp_all
+  refine addTysWith_has (D := fun L => HasDsl F L T) (addTysDsl_le F T) (fun _ _ h => HasDsl.mono h) ?_ L ts
+  intro L k a
+  split
+  · exact addRequest_has _ _ L _
+  · unfold HasDsl; split <;> simp_all
 
 theorem sort?_of_find {T : TypeTable} {L : LayoutTypes} : (t : Ty) → t.sorted T = true → (L.find? t).isSome = true → (L.sort? t).isSome = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .span, _, _ | .bool, _, _ => rfl

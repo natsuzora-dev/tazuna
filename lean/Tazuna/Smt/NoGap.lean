@@ -250,7 +250,7 @@ variable {T : TypeTable} {Sg : Ir.Signatures} {L : Layout Sg}
 
 theorem sorted_of_find (hL : SortedLayout L T) {t : Ty} {x : Nat × Nat} (h : L.find? t = some x) : t.sorted T = true := by
   simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at h
-  obtain ⟨⟨⟨u, m⟩, j⟩, hfind, -⟩ := h
+  obtain ⟨⟨u, j⟩, hfind, -⟩ := h
   have hs := List.find?_some hfind
   have hu := eq_of_same (by simpa using hs)
   subst hu

@@ -138,15 +138,18 @@ def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : RequestKinds T) : List Ty 
 shapes. -/
 def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : Layout T :=
   let K := requestKinds lf
-  { toLayoutTypes := LayoutTypes.addTys sl.count K.fields lf.table {}
+  { toLayoutTypes := LayoutTypes.addTys K.fields lf.table { count := sl.count }
       ((stepTys v ++ reachTys lf.uses v ++ useTys lf K).filter (Ty.sortable lf.table))
     requests := K
     written := sl.written }
 
+@[simp] theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : (Layout.ofService lf sl).count = sl.count :=
+  (LayoutTypes.addTys_le _ _ _ _).count
+
 theorem ofService_has {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) :
     ∀ t ∈ (stepTys v ++ reachTys lf.uses v ++ useTys lf (requestKinds lf)).filter (Ty.sortable lf.table),
       (Layout.ofService lf sl).Has lf.table t :=
-  LayoutTypes.addTys_has _ _ _ _ _
+  LayoutTypes.addTys_has _ _ _ _
 
 theorem collD_of_has_list {T : TypeTable} {S : Signatures} {L : Layout S} {t : Ty} (h : L.Has T (.list t)) : ∃ x, collD L T (.list t) [t] = .ok x := by
   obtain ⟨-, ht, hc⟩ := LayoutTypes.HasWith_list.1 h
@@ -160,104 +163,6 @@ theorem collD_of_has_table {T : TypeTable} {S : Signatures} {L : Layout S} {k w 
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
   exact ⟨(d, n, dt), by simp [collD, LayoutTypes.coll?_of hd hdt, need]⟩
-
-def Slotted (S : Ty → Nat) (L : LayoutTypes) : Prop := ∀ p ∈ L.types, p.2 = S p.1
-
-theorem slotted_push {S : Ty → Nat} {L : LayoutTypes} (h : Slotted S L) (t : Ty) (n : Nat) (hn : n = S t) :
-    Slotted S (L.push t n) := by
-  unfold LayoutTypes.push; split
-  · exact h
-  · intro p hp
-    rcases List.mem_append.1 hp with hp | hp
-    · exact h p hp
-    · simp only [List.mem_singleton] at hp; subst hp; exact hn
-
-section
-variable {S : Ty → Nat} {dsl : LayoutTypes → Dsl → List Ty → LayoutTypes} {T : TypeTable}
-
-theorem slotted_addTyWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S L → Slotted S (dsl L k a)) :
-    (L : LayoutTypes) → Slotted S L → (t : Ty) → Slotted S (LayoutTypes.addTyWith S dsl T L t)
-  | L, h, .tuple ts => by
-    rw [LayoutTypes.addTyWith_tuple]
-    exact slotted_push (foldlMem_inv ts L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) _ _
-      (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .adt i a => by
-    rw [LayoutTypes.addTyWith_adt]
-    exact slotted_push (foldlMem_inv _ L _ (fun (v : Alt Ty) _ L h =>
-      foldlMem_inv v.tys L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) h) _ _
-      (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .id => by rw [LayoutTypes.addTyWith]; exact slotted_push h _ _ (hS _ (by simp) (by simp) (by simp)).symm
-  | L, h, .list t => by
-    rw [LayoutTypes.addTyWith]
-    exact slotted_push (slotted_push (slotted_addTyWith hS hd L h t) _ _ (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
-  | L, h, .bag t => by
-    rw [LayoutTypes.addTyWith]
-    exact slotted_push (slotted_push (slotted_addTyWith hS hd L h t) _ _ (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
-  | L, h, .table k v => by
-    rw [LayoutTypes.addTyWith]
-    exact slotted_push (slotted_push (slotted_addTyWith hS hd _ (slotted_addTyWith hS hd L h k) v) _ _
-      (hS _ (by simp) (by simp) (by simp)).symm) _ _ rfl
-  | L, h, .fn ps r => by
-    rw [LayoutTypes.addTyWith_fn]
-    exact slotted_addTyWith hS hd _ (foldlMem_inv ps L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h) r
-  | L, h, .dsl k a => by rw [LayoutTypes.addTyWith]; exact hd L k a h
-  | _, h, .int | _, h, .str | _, h, .point _ | _, h, .param _ | _, h, .span | _, h, .bool => by
-    rw [LayoutTypes.addTyWith]; exact h
-termination_by _ _ t => t.size T
-
-theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S L → Slotted S (dsl L k a))
-    (L : LayoutTypes) (h : Slotted S L) (ts : List Ty) : Slotted S (LayoutTypes.addTysWith S dsl T L ts) :=
-  foldlMem_inv ts L _ (fun u _ L h => slotted_addTyWith hS hd L h u) h
-
-end
-
-theorem slotted_fold {S : Ty → Nat} {T : TypeTable} (hS : NoSlots S) : (fss : List (List Ty)) →
-    (L : LayoutTypes) → Slotted S L → Slotted S (fss.foldl (fun L fs => LayoutTypes.addTysWith S (fun L _ _ => L) T L fs) L)
-  | [], _, h => h
-  | fs :: fss, L, h => slotted_fold hS fss _ (slotted_addTysWith hS (fun _ _ _ h => h) L h fs)
-
-theorem slotted_addTys {S : Ty → Nat} {F : Ty → List (List Ty)} {L : LayoutTypes} {T : TypeTable}
-    (hS : NoSlots (LayoutTypes.requestSlots S F)) (h : Slotted (LayoutTypes.requestSlots S F) L) (ts : List Ty) :
-    Slotted (LayoutTypes.requestSlots S F) (LayoutTypes.addTys S F T L ts) := by
-  unfold LayoutTypes.addTys
-  refine slotted_addTysWith hS ?_ L h ts
-  intro L' k a h'
-  split
-  · rename_i e
-    exact slotted_push (slotted_fold hS _ _ h') _ _ (hS (.dsl .request [e]) (by simp) (by simp) (by simp)).symm
-  · exact h'
-
-theorem count_of_slotted {S : Ty → Nat} {L : LayoutTypes} (h : Slotted S L) {t : Ty} (hf : (L.find? t).isSome = true) :
-    L.count t = S t := by
-  obtain ⟨⟨d, n⟩, hx⟩ := Option.isSome_iff_exists.1 hf
-  simp only [LayoutTypes.count, hx]
-  simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at hx
-  obtain ⟨⟨⟨u, m⟩, j⟩, hfind, he⟩ := hx
-  cases he
-  have hs := List.find?_some hfind
-  simp only at hs
-  have hu := eq_of_same hs
-  subst hu
-  exact h _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
-
-theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) {t : Ty}
-    (hf : ((Layout.ofService lf sl).find? t).isSome = true) :
-    (Layout.ofService lf sl).count t = LayoutTypes.requestSlots sl.count (requestKinds lf).fields t := by
-  have hS : NoSlots (LayoutTypes.requestSlots sl.count (requestKinds lf).fields) := by
-    intro t hb hl ht
-    cases t with
-    | list u => exact absurd rfl (hl u)
-    | _ => exact sl.collections _ hb hl ht
-  exact count_of_slotted (slotted_addTys hS (fun _ hp => absurd hp List.not_mem_nil) _) hf
-
-theorem caps_le_ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) (u : Ty) (hd : u.isStructureFree T = true)
-    (hf : ((Layout.ofService lf sl).find? u).isSome = true) :
-    longestCap (reachCaps v) u ≤ (Layout.ofService lf sl).count u := by
-  rw [ofService_count lf sl hf]
-  unfold LayoutTypes.requestSlots
-  split
-  · simp at hd
-  · exact sl.caps u
 
 /-- Every machine table's atoms check has terms. -/
 theorem atomsMachinesT_isSome {L : Layout T} {D : Dsl → List Ty → Prop} {b : TermTable} {W : AtomCheck b} {d e : Ty} :

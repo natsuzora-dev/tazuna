@@ -50,14 +50,11 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
     | t => boundSlots b t
   max bound (written t)
 
-def NoSlots (S : Ty → Nat) : Prop := ∀ t, (∀ u, t ≠ .bag u) → (∀ u, t ≠ .list u) → (∀ k w, t ≠ .table k w) → S t = 0
-
 /-- How many items the scripts of `v` give each collection type, and what the scope says of single collections. A script
 of one step takes those of its whole service, since a state holds what other steps wrote. -/
 structure Slots (v : ServiceV T) where
   count : Ty → Nat
   written : Written
-  collections : NoSlots count
   /-- What the service's functions captured fits. -/
   caps : ∀ t, longestCap (reachCaps v) t ≤ count t
   /-- A machine's keys, all of them, fit where its instances do. -/
@@ -65,14 +62,6 @@ structure Slots (v : ServiceV T) where
 
 section
 variable (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits caps : List (Ty × Nat))
-
-theorem stepSlots_noCollection : NoSlots (stepSlots v b held lits caps) := by
-  intro t hb hl ht
-  cases t with
-  | table k w => exact absurd rfl (ht k w)
-  | list a => exact absurd rfl (hl a)
-  | bag a => exact absurd rfl (hb a)
-  | _ => rfl
 
 theorem stepSlots_cap_ge (t : Ty) : longestCap caps t ≤ stepSlots v b held lits caps t := by
   simp only [stepSlots]; omega
@@ -94,7 +83,6 @@ end
 def Slots.ofBounds {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Slots v where
   count := stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)
   written := b.written
-  collections := stepSlots_noCollection v b _ _ _
   caps := stepSlots_cap_ge v b _ _ _
   instances := stepSlots_instances v b _ _ _
 

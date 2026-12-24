@@ -13,15 +13,15 @@ section
 variable {L : Layout S} {dts : List Datatype}
 
 theorem find_datatype (hd : L.datatypes? T = some dts) {t : Ty} {d n : Nat} (hf : L.find? t = some (d, n)) :
-    ∃ D, L.datatype? L.requests.fields T (t, n) = some D ∧ dts[d]? = some D := by
+    ∃ D, L.datatype? L.requests.fields T t = some D ∧ dts[d]? = some D := by
   simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at hf
-  obtain ⟨⟨⟨u, m⟩, j⟩, hfind, he⟩ := hf
+  obtain ⟨⟨u, j⟩, hfind, he⟩ := hf
   simp only [Prod.mk.injEq] at he
   obtain ⟨rfl, rfl⟩ := he
   obtain ⟨⟨hu⟩, -⟩ := Option.isSome_iff_exists.1 (by simpa using List.find?_some hfind :
     (Ty.same u t).isSome = true)
   subst hu
-  have hget : L.types[j]? = some (u, m) := by simpa using List.mem_zipIdx_iff_getElem?.1 (List.mem_of_find?_eq_some hfind)
+  have hget : L.types[j]? = some u := by simpa using List.mem_zipIdx_iff_getElem?.1 (List.mem_of_find?_eq_some hfind)
   have hall := mapM_isSome (L.datatype? L.requests.fields T) L.types
   rw [show L.types.mapM (L.datatype? L.requests.fields T) = L.datatypes? T from rfl, hd] at hall
   have hsome := List.all_eq_true.1 hall.symm _ (List.mem_of_getElem? hget)
@@ -49,12 +49,13 @@ where
       exact ⟨trivial, h p (by simp)⟩
 
 theorem coll_dts (hd : L.datatypes? T = some dts) {c : Ty} {item : List Ty} {d n : Nat} (hc : L.find? c = some (d, n))
-    (hD : ∀ D, L.datatype? L.requests.fields T (c, n) = some D →
-      ∃ s, L.sort? (.tuple (Ty.bool :: item)) = some s ∧ D = ⟨[List.replicate n s]⟩) :
+    (hD : ∀ D, L.datatype? L.requests.fields T c = some D →
+      ∃ s, L.sort? (.tuple (Ty.bool :: item)) = some s ∧ D = ⟨[List.replicate (L.count c) s]⟩) :
     ∃ dt m ss, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) ∧ item.mapM L.sort? = some ss ∧
       dts[d]? = some ⟨[List.replicate n (.dt dt)]⟩ ∧ dts[dt]? = some ⟨[.bool :: ss]⟩ := by
   obtain ⟨D, hD1, hD2⟩ := find_datatype hd hc
   obtain ⟨s, hs, rfl⟩ := hD D hD1
+  rw [LayoutTypes.count_of_find hc] at hD2
   simp only [LayoutTypes.sort?, Option.map_eq_some_iff] at hs
   obtain ⟨⟨dt, m⟩, hft, rfl⟩ := hs
   obtain ⟨E, hE1, hE2⟩ := find_datatype hd hft
@@ -118,7 +119,7 @@ theorem intoSortAltsMem_inSorts : (vs : List (Alt Ty)) → (f : (a : Alt Ty) →
 
 /-- The datatype a layout gives a declared type: one constructor coding no value when the type has no variants, else
 one per variant with its field sorts. -/
-theorem datatype_adt {m : TypeName} {a : List Ty} {n : Nat} {D : Datatype} (h : L.datatype? L.requests.fields T (.adt m a, n) = some D) :
+theorem datatype_adt {m : TypeName} {a : List Ty} {D : Datatype} (h : L.datatype? L.requests.fields T (.adt m a) = some D) :
     (TypeDecl.altsAt T m a = [] ∧ D = ⟨[[]]⟩) ∨
       ∃ fss, TypeDecl.altsAt T m a ≠ [] ∧ (TypeDecl.altsAt T m a).mapM (·.tys.mapM L.sort?) = some fss ∧ D = ⟨fss⟩ := by
   simp only [LayoutTypes.datatype?] at h
@@ -600,15 +601,15 @@ theorem inTypeSort_int {t : Ty} {n : Int} (h : Sorted L T t (.int n)) : InTypeSo
 Pushing a declaration changes only the datatype of a type that names it (`datatype?_push`), so a value in the sort of a
 type within the table before the push is in it after (`inSort_push`). -/
 
-theorem datatype?_push (d : CheckedDecl T.has) {t : Ty} (h : t.within T.has = true) (n : Nat) :
-    L.datatype? L.requests.fields (T.push d) (t, n) = L.datatype? L.requests.fields T (t, n) := by
+theorem datatype?_push (d : CheckedDecl T.has) {t : Ty} (h : t.within T.has = true) :
+    L.datatype? L.requests.fields (T.push d) t = L.datatype? L.requests.fields T t := by
   cases t with
   | adt i a => simp only [LayoutTypes.datatype?, TypeDecl.altsAt_push d (Ty.within_adt.1 h).1 a]
   | dsl k args => cases k <;> (try rcases args with _ | ⟨e, _ | _⟩) <;> rfl
   | _ => rfl
 
-theorem datatype?_pull (d : CheckedDecl T.has) (t : Ty) (n : Nat) :
-    (L.datatype? L.requests.fields (T.push d) (t, n)).isSome = true → (L.datatype? L.requests.fields T (t, n)).isSome = true := by
+theorem datatype?_pull (d : CheckedDecl T.has) (t : Ty) :
+    (L.datatype? L.requests.fields (T.push d) t).isSome = true → (L.datatype? L.requests.fields T t).isSome = true := by
   cases t with
   | adt i a =>
     rcases TypeDecl.altsAt_pull (T := T) d i a with e | e
@@ -624,7 +625,7 @@ theorem datatypes?_pull (d : CheckedDecl T.has) {dts' : List Datatype} (h : L.da
   have hs : (L.datatypes? T).isSome = true := by
     rw [show L.datatypes? T = L.types.mapM (L.datatype? L.requests.fields T) from rfl, mapM_isSome, List.all_eq_true]
     intro x hx
-    exact datatype?_pull d x.1 x.2 (List.all_eq_true.1 hall.symm x hx)
+    exact datatype?_pull d x (List.all_eq_true.1 hall.symm x hx)
   exact Option.isSome_iff_exists.1 hs
 
 theorem inSorts_imp {dts' : List Datatype} : {fs : List SmtSort} → {vs : List Val} →
@@ -653,7 +654,7 @@ theorem inSort_dt_congr {dts' : List Datatype} {i : Nat} {D : Datatype} (hD : dt
 
 theorem find_datatype_push (d : CheckedDecl T.has) {dts' : List Datatype} (hd : L.datatypes? T = some dts)
     (hd' : L.datatypes? (T.push d) = some dts') {t : Ty} (hw : t.within T.has = true) {i n : Nat}
-    (hf : L.find? t = some (i, n)) : ∃ D, L.datatype? L.requests.fields T (t, n) = some D ∧ dts[i]? = some D ∧ dts'[i]? = some D := by
+    (hf : L.find? t = some (i, n)) : ∃ D, L.datatype? L.requests.fields T t = some D ∧ dts[i]? = some D ∧ dts'[i]? = some D := by
   obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
   obtain ⟨D', hD1', hD2'⟩ := find_datatype hd' hf
   rw [datatype?_push d hw, hD1] at hD1'

@@ -19,9 +19,9 @@ section
 variable {S : Signatures} {L : Layout S}
 
 theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? T = some dts) {t : Ty} {x : Nat × Nat}
-    (h : L.find? t = some x) : (L.datatype? L.requests.fields T (t, x.2)).isSome = true := by
+    (h : L.find? t = some x) : (L.datatype? L.requests.fields T t).isSome = true := by
   simp only [LayoutTypes.find?_eq, Option.map_eq_some_iff] at h
-  obtain ⟨⟨⟨u, m⟩, j⟩, hfind, rfl⟩ := h
+  obtain ⟨⟨u, j⟩, hfind, rfl⟩ := h
   have hu := eq_of_same (by simpa using List.find?_some hfind)
   subst hu
   have hall := mapM_isSome (L.datatype? L.requests.fields T) L.types

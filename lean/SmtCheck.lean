@@ -351,7 +351,7 @@ def tableScript (L : Layout T) (vars : List SmtSort) (body : BuildE TermTable.em
 def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout T × AnyScript) := do
-  let L : Layout T := (LayoutTypes.addTys (listSlots slots (e.collect litsV)) (fun _ => []) T {} (e.collect tysV)).bare
+  let L : Layout T := (LayoutTypes.addTys (fun _ => []) T { count := listSlots slots (e.collect litsV) } (e.collect tysV)).bare
   let some srt := L.sort? t | throw "no sort"
   if h : t.termCoded = true then
     tableScript L [srt] <| .bindE (encode (L := L) (Nat.le_refl 0) e ⟨.nil, nofun⟩ ⟨(), trivial⟩) fun _ c =>
@@ -365,7 +365,7 @@ def freshOf (label : Str) : Expr T 0 [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout T × AnyScript) := do
-  let L : Layout T := (LayoutTypes.addTys (fun _ => 3) (fun _ => []) T {} [.id]).bare
+  let L : Layout T := (LayoutTypes.addTys (fun _ => []) T { count := fun _ => 3 } [.id]).bare
   let some srt := L.sort? .id | throw "no sort"
   tableScript L [srt, .int] <| .bindE (.ofG (G.var (L.sort (.dsl .fresh [])) 1)) fun _ source =>
     .bindE (encode (L := L) (Nat.le_refl 0) (freshOf index) ⟨.nil, nofun⟩ (CodeIn.ofTerm (a := .dsl .fresh []) rfl source).single) fun h1 c =>

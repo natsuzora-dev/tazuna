@@ -102,9 +102,6 @@ end
 theorem fillSlots_isSome (n : Nat) (item : List Val) (zs : List (List Val)) : (fillSlots n item zs).isSome ↔ zs.length ≤ n := by
   unfold fillSlots; split <;> simp_all
 
-theorem count_of_find {L : LayoutTypes} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : L.count t = n := by
-  simp [LayoutTypes.count, h]
-
 theorem bind_fill_isSome {α : Type} (g : α → Option (List Val)) (xs : List α) (n : Nat) (item : List Val)
     (f : List (Bool × List Val) → Val) : (((xs.mapM g).bind (fillSlots n item)).map f).isSome ↔ (∀ x ∈ xs, (g x).isSome) ∧ xs.length ≤ n := by
   rw [Option.isSome_map]
@@ -130,47 +127,38 @@ theorem fitsVs_of_sizes : (ts : List Ty) → (x : Ty.dens T ts) →
     exact ⟨ih t List.mem_cons_self x fun p hp => hs p (.inl hp),
       fitsVs_of_sizes ts xs (fun u hu => ih u (List.mem_cons_of_mem _ hu)) fun p hp => hs p (.inr hp)⟩
 
-theorem fitsV_of_sizes (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (t : Ty) → LayoutTypes.HasWith L D T t → t.isStructureFree T = true → (x : t.den T) → (∀ p ∈ Ty.sizes t x, p ∈ caps) →
+theorem fitsV_of_sizes (hc : ∀ u, longestCap caps u ≤ L.count u) :
+    (t : Ty) → (x : t.den T) → (∀ p ∈ Ty.sizes t x, p ∈ caps) →
     FitsV L.count t x
-  | .list t, hh, hd, xs, hs => by
-    obtain ⟨ht, _, hl⟩ := LayoutTypes.HasWith_list.1 hh
+  | .list t, xs, hs => by
     simp only [Ty.sizes, List.mem_cons] at hs
-    exact FitsV_list.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl),
-      fun x hx => fitsV_of_sizes hc t ht (by simpa using hd) x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
-  | .bag t, hh, hd, xs, hs => by
-    obtain ⟨ht, _, hl⟩ := LayoutTypes.HasWith_bag.1 hh
+    exact FitsV_list.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _),
+      fun x hx => fitsV_of_sizes hc t x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
+  | .bag t, xs, hs => by
     simp only [Ty.sizes, List.mem_cons] at hs
-    exact FitsV_bag.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl),
-      fun x hx => fitsV_of_sizes hc t ht (by simpa using hd) x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
-  | .table k w, hh, hd, x, hs => by
-    obtain ⟨hk, hw, _, hl⟩ := LayoutTypes.HasWith_table.1 hh
+    exact FitsV_bag.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _),
+      fun x hx => fitsV_of_sizes hc t x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
+  | .table k w, x, hs => by
     simp only [Ty.sizes, List.mem_cons, List.mem_flatMap, List.mem_append] at hs
-    have hd' : k.isStructureFree T = true ∧ w.isStructureFree T = true := by simpa using hd
-    exact FitsV_table.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl), fun e he =>
-      ⟨fitsV_of_sizes hc k hk hd'.1 e.1 fun p hp => hs p (.inr ⟨e, he, .inl hp⟩),
-        fitsV_of_sizes hc w hw hd'.2 e.2 fun p hp => hs p (.inr ⟨e, he, .inr hp⟩)⟩⟩
-  | .tuple ts, hh, hd, x, hs => by
-    have hts := (LayoutTypes.HasWith_tuple.1 hh).1
-    have hd' := Ty.isStructureFrees_iff.1 (by simpa using hd)
+    exact FitsV_table.2 ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _), fun e he =>
+      ⟨fitsV_of_sizes hc k e.1 fun p hp => hs p (.inr ⟨e, he, .inl hp⟩),
+        fitsV_of_sizes hc w e.2 fun p hp => hs p (.inr ⟨e, he, .inr hp⟩)⟩⟩
+  | .tuple ts, x, hs => by
     simp only [Ty.sizes] at hs
-    exact FitsV_tuple.2 (fitsVs_of_sizes ts x (fun t ht y => fitsV_of_sizes hc t (hts t ht) (hd' t ht) y) hs)
-  | .adt i a, hh, hd, x, hs => by
-    have hvs := (LayoutTypes.HasWith_adt.1 hh).1
-    have hd' := Ty.isStructureFree_adt_iff.1 hd
+    exact FitsV_tuple.2 (fitsVs_of_sizes ts x (fun t _ y => fitsV_of_sizes hc t y) hs)
+  | .adt i a, x, hs => by
     simp only [Ty.sizes] at hs
     refine FitsV_adt.2 ((Alts.all_iff_view _ _).2 ?_)
-    exact fitsVs_of_sizes _ _ (fun t ht y => fitsV_of_sizes hc t (hvs _ (List.get_mem _ _) t ht)
-      (hd' _ (List.get_mem _ _) t ht) y) hs
-  | .int, _, _, _, _ => by simp [FitsV]
-  | .str, _, _, _, _ => by simp [FitsV]
-  | .point _, _, _, _, _ => by simp [FitsV]
-  | .span, _, _, _, _ => by simp [FitsV]
-  | .bool, _, _, _, _ => by simp [FitsV]
-  | .id, _, _, _, _ => by simp [FitsV]
-  | .dsl .., _, _, _, _ => by simp [FitsV]
-  | .fn .., _, _, _, _ => by simp [FitsV]
-  | .param _, _, _, _, _ => by simp [FitsV]
+    exact fitsVs_of_sizes _ _ (fun t _ y => fitsV_of_sizes hc t y) hs
+  | .int, _, _ => by simp [FitsV]
+  | .str, _, _ => by simp [FitsV]
+  | .point _, _, _ => by simp [FitsV]
+  | .span, _, _ => by simp [FitsV]
+  | .bool, _, _ => by simp [FitsV]
+  | .id, _, _ => by simp [FitsV]
+  | .dsl .., _, _ => by simp [FitsV]
+  | .fn .., _, _ => by simp [FitsV]
+  | .param _, _, _ => by simp [FitsV]
 termination_by t => t.size T
 
 end
@@ -228,7 +216,7 @@ theorem embed_iff : (t : Ty) → LayoutTypes.HasWith L D T t → t.embeddable T 
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     rw [embedV, FitsV_list]
-    simp only [LayoutTypes.coll?_of hl hp, count_of_find hl]
+    simp only [LayoutTypes.coll?_of hl hp, LayoutTypes.count_of_find hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).trans ?_
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun x hx => ?_⟩, fun ⟨a, b⟩ => ⟨fun x hx => ?_, a⟩⟩
     · exact (embed_iff t ht he x).1 (by simpa using a x hx)
@@ -239,7 +227,7 @@ theorem embed_iff : (t : Ty) → LayoutTypes.HasWith L D T t → t.embeddable T 
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     rw [embedV, FitsV_bag]
-    simp only [LayoutTypes.coll?_of hl hp, count_of_find hl]
+    simp only [LayoutTypes.coll?_of hl hp, LayoutTypes.count_of_find hl]
     refine (bind_fill_isSome (fun x => (embedV L t x).map ([·])) xs n _ (slotsVal d dt)).trans ?_
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun x hx => ?_⟩, fun ⟨a, b⟩ => ⟨fun x hx => ?_, a⟩⟩
     · exact (embed_iff t ht he x).1 (by simpa using a x hx)
@@ -250,7 +238,7 @@ theorem embed_iff : (t : Ty) → LayoutTypes.HasWith L D T t → t.embeddable T 
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     rw [embedV, FitsV_table]
-    simp only [LayoutTypes.coll?_of hl hp, count_of_find hl]
+    simp only [LayoutTypes.coll?_of hl hp, LayoutTypes.count_of_find hl]
     refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
       (slotsVal d dt)).trans ?_
     have hpair : ∀ e : k.den T × w.den T, (((embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]).isSome ↔
