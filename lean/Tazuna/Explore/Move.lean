@@ -132,7 +132,7 @@ theorem pendingLeaves_rel {e : Ty} {p q : Pending T e} (h : Pending.Rel R p q) :
     | mk _ _ _ _ _ _ ha => exact hfun ha
 
 theorem stateLeaves_rel {s s' : State v} (h : StateRen R s s') : Multi Q (stateLeaves leaf s) (stateLeaves leaf s') :=
-  ((leavesIn_rel hleaf _ _ _ h.1).append (machineLeaves_rel hleaf h.2.1)).append
+  ((leavesIn_rel hleaf _ _ _ h.data).append (machineLeaves_rel hleaf h.machines)).append
     (Multi.flatMap (fun _ _ hab => pendingLeaves_rel hleaf hab) (Multi.of_forall2 h.pending))
 
 end StateLeaves
@@ -437,8 +437,8 @@ theorem held_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) :
   unfold Node.held
   simp only
   refine ((stateLeaves_rel instantLeaf_rel h.state).append (Multi.of_forall2
-    (timers_rel h.state.1 ho.machines h.state.2.1))).append (Multi.of_forall2
-    (bounds_rel h.state.1 ho.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
+    (timers_rel h.state.data ho.machines h.state.machines))).append (Multi.of_forall2
+    (bounds_rel h.state.data ho.machines h.state.machines)) |>.append (Multi.of_forall2 ?_)
   refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.deadlines h.watch)
   obtain ⟨hr, htrs⟩ := hxy
   rw [hr]
@@ -459,11 +459,11 @@ theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l')
 
 theorem times_rel (ho : v.Equivariant) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
-  around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
+  around_rel (spread_rel _ (Multi.cons h.state.now (held_rel ho h)))
 
 theorem clockTimes_rel (ho : v.Equivariant) (sc : Tries T) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
-  have hnow := h.state.2.2.2.1
+  have hnow := h.state.now
   unfold Node.clockTimes
   refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (around_rel (Multi.cons hnow
     ((Multi.of_forall2 (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
@@ -509,16 +509,16 @@ theorem dueAt_ren {d e : Ty} {R : ValRen} {m : MachineV T d e} (hm : m.Equivaria
 theorem timerLines_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (Input.Renaming R a.state.now b.state.now) (timerLines a) (timerLines b) :=
   forall2_flatMap_same _ fun j _ => forall2_map2 (fun _ _ hi => .timer j hi.1)
-    (forall2_filter (fun _ _ hi => dueAt_ren (ho.machines _ (List.get_mem _ _)) h.state.1 h.state.2.2.2.1 hi)
-      (machinesGet_ren h.state.2.1 j))
+    (forall2_filter (fun _ _ hi => dueAt_ren (ho.machines _ (List.get_mem _ _)) h.state.data h.state.now hi)
+      (machinesGet_ren h.state.machines j))
 
 theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t') :
     R.ctr.point .ms (s.now + ((t - s.now).toNat : Nat)) (s'.now + ((t' - s'.now).toNat : Nat)) := by
-  have h := (ValRen.point_ms_iff ht hs.2.2.2.1).2.2
+  have h := (ValRen.point_ms_iff ht hs.now).2.2
   by_cases hlt : t < s.now
   · have hlt' := h.1 hlt
     rw [show s.now + ((t - s.now).toNat : Nat) = s.now by omega, show s'.now + ((t' - s'.now).toNat : Nat) = s'.now by omega]
-    exact hs.2.2.2.1
+    exact hs.now
   · have hlt' : ¬ t' < s'.now := fun h' => hlt (h.2 h')
     rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
     exact ht
@@ -667,7 +667,7 @@ theorem watchNext_rel (ho : v.Equivariant) {a b : Node v} (h : NodeRen R a b) {r
       obtain ⟨hr1, hr2⟩ := hpq
       simp only at hr1 hr2 ⊢
       subst hr1
-      exact watchStep_rel ho (List.of_mem_zip hp).1 hr.1.2.2.2.1 hr.2.2.1 hr2)
+      exact watchStep_rel ho (List.of_mem_zip hp).1 hr.state.now hr.events hr2)
       (forall2_zip_same v.deadlines h.watch)
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
@@ -712,7 +712,7 @@ theorem move_rel [Runnable v] (w : Written) (ho : v.Equivariant) (hmo : R.ctr.Mo
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
-  have hro := hr.2.1
+  have hro := hr.outcome
   refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx, ?_⟩
   · show (step v a.state x).outcome = .halted (.fault f) ↔ (step v b.state x').outcome = .halted (.fault f)
     revert hro

@@ -189,18 +189,24 @@ structure KeptAnswer where
   shows : List Nat
 deriving DecidableEq
 
-/-- What the cache keeps of a question: how many scripts it sent, and where its answer is, none for unsat. -/
+/-- An answer as the cache keeps it: unsat has nothing to read, so it is kept in place. -/
+inductive AnswerKept where
+  | unsat
+  | file (k : KeptAnswer)
+deriving DecidableEq
+
+/-- What the cache keeps of a question: how many scripts it sent, and the answer. -/
 structure Entry where
   scripts : Nat
-  kept : Option KeptAnswer
+  answer : AnswerKept
 deriving DecidableEq
 
 /-- A question no script was sent for, whose terms show it unsat. -/
-def Entry.folded : Entry := ⟨0, none⟩
+def Entry.folded : Entry := ⟨0, .unsat⟩
 
 /-- The answer that the entry names, none where its file is gone. -/
 def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
-  let some k := e.kept | return some .unsat
+  let .file k := e.answer | return some .unsat
   let answerFile := (Dir.BuildFile.answer s.z3.digest (.of k.key)).place.path
   unless ← answerFile.pathExists do return none
   return some ((Answer.parse (← IO.FS.readFile answerFile) k.shows).named k.back)
@@ -211,6 +217,9 @@ def Solver.send (s : Solver) (script : Prefixed) : IO (Answer × Option Entry) :
   let (a, q) ← { s with scripts := mine }.runCached script
   let t ← mine.get
   s.count t
-  return (a, if a.cacheable then some ⟨t, if a matches .unsat then none else some ⟨q.key, q.names.back, q.shows⟩⟩ else none)
+  let kept : Option AnswerKept := match a with
+    | .unsat => some .unsat
+    | _ => if a.cacheable then some (.file ⟨q.key, q.names.back, q.shows⟩) else none
+  return (a, kept.map (⟨t, ·⟩))
 
 end Tazuna.Smt

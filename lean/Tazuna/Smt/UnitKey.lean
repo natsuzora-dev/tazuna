@@ -25,19 +25,23 @@ namespace Smt
 
 open Tazuna.Ir
 
-/-- The text of a unit's key, for the engine and the solver options `asker`: the digests of its definitions, and its other parts. -/
-def keyWire (asker digests : List String) (types : List CanonicalWire) (service counts written kind : CanonicalWire) : CanonicalWire :=
-  arr [image asker, image digests, arr types, service, counts, written, kind]
+/-- Who asks a unit's questions, as its key names it: the engine by its hash, and the options that head every script it sends. -/
+structure Asker where
+  engine : String
+  header : List String
 
-def UnitParts.keyWire (p : UnitParts) (asker : List String) : CanonicalWire :=
+/-- The text of a unit's key: the digests of its definitions, and its other parts. -/
+def keyWire (asker : Asker) (digests : List String) (types : List CanonicalWire) (service counts written kind : CanonicalWire) : CanonicalWire :=
+  arr [image (asker.engine :: asker.header), image digests, arr types, service, counts, written, kind]
+
+def UnitParts.keyWire (p : UnitParts) (asker : Asker) : CanonicalWire :=
   Smt.keyWire asker (p.program.definitions.map wireDigest) p.program.types p.service p.counts p.written p.kind
 
-def UnitParts.key (p : UnitParts) (asker : List String) : String := wireDigest (p.keyWire asker)
+def UnitParts.key (p : UnitParts) (asker : Asker) : String := wireDigest (p.keyWire asker)
 
-/-- What is hashed to make the unit's key. -/
-def UnitParts.hashed (p : UnitParts) (asker : List String) : List CanonicalWire := p.keyWire asker :: p.program.definitions
+def UnitParts.hashed (p : UnitParts) (asker : Asker) : List CanonicalWire := p.keyWire asker :: p.program.definitions
 
-theorem UnitParts.key_inj {p q : UnitParts} {asker asker' : List String} (hs : Apart (p.hashed asker) (q.hashed asker'))
+theorem UnitParts.key_inj {p q : UnitParts} {asker asker' : Asker} (hs : Apart (p.hashed asker) (q.hashed asker'))
     (h : p.key asker = q.key asker') : p = q := by
   have h := arr_inj (print_inj (hs _ List.mem_cons_self _ List.mem_cons_self h))
   simp only [List.cons.injEq, and_true] at h
@@ -47,6 +51,11 @@ theorem UnitParts.key_inj {p q : UnitParts} {asker asker' : List String} (hs : A
   obtain ⟨⟨_, _⟩, _, _, _, _⟩ := q
   cases h1; cases arr_inj h2; cases h3; cases h4; cases h5; cases h6; rfl
 
+/-- The key of the unit made of the parts. -/
+structure KeyOf (p : UnitParts) (asker : Asker) where
+  text : String
+  eq : text = p.key asker
+
 /-- The digest of each of the program's definitions, as every unit's key reads it. -/
 abbrev Digests (T : Program) : Type :=
   {xs : Vector String T.size // xs = Vector.ofFn fun k => wireDigest (T.definitionImage (fun _ => image (default : NodeRef)) k)}
@@ -54,8 +63,8 @@ abbrev Digests (T : Program) : Type :=
 def Digests.of (T : Program) : Digests T := ⟨_, rfl⟩
 
 /-- `UnitParts.key` of a unit, from the program's digests. -/
-def unitKey {T : Program} (ds : Digests T) {v : ServiceV T} (sl : Slots v) (K : Marks T.code) (k : StepKind v) (asker : List String) :
-    {s : String // s = (unitParts sl K k).key asker} :=
+def unitKey {T : Program} (ds : Digests T) {v : ServiceV T} (sl : Slots v) (K : Marks T.code) (k : StepKind v) (asker : Asker) :
+    KeyOf (unitParts sl K k) asker :=
   ⟨wireDigest (keyWire asker (K.places.map (ds.1[·])) (K.types.declarations.map image)
       ((v.only k).ordered.printed fun _ => image (default : NodeRef)) (image sl.counts) (image sl.written) k.unitImage), by
     simp only [UnitParts.key, UnitParts.keyWire, unitParts, Marks.parts, List.map_map, ds.2, Vector.getElem_ofFn, Fin.getElem_fin, Function.comp_def]⟩

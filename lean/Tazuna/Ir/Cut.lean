@@ -348,8 +348,8 @@ end
 structure Closed (T : Program) extends Marks T.code where
   cut : {p : (S : SignatureTable types) × Code ⟨types, S⟩ // p = ⟨toMarks.table.1, toMarks.program.code⟩}
 
-/-- The definitions at `roots` with all that they name, and the types they and `ts` name. -/
-def Program.close (T : Program) (hT : T.code.Within T.has) (roots : List (Fin T.size)) (ts : List Ty) : Closed T := ⟨T.code.close hT roots ts, _, rfl⟩
+/-- The program that the marks keep. -/
+def Marks.cut {T : Program} (K : Marks T.code) : Closed T := ⟨K, _, rfl⟩
 
 section
 variable {T : Program} (K : Closed T)

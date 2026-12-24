@@ -105,10 +105,10 @@ theorem ServiceV.tysWithin_iff {v : ServiceV T} {Q : Ty → Prop} : v.TysWithin 
     exact ⟨⟨h1, h2, h3, fun m hm => by simpa using h4 m hm, fun d hd => DeclaredV.tysWithin_iff.2 (h5 d hd), h6⟩, h7⟩
 
 /-- The part of the program the service runs: its functions with all that they name, and the types it names. -/
-def ServiceV.closed (v : ServiceV T) (hT : T.code.Within T.has) : Closed T :=
-  T.close hT ((rootFuns v).map fun f => ⟨f.2.site.found.place, f.2.site.found.place_lt⟩) v.tys
+def ServiceV.marks (v : ServiceV T) (hT : T.code.Within T.has) : Marks T.code :=
+  T.code.close hT ((rootFuns v).map fun f => ⟨f.2.site.found.place, f.2.site.found.place_lt⟩) v.tys
 
-theorem ServiceV.keptBy_closed {v : ServiceV T} (hT : T.code.Within T.has) (h : v.TysWithin (·.within T.has = true)) : v.KeptBy (v.closed hT) where
+theorem ServiceV.keptBy_marks {v : ServiceV T} (hT : T.code.Within T.has) (h : v.TysWithin (·.within T.has = true)) : v.KeptBy (v.marks hT).cut where
   funs f hf := Code.close_has (hD := hT) (List.mem_map.2 ⟨f, hf, rfl⟩)
   tys := ServiceV.tysWithin_iff.2 fun t ht => Code.close_within (hD := hT) ht (ServiceV.tysWithin_iff.1 h t ht)
 

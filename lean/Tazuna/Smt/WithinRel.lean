@@ -85,7 +85,7 @@ theorem Within.rel {τ : ServiceTys} {b : ServiceBody T (SubscriptionV T String)
     {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateRen R s s') : Within S w s ↔ Within S w s' := by
   have hp := h.pending
   have hr := allFit_iff (r := Pending.Rel R) (fun _ _ h => Pending.fits_rel S h) (Multi.of_forall2 hp)
-  exact ⟨fun ⟨h1, h2, h3, h4, h5⟩ => ⟨(FitsV_rel S _ h.1).1 h1, (MachinesFit_rel S h.2.1).1 h2, hr.1 h3, forall2_length hp ▸ h4, (w.state_rel hms h).symm.trans h5⟩,
-    fun ⟨h1, h2, h3, h4, h5⟩ => ⟨(FitsV_rel S _ h.1).2 h1, (MachinesFit_rel S h.2.1).2 h2, hr.2 h3, forall2_length hp ▸ h4, (w.state_rel hms h).trans h5⟩⟩
+  exact ⟨fun ⟨h1, h2, h3, h4, h5⟩ => ⟨(FitsV_rel S _ h.data).1 h1, (MachinesFit_rel S h.machines).1 h2, hr.1 h3, forall2_length hp ▸ h4, (w.state_rel hms h).symm.trans h5⟩,
+    fun ⟨h1, h2, h3, h4, h5⟩ => ⟨(FitsV_rel S _ h.data).2 h1, (MachinesFit_rel S h.machines).2 h2, hr.2 h3, forall2_length hp ▸ h4, (w.state_rel hms h).trans h5⟩⟩
 
 end Tazuna.Smt

@@ -12,8 +12,9 @@ import Tazuna.Smt.UnitKey
 import Tazuna.Semantics.TargetsCover
 
 /-! What prove's questions came to, read off the answers each question holds by pure functions that return each fact
-a verdict's theorem rests on. The one premise left is `ServiceRead.Trusted`: Z3's unsat answer to a question's script
-means the script has no model. -/
+a verdict's theorem rests on. The one premise left is `ServiceRead.Trusted`: what was read of a kind of step lists the
+questions of a unit with the kind's key, each with its own answer, and Z3's unsat to a question's script means the
+script has no model. -/
 
 namespace Tazuna.Cli
 
@@ -219,7 +220,7 @@ variable {o : Only}
 gives no two of the texts hashed for the two keys one hash. A run that asks makes this kind's unit; one that reads what an earlier run
 kept finds it by the key. -/
 def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
-  ∀ p ∈ sr.kinds.toSigma, ∃ (u : StepUnit) (a : u.Asked) (asker : List String), u.parts.key asker = (sv.unitParts p.1).key asker ∧
+  ∀ p ∈ sr.kinds.toSigma, ∃ (u : StepUnit) (a : u.Asked) (asker : Asker), u.parts.key asker = (sv.unitParts p.1).key asker ∧
     Apart (u.parts.hashed asker) ((sv.unitParts p.1).hashed asker) ∧ p.2.BackedBy sr.behaviors.toSigma a
 
 /-- The unit was this kind's, as its key makes it. -/

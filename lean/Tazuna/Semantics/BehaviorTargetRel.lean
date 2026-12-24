@@ -82,11 +82,11 @@ theorem classes_rel {r : Stepped ⟨⟨τ, b⟩, ds⟩} {r' : Stepped ⟨⟨τ, 
     unfold Input.shownEvents
     rw [hw]
     split
-    · exact forall2_drop 1 hr.2.2.1
-    · exact hr.2.2.1
+    · exact forall2_drop 1 hr.events
+    · exact hr.events
   unfold classes
-  rw [responseClasses_rel hx hr.2.1]
+  rw [responseClasses_rel hx hr.outcome]
   refine congr (congrArg _ (congrArg _ (forall2_eq (forall2_map2 (fun _ _ h => congrArg BehaviorTarget.event (variantOf_rel _ h)) he)))) ?_
-  exact forall2_eq (forall2_map2 (fun o o' h => by rw [h.2.1, h.2.2.1]) hr.2.2.2)
+  exact forall2_eq (forall2_map2 (fun o o' h => by rw [h.2.1, h.2.2.1]) hr.out)
 
 end Tazuna.Ir

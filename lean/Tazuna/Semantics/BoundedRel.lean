@@ -112,6 +112,6 @@ theorem Written.state_rel {T T' : Program} (w : Written) {τ : ServiceTys} {b : 
     {b' : ServiceBody T' (SubscriptionV T' String) Nat τ} {ds : List (String × ExternalHandle)}
     {R : Renaming} (hms : Forall2 (MachineV.Rel R.ctr) b.machines b'.machines)
     {out : List Nat} {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : Step.StateBut R out s s') : w.state s = w.state s' :=
-  and_eq_and (Written.data_rel w _ h.1) (Written.instances_rel w hms h.2.1)
+  and_eq_and (Written.data_rel w _ h.data) (Written.instances_rel w hms h.machines)
 
 end Tazuna.Ir

@@ -41,15 +41,15 @@ theorem DeadlineV.broken_rel (hT : Program.Rel T T') (h : x.Rel R.ctr y) {s : St
     {i : Input ⟨⟨τ, b⟩, ds⟩} {i' : Input ⟨⟨τ, b'⟩, ds⟩} (hr : Step.SteppedBut R [] (step _ s i) (step _ s' i')) {tr : τ.event.den0 T} {tr' : τ.event.den0 T'}
     (ht : Ty.rel0 R.ctr τ.event tr tr') (p : DeadlineV.Part) :
     DeadlineV.broken (v := ⟨⟨τ, b⟩, ds⟩) x s i tr p = DeadlineV.broken (v := ⟨⟨τ, b'⟩, ds⟩) y s' i' tr' p := by
-  have hn := ValRen.point_ms_eq hs.2.2.2.1
-  have hn' := ValRen.point_ms_eq hr.1.2.2.2.1
+  have hn := ValRen.point_ms_eq hs.now
+  have hn' := ValRen.point_ms_eq hr.state.now
   have hm {ev ev'} (he : Ty.rel0 R.ctr τ.event ev ev') : x.meets ev (step _ s i).moment = y.meets ev' (step _ s' i').moment :=
-    DeadlineV.meets_rel hT h he hr.2.2.1
+    DeadlineV.meets_rel hT h he hr.events
   cases p with
   | opensLate =>
-    refine forall2_any (fun ev ev' he => ?_) hr.2.2.1
+    refine forall2_any (fun ev ev' he => ?_) hr.events
     simp only [DeadlineV.opens_rel hT h he, hm he]
-    have := DeadlineV.dueTime_rel hT h he hr.1.1
+    have := DeadlineV.dueTime_rel hT h he hr.state.data
     revert this
     generalize x.dueTime _ ev = d
     generalize y.dueTime _ ev' = d'
@@ -62,8 +62,8 @@ theorem DeadlineV.broken_rel (hT : Program.Rel T T') (h : x.Rel R.ctr y) {s : St
       congr 2
       simp only [eq_iff_iff]; omega
   | movesLater =>
-    have h1 := DeadlineV.dueTime_rel hT h ht hs.1
-    have h2 := DeadlineV.dueTime_rel hT h ht hr.1.1
+    have h1 := DeadlineV.dueTime_rel hT h ht hs.data
+    have h2 := DeadlineV.dueTime_rel hT h ht hr.state.data
     simp only [DeadlineV.broken, hm ht]
     revert h1 h2
     generalize x.dueTime s.data tr = d
@@ -83,7 +83,7 @@ theorem DeadlineV.broken_rel (hT : Program.Rel T T') (h : x.Rel R.ctr y) {s : St
         congr 2
         simp only [eq_iff_iff]; omega
   | passes =>
-    have h1 := DeadlineV.dueTime_rel hT h ht hs.1
+    have h1 := DeadlineV.dueTime_rel hT h ht hs.data
     simp only [DeadlineV.broken]
     revert h1
     generalize x.dueTime s.data tr = d

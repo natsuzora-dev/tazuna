@@ -495,15 +495,16 @@ def recordCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let send (script : TreeScript) := do solver.send (← IO.ofExcept (script.prefixed solver.header))
   let (a, e) ← send sat
   let (b, f) ← send unsat
-  let record : Cli.UnitRecord Entry := { faults := [(none, f), (some "g", e)], deadlines := [], shows := [] }
-  (Cli.UnitRecord.place solver.z3 "0").write record.text
+  let record : Cli.UnitRecord Entry := { faults := some [(none, f), (some "g", e)], deadlines := [], shows := ∅ }
+  (Cli.UnitRecord.place solver.z3 "0").write (record.text "0")
   let mut ok := true
-  let read : IO (List (Option String × Option Answer)) := do return (← Cli.UnitRecord.withAnswers solver (← Cli.UnitRecord.load solver "0")).faults.map fun (n, k) => (n, k.map (·.2))
+  let read : IO (Option (List (Option String × Option Answer))) := do
+    return (← Cli.UnitRecord.load solver "0").faults.map (·.map fun (n, k) => (n, k.map (·.2)))
   unless a matches .sat _ && b matches .unsat do IO.println s!"smt-check: record: {repr a} and {repr b}"; ok := false
-  unless reprStr (← read) == reprStr [(none, some b), (some "g", some a)] do IO.println "smt-check: record: other answers read back"; ok := false
-  if let some k := e.bind (·.kept) then IO.FS.removeFile (Dir.BuildFile.answer solver.z3.digest (.of k.key)).place.path
-  unless reprStr (← read) == reprStr [(none, some b), (some "g", none)] do IO.println "smt-check: record: an answer without its file"; ok := false
-  unless (← Cli.UnitRecord.load solver "1") = .empty do IO.println "smt-check: record: one under another key"; ok := false
+  unless reprStr (← read) == reprStr (some [(none, some b), (some "g", some a)]) do IO.println "smt-check: record: other answers read back"; ok := false
+  if let some ⟨_, .file k⟩ := e then IO.FS.removeFile (Dir.BuildFile.answer solver.z3.digest (.of k.key)).place.path
+  unless reprStr (← read) == reprStr (some [(none, some b), (some "g", none)]) do IO.println "smt-check: record: an answer without its file"; ok := false
+  unless (← Cli.UnitRecord.load solver "1").faults.isNone do IO.println "smt-check: record: one under another key"; ok := false
   return ok
 
 /-- On Windows a deleted file keeps its name while another process still holds it, so a script's name is never reused,

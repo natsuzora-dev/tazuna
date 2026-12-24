@@ -7,18 +7,37 @@ namespace Tazuna.Cli
 
 open Tazuna.Smt Tazuna.Trace
 
+/-- What a deadline's two questions at a step have. -/
+structure DeadlinePair (α : Type) where
+  bound : α
+  target : α
+deriving DecidableEq
+
 /-- Each question by what it asks, with what is known of its answer, `Entry` in the cache: none for one no run asked yet or whose answer
 another run may not get. -/
 structure UnitRecord (ε : Type) where
-  /-- The questions about faults in their order: the bound one, which names none, and each target's by its id. -/
-  faults : List (Option String × Option ε)
-  /-- Each deadline's bound and target question, in the deadlines' order. -/
-  deadlines : List (Option ε × Option ε)
+  /-- Every question of the unit about faults, in their order: the bound one, which names none, and each target's by its id. None until a
+  run made them. -/
+  faults : Option (List (Option String × Option ε))
+  /-- By the deadline's name. -/
+  deadlines : List (String × DeadlinePair (Option ε))
   /-- The question whether the step shows a behavior target, by the target's id. -/
-  shows : List (String × ε)
-deriving DecidableEq
+  shows : Std.TreeMap String ε
 
 namespace UnitRecord
+
+/-- What is known before a kind is asked. -/
+def empty {ε : Type} : UnitRecord ε := ⟨none, [], ∅⟩
+
+instance {ε : Type} [DecidableEq ε] : BEq (UnitRecord ε) where
+  beq a b := a.faults == b.faults && a.deadlines == b.deadlines && a.shows.toList == b.shows.toList
+
+/-- What is known of the `i`th question about faults, which asks about the target with the id. -/
+def fault? {ε : Type} (r : UnitRecord ε) (i : Nat) (id? : Option String) : Option ε := do
+  let (id?', e) ← (← r.faults)[i]?
+  if id?' = id? then e else none
+
+def deadline {ε : Type} (r : UnitRecord ε) (name : String) : DeadlinePair (Option ε) := (r.deadlines.lookup name).elim ⟨none, none⟩ id
 
 private def nat (n : Nat) : Wire := .num n
 
@@ -26,14 +45,15 @@ private def option {α : Type} (f : α → Wire) : Option α → Wire
   | none => .null
   | some x => f x
 
-private def entry (e : Entry) : Wire := match e.kept with
-  | none => nat e.scripts
-  | some k => .arr [nat e.scripts, .str k.key, .arr (k.back.toList.map nat), .arr (k.shows.map nat)]
+private def entry (e : Entry) : Wire := match e.answer with
+  | .unsat => .arr [nat e.scripts, .str "unsat"]
+  | .file k => .arr [nat e.scripts, .str k.key, .arr (k.back.toList.map nat), .arr (k.shows.map nat)]
 
-def text (r : UnitRecord Entry) : String :=
-  (Wire.arr [.arr (r.faults.map fun (n, e) => .arr [option .str n, option entry e]),
-    .arr (r.deadlines.map fun (b, t) => .arr [option entry b, option entry t]),
-    .arr (r.shows.map fun (n, e) => .arr [.str n, entry e])]).print
+/-- The record's text under the key, which it names in full: a file's name has room for a part of it. -/
+def text (key : String) (r : UnitRecord Entry) : String :=
+  (Wire.arr [.str key, option (fun fs => .arr (fs.map fun (n, e) => .arr [option .str n, option entry e])) r.faults,
+    .arr (r.deadlines.map fun (n, d) => .arr [.str n, option entry d.bound, option entry d.target]),
+    .arr (r.shows.toList.map fun (n, e) => .arr [.str n, entry e])]).print
 
 private def nat? : Wire → Option Nat
   | .num n => n.toNat?
@@ -48,25 +68,42 @@ private def pair? {α β : Type} (f : Wire → Option α) (g : Wire → Option �
   | _ => none
 
 private def entry? : Wire → Option Entry
-  | .arr [n, .str key, .arr back, .arr shows] => return ⟨← nat? n, some ⟨key, (← back.mapM nat?).toArray, ← shows.mapM nat?⟩⟩
-  | w => return ⟨← nat? w, none⟩
+  | .arr [n, .str "unsat"] => return ⟨← nat? n, .unsat⟩
+  | .arr [n, .str key, .arr back, .arr shows] => return ⟨← nat? n, .file ⟨key, (← back.mapM nat?).toArray, ← shows.mapM nat?⟩⟩
+  | _ => none
 
-def read (text : String) : Option (UnitRecord Entry) := do
-  let .arr [.arr fs, .arr ds, .arr ss] ← (Wire.parse text).toOption | none
-  return ⟨← fs.mapM (pair? (option? Wire.str?) (option? entry?)), ← ds.mapM (pair? (option? entry?) (option? entry?)), ← ss.mapM (pair? Wire.str? entry?)⟩
+private def faults? : Wire → Option (List (Option String × Option Entry))
+  | .arr fs => fs.mapM (pair? (option? Wire.str?) (option? entry?))
+  | _ => none
+
+private def deadline? : Wire → Option (String × DeadlinePair (Option Entry))
+  | .arr [.str n, b, t] => return (n, ⟨← option? entry? b, ← option? entry? t⟩)
+  | _ => none
+
+/-- The record of the text, where it is the key's. -/
+def read (key text : String) : Option (UnitRecord Entry) := do
+  let .arr [.str key', fs, .arr ds, .arr ss] ← (Wire.parse text).toOption | none
+  guard (key' = key)
+  return ⟨← option? faults? fs, ← ds.mapM deadline?, .ofList (← ss.mapM (pair? Wire.str? entry?))⟩
 
 private def sample : UnitRecord Entry :=
-  ⟨[(none, some ⟨1, none⟩), (some "fault.x", some ⟨2, some ⟨"ab", #[3, 1], [0, 2]⟩⟩), (some "y", none)], [(some .folded, none)], [("accepted.z", .folded)]⟩
+  ⟨some [(none, some ⟨1, .unsat⟩), (some "fault.x", some ⟨2, .file ⟨"ab", #[3, 1], [0, 2]⟩⟩), (some "y", none)],
+    [("late", ⟨some Entry.folded, none⟩)], .ofList [("accepted.z", Entry.folded)]⟩
 
-#guard read sample.text == some sample
+#guard read "k" (sample.text "k") == some sample
+#guard read "k" (empty.text "k") == some empty
+#guard (read "l" (sample.text "k")).isNone
 
 def place (z3 : Z3) (key : String) : Dir.Place := (Dir.BuildFile.kind z3.digest (.of key)).place
 
-/-- What is known before a kind is asked. -/
-def empty {ε : Type} : UnitRecord ε := ⟨[], [], []⟩
-
 /-- An answer with what the cache keeps of it. -/
 abbrev Known : Type := Entry × Smt.Answer
+
+/-- What the cache keeps of what is known. -/
+def entries (r : UnitRecord Known) : UnitRecord Entry where
+  faults := r.faults.map (·.map fun (n, k) => (n, k.map (·.1)))
+  deadlines := r.deadlines.map fun (n, d) => (n, ⟨d.bound.map (·.1), d.target.map (·.1)⟩)
+  shows := r.shows.map fun _ k => k.1
 
 /-- The record's answers, without those whose files are gone. -/
 def withAnswers (solver : Solver) (r : UnitRecord Entry) : IO (UnitRecord Known) := do
@@ -74,15 +111,15 @@ def withAnswers (solver : Solver) (r : UnitRecord Entry) : IO (UnitRecord Known)
   let known? : Option Entry → IO (Option Known)
     | some e => known e
     | none => return none
-  return { faults := ← r.faults.mapM fun (n, e) => return (n, ← known? e)
-           deadlines := ← r.deadlines.mapM fun (b, t) => return (← known? b, ← known? t)
-           shows := (← r.shows.mapM fun (n, e) => return (← known e).map (n, ·)).filterMap id }
+  return { faults := ← r.faults.mapM (·.mapM fun (n, e) => return (n, ← known? e))
+           deadlines := ← r.deadlines.mapM fun (n, d) => return (n, ⟨← known? d.bound, ← known? d.target⟩)
+           shows := .ofList ((← r.shows.toList.mapM fun (n, e) => return (← known e).map (n, ·)).filterMap id) }
 
-/-- The record that an earlier run left under the key. -/
-def load (solver : Solver) (key : String) : IO (UnitRecord Entry) := do
+/-- What an earlier run left under the key. -/
+def load (solver : Solver) (key : String) : IO (UnitRecord Known) := do
   let path := (place solver.z3 key).path
   unless ← path.pathExists do return .empty
-  return (read (← IO.FS.readFile path)).elim .empty id
+  ((read key (← IO.FS.readFile path)).elim .empty id).withAnswers solver
 
 end UnitRecord
 

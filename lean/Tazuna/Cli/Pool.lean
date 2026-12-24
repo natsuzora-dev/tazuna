@@ -122,19 +122,23 @@ instance : Applicative Asks where
     let x := x ()
     ⟨.both f.jobs x.jobs, .both f.qs x.qs, fun | .both a b => f.read a (x.read b)⟩
 
-def Asks.one (qs : List Asked) : Asks Came := ⟨.one, .one qs, fun | .one a => a⟩
+def Asks.one (q : Asked) : Asks (Smt.Answer × Option Entry) := ⟨.one, .one [q], fun | .one a => (a.answer, a.entries.head?.join)⟩
+
+/-- Questions asked in order, each with what it is about, up to one that decides: the answer, and what the cache is to keep of each
+that was taken. -/
+def Asks.first {κ : Type} (qs : List (κ × Asked)) : Asks (Smt.Answer × List (κ × Option Entry)) :=
+  ⟨.one, .one (qs.map (·.2)), fun | .one a => (a.answer, (qs.map (·.1)).zip a.entries)⟩
 
 /-- One `Asks` per item of the list, whose results make a list in the items' order. -/
 def Asks.all {α β ε : Type} (f : α → Asks (Except ε β)) : List α → Asks (Except ε (List β))
   | [] => pure (.ok [])
   | x :: xs => (fun y ys => return (← y) :: (← ys)) <$> f x <*> Asks.all f xs
 
-/-- One `Asks` per item of the list, made with the item's place from `start`, each read as the item it was made for. -/
-def Asks.each {α ε : Type} {β : α → Type} : (xs : List α) → (f : Nat → (x : α) → x ∈ xs → Asks (Except ε (β x))) → (start : Nat := 0) →
-    Asks (Except ε (PerItem β xs))
-  | [], _, _ => pure (.ok .nil)
-  | x :: xs, f, i => (fun y ys => return .cons (← y) (← ys)) <$> f i x List.mem_cons_self <*>
-      Asks.each xs (fun i x hx => f i x (List.mem_cons_of_mem _ hx)) (i + 1)
+/-- One `Asks` per item of the list, each read as the item it was made for. -/
+def Asks.each {α ε : Type} {β : α → Type} : (xs : List α) → (f : (x : α) → x ∈ xs → Asks (Except ε (β x))) → Asks (Except ε (PerItem β xs))
+  | [], _ => pure (.ok .nil)
+  | x :: xs, f => (fun y ys => return .cons (← y) (← ys)) <$> f x List.mem_cons_self <*>
+      Asks.each xs fun x hx => f x (List.mem_cons_of_mem _ hx)
 
 /-- Asks the questions on `jobs` workers, and gives what their answers came to; none where a question ran past the
 solver's safety net (`awaitPool`). The error of the first failed job in the jobs' order is thrown once every job finished. -/

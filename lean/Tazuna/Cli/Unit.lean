@@ -122,10 +122,12 @@ section
 variable {T : Program} {W : NodeRef → Prop} {c : CheckedSpec T W} (sv : Encoded c)
 
 /-- The definitions that the steps of one kind run, with the types they name. -/
-def Encoded.runs (k : StepKind sv.v) : Closed T := (sv.v.only k).closed c.loaded.within
+def Encoded.marks (k : StepKind sv.v) : Marks T.code := (sv.v.only k).marks c.loaded.within
+
+def Encoded.runs (k : StepKind sv.v) : Closed T := (sv.marks k).cut
 
 theorem Encoded.runs_kept (k : StepKind sv.v) : (sv.v.only k).KeptBy (sv.runs k) :=
-  ServiceV.keptBy_closed c.loaded.within (ServiceV.only_tysWithin k (c.within sv.v sv.mem))
+  ServiceV.keptBy_marks c.loaded.within (ServiceV.only_tysWithin k (c.within sv.v sv.mem))
 
 /-- The service with one kind of step only, over the part of the program its functions run. -/
 def Encoded.unit (k : StepKind sv.v) : StepUnit where
@@ -139,7 +141,7 @@ def Encoded.unit (k : StepKind sv.v) : StepUnit where
       caps := (sv.sl.unit (sv.runs_kept k)).caps, instances := (sv.sl.unit (sv.runs_kept k)).instances }
 
 /-- What the unit is made of, read off the whole program: no unit is made for it. -/
-def Encoded.unitParts (k : StepKind sv.v) : UnitParts := Smt.unitParts sv.sl (sv.runs k).toMarks k
+def Encoded.unitParts (k : StepKind sv.v) : UnitParts := Smt.unitParts sv.sl (sv.marks k) k
 
 theorem Encoded.unit_parts (k : StepKind sv.v) : (sv.unit k).parts = sv.unitParts k := UnitValue.of_parts sv.sl k (sv.runs_kept k)
 

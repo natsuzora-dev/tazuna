@@ -216,7 +216,7 @@ variable {T T' : Program} {τ : ServiceTys} {b : ServiceBody T (SubscriptionV T 
 
 theorem _root_.Tazuna.Ir.Step.StateBut.nextFresh {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateBut R out s s') :
     StateBut R out { s with fresh := s.fresh + 1 } { s' with fresh := s'.fresh + 1 } :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, from_succ h.2.2.2.2.1, h.2.2.2.2.2⟩
+  ⟨h.data, h.machines, h.requests, h.now, from_succ h.fresh, h.nextId⟩
 
 section Events
 include hv hmo
@@ -299,7 +299,7 @@ theorem ownCommandFits_rel {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b
   dsimp only [cast_eq]
   rw [broken_rulesAt_rel hv.program hacc hi]
   exact imp_congr_right fun _ => and_congr (hdec.appFits hv.program S ⟨hcx, trivial⟩)
-    (ownDecidedFits_rel hv hmo S ha.1.nextFresh hens hcx hf _ _
+    (ownDecidedFits_rel hv hmo S ha.state.nextFresh hens hcx hf _ _
       (hdec.app hv.program (_, ()) (_, ()) ⟨hcx, trivial⟩))
 
 theorem ownQueryFits_rel {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccBut R out a a') {x : OwnQueryV T τ.data} {y : OwnQueryV T' τ.data}
@@ -313,7 +313,7 @@ theorem ownQueryFits_rel {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'�
   | mk _ hacc hres =>
   have hcx : Ty.relsWith (Dsl.rel0 R.ctr) R.ctr [Ty.ownQueryContext τ.data _] (ownQueryContext a.state a.state.data i, ())
       (ownQueryContext a'.state a'.state.data i', ()) :=
-    ⟨Ty.relWith_prelude.2 ⟨ha.1.1, hi, Ty.relWith_point.2 ha.1.2.2.2.1, trivial⟩, trivial⟩
+    ⟨Ty.relWith_prelude.2 ⟨ha.state.data, hi, Ty.relWith_point.2 ha.state.now, trivial⟩, trivial⟩
   refine and_congr (RuleV.appFits_rel hv.program S hacc hi) ?_
   dsimp only [cast_eq]
   rw [broken_rulesAt_rel hv.program hacc hi]
@@ -347,7 +347,7 @@ theorem settleFits_rel : (fuel k : Nat) → {a : Acc ⟨⟨τ, b⟩, ds⟩} → 
     (settleFits S fuel k a ↔ settleFits S fuel k a')
   | 0, _, _, _, _ => .rfl
   | fuel + 1, k, a, a', ha => by
-    have hk := forall2_getElem?_rel ha.2.2.2 k
+    have hk := forall2_getElem?_rel ha.own k
     unfold settleFits
     revert hk
     generalize a.own[k]? = x
@@ -371,7 +371,7 @@ theorem settleFits_rel : (fuel k : Nat) → {a : Acc ⟨⟨τ, b⟩, ds⟩} → 
 theorem settleFrom_rel : (fuel k : Nat) → {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds⟩} → AccBut R out a a' →
     ExBut R out (settleFrom fuel k a) (settleFrom fuel k a')
   | fuel, k, a, a', ha => by
-    have hk := forall2_getElem?_rel ha.2.2.2 k
+    have hk := forall2_getElem?_rel ha.own k
     unfold settleFrom
     revert hk
     generalize a.own[k]? = x
@@ -459,7 +459,7 @@ theorem queryFits_rel {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'
   rw [forall2_any (fun _ _ hab => Ty.rel0_deq τ.caller hv.caller hv.caller' hc hab) (Ty.relWith_list.1 hcl),
     broken_rulesAt_rel hv.program hacc hi]
   exact imp_congr_right fun _ => and_congr (RuleV.appFits_rel hv.program S hacc hi) (imp_congr_right fun _ =>
-    hres.appFits hv.program S ⟨Ty.relWith_prelude.2 ⟨hs.1, hc, hi, Ty.relWith_point.2 hs.2.2.2.1, trivial⟩, trivial⟩)
+    hres.appFits hv.program S ⟨Ty.relWith_prelude.2 ⟨hs.data, hc, hi, Ty.relWith_point.2 hs.now, trivial⟩, trivial⟩)
 
 theorem responseFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateBut R out s s') {to to' : Nat}
     (hto : R.wire.rel to to') {p : Pending T τ.event} {p' : Pending T' τ.event} (hp : Pending.Rel R p p') {t : Ty} {x : t.den0 T}
@@ -518,9 +518,9 @@ theorem eventStepFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : 
 theorem tickFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateBut R out s s') {t t' : Int}
     (ht : R.ctr.point .ms t t') {tm : Option (TimerRef ⟨⟨τ, b⟩, ds⟩)} {tm' : Option (TimerRef ⟨⟨τ, b'⟩, ds⟩)} (htm : TimerRen R.ctr tm tm') :
     tickFits S w s t tm → tickFits S w s' t' tm' := by
-  have hs1 : StateBut R out { s with now := t } { s' with now := t' } := ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩
-  refine And.imp (And.imp (timersFit_rel hv.program S hs1.1 hv.machines.rel hs1.2.1).1
-    (firesFit_rel hv.program S hs1.1 ht hv.machines hs1.2.1 htm).1) fun h s1' reqs' he hok' => ?_
+  have hs1 : StateBut R out { s with now := t } { s' with now := t' } := ⟨hs.data, hs.machines, hs.requests, ht, hs.fresh, hs.nextId⟩
+  refine And.imp (And.imp (timersFit_rel hv.program S hs1.data hv.machines.rel hs1.machines).1
+    (firesFit_rel hv.program S hs1.data ht hv.machines hs1.machines htm).1) fun h s1' reqs' he hok' => ?_
   have hf := fire_ren hv hs1 htm
   rw [he] at hf
   match hf' : fire { s with now := t } tm, hf with
@@ -537,12 +537,12 @@ theorem stepFits_rel (w : Written) {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State
   | query hxy hc hi => exact (queryFits_rel hv S hs hxy hc hi).1
   | event hxy hx => exact eventStepFits_rel hv hmo S w hs hxy hx
   | clock ht => exact tickFits_rel hv hmo S w hs ht .none
-  | timer ht => exact tickFits_rel hv hmo S w hs hs.2.2.2.1 ht
+  | timer ht => exact tickFits_rel hv hmo S w hs hs.now ht
   | response hto hw =>
     cases hw with
     | mk hx =>
       intro h p' hp'
-      have hf := hs.2.2.1.find hto (ho _ _ rfl)
+      have hf := hs.requests.find hto (ho _ _ rfl)
       rw [hp'] at hf
       match hf' : s.pending.find? _, hf with
       | some p, .some hp => exact responseFits_rel hv hmo S w hs hto hp hx (h p hf')

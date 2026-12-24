@@ -58,7 +58,8 @@ def unitState {s : State v} (hs : Kept s) : State ((v.only k).cut h) := (s.only 
 
 theorem unit_rel (chk : Checked v) {s : State v} (hs : Kept s) :
     StateRen (b := v.toServiceBody) (b' := ((v.only k).cut h).toServiceBody) ⟨ValRen.refl, PartialBijection.refl⟩ s (unitState h hs) :=
-  State.cut_rel h (chk.only k) (kept_only hs).below _
+  have r := State.cut_rel h (chk.only k) (kept_only hs).below ((kept_only hs).pending.keeps h)
+  ⟨r.data, r.machines, r.requests, r.now, r.fresh, r.nextId⟩
 
 theorem input_unit (chk : Checked v) (he : v.Equivariant) {s : State v} (hs : Kept s) {x : Input v} (hof : k.Of s x)
     (hw : ∀ to a, x = .response to a → a.1.comparable T = true ∧ a.1.within K.types.has = true) :
@@ -185,7 +186,7 @@ theorem _root_.Tazuna.Ir.StepKind.Safe.of_unit (chk : Checked v) (he : v.Equivar
 
 theorem noFault_unit {g : FaultTarget} {s : State v} {x : Input v} {s' x'} (hr : UnitStep h s x s' x') : NoFault g s' x' → NoFault g s x := by
   intro hn f hg hf
-  have := hr.step.2.1
+  have := hr.step.outcome
   rw [hf] at this
   refine hn f hg ?_
   revert this
@@ -197,7 +198,7 @@ theorem noFault_unit {g : FaultTarget} {s : State v} {x : Input v} {s' x'} (hr :
 theorem noFault_unit' {s : State v} {x : Input v} {s' x'} (hr : UnitStep h s x s' x') (hf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     ∀ f, (step ((v.only k).cut h) s' x').outcome ≠ .halted (.fault f) := by
   intro f e
-  have := hr.step.2.1
+  have := hr.step.outcome
   rw [e] at this
   revert this hf
   generalize (step v s x).outcome = o
@@ -207,13 +208,13 @@ theorem noFault_unit' {s : State v} {x : Input v} {s' x'} (hr : UnitStep h s x s
 
 theorem staysWithin_unit (he : v.Equivariant) {S : Ty → Nat} {w : Written} {s : State v} {x : Input v} {s' x'} (hr : UnitStep h s x s' x') :
     StaysWithin S w s' x' → StaysWithin S w s x :=
-  (Within.rel S (ServiceV.unit_stepRel k h he _).machines.rel hr.step.1).2
+  (Within.rel S (ServiceV.unit_stepRel k h he _).machines.rel hr.step.state).2
 
 section
 variable {s : State v} {x : Input v} {s' : State ((v.only k).cut h)} {x' : Input ((v.only k).cut h)} {S : Ty → Nat}
 
 theorem accepted_unit (hr : UnitStep h s x s' x') : (step ((v.only k).cut h) s' x').outcome = .accepted ↔ (step v s x).outcome = .accepted := by
-  have := hr.step.2.1
+  have := hr.step.outcome
   revert this
   generalize (step v s x).outcome = o
   generalize (step ((v.only k).cut h) s' x').outcome = o'
@@ -236,7 +237,7 @@ theorem stepFits_unit {W : NodeRef → Prop} (c' : CheckedSpec K.program W) (hv'
   have hi := (RuleV.fits_rel hT (Layout.ofService lf sl).count hv.invariants).1
   unfold StepFits
   rw [hS, hW]
-  refine ⟨?_, ?_, hi h3, (RuleV.appFits_rel hT _ hv.invariants hr.state.1).1 h4, (instChecksFit_rel hT _ hr.state.1 hr.state.2.2.2.1 hv.machines.rel hr.state.2.1).1 h5,
+  refine ⟨?_, ?_, hi h3, (RuleV.appFits_rel hT _ hv.invariants hr.state.data).1 h4, (instChecksFit_rel hT _ hr.state.data hr.state.now hv.machines.rel hr.state.machines).1 h5,
     stepFits_rel hv (PartialBijection.mono_of_eq (R := PartialBijection.refl) fun h => h) _ _ hr.state hr.input nofun h6⟩
   · have hx := hr.input
     clear h2 h4 h5 h6 hr
@@ -257,16 +258,16 @@ theorem keepsDeadline_unit (chk : Checked v) (he : v.Equivariant) {d : DeadlineV
   have hew : v.event.within K.types.has = true := h.tys.decl.event
   have hev := Ty.rel0_push hew (comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.1.1)
   haveI : Runnable (T := K.program) ⟨⟨v.toServiceTys, ((v.only k).cut h).toServiceBody⟩, v.declared⟩ := ‹Runnable ((v.only k).cut h)›
-  have hin := instFitsAt_rel hb.program S hr.state.1 hb.machines.rel
-  have hout := instFitsAt_rel hb.program S hr.step.1.1 hb.machines.rel
+  have hin := instFitsAt_rel hb.program S hr.state.data hb.machines.rel
+  have hout := instFitsAt_rel hb.program S hr.step.state.data hb.machines.rel
   intro hk
   refine ⟨fun ev hev' => ?_, fun tr hG p hp => ?_, fun hf => hout.2 (hk.fits (hf.imp hin.1 fun hne e => hne ?_))⟩
-  · obtain ⟨ev', hm, hrel⟩ := forall2_mem_left hr.step.2.2.1 ev hev'
+  · obtain ⟨ev', hm, hrel⟩ := forall2_mem_left hr.step.events ev hev'
     exact (FitsV_rel S _ hrel).2 (hk.events ev' hm)
   · refine (hk.breaks (Ty.pushV K.le hew tr) ((FitsV_rel (T := T) (T' := K.program) S _ (hev tr)).1 hG) p ?_).imp_right fun hn hf => hn (hin.1 hf)
     obtain ⟨h1, h2⟩ := List.mem_filter.1 hp
     exact List.mem_filter.2 ⟨h1, (DeadlineV.broken_rel hb.program hd hr.state hr.step (hev tr) p).symm.trans h2⟩
-  · have := forall2_length hr.step.2.2.1
+  · have := forall2_length hr.step.events
     exact List.eq_nil_of_length_eq_zero (this.trans (congrArg List.length e))
 
 theorem deadlineStepFits_unit (chk : Checked v) (he : v.Equivariant) {d : DeadlineV T Nat v.data v.event} {d' : DeadlineV K.program Nat v.data v.event}
@@ -279,9 +280,9 @@ theorem deadlineStepFits_unit (chk : Checked v) (he : v.Equivariant) {d : Deadli
   obtain ⟨h1, h2, h3, h4⟩ := hf tr ((FitsV_rel (T := T) (T' := K.program) S _ (hev tr)).2 hG)
   refine ⟨(hd.after.fits hT S).1.1 h1, (hd.then_.fits hT S).1.1 h2, (hd.at_.fits hT S).1.1 h3, fun ha => ?_⟩
   obtain ⟨g1, g2, g3, g4⟩ := h4 ((accepted_unit h hr).1 ha)
-  have hdata := hr.step.1.1
-  have mem {ev'} (hm : ev' ∈ (step ((v.only k).cut h) s' x').events) := forall2_mem_right hr.step.2.2.1 ev' hm
-  refine ⟨fun ev' hm => ?_, (hd.at_.appFits hT S ⟨hr.state.1, hev tr, trivial⟩).1 g2, fun ev' hm => ?_, (hd.at_.appFits hT S ⟨hdata, hev tr, trivial⟩).1 g4⟩
+  have hdata := hr.step.state.data
+  have mem {ev'} (hm : ev' ∈ (step ((v.only k).cut h) s' x').events) := forall2_mem_right hr.step.events ev' hm
+  refine ⟨fun ev' hm => ?_, (hd.at_.appFits hT S ⟨hr.state.data, hev tr, trivial⟩).1 g2, fun ev' hm => ?_, (hd.at_.appFits hT S ⟨hdata, hev tr, trivial⟩).1 g4⟩
   · obtain ⟨ev, hm, he⟩ := mem hm
     obtain ⟨i1, i2, i3⟩ := g1 ev hm
     refine ⟨(hd.after.appFits hT S ⟨he, trivial⟩).1 i1, fun ev2' hm2 => ?_, (hd.at_.appFits hT S ⟨hdata, he, trivial⟩).1 i3⟩
