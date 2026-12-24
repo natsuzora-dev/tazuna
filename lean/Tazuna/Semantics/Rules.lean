@@ -262,10 +262,6 @@ def DeclKind.text : DeclKind → String
   | .externalQuery => "external query"
   | .topic => "topic"
 
-def DeclKind.isExternal : DeclKind → Bool
-  | .externalCommand | .externalQuery => true
-  | .command | .query | .ownCommand | .ownQuery | .topic => false
-
 def DeclaredV.kind : DeclaredV T d e c → DeclKind
   | .command .. => .command
   | .query .. => .query
@@ -288,6 +284,11 @@ def DeclaredV.wireTypes : DeclaredV T d e c → List Ty
   | .command x | .ownCommand x => [x.payload, x.rejection]
   | .query x | .ownQuery x => [x.payload, x.result]
   | decl => decl.types
+
+theorem DeclaredV.wireTypes_of_externalHandle {x : ExternalHandle} : {decl : DeclaredV T d e c} → decl.externalHandle? = some x →
+    decl.wireTypes = x.types
+  | .externalCommand .., h | .externalQuery .., h => by cases h; rfl
+  | .command _, h | .query _, h | .ownCommand _, h | .ownQuery _, h | .topic .., h => nomatch h
 
 structure HandleKey where
   kind : DeclKind
@@ -369,8 +370,7 @@ inductive HandleSite where
   | query (handle : HandleName) (data caller payload result : Ty)
   | ownCommand (handle : HandleName) (data event payload rejection : Ty)
   | ownQuery (handle : HandleName) (data payload result : Ty)
-  | externalCommand (handle : HandleName) (payload result rejection : Ty)
-  | externalQuery (handle : HandleName) (payload result : Ty)
+  | external (x : ExternalHandle)
 
 namespace HandleSite
 
@@ -379,11 +379,11 @@ def kind : HandleSite → DeclKind
   | .query .. => .query
   | .ownCommand .. => .ownCommand
   | .ownQuery .. => .ownQuery
-  | .externalCommand .. => .externalCommand
-  | .externalQuery .. => .externalQuery
+  | .external x => if x.rejection.isSome then .externalCommand else .externalQuery
 
 def handle : HandleSite → HandleName
-  | .command n .. | .query n .. | .ownCommand n .. | .ownQuery n .. | .externalCommand n .. | .externalQuery n .. => n
+  | .command n .. | .query n .. | .ownCommand n .. | .ownQuery n .. => n
+  | .external x => x.handle
 
 abbrev name (h : HandleSite) : String := h.handle.name
 
@@ -392,16 +392,17 @@ def types : HandleSite → List Ty
   | .query _ r c i o => [r, c, i, o]
   | .ownCommand _ r e i j => [r, e, i, j]
   | .ownQuery _ r i o => [r, i, o]
-  | .externalCommand _ i o j => [i, o, j]
-  | .externalQuery _ i o => [i, o]
+  | .external x => x.types
 
 def wireTypes : HandleSite → List Ty
   | .command _ _ _ _ i j | .ownCommand _ _ _ i j => [i, j]
   | .query _ _ _ i o | .ownQuery _ _ i o => [i, o]
   | h => h.types
 
-def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV T d e c) : Bool :=
-  decl.key.same ⟨h.kind, n, h.types⟩
+/-- An external's handle is among those the externals declare. -/
+def declaredIn (ds : List (String × ExternalHandle)) : HandleSite → Bool
+  | .external x => ds.any (·.2 == x)
+  | _ => true
 
 def names {d e c : Ty} (h : HandleSite) (decl : DeclaredV T d e c) : Bool :=
   decl.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
@@ -422,8 +423,8 @@ end HandleSite
 
 /-- The handle a built-in makes, named by the function it is the body of. -/
 def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
-  | .externalCommand, [i, o, j], n => some (.externalCommand n i o j)
-  | .externalQuery, [i, o], n => some (.externalQuery n i o)
+  | .externalCommand, [i, o, j], n => some (.external ⟨n, i, o, some j⟩)
+  | .externalQuery, [i, o], n => some (.external ⟨n, i, o, none⟩)
   | .command, [r, e, c, i, j], n => some (.command n r e c i j)
   | .query, [r, c, i, o], n => some (.query n r c i o)
   | .ownCommand, [r, e, i, j], n => some (.ownCommand n r e i j)
@@ -649,7 +650,7 @@ def ServiceIn.lists {O N : Type} (v : ServiceIn T O N) (h : HandleSite) : Bool :
   match h with
   | .ownCommand .. => v.ownCommands.any fun x => h.names (.ownCommand (c := v.caller) x)
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
-  | .command .. | .query .. | .externalCommand .. | .externalQuery .. => true
+  | .command .. | .query .. | .external _ => true
 
 def FlooredNumber.below (rows : List FlooredNumber) : List FlooredNumber :=
   rows.filterMap fun r => if r.value < r.least then some r else none
@@ -817,7 +818,7 @@ def UnresolvedSpec.findings (s : UnresolvedSpec T) (handles : List (NodeRef × H
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
   let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ =>
-    if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d then none
+    if s.services.all (h.declaredIn ·.declared) then none
     else some ⟨pl, .unknownHandle h.kind h.name⟩
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h =>
     if v.lists h then none else some ⟨v.ref, .unknownHandle h.kind h.name⟩
@@ -838,19 +839,19 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
 def UnresolvedService.inputKind {d e c : Ty} (v : UnresolvedService T) : DeclaredV T d e c → Bool
   | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
   | decl@(.command _) | decl@(.query _) => v.declarations.any (·.key.same decl.key)
-  | decl => v.declared.any fun (_, decl') => decl'.key.same decl.key
+  | decl => decl.externalHandle?.any fun x => v.declared.any (·.2 == x)
 
 def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"
   | none, n => s!"{k.text} {n}"
 
 /-- The owner of the input kind a `values_for` names, read from the service's subscriptions (each owner by `own`) or
-the externals' declarations it may request; none for a command or query of the service's own, or a kind it does not
+what it may request of the externals; none for a command or query of the service's own, or a kind it does not
 take. -/
 def ValuesForV.ownerBy {O M N : Type} (v : ServiceIn T O M) (own : O → Option String) (vs : ValuesForV T N) : Option String :=
   match vs.input with
   | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (own ·.declaredBy)
-  | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
+  | d => d.externalHandle?.bind fun x => (v.declared.find? (·.2 == x)).map (·.1)
 
 def ValuesForV.owner {N : Type} (v : ServiceV T) (vs : ValuesForV T N) : Option String := vs.ownerBy v some
 

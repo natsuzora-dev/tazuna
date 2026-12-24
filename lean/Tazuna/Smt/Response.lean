@@ -15,7 +15,7 @@ theorem sel_slotsVal (d dt : Nat) {sv : List (Bool × List Val)} {j : Nat} (hj :
   rw [slotsVal, SolverModel.sel_self _ (by simpa using hj)]
   simp
 
-theorem relAlts_pending {ds : List (String × ExternalDeclaredV T)} {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T ds e)) → (k0 : Nat) →
+theorem relAlts_pending {ds : List (String × ExternalHandle)} {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape T ds e)) → (k0 : Nat) →
     (x : Ty.alts T (pendingAlts k0 shs)) → (w : Val) → RelAlts L d k0 (pendingAlts k0 shs) x w →
     ∃ j sh fx vals, shs[j]? = some sh ∧ w = .ctor d (k0 + j) vals ∧ RelVs L sh.fields fx vals ∧
       pendingOf shs id x = sh.pending id fx

@@ -164,12 +164,11 @@ theorem requestKinds_sorted {v : ServiceV T} (lf : LayoutFacts v) :
 theorem externalKind_within (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) {e : Ty} {k : ExternalKind T e}
     (hk : (k.owner v.declared).isSome = true) : ∀ t ∈ k.fields, t.within T.has = true := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hk
-  let sh : ExternalShape T v.declared e := ⟨k, x, hx⟩
-  obtain ⟨d, hd, ht⟩ := sh.declared
+  have hd := ExternalKind.owner_mem hx
   intro t ht
   simp only [ExternalKind.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
   rcases ht with rfl | rfl | rfl
-  · exact ((c.within v hv).declared _ hd).wire _ (by simp [*, sh])
+  · exact (c.within v hv).declared _ hd _ List.mem_cons_self
   · rcases k.ensures.capturedΓ_cases with he | ⟨s, -, he⟩ <;> simp only [ExternalKind.ensuresΓ] <;> rw [he]
     · simp
     · exact s.2.site.captures.within
@@ -270,10 +269,8 @@ theorem sends_covered (c : CheckedSpec T W) {v : ServiceV T} {lf : LayoutFacts v
     lf.sorteds_push (sent_own_within c hv hr hw hh hn) hso⟩
 
 theorem handleOk_of_named {s : SpecV T} {v : ServiceV T} (hv : v ∈ s.services) {H : List HandleSite} {h : HandleSite}
-    (hm : h ∈ H) (hn : h.Named s) : HandleOk v.declared H h := by
-  refine ⟨hm, fun hx => ?_⟩
-  simp only [HandleSite.Named, hx, Bool.not_true, Bool.false_or, List.all_eq_true] at hn
-  simpa [Declares] using hn v hv
+    (hm : h ∈ H) (hn : h.Named s) : HandleOk v.declared H h :=
+  ⟨hm, List.all_eq_true.1 hn v hv⟩
 
 
 end Tazuna.Smt
@@ -286,7 +283,7 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 open Tazuna.Ir
 
 section
-variable {L : Layout T} {P P' : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H H' : List HandleSite}
+variable {L : Layout T} {P P' : List (AnySite T)} {ds : List (String × ExternalHandle)} {H H' : List HandleSite}
 
 mutual
 theorem codeOk_free : (t : Ty) → t.siteAndHandleFree = true → (c : (coded L t).Code) →
@@ -316,7 +313,7 @@ end
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
 theorem envCodes_sound {caps : List (Ty × Nat)}
     (hc : ∀ u, u.isStructureFree T = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
@@ -374,7 +371,7 @@ theorem avail_root {v : ServiceV T} {lf : LayoutFacts v} {sl : Slots v} {r : Any
   fun _ hu hw => avail_ofService lf sl
     (List.mem_append_left _ (List.mem_append_right _ (by unfold reachTys; rw [lf.uses.tys.2]; exact List.mem_flatMap.2 ⟨r, hr, hu⟩))) hw
 
-def SiteCodeOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+def SiteCodeOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     (s : AnySite T) : Prop :=
   ∀ {X : TermTable} (gs : GlobalTable L X) (σ : CodesIn L s.1 X), CodesOk W L P ds H s.1 σ.val →

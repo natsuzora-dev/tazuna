@@ -226,7 +226,7 @@ def svc : ServiceV T :=
     machines := [watch], reactions := [],
     invariants := [{ name := str! "under 50", holds := closed 18, ref := default }], deadlines := [],
     cascadeLimit := 2, ref := default,
-    declared := [("mail", .externalCommand "ping" .str .int .str default)] }
+    declared := [("mail", ⟨"ping", .str, .int, some .str⟩)] }
 
 theorem iteE_cases {n : Nat} (look : {t : Ty} → T0.GlobalBelow n t → t.den T0) {Γ : List Ty} {r : Ty}
     (c : Expr T0 n Γ Ty.bool) (a b : Expr T0 n Γ r) (ρ : Ty.dens T Γ) :
@@ -266,8 +266,8 @@ instance runnable_svc : Runnable svc := Runnable.of_requests (by
     obtain rfl : m = watch := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
       simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
-        Step.requestDeclaredBy, svc]
-      rfl) key st data now req heff)
+        ExternalRequestV.asks, svc]
+      exact ⟨rfl, rfl, rfl⟩) key st data now req heff)
   (by intro x hx; cases hx)
 
 def s0 : State svc := State.init svc
@@ -313,8 +313,8 @@ instance runnable_loop : Runnable loop := Runnable.of_requests (by
     obtain rfl : m = watch := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
       simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
-        Step.requestDeclaredBy, loop, svc]
-      rfl) key st data now req heff)
+        ExternalRequestV.asks, loop, svc]
+      exact ⟨rfl, rfl, rfl⟩) key st data now req heff)
   (by
     intro x hx ev data now req heff
     obtain rfl : x = again := List.mem_singleton.1 hx
@@ -346,7 +346,7 @@ def specOf (vs : List (ServiceV T)) (xs : List (ExternalV T)) : UnresolvedSpec T
       subscriptions := []
       deadlines := v.deadlines.map fun r => { r with within := (r.within : Int) }
       cascadeLimit := (v.cascadeLimit : Int)
-      declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
+      declared := xs.flatMap (·.handles) }
   ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
 #guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] (fun _ => [])) |>.filter (·.broken matches .duplicateDeclaration ..)).length == 2
 def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
@@ -354,7 +354,7 @@ def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
 #guard ((pingE (n := 1) (Γ := [])).collect handlesV).map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
 #guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
-#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", ⟨"ping", .str, .int, some .int⟩)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) (((pingE (n := 1) (Γ := [])).collect handlesV).map ((default : NodeRef), ·)) (fun _ => [])) |>.filter
   (·.broken matches .unknownHandle ..)).length == 1
 #guard ((UnresolvedSpec.illegal (specOf [loop] []) [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.broken matches .unknownHandle ..)).isEmpty
@@ -366,7 +366,7 @@ def last (v : ServiceV T) [Runnable v] (is : List (Input v)) : Option String :=
   fun f => f.broken matches .nameNotLiteral .. | .unknownHandle ..).isEmpty
 def asking : ServiceV T :=
   { svc with machines := [{ watch with entry := closedRequest 20 }],
-             declared := [("fx", .externalQuery "rate" .str .int (closed 21) default)] }
+             declared := [("fx", ⟨"rate", .str, .int, none⟩)] }
 instance runnable_asking : Runnable asking := Runnable.of_requests (by
     intro m hm key st data now req heff
     obtain rfl := List.mem_singleton.1 hm
@@ -375,8 +375,8 @@ instance runnable_asking : Runnable asking := Runnable.of_requests (by
     · cases heff with
       | head =>
         simp [rateE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
-          Step.requestDeclaredBy, asking]
-        rfl
+          ExternalRequestV.asks, asking]
+        exact ⟨rfl, rfl⟩
       | tail _ h => cases h
     · cases heff)
   (by intro x hx; cases hx)
@@ -409,7 +409,7 @@ def keyed : ServiceV T :=
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
     cascadeLimit := 2, ref := default,
-    declared := [("x", .externalQuery "ping" .int .int (closed 7) default)] }
+    declared := [("x", ⟨"ping", .int, .int, none⟩)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
     intro m hm key st data now req heff
     obtain rfl : m = perKey := List.mem_singleton.1 hm
@@ -417,8 +417,8 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
     cases heff with
     | head =>
       simp [askKeyE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
-        Step.requestDeclaredBy, keyed]
-      rfl
+        ExternalRequestV.asks, keyed]
+      exact ⟨rfl, rfl⟩
     | tail _ h => cases h)
   (by intro x hx; cases hx)
 def asked (r : Stepped keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)

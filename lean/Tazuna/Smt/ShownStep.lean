@@ -7,7 +7,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 section
-variable (L : Layout T) {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
+variable (L : Layout T) {ds : List (String × ExternalHandle)} {e : Ty}
 
 def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingShape T ds e) → Nat → Build t (PairsIn L)
   | [], _ => .pure .nil
@@ -26,7 +26,7 @@ def newsIdsT {v : ServiceV T} (lf : LayoutFacts v) {t : TermTable}
 end
 
 section
-variable {M : SolverModel} {L : Layout T} {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
+variable {M : SolverModel} {L : Layout T} {ds : List (String × ExternalHandle)} {e : Ty}
 
 theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : β → List γ} {c : γ}
     (hu : ∀ a b b', R a b → R a b' → (c ∈ g b ↔ c ∈ g b')) : {as : List α} → {bs : List β} → Forall2 R as bs →
@@ -43,7 +43,7 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × (ExternalDeclaredV T))} {x : (Requester T × RequestV T e) × Nat} {p p' : Step.Pending T e}
+theorem writes_one {ds : List (String × ExternalHandle)} {x : (Requester T × RequestV T e) × Nat} {p p' : Step.Pending T e}
     (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
   obtain ⟨r, o, h1, h2, rfl⟩ := h
   obtain ⟨r', o', h1', h2', rfl⟩ := h'
@@ -80,7 +80,7 @@ theorem pending_ids {sh : PendingShape T ds e} (id : Nat) (fx : Ty.dens T sh.fie
 end
 
 section
-variable {L : Layout T} {ds : List (String × (ExternalDeclaredV T))} {e : Ty}
+variable {L : Layout T} {ds : List (String × ExternalHandle)} {e : Ty}
 open TermTable
 
 theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :

@@ -342,7 +342,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Stepped v} :
   · rintro ⟨o, ho, rfl, rfl⟩
     exact ⟨_, .inr ⟨o, ho, rfl⟩, rfl⟩
 
-theorem writes_det {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {x : (Requester T × RequestV T e) × Nat} {p q : Step.Pending T e}
+theorem writes_det {ds : List (String × ExternalHandle)} {e : Ty} {x : (Requester T × RequestV T e) × Nat} {p q : Step.Pending T e}
     (hp : Step.Writes ds x p) (hq : Step.Writes ds x q) : p = q := by
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this

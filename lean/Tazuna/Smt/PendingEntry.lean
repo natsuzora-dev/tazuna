@@ -47,7 +47,7 @@ theorem eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
 
 section
-variable {ds : List (String × ExternalDeclaredV T)} {e : Ty} {L : Layout T}
+variable {ds : List (String × ExternalHandle)} {e : Ty} {L : Layout T}
 
 def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape T ds e) (r : RequesterShape T) (k : ExternalKind T e) : Bool :=
   decide (sh.requester = r ∧ sh.toExternalKind = k)
@@ -73,7 +73,7 @@ theorem fits_pending {sh : PendingShape T ds e} {r : RequesterShape T} {k : Exte
 end
 
 section
-variable {ds : List (String × ExternalDeclaredV T)} {e : Ty} {L : Layout T}
+variable {ds : List (String × ExternalHandle)} {e : Ty} {L : Layout T}
 
 theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape T ds e)) → (k j : Nat) → {sh : PendingShape T ds e} →
     (h : shs[j]? = some sh) → (fx : Ty.dens T sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →

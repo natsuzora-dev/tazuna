@@ -155,7 +155,7 @@ abbrev EnsuresDef (L : Layout T) {i o : Ty} : {j : Option Ty} → Ensures (SiteO
   | _, .query s => SiteDef T L s.1 [i, o] .bool
 
 /-- A pending request's response handlers, each defined once, and the datatypes of what each captured. -/
-structure ResponseDefs (L : Layout T) {ds : List (String × ExternalDeclaredV T)} {e : Ty} (sh : PendingShape T ds e) where
+structure ResponseDefs (L : Layout T) {ds : List (String × ExternalHandle)} {e : Ty} (sh : PendingShape T ds e) where
   termCoded : sh.payload.termCoded = true ∧ sh.result.termCoded = true
   onResponse : SiteDef T L sh.responseΓ [responseTy sh.result sh.rejection] (.list e)
   ensures : EnsuresDef L sh.ensures
@@ -163,7 +163,7 @@ structure ResponseDefs (L : Layout T) {ds : List (String × ExternalDeclaredV T)
   ensuresΓ : Found L (.tuple sh.ensuresΓ)
 
 section
-variable {L : Layout T} {ds : List (String × ExternalDeclaredV T)} {i o : Ty}
+variable {L : Layout T} {ds : List (String × ExternalHandle)} {i o : Ty}
 open TermTable
 
 def EnsuresDef.Ok (X : TermTable) : {j : Option Ty} → {k : Ensures (SiteOf T) i o j} → EnsuresDef L k → Prop

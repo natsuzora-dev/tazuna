@@ -270,20 +270,17 @@ theorem has_of_find (hL : SortedLayout L T) {t : Ty} (ha : Avail L T t) {x : Nat
 end
 
 section
-variable (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+variable (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
 
 def ClosureOk (t : Ty) (c : ClosureCode T t) : Prop := c.site ∈ sitesOf P t
 
-def Declares (h : HandleSite) : Prop :=
-  ds.any (fun xd => h.declaredBy h.handle xd.2) = true
-
 def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, [t], c => ClosureOk P t c
   | .closure, _, _ => True
-  | .externalCommand, [i, o, j], n => Declares ds (.externalCommand n i o j)
+  | .externalCommand, [i, o, j], n => HandleSite.declaredIn ds (.external ⟨n, i, o, some j⟩) = true
   | .externalCommand, _, _ => True
-  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery n i o) ∧ ClosureOk P (.fn [i, o] .bool) c
+  | .externalQuery, [i, o], (n, c) => HandleSite.declaredIn ds (.external ⟨n, i, o, none⟩) = true ∧ ClosureOk P (.fn [i, o] .bool) c
   | .externalQuery, _, _ => True
   | .command, [r, e, c, i, j], n => .command n r e c i j ∈ H
   | .command, _, _ => True
@@ -323,7 +320,7 @@ end
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
 theorem codeOk_term : {a : Ty} → a.termCoded = true → Avail L T a →
     (c : (coded L a).Code) → CodeOk W L P ds H a c
@@ -375,7 +372,7 @@ end
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
 theorem avail_int {T : TypeTable} : Avail L T .int := fun _ => by simp only [LayoutTypes.HasWith]
 theorem avail_str {T : TypeTable} : Avail L T .str := fun _ => by simp only [LayoutTypes.HasWith]
@@ -655,7 +652,7 @@ theorem listOf_sound (hL : SortedLayout L T) {a : Ty} (items : TmsIn (L.sort a) 
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
 mutual
 theorem encodePat_sound (hL : SortedLayout L T) : {a : Ty} → {Δ : List Ty} → {t : TermTable} → (p : Pat T a Δ) → (s : CodeIn L a t) →
@@ -690,7 +687,7 @@ end
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
 theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : ps.map L.sort = ss)
     (hps : ∀ a ∈ ps, Avail L T a)
@@ -820,7 +817,7 @@ theorem encodeBin_sound (hL : SortedLayout L T) {a b c : Ty} (op : BinOp T a b c
 
 end
 
-structure Covers (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) : Prop where
+structure Covers (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle)) : Prop where
   sorted : SortedLayout L T
   requests : ∀ e (k : ExternalKind T e), (k.owner ds).isSome = true → k.InSites P → Ty.sorteds T k.fields = true →
     ⟨e, .external k⟩ ∈ L.requests
@@ -911,15 +908,12 @@ theorem ownT_sound (hL : SortedLayout L T) {e : Ty} (k : OwnKind T e) (payload :
 
 end
 
-theorem owner_of_declares {ds : List (String × ExternalDeclaredV T)} {h : HandleSite} (hd : Declares ds h) {e : Ty}
-    {k : ExternalKind T e} (hk : (fun d : ExternalDeclaredV T => h.declaredBy h.handle d) = fun d => Step.requestDeclaredBy k.handle k.payload k.result k.rejection ("", d)) :
-    (k.owner ds).isSome = true := by
-  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
-  simp only [ExternalKind.owner, Step.requestOwner, Option.isSome_map, List.find?_isSome]
-  exact ⟨_, hxd, (congrFun hk d).symm.trans hp⟩
+theorem owner_isSome {ds : List (String × ExternalHandle)} {x : ExternalHandle} (h : HandleSite.declaredIn ds (.external x) = true) :
+    (Step.requestOwner x ds).isSome = true := by
+  simpa only [Step.requestOwner, Option.isSome_map, List.find?_isSome, HandleSite.declaredIn, List.any_eq_true] using h
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
 theorem avail_bool {T : TypeTable} : Avail L T Ty.bool := fun _ => by simp only [LayoutTypes.HasWith]
 
@@ -949,14 +943,14 @@ theorem pickCode_sound (hL : SortedLayout L T) {lt : {u : TermTable} → TmIn u 
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
 
 theorem ok_length {p : Prim} {args : List Ty} (h : p.ok T args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
-def HandleOk (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite) (h : HandleSite) : Prop :=
-  h ∈ H ∧ (h.kind.isExternal = true → Declares ds h)
+def HandleOk (ds : List (String × ExternalHandle)) (H : List HandleSite) (h : HandleSite) : Prop :=
+  h ∈ H ∧ h.declaredIn ds = true
 
 theorem avail_bag_item {a : Ty} (h : Avail L T (.bag a)) : Avail L T a :=
   fun hs => (LayoutTypes.HasWith_bag.1 (h (by simpa using hs))).1
@@ -1065,9 +1059,9 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
   | .fresh, _, _ | .outsideId, _, _ =>
     exact codeOk_closed fun _ _ hr => soundG_bind (variant_sound hL hr LayoutTypes.HasWith_id.1) fun _ _ _ => soundG_ofG trivial
   | .externalCommand, args, h => match args, ok_length h with
-    | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG ((hp _ rfl).2 rfl)
+    | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG ((hp _ rfl).2)
   | .externalQuery, args, h => match args, ok_length h with
-    | [_, _], _ => exact fun _ _ _ hx _ => soundG_ofG ⟨(hp _ rfl).2 rfl, hx.1⟩
+    | [_, _], _ => exact fun _ _ _ hx _ => soundG_ofG ⟨(hp _ rfl).2, hx.1⟩
   | .command, args, h => match args, ok_length h with
     | [_, _, _, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG (hp _ rfl).1
   | .query, args, h => match args, ok_length h with
@@ -1078,10 +1072,10 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
     | [_, _, _], _ => exact fun _ _ _ _ _ => soundG_ofG (hp _ rfl).1
   | .requestExternalCommand, args, _ =>
     exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
-      hC.requests _ _ (owner_of_declares hx.1 rfl) ⟨mem_sitesOf.1 hx.2.2.1, nofun⟩ hs) fun _ _ _ => soundG_ofG trivial
+      hC.requests _ _ (owner_isSome hx.1) ⟨mem_sitesOf.1 hx.2.2.1, nofun⟩ hs) fun _ _ _ => soundG_ofG trivial
   | .requestExternalQuery, args, _ =>
     exact codeOk_closed fun xs hx hr => soundG_termOf fun _ => soundG_bind (externalT_sound hL _ _ _ _ hr fun hs =>
-      hC.requests _ _ (owner_of_declares hx.1.1 rfl) ⟨mem_sitesOf.1 hx.2.2.1, fun _ h => by cases h; exact mem_sitesOf.1 hx.1.2⟩ hs) fun _ _ _ => soundG_ofG trivial
+      hC.requests _ _ (owner_isSome hx.1.1) ⟨mem_sitesOf.1 hx.2.2.1, fun _ h => by cases h; exact mem_sitesOf.1 hx.1.2⟩ hs) fun _ _ _ => soundG_ofG trivial
   | .requestCommand, args, h =>
     exact fun _ hu xs hx hr => requestCommand_sound hC lit h (hany rfl) rfl hu hx.1 hx.2.2.1 hr
   | .requestQuery, args, h =>
@@ -1099,7 +1093,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
 /-- A call: `R` is what the called code asks of the arguments' codes. -/
 theorem call_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (gs : GlobalsIn L n t) (σ : CodesIn L Γ t)
@@ -1136,7 +1130,7 @@ theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (
       subst hh
       refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
       obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
-      exact fun u hu xs _ => soundG_placed hf (soundG_ofG (hok.2 rfl))
+      exact fun u hu xs _ => soundG_placed hf (soundG_ofG (hok.2))
     case externalQuery =>
       obtain ⟨a, b, rfl⟩ : ∃ a b, ts = [a, b] := by
         match ts, ok_length hp with | [a, b], _ => exact ⟨a, b, rfl⟩
@@ -1144,7 +1138,7 @@ theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (
       subst hh
       refine call_sound gs σ _ args (soundG_mono (prim_placed gs σ hf rfl) fun o ho => ?_) hargs
       obtain ⟨⟨f, hv⟩, c⟩ := o; cases ho
-      exact fun u hu xs hxs => soundG_placed hf (soundG_ofG ⟨hok.2 rfl, hxs.1⟩)
+      exact fun u hu xs hxs => soundG_placed hf (soundG_ofG ⟨hok.2, hxs.1⟩)
     case command =>
       obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
         match ts, ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
@@ -1182,7 +1176,7 @@ theorem handleCall_sound {k n : Nat} {hk : k ≤ n} {Γ ps : List Ty} {r : Ty} (
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite} {t : TermTable}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
 theorem ExprAt.tys_head {k : Nat} {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) : t ∈ e.collect tysV := by
   cases e <;> simp
@@ -1217,7 +1211,7 @@ theorem ExprAt.sites_eq_collect {T : Signatures} {k : Nat} {Γ : List Ty} {t : T
     (motive_4 := fun _ _ p => p.sites = p.collect sitesV) (motive_5 := fun _ _ _ _ _ cs => cs.sites = cs.collect sitesV)
   all_goals walk_eq ExprAt.sites ExprsAt.sites ItemsAt.sites PatchAt.sites ClausesAt.sites
 
-structure CoversEntry (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+structure CoversEntry (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle)) (H : List HandleSite)
     {n : Nat} {s : Signature} (h : T.At n s) : Prop where
   tys : ∀ u ∈ h.row (T.code.reached tysC), Avail L T u
   sites : ∀ x ∈ h.row (T.code.reached sitesC), x ∈ P
@@ -1229,7 +1223,7 @@ theorem CoversEntry.narrow {n : Nat} {s : Signature} {h : T.At n s} (hc : Covers
   ⟨hc.tys, hc.sites, fun x hx => ⟨hx, (hc.handles x hx).2⟩,
     fun w hw => SendSite.Covered.mono (hc.sends w hw) (fun _ h => h) fun x hx => (hc.handles x hx).1⟩
 
-def CodesSound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+def CodesSound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     {n : Nat} (gs : GlobalCodes L n) : Prop :=
   ∀ (m : Nat) (a : Ty) (g : T.GlobalBelow m a) (hn : g.found.place < n) (H : List HandleSite), CoversEntry L P ds H g.2 →
     Sound W (fun r => CodeOk W L P ds H a r.1) (gs.entry g.found hn)
@@ -1293,7 +1287,7 @@ theorem encodes_cons_keeps {Γ ts : List Ty} {a : Ty} {e : Expr T k Γ a} {es : 
 
 /-- What the codes of a send's arguments say of where they are written: they fit, the name's code names handles that its
 global's code names, and the closure's code is the written closure's. -/
-def SendArgs (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalDeclaredV T))
+def SendArgs (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite) {k : Nat}
     {Γ : List Ty} {a b c : Ty} (n : Expr T k Γ a) (oa : Expr T k Γ (.dsl .closure [c]))
         (x : (codeds L [a, b, .dsl .closure [c]]).Code) : Prop :=
@@ -1363,7 +1357,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       | some k => simp only [SendSite.handlesIn, Option.map_some]; exact hqn k hgc
   · cases hsp
 
-structure NodesOk (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T))) (H : List HandleSite)
+structure NodesOk (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle)) (H : List HandleSite)
     {k : Nat} (c : {α : Type} → Visit T k α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail L T u
   sites : ∀ s ∈ c sitesV, (⟨s.Γ, s.t, s.site.any⟩ : AnySite T) ∈ P
@@ -1552,7 +1546,7 @@ end
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))} {H : List HandleSite}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite}
 
 theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversEntry L P ds H h) :
     NodesOk L P ds H (ExprAt.collect · (T.code.definition h.place s h.getElem?_place).body) := by
@@ -1564,7 +1558,7 @@ theorem CoversEntry.nodes {n : Nat} {s : Signature} {h : T.At n s} (hc : CoversE
     fun x hx => h4 x (.inl (.inl hx)), fun g hg => ⟨fun u hu => h1 u (.inl (.inr ⟨g, hg, hu⟩)),
       fun x hx => h2 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h3 x (.inl (.inr ⟨g, hg, hx⟩)), fun x hx => h4 x (.inl (.inr ⟨g, hg, hx⟩))⟩⟩
 
-def EntrySound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+def EntrySound (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     {k : Nat} : (s : Signature) → s.Def T.toSignatures k → (entryCoded L s).Code → Prop
   | .global _ a, e, c => ∀ H, NodesOk L P ds H (ExprAt.collect · e) → e.Placed W → Sound W (fun r => CodeOk W L P ds H a r.1) c
   | .site .., _, _ => True

@@ -17,32 +17,19 @@ theorem wire_encodes (chk : Ir.Checked v) {t : Ty}
   simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).1
 
-theorem atShapes_declared {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) : ∃ d, (p.external, d) ∈ v.declared ∧
-    d.name = p.request.name ∧ d.types = p.request.payload :: p.request.result :: p.request.rejection.toList := by
+theorem atShapes_declared {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) : (p.external, p.request.asks) ∈ v.declared := by
   obtain ⟨x, hx⟩ := h
   obtain ⟨sh, -, y, hy⟩ := pendingOf_mem _ _ x
   rw [hx] at hy
   rw [hy]
-  obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned
-  obtain ⟨-, hn, ht⟩ := HandleKey.same_iff.1 hby
-  exact ⟨d, hd, congrArg HandleName.name hn, ht⟩
+  exact ExternalKind.owner_mem sh.owned
 
 theorem atShapes_tys {p : Step.Pending T v.event} (h : AtShapes (shapes v) p) :
     p.request.payload ∈ v.wireTys ∧ p.request.result ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
-  obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
-  have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
-    simp only [ServiceIn.wireTys]
-    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))
-    cases d with
-    | ownCommand x =>
-      exact absurd x.decide.ht (by simp [Side.commandContext,
-        Ty.ownCommandContext])
-    | ownQuery x =>
-      exact absurd x.resolve.ht (by simp [Side.queryContext,
-        Ty.ownQueryContext])
-    | _ => cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
-  rw [hts] at hdecl
-  exact ⟨hdecl _ (by simp), hdecl _ (by simp), fun j hj => hdecl _ (by simp [hj])⟩
+  have hdecl : ∀ t ∈ p.request.asks.types, t ∈ v.wireTys := fun t ht =>
+    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, atShapes_declared h, ht⟩))
+  exact ⟨hdecl _ (by simp [ExternalHandle.types, ExternalRequestV.asks]), hdecl _ (by simp [ExternalHandle.types, ExternalRequestV.asks]),
+    fun j hj => hdecl _ (by simp [ExternalHandle.types, ExternalRequestV.asks, hj])⟩
 
 end
 

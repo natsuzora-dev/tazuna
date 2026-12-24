@@ -187,22 +187,24 @@ def RequestKind.request {e : Ty} : (k : RequestKind T e) → (Ty.tuple k.fields)
 def ExternalKind.InSites {e : Ty} (P : List (AnySite T)) (k : ExternalKind T e) : Prop :=
   k.onResponse.2.any ∈ P ∧ ∀ s ∈ k.ensures.get?, s.2.any ∈ P
 
+def ExternalKind.asks {e : Ty} (k : ExternalKind T e) : ExternalHandle := ⟨k.handle, k.payload, k.result, k.rejection⟩
+
 /-- The first of the externals `ds` that declares what a request of the kind asks for. -/
-abbrev ExternalKind.owner {e : Ty} (k : ExternalKind T e) : List (String × ExternalDeclaredV T) → Option String :=
-  Step.requestOwner k.handle k.payload k.result k.rejection
+abbrev ExternalKind.owner {e : Ty} (k : ExternalKind T e) : List (String × ExternalHandle) → Option String :=
+  Step.requestOwner k.asks
 
 /-- A kind of request to one of the externals `ds`. -/
-structure ExternalShape (T : Signatures) (ds : List (String × ExternalDeclaredV T)) (e : Ty) extends ExternalKind T e where
+structure ExternalShape (T : Signatures) (ds : List (String × ExternalHandle)) (e : Ty) extends ExternalKind T e where
   external : String
   owned : toExternalKind.owner ds = some external
 deriving DecidableEq
 
-structure PendingShape (T : Signatures) (ds : List (String × ExternalDeclaredV T)) (e : Ty) extends ExternalShape T ds e where
+structure PendingShape (T : Signatures) (ds : List (String × ExternalHandle)) (e : Ty) extends ExternalShape T ds e where
   requester : RequesterShape T
 deriving DecidableEq
 
 section
-variable {ds : List (String × ExternalDeclaredV T)} {e : Ty}
+variable {ds : List (String × ExternalHandle)} {e : Ty}
 
 def PendingShape.fields (sh : PendingShape T ds e) : List Ty := .tuple sh.requester.fields :: sh.toExternalKind.fields
 
@@ -226,79 +228,51 @@ def requesterShapes {O N : Type} (v : ServiceIn T O N) : List (RequesterShape T 
     v.reactions.map fun x => ⟨.reaction x.name, x.react.row S⟩
 
 /-- The kinds of request with the event type `e` that `ds` declares and whose functions are among `sites`. -/
-def externalKindsAt (ds : List (String × ExternalDeclaredV T)) (e : Ty) (sites : List (AnySite T)) : List (ExternalKind T e) :=
+def externalKindsAt (ds : List (String × ExternalHandle)) (e : Ty) (sites : List (AnySite T)) : List (ExternalKind T e) :=
   ds.flatMap fun (_, d) =>
     let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (SiteOf T) i o j) : List (ExternalKind T e) :=
       if h : i.isStructureFree T = true then
         (sitesOf sites (Ty.fn [responseTy o j] (.list e))).map fun s => ⟨name, i, o, j, ens, s, h⟩
       else []
     match d with
-    | .externalCommand n i o j _ => mk n i o (some j) .command
-    | .externalQuery n i o _ _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
-    | _ => []
+    | ⟨n, i, o, some j⟩ => mk n i o (some j) .command
+    | ⟨n, i, o, none⟩ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
 
-variable {ds : List (String × ExternalDeclaredV T)}
+variable {ds : List (String × ExternalHandle)}
 
-theorem ExternalKind.owner_mem {e : Ty} {k : ExternalKind T e} {x : String}
-    (h : k.owner ds = some x) :
-    ∃ d, (x, d) ∈ ds ∧ Step.requestDeclaredBy k.handle k.payload k.result k.rejection (x, d) = true := by
+theorem ExternalKind.owner_mem {e : Ty} {k : ExternalKind T e} {x : String} (h : k.owner ds = some x) : (x, k.asks) ∈ ds := by
   simp only [ExternalKind.owner, Step.requestOwner, Option.map_eq_some_iff] at h
   obtain ⟨⟨x', d⟩, hf, rfl⟩ := h
-  exact ⟨d, List.mem_of_find?_eq_some hf, List.find?_some hf⟩
+  obtain rfl : d = k.asks := by simpa using List.find?_some hf
+  exact List.mem_of_find?_eq_some hf
 
 theorem mem_externalKindsAt {e : Ty} {S : List (AnySite T)} {k : ExternalKind T e} :
     k ∈ externalKindsAt ds e S ↔ (k.owner ds).isSome = true ∧ k.InSites S := by
   obtain ⟨n, i, o, j, ens, s, hi⟩ := k
   simp only [externalKindsAt, List.mem_flatMap, ExternalKind.owner, Step.requestOwner, Option.isSome_map,
-    List.find?_isSome, ExternalKind.InSites]
+    List.find?_isSome, ExternalKind.InSites, ExternalKind.asks, beq_iff_eq]
   constructor
-  · rintro ⟨⟨x, d⟩, hd, h⟩
-    cases d with
-    | externalCommand n' i' o' j' _ =>
-      dsimp only at h
+  · rintro ⟨⟨x, n', i', o', _ | j'⟩, hd, h⟩ <;> dsimp only at h
+    · obtain ⟨f, hf, h⟩ := List.mem_flatMap.1 h
       split at h
       · obtain ⟨s', hs', he⟩ := List.mem_map.1 h
         cases he
-        exact ⟨⟨_, hd, by simp [Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind, DeclaredV.handle, DeclaredV.types]⟩,
-          mem_sitesOf.1 hs', nofun⟩
+        exact ⟨⟨_, hd, rfl⟩, mem_sitesOf.1 hs', fun _ h => by cases h; exact mem_sitesOf.1 hf⟩
       · cases h
-    | externalQuery n' i' o' _ _ =>
-      obtain ⟨f, hf, h⟩ := List.mem_flatMap.1 h
-      split at h
+    · split at h
       · obtain ⟨s', hs', he⟩ := List.mem_map.1 h
         cases he
-        exact ⟨⟨_, hd, by simp [Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind, DeclaredV.handle, DeclaredV.types]⟩,
-          mem_sitesOf.1 hs', fun _ h => by cases h; exact mem_sitesOf.1 hf⟩
+        exact ⟨⟨_, hd, rfl⟩, mem_sitesOf.1 hs', nofun⟩
       · cases h
-    | _ => cases h
-  · rintro ⟨⟨⟨x, d⟩, hd, hby⟩, hs, he⟩
-    refine ⟨(x, d), hd, ?_⟩
-    simp only [Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key] at hby
-    cases d with
-    | externalCommand n' i' o' j' _ =>
-      cases ens with
-      | query => simp [DeclaredV.kind] at hby
-      | command =>
-        simp only [DeclaredV.handle, DeclaredV.types, Option.toList_some, List.cons_append, List.nil_append, List.cons.injEq, and_true] at hby
-        obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hby
-        simp only [hi, dite_true]
-        exact List.mem_map.2 ⟨s, mem_sitesOf.2 hs, rfl⟩
-    | externalQuery n' i' o' _ _ =>
-      cases ens with
-      | command => simp [DeclaredV.kind] at hby
-      | query f =>
-        simp only [DeclaredV.handle, DeclaredV.types, Option.toList_none, List.append_nil, List.cons.injEq, and_true] at hby
-        obtain ⟨-, rfl, rfl, rfl⟩ := hby
-        simp only [hi, dite_true]
-        exact List.mem_flatMap.2 ⟨f, mem_sitesOf.2 (he f rfl), List.mem_map.2 ⟨s, mem_sitesOf.2 hs, rfl⟩⟩
-    | _ => cases j <;> simp [DeclaredV.kind] at hby
-
-theorem ExternalShape.declared {e : Ty} (sh : ExternalShape T ds e) :
-    ∃ d, (sh.external, d) ∈ ds ∧ d.wireTypes = [sh.payload, sh.result] ++ sh.rejection.toList := by
-  obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned
-  obtain ⟨hk, -, ht⟩ := HandleKey.same_iff.1 hby
-  refine ⟨d, hd, .trans ?_ ht⟩
-  cases d <;> first | rfl | (simp only [DeclaredV.key, DeclaredV.kind] at hk; split at hk <;> cases hk)
+  · rintro ⟨⟨⟨x, d⟩, hd, rfl⟩, hs, he⟩
+    refine ⟨_, hd, ?_⟩
+    cases ens with
+    | command =>
+      simp only [hi, dite_true]
+      exact List.mem_map.2 ⟨s, mem_sitesOf.2 hs, rfl⟩
+    | query f =>
+      simp only [hi, dite_true]
+      exact List.mem_flatMap.2 ⟨f, mem_sitesOf.2 (he f rfl), List.mem_map.2 ⟨s, mem_sitesOf.2 hs, rfl⟩⟩
 
 /-- The service's request shapes: each requester's kinds of request, where an external declares them. -/
 def shapes {O N : Type} (v : ServiceIn T O N) : List (PendingShape T v.declared v.event) :=

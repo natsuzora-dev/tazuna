@@ -266,19 +266,14 @@ def invariants (s : State v) : List InvariantRule :=
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
-def requestDeclaredBy {T : Signatures} (name : HandleName) (payload result : Ty) (rejection : Option Ty) (xd : String × (ExternalDeclaredV T)) :
-    Bool :=
-  xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [payload, result] ++ rejection.toList⟩
+/-- The first external that declares what a request is for. -/
+def requestOwner (x : ExternalHandle) (ds : List (String × ExternalHandle)) : Option String := (ds.find? (·.2 == x)).map (·.1)
 
-def requestOwner {T : Signatures} (name : HandleName) (payload result : Ty) (rejection : Option Ty) (ds : List (String × (ExternalDeclaredV T))) :
-    Option String :=
-  (ds.find? (requestDeclaredBy name payload result rejection)).map (·.1)
+def _root_.Tazuna.Ir.ExternalRequestV.asks {T : Signatures} {e : Ty} (r : ExternalRequestV T e) : ExternalHandle :=
+  ⟨r.handle, r.payload, r.result, r.rejection⟩
 
-abbrev _root_.Tazuna.Ir.ExternalRequestV.declaredBy {e : Ty} (r : ExternalRequestV T e) : String × (ExternalDeclaredV T) → Bool :=
-  requestDeclaredBy r.handle r.payload r.result r.rejection
-
-abbrev _root_.Tazuna.Ir.ExternalRequestV.ownerIn {e : Ty} (r : ExternalRequestV T e) : List (String × (ExternalDeclaredV T)) → Option String :=
-  requestOwner r.handle r.payload r.result r.rejection
+abbrev _root_.Tazuna.Ir.ExternalRequestV.ownerIn {T : Signatures} {e : Ty} (r : ExternalRequestV T e) : List (String × ExternalHandle) → Option String :=
+  requestOwner r.asks
 
 def _root_.Tazuna.Ir.RequestV.isExternal {e : Ty} : RequestV T e → Bool
   | .external _ => true

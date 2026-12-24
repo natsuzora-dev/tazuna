@@ -5,19 +5,13 @@ namespace Tazuna.Ir
 
 variable {T : Program}
 
-/-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
-def ExternalRequestV.site {e : Ty} (r : ExternalRequestV T e) : HandleSite :=
-  match r.rejection with
-  | some j => .externalCommand r.handle r.payload r.result j
-  | none => .externalQuery r.handle r.payload r.result
-
 section
 variable (H S : List HandleSite)
 
 /-- A request's handle is one of `H` when external; an own request sends an own command's or own query's handle of
 `S`. -/
 def RequestV.Sent {e : Ty} : RequestV T e → Prop
-  | .external r => r.site ∈ H
+  | .external r => .external r.asks ∈ H
   | .own (.command n i j _ _ _) => ∃ rr, .ownCommand n rr e i j ∈ S
   | .own (.query n i o _ _ _) => ∃ rr, .ownQuery n rr i o ∈ S
 
@@ -35,8 +29,8 @@ def Sent : (t : Ty) → t.den T → Prop
   | .dsl .query [r, c, i, o], x => .query (x : QueryOf T r c i o).1.handle r c i o ∈ H
   | .dsl .ownCommand [r, e, i, j], x => .ownCommand (x : OwnCommandOf T r e i j).1.handle r e i j ∈ H
   | .dsl .ownQuery [r, i, o], x => .ownQuery (x : OwnQueryOf T r i o).1.handle r i o ∈ H
-  | .dsl .externalCommand [i, o, j], x => .externalCommand (x : HandleName) i o j ∈ H
-  | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun T (Ty.fn [i, o] .bool)).1 i o ∈ H
+  | .dsl .externalCommand [i, o, j], x => .external ⟨(x : HandleName), i, o, some j⟩ ∈ H
+  | .dsl .externalQuery [i, o], x => .external ⟨(x : HandleName × Fun T (Ty.fn [i, o] .bool)).1, i, o, none⟩ ∈ H
   | .dsl .request [_], x => RequestV.Sent H S x
   | .dsl .requestClosure [.fn ps r], f =>
     ∀ xs, Dens.All ps (fun t _ x => Sent t x) xs → Sent r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs)
@@ -83,9 +77,9 @@ theorem Sent_ownCommand {r e n j : Ty} {x : (Ty.dsl .ownCommand [r, e, n, j]).de
 theorem Sent_ownQuery {r n o : Ty} {x : (Ty.dsl .ownQuery [r, n, o]).den T} :
     Sent H S (.dsl .ownQuery [r, n, o]) x ↔ .ownQuery (x : OwnQueryOf T r n o).1.handle r n o ∈ H := by simp only [Sent]
 theorem Sent_externalCommand {n o j : Ty} {x : (Ty.dsl .externalCommand [n, o, j]).den T} :
-    Sent H S (.dsl .externalCommand [n, o, j]) x ↔ .externalCommand (x : HandleName) n o j ∈ H := by simp only [Sent]
+    Sent H S (.dsl .externalCommand [n, o, j]) x ↔ .external ⟨(x : HandleName), n, o, some j⟩ ∈ H := by simp only [Sent]
 theorem Sent_externalQuery {n o : Ty} {x : (Ty.dsl .externalQuery [n, o]).den T} :
-    Sent H S (.dsl .externalQuery [n, o]) x ↔ .externalQuery (x : HandleName × Fun T (Ty.fn [n, o] .bool)).1 n o ∈ H := by
+    Sent H S (.dsl .externalQuery [n, o]) x ↔ .external ⟨(x : HandleName × Fun T (Ty.fn [n, o] .bool)).1, n, o, none⟩ ∈ H := by
   simp only [Sent]
 theorem Sent_request {e : Ty} {x : (Ty.dsl .request [e]).den T} :
     Sent H S (.dsl .request [e]) x ↔ RequestV.Sent H S (x : RequestV T e) := by

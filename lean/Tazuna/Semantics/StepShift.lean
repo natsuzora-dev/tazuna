@@ -165,13 +165,13 @@ theorem reactMachines_ren (hT : Program.Rel T T') (hmo : R.Mono) {data : d.den0 
 end Machine
 
 variable {τ : ServiceTys} {b : ServiceBody T (SubscriptionV T String) Nat τ} {b' : ServiceBody T' (SubscriptionV T' String) Nat τ}
-  {ds : List (String × ExternalDeclaredV T)} {ds' : List (String × ExternalDeclaredV T')} {R : Ir.Renaming}
+  {ds : List (String × ExternalHandle)} {R : Ir.Renaming}
 
 
 /-- What every step reads of a service relates to the other's. A command, a query and a subscription are read only by the
 input that names them (`Input.Rel`), so either service may lack those of the other. -/
-structure _root_.Tazuna.Ir.StepRel (R : ValRen) (b : ServiceBody T (SubscriptionV T String) Nat τ) (ds : List (String × ExternalDeclaredV T))
-    (b' : ServiceBody T' (SubscriptionV T' String) Nat τ) (ds' : List (String × ExternalDeclaredV T')) : Prop where
+structure _root_.Tazuna.Ir.StepRel (R : ValRen) (b : ServiceBody T (SubscriptionV T String) Nat τ)
+    (b' : ServiceBody T' (SubscriptionV T' String) Nat τ) : Prop where
   program : Program.Rel T T'
   apply : Fun.Rel R b.apply b'.apply
   ownCommands : Forall2 (CommandEntry.Rel R) (ServiceOf.ownCommands ⟨τ, b⟩) (ServiceOf.ownCommands ⟨τ, b'⟩)
@@ -180,50 +180,39 @@ structure _root_.Tazuna.Ir.StepRel (R : ValRen) (b : ServiceBody T (Subscription
   reactions : Forall2 (ReactionV.Rel R) b.reactions b'.reactions
   invariants : Forall2 (RuleV.Rel R) b.invariants b'.invariants
   cascadeLimit : b.cascadeLimit = b'.cascadeLimit
-  declared : ds.map (fun x => (x.1, x.2.key)) = ds'.map (fun x => (x.1, x.2.key))
   caller : τ.caller.comparable T = true
   caller' : τ.caller.comparable T' = true
 
 theorem _root_.Tazuna.Ir.ServiceV.Equivariant.stepRel {v : ServiceV T} (hv : v.Equivariant) (R : ValRen) :
-    StepRel R v.toServiceBody v.declared v.toServiceBody v.declared :=
+    StepRel R v.toServiceBody v.toServiceBody :=
   have h := hv.self R
   ⟨.refl T, h.apply, DeclaredV.rel_ownCommands R h.declarations, DeclaredV.rel_ownQueries R h.declarations,
-    ⟨h.machines, hv.keys, hv.keys⟩, h.reactions, h.invariants, rfl, rfl, hv.caller, hv.caller⟩
+    ⟨h.machines, hv.keys, hv.keys⟩, h.reactions, h.invariants, rfl, hv.caller, hv.caller⟩
 
-def StateRen (R : Renaming) (s : State ⟨⟨τ, b⟩, ds⟩) (s' : State ⟨⟨τ, b'⟩, ds'⟩) : Prop :=
+def StateRen (R : Renaming) (s : State ⟨⟨τ, b⟩, ds⟩) (s' : State ⟨⟨τ, b'⟩, ds⟩) : Prop :=
   Ty.rel0 R.ctr τ.data s.data s'.data ∧ Machines.Renaming R.ctr s.machines s'.machines ∧
     Forall2 (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now ∧
     (∀ k, R.ctr.rel (s.fresh + k) (s'.fresh + k)) ∧ ∀ k, R.wire.rel (s.nextId + k) (s'.nextId + k)
 
-def AccRen (R : Renaming) (a : Acc ⟨⟨τ, b⟩, ds⟩) (a' : Acc ⟨⟨τ, b'⟩, ds'⟩) : Prop :=
+def AccRen (R : Renaming) (a : Acc ⟨⟨τ, b⟩, ds⟩) (a' : Acc ⟨⟨τ, b'⟩, ds⟩) : Prop :=
   StateRen R a.state a'.state ∧ Forall2 (Ty.rel0 R.ctr τ.event) a.events a'.events ∧
     Forall2 (OutLine.Rel R) a.out a'.out ∧ Forall2 (fun x y => OwnRequestV.Rel R.ctr x.1 y.1) a.own a'.own
 
-def ExRen (R : Renaming) : Except Fault (Acc ⟨⟨τ, b⟩, ds⟩) → Except Fault (Acc ⟨⟨τ, b'⟩, ds'⟩) → Prop
+def ExRen (R : Renaming) : Except Fault (Acc ⟨⟨τ, b⟩, ds⟩) → Except Fault (Acc ⟨⟨τ, b'⟩, ds⟩) → Prop
   | .error f, .error f' => f = f'
   | .ok a, .ok a' => AccRen R a a'
   | _, _ => False
 
-theorem AccRen.ofState {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (h : StateRen R s s') :
-    AccRen R ({ state := s } : Acc ⟨⟨τ, b⟩, ds⟩) ({ state := s' } : Acc ⟨⟨τ, b'⟩, ds'⟩) :=
+theorem AccRen.ofState {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateRen R s s') :
+    AccRen R ({ state := s } : Acc ⟨⟨τ, b⟩, ds⟩) ({ state := s' } : Acc ⟨⟨τ, b'⟩, ds⟩) :=
   ⟨h, trivial, trivial, trivial⟩
 
-theorem requestOwner_congr (h : ds.map (fun x => (x.1, x.2.key)) = ds'.map (fun x => (x.1, x.2.key))) (name : HandleName)
-    (payload result : Ty) (rejection : Option Ty) :
-    requestOwner name payload result rejection ds = requestOwner name payload result rejection ds' := by
-  let p (x : String × HandleKey) : Bool :=
-    x.2.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [payload, result] ++ rejection.toList⟩
-  have e : ∀ {T : Program} (ds : List (String × ExternalDeclaredV T)), requestOwner name payload result rejection ds =
-      ((ds.map fun x => (x.1, x.2.key)).find? p).map (·.1) := fun ds => by
-    rw [List.find?_map, Option.map_map]; rfl
-  rw [e, e, h]
-
-variable (hv : StepRel R.ctr b ds b' ds') (hmo : R.ctr.Mono)
+variable (hv : StepRel R.ctr b b') (hmo : R.ctr.Mono)
 
 section
 include hv hmo
 
-theorem react_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s') {ev : τ.event.den0 T} {ev' : τ.event.den0 T'}
+theorem react_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s') {ev : τ.event.den0 T} {ev' : τ.event.den0 T'}
     (hev : Ty.rel0 R.ctr τ.event ev ev') :
     StateRen R (react s ev).1 (react s' ev').1 ∧
       Forall2 (Started.Rel R.ctr) (react s ev).2 (react s' ev').2 := by
@@ -239,20 +228,20 @@ theorem react_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩,
     (Ty.relWith_tuple.2 ⟨Ty.relWith_prelude.2 ⟨hdata', Ty.relWith_point.2 hnow, trivial⟩, hev, trivial⟩))
   exact forall2_map2 (fun _ _ hr => ⟨h.name ▸ .reaction x.name, Ty.relWith_dsl.1 hr⟩) h2
 
-omit hmo in
+omit hv hmo in
 theorem start_ren : {reqs : List (Requester T × RequestV T τ.event)} → {reqs' : List (Requester T' × RequestV T' τ.event)} →
-    Forall2 (Started.Rel R.ctr) reqs reqs' → (hok : ∀ x ∈ reqs, ReqOk ⟨⟨τ, b⟩, ds⟩ x.2) → (hok' : ∀ x ∈ reqs', ReqOk ⟨⟨τ, b'⟩, ds'⟩ x.2) →
-    {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} → AccRen R a a' → AccRen R (start a reqs hok) (start a' reqs' hok')
+    Forall2 (Started.Rel R.ctr) reqs reqs' → (hok : ∀ x ∈ reqs, ReqOk ⟨⟨τ, b⟩, ds⟩ x.2) → (hok' : ∀ x ∈ reqs', ReqOk ⟨⟨τ, b'⟩, ds⟩ x.2) →
+    {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds⟩} → AccRen R a a' → AccRen R (start a reqs hok) (start a' reqs' hok')
   | [], [], _, _, _, _, _, ha => ha
   | (snd, req) :: reqs, (snd', req') :: reqs', ⟨⟨hs, he⟩, h⟩, hok, hok', a, a', ha => by
     cases he with
     | @external r r' hrr =>
-      have hx : (r.ownerIn ds).get (hok _ List.mem_cons_self) = (r'.ownerIn ds').get (hok' _ List.mem_cons_self) := by
+      have hx : (r.ownerIn ds).get (hok _ List.mem_cons_self) = (r'.ownerIn ds).get (hok' _ List.mem_cons_self) := by
         cases hrr
-        exact Option.get_congr (requestOwner_congr hv.declared _ _ _ _)
+        rfl
       obtain ⟨⟨hdata, hmach, hpend, hnow, hf, hn⟩, hev, hout, hown⟩ := ha
       have hline : OutLine.Rel R ⟨a.state.nextId, (r.ownerIn ds).get (hok _ List.mem_cons_self), r.name,
-          ⟨r.payload, r.value⟩⟩ ⟨a'.state.nextId, (r'.ownerIn ds').get (hok' _ List.mem_cons_self), r'.name,
+          ⟨r.payload, r.value⟩⟩ ⟨a'.state.nextId, (r'.ownerIn ds).get (hok' _ List.mem_cons_self), r'.name,
           ⟨r'.payload, r'.value⟩⟩ := by
         cases hrr with
         | mk _ _ _ _ hv _ _ => exact ⟨from_zero hn, hx, rfl, .mk hv⟩
@@ -263,23 +252,23 @@ theorem start_ren : {reqs : List (Requester T × RequestV T τ.event)} → {reqs
       exact start_ren h _ _ ⟨hst, hev, hout, forall2_append hown ⟨ho, trivial⟩⟩
   | [], _ :: _, h, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _ => h.elim
 
-variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩]
+variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩]
 
 theorem applyEvents_ren : {evs : List (τ.event.den0 T)} → {evs' : List (τ.event.den0 T')} →
-    Forall2 (Ty.rel0 R.ctr τ.event) evs evs' → {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} → AccRen R a a' →
+    Forall2 (Ty.rel0 R.ctr τ.event) evs evs' → {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds⟩} → AccRen R a a' →
     AccRen R (applyEvents a evs) (applyEvents a' evs')
   | [], [], _, _, _, ha => ha
   | ev :: evs, ev' :: evs', ⟨hev, h⟩, a, a', ha => by
     rw [applyEvents_cons, applyEvents_cons]
     have hr := react_ren hv hmo ha.1 hev
     obtain ⟨_, hevs, hout, hown⟩ := ha
-    exact applyEvents_ren h (start_ren hv hr.2 _ _ (a := (a.applied ev).1) (a' := (a'.applied ev').1)
+    exact applyEvents_ren h (start_ren hr.2 _ _ (a := (a.applied ev).1) (a' := (a'.applied ev').1)
       ⟨hr.1, forall2_append hevs ⟨hev, trivial⟩, hout, hown⟩)
   | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
 
 end
 
-def RanRen (R : Renaming) {j j' : Ty} : Except Fault (Ran ⟨⟨τ, b⟩, ds⟩ j) → Except Fault (Ran ⟨⟨τ, b'⟩, ds'⟩ j') → Prop
+def RanRen (R : Renaming) {j j' : Ty} : Except Fault (Ran ⟨⟨τ, b⟩, ds⟩ j) → Except Fault (Ran ⟨⟨τ, b'⟩, ds⟩ j') → Prop
   | .error f, .error f' => f = f'
   | .ok (.rejected a x), .ok (.rejected a' x') => AccRen R a a' ∧ WireVal.Rel R.ctr ⟨j, x⟩ ⟨j', x'⟩
   | .ok (.accepted a), .ok (.accepted a') => AccRen R a a'
@@ -291,7 +280,7 @@ theorem afterCtx_rel {Q : ValRen} {d i : Ty} {s : Side} {cx : (s.commandContext 
   cases s <;> exact Ty.relWith_prelude.2 ⟨hcx, hx, trivial⟩
 
 section Contexts
-variable {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') {i : Ty} {x : i.den0 T}
+variable {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') {i : Ty} {x : i.den0 T}
     {x' : i.den0 T'} (hi : Ty.rel0 R.ctr i x x')
 include ha hi
 
@@ -306,10 +295,10 @@ theorem ownCtx_ren :
 end Contexts
 
 section Run
-variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩]
+variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩]
 include hv hmo
 
-theorem execCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') {side : Side}
+theorem execCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') {side : Side}
     {x : CommandEntry T τ.data τ.event side} {y : CommandEntry T' τ.data τ.event side} (hxy : x.Rel R.ctr y)
     {cx : (side.commandContext τ.data x.payload).den0 T} {cx' : (side.commandContext τ.data y.payload).den0 T'}
     (hcx : WireVal.Rel R.ctr ⟨_, cx⟩ ⟨_, cx'⟩) : RanRen R (execCommand a x cx) (execCommand a' y cx') := by
@@ -333,7 +322,7 @@ theorem execCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'�
     have hb := applyEvents_ren hv hmo (Ty.relWith_list.1 hevs) ha1
     revert hb
     generalize applyEvents (T := T) (v := ⟨⟨τ, b⟩, ds⟩) _ evs = c
-    generalize applyEvents (T := T') (v := ⟨⟨τ, b'⟩, ds'⟩) _ evs' = c'
+    generalize applyEvents (T := T') (v := ⟨⟨τ, b'⟩, ds⟩) _ evs' = c'
     intro hb
     show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
     rw [broken_rulesAt_rel hv.program hens (x := afterCtx cx c.state.data) (x' := afterCtx cx' c'.state.data)
@@ -343,7 +332,7 @@ theorem execCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'�
     | nil => exact hb
   | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ => exact ⟨ha1, .mk hj⟩
 
-theorem runCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') {x : OwnCommandV T τ.data τ.event}
+theorem runCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') {x : OwnCommandV T τ.data τ.event}
     {y : OwnCommandV T' τ.data τ.event} (hxy : x.Rel R.ctr y) {p j : Ty} (hp : p = x.payload) (hj : j = x.rejection)
     (hp' : p = y.payload) (hj' : j = y.rejection) {i : p.den0 T} {i' : p.den0 T'} (hi : Ty.rel0 R.ctr p i i')
     {f : Fun T (Ty.fn [Ty.result Ty.nil j] (.list τ.event))} {f' : Fun T' (Ty.fn [Ty.result Ty.nil j] (.list τ.event))}
@@ -372,7 +361,7 @@ theorem runCommand_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩
       exact applyEvents_ren hv hmo (Ty.relWith_list.1 (hf.app hv.program (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ())
         ⟨Ty.relWith_prelude.2 ⟨WireVal.rel_iff.1 hj, trivial⟩, trivial⟩)) hb
 
-theorem runQuery_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') {x : OwnQueryV T τ.data} {y : OwnQueryV T' τ.data}
+theorem runQuery_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') {x : OwnQueryV T τ.data} {y : OwnQueryV T' τ.data}
     (hxy : x.Rel R.ctr y) {p o : Ty} (hp : p = x.payload) (ho : o = x.result) (hp' : p = y.payload) (ho' : o = y.result)
     {i : p.den0 T} {i' : p.den0 T'} (hi : Ty.rel0 R.ctr p i i') {f : Fun T (Ty.fn [o] (.list τ.event))}
     {f' : Fun T' (Ty.fn [o] (.list τ.event))} (hf : Fun.Rel R.ctr f f') :
@@ -390,9 +379,9 @@ theorem runQuery_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, 
       ⟨hres.app hv.program (ownQueryContext a.state a.state.data i, ()) (ownQueryContext a'.state a'.state.data i', ())
         ⟨Ty.relWith_prelude.2 ⟨ha.1.1, hi, Ty.relWith_point.2 ha.1.2.2.2.1, trivial⟩, trivial⟩, trivial⟩)) ha
 
-omit [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩] hmo in
+omit [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩] hmo in
 theorem ownCommand_ren (n : HandleName) (i j : Ty) : Option.Rel (fun x y => CommandEntry.Rel R.ctr x.1 y.1)
-    (ownCommand (v := ⟨⟨τ, b⟩, ds⟩) n i j) (ownCommand (v := ⟨⟨τ, b'⟩, ds'⟩) n i j) := by
+    (ownCommand (v := ⟨⟨τ, b⟩, ds⟩) n i j) (ownCommand (v := ⟨⟨τ, b'⟩, ds⟩) n i j) := by
   refine forall2_findSome? (fun ⟨x, hx⟩ ⟨y, hy⟩ h => ?_) (forall2_attach hv.ownCommands)
   have hrel := h
   cases h
@@ -403,9 +392,9 @@ theorem ownCommand_ren (n : HandleName) (i j : Ty) : Option.Rel (fun x y => Comm
     · exact .none
   · exact .none
 
-omit [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩] hmo in
+omit [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩] hmo in
 theorem ownQuery_ren (n : HandleName) (i o : Ty) : Option.Rel (fun x y => QueryEntry.Rel R.ctr x.1 y.1)
-    (ownQuery (v := ⟨⟨τ, b⟩, ds⟩) n i o) (ownQuery (v := ⟨⟨τ, b'⟩, ds'⟩) n i o) := by
+    (ownQuery (v := ⟨⟨τ, b⟩, ds⟩) n i o) (ownQuery (v := ⟨⟨τ, b'⟩, ds⟩) n i o) := by
   refine forall2_findSome? (fun ⟨x, hx⟩ ⟨y, hy⟩ h => ?_) (forall2_attach hv.ownQueries)
   have hrel := h
   cases h
@@ -416,8 +405,8 @@ theorem ownQuery_ren (n : HandleName) (i o : Ty) : Option.Rel (fun x y => QueryE
     · exact .none
   · exact .none
 
-theorem runOwn_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') {req : OwnSend ⟨⟨τ, b⟩, ds⟩}
-    {req' : OwnSend ⟨⟨τ, b'⟩, ds'⟩}
+theorem runOwn_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') {req : OwnSend ⟨⟨τ, b⟩, ds⟩}
+    {req' : OwnSend ⟨⟨τ, b'⟩, ds⟩}
     (he : OwnRequestV.Rel R.ctr req.1 req'.1) : ExRen R (runOwn a req) (runOwn a' req') := by
   obtain ⟨req, h⟩ := req
   obtain ⟨req', h'⟩ := req'
@@ -427,7 +416,7 @@ theorem runOwn_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds
     dsimp only [runOwn]
     revert hr
     generalize (ownCommand (v := ⟨⟨τ, b⟩, ds⟩) name i j).get h = y
-    generalize (ownCommand (v := ⟨⟨τ, b'⟩, ds'⟩) name i j).get h' = y'
+    generalize (ownCommand (v := ⟨⟨τ, b'⟩, ds⟩) name i j).get h' = y'
     intro hr
     exact runCommand_ren hv hmo ha hr y.2.2.1 y.2.2.2 y'.2.2.1 y'.2.2.2 hval hf
   | query name i o hval hf =>
@@ -435,11 +424,11 @@ theorem runOwn_ren {a : Acc ⟨⟨τ, b⟩, ds⟩} {a' : Acc ⟨⟨τ, b'⟩, ds
     dsimp only [runOwn]
     revert hr
     generalize (ownQuery (v := ⟨⟨τ, b⟩, ds⟩) name i o).get h = y
-    generalize (ownQuery (v := ⟨⟨τ, b'⟩, ds'⟩) name i o).get h' = y'
+    generalize (ownQuery (v := ⟨⟨τ, b'⟩, ds⟩) name i o).get h' = y'
     intro hr
     exact runQuery_ren hv hmo ha hr y.2.2.1 y.2.2.2 y'.2.2.1 y'.2.2.2 hval hf
 
-theorem settle_ren : (fuel : Nat) → {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} → AccRen R a a' → ExRen R
+theorem settle_ren : (fuel : Nat) → {a : Acc ⟨⟨τ, b⟩, ds⟩} → {a' : Acc ⟨⟨τ, b'⟩, ds⟩} → AccRen R a a' → ExRen R
     (settle fuel a) (settle fuel a')
   | fuel, a, a', ha => by
     have hown := ha.2.2.2
@@ -465,7 +454,7 @@ end Run
 section Read
 include hv
 
-theorem execQuery_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s') {x : QueryV T τ.data τ.caller}
+theorem execQuery_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s') {x : QueryV T τ.data τ.caller}
     {y : QueryV T' τ.data τ.caller} (hxy : x.Rel R.ctr y) {c : τ.caller.den0 T} {c' : τ.caller.den0 T'}
     (hc : Ty.rel0 R.ctr τ.caller c c') {i : x.payload.den0 T} {i' : y.payload.den0 T'} (hi : WireVal.Rel R.ctr ⟨_, i⟩ ⟨_, i'⟩) :
     match execQuery s x c i, execQuery s' y c' i' with
@@ -502,7 +491,7 @@ theorem machineInvariants_ren (hT : Program.Rel T T') {d e : Ty} {data : d.den0 
     refine congrArg (· ++ _) (congrArg (List.map _) (forall2_flatMap (fun i i' h => ?_) hi))
     exact broken_rulesAt_rel hT hm.invariants (Ty.relWith_prelude.2 ⟨hdata, h.1, h.2, Ty.relWith_point.2 hnow, trivial⟩)
 
-theorem invariants_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s') : invariants s = invariants s' := by
+theorem invariants_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s') : invariants s = invariants s' := by
   obtain ⟨hdata, hmach, -, hnow, -, -⟩ := hs
   unfold invariants
   rw [machineInvariants_ren hv.program hdata hnow hv.machines hmach]
@@ -523,14 +512,14 @@ def Outcome.Renaming (R : Renaming) : Outcome T → Outcome T' → Prop
   | .halted h, .halted h' => Halt.Renaming R h h'
   | _, _ => False
 
-def SteppedRen (R : Renaming) (r : Stepped ⟨⟨τ, b⟩, ds⟩) (r' : Stepped ⟨⟨τ, b'⟩, ds'⟩) : Prop :=
+def SteppedRen (R : Renaming) (r : Stepped ⟨⟨τ, b⟩, ds⟩) (r' : Stepped ⟨⟨τ, b'⟩, ds⟩) : Prop :=
   StateRen R r.state r'.state ∧ Outcome.Renaming R r.outcome r'.outcome ∧
     Forall2 (Ty.rel0 R.ctr τ.event) r.events r'.events ∧ Forall2 (OutLine.Rel R) r.out r'.out
 
 include hv hmo in
-theorem finish_ren [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩] {s0 : State ⟨⟨τ, b⟩, ds⟩}
-    {s0' : State ⟨⟨τ, b'⟩, ds'⟩} (hs0 : StateRen R s0 s0') {a : Acc ⟨⟨τ, b⟩, ds⟩}
-    {a' : Acc ⟨⟨τ, b'⟩, ds'⟩} (ha : AccRen R a a') : SteppedRen R (finish s0 a) (finish s0' a') := by
+theorem finish_ren [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩] {s0 : State ⟨⟨τ, b⟩, ds⟩}
+    {s0' : State ⟨⟨τ, b'⟩, ds⟩} (hs0 : StateRen R s0 s0') {a : Acc ⟨⟨τ, b⟩, ds⟩}
+    {a' : Acc ⟨⟨τ, b'⟩, ds⟩} (ha : AccRen R a a') : SteppedRen R (finish s0 a) (finish s0' a') := by
   have h := settle_ren hv hmo b.cascadeLimit ha
   unfold finish ended
   dsimp only
@@ -636,7 +625,7 @@ theorem fireAt_ren {ms : List (MachineV T d e)} {ms' : List (MachineV T' d e)} (
 end Fire
 
 /-- Timers of the machines at one place, whose keys relate. -/
-inductive TimerRen (R : ValRen) : Option (TimerRef ⟨⟨τ, b⟩, ds⟩) → Option (TimerRef ⟨⟨τ, b'⟩, ds'⟩) → Prop
+inductive TimerRen (R : ValRen) : Option (TimerRef ⟨⟨τ, b⟩, ds⟩) → Option (TimerRef ⟨⟨τ, b'⟩, ds⟩) → Prop
   | none : TimerRen R none none
   | some {j : Fin b.machines.length} {j' : Fin b'.machines.length} {k : (b.machines.get j).key.den0 T}
       {k' : (b'.machines.get j').key.den0 T'} : j.1 = j'.1 → WireVal.Rel R ⟨_, k⟩ ⟨_, k'⟩ →
@@ -645,8 +634,8 @@ inductive TimerRen (R : ValRen) : Option (TimerRef ⟨⟨τ, b⟩, ds⟩) → Op
 section Tick
 include hv
 
-theorem fire_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s')
-    {t : Option (TimerRef ⟨⟨τ, b⟩, ds⟩)} {t' : Option (TimerRef ⟨⟨τ, b'⟩, ds'⟩)}
+theorem fire_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s')
+    {t : Option (TimerRef ⟨⟨τ, b⟩, ds⟩)} {t' : Option (TimerRef ⟨⟨τ, b'⟩, ds⟩)}
     (ht : TimerRen R.ctr t t') :
     Option.Rel (fun x y => StateRen R x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2) (fire s t) (fire s' t') := by
   cases ht with
@@ -664,7 +653,7 @@ theorem fire_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, 
     obtain ⟨hdata, -, hpend, hnow, hf, hn⟩ := hs
     exact .some ⟨⟨hdata, h.1, hpend, hnow, hf, hn⟩, h.2⟩
 
-theorem timely_rel {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s') {t t' : Int}
+theorem timely_rel {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s') {t t' : Int}
     (ht : R.ctr.point .ms t t') : timely s t = timely s' t' := by
   unfold timely
   refine Machines.Renaming.all_eq hv.machines hs.2.1 fun {μ m m'} hm {l l'} hl => ?_
@@ -693,7 +682,7 @@ end Tick
 
 /-- Inputs of states at `now` and `now'` that the renaming relates: they run related handlers on related values. A clock
 line is related by the time it moves to, since a renaming maps instants, not the lengths between them. -/
-inductive Input.Rel (R : Renaming) (now now' : Int) : Input ⟨⟨τ, b⟩, ds⟩ → Input ⟨⟨τ, b'⟩, ds'⟩ → Prop
+inductive Input.Rel (R : Renaming) (now now' : Int) : Input ⟨⟨τ, b⟩, ds⟩ → Input ⟨⟨τ, b'⟩, ds⟩ → Prop
   | command {i : Fin (ServiceOf.commands ⟨τ, b⟩).length} {i' : Fin (ServiceOf.commands ⟨τ, b'⟩).length} {c : τ.caller.den0 T}
       {c' : τ.caller.den0 T'} {x : ((ServiceOf.commands ⟨τ, b⟩).get i).payload.den0 T}
       {x' : ((ServiceOf.commands ⟨τ, b'⟩).get i').payload.den0 T'} :
@@ -711,15 +700,15 @@ inductive Input.Rel (R : Renaming) (now now' : Int) : Input ⟨⟨τ, b⟩, ds�
       SubscriptionDecl.Rel R.ctr (b.subscriptions.get i).toSubscriptionDecl (b'.subscriptions.get i').toSubscriptionDecl →
       WireVal.Rel R.ctr ⟨_, x⟩ ⟨_, x'⟩ → Input.Rel R now now' (.event i x) (.event i' x')
   | clock {n n' : Nat} : R.ctr.point .ms (now + n) (now' + n') → Input.Rel R now now' (.clock n) (.clock n')
-  | timer {t : TimerRef ⟨⟨τ, b⟩, ds⟩} {t' : TimerRef ⟨⟨τ, b'⟩, ds'⟩} : TimerRen R.ctr (some t) (some t') →
+  | timer {t : TimerRef ⟨⟨τ, b⟩, ds⟩} {t' : TimerRef ⟨⟨τ, b'⟩, ds⟩} : TimerRen R.ctr (some t) (some t') →
       Input.Rel R now now' (.timer t) (.timer t')
 
-def BegunRen (R : Renaming) : Begun ⟨⟨τ, b⟩, ds⟩ → Begun ⟨⟨τ, b'⟩, ds'⟩ → Prop
+def BegunRen (R : Renaming) : Begun ⟨⟨τ, b⟩, ds⟩ → Begun ⟨⟨τ, b'⟩, ds⟩ → Prop
   | .done h, .done h' => Halt.Renaming R h h'
   | .cascade a, .cascade a' => AccRen R a a'
   | _, _ => False
 
-theorem haltState_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s') {h : Halt T}
+theorem haltState_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s') {h : Halt T}
     {h' : Halt T'} (hh : Halt.Renaming R h h') :
     StateRen R (haltState s h) (haltState s' h') := by
   cases h <;> cases h' <;> (try cases hh) <;> (try exact hs)
@@ -727,10 +716,10 @@ theorem haltState_ren {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'
   exact ⟨hdata, hmach, hpend, hnow, from_succ hfr, hn⟩
 
 section Begin
-variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds'⟩] {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (hs : StateRen R s s')
+variable [Runnable ⟨⟨τ, b⟩, ds⟩] [Runnable ⟨⟨τ, b'⟩, ds⟩] {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (hs : StateRen R s s')
 include hv hs
 
-theorem tick_ren {t t' : Int} (ht : R.ctr.point .ms t t') {tm : Option (TimerRef ⟨⟨τ, b⟩, ds⟩)} {tm' : Option (TimerRef ⟨⟨τ, b'⟩, ds'⟩)}
+theorem tick_ren {t t' : Int} (ht : R.ctr.point .ms t t') {tm : Option (TimerRef ⟨⟨τ, b⟩, ds⟩)} {tm' : Option (TimerRef ⟨⟨τ, b'⟩, ds⟩)}
     (htm : TimerRen R.ctr tm tm') : BegunRen R (tick s t tm) (tick s' t' tm') := by
   simp only [tick]
   rw [timely_rel hv hs ht]
@@ -747,7 +736,7 @@ theorem tick_ren {t t' : Int} (ht : R.ctr.point .ms t t') {tm : Option (TimerRef
     · rename_i _ _ h1 _ _ h2
       rw [h1, h2] at hf
       cases hf with
-      | some h => exact start_ren hv h.2 _ _ (AccRen.ofState h.1)
+      | some h => exact start_ren h.2 _ _ (AccRen.ofState h.1)
 
 include hmo
 
@@ -790,7 +779,7 @@ theorem response_ren {to to' : Nat} (hto : R.wire.rel to to') {t : Ty} {x : t.de
                 (s' := s'.filterPending (·.id != to')) ⟨hdata, hmach, ?_, hnow, hfr, hn⟩)
           exact forall2_filter (fun _ _ h => by simp only [bne, PartialBijection.rel_beq h.1 hto]) hpend
 
-theorem begin_ren {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds'⟩} (hx : Input.Rel R s.now s'.now x x') :
+theorem begin_ren {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds⟩} (hx : Input.Rel R s.now s'.now x x') :
     BegunRen R (begin s x) (begin s' x') := by
   cases hx with
   | @command i i' c c' x x' hxy hc hi =>
@@ -812,7 +801,7 @@ theorem begin_ren {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩,
     dsimp only
     revert he
     generalize execCommand (v := ⟨⟨τ, b⟩, ds⟩) _ _ _ = y
-    generalize execCommand (v := ⟨⟨τ, b'⟩, ds'⟩) _ _ _ = y'
+    generalize execCommand (v := ⟨⟨τ, b'⟩, ds⟩) _ _ _ = y'
     intro he
     match y, y', he with
     | .error _, .error _, h => exact h
@@ -846,8 +835,8 @@ theorem begin_ren {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩,
   | timer htm => exact tick_ren hv hs hs.2.2.2.1 htm
 
 /-- Steps of two services from related states on related inputs end related. -/
-theorem step_rel {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds'⟩} (hx : Input.Rel R s.now s'.now x x') :
-    SteppedRen R (step ⟨⟨τ, b⟩, ds⟩ s x) (step ⟨⟨τ, b'⟩, ds'⟩ s' x') := by
+theorem step_rel {x : Input ⟨⟨τ, b⟩, ds⟩} {x' : Input ⟨⟨τ, b'⟩, ds⟩} (hx : Input.Rel R s.now s'.now x x') :
+    SteppedRen R (step ⟨⟨τ, b⟩, ds⟩ s x) (step ⟨⟨τ, b'⟩, ds⟩ s' x') := by
   have h := begin_ren hv hmo hs hx
   simp only [step]
   revert h
@@ -868,7 +857,7 @@ theorem machines_ren_inv {d e : Ty} {P : ValRen} {ms : List (MachineV T d e)} {m
   | nil => exact .nil
   | cons h _ ih => exact .cons (h.inv fun _ _ hi => hi.inv) ih
 
-theorem stateRen_inv {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds'⟩} (h : StateRen R s s') : StateRen R.inv s' s := by
+theorem stateRen_inv {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateRen R s s') : StateRen R.inv s' s := by
   obtain ⟨hdata, hm, hp, hnow, hf, hn⟩ := h
   exact ⟨Ty.rel0_inv.1 hdata, machines_ren_inv hm, hp.inv fun _ _ h => h.inv,
     ValRen.point_inv.1 hnow, hf, hn⟩

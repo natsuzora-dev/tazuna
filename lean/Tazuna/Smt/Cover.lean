@@ -288,7 +288,7 @@ theorem _root_.Tazuna.Ir.RequesterShape.eq_of_requester : {r r' : RequesterShape
   | .reaction _, .reaction _, (), (), h => congrArg _ (Requester.reaction.inj h)
   | .machine .., .reaction _, (_, ()), (), h | .reaction _, .machine .., (), (_, ()), h => nomatch h
 
-theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × ExternalDeclaredV T)} {e : Ty} {sh sh' : PendingShape T ds e}
+theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × ExternalHandle)} {e : Ty} {sh sh' : PendingShape T ds e}
     {id id' : Nat} {x : Ty.dens T sh.fields} {x' : Ty.dens T sh'.fields} (h : sh.pending id x = sh'.pending id' x') : sh = sh' := by
   obtain ⟨⟨k, o, ho⟩, r⟩ := sh
   obtain ⟨⟨k', o', ho'⟩, r'⟩ := sh'

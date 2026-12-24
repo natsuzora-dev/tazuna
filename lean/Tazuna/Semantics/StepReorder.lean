@@ -184,7 +184,7 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-theorem writes_of_declared (ds : List (String × (ExternalDeclaredV T))) {e : Ty} : (l : List (Requester T × RequestV T e)) → (N : Nat) →
+theorem writes_of_declared (ds : List (String × ExternalHandle)) {e : Ty} : (l : List (Requester T × RequestV T e)) → (N : Nat) →
     (∀ x ∈ l, ∃ r, x.2 = .external r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, req) :: l, N, h => by

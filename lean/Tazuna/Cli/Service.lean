@@ -66,7 +66,7 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def responseStep (I : T.code.SiteInfos) {ds : List (String × ExternalDeclaredV T)} {e : Ty} (shs : List (PendingShape T ds e))
+def responseStep (I : T.code.SiteInfos) {ds : List (String × ExternalHandle)} {e : Ty} (shs : List (PendingShape T ds e))
     (k : Fin shs.length) : InputStep :=
   let base (sh : PendingShape T ds e) : String × String × String × String :=
     (sh.external, sh.name, requesterText sh.requester, (I.of sh.onResponse.2.site).label)

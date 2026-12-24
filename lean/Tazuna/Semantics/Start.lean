@@ -11,7 +11,7 @@ variable {v : ServiceV T}
 
 def Pending.line {e : Ty} (p : Pending T e) : OutLine T := ⟨p.id, p.external, p.request.name, ⟨p.request.payload, p.request.value⟩⟩
 
-def Writes (ds : List (String × (ExternalDeclaredV T))) {e : Ty} (x : (Requester T × RequestV T e) × Nat) (p : Pending T e) : Prop :=
+def Writes (ds : List (String × ExternalHandle)) {e : Ty} (x : (Requester T × RequestV T e) × Nat) (p : Pending T e) : Prop :=
   ∃ r o, x.1.2 = .external r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
 
 theorem lt_of_append {α : Type} {f : α → Nat} {l l' : List α} {m n : Nat} (h : ∀ x ∈ l, f x < m) (hn : m ≤ n)
@@ -30,7 +30,7 @@ def Acc.wrote (a : Acc v) (ps : List (Pending T v.event)) (n : Nat) (hn : a.stat
     out := a.out ++ ps.map Pending.line,
     out_lt := lt_of_append a.out_lt hn (lines_lt hps) }
 
-theorem writes_lt {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
+theorem writes_lt {ds : List (String × ExternalHandle)} {e : Ty} :
     {xs : List (Requester T × RequestV T e)} → {k : Nat} → {ps : List (Pending T e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → ∀ p ∈ ps, p.id < k + xs.length
   | [], _, [], _ => by simp
@@ -42,7 +42,7 @@ theorem writes_lt {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
   | [], _, _ :: _, h => h.elim
   | _ :: _, _, [], h => h.elim
 
-theorem writes_ge {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
+theorem writes_ge {ds : List (String × ExternalHandle)} {e : Ty} :
     {xs : List (Requester T × RequestV T e)} → {k : Nat} → {ps : List (Pending T e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → ∀ p ∈ ps, k ≤ p.id
   | [], _, [], _ => by simp
@@ -54,7 +54,7 @@ theorem writes_ge {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
   | [], _, _ :: _, h => h.elim
   | _ :: _, _, [], h => h.elim
 
-theorem writes_nodup {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
+theorem writes_nodup {ds : List (String × ExternalHandle)} {e : Ty} :
     {xs : List (Requester T × RequestV T e)} → {k : Nat} → {ps : List (Pending T e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → (ps.map (·.id)).Nodup
   | [], _, [], _ => by simp
@@ -66,7 +66,7 @@ theorem writes_nodup {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
   | [], _, _ :: _, h => h.elim
   | _ :: _, _, [], h => h.elim
 
-theorem writes_lt_length {ds : List (String × (ExternalDeclaredV T))} {e : Ty} {xs : List (Requester T × RequestV T e)}
+theorem writes_lt_length {ds : List (String × ExternalHandle)} {e : Ty} {xs : List (Requester T × RequestV T e)}
     {k : Nat} {ps : List (Pending T e)} (h : Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps) :
     ∀ p ∈ ps, p.id < k + ps.length := by
   have := Tazuna.Ir.forall2_length h

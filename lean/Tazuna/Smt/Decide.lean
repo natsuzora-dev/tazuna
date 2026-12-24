@@ -144,7 +144,7 @@ theorem encodeEvents_acc [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (se
       rw [Step.applyEvents_requests evs a ps hps]
       rfl⟩
 
-theorem writes_unique {ds : List (String × (ExternalDeclaredV T))} {e : Ty} :
+theorem writes_unique {ds : List (String × ExternalHandle)} {e : Ty} :
     {xs : List ((Requester T × RequestV T e) × Nat)} → {ps qs : List (Step.Pending T e)} →
     Forall2 (Step.Writes ds) xs ps → Forall2 (Step.Writes ds) xs qs → ps = qs
   | [], [], [], _, _ => rfl

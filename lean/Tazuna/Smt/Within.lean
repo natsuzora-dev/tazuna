@@ -107,7 +107,7 @@ structure Within {v : ServiceV T} (S : Ty → Nat) (w : Written) (s : State v) :
   written : w.state s = true
 
 section
-variable {S : Ty → Nat} {ds : List (String × ExternalDeclaredV T)} {e : Ty}
+variable {S : Ty → Nat} {ds : List (String × ExternalHandle)} {e : Ty}
 
 theorem pending_fits (sh : PendingShape T ds e) (id : Nat) (fx : Ty.dens T sh.fields) :
     (sh.pending id fx).Fits S ↔ FitsVs S sh.fields fx := by

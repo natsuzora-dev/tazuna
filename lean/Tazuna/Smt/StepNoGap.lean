@@ -9,7 +9,7 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 open Tazuna.Ir
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite}
 
 /-- A handler's definition fails only where its closure's body has a reportable gap. -/
@@ -77,7 +77,7 @@ termination_by t => t.size T
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite} {d e : Ty}
 
 structure MachineGot (L : Layout T) (m : MachineV T d e) : Prop where
@@ -94,7 +94,7 @@ structure MachineGot (L : Layout T) (m : MachineV T d e) : Prop where
   request : Got L T (.list (.dsl .request [e]))
   keyTuple : Got L T (.tuple [m.key])
 
-structure MachineCodes (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure MachineCodes (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     (m : MachineV T d e) : Prop where
   instances : ∀ {t : TermTable} {gs : GlobalTable L t}, SoundG W (fun o => CodeOk W L P ds H _ o.1.val) (m.instances.body gs)
@@ -177,10 +177,10 @@ end MachineCodes
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite} {d e : Ty}
 
-structure ReactionOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure ReactionOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     (x : ReactionV T d e) : Prop where
   code : ∀ {t : TermTable} {gs : GlobalTable L t}, SoundG W (fun o => CodeOk W L P ds H _ o.1.val) (x.react.body gs)
@@ -190,11 +190,11 @@ structure ReactionOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite} {v : ServiceV T}
   {live : Option (List SiteName)}
 
-structure CommandOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure CommandOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     (v : ServiceV T) {s : Side} (x : CommandEntry T v.data v.event s) : Prop where
   validates : ∀ {ht t} {gs : GlobalTable L t}, GapsOk W (RuleV.codes gs ht x.validates)
@@ -203,7 +203,7 @@ structure CommandOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T))
   payload : Avail L T x.payload
   rejection : Avail L T x.rejection
 
-structure QueryOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure QueryOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     (v : ServiceV T) {s : Side} (q : QueryEntry T v.data s) : Prop where
   validates : ∀ {ht t} {gs : GlobalTable L t}, GapsOk W (RuleV.codes gs ht q.validates)
@@ -211,7 +211,7 @@ structure QueryOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (
   payload : Avail L T q.payload
   result : Avail L T q.result
 
-structure OwnOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure OwnOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite) (v : ServiceV T) (k : OwnKind T v.event) : Prop where
   target : ∃ g, ownTarget v k = some g ∧ match g with
     | .command _ x .. => CommandOk W L P ds H v x
@@ -220,7 +220,7 @@ structure OwnOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds
   stepTys : ∀ t ∈ k.stepTys, Got L T t
   response : Avail L T k.runs.response
 
-structure ServiceGot (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure ServiceGot (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     {v : ServiceV T} (lf : LayoutFacts v) : Prop where
   sorted : SortedLayout L lf.table
@@ -256,7 +256,7 @@ theorem queryCode_sound {s : Side} {q : QueryEntry T v.data s} (hq : QueryOk W L
 end
 
 section
-variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × (ExternalDeclaredV T))}
+variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite} {v : ServiceV T}
   {live : Option (List SiteName)}
 
@@ -271,7 +271,7 @@ theorem define_sound {Γ ps : List Ty} {r : Ty} {s : StructureFreeSite T Γ (.fn
       fun _ f hf => soundG_after fun h1 xs =>
         soundG_bind (hf _ (f.1.up h1).valid xs.1 (codesOk_terms (termsCoded_of_all hps) hp _) hra) fun _ _ _ => soundG_pure trivial)
 
-structure ResponseOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × (ExternalDeclaredV T)))
+structure ResponseOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
     {e : Ty} (sh : PendingShape T ds e) : Prop where
   responseΓ : Got L T (.tuple sh.responseΓ)
@@ -336,13 +336,10 @@ end
 
 theorem shapes_wire {v : ServiceV T} (sh : PendingShape T v.declared v.event) :
     sh.payload ∈ v.wireTys ∧ sh.result ∈ v.wireTys ∧ ∀ j ∈ sh.rejection, j ∈ v.wireTys := by
-  obtain ⟨d, hd, hby⟩ := ExternalKind.owner_mem sh.owned
-  obtain ⟨hk, -, ht⟩ := HandleKey.same_iff.1 hby
-  have hw : ∀ t ∈ [sh.payload, sh.result] ++ sh.rejection.toList, t ∈ v.wireTys := fun t h => by
-    replace h : t ∈ d.key.types := (congrArg (t ∈ ·) ht).mpr h
-    refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hd, ?_⟩))
-    cases d <;> first | exact h | (simp only [DeclaredV.key, DeclaredV.kind] at hk; split at hk <;> cases hk)
-  exact ⟨hw _ (by simp), hw _ (by simp), fun j hj => hw _ (by simp [Option.mem_def.1 hj])⟩
+  have hw : ∀ t ∈ sh.asks.types, t ∈ v.wireTys := fun t h =>
+    List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, ExternalKind.owner_mem sh.owned, h⟩))
+  exact ⟨hw _ (by simp [ExternalHandle.types, ExternalKind.asks]), hw _ (by simp [ExternalHandle.types, ExternalKind.asks]),
+    fun j hj => hw _ (by simp [ExternalHandle.types, ExternalKind.asks, Option.mem_def.1 hj])⟩
 
 theorem sorted_of_encodes : (t : Ty) → t.encodes T = true → t.sorted T = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => by simp

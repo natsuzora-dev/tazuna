@@ -45,8 +45,8 @@ instance runnable_lax : Runnable lax := Runnable.of_requests (by
     obtain rfl := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
       simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
-        Step.requestDeclaredBy, lax, svc]
-      rfl) key st data now req heff)
+        ExternalRequestV.asks, lax, svc]
+      exact ⟨rfl, rfl, rfl⟩) key st data now req heff)
   (by intro x hx; cases hx)
 #guard StepExamples.last lax [.command ⟨0, Nat.succ_pos _⟩ (1 : Int) (5 : Int), .command ⟨0, Nat.succ_pos _⟩ (1 : Int) (1 : Int),
   .clock 100] == "accepted"

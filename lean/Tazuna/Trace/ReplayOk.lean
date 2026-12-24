@@ -893,12 +893,8 @@ theorem inv_out [Runnable v] (chk : Ir.Checked v) {s : State v}
     exact hc _ (atShapes_tys ((step_inv s hs x) p hp)).1
   · obtain ⟨p, hp, rfl⟩ := step_outsWait s x o ho
     obtain ⟨p', hp', rfl⟩ := step_outsWait s x o' ho'
-    obtain ⟨d, hd, hdn, hdt⟩ := atShapes_declared ((step_inv s hs x) p hp)
-    obtain ⟨d', hd', hdn', hdt'⟩ := atShapes_declared ((step_inv s hs x) p' hp')
-    simp only [Pending.line] at hx hn ⊢
-    have := congrArg (fun xd => xd.2.types) (nodup_map_inj chk.declaredOnce hd hd' (by simp [hx, hdn, hdn', hn]))
-    simp only [hdt, hdt', List.cons.injEq] at this
-    exact this.1
+    exact congrArg (·.2.payload) (nodup_map_inj chk.declaredOnce (atShapes_declared ((step_inv s hs x) p hp))
+      (atShapes_declared ((step_inv s hs x) p' hp')) (Prod.ext hx hn))
 
 theorem idsOf_ok {o j : Ty} (x : o.den0 T) : idsOf (Ty.result o j) (.inl (x, ())) = idsOf o x := by
   refine (idsOf.eq_def (T := T) _ _).trans ?_

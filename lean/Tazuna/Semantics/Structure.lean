@@ -290,6 +290,39 @@ structure ExternalV (T : Signatures) where
   declarations : List (ExternalDeclaredV T)
   ref : NodeRef
 
+/-- What a request says of the external command or query it is for: the declaration, less the function and the place
+the spec gives it. A query has no rejection. -/
+structure ExternalHandle where
+  handle : HandleName
+  payload : Ty
+  result : Ty
+  rejection : Option Ty
+deriving DecidableEq
+
+def ExternalHandle.types (x : ExternalHandle) : List Ty := x.payload :: x.result :: x.rejection.toList
+
+def DeclaredV.externalHandle? {d e c : Ty} : DeclaredV T d e c → Option ExternalHandle
+  | .externalCommand n i o j _ => some ⟨n, i, o, some j⟩
+  | .externalQuery n i o _ _ => some ⟨n, i, o, none⟩
+  | .command _ | .query _ | .ownCommand _ | .ownQuery _ | .topic .. => none
+
+/-- The external's commands and queries, each with the external's name. -/
+def ExternalV.handles (x : ExternalV T) : List (String × ExternalHandle) :=
+  x.declarations.filterMap fun d => d.externalHandle?.map (x.name, ·)
+
+theorem ExternalV.mem_handles {x : ExternalV T} {y : String × ExternalHandle} :
+    y ∈ x.handles ↔ y.1 = x.name ∧ ∃ d ∈ x.declarations, d.externalHandle? = some y.2 := by
+  simp only [ExternalV.handles, List.mem_filterMap, Option.map_eq_some_iff, Prod.ext_iff]
+  exact ⟨fun ⟨d, hd, h, he, hn, hy⟩ => ⟨hn.symm, d, hd, hy ▸ he⟩, fun ⟨hn, d, hd, he⟩ => ⟨d, hd, _, he, hn.symm, rfl⟩⟩
+
+theorem ExternalV.handles_names (x : ExternalV T) : (x.handles.map (·.2.handle.name)).Sublist (x.declarations.map (·.name)) := by
+  unfold ExternalV.handles
+  generalize x.declarations = ds
+  induction ds with
+  | nil => exact .slnil
+  | cons d ds ih =>
+    cases d <;> first | exact ih.cons _ | exact ih.cons_cons _
+
 structure SubscriptionDecl (T : Signatures) (e : Ty) where
   handle : HandleName
   event : Ty
@@ -465,10 +498,9 @@ def ServiceOf.ownQueries {Sub : Ty → Type} {N : Type} (v : ServiceOf T Sub N) 
 def ServiceOf.topics {Sub : Ty → Type} {N : Type} (v : ServiceOf T Sub N) : List (HandleName × Ty) :=
   v.declarations.filterMap DeclaredV.topic?
 
-/-- A service with its subscriptions' owners as `O` and its counts as `N`, and the externals' declarations it may
-request. -/
+/-- A service with its subscriptions' owners as `O` and its counts as `N`, and what it may request of the externals. -/
 structure ServiceIn (T : Signatures) (O N : Type) extends ServiceOf T (SubscriptionV T O) N where
-  declared : List (String × (ExternalDeclaredV T))
+  declared : List (String × ExternalHandle)
 
 /-- A service as `spec()` evaluates it: a subscription to a topic no service or external declares has no owner, and the
 counts are as the spec writes them. check refuses such a spec, and `UnresolvedService.resolve` gives the service it
@@ -479,14 +511,14 @@ abbrev UnresolvedService (T : Signatures) := ServiceIn T (Option String) Int
 reads this form. -/
 abbrev ServiceV (T : Signatures) := ServiceIn T String Nat
 
-def ServiceDecl.resolve (d : ServiceDecl T) (declared : List (String × (ExternalDeclaredV T)))
+def ServiceDecl.resolve (d : ServiceDecl T) (declared : List (String × ExternalHandle))
     (ownerOf : HandleName → Ty → Option String) : UnresolvedService T :=
   { d with subscriptions := d.subscriptions.map fun s => { s with declaredBy := ownerOf s.handle s.event }, declared }
 
 def UnresolvedService.decl (v : UnresolvedService T) : ServiceDecl T :=
   { v.toServiceOf with subscriptions := v.subscriptions.map (·.toSubscriptionDecl) }
 
-theorem ServiceDecl.decls_resolve (ds : List (ServiceDecl T)) (declared : List (String × (ExternalDeclaredV T)))
+theorem ServiceDecl.decls_resolve (ds : List (ServiceDecl T)) (declared : List (String × ExternalHandle))
     (ownerOf : HandleName → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map UnresolvedService.decl = ds := by
   simp [UnresolvedService.decl, ServiceDecl.resolve, Function.comp_def]
 
@@ -513,7 +545,7 @@ structure UnresolvedSpec (T : Signatures) where
   externals : List (ExternalV T)
   topicsDeclared : ∀ v ∈ services, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
     (o, sub.handle, sub.event) ∈ services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
-  declared : ∀ v ∈ services, v.declared.Perm (externals.flatMap fun x => x.declarations.map (x.name, ·))
+  declared : ∀ v ∈ services, v.declared.Perm (externals.flatMap (·.handles))
 
 @[simp] theorem mem_byName {α : Type} {name : α → String} {xs : List α} {x : α} : x ∈ byName name xs ↔ x ∈ xs :=
   List.mem_mergeSort
@@ -538,7 +570,7 @@ def ServiceOf.canon {Sub : Ty → Type} {N : Type} (subs : ∀ {e : Ty}, List (S
 
 def UnresolvedService.canon (v : UnresolvedService T) : UnresolvedService T :=
   { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.declaredBy)),
-           declared := byNameThen (·.2.name) (·.1) v.declared }
+           declared := byNameThen (·.2.handle.name) (·.1) v.declared }
 
 def ExternalV.canon (x : ExternalV T) : ExternalV T := { x with declarations := byNameThen (·.name) (·.rank) x.declarations }
 
@@ -575,7 +607,7 @@ def UnresolvedSpec.canon (s : UnresolvedSpec T) : UnresolvedSpec T where
     refine ((List.mergeSort_perm _ _).trans (s.declared w hw)).trans ?_
     refine List.Perm.trans ?_ ((List.mergeSort_perm _ _).flatMap_right _).symm
     rw [List.flatMap_map]
-    exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
+    exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).filterMap _).symm
 
 /-- A spec check passed: its services resolved (`UnresolvedService.resolve`) and its externals. -/
 structure SpecV (T : Signatures) where

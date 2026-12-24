@@ -18,6 +18,11 @@ def DeclaredV.TysWithin {d e c : Ty} : DeclaredV T d e c → Prop
   | .externalQuery _ i o _ _ => Q i ∧ Q o
   | .topic _ t _ => Q t
 
+variable {Q} in
+theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV T d e c} (h : decl.TysWithin Q) :
+    ∀ t ∈ decl.wireTypes, Q t := by
+  cases decl <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
+
 /-- Every type a service's structure names has `Q`: its data, event and caller, its machines' keys and
 states, its declarations' types and its subscriptions' events. -/
 structure ServiceOf.TysWithin {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl T e) (v : ServiceOf T Sub N) :
@@ -33,7 +38,7 @@ abbrev ServiceDecl.TysWithin (v : ServiceDecl T) : Prop := ServiceOf.TysWithin Q
 
 structure ServiceIn.TysWithin {O N : Type} (v : ServiceIn T O N) : Prop where
   decl : ServiceOf.TysWithin Q (·.toSubscriptionDecl) v.toServiceOf
-  declared : ∀ x ∈ v.declared, x.2.TysWithin Q
+  declared : ∀ x ∈ v.declared, ∀ t ∈ x.2.types, Q t
 
 def ExternalV.TysWithin (x : ExternalV T) : Prop := ∀ d ∈ x.declarations, d.TysWithin Q
 
@@ -344,8 +349,8 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok T args 
     · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hs'
       exact h.subscriptions y hy
     · obtain ⟨e, he, hd⟩ := List.mem_flatMap.1 hx'
-      obtain ⟨d, hd', rfl⟩ := List.mem_map.1 hd
-      exact tysIn_dsls Q hx e he d hd'
+      obtain ⟨-, d, hd', hh⟩ := ExternalV.mem_handles.1 hd
+      exact DeclaredV.wireTypes_of_externalHandle hh ▸ DeclaredV.TysWithin.wire (tysIn_dsls Q hx e he d hd')
 
 section
 variable {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → t.den T} (hg : ∀ {t : Ty} (g : T.GlobalBelow k t), TysIn Q t (look g))
@@ -449,10 +454,6 @@ theorem Program.look_tysIn {T : Program} {Q : Ty → Prop} (ha : ArgsWith Q (T.c
 termination_by g.2.place
 decreasing_by exact g'.2.place_lt
 
-theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV T d e c} (h : decl.TysWithin Q) :
-    ∀ t ∈ decl.wireTypes, Q t := by
-  cases decl <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
-
 theorem ServiceIn.TysWithin.command {O N : Type} {v : ServiceIn T O N} (h : v.TysWithin Q) {x : CommandV T v.data v.event v.caller}
     (hx : x ∈ v.commands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
@@ -493,7 +494,7 @@ theorem ServiceIn.TysWithin.mono {O N : Type} {Q' : Ty → Prop} (hQ : ∀ t, Q 
   exact ⟨⟨hQ _ h.decl.data, hQ _ h.decl.event, hQ _ h.decl.caller,
     fun m hm => ⟨hQ _ (h.decl.machines m hm).1, hQ _ (h.decl.machines m hm).2⟩,
     fun d hm => hd d (h.decl.declarations d hm), fun s hs => hQ _ (h.decl.subscriptions s hs)⟩,
-    fun x hx => hd x.2 (h.declared x hx)⟩
+    fun x hx t ht => hQ t (h.declared x hx t ht)⟩
 
 theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec T} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
   refine ⟨fun v hv => ?_, fun x hx => ?_⟩

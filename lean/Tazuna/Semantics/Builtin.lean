@@ -106,7 +106,7 @@ theorem topicOwner_mem {topics : List (String × HandleName × Ty)} {name : Hand
   exact List.mem_of_find?_eq_some hf
 
 theorem resolve_topicsDeclared (services : List (ServiceDecl T)) (externals : List (ExternalV T))
-    (declared : List (String × (ExternalDeclaredV T))) :
+    (declared : List (String × ExternalHandle)) :
     let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
     let vs := services.map (·.resolve declared (topicOwner topics))
     ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
@@ -167,7 +167,7 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
   | .spec, _, _, _ => fun (services, externals, ()) =>
     let services : List (ServiceDecl T) := services
     let externals : List (ExternalV T) := externals
-    let declared := externals.flatMap fun x => x.declarations.map (x.name, ·)
+    let declared := externals.flatMap (·.handles)
     let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
     ⟨services.map (·.resolve declared (topicOwner topics)), externals, resolve_topicsDeclared services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩

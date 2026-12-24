@@ -227,18 +227,9 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
   replace h := Sent_request.1 h
   cases req with
   | external r =>
-    have hd := hH _ h
-    have hext : r.site.kind.isExternal = true := by
-      cases hr : r.rejection <;> simp [ExternalRequestV.site, hr, HandleSite.kind, DeclKind.isExternal]
-    simp only [HandleSite.Named, hext] at hd
-    simp only [Bool.not_true, Bool.false_or, List.all_eq_true] at hd
-    obtain ⟨xd, hxd, hb⟩ := List.any_eq_true.1 (hd v hv)
-    simp only [ReqOk, ExternalRequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome]
-    refine ⟨xd, hxd, ?_⟩
-    obtain ⟨_, d⟩ := xd
-    cases hr : r.rejection <;>
-      simp_all [ExternalRequestV.site, HandleSite.handle, HandleSite.declaredBy, HandleSite.kind, HandleSite.types,
-        requestDeclaredBy]
+    have hd := List.all_eq_true.1 (hH _ h) v hv
+    simpa only [ReqOk, ExternalRequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome, HandleSite.declaredIn,
+      List.any_eq_true] using hd
   | own o =>
     cases o with
     | command n i j value onResponse =>
