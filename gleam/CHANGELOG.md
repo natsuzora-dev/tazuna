@@ -1,9 +1,9 @@
 # Changelog
 
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/README.md#versions) says what a version may break.
+[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md#versions) says what a version may break.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-25
 
 Every command is faster. A verdict means what it meant in 0.7.2, and the DSL, the commands and the flags are the same.
 
@@ -75,7 +75,7 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 - tazuna is rebuilt on Gleam, Lean 4, and Z3. Lean alone defines what a spec means, and Z3 proves what holds.
 - A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <root>` runs a command on it.
-- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both, as [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/docs/guarantees.md#each-run-checks-the-engine-and-z3) describes.
+- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both, as [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#each-run-checks-the-engine-and-z3) describes.
 
 ### Removed
 
@@ -83,9 +83,10 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 ### Migrating from 0.6.1
 
-- Rewrite the spec in Gleam. [The README](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/README.md) shows how to start a spec, and [the todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/samples/todo/README.md) takes one through every step.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.2/docs/guarantees.md) lists what each line claims and what tazuna does not check.
+- Rewrite the spec in Gleam. [The README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md) shows how to start a spec, and [the todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md) takes one through every step.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md) lists what each line claims and what tazuna does not check.
 
+[0.8.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.8.0
 [0.7.2]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.2
 [0.7.1]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.1
 [0.7.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.0
