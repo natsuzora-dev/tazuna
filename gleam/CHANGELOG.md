@@ -5,24 +5,63 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ## [Unreleased]
 
+Every command is faster. A verdict means what it meant in 0.7.2, and the DSL, the commands and the flags are the same.
+
+`test/bench/shop`: 5 services with 12 commands
+
+| | 0.7.1 | 0.7.2 | 0.8.0 |
+| --- | --- | --- | --- |
+| `check` | 6.6 s | 4.9 s | 0.25 s |
+| `prove`, the first run | 160 s | 47 s | 24 s |
+| `prove`, nothing changed | 150 s | 9.7 s | 0.81 s |
+| `explore` after `prove` | 350 s | 66 s | 18 s |
+| `search` after `prove` | 430 s | 200 s | 38 s |
+
+`test/bench/large-shop`: 5 services with 52 commands
+
+| | 0.7.1 | 0.7.2 | 0.8.0 |
+| --- | --- | --- | --- |
+| `check` | 600 s+ | 600 s+ | 0.65 s |
+| `prove`, the first run | 600 s+ | 600 s+ | 280 s |
+| `prove`, nothing changed | 600 s+ | 600 s+ | 2.1 s |
+| `explore` after `prove` | 600 s+ | 600 s+ | 130 s |
+| `search` after `prove` | 600 s+ | 600 s+ | 600 s+ |
+
+Each time is the median of three runs, to two digits. `600 s+` marks a command that takes more than 10 minutes. Every other command runs `check` first, so it takes at least as long as `check`.
+All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon, 2.10 GHz) and 16 GB of memory.
+
+### Upgrading from 0.7.2
+
+- Run `check` first. It now refuses a construct that the solver has no terms for in a handler that nothing uses, too.
+- If a model sets a `questions` budget, compare it with the `spent` that `prove` prints. The count can go up.
+- Expect the first `prove` to take as long as one from an empty cache. It asks again what 0.7.2 kept.
+
 ### Added
 
 - `Verify.passed` and `Verify.differs` lines list `traceFaithful` in `assumes`: the trace holds every input the implementation received, in order, and each line is true to what crossed the service's boundary.
 
 ### Changed
 
-- `prove`, `explore` and `search` write a handler of a service once in a question, as a function the question calls, instead of writing its body out at each use. The questions' text changes, so the answers an earlier version kept are asked again, and where the solver shows a state that is not inductive (`open`) or counts its questions (`spent`), it may give a different one. Verdicts are unchanged. `check` reports a construct the solver has no terms for in every handler, whether or not a question uses the handler, once for the spec, and its `Restricted` line's `message` no longer names a model or a step. Where a handler's parts do not depend on each other, such as the arguments of a call or the clauses of a `case`, `check` reports such a construct in each part, not only in the first.
-- `prove`, `explore` and `search` read the events, rejections, requests, next machine state, machine instances, timers, deadline times, wrapped events and query results a handler returns from the handler's own branches, so a question no longer leaves the solver to find out which variant each of them is, and asks nothing about an event, rejection or request the branches cannot return. A handler called at a value of known variant, such as `apply` at such an event, is written as that variant's own function. On large specs the solver answers questions it left unknown, so a target that was `Target.undecided` can now hold or show a counterexample; where the solver shows a state that is not inductive (`open`) or counts its questions (`spent`), it may give a different one.
-- `stateDurable` says that the run starts in the spec's initial state as well, with no data from before the trace. A verdict always rested on it, and no line said so.
-- The `~` digest that tells apart types of one name, and the digest that tells apart responses of one name, read a declared type by its module, name and declaration, so namesakes in different modules always print apart.
-- The solver is Z3 5.4.2, up from 5.4.1. It takes less time on a question that holds strings, so `prove` from an empty cache is faster on a large spec. The answers an earlier version kept are asked again, and an example that a line shows can be another one.
-- On Linux x64 the release needs glibc 2.27 or later, where it needed 2.39.
+- After an edit, `prove` asks again only what the edit can change. After a blank line or a comment, it asks nothing again.
+- `explore` runs as many steps at once as `--jobs` says.
+- `prove` settles some targets that were `Target.undecided`.
+- `check` reports every construct that the solver has no terms for, not only the first one in a handler. The line's `message` no longer names a model or a step.
+- A `message` that names a declared type names its module too, as in `tazuna.Bound(Nil)`.
+- The `digest` that tells apart two responses of one name has another value.
+- `stateDurable` also says that the run starts in the spec's initial state. Every verdict already rested on it.
+- The solver is Z3 5.4.2. The state that an `open` entry shows can be another one.
+- On Linux x64, tazuna needs glibc 2.27 or later, where it needed 2.39.
+
+### Fixed
+
+- `check` prints a finding in a generic function once, not once for each type the function is used at.
+- A finding at a capture's hole gives the column where the capture starts.
 
 ## [0.7.2] - 2026-12-15
 
 ### Changed
 
-- `prove`, `explore` and `search` are faster on large specs: their time now grows in proportion to the number of services and commands. On the shop bench, `prove` from a full answer cache takes 5.7 s instead of 57.6 s, and `explore` 35.7 s instead of 91.5 s. Every output line is unchanged.
+- `prove`, `explore` and `search` are faster on large specs. The tables under 0.8.0 give the times. Every output line is unchanged.
 
 ## [0.7.1] - 2026-12-14
 

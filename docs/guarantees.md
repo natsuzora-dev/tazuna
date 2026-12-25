@@ -79,9 +79,10 @@ Before them, every command but `explain` runs `check`, which loads the IR and ev
 
 `prove` asks, for each target, one question per group of steps: the steps of a command, of a response shape (one requester's request with one payload), of an event topic, of a clock line, and of a machine's timer, not per variant.
 A question asks for a state where every invariant holds and an input of its group whose step breaks the target.
+`prove` first asks it with no invariant but the target's own, and asks it in full only where that does not settle it.
 Where a target stays undecided, its line's `open` holds an entry per input kind whose steps `prove` did not show keep the target.
 An entry takes the weakest answer of the questions that cover its input kind's inputs, and its `question` names the question whose counterexample it shows or that it leaves undecided.
-The target's line lists in `assumes`, as `invariantTaken`, each invariant that a question took as holding and that this run did not prove.
+The target's line lists in `assumes`, as `invariantTaken`, each other invariant that this run did not prove, since a question may take it as holding.
 The semantics discharges them itself, since a step that breaks an invariant faults and leaves the state as it was.
 The list matters for an implementation that does not roll a faulting step back.
 
@@ -160,7 +161,7 @@ The Z3 version counts because the model that Z3 returns for a question decides w
 No line depends on `--jobs`, on the machine's speed, or on the cache. The doc comment of `budgets` says why the cache changes no measure.
 So with the Z3 version that the release pins, a run over a budget fails the same way on every machine.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
-It names a declared type without its module, adding `~` and a short digest of its declaration, module included, only where another type of the service has the same name.
+It names a declared type with its module, so moving a type to another module can change a line.
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
 A solver still running after ten minutes on one question ends the run in a `System.error` line, so no run hangs and no verdict rests on wall time.
@@ -240,7 +241,7 @@ This section lists everything tazuna does not check or does not prove.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.error`, a tazuna bug.
 - No stage judges a run with a step past the model's bounds, and `explore` and `search` judge no run longer than the scope's `max_depth` and `max_steps`.
 - `verify` does not check deadlines, and `search` does not look for a run that meets a deadline late. `explore` alone looks for one.
-- `verify` does not check the three assumptions with `checkedBy` `recorder`. No trace can show them.
+- `verify` does not check the four assumptions with `checkedBy` `recorder`. No trace can show them.
 - For an example of a run that breaks a property other than a deadline and ends in an input other than a request, `verify` promises no line.
 - A string holds code points up to U+2FFFF. `check` refuses a literal beyond that, and `verify` a trace string beyond it.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.
