@@ -14,4 +14,30 @@ pub type Pin {
   Pin(platform: String, system: String, engine_sha256: String)
 }
 
-pub const pins: List(Pin) = []
+pub const pins: List(Pin) = [
+  Pin(
+    "darwin-arm64",
+    "darwin/aarch64",
+    "6cc4a90e8b9ad15483b6a477ce42c3836809d6052e1f19f125a4e6c7dde45116",
+  ),
+  Pin(
+    "darwin-x64",
+    "darwin/x86_64",
+    "778665bf22caca6e9684e808f74a1a891b4b4d3e39f2ced44951e0d764370709",
+  ),
+  Pin(
+    "linux-arm64",
+    "linux/aarch64",
+    "0987c3b12f8de2aa70ae2ad492ac10450fcf10277c2442e250f804234954dd39",
+  ),
+  Pin(
+    "linux-x64",
+    "linux/x86_64",
+    "7918252ea7fe2d7636ee3f1c6a2d249dfa0c81276c253c2901bdb8b79df059d9",
+  ),
+  Pin(
+    "win32-x64",
+    "nt/AMD64",
+    "70bc704bda2f9a8dff63776cff7197abb73a4250ac7f0a01c19eb199a0fd4b40",
+  ),
+]
