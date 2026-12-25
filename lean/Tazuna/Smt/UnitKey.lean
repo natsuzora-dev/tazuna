@@ -39,15 +39,19 @@ def UnitParts.key (p : UnitParts) (asker : Asker) : String := wireDigest (p.keyW
 
 def UnitParts.hashed (p : UnitParts) (asker : Asker) : List CanonicalWire := p.keyWire asker :: p.program.definitions
 
+/-- Equal keys stand for the same parts, asked by one engine under the same options. -/
 theorem UnitParts.key_inj {p q : UnitParts} {asker asker' : Asker} (hs : Apart (p.hashed asker) (q.hashed asker'))
-    (h : p.key asker = q.key asker') : p = q := by
+    (h : p.key asker = q.key asker') : p = q ∧ asker = asker' := by
   have h := arr_inj (print_inj (hs _ List.mem_cons_self _ List.mem_cons_self h))
   simp only [List.cons.injEq, and_true] at h
-  obtain ⟨-, h1, h2, h3, h4, h5, h6⟩ := h
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6⟩ := h
+  have h0 := List.cons.inj (Image.inj h0)
   have h1 := Apart.map_inj (fun x hx y hy => hs x (List.mem_cons_of_mem _ hx) y (List.mem_cons_of_mem _ hy)) (Image.inj h1)
   obtain ⟨⟨_, _⟩, _, _, _, _⟩ := p
   obtain ⟨⟨_, _⟩, _, _, _, _⟩ := q
-  cases h1; cases arr_inj h2; cases h3; cases h4; cases h5; cases h6; rfl
+  obtain ⟨_, _⟩ := asker
+  obtain ⟨_, _⟩ := asker'
+  cases h1; cases arr_inj h2; cases h3; cases h4; cases h5; cases h6; cases h0.1; cases h0.2; exact ⟨rfl, rfl⟩
 
 structure KeyOf (p : UnitParts) (asker : Asker) where
   text : String

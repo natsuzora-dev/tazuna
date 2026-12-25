@@ -14,7 +14,10 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
+  tazuna.spec(
+    services: [tazuna.any_service(counter()), tazuna.any_service(meter())],
+    externals: [],
+  )
 }
 
 pub fn model() -> tazuna.Model {
@@ -22,29 +25,26 @@ pub fn model() -> tazuna.Model {
     resource_limit: 50_000_000,
     try_limit: 100_000,
     budgets: tazuna.budgets(
-      questions: option.Some(100),
-      states: option.Some(100),
-      steps_run: option.Some(100),
+      questions: option.Some(21),
+      states: option.Some(5),
+      steps_run: option.Some(12),
     ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          max_depth: 2,
-          max_states: 100,
-          advances: [],
-          values: tazuna.values(
-            ints: [1],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 5),
-      ),
-    ],
+    scopes: [scope(counter(), depth: 2), scope(meter(), depth: 1)],
+  )
+}
+
+fn scope(service: tazuna.Service(Data), depth depth: Int) -> tazuna.Scope {
+  tazuna.scope(
+    service: service,
+    bounds: tazuna.bounds(max_items: 1, except: []),
+    explore: tazuna.explore(
+      max_depth: depth,
+      max_states: 100,
+      advances: [],
+      values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
+      except: [],
+    ),
+    search: tazuna.search(max_steps: 5),
   )
 }
 
@@ -54,6 +54,21 @@ fn counter() -> tazuna.Service(Data) {
     initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
+    machines: [],
+    reactions: [],
+    invariants: invariants(),
+    deadlines: [],
+    cascade_limit: 1,
+  )
+}
+
+fn meter() -> tazuna.Service(Data) {
+  tazuna.service(
+    name: "meter",
+    initial: Data(total: 0),
+    apply: apply,
+    declarations: [tazuna.declare_command(read())],
     subscriptions: [],
     machines: [],
     reactions: [],
@@ -82,6 +97,17 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
         after.data.total > after.ctx.data.total
       }),
     ],
+  )
+}
+
+fn read() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    callers: tazuna.outside(User, []),
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
+    },
+    ensures: [],
   )
 }
 

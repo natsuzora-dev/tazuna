@@ -214,7 +214,7 @@ def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
 theorem ServiceRead.Trusted.unit {sr : ServiceRead sv o} (ht : sr.Trusted) {p : (k : StepKind sv.v) × KindRead sv o k} (hp : p ∈ sr.kinds.toSigma) :
     ∃ a : (sv.unit p.1).Asked, p.2.BackedBy sr.behaviors.toSigma a := by
   obtain ⟨u, a, _, h, hs, hb⟩ := ht p hp
-  obtain rfl := StepUnit.parts_inj ((UnitParts.key_inj hs h).trans (sv.unit_parts p.1).symm)
+  obtain rfl := StepUnit.parts_inj ((UnitParts.key_inj hs h).1.trans (sv.unit_parts p.1).symm)
   exact ⟨a, hb⟩
 
 namespace KindRead

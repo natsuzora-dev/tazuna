@@ -72,6 +72,19 @@ pub fn ir_json_escapes_control_characters_test() {
   assert string.contains(text, "tab\\u0009raw")
 }
 
+/// The converter meets a module's external functions before its imports.
+pub fn findings_on_one_line_are_in_column_order_test() {
+  let assert Error(findings) =
+    convert_text(
+      "import gleam/option.{type Option} @external(erlang, \"x\", \"f\") pub fn f() -> Int",
+    )
+  assert list.map(findings, fn(f) {
+      let assert spec_source.Refused(k, _) = f.kind
+      k
+    })
+    == [kind.UnqualifiedImport, kind.External]
+}
+
 pub fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)

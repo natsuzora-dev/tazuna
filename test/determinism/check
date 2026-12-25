@@ -99,6 +99,10 @@ wait "$loader"
 cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Target.undecided.noAnswer/stdout" ||
   { diff "$tests/e2e/Target.undecided.noAnswer/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
 same one four "--jobs"
+[ -z "$(ls -A "$work/one/build/tazuna/scripts")" ] || fail "a run left scripts it sent z3"
+# The cache changes no line, the count of questions a Budget line gives included.
+rerun one prove m --model model --jobs 1
+same one four "a full cache"
 nonzero one questions
 for v in reached notViolated batched; do
   run "$v-one" "budgeted-$v" search m --model model --jobs 1
@@ -167,6 +171,17 @@ rerun respaced prove m --model model
 cmp -s "$work/respaced/first" "$work/respaced/out.jsonl" || fail "moving the spec's text changed the lines"
 scripts respaced | cmp -s - "$work/respaced/scripts" || fail "moving the spec's text changed a script"
 kinds respaced | cmp -s - "$work/respaced/kinds" || fail "moving the spec's text changed the key of a kind of step"
+# An engine that differs in one byte keys every kind of step anew, so it takes no answer another engine kept.
+mkdir "$work/other-engine"
+cp "$engine" "$work/other-engine/tazuna-engine"
+cp "$(dirname "$engine")/z3" "$work/other-engine/z3"
+printf x >>"$work/other-engine/tazuna-engine"
+own=$engine
+engine=$work/other-engine/tazuna-engine
+rerun respaced prove m --model model
+engine=$own
+cmp -s "$work/respaced/first" "$work/respaced/out.jsonl" || fail "an engine that differs in one byte printed other lines"
+[ "$(kinds respaced | wc -l)" -eq $((2 * $(wc -l <"$work/respaced/kinds"))) ] || fail "an engine that differs in one byte took the answers the first kept"
 for v in rejecting helper; do
   sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*"kind":"\(Target\.[A-Za-z]*\)".*/\2 \1/p;}' "$work/$v/out.jsonl" >"$work/$v/targets"
 done

@@ -20,6 +20,17 @@ def Cmp.flip : Cmp → Cmp
   | .eq => .eq
   | .ne => .ne
 
+def Cmp.holds : Cmp → Int → Int → Bool
+  | .lt, a, b => a < b
+  | .le, a, b => a ≤ b
+  | .gt, a, b => a > b
+  | .ge, a, b => a ≥ b
+  | .eq, a, b => a == b
+  | .ne, a, b => a != b
+
+theorem Cmp.flip_holds (o : Cmp) (a b : Int) : o.flip.holds b a = o.holds a b := by
+  cases o <;> simp [Cmp.flip, Cmp.holds, bne, BEq.comm (a := a)]
+
 def _root_.Tazuna.Ir.BinOp.cmp? {a b c : Ty} : BinOp T a b c → Option Cmp
   | .lt => some .lt
   | .le => some .le
@@ -39,6 +50,11 @@ def Limit.ints (l : Limit) : List Int :=
     | .lt | .ge => [c - 1, c]
     | .le | .gt | .eq | .ne => [c, c + 1]
   | .str _ => []
+
+/-- The values are on both sides of the limit: one meets the comparison with it, and one does not. -/
+theorem Limit.ints_sides (o : Cmp) (c : Int) :
+    (∃ a ∈ (Limit.mk o (.int c)).ints, o.holds a c = true) ∧ ∃ a ∈ (Limit.mk o (.int c)).ints, o.holds a c = false := by
+  cases o <;> simp [Limit.ints, Cmp.holds] <;> omega
 
 def Limit.strs (l : Limit) : List Str :=
   match l.lit with

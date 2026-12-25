@@ -105,6 +105,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.BfsRun.pairCovered_trace,
     ``Tazuna.Cli.BfsRun.unreached_sound, ``Tazuna.Cli.BfsRun.notBroken_sound,
     ``Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
+    ``Tazuna.Explore.Cmp.flip_holds, ``Tazuna.Explore.Limit.ints_sides,
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
     ``Tazuna.Cli.BfsRun.pairUncovered_sound,
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,

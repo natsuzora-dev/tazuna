@@ -8,9 +8,9 @@
 # past ASCII included. A release whose engine is not the pinned one is refused and nothing is cached; with the release
 # gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE that is no
 # engine, or the engine of another version than the launcher's, is refused, and a launcher that cannot read its own
-# version says so. An engine that aborts in the middle of a line ends in one Internal.error line instead (not on
-# Windows, which runs no shell script as a program). On Windows the user cache is LOCALAPPDATA, and erl runs from its
-# own directory, since a copy of erl.exe elsewhere finds no runtime.
+# version says so. An engine that aborts, in the middle of a line or after one, or that prints none ends in one
+# Internal.error line (not on Windows, which runs no shell script as a program). On Windows the user cache is
+# LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -103,7 +103,8 @@ mv "$work/good.gz" "$release/tazuna-engine-$platform.gz"
 prove "$work/user"
 expect "a first run"
 rm -r "$release"
-prove "$work/user"
+# An empty XDG_CACHE_HOME counts as unset, as the XDG base directory specification says.
+prove "$work/user" XDG_CACHE_HOME=
 expect "a run with the release gone"
 cp "$work/user/$cached/z3$exe" "$work/z3.kept"
 printf x >>"$work/user/$cached/z3$exe"
@@ -149,18 +150,25 @@ if [ "$(cat "$work/exit")" != 3 ] ||
 fi
 dev=$launcher
 if [ "$platform" != win32-x64 ]; then
-  cat >"$work/aborts" <<END
+  # stops <what the engine does> <lines it prints whole> <what the launcher says>: an engine that parses the command
+  # line as this tree's does and then stops so ends each run in one Internal.error line, after its whole lines.
+  stops() {
+    cat >"$work/stops" <<END
 #!/bin/sh
-[ "\$*" != --version ] || exec "$engine" --version
-printf '{"kind":'
-kill -ABRT \$\$
+case \$1 in --version | --parse) exec "$engine" "\$@" ;; esac
+$1
 END
-  chmod +x "$work/aborts"
-  prove "$work/user" TAZUNA_ENGINE="$work/aborts"
-  if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != "$(grep -c . "$root/test/e2e/Target.holds/args")" ] ||
-    grep -qv '^{"kind":"Internal.error","message":"the engine stopped in the middle of a line, with exit status 134; .*"}$' "$work/out"; then
-    echo "fetch: an engine that aborted did not end in one Internal.error line:"
-    cat "$work/out" "$work/err"
-    exit 1
-  fi
+    chmod +x "$work/stops"
+    prove "$work/user" TAZUNA_ENGINE="$work/stops"
+    runs=$(grep -c . "$root/test/e2e/Target.holds/args")
+    if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != $((runs * ($2 + 1))) ] ||
+      [ "$(grep -c "^{\"kind\":\"Internal.error\",\"message\":\"$3\"}\$" "$work/out")" != "$runs" ]; then
+      echo "fetch: an engine that stopped by $1 did not end in one Internal.error line:"
+      cat "$work/out" "$work/err"
+      exit 1
+    fi
+  }
+  stops "printf '{\"kind\":'; kill -ABRT \$\$" 0 "the engine stopped in the middle of a line, with exit status 134; .*"
+  stops "echo '{}'; kill -ABRT \$\$" 1 "the engine stopped with exit status 134, which no kind of line exits with"
+  stops "exit 0" 0 "the engine stopped with exit status 0 and printed no line"
 fi
