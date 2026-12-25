@@ -1,10 +1,6 @@
 import Tazuna.Explore.Settled
 import Std.Data.DHashMap
 
-/-! The steps of some of the search's nodes as they run: nearly every input tried ends in a refusal, which leaves the node
-where it is, and most refusals rest on the input alone, so they are the same at every node. What is run leaves out what
-adds nothing, and joined to the search it gives what `visits` does (`didsAt_joined`). -/
-
 namespace Tazuna.Explore
 
 variable {T : Ir.Program}
@@ -13,7 +9,6 @@ open Tazuna.Ir Tazuna.Ir.Step
 
 variable {v : ServiceV T} {sc : Tries T}
 
-/-- What a refusal that rests on the input alone adds to the search: its response's classes and its kind. -/
 abbrev Refusal := List BehaviorTarget × InputKind
 
 def refusal (v : ServiceV T) : Input v → Option Refusal
@@ -27,20 +22,17 @@ def refusal (v : ServiceV T) : Input v → Option Refusal
       (responseClasses v (.query i caller payload) (.halted (.invalid w)), .query q.name (kindVariant _ payload))
   | .response .. | .event .. | .clock _ | .timer _ => none
 
-/-- Inputs to run at a node, and how many more would add nothing to the search but their count. -/
 structure Distinct (v : ServiceV T) where
   run : List (Input v)
-  same : Nat
+  skipped : Nat
 
-/-- The inputs, but for each whose refusal an earlier one has. -/
 def Distinct.of (xs : List (Input v)) (had : List Refusal) : Distinct v :=
   match xs with
   | [] => ⟨[], 0⟩
   | x :: xs => match refusal v x with
-    | some r => if had.contains r then let a := of xs had; ⟨a.run, a.same + 1⟩ else let a := of xs (r :: had); ⟨x :: a.run, a.same⟩
-    | none => let a := of xs had; ⟨x :: a.run, a.same⟩
+    | some r => if had.contains r then let a := of xs had; ⟨a.run, a.skipped + 1⟩ else let a := of xs (r :: had); ⟨x :: a.run, a.skipped⟩
+    | none => let a := of xs had; ⟨x :: a.run, a.skipped⟩
 
-/-- The commands and queries to run where values are drawn from `d`. -/
 def DistinctAt (v : ServiceV T) (sc : Tries T) (d : Drawn) := { a : Distinct v // a = .of (asked v sc d) [] }
 
 abbrev Distincts (v : ServiceV T) (sc : Tries T) := Std.DHashMap Drawn (DistinctAt v sc)
@@ -50,20 +42,16 @@ def Distincts.at (as : Distincts v sc) (d : Drawn) : DistinctAt v sc d × Distin
   | some a => (a, as)
   | none => let a : DistinctAt v sc d := ⟨_, rfl⟩; (a, as.insert d a)
 
-/-- Whether a step with the result leaves its node where it is: it halts, no fault, and shows no id a step made. -/
 def stays (x : Input v) (r : Stepped v) : Bool := match r.outcome with
   | .accepted | .halted (.fault _) => false
   | .halted _ => (r.shownIds x).all IdV.isNamed
 
-/-- What a step did, found with less work where it `stays`. -/
 def did [Runnable v] (w : Written) (p : NodeAt v) (x : Input v) : Did v :=
   let r := step v p.2.node.state x
   .of p x (if stays x r then ⟨r, [], none⟩ else moveOf w p.2.node x r)
 
-/-- The search's state with `m` more steps counted. -/
 def addSteps (st : BfsState v) (m : Nat) : BfsState v := { st with stepsRun := st.stepsRun + m }
 
-/-- Something a step can add to the search, which adds nothing the second time. -/
 inductive Fact where
   | shows (c : BehaviorTarget)
   | faults (f : Fault)
@@ -73,7 +61,6 @@ inductive Fact where
   | out (key : ErlangTerm) (kind : InputKind)
 deriving DecidableEq, Hashable
 
-/-- What a step adds. -/
 def Did.facts (d : Did v) : List Fact :=
   (classes v d.input d.result).map .shows ++
     (match d.result.outcome with
@@ -97,36 +84,32 @@ def BfsState.holds (st : BfsState v) : Fact → Bool
   | .into key a => (kindsAt st.pairIn key).any (·.kind == a) || st.full && !st.seen.contains key
   | .out key b => (kindsAt st.pairOut key).contains b
 
-/-- Steps in the order they ran, but for `same` of them that add nothing to a search that has the others. -/
 structure Dids (v : ServiceV T) where
   steps : Array (Did v)
-  same : Nat
+  skipped : Nat
   known : Std.HashSet Fact
 
-/-- `ds` and then `d`, for a search that has all `st` holds. -/
 def Dids.push (st : BfsState v) (ds : Dids v) (d : Did v) : Dids v :=
   let fs := d.facts
-  if fs.all fun f => ds.known.contains f || st.holds f then { ds with same := ds.same + 1 }
+  if fs.all fun f => ds.known.contains f || st.holds f then { ds with skipped := ds.skipped + 1 }
   else { ds with steps := ds.steps.push d, known := fs.foldl (·.insert ·) ds.known }
 
-/-- The steps run from the nodes, for a search that has all `st` holds. -/
 def didsAt [Runnable v] (w : Written) (sc : Tries T) (st : BfsState v) (ns : List (NodeAt v)) : Dids v :=
   (ns.foldl (fun (ds, as) p =>
     let d := p.2.node.drawn sc
     let (a, as) := Distincts.at as d
     let ds := a.1.run.foldl (fun ds x => ds.push st (did w p x)) ds
     let ds := (arriving sc p.2.node d).foldl (fun ds x => ds.push st (did w p x)) ds
-    ({ ds with same := ds.same + a.1.same }, as)) (⟨#[], 0, {}⟩, ({} : Distincts v sc))).1
+    ({ ds with skipped := ds.skipped + a.1.skipped }, as)) (⟨#[], 0, {}⟩, ({} : Distincts v sc))).1
 
 def BfsState.join (cap k : Nat) (st : BfsState v) (ds : Dids v) : BfsState v :=
-  addSteps (ds.steps.foldl (record cap k) st) ds.same
+  addSteps (ds.steps.foldl (record cap k) st) ds.skipped
 
 variable {w : Written}
 
 section Visit
 variable [Runnable v] {cap k : Nat} {p : NodeAt v} {n : Node v} {st : BfsState v} {x : Input v}
 
-/-- A step that leaves its node where it is halts, breaks no deadline and reaches no node of another key. -/
 theorem stays_move (chk : Ir.Checked v) (hn : Settled n) (h : stays x (step v n.state x) = true) :
     (∃ hh, step v n.state x = ⟨haltState n.state hh, .halted hh, [], []⟩) ∧ (move w n x).broken = [] ∧
       ∀ n', (move w n x).next = some n' → n'.key = n.key := by
@@ -149,7 +132,6 @@ theorem stays_move (chk : Ir.Checked v) (hn : Settled n) (h : stays x (step v n.
       cases hh <;> first | rfl | exact hn.below.key_bump chk
     · rfl
 
-/-- `visit` by `did`. -/
 def visitRun (w : Written) (cap k : Nat) (p : NodeAt v) (st : BfsState v) (x : Input v) : BfsState v :=
   record cap k st (did w p x)
 
@@ -169,7 +151,6 @@ theorem visitRun_eq (chk : Ir.Checked v) (hn : Settled p.2.node) (hk : st.seen.c
     simp only [↓reduceIte, record, Did.of, Option.map_none, hkeep, hb, hres, hr]
     cases inputKind v p.2.node.state x <;> rfl
 
-/-- Whether the search has all that the refusal adds, at the node of key `nk`. -/
 def HasRefusal (nk : ErlangTerm) (st : BfsState v) (r : Refusal) : Prop :=
   (∀ c ∈ r.1, st.classes.has c = true) ∧ r.2 ∈ kindsAt st.pairOut nk
 
@@ -232,7 +213,7 @@ theorem visitRun_refused {r : Refusal} (h : refusal v x = some r) :
 
 theorem Distinct.of_run : (xs : List (Input v)) → (had : List Refusal) → (st : BfsState v) → (∀ r ∈ had, HasRefusal p.2.key st r) →
     xs.foldl (visitRun w cap k p) st =
-      addSteps ((Distinct.of xs had).run.foldl (visitRun w cap k p) st) (Distinct.of xs had).same
+      addSteps ((Distinct.of xs had).run.foldl (visitRun w cap k p) st) (Distinct.of xs had).skipped
   | [], _, _, _ => rfl
   | x :: xs, had, st, h => by
     have hmono : ∀ r ∈ had, HasRefusal p.2.key (visitRun w cap k p st x) r := fun r hr => (h r hr).mono (record_extends _)
@@ -248,10 +229,9 @@ theorem Distinct.of_run : (xs : List (Input v)) → (had : List Refusal) → (st
         simp only [addSteps, BfsState.mk.injEq, true_and, and_true]; omega
       · exact of_run xs (r :: had) _ fun r' hr' => (List.mem_cons.1 hr').elim (fun e => e ▸ h1) (hmono r')
 
-/-- A node's visits as `didsAt` makes them are `visits`. -/
 theorem visits_eq (chk : Ir.Checked v) (hn : Settled p.2.node) (hk : st.seen.contains p.2.key = true)
     (a : DistinctAt v sc (p.2.node.drawn sc)) :
-    addSteps ((arriving sc p.2.node (p.2.node.drawn sc)).foldl (visitRun w cap k p) (a.1.run.foldl (visitRun w cap k p) st)) a.1.same =
+    addSteps ((arriving sc p.2.node (p.2.node.drawn sc)).foldl (visitRun w cap k p) (a.1.run.foldl (visitRun w cap k p) st)) a.1.skipped =
       visits w sc cap k st p := by
   have hsame : ∀ (xs : List (Input v)) (st : BfsState v), st.seen.contains p.2.key = true →
       xs.foldl (visitRun w cap k p) st = xs.foldl (visit w cap k p) st := by
@@ -366,7 +346,6 @@ theorem contains_foldl_insert {f : Fact} : (fs : List Fact) → (m : Std.HashSet
       exact h.symm.imp_right fun (e : g = f) => e ▸ List.mem_cons_self
     · exact .inr (List.mem_cons_of_mem _ h)
 
-/-- `st1` is `st0` with the steps joined, and it holds what `st` held when they started and what they add. -/
 structure Joined (cap k : Nat) (st st0 : BfsState v) (ds : Dids v) (st1 : BfsState v) : Prop where
   eq : st0.join cap k ds = st1
   held : ∀ f, st.holds f = true → st1.holds f = true
@@ -385,8 +364,8 @@ theorem Joined.push (h : Joined cap k st st0 ds st1) (d : Did v) : Joined cap k 
   · exact ⟨by simp only [BfsState.join, Array.foldl_push, record_addSteps], fun f h => he.holds (held f h), fun f h =>
       (contains_foldl_insert _ _ h).elim (fun h => he.holds (known f h)) (holds_facts.2 (record_added d) f)⟩
 
-theorem Joined.same (h : Joined cap k st st0 ds st1) (m : Nat) :
-    Joined cap k st st0 { ds with same := ds.same + m } (addSteps st1 m) := by
+theorem Joined.skipped (h : Joined cap k st st0 ds st1) (m : Nat) :
+    Joined cap k st st0 { ds with skipped := ds.skipped + m } (addSteps st1 m) := by
   obtain ⟨rfl, held, known⟩ := h
   exact ⟨by simp only [BfsState.join, addSteps, Nat.add_assoc], fun f h => (holds_addSteps f).trans (held f h),
     fun f h => (holds_addSteps f).trans (known f h)⟩
@@ -401,7 +380,6 @@ theorem Joined.run {p : NodeAt v} : (xs : List (Input v)) → {ds : Dids v} → 
 theorem visits_extends (st : BfsState v) (p : NodeAt v) : Extends st (visits w sc cap k st p) :=
   foldl_inv (Extends st) (fun _ => True) _ (fun _ _ h _ => h.trans (record_extends _)) _ st (fun _ _ => trivial) (.refl st)
 
-/-- What the search knows of a node it runs from. -/
 def Ready (st : BfsState v) (p : NodeAt v) : Prop := Settled p.2.node ∧ st.seen.contains p.2.key = true
 
 omit [Runnable v] in
@@ -424,7 +402,7 @@ theorem didsAt_joined (chk : Ir.Checked v) (ns : List (NodeAt v)) (hns : ∀ p �
     have hn := hns _ List.mem_cons_self
     refine ih _ _ _ ?_ fun q hq => (hns q (List.mem_cons_of_mem _ hq)).mono (visits_extends _ _)
     have := ((h.run (w := w) (p := p) (as.at (p.2.node.drawn sc)).1.1.run).run (w := w) (p := p)
-      (arriving sc p.2.node (p.2.node.drawn sc))).same (as.at (p.2.node.drawn sc)).1.1.same
+      (arriving sc p.2.node (p.2.node.drawn sc))).skipped (as.at (p.2.node.drawn sc)).1.1.skipped
     rw [visits_eq chk hn.1 hn.2] at this
     exact this
 

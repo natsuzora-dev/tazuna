@@ -179,9 +179,6 @@ def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : 
   if let some r ← s.askOrSplit p goals then return r
   s.askExact p goals
 
-/-- Asks the question asked before another: the abstract variant alone, or the exact script where it has none. Its answer
-where it is unsat, which settles the question after it, or does not read, so a crash never decides which question
-answers; else none, and the question after it is the caller's to ask. -/
 def Solver.askFirst (s : Solver) (q : Prefixed) : IO (Option (Answer × Keyed)) := do
   let k := match q.pre.absAsk q.goals with
     | some (_, k) => k
@@ -223,8 +220,6 @@ def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
   unless ← answerFile.pathExists do return none
   return some ((Answer.parse (← IO.FS.readFile answerFile) k.shows).named k.back)
 
-/-- Asks z3 the script, after the one asked before it, if any, and gives its answer with what the cache keeps of it, none
-for an answer another run may not get. -/
 def Solver.send (s : Solver) (first? : Option Prefixed) (script : Prefixed) : IO (Answer × Option Entry) := do
   let mine ← IO.mkRef 0
   let (a, q) ← { s with scripts := mine }.runCached first? script

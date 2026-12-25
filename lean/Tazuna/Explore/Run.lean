@@ -1,8 +1,5 @@
 import Tazuna.Explore.Steps
 
-/-! `bfs` as it runs. A level's nodes are split over tasks, each of which runs its nodes' steps against what the search held
-when it started, and the steps that add something are joined in the nodes' order. -/
-
 namespace Tazuna.Explore
 
 variable {T : Ir.Program}
@@ -11,7 +8,6 @@ open Tazuna.Ir Tazuna.Ir.Step
 
 variable {v : ServiceV T} {sc : Tries T}
 
-/-- A service a task may hold as its own. -/
 structure Copied where
   T : Ir.Program
   v : ServiceV T
@@ -29,16 +25,13 @@ def didsApart [h : Runnable v] (copy : Copy v) (w : Written) (sc : Tries T) (st 
   let (sc, st, ns) := cast (congrArg Reads hs.symm) ((sc, st, ns) : Reads ⟨T, v, h⟩)
   cast (congrArg (fun s : Copied => Dids s.v) hs) (@didsAt s.T s.v s.run w sc st ns)
 
-/-- The list in lists of `size`, or of one where that is 0. -/
-def chunks {α : Type} (size : Nat) (xs : List α) : List (List α) :=
+def chunks {α : Type} (size : { n : Nat // 0 < n }) (xs : List α) : List (List α) :=
   match xs with
   | [] => []
   | x :: xs => (x :: xs.take (size - 1)) :: chunks size (xs.drop (size - 1))
 termination_by xs.length
 decreasing_by simp only [List.length_drop, List.length_cons]; omega
 
-/-- Joins the steps of each chunk in order. The first of the running tasks is waited for, and then the next chunk starts
-from what the search holds by then. -/
 def joinAll (cap k : Nat) (start : BfsState v → List (NodeAt v) → Task (Dids v)) (todo : List (List (NodeAt v)))
     (running : List (Task (Dids v))) (st : BfsState v) : BfsState v :=
   match running, todo with
@@ -48,9 +41,12 @@ def joinAll (cap k : Nat) (start : BfsState v → List (NodeAt v) → Task (Dids
   | t :: ts, c :: cs => let st := st.join cap k t.get; joinAll cap k start cs (ts ++ [start st c]) st
 termination_by 2 * todo.length + running.length
 
-/-- How many of a level's `n` nodes one task takes: a few tasks for each job, as nodes differ in how long they run, but no
-fewer nodes than run for longer than a copy of the service takes to make. -/
-def chunkSize (jobs : { n : Nat // 0 < n }) (n : Nat) : Nat := max 64 (n / (4 * jobs))
+def minNodesPerTask : Nat := 64
+
+def tasksPerJob : Nat := 4
+
+def chunkSize (jobs : { n : Nat // 0 < n }) (nodes : Nat) : { n : Nat // 0 < n } :=
+  ⟨max minNodesPerTask (nodes / (tasksPerJob * jobs)), Nat.lt_of_lt_of_le (by decide) (Nat.le_max_left ..)⟩
 
 def levelRun [Runnable v] (copy : Copy v) (jobs : { n : Nat // 0 < n }) (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v)
     (lo hi : Nat) : BfsState v :=
@@ -60,7 +56,6 @@ def levelRun [Runnable v] (copy : Copy v) (jobs : { n : Nat // 0 < n }) (w : Wri
     else Task.spawn (prio := .dedicated) fun _ => didsApart copy w sc st c
   joinAll cap k start (cs.drop jobs) ((cs.take jobs).map (start st)) st
 
-/-- `bfs` as it runs (`bfsRun_eq`), on `jobs` tasks. -/
 def bfsRun (v : ServiceV T) [Runnable v] (copy : Copy v) (jobs : { n : Nat // 0 < n }) (w : Written) (sc : Tries T)
     (depth cap : Nat) : Found v :=
   foundOf (search v (levelRun copy jobs w sc cap) depth)
@@ -73,7 +68,7 @@ theorem didsApart_eq (copy : Copy v) (w : Written) (sc : Tries T) (st : BfsState
   obtain ⟨s, rfl⟩ := copy ()
   rfl
 
-theorem chunks_flatten {α : Type} (size : Nat) (xs : List α) : (chunks size xs).flatten = xs := by
+theorem chunks_flatten {α : Type} (size : { n : Nat // 0 < n }) (xs : List α) : (chunks size xs).flatten = xs := by
   induction xs using chunks.induct size with
   | case1 => simp [chunks]
   | case2 x xs ih => rw [chunks, List.flatten_cons, ih, List.cons_append, List.take_append_drop]
@@ -156,7 +151,6 @@ theorem levelsRun_eq (chk : Ir.Checked v) (hv : v.Equivariant) (copy : Copy v) (
     simp only [levelRun_eq chk hv copy jobs h]
     rw [levelsRun_eq chk hv copy jobs fuel (k + 1) (by omega) _ (level_spec h lo hi).1]
 
-/-- `bfs` run so finds what `bfs` does. -/
 theorem bfsRun_eq (chk : Ir.Checked v) (hv : v.Equivariant) (copy : Copy v) (jobs : { n : Nat // 0 < n }) (w : Written)
     (sc : Tries T) (depth cap : Nat) (h0 : w.state (State.init v) = true) :
     bfsRun v copy jobs w sc depth cap = bfs v w sc depth cap :=

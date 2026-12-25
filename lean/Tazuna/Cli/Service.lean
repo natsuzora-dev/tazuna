@@ -24,7 +24,6 @@ def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV
 
 structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
-  /-- Its place among the spec's services. -/
   pos : Nat
   at_pos : c.spec.services[pos]? = some v
   /-- Holds the service's pending shapes and layout table. -/

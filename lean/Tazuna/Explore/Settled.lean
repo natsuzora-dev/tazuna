@@ -1,8 +1,5 @@
 import Tazuna.Explore.Witness
 
-/-! What holds at every node the search reaches, so that a step that halts leaves the node its key: no counter of the node is
-past its state's, and the ids it shows and the deadlines it watches are those its state and time still hold. -/
-
 namespace Tazuna.Explore
 
 variable {T : Ir.Program}
@@ -55,7 +52,6 @@ theorem begins_fresh [Runnable v] {s : State v} {x : Input v} {a : Acc v} (h : b
     obtain ⟨s', reqs, -, hf, rfl⟩ := hi
     exact fired_fresh_le hf _
 
-/-- A step's counter does not go back, and no event it writes holds a counter past it. -/
 theorem step_events [Runnable v] (hv : v.Equivariant) (he : v.event.comparable T = true) {s : State v} (hs : StateBelowCounter s)
     {x : Input v} (hx : x.Valid s) : s.fresh ≤ (step v s x).state.fresh ∧ ∀ ev ∈ (step v s x).events,
       ∀ P : PartialBijection, P.Fixes (step v s x).state.fresh → Ty.rel0 P v.event ev ev := by
@@ -79,7 +75,6 @@ end Events
 
 section Below
 
-/-- No counter in the node is past its state's. -/
 structure NodeBelow (n : Node v) : Prop where
   state : StateBelowCounter n.state
   shown : ∀ i ∈ n.shown, ∀ P : PartialBijection, P.Fixes n.state.fresh → IdV.Rel P i i
@@ -105,7 +100,6 @@ theorem stateIds_self (chk : Ir.Checked v) {s : State v} (hs : StateBelowCounter
   obtain ⟨j, hj⟩ := multi_left hr i hi
   exact IdV.self_of_below hj hP
 
-/-- The inputs tried at the node hold no counter past it. -/
 theorem NodeBelow.valid (chk : Ir.Checked v) {n : Node v} (hn : NodeBelow n) (hp : PendingInv n.state) {x : Input v}
     (hx : x ∈ inputsOf sc n) : x.Valid n.state := by
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
@@ -158,7 +152,6 @@ end Below
 
 section Settled
 
-/-- The renaming that fixes the counters below `n` and moves the rest up by one. -/
 def bump (n : Nat) : PartialBijection where
   rel a b := (a < n ∧ b = a) ∨ (n ≤ a ∧ b = a + 1)
   func := by rintro a b b' (⟨h, rfl⟩ | ⟨h, rfl⟩) (⟨h', rfl⟩ | ⟨h', rfl⟩) <;> omega
@@ -175,7 +168,6 @@ theorem bump_mono (n : Nat) : (bump n).Mono := by
 
 theorem refl_mono : PartialBijection.refl.Mono := by rintro _ _ _ _ rfl rfl; rfl
 
-/-- A node with its state's counter moved on has its key. -/
 theorem NodeBelow.key_bump (chk : Ir.Checked v) {n : Node v} (hn : NodeBelow n) :
     (⟨{ n.state with fresh := n.state.fresh + 1 }, n.shown, n.watch⟩ : Node v).key = n.key := by
   have hP : (bump n.state.fresh).Fixes n.state.fresh := fun c hc => .inl ⟨hc, rfl⟩
@@ -246,7 +238,6 @@ theorem Reach.settled [Runnable v] (chk : Ir.Checked v) (hv : v.Equivariant) {k 
   | init => exact .init hv
   | step hr hx hn ih => exact ih.next chk hv hr.inv hx hn
 
-/-- A halted step that shows no id leaves the watched deadlines and the shown ids. -/
 theorem Settled.halted {n : Node v} (hn : Settled n) {x : Input v} {r : Stepped v} (hs : r.state.now = n.state.now)
     (hl : stateLeaves idLeaf r.state = stateLeaves idLeaf n.state) (he : r.events = [])
     (hi : (r.shownIds x).all IdV.isNamed = true) : watchNext n r = ([], n.watch) ∧ shownNext n x r = n.shown := by

@@ -190,7 +190,6 @@ def KindRead.kindStatus : KindStatus := ⟨kr.bound, kr.faults.filterMap fun p =
 /-- The target's questions at the kind are unsat. -/
 def KindRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != some g || Kept.status p.2 == .unsat
 
-/-- The answers read are those to the questions `a`: the questions ask what was read, and each unsat one's script, or that of the question asked before it, has no model. -/
 structure KindRead.BackedBy (behaviors : List ((g : BehaviorTarget) × BehaviorRead o g)) {u : StepUnit} (a : u.Asked) : Prop where
   faults : Forall2 (fun (p : (g? : Option FaultTarget) × FaultRead o g?) (q : a.Question) =>
     p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat a.L a.lf.table ∨ q.goalFalse = true)) kr.faults a.qs.1.2

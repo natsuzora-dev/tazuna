@@ -103,7 +103,6 @@ theorem abs_text {q : TypedScript} {t : TermTable} {S : Script t} (hS : S.tree =
 
 end TypedScript
 
-/-- What is sent for a question: its goals after a prefix that means its context. -/
 def Prefixed.Sends (p : Prefixed) (q : TypedScript) (header : List String) : Prop :=
   ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t), S.tree = q.contextScript.tree ∧
     g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree ∧ p = ⟨S.sentPrefix header lits, g⟩
@@ -111,20 +110,17 @@ def Prefixed.Sends (p : Prefixed) (q : TypedScript) (header : List String) : Pro
 theorem TypedScript.prefixed_sends (q : TypedScript) (header : List String) : (q.prefixed header).Sends q header :=
   ⟨_, _, _, q.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
 
-/-- What is sent for a question is its text. -/
 theorem Prefixed.Sends.exact_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header) :
     (p.pre.exactAsk p.goals).text () = q.script.text header := by
   obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
   exact q.exact_text hS header lits g hg
 
-/-- The abstract variant sent for a question, where one is, is the text of a script that means its abstract variant. -/
 theorem Prefixed.Sends.abs_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header)
     {a : AbstractPrefix p.pre.exact.get} {k : Keyed} (ha : p.pre.absAsk p.goals = some (a, k)) :
     ∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
   obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
   exact ⟨lits, TypedScript.abs_text hS hg ha⟩
 
-/-- A request sends its question. -/
 theorem Request.sent (r : Request) : r.prefixed.Sends r.posed.full r.header := by
   rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
   · cases r with
@@ -132,7 +128,6 @@ theorem Request.sent (r : Request) : r.prefixed.Sends r.posed.full r.header := b
     | target j => exact (q.target j).prefixed_sends header
   · exact s.full.prefixed_sends header
 
-/-- A request sends the question asked before its question, where there is one. -/
 theorem Request.first_sent (r : Request) {p : Prefixed} (h : r.first? = some p) :
     ∃ f, r.posed.first? = some f ∧ p.Sends f.ask r.header := by
   rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
@@ -162,7 +157,6 @@ theorem Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} 
     (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) : q.Refuted M := by
   subst ht; exact h.refutes M hM (hS _ _ hd hv)
 
-/-- Z3's unsat answer to a question as prove poses it: to the question, or to the one asked before it. -/
 def Posed.Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (p : Posed) : Prop :=
   Smt.Unsat L T p.full ∨ ∃ f, p.first? = some f ∧ Smt.Unsat L T f.ask
 

@@ -52,8 +52,6 @@ def anonNames (named : List Str) (count : Nat) : List Str :=
       if named.contains (Ir.nameStr k) then go fuel (n + 1) (k + 1) else Ir.nameStr k :: go fuel n (k + 1)
   go (count + named.length) count 0
 
-/-- What the values tried at a node are drawn from, but for the model's: the ids shown so far, the named ids its state
-holds, and the instants. -/
 structure Drawn where
   shown : List IdV
   named : List IdV
@@ -357,7 +355,6 @@ def timerLines (n : Node v) : List (Input v) :=
   (List.finRange v.machines.length).flatMap fun j =>
     ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
-/-- The commands and queries tried where values are drawn from `d`. -/
 def asked (v : ServiceV T) (sc : Tries T) (d : Drawn) : List (Input v) :=
   ((List.finRange v.commands.length).flatMap fun i =>
     let dom := domainOf v sc d .command none (v.commands.get i).name
@@ -366,7 +363,6 @@ def asked (v : ServiceV T) (sc : Tries T) (d : Drawn) : List (Input v) :=
     let dom := domainOf v sc d .query none (v.queries.get i).name
     (cands dom .caller v.caller).flatMap fun c => (cands dom .payload (v.queries.get i).payload).map (.query i c ·)
 
-/-- The other inputs tried at the node: responses, events, clock lines and timer lines. -/
 def arriving (sc : Tries T) (n : Node v) (d : Drawn) : List (Input v) :=
   let responses := n.state.pending.flatMap fun p =>
     let t := responseTy p.request.result p.request.rejection
@@ -462,7 +458,6 @@ def ErlangTerm.hash : ErlangTerm → UInt64
 
 instance : Hashable ErlangTerm := ⟨ErlangTerm.hash⟩
 
-/-- A node the search keeps: the inputs that reach it, last first, and its key, made once. -/
 structure KeptNode (v : ServiceV T) where
   node : Node v
   path : List (Input v)
@@ -471,7 +466,6 @@ structure KeptNode (v : ServiceV T) where
 
 def KeptNode.of (n : Node v) (path : List (Input v)) : KeptNode v := ⟨n, path, n.key, rfl⟩
 
-/-- A node with its place among those the search keeps. -/
 abbrev NodeAt (v : ServiceV T) := Nat × KeptNode v
 
 structure Hit (v : ServiceV T) where
@@ -546,8 +540,6 @@ def keep (cap : Nat) (st : BfsState v) : Option (KeptNode v) → Array (KeptNode
 set_option linter.tazuna.silentDefault false in
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-/-- What a step did, as the search records it: the node it ran from, its input, its result, the deadlines it breaks, the
-node it moves to, if any, and its kind. -/
 structure Did (v : ServiceV T) where
   start : NodeAt v
   input : Input v
@@ -559,8 +551,6 @@ structure Did (v : ServiceV T) where
 def Did.of (start : NodeAt v) (x : Input v) (mv : Move v) : Did v :=
   ⟨start, x, mv.result, mv.broken, mv.next.map (.of · (x :: start.2.path)), inputKind v start.2.node.state x⟩
 
-/-- The search's state with what a step did. A kind is noted at a key the search keeps a node of, as no other is ever run
-from: once the search is full, a note at every other key would be a step to record. -/
 def record (cap k : Nat) (st : BfsState v) (d : Did v) : BfsState v :=
   let hit : Hit v := ⟨k + 1, d.start.2.path, d.input⟩
   let nk := d.start.2.key
@@ -575,7 +565,8 @@ def record (cap k : Nat) (st : BfsState v) (d : Did v) : BfsState v :=
     pairIn := match d.kind, d.result.outcome, d.next with
       | some a, .accepted, some n =>
         let es := kindsAt st.pairIn n.key
-        if es.any (·.kind == a) || n.key == nk || !kept.2.1.contains n.key then st.pairIn
+        let runFromLater := kept.2.1.contains n.key
+        if es.any (·.kind == a) || n.key == nk || !runFromLater then st.pairIn
         else st.pairIn.insert n.key (es ++ [⟨a, d.start.1, d.start.2.path, d.input⟩])
       | _, _, _ => st.pairIn
     pairOut := match d.kind with
@@ -587,11 +578,9 @@ def record (cap k : Nat) (st : BfsState v) (d : Did v) : BfsState v :=
 def visit [Runnable v] (w : Written) (cap k : Nat) (p : NodeAt v) (st : BfsState v) (x : Input v) : BfsState v :=
   record cap k st (.of p x (move w p.2.node x))
 
-/-- The nodes kept from `lo` to before `hi`, with their places. -/
 def nodesAt (st : BfsState v) (lo hi : Nat) : List (NodeAt v) :=
   (List.range' lo (hi - lo)).filterMap fun i => st.nodes[i]?.map (i, ·)
 
-/-- Every input tried at the node, visited in turn. -/
 def visits [Runnable v] (w : Written) (sc : Tries T) (cap k : Nat) (st : BfsState v) (p : NodeAt v) : BfsState v :=
   (inputsOf sc p.2.node).foldl (visit w cap k p) st
 
@@ -604,7 +593,6 @@ structure Levels (v : ServiceV T) where
   covered : Nat
   stopped : Stopped
 
-/-- The levels of the search from `k` on, where `run k st lo hi` runs the level of the nodes from `lo` to before `hi`. -/
 def levels (run : Nat → BfsState v → Nat → Nat → BfsState v) (depth k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
@@ -637,7 +625,6 @@ def foundOf (l : Levels v) : Found v :=
     pairs := kindPairs l.st
     coverage := { depth := l.covered, stopped := l.stopped, levels := l.sizes.toList, stepsRun := l.st.stepsRun } }
 
-/-- The search from the initial state, whose levels `run` runs. -/
 def search (v : ServiceV T) (run : Nat → BfsState v → Nat → Nat → BfsState v) (depth : Nat) : Levels v :=
   let st0 := BfsState.init v
   levels run depth 0 st0 0 st0.nodes.size #[st0.nodes.size]

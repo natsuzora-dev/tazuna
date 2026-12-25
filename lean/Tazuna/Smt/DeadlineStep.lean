@@ -1138,8 +1138,6 @@ structure DeadlineQuestions where
   bound : Posed
   target : Posed
 
-/-- A step's deadline questions about its goals (`deadlineGoals`), each after the step's targets' prefix and the trigger's well-formedness,
-with the trigger's variable added. -/
 def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked v) (coded : StateCoded L lf)
     (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)

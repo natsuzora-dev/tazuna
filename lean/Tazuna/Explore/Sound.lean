@@ -184,7 +184,6 @@ theorem Done.mono [Runnable v] {st st' : BfsState v} (h : Extends st st') {n : N
     Done w st' n x :=
   ⟨hd.1.mono h, fun n' hn => (hd.2 n' hn).imp (h.full · |>.1) (h.seen _ ·)⟩
 
-/-- The search has what the step adds. -/
 structure Added (st : BfsState v) (d : Did v) : Prop where
   classes : ∀ c ∈ classes v d.input d.result, st.classes.has c = true
   faults : ∀ f, d.result.outcome = .halted (.fault f) → st.faults.has f = true

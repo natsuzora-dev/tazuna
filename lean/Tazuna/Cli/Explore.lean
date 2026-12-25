@@ -303,7 +303,6 @@ theorem explored_faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : Serv
   obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
-/-- A task's own copy of the service: check's work on the same IR again. -/
 def copyOf (c : CheckedRoot) (sv : CheckedService c.spec.checked) : Copy sv.v := fun _ =>
   match h : checkSpec c.ir c.root with
   | .ok s =>
