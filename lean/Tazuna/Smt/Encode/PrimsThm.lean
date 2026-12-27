@@ -164,7 +164,7 @@ theorem mapOver_keeps {β : Type} {E' : β → List Val → Prop} {c : Ty} {item
       ∀ φ, FRel M L t (.fn ps r) g φ f.val →
         (X.Holds M o.2.tm ↔ allFit xs (fun x => (φ (toD x) toF).1) ∧ xs.length ≤ L.count c) :=
   .bind (slotTerms_at toD toF hE hf hS) fun h1 R hR => .bind (collOf_keeps E' _) fun h2 x hx => .ofG (.bind (allSlotT_holds _ _)
-    fun h3 c1 hc1 => .bind (andT_holds _ _) fun h4 c2 hc2 X hX => by
+    fun h3 c1 hc1 => .bind (and_holds _ _) fun h4 c2 hc2 X hX => by
       obtain ⟨sv, ys, hSd, hw, hp, hh, ha, hex⟩ := hR X (by le_chain)
       have hx := hx X (by le_chain)
       have hc2 := (hc2 X hX M).trans (and_congr (hc1 X (by le_chain) M) Iff.rfl)

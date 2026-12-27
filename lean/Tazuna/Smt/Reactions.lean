@@ -17,7 +17,6 @@ def applyContextT (F : Found L (Ty.applyContext d)) {t : TermTable} (data : TmIn
     Build t (TmIn · (L.sort (Ty.applyContext d))) :=
   (G.ctor F.d 0 (.cons data <| .cons now .nil)).bind fun _ c => .pure (F.termT c)
 
-/-- What the reactions send, called on the context `cx` and the event `ev`, and their fitting condition. -/
 def reactionSlots {v : ServiceV T} (lf : LayoutFacts v)
     (senv : StepEnv L lf) (E : ReactionsEnv L d v.event)
     {X0 : TermTable} : (xs : List (ReactionV T d v.event)) → (rcs : PerItem (ReactionDef L) xs) →
@@ -27,7 +26,7 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v)
   | [], .nil, _, _, _, _, _, _, n, q => (G.lit true).bind fun h c => .pure (.none (n.lift h) (q.lift h), c)
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, ev, dflt, n, q =>
     have hrc : HandlerDef.Ok X0 x.react.toClosure rc := hcs ⟨x, rc⟩ (by simp [PerItem.toSigma])
-    (HandlerDef.callOpenIn hrc h0 ⟨(cx.tm, ev.tm, ()), cx.valid, ev.valid, trivial⟩).bind fun h1 l =>
+    (HandlerDef.callIn hrc h0 ⟨(cx.tm, ev.tm, ()), cx.valid, ev.valid, trivial⟩).bind fun h1 l =>
     (G.knownSlots (L.dtOf (.list (.dsl .request [v.event]))) E.requests.dt E.requests.n [L.sort (.dsl .request [v.event])]
       l.1).bind fun h2 LS =>
     (splitItems senv.requests LS).bind fun h3 SP =>
@@ -36,8 +35,8 @@ def reactionSlots {v : ServiceV T} (lf : LayoutFacts v)
     (ownSlots SP.2.val (SP.2.valid.le h4) (q.lift (by le_chain))).bind fun h5 O =>
     (reactionSlots lf senv E xs rcs (fun p hp => hcs p (by simp [PerItem.toSigma, hp])) (by le_chain) (cx.lift (by le_chain))
       (ev.lift (by le_chain)) (dflt.lift (by le_chain)) (N.2.lift h5) O.2).bind fun h6 r =>
-    (G.andT (l.2.lift (by le_chain)) r.2).bind fun h7 c =>
-    (G.andT ⟨rc.fits.id, hrc.built.fits.le (by le_chain)⟩ c).bind fun h8 c' =>
+    (G.and (l.2.lift (by le_chain)) r.2).bind fun h7 c =>
+    (G.and ⟨rc.fits.id, hrc.built.fits.le (by le_chain)⟩ c).bind fun h8 c' =>
     .pure ((SendsIn.append ⟨N.1.lift h5, N.2.lift h5, O.1, O.2⟩ h6 r.1).lift (by le_chain), c')
 
 /-- `reactionSlots` from the step's data, time and event. -/
@@ -135,13 +134,13 @@ theorem reactionSlots_keeps {v : ServiceV T} {lf : LayoutFacts v}
   | x :: xs, .cons rc rcs, hcs, _, h0, cx, evT, dflt, n, q => by
     rw [reactionSlots]
     have hrc : HandlerDef.Ok X0 x.react.toClosure rc := hcs ⟨x, rc⟩ (by simp [PerItem.toSigma])
-    refine .bind (HandlerDef.callOpenIn_apply hrc h0 _) fun h1 l hl => ?_
+    refine .bind (HandlerDef.callIn_apply hrc h0 _) fun h1 l hl => ?_
     refine .bind (G.knownList_keeps E.requests.h _) fun h2 LS hLS => ?_
     refine .bind (splitItems_keeps (T := T) senv.requests _) fun h3 SP hSP => ?_
     refine .bind (externalSlots_keeps senv (.reaction x.name) rfl _ _ _ _ _ _) fun h4 N hN => ?_
     refine .bind (ownSlots_keeps (T := T) _ _ _) fun h5 O hO => ?_
     refine .bind (reactionSlots_keeps senv E hctx hed xs rcs _ _ _ _ _ _ _) fun h6 r hr => ?_
-    refine .bind (G.andT_holds _ _) fun h7 c hc => .bind (G.andT_holds _ _) fun h8 c' hc' X hX => ?_
+    refine .bind (G.and_holds _ _) fun h7 c hc => .bind (G.and_holds _ _) fun h8 c' hc' X hX => ?_
     intro M dat tnow ev hcx hev
     have x8 := (Build.le _).trans hX
     have x7 := h8.trans x8

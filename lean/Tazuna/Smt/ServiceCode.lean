@@ -35,16 +35,15 @@ def ServiceCode.of {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T) (hd :
 /-- The service's condition: `apply`'s fitting and its invariants', built from `t`. -/
 def ServiceCode.fits {X0 : TermTable} (svc : ServiceCode L v) (h : svc.Ok X0) {t : TermTable} (hX : X0.Le t) :
     Build t (TmIn · .bool) :=
-  G.andT ⟨svc.apply.fits.id, (h.le hX).apply.built.fits⟩ ⟨svc.invariantsFits.id, (h.le hX).fits.1⟩
+  G.and ⟨svc.apply.fits.id, (h.le hX).apply.built.fits⟩ ⟨svc.invariantsFits.id, (h.le hX).fits.1⟩
 
-/-- The service's condition is exact for `apply`'s fitting and its invariants'. -/
 theorem ServiceCode.fits_keeps {X0 : TermTable} {svc : ServiceCode L v} (h : svc.Ok X0) {t : TermTable}
     (hX : X0.Le t) :
     (svc.fits h hX).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants) := fun X hX' M => by
   have h'' := h.le (hX.trans ((svc.fits h hX).le.trans hX'))
   unfold ServiceCode.fits at hX' ⊢
-  rw [G.andT_holds _ _ X hX' M, TmIn.tm_mk, TmIn.tm_mk, (h''.apply.means M).1, h''.fits.2 M]
+  rw [G.and_holds _ _ X hX' M, TmIn.tm_mk, TmIn.tm_mk, (h''.apply.means M).1, h''.fits.2 M]
 
 end
 

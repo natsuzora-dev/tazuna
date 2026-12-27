@@ -100,7 +100,6 @@ abbrev QueryIn (L : Layout T) (out : Ty) := In (α := QueryOut L out) QueryOut.V
 section
 variable (L : Layout T)
 
-/-- A query's step: its admission and its result, and its condition. -/
 def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true} (qe : QueryEnv L (v.queries.get i))
     {X0 : TermTable} (hqe : qe.Ok X0) (eq : EqIn (L.sort v.caller) X0)
@@ -109,7 +108,7 @@ def encodeQuery {v : ServiceV T} (i : Fin v.queries.length)
     Build t (fun u => QueryIn L (v.queries.get i).result u × TmIn u .bool) :=
   (encodeAdmit L hq.1 eq hqe.code.validates hqe.callers.1 hX sc si).bind fun h1 ac =>
   (encodeQueryContext L C (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (HandlerDef.callOpen hqe.code.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
+  (HandlerDef.call hqe.code.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) oc.2).bind fun h4 g =>
   have r := (CodeIn.term hq.2 oc.1).lift h4
   .pure (⟨⟨ac.1.val, r.tm⟩, ac.1.valid.le (by le_chain), r.valid⟩, g)
@@ -153,7 +152,7 @@ theorem encodeQuery_keeps {v : ServiceV T} [Runnable v] (i : Fin v.queries.lengt
   refine Build.Keeps.bind (encodeAdmit_keeps hsf.payload hcf heq hqe.code.validates hqe.callers _ _ _) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeQueryContext_keeps hsf.data hsf.payload hcf hsf.context _ _ _ _)
     fun {t2} h2 cx hcx => ?_
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqe.code.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.call_exact hqe.code.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t4} h4 g hg' => fun X hX' => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨a, haV⟩, c1⟩ := ac

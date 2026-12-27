@@ -38,8 +38,12 @@ theorem nthT_keeps {a : Ty} (k : Nat) : {t : TermTable} → (dv : TmIn t (L.sort
     have h7 := (Build.le _).trans hX
     have hr'v := hr' X (by le_chain) M
     rw [TmIn.lift_id, hrc, ho X (by le_chain) M] at hr'v
-    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hhere X (by le_chain) M, he X (by le_chain) M, hik X (by le_chain) M,
-      TmIn.lift_id, TmIn.lift_id, TmIn.lift_id, hrc]
+    have hev := he X (by le_chain) M
+    rw [hik X (by le_chain) M, TmIn.lift_id, hrc] at hev
+    have hhv : X.den M here.id = .bool ((X.den M f.id).toBool && (Val.int c == Val.int (k : Nat))) := by
+      match sv, hSd with
+      | (b, _) :: _, ⟨hf, _⟩ => rw [show X.den M f.id = _ from hf]; exact hhere X (by le_chain) M hf fun _ => hev
+    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hhv, TmIn.lift_id]
     match sv, ys, hSd with
     | (false, vs) :: sv, ys, ⟨hf, _, hSd⟩ =>
       have ih := hrest X h7 sv ys c hSd (by simpa [Holds2, occupied] using hh)
@@ -77,38 +81,37 @@ theorem nthEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) M
     (nthEqT eq dv n z A B' k).Keeps fun X r => ∀ svA (x : List (a.den T)) svB (y : List (a.den T)), SlotsDen X M A.val svA →
       Holds2 (EBag L a) x svA → SlotsDen X M B'.val svB → Holds2 (EBag L a) y svB → X.den M n.id = .int x.length →
       X.den M z.id = .int (0 : Nat) → (hl : x.length = y.length) →
-      (X.Holds M r.tm ↔ ∀ hk : k < x.length, Ty.deq T a x[k] (y[k]'(hl ▸ hk)) = true) := by
+      ∃ b, X.den M r.id = .bool b ∧ (b = true ↔ ∀ hk : k < x.length, Ty.deq T a x[k] (y[k]'(hl ▸ hk)) = true) := by
   refine .bind (int_keeps _) fun h1 ik hik => .bind (lt_keeps _ _) fun h2 l hlt => .bind (not_keeps _) fun h3 nl hnl =>
     .bind (nthT_keeps (T := T) (M := M) k _ _ _ _) fun h4 na hna => .bind (nthT_keeps (T := T) (M := M) k _ _ _ _)
     fun h5 nb hnb => .bind (heq _ _ _) fun h6 e he X hX svA x svB y hSA hhA hSB hhB hn hz hl => ?_
   have h7 := (Build.le _).trans hX
-  refine (iff_of_eq (congrArg (Val.toBool · = true) (or_keeps _ _ X hX M))).trans ?_
-  rw [TmIn.lift_id, hnl X (by le_chain) M, hlt X (by le_chain) M, hik X (by le_chain) M, TmIn.lift_id, hn]
-  simp only [Val.toInt, Val.toBool, Bool.or_eq_true, Bool.not_eq_true']
-  have hee : ∀ hk : k < x.length, (X.den M e.id).toBool = Ty.deq T a x[k] (y[k]'(hl ▸ hk)) := fun hk => by
+  have hnlv : X.den M nl.id = .bool (!decide (k < x.length)) := by
+    rw [hnl X (by le_chain) M, hlt X (by le_chain) M, hik X (by le_chain) M, TmIn.lift_id, hn]
+    simp [Val.toInt, Val.toBool]
+  have hee : ∀ hk : k < x.length, X.den M e.id = .bool (Ty.deq T a x[k] (y[k]'(hl ▸ hk))) := fun hk => by
     have ea := hna X (by le_chain) svA x 0 hSA hhA hz (Nat.zero_le _) (by omega)
     have eb := hnb X (by le_chain) svB y 0 hSB hhB hz (Nat.zero_le _) (by omega)
     simp only [Nat.sub_zero] at ea eb
-    rw [he X h7 _ _ ea eb]; rfl
-  constructor
-  · rintro (h | h) hk
-    · have := of_decide_eq_false h; omega
-    · exact (hee hk).symm.trans h
-  · intro h
-    by_cases hk : k < x.length
-    · exact .inr ((hee hk).trans (h hk))
-    · exact .inl (decide_eq_false (by omega))
+    exact he X h7 _ _ ea eb
+  by_cases hk : k < x.length
+  · exact ⟨_, or_keeps _ _ X hX M hnlv fun _ => hee hk, by simp [hk]⟩
+  · exact ⟨_, or_keeps _ _ X hX M (q := false) hnlv (by simp [hk]), by simp [hk]⟩
 
-/-- A conjunction holds where every reading `Q` of its members does, given only that one is the case. -/
 theorem allMap_at {α ι : Type} (Q : ι → α → Prop) (H : ι → TermTable → Prop) (ks : List α)
     (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
-    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => ∀ i, H i X → (X.Holds M c.tm ↔ Q i k)) :
-    (allMap ks f).Keeps fun X c => ∀ i, H i X → (X.Holds M c.tm ↔ ∀ k ∈ ks, Q i k) :=
-  .bind (mapT_keeps (R := fun k X c => ∀ i, H i X → (X.Holds M c ↔ Q i k)) ks f hf) fun _ _ hr =>
-    (allT_holds _ _).mono fun X hX hc i hi =>
-      (hc M).trans (forall2_all_iff (fun _ _ h => h i hi) (hr X ((allT _ _).le.trans hX)))
+    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u), (f hle k hk).Keeps fun X c => ∀ i, H i X →
+      ∃ b, X.den M c.id = .bool b ∧ (b = true ↔ Q i k)) :
+    (allMap ks f).Keeps fun X c => ∀ i, H i X → ∃ b, X.den M c.id = .bool b ∧ (b = true ↔ ∀ k ∈ ks, Q i k) :=
+  .bind (mapT_keeps (R := fun k X c => ∀ i, H i X → ∃ b, X.den M c.id = .bool b ∧ (b = true ↔ Q i k)) ks f hf) fun _ _ hr =>
+    ((allT_keeps _ _).and (allT_holds _ _)).mono fun X hX ⟨hb, hc⟩ i hi => by
+      have hr := hr X ((allT _ _).le.trans hX)
+      obtain ⟨b, e⟩ := hb M fun a ha => have ⟨_, _, h⟩ := forall2_mem_right hr a ha; (h i hi).imp fun _ h => h.1
+      refine ⟨b, e, Iff.trans ?_ ((hc M).trans (forall2_all_iff (fun _ _ h => ?_) hr))⟩
+      · exact iff_of_eq (congrArg (Val.toBool · = true) e).symm
+      · obtain ⟨b, e, h⟩ := h i hi
+        rw [← h, TermTable.Holds, e]; rfl
 
-/-- Whether two lists of one length `n` hold equal items. -/
 def nthsEqT (eq : EqIn s t) (dv : TmIn t s) (n z : TmIn t .int) (A B' : SlotsIn t [s]) : Build t (TmIn · .bool) :=
   allMap (List.range A.val.length) fun h k _ =>
     nthEqT (eq.lift h) (dv.lift h) (n.lift h) (z.lift h) (A.lift h) (B'.lift h) k
@@ -118,7 +121,8 @@ theorem nthsEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
     (nthsEqT eq dv n z A B').Keeps fun X r => ∀ svA (x : List (a.den T)) svB (y : List (a.den T)), SlotsDen X M A.val svA →
       Holds2 (EBag L a) x svA → SlotsDen X M B'.val svB → Holds2 (EBag L a) y svB → X.den M n.id = .int x.length →
       X.den M z.id = .int (0 : Nat) → (hl : x.length = y.length) →
-      (X.Holds M r.tm ↔ ∀ k ∈ List.range A.val.length, ∀ hk : k < x.length, Ty.deq T a x[k] (y[k]'(hl ▸ hk)) = true) :=
+      ∃ b, X.den M r.id = .bool b ∧
+        (b = true ↔ ∀ k ∈ List.range A.val.length, ∀ hk : k < x.length, Ty.deq T a x[k] (y[k]'(hl ▸ hk)) = true) :=
   (allMap_at (M := M) (ι := { p : List (a.den T) × List (a.den T) // p.1.length = p.2.length })
     (fun p k => ∀ hk : k < p.1.1.length, Ty.deq T a p.1.1[k] (p.1.2[k]'(p.2 ▸ hk)) = true)
     (fun p X => ∃ svA svB, SlotsDen X M A.val svA ∧ Holds2 (EBag L a) p.1.1 svA ∧ SlotsDen X M B'.val svB ∧
@@ -146,23 +150,23 @@ theorem listEqT_keeps {a : Ty} {eq : EqIn (L.sort a) t} (heq : EqMeans (T := T) 
   refine .bind hs fun h5 al hal X hX svA x svB y hSA hhA hSB hhB => ?_
   have h6 := (Build.le _).trans hX
   have hnv : X.den M n.id = .int x.length := by rw [hn X (by le_chain) M svA hSA, ← holds2_length hhA]
-  rw [and_keeps _ _ X hX M, TmIn.lift_id, he1 X (by le_chain) M, TmIn.lift_id, hnv, hnB X (by le_chain) M svB hSB,
-    ← holds2_length hhB]
+  have he := he1 X (by le_chain) M
+  rw [TmIn.lift_id, hnv, hnB X (by le_chain) M svB hSB, ← holds2_length hhB] at he
   by_cases hl : x.length = y.length
   · have hxA : x.length ≤ A.val.length := by
       rw [slotsDen_length hSA, holds2_length hhA]; exact occupied_length_le svA
     have hb : (Val.int (x.length : Int) == Val.int (y.length : Int)) = true := by
       rw [hl]; show Val.beq _ _ = true; simp [Val.beq]
-    rw [hb]
-    congr 1
-    rw [Val.toBool, Bool.true_and, Bool.eq_iff_iff, listBeq_iff]
-    refine (hal X h6 svA x svB y hSA hhA hSB hhB hnv (hz X (by le_chain) M) hl).trans
+    obtain ⟨b, e, hbi⟩ := hal X h6 svA x svB y hSA hhA hSB hhB hnv (hz X (by le_chain) M) hl
+    refine (and_keeps _ _ X hX M (he.trans (congrArg _ hb)) fun _ => e).trans (congrArg _ ?_)
+    rw [Bool.true_and, Bool.eq_iff_iff, listBeq_iff]
+    refine hbi.trans
       ⟨fun h => ⟨hl, fun k hk => h k (List.mem_range.2 (by simp only [In.lift_val]; omega)) hk⟩, fun ⟨_, h⟩ k _ hk => h k hk⟩
   · have hb : listBeq (Ty.deq T a) x y = false := by
       rw [Bool.eq_false_iff]; intro h; exact hl (listBeq_iff.1 h).1
     have : (Val.int (x.length : Int) == Val.int (y.length : Int)) = false := by
       show Val.beq _ _ = false; simp [Val.beq]; omega
-    simp [hb, this, Val.toBool]
+    exact (and_keeps _ _ X hX M (q := false) (he.trans (congrArg _ this)) (nomatch ·)).trans (by rw [hb]; rfl)
 end G
 
 def EqFns (L : LayoutTypes) : List Ty → Type
@@ -235,7 +239,7 @@ theorem fieldsEqT_keeps (d k : Nat) : {t : TermTable} → (j : Nat) → (ts : Li
       rw [hsb X (by le_chain) M, TmIn.lift_id, eb]; simp [SolverModel.sel, ← hpb]
     have e' := hr X h5 xs ys (pa ++ [v]) (pb ++ [w]) va vb (by simpa using ea) (by simpa using eb)
       (by simp [hpa]) (by simp [hpb]) hxs hys
-    rw [and_keeps _ _ X hX M, TmIn.lift_id, e', he X (by le_chain) x y (sa' ▸ hx) (sb' ▸ hy)]; rfl
+    exact and_keeps _ _ X hX M (he X (by le_chain) x y (sa' ▸ hx) (sb' ▸ hy)) fun _ => e'
 
 /-- Whether `x` and `y` are of one variant from the `k`th on, `vs`, with equal fields. -/
 def altsEqT (d : Nat) : {t : TermTable} → Nat → (vs : List (Alt Ty)) → (fss : EqFnss L vs) → fss.Valid t → TmIn t (.dt d) →
@@ -267,34 +271,51 @@ theorem altsEqT_keeps (d : Nat) : {t : TermTable} → (k : Nat) → (vs : List (
     have hr := hr X h7
     simp only [TmIn.lift_id] at hfe hr
     dsimp only
-    rw [or_keeps _ _ X hX M, TmIn.lift_id, hc2 X (by le_chain) M, hc1 X (by le_chain) M, TmIn.lift_id, TmIn.lift_id,
-      hia X (by le_chain) M, hib X (by le_chain) M, TmIn.lift_id]
+    have ea := hia X (by le_chain) M
+    have eb := hib X (by le_chain) M
+    rw [TmIn.lift_id] at eb
+    have hc {q p} (hq : (X.den M a.id).is d k = true → (X.den M b.id).is d k = true → X.den M fe.id = .bool q)
+        (hp : X.den M r.id = .bool p) : X.den M (or (c2.lift h6) r).val.id =
+          .bool (((X.den M a.id).is d k && ((X.den M b.id).is d k && q)) || p) := by
+      refine or_keeps _ _ X hX M (?_ : X.den M c2.id = _) fun _ => hp
+      cases ha : (X.den M a.id).is d k with
+      | false => exact hc2 X (by le_chain) M (q := false) (ea.trans (congrArg _ ha)) (nomatch ·)
+      | true =>
+        refine hc2 X (by le_chain) M (ea.trans (congrArg _ ha)) fun _ => ?_
+        cases hb : (X.den M b.id).is d k with
+        | false => exact hc1 X (by le_chain) M (q := false) (eb.trans (congrArg _ hb)) (nomatch ·)
+        | true => exact hc1 X (by le_chain) M (eb.trans (congrArg _ hb)) fun _ => hq ha hb
     refine ⟨fun h => ?_, fun x y hx hy => ?_⟩
     · have e := hr.1 (by
         rcases h with ⟨j, vs, h, hj⟩ | ⟨j, vs, h, hj⟩
         · exact .inl ⟨j, vs, h, by omega⟩
         · exact .inr ⟨j, vs, h, by omega⟩)
       rcases h with ⟨j, vs, h, hj⟩ | ⟨j, vs, h, hj⟩ <;>
-        simp [e, h, Val.toBool, Val.is, Nat.ne_of_lt hj]
+        exact (hc (q := false) (by simp [h, Val.is, Nat.ne_of_lt hj]) e).trans (by simp [h, Val.is])
     · match x, y, hx, hy with
       | .inl x, .inl y, ⟨va, ea, hx⟩, ⟨vb, eb, hy⟩ =>
         have e1 := hfe x y [] [] va vb (by simpa using ea) (by simpa using eb) rfl rfl hx hy
         have e2 := hr.1 (.inl ⟨k, va, by simpa using ea, by omega⟩)
+        refine (hc (fun _ _ => e1) e2).trans ?_
         rw [show (Ty.semAltsWith (Dsl.val T) T (⟨_, fs⟩ :: vs)).2 (.inl x) (.inl y) =
           (Ty.semsWith (Dsl.val T) T (fs.map Field.ty)).2 x y from rfl]
-        simp only [ea, eb, e1, e2, Val.toBool, Val.is]
-        simp
+        simp [ea, eb, Val.is]
       | .inr x, .inr y, hx, hy =>
         obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
         have e := hr.2 x y hx hy
-        simp [ea, e, Val.toBool, Val.is, Ty.semAltsWith_cons, Carrier.sum, show j ≠ k by omega]
+        have hne : j ≠ k := by omega
+        exact (hc (q := false) (by simp [ea, Val.is, hne]) e).trans (by simp [ea, Val.is, Ty.semAltsWith_cons, Carrier.sum])
       | .inl _, .inr y, ⟨va, ea, _⟩, hy =>
         obtain ⟨j, vb, eb, hj⟩ := relAlts_index d (k + 1) vs y _ hy
         have e := hr.1 (.inl ⟨k, va, by simpa using ea, by omega⟩)
-        simp [ea, eb, e, Val.toBool, Val.is, Ty.semAltsWith_cons, Carrier.sum, show j ≠ k by omega]
+        have hne : j ≠ k := by omega
+        exact (hc (q := false) (by simp [ea, eb, Val.is, hne]) e).trans
+          (by simp [ea, eb, Val.is, Ty.semAltsWith_cons, Carrier.sum])
       | .inr x, .inl _, hx, ⟨vb, eb, _⟩ =>
         obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
         have e := hr.1 (.inr ⟨k, vb, by simpa using eb, by omega⟩)
-        simp [ea, eb, e, Val.toBool, Val.is, Ty.semAltsWith_cons, Carrier.sum, show j ≠ k by omega]
+        have hne : j ≠ k := by omega
+        exact (hc (q := false) (by simp [ea, eb, Val.is, hne]) e).trans
+          (by simp [ea, eb, Val.is, Ty.semAltsWith_cons, Carrier.sum])
 end G
 end Tazuna.Smt

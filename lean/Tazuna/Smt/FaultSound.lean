@@ -514,7 +514,7 @@ theorem question_fault [Runnable v] (chk : Checked v)
     forall2_mem_left (stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).goalsMean g hgm
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
   have hjf : j < (stepAsk L v senv chk coded inp).kind.falses.length := by
-    rw [KindTable.falses, TermTable.falses_eq, List.length_map, List.length_map]; exact hj
+    rw [KindTable.falses, TermTable.falses, List.length_map, List.length_map]; exact hj
   have hmem : (⟨inp, some (stepAsk L v senv chk coded inp).kind.val.goals[j].1, .target j,
       (stepAsk L v senv chk coded inp).script (.target j), (stepAsk L v senv chk coded inp).kind.falses[j]⟩ :
         Question L v lf senv.nT) ∈ qs := by

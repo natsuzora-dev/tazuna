@@ -129,23 +129,23 @@ def encodePat {a : Ty} {Δ : List Ty} {t : TermTable} : Pat T a Δ → CodeIn L 
   | .bool b, s => ofG ((if b then .pure ⟨s.val.id, s.valid⟩ else G.not ⟨s.val.id, s.valid⟩).bind fun _ c => .pure (c, ⟨(), trivial⟩))
   | @Pat.tuple _ ts _ ps, s =>
     look (Found.of L T (.tuple ts)) fun F _ =>
-    bindE (ofG (G.sels F.d 0 (F.viewT ⟨s.val.id, s.valid⟩) (ts.map L.sort) 0)) fun _ xs =>
+    bindE (ofG (G.sels .always 0 (F.viewT ⟨s.val.id, s.valid⟩) (ts.map L.sort) 0)) fun _ xs =>
     needs (termsCoded ts) (.unencodable (.function (.tuple ts))) fun h => encodePats ps (.ofItems ts h xs)
   | @Pat.ctor _ i args _ v ps, s =>
     look (Found.of L T (.adt i args)) fun F _ =>
     let a := (TypeDecl.altsAt T i args).get v
     let x := F.viewT ⟨s.val.id, s.valid⟩
-    bindE (ofG (G.sels F.d v x (a.tys.map L.sort) 0)) fun h1 xs =>
+    bindE (ofG (G.sels .always v x (a.tys.map L.sort) 0)) fun h1 xs =>
     needs (termsCoded a.tys) (.unencodable (.function (.tuple a.tys))) fun h =>
     bindE (encodePats ps (.ofItems a.tys h xs)) fun h2 r => ofG ((G.is F.d v (x.lift (by le_chain))).bind fun h3 c =>
-      (G.andT c (r.1.lift h3)).bind fun h4 m => .pure (m, r.2.lift (by le_chain)))
+      (G.and c (r.1.lift h3)).bind fun h4 m => .pure (m, r.2.lift (by le_chain)))
   | .as p, s => bindE (encodePat p s) fun h r => .pure (.ok (r.1, CodesIn.append r.2 ⟨(s.val, ()), (s.lift h).valid, trivial⟩))
 def encodePats {ts Δ : List Ty} {t : TermTable} : Pats T ts Δ → CodesIn L ts t → BuildE t fun u => TmIn u .bool × CodesIn L Δ u
   | .nil, _ => ofG ((G.lit true).bind fun _ c => .pure (c, ⟨(), trivial⟩))
   | .cons p ps, s =>
     bindE (encodePat p ⟨s.val.1, s.valid.1⟩) fun h1 r1 =>
     bindE (encodePats ps (In.lift ⟨s.val.2, s.valid.2⟩ h1)) fun h2 r2 =>
-    ofG ((G.andT (r1.1.lift h2) r2.1).bind fun h3 m => .pure (m, CodesIn.append (r1.2.lift (by le_chain)) (r2.2.lift h3)))
+    ofG ((G.and (r1.1.lift h2) r2.1).bind fun h3 m => .pure (m, CodesIn.append (r1.2.lift (by le_chain)) (r2.2.lift h3)))
 end
 end
 end Tazuna.Smt

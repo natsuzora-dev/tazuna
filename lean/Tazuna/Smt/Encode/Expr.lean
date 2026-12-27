@@ -122,27 +122,27 @@ def encode {Γ : List Ty} {a : Ty} {t : TermTable} : Expr T k Γ a → GlobalsIn
   | @ExprAt.update _ _ _ _ _ i args _ _ e p pl, gs, σ => placed pl <|
     bindE (encode e gs σ) fun h1 r => look (Found.of L T (.adt i args)) fun F _ =>
     bindE (encodePatch p (gs.lift h1) (σ.lift h1) F.d (F.viewT (r.1.term rfl)) 0) fun h2 p =>
-    ofG ((G.ctor F.d 0 p.1).bind fun h3 x => (G.andT (r.2.lift (by le_chain)) (p.2.lift h3)).bind fun h4 c =>
+    ofG ((G.ctor F.d 0 p.1).bind fun h3 x => (G.and (r.2.lift (by le_chain)) (p.2.lift h3)).bind fun h4 c =>
       .pure (.ofTerm rfl (F.termT (x.lift h4)), c))
   | .call f args, gs, σ => bothE (encode f gs σ) (fun h => encodes args (gs.lift h) (σ.lift h)) fun _ f h2 xs =>
-    bindE ((f.1.up h2).app xs.1) fun h3 r => ofG ((G.andT (xs.2.lift h3) r.2).bind fun h4 c =>
-      (G.andT (f.2.lift (by le_chain)) c).bind fun h5 c => .pure (r.1.up (by le_chain), c))
+    bindE ((f.1.up h2).app xs.1) fun h3 r => ofG ((G.and (xs.2.lift h3) r.2).bind fun h4 c =>
+      (G.and (f.2.lift (by le_chain)) c).bind fun h5 c => .pure (r.1.up (by le_chain), c))
   | .lam body, gs, σ => ofG ((G.lit true).bind fun h c =>
     .pure (⟨⟨t.Le, .trans, fun hw xs => encode body (gs.lift hw) (CodesIn.append xs (σ.lift hw))⟩, h⟩, c))
   | .let_ e body, gs, σ => bindE (encode e gs σ) fun h1 x =>
-    bindE (encode body (gs.lift h1) (.cons x.1 (σ.lift h1))) fun h2 r => ofG ((G.andT (x.2.lift h2) r.2).bind fun h3 c => .pure (r.1.up h3, c))
+    bindE (encode body (gs.lift h1) (.cons x.1 (σ.lift h1))) fun h2 r => ofG ((G.and (x.2.lift h2) r.2).bind fun h3 c => .pure (r.1.up h3, c))
   | .case e cs _ pl, gs, σ => placed pl <| bindE (encode e gs σ) fun h1 x =>
     bindE (encodeClauses cs (gs.lift h1) (σ.lift h1) x.1) fun h2 r =>
     let r := r.val.get (r.property rfl)
-    ofG ((G.andT (x.2.lift h2) r.2).bind fun h3 c => .pure (r.1.up h3, c))
+    ofG ((G.and (x.2.lift h2) r.2).bind fun h3 c => .pure (r.1.up h3, c))
   | @ExprAt.list _ _ _ _ _ a items pl, gs, σ => placed pl <| bindE (encodeItems items gs σ) fun _ xs =>
     needs (∀ x ∈ xs.1.val, a.termCoded = true) (.unencodable (.function a)) fun hc =>
-    bindE (G.listOf L T a (itemTerms xs.1 hc)) fun h2 r => ofG ((G.andT (xs.2.lift h2) r.2).bind fun h3 c => .pure (.ofTerm rfl (r.1.lift h3), c))
+    bindE (G.listOf L T a (itemTerms xs.1 hc)) fun h2 r => ofG ((G.and (xs.2.lift h2) r.2).bind fun h3 c => .pure (.ofTerm rfl (r.1.lift h3), c))
   | @ExprAt.tuple _ _ _ _ _ ts es pl, gs, σ => placed pl <| bindE (encodes es gs σ) fun _ r =>
     needs (termsCoded ts) (.unencodable (.function (.tuple ts))) fun hc =>
     bindE (variant T (.tuple ts) 0 (r.1.terms ts hc)) fun h2 x => .pure (.ok (.ofTerm rfl x, r.2.lift h2))
   | .bin op l r pl, gs, σ => placed pl <| bothE (encode l gs σ) (fun h => encode r (gs.lift h) (σ.lift h)) fun _ x h2 y =>
-    bindE (encodeBin op (x.1.up h2) y.1) fun h3 r => ofG ((G.andT (x.2.lift (by le_chain)) (y.2.lift h3)).bind fun h4 c => .pure (r.up h4, c))
+    bindE (encodeBin op (x.1.up h2) y.1) fun h3 r => ofG ((G.and (x.2.lift (by le_chain)) (y.2.lift h3)).bind fun h4 c => .pure (r.up h4, c))
   | .not e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.not (x.1.term rfl)).bind fun h2 r => .pure (.ofTerm rfl r, x.2.lift h2))
   | .neg e, gs, σ => bindE (encode e gs σ) fun _ x => ofG ((G.int 0).bind fun h2 z => (G.sub z ((x.1.term rfl : TmIn _ .int).lift h2)).bind fun h3 r =>
       .pure (.ofTerm rfl r, x.2.lift (by le_chain)))
@@ -156,12 +156,12 @@ def encodes {Γ : List Ty} {ts : List Ty} {t : TermTable} : Exprs T k Γ ts → 
     BuildE t fun u => CodesIn L ts u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (.nil, c))
   | .cons e es, gs, σ => bothE (encode e gs σ) (fun h => encodes es (gs.lift h) (σ.lift h)) fun _ x h2 xs =>
-    ofG ((G.andT (x.2.lift h2) xs.2).bind fun h3 c => .pure (.cons (x.1.up (by le_chain)) (xs.1.lift h3), c))
+    ofG ((G.and (x.2.lift h2) xs.2).bind fun h3 c => .pure (.cons (x.1.up (by le_chain)) (xs.1.lift h3), c))
 def encodeItems {Γ : List Ty} {a : Ty} {t : TermTable} : Items T k Γ a → GlobalsIn L n t → CodesIn L Γ t →
     BuildE t fun u => ItemCodes L a u × TmIn u .bool
   | .nil, _, _ => ofG ((G.lit true).bind fun _ c => .pure (⟨[], fun _ h => nomatch h⟩, c))
   | .cons e es, gs, σ => bothE (encode e gs σ) (fun h => encodeItems es (gs.lift h) (σ.lift h)) fun _ x h2 xs =>
-    ofG ((G.andT (x.2.lift h2) xs.2).bind fun h3 c =>
+    ofG ((G.and (x.2.lift h2) xs.2).bind fun h3 c =>
       .pure (⟨x.1.val :: xs.1.val, List.forall_mem_cons.2 ⟨(x.1.up (by le_chain)).valid, fun y hy => coded_le L a (xs.1.valid y hy) h3⟩⟩, c))
 def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T k Γ ts → GlobalsIn L n t → CodesIn L Γ t →
     (d : Nat) → TmIn t (.dt d) → Nat →
@@ -172,7 +172,7 @@ def encodePatch {Γ : List Ty} {ts : List Ty} {t : TermTable} : Patch T k Γ ts 
   | @PatchAt.set _ _ _ _ _ a _ e rest, gs, σ, d, x, j =>
     bothE (F := fun u => TmIn u (L.sort a) × TmIn u .bool) (bindE (encode e gs σ) fun _ r => termOf r.1 fun y => .pure (.ok (y, r.2)))
       (fun h => encodePatch rest (gs.lift h) (σ.lift h) d (x.lift h) (j + 1)) fun _ y h2 r =>
-    ofG ((G.andT (y.2.lift h2) r.2).bind fun h3 c => .pure (.cons (y.1.lift (by le_chain)) (r.1.lift h3), c))
+    ofG ((G.and (y.2.lift h2) r.2).bind fun h3 c => .pure (.cons (y.1.lift (by le_chain)) (r.1.lift h3), c))
 def encodeClauses {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : TermTable} : Clauses T k Γ a r sh ne →
     GlobalsIn L n t → CodesIn L Γ t →
     CodeIn L a t → BuildE t (ArmsIn L r ne)
@@ -193,13 +193,13 @@ def encodeClauses {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool} {t : T
           .pure (.ok (m.1.lift (by le_chain), (g.1.up h3, g.2.lift h3), b)))
       (fun h => encodeClauses rest (gs.lift h) (σ.lift h) (s.up h)) fun _ (m, g, b) h2 o =>
     match o with
-    | ⟨none, _⟩ => ofG ((G.andT (g.2.lift h2) (b.2.lift h2)).bind fun h3 c => .pure ⟨some (b.1.up (by le_chain), c), fun _ => rfl⟩)
+    | ⟨none, _⟩ => ofG ((G.and (g.2.lift h2) (b.2.lift h2)).bind fun h3 c => .pure ⟨some (b.1.up (by le_chain), c), fun _ => rfl⟩)
     | ⟨some o, _⟩ => needs (r.termCoded = true) (.unencodable (.function r)) fun hr =>
       let vg : TmIn _ .bool := g.1.term rfl
       ofG ((G.and (m.lift h2) (vg.lift h2)).bind fun h3 mg =>
         (G.ite mg ((b.1.up (by le_chain)).term hr) ((o.1.up h3).term hr)).bind fun h4 v =>
         have h := h2.trans (h3.trans h4)
-        (G.ite (vg.lift h) (b.2.lift h) (o.2.lift (by le_chain))).bind fun h5 i => (G.andT (g.2.lift (by le_chain)) i).bind fun h6 j =>
+        (G.ite (vg.lift h) (b.2.lift h) (o.2.lift (by le_chain))).bind fun h5 i => (G.and (g.2.lift (by le_chain)) i).bind fun h6 j =>
         (G.ite (m.lift (by le_chain)) j (o.2.lift (by le_chain))).bind fun h7 c =>
         .pure ⟨some (.ofTerm hr (v.lift (by le_chain)), c), fun _ => rfl⟩)
 end

@@ -23,12 +23,17 @@ variable {S : SlotsIn t ss}
 
 theorem countT_keeps (qs : TmsIn .bool t) : (countT S qs).Keeps fun X r => ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} M sv ys,
     Aligned X M E P S.val qs.val sv ys → X.den M r.id = .int (ys.filter P).length := fun X hX _ E P M sv ys hA =>
-  (foldSlots_keeps (E := E) (V := fun y v => v = .bool (P y)) (oneV := fun f q => .int (if (f.toBool && q.toBool) then 1 else 0))
-    (opV := fun a b => .int (a.toInt + b.toInt)) (φ := fun n : Nat => .int n) (fun y n => if P y then n + 1 else n) 0
-    (fun f q => .bind (and_keeps f q) fun h c hc X hX M => by
-      rw [oneIf_keeps c X hX M, hc X ((Build.le _).trans hX) M]; rfl)
-    add_keeps (int_keeps 0) (fun _ _ => by simp [Val.toBool, Val.toInt])
-    (fun y q n h => by subst h; cases P y <;> simp [Val.toBool, Val.toInt]; omega) S qs X hX M sv ys hA).trans
+  (foldSlots_keeps (E := E) (V := fun y v => v = .bool (P y)) (φ := fun n : Nat => .int n)
+    (fun o => .int (if o.any P then 1 else 0)) (fun y n => if P y then n + 1 else n) 0
+    (fun f q => .bind (and_keeps f q) fun h c hc X hX M hf => by
+      rw [oneIf_keeps c X hX M, hc X ((Build.le _).trans hX) M (q := false) hf (nomatch ·)]; rfl)
+    (fun f q => .bind (and_keeps f q) fun h c hc X hX M y hf hq => by
+      rw [oneIf_keeps c X hX M, hc X ((Build.le _).trans hX) M hf fun _ => hq]; rfl)
+    (fun _ _ X hX M o n ha hb => by
+      rw [add_keeps _ _ X hX M, ha, hb]; rcases o with _ | y
+      · simp [Val.toInt]
+      · cases h : P y <;> simp [Val.toInt, h]; omega)
+    (int_keeps 0) S qs X hX M sv ys hA).trans
     (congrArg (fun n : Nat => Val.int n) (by
         clear hA; induction ys with
         | nil => rfl
@@ -37,11 +42,13 @@ theorem countT_keeps (qs : TmsIn .bool t) : (countT S qs).Keeps fun X r => ∀ {
 theorem allSlotT_keeps (qs : TmsIn .bool t) : (allSlotT S qs).Keeps fun X r => ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} M sv ys,
     Aligned X M E P S.val qs.val sv ys → X.den M r.id = .bool (ys.all P) := fun X hX _ E P M sv ys hA =>
   (foldSlots_keeps (E := E) (one := fun f q => (not f).bind fun h nf => or nf (q.lift h)) (V := fun y v => v = .bool (P y))
-    (oneV := fun f q => .bool (!f.toBool || q.toBool)) (opV := fun a b => .bool (a.toBool && b.toBool)) (φ := .bool)
-    (fun y b => P y && b) true
-    (fun f q => .bind (not_keeps f) fun h c hc X hX M => by
-      rw [or_keeps _ _ X hX M, hc X ((Build.le _).trans hX) M]; rfl)
-    and_keeps (lit_keeps true) (fun _ _ => rfl) (fun y q n h => by subst h; rfl) S qs X hX M sv ys hA).trans
+    (φ := .bool) (fun o => .bool (o.all P)) (fun y b => P y && b) true
+    (fun f q => .bind (not_keeps f) fun h c hc X hX M hf =>
+      or_keeps _ _ X hX M (p := true) (q := false) ((hc X ((Build.le _).trans hX) M).trans (by rw [hf]; rfl)) (nomatch ·))
+    (fun f q => .bind (not_keeps f) fun h c hc X hX M y hf hq =>
+      or_keeps _ _ X hX M (p := false) ((hc X ((Build.le _).trans hX) M).trans (by rw [hf]; rfl)) fun _ => hq)
+    (fun _ _ X hX M o n ha hb => (and_keeps _ _ X hX M ha fun _ => hb).trans (by cases o <;> rfl))
+    (lit_keeps true) S qs X hX M sv ys hA).trans
     (congrArg _ (by clear hA; induction ys with
         | nil => rfl
         | cons y ys ih => rw [List.foldr_cons, ih, List.all_cons]))
@@ -49,32 +56,38 @@ theorem allSlotT_keeps (qs : TmsIn .bool t) : (allSlotT S qs).Keeps fun X r => �
 theorem sumSlotT_keeps (qs : TmsIn .int t) : (sumSlotT S qs).Keeps fun X r =>
     ∀ {α : Type} {E : α → List Val → Prop} {g : α → Int} M sv ys,
     AlignedV X M E (fun y v => v = .int (g y)) S.val qs.val sv ys → X.den M r.id = .int (ys.map g).sum := fun X hX _ E g M sv ys hA =>
-  (foldSlots_keeps (E := E) (V := fun y v => v = .int (g y)) (oneV := fun f q => if f.toBool then q else .int 0) (opV := fun a b => .int (a.toInt + b.toInt)) (φ := .int) (fun y n => g y + n) 0
-    (fun f q => .bind (int_keeps 0) fun h z hz X hX M => by
-      rw [ite_keeps _ _ _ X hX M, hz X ((Build.le _).trans hX) M]; rfl)
-    add_keeps (int_keeps 0) (fun _ _ => by simp [Val.toBool, Val.toInt])
-    (fun y q n h => by subst h; simp [Val.toBool, Val.toInt]) S qs X hX M sv ys hA).trans
+  (foldSlots_keeps (E := E) (V := fun y v => v = .int (g y)) (φ := .int) (fun o => .int (o.elim 0 g)) (fun y n => g y + n) 0
+    (fun f q => .bind (int_keeps 0) fun h z hz X hX M hf => by
+      rw [ite_keeps _ _ _ X hX M, hz X ((Build.le _).trans hX) M, TmIn.lift_id, hf]; rfl)
+    (fun f q => .bind (int_keeps 0) fun h z hz X hX M y hf hq => by
+      rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, hf, hq]; rfl)
+    (fun _ _ X hX M o n ha hb => by rw [add_keeps _ _ X hX M, ha, hb]; cases o <;> simp [Val.toInt])
+    (int_keeps 0) S qs X hX M sv ys hA).trans
     (by rw [List.sum, List.foldr_map])
 end
 
-/-- `allSlotT` holds where each occupied slot's guard does. -/
 theorem allSlotT_holds (S : SlotsIn t ss) (qs : TmsIn .bool t) : (allSlotT S qs).Keeps fun X r => ∀ M,
     X.Holds M r.tm ↔ GuardsHold X M S.val qs.val :=
   (foldT_keeps (V := BothIn (SlotValid) (@Tm.Valid .bool))
     (one := fun x => (not ⟨x.val.1.1.id, x.valid.1.1⟩).bind fun h nf => or nf (TmIn.lift ⟨x.val.2.id, x.valid.2⟩ h))
-    (oneV := fun X M p => .bool (!(X.den M p.1.1.id).toBool || (X.den M p.2.id).toBool))
-    (opV := fun a b => .bool (a.toBool && b.toBool))
-    (fun x => .bind (not_keeps _) fun h c hc X hX M => by
-      rw [or_keeps _ _ X hX M, hc X ((Build.le _).trans hX) M]; rfl)
-    and_keeps (lit_keeps true) _ (zip_valid S.valid qs.valid)).mono fun X _ h M => by
-      refine (iff_of_eq (congrArg (Val.toBool · = true) (h M))).trans ?_
+    (One := fun X M p b => (!(X.den M p.1.1.id).toBool || (X.den M p.2.id).toBool) = b) (Z := fun v b => v.toBool = b)
+    (A := fun v b => v.toBool = b) (c := (· && ·)) (k := true)
+    (fun x => .bind (not_keeps _) fun h c hc X hX M b hb => by
+      rw [← hb, Bool.eq_iff_iff, Bool.or_eq_true, ← toBool_bool (!_), ← hc X ((Build.le _).trans hX) M]
+      exact or_holds _ _ X hX M)
+    (fun _ _ X hX M b c hb hc => by
+      rw [← hb, ← hc, Bool.eq_iff_iff, Bool.and_eq_true]; exact and_holds _ _ X hX M)
+    ((lit_keeps true).mono fun _ _ h M => congrArg Val.toBool (h M)) _ (zip_valid S.valid qs.valid)).mono fun X _ h M => by
+      refine (iff_of_eq (congrArg (· = true) (h M _ (Ir.forall2_map_right (R := Eq)
+        (fun p => !(X.den M p.1.1.id).toBool || (X.den M p.2.id).toBool) (fun _ _ h => h ▸ rfl)
+        (Ir.forall2_refl_of fun _ _ => rfl))))).trans ?_
       generalize S.val = S; generalize qs.val = qs
       induction S generalizing qs with
       | nil => simp [GuardsHold, Val.toBool]
       | cons sl S ih => cases qs with
         | nil => simp [GuardsHold, Val.toBool]
         | cons q qs =>
-          simp only [List.zip_cons_cons, List.foldr_cons, GuardsHold, toBool_bool, Bool.and_eq_true, ← ih qs]
+          simp only [List.zip_cons_cons, List.foldr_cons, GuardsHold, List.map_cons, Bool.and_eq_true, ← ih qs]
           refine and_congr ?_ Iff.rfl
           cases (X.den M sl.1.id).toBool <;> cases (X.den M q.id).toBool <;> simp
 
@@ -97,14 +110,14 @@ theorem filterSlots_keeps : {t : TermTable} → (S : List (Slot ss)) →
     refine .bind (and_keeps _ _) fun h1 c hc => .bind (filterSlots_keeps S qs _ _) fun h2 r hr X hX => ?_
     replace hX := (Build.le _).trans hX
     refine ⟨fun h => congrArg (· + 1) ((hr X hX).1 (by simpa using h)), fun {α E P} M sv ys hA => ?_⟩
-    have ec := hc X (by le_chain) M
+    have ec := @hc X (by le_chain) M
     match sv, ys, hA with
     | (false, vs) :: sv, ys, ⟨hf, hx, hA⟩ =>
       obtain ⟨sv', h1', h2', h3'⟩ := (hr X hX).2 M sv ys hA
-      exact ⟨(false, vs) :: sv', ⟨by rw [show X.den M c.tm.id = _ from ec, hf]; rfl, hx, h1'⟩, by simpa [Holds2, occupied] using h2', by simp [h3']⟩
+      exact ⟨(false, vs) :: sv', ⟨ec (q := false) hf (nomatch ·), hx, h1'⟩, by simpa [Holds2, occupied] using h2', by simp [h3']⟩
     | (true, vs) :: sv, y :: ys, ⟨hf, hx, he, hqy, hA⟩ =>
       obtain ⟨sv', h1', h2', h3'⟩ := (hr X hX).2 M sv ys hA
-      refine ⟨(P y, vs) :: sv', ⟨by rw [show X.den M c.tm.id = _ from ec, hf, hqy]; rfl, hx, h1'⟩, ?_, by simp [h3']⟩
+      refine ⟨(P y, vs) :: sv', ⟨ec hf fun _ => hqy, hx, h1'⟩, ?_, by simp [h3']⟩
       cases hP : P y <;> simp only [Holds2, occupied, List.filter_cons, hP] at h2' ⊢
       · simpa using h2'
       · simpa [Ir.Forall2] using ⟨he, h2'⟩
@@ -150,12 +163,13 @@ theorem insertSlots_keeps : {t : TermTable} → (x : ItemsIn t ss) → (p : TmIn
     match sv, hSd with
     | (b, vs) :: sv, ⟨hf, hy, hSd⟩ =>
       have e1 := hnf X (by le_chain) M
-      have e2 := hhere X (by le_chain) M
-      have e3 := hpf X (by le_chain) M
-      have e4 := hf' X (by le_chain) M
+      rw [hf] at e1
+      have e2 := hhere X (by le_chain) M hpb fun _ => e1
+      have e3 := hpf X (by le_chain) M hpb fun _ => hf
+      have e4 := hf' X (by le_chain) M hf fun _ => e2
       have e5 := hys X (by le_chain) M
       dsimp only [TmIn.lift_id, In.lift] at e1 e2 e3 e4 e5 hr
-      rw [hf] at e1 e3 e4; rw [hpb] at e2 e3; rw [e1] at e2; rw [e2] at e4; simp only [e2, hy] at e5
+      simp only [e2, hy] at e5
       obtain ⟨r1, r2⟩ := hr.2 M sv (pb && b) e3 hSd
       exact ⟨⟨e4, e5, r1⟩, r2⟩
 
@@ -220,7 +234,7 @@ theorem moveAll_keeps {α : Type} (E : α → List Val → Prop) (d dt : Nat) : 
     rw [moveAll]
     refine .bind (insertSlots_keeps _ _ _ _) fun h1 r hr => .bind (slotsTerm_keeps _) fun h2 c hc =>
       .bind (slotsOf_keeps _) fun h3 U2 hU2 => .bind (moveAll_keeps E d dt _ S _) fun h4 q hq =>
-      .bind (not_keeps _) fun h5 np hnp => .bind (and_keeps _ _) fun h6 o ho X hX => ?_
+      .bind (not_holds _) fun h5 np hnp => .bind (and_holds _ _) fun h6 o ho X hX => ?_
     obtain ⟨hl, hr⟩ := hr X (by le_chain)
     have hq := hq X (by le_chain)
     have key : ∀ M b vs tv, X.den M sl.1.id = .bool b → sl.2.dens X M = vs → SlotsDen X M U.val tv →
@@ -233,9 +247,9 @@ theorem moveAll_keeps {α : Type} (E : α → List Val → Prop) (d dt : Nat) : 
       rw [hx] at e1 e2
       obtain ⟨hl1, hw1⟩ := insertVals_length vs ss.length hvs b tv htw
       refine ⟨hl1, hw1, (hU2 X (by le_chain)).2 M _ (hc X (by le_chain) M _ e1) (by rw [hl1, ← slotsDen_length hT, hl]) hw1, ?_⟩
-      have ho := ho X (by le_chain) M
-      rw [hnp X (by le_chain) M, TmIn.lift_id, e2] at ho
-      simp only [TermTable.Holds, TmIn.tm, ho, TmIn.lift_id, Val.toBool, Bool.and_eq_true, Bool.not_eq_true']
+      rw [ho X (by le_chain) M]
+      refine and_congr ((hnp X (by le_chain) M).trans ?_) .rfl
+      simp only [TermTable.Holds, TmIn.tm, TmIn.lift_id, e2, Val.toBool, Bool.not_eq_true]
     refine ⟨fun M sv ys tv zs hSd hw hy hT htw hz ho => ?_, fun M sv tv hSd hw hT htw => ?_⟩ <;>
       match sv, hSd with | (b, vs) :: sv, ⟨hf, hx, hSd⟩ => ?_
     all_goals

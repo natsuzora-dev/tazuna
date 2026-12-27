@@ -182,7 +182,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
       rw [hrules.2 hc1]
       refine imp_congr_right fun _ => ?_
       rw [hrestH, D.1]
-      have R := D.2
+      have R := D.2.1
       have E := D.1
       revert R E
       cases hdv : (v.commands.get i).decide.fn ((Step.ctx s s.data caller payload), ()) with
@@ -230,7 +230,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
     | nil =>
       simp only
       obtain ⟨hcd, hct⟩ := hrestH.1 (hc'.2 (hbroken.trans hb))
-      have R := D.2 hcd
+      have R := D.2.1 hcd
       revert R
       cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data caller payload, ()) with
       | inr qq =>
@@ -271,7 +271,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
       | cons r rs => rw [Step.admit, Ty.eqWith_eq, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' := hgH.1 hc (hokH.2 hin)
     obtain ⟨hcd, -⟩ := hrestH.1 (hc'.2 ((hrules.2 hc'.1).trans hb))
-    have R := D.2 hcd
+    have R := D.2.1 hcd
     revert R hex
     cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data caller payload, ()) with
     | inr qq =>

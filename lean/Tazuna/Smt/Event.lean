@@ -9,13 +9,12 @@ open Tazuna.Ir
 section
 variable (L : Layout T) 
 
-/-- An outside event's step: the second half after the event as the service's own, and its condition. -/
 def encodeEvent {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (i : Fin v.subscriptions.length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (sv : TmIn t (L.sort (v.subscriptions.get i).event)) :
     Build t (fun u => FinishIn L v lf u × StepCondIn u) :=
   have hw := senv.ok.code.wraps _ (PerItem.get_mem _ i)
-  (HandlerDef.callOpenIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
+  (HandlerDef.callIn hw h0 ⟨(sv.tm, ()), sv.valid, trivial⟩).bind fun h1 wr =>
   (G.lit true).bind fun h2 f =>
   (G.int 0).bind fun h3 q =>
   have hev3 : SlotsValid _ ([(f.tm, wr.1.tm, ())] : List (Slot [L.sort v.event])) :=
@@ -56,7 +55,7 @@ theorem encodeEvent_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
         (X.Holds M r.2.full.tm → Finished X M L lf r.1.val s { state := s } (step v s (.event i value))) ∧
         (X.Holds M r.2.full.tm → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   unfold encodeEvent
-  refine Build.Keeps.bind (HandlerDef.callOpenIn_exact (senv.ok.code.wraps _ (PerItem.get_mem _ i))
+  refine Build.Keeps.bind (HandlerDef.callIn_exact (senv.ok.code.wraps _ (PerItem.get_mem _ i))
     v.event_isStructureFree h0 _) fun {t1} h1 wr hwr => ?_
   refine Build.Keeps.bind (G.lit_keeps _) fun {t2} h2 f hf => ?_
   refine Build.Keeps.bind (G.int_keeps _) fun {t3} h3 q hq => ?_

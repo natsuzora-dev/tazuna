@@ -167,10 +167,11 @@ theorem lexT_keeps {t : TermTable} (a b : LtLe t) : (lexT a b).Keeps fun X p =>
   refine .bind (G.or_keeps _ _) fun h4 r1 hr1 => ?_
   refine .bind (G.and_keeps _ _) fun h5 e2 he2 => ?_
   refine .bind (G.or_keeps _ _) fun h6 r2 hr2 X hX M o o' hA hB => ?_
-  unfold OrdDen at hA hB ⊢
-  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr2 X hX M, he1 X (by le_chain) M,
-    he2 X (by le_chain) M, he X (by le_chain) M, hn X (by le_chain) M, hA.1, hA.2, hB.1, hB.2]
-  cases o <;> cases o' <;> exact ⟨rfl, rfl⟩
+  have en := (hn X (by le_chain) M).trans (by rw [hA.1])
+  have ee := he X (by le_chain) M hA.2 fun _ => en
+  have e1 := hr1 X (by le_chain) M hA.1 fun _ => he1 X (by le_chain) M ee fun _ => hB.1
+  have e2 := hr2 X hX M hA.1 fun _ => he2 X (by le_chain) M ee fun _ => hB.2
+  refine ⟨e1.trans ?_, e2.trans ?_⟩ <;> cases o <;> cases o' <;> rfl
 
 theorem erl_compare (a b : ErlangTerm) : compare a b = ErlangTerm.cmp a b := rfl
 
@@ -211,8 +212,9 @@ theorem strOrd_keeps {t : TermTable} (x y : TmIn t .str) : (strOrd t x y).Keeps 
   refine .bind (G.slt_keeps _ _) fun h1 r1 hr1 => .bind (G.eq_keeps _ _) fun h2 r2 hr2 =>
     .bind (G.or_keeps _ _) fun h3 r3 hr3 X hX M a b ha hb => ?_
   unfold OrdDen
-  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M, hr3 X hX M, hr2 X (by le_chain) M, ha, hb]
-  simp only [Val.toStr, ErlangTerm.cmp_bin, (string_cmp a.1 b.1).1, (string_cmp a.1 b.1).2, val_str_beq, Val.toBool]
+  simp only [Build.pure, TmIn.lift_id, hr1 X (by le_chain) M,
+    hr3 X hX M (hr1 X (by le_chain) M) fun _ => hr2 X (by le_chain) M, ha, hb]
+  simp only [Val.toStr, ErlangTerm.cmp_bin, (string_cmp a.1 b.1).1, (string_cmp a.1 b.1).2, val_str_beq]
   refine ⟨rfl, ?_⟩
   congr 1
 

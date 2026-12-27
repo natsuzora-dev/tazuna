@@ -197,7 +197,6 @@ section
 variable {T : Ir.Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
 
-/-- A question about a target whose goal folds to `false` fails in every model. -/
 theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) :
@@ -207,7 +206,7 @@ theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L
   · cases hd
   · rw [List.getElem?_zip_eq_some] at hj
     obtain ⟨-, hf⟩ := hj
-    rw [KindTable.falses, TermTable.falses_eq, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
+    rw [KindTable.falses, TermTable.falses, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
     obtain ⟨x, hx, rfl⟩ := hf
     refine ⟨x.2, ?_, TermTable.not_holds_of_folds hd M⟩
     simp only [QuestionEnv.script, QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,

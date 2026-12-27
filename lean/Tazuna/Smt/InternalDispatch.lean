@@ -230,7 +230,7 @@ def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v l
   (gateOwns (c.lift (by le_chain)) (a.done.owns.lift (by le_chain))).bind fun h6 owns =>
   (G.ite (c.lift (by le_chain)) (a.done.running.queued.lift (by le_chain)) (b.done.running.queued.lift (by le_chain))).bind
     fun h7 queued =>
-  (G.gate (fun sl => sl) (fun sl g => (g, sl.2)) (fun _ _ => rfl) (c.lift (by le_chain))
+  (G.gateSlots (c.lift (by le_chain))
     ⟨a.val.done.events, a.valid.done.events.le (by le_chain)⟩).bind fun h8 events =>
   (G.ite (c.lift (by le_chain)) (a.fresh.lift (by le_chain)) (b.fresh.lift (by le_chain))).bind fun {u} h9 fresh =>
   have hbu : b.val.done.Valid u := b.valid.done.le (by le_chain)
@@ -242,8 +242,6 @@ def StepTermsIn.pick {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v l
       AllIn.append_iff.2 ⟨owns.valid.le (by le_chain), hbu.owns⟩,
       AllIn.append_iff.2 ⟨events.valid.le h9, hbu.events⟩⟩, fresh.valid⟩
 
-/-- Where `c` holds the pick agrees with `a`, given that `b` adds nothing; elsewhere it agrees with `b`, and adds
-nothing more than `b` does. -/
 theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTermsIn L v lf t) :
     (StepTermsIn.pick c a b).Keeps fun X r => ∀ M,
       (X.den M c.id = .bool true → b.val.Quiet X M L → Agrees X M L r.val a.val) ∧
@@ -256,7 +254,7 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   refine Build.Keeps.bind (gatePending_keeps _ _) fun h5 news hw => ?_
   refine Build.Keeps.bind (gateOwns_keeps _ _) fun h6 owns ho => ?_
   refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h7 queued hq => ?_
-  refine Build.Keeps.bind (G.gate_keeps _ _ _ _ _) fun h8 events he => ?_
+  refine Build.Keeps.bind (G.gateSlots_keeps _ _) fun h8 events he => ?_
   refine Build.Keeps.bind (G.ite_keeps _ _ _) fun h9 fresh hr X hX M => ?_
   replace hf := hf X (by le_chain) M
   replace hd := hd X (by le_chain) M
@@ -265,7 +263,7 @@ theorem StepTermsIn.pick_keeps {t : TermTable} (c : TmIn t .bool) (a b : StepTer
   replace hw := hw X (by le_chain)
   replace ho := ho X (by le_chain)
   replace hq := hq X (by le_chain) M
-  replace he : Gated X _ _ _ := List.map_id a.val.done.events ▸ List.map_id events.1 ▸ he X (by le_chain)
+  replace he := he X (by le_chain)
   replace hr := hr X hX M
   dsimp only [Build.pure, TmIn.lift_id, TmIn.lift_tm, In.lift, id] at *
   refine ⟨fun hc hb => ?_, fun hc => ?_⟩ <;>
@@ -417,13 +415,13 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
     refine Build.Keeps.bind (encodeOwnCommand_keeps chk senv x hx hok.code.1 _ _ hok.onResponse _ _ _ _ _ _)
       fun {t4} h4 oc hoc => ?_
     refine Build.Keeps.bind (RulesIn.all_holds _) fun {t5} h5 ae hae => ?_
-    refine Build.Keeps.bind (G.not_holds _) fun {t6} h6 ne hne => ?_
-    refine Build.Keeps.bind (G.and_holds _ _) fun {t7} h7 bad hbad => ?_
-    refine Build.Keeps.bind (G.not_holds _) fun {t8} h8 nc hnc => ?_
+    refine Build.Keeps.bind ((G.not_holds _).and (G.not_keeps _)) fun {t6} h6 ne hne => ?_
+    refine Build.Keeps.bind ((G.and_holds _ _).and (G.and_keeps _ _)) fun {t7} h7 bad hbad => ?_
+    refine Build.Keeps.bind ((G.not_holds _).and (G.not_keeps _)) fun {t8} h8 nc hnc => ?_
     refine Build.Keeps.bind (RulesIn.all_holds _) fun {t9} h9 ar har => ?_
-    refine Build.Keeps.bind (G.not_holds _) fun {t10} h10 nr hnr => ?_
-    refine Build.Keeps.bind (G.or_holds _ _) fun {t11} h11 o1 ho1 => ?_
-    refine Build.Keeps.bind (G.or_keeps _ _) fun {t12} h12 fl hfl => ?_
+    refine Build.Keeps.bind ((G.not_holds _).and (G.not_keeps _)) fun {t10} h10 nr hnr => ?_
+    refine Build.Keeps.bind ((G.or_holds _ _).and (G.or_keeps _ _)) fun {t11} h11 o1 ho1 => ?_
+    refine Build.Keeps.bind ((G.or_holds _ _).and (G.or_keeps _ _)) fun {t12} h12 fl hfl => ?_
     refine Build.Keeps.bind (G.int_keeps _) fun {t13} h13 one hone => ?_
     refine Build.Keeps.bind (G.add_keeps _ _) fun {t14} h14 f1 hf1 => fun X hX => ?_
     dsimp only [Build.pure] at hX ⊢
@@ -438,14 +436,17 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
       have hfr : X.den M fresh.id = _ := hat.fresh
       rw [hf1 X hX M, TmIn.lift_id, hfr, hone X (by le_chain) M]; rfl
     have hfault : ∀ (hc : X.den M o.callerOk.id = .bool true),
-        X.den M fl.id = .bool ((OwnKindOut.command x.name o).fault? X M).isSome := fun hc => by
-      rw [hfl X (by le_chain) M]
-      congr 1
-      rw [Bool.eq_iff_iff, ← fault_command x.name o hc, Bool.or_eq_true]
-      exact or_congr (hnc X (by le_chain) M) ((ho1 X (by le_chain) M).trans (or_congr
-        ((hnr X (by le_chain) M).trans (not_congr (har X (by le_chain) M)))
-        ((hbad X (by le_chain) M).trans (and_congr_right fun _ =>
-          (hne X (by le_chain) M).trans (not_congr (hae X (by le_chain) M))))))
+        (∃ b, X.den M o.decided.ok.id = .bool b) →
+        X.den M fl.id = .bool ((OwnKindOut.command x.name o).fault? X M).isSome := fun hc ⟨b, hb⟩ => by
+      have hx := (hfl X (by le_chain)).2 M ((hnc X (by le_chain)).2 M) fun _ =>
+        (ho1 X (by le_chain)).2 M ((hnr X (by le_chain)).2 M) fun _ => (hbad X (by le_chain)).2 M hb fun _ =>
+          (hne X (by le_chain)).2 M
+      refine hx.trans (congrArg _ ?_)
+      rw [← toBool_bool (_ || _), ← hx, Bool.eq_iff_iff, ← fault_command x.name o hc]
+      exact ((hfl X (by le_chain)).1 M).trans (or_congr ((hnc X (by le_chain)).1 M) (((ho1 X (by le_chain)).1 M).trans (or_congr
+        (((hnr X (by le_chain)).1 M).trans (not_congr (har X (by le_chain) M)))
+        (((hbad X (by le_chain)).1 M).trans (and_congr_right fun _ =>
+          ((hne X (by le_chain)).1 M).trans (not_congr (hae X (by le_chain) M)))))))
     obtain ⟨xo, hxok⟩ := xo
     obtain ⟨value, oenv, ⟨⟩⟩ := y
     obtain rfl : xo = _ := hxo
@@ -466,8 +467,8 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
       exact relStructureFree_up _ _ _ _ hvi
     have E := hoX M hfV hfD hfE hfA a value oenv hσR f1.tm q0 hat hpay hf1d
     simp only
-    refine ⟨E.2.1, fun hc => ⟨hfault E.1, ?_⟩⟩
-    have H := E.2.2 hc
+    refine ⟨E.2.1, fun hc => ⟨hfault E.1 E.2.2.2, ?_⟩⟩
+    have H := E.2.2.1 hc
     simp only [OwnKindOut.fault?]
     split at H
     · rename_i n ns hb

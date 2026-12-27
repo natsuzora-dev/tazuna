@@ -320,7 +320,7 @@ where
     atomsOf h .wf (.refl t) (.var _ k)
   both {t : TermTable} (a : Build t (TmIn · .bool)) (b : {u : TermTable} → Build u (TmIn · .bool)) :
       Build t (TmIn · .bool) :=
-    a.bind fun _ a => b.bind fun h2 b => G.andT (a.lift h2) b
+    a.bind fun _ a => b.bind fun h2 b => G.and (a.lift h2) b
 
 section
 variable {M : SolverModel}
@@ -355,8 +355,8 @@ theorem SymInput.wfT.both_keeps {t : TermTable} {a : Build t (TmIn · .bool)}
   unfold SymInput.wfT.both
   refine Build.Keeps.bind ha fun h1 a ha => ?_
   refine Build.Keeps.bind hb fun h2 b hb => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  have l2 := (G.andT _ _).le.trans hX
+  refine (G.and_holds _ _).mono fun X hX hc M => ?_
+  have l2 := (G.and _ _).le.trans hX
   have ha := ha X (by le_chain) M
   have hb := hb X l2 M
   rw [hc M, TmIn.lift_tm]

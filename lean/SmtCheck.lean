@@ -389,14 +389,12 @@ def ownKindsCheck (s : Steps) : IO Bool := do
       IO.println s!"smt-check: own kinds of {service}: {owns}, want {want}"; ok := false
   return ok
 
-/-- The chain's levels each hold two equal terms built apart. What reads a script's terms once reads them so here
-too: the script's text and abstract variant, and the constant check and a model's value of the assertion. None where
-the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
+/-- None where the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
-  let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun (⟨t, s⟩, base) =>
+  let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun ⟨t, s⟩ =>
     ((s.written []).printed.scope.defs.size,
       ((s.written []).absPrefix [] (t.litsAdd .empty s.asserts s.valid).sorted).isSome,
-      s.asserts.attach.map (fun x => t.foldsFalse x.1 (s.valid x.1 x.2)), s.asserts.map (t.denOf rowModel ·.id) == [t.denOf rowModel base.id])
+      s.asserts.map t.foldsFalse, s.asserts.map (t.denOf rowModel ·.id) == [.bool true])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
@@ -410,7 +408,7 @@ def reshareCheck (depth : Nat) : IO (Option Bool) := do
   if constant != [false] then
     IO.println "smt-check: re-shared chain: the constant check calls an assertion over a variable false"; return some false
   if !valued then
-    IO.println "smt-check: re-shared chain: the assertion's value differs from its base's"; return some false
+    IO.println "smt-check: re-shared chain: the assertion does not hold in a model"; return some false
   return some true
 
 def layoutCheck (solver : Solver) : IO Bool := do

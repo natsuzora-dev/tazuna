@@ -63,12 +63,11 @@ theorem placed_keeps {F : TermTable → Type} {pl : NodeRef} {x : BuildE t F} {Q
   · exact fun _ _ _ h => nomatch h
   · exact h
 
-/-- What a build under two conditions, then their conjunction, claims. -/
 theorem and_then {F : TermTable → Type} {a b : TmIn t .bool} {k : {u : TermTable} → t.Le u → TmIn u .bool → F u}
     {Q : {u : TermTable} → TermTable → F u → Prop}
     (h : ∀ {u} (hu : t.Le u) c X, u.Le X → (X.Holds M c.tm ↔ X.Holds M a.tm ∧ X.Holds M b.tm) → Q X (k hu c)) :
-    KeepsOk (ofG ((G.andT a b).bind fun hu c => .pure (k hu c))) Q :=
-  .ofG (.bind (G.andT_holds a b) fun hu c hc X hX => h hu c X hX (hc X hX M))
+    KeepsOk (ofG ((G.and a b).bind fun hu c => .pure (k hu c))) Q :=
+  .ofG (.bind (G.and_holds a b) fun hu c hc X hX => h hu c X hX (hc X hX M))
 
 theorem Holds.at {u X : TermTable} (c : TmIn u .bool) (h : u.Le X) : X.Holds M c.tm ↔ u.Holds M c.tm := TermTable.Holds.le h c.valid.1
 
@@ -100,9 +99,9 @@ theorem encodeBin_keeps {a b c : Ty} (op : BinOp T a b c) (x : CodeIn L a t) (y 
   | gt => exact (int2_keeps (T := T) (r := .bool) (x := y) (y := x) (fun v w => Ty.ofBool (intLt v w)) fun X hX v w hv hw => (relV_bool _ _).2 (by rw [lt_keeps _ _ X hX M, hv, hw, toBool_ofBool]; rfl)).mono fun _ _ _ h v w hv hw => h w v hw hv
   | ge => exact (int2_keeps (T := T) (r := .bool) (x := y) (y := x) (fun v w => Ty.ofBool (intLe v w)) fun X hX v w hv hw => (relV_bool _ _).2 (by rw [le_keeps _ _ X hX M, hv, hw, toBool_ofBool]; rfl)).mono fun _ _ _ h v w hv hw => h w v hw hv
   | and => exact .ofG (.bind (and_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by
-      rw [hz X hX M, Rel.bool hv (by le_chain), Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool]; rfl)))
+      rw [hz X hX M (Rel.bool hv (by le_chain)) fun _ => Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool])))
   | or => exact .ofG (.bind (or_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((relV_bool _ _).2 (by
-      rw [hz X hX M, Rel.bool hv (by le_chain), Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool]; rfl)))
+      rw [hz X hX M (Rel.bool hv (by le_chain)) fun _ => Rel.bool hw (by le_chain), BinOp.eval, toBool_ofBool])))
   | concat => exact .ofG (.bind (cat_keeps _ _) fun hu _ hz X hX v w hv hw => (rel_ofTerm (h := rfl) hX).2 ((RelWith_str L).2 (by
       rw [hz X hX M, Rel.str hv (by le_chain), Rel.str hw (by le_chain)]; rfl)))
   | eq h =>

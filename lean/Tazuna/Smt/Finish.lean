@@ -13,17 +13,16 @@ open Tazuna.Ir
 section
 variable (L : Layout T)
 
-/-- Whether each machine's instances function fits at the data. -/
 def instFitsT {d e : Ty} {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TmIn t (L.sort d) → Build t (TmIn · .bool)
   | [], .nil, _, _, _, _ => G.lit true
   | m :: ms, .cons me mes, hme, _, h0, data =>
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).code.react.instances
     (HandlerDef.callIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 o =>
-    (G.andT ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ o.2).bind fun h2 a =>
+    (G.and ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ o.2).bind fun h2 a =>
     (instFitsT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain) (data.lift (by le_chain))).bind
       fun h3 r =>
-    G.andT (a.lift h3) r
+    G.and (a.lift h3) r
 
 end
 
@@ -46,9 +45,9 @@ theorem instFitsT_keeps {d e : Ty} (hd : d.isStructureFree T = true) {X0 : TermT
     unfold instFitsT
     have hic : me.code.instances.Ok X0 m.instances.toClosure := (hme ⟨m, me⟩ List.mem_cons_self).code.react.instances
     refine Build.Keeps.bind (HandlerDef.callIn_exact hic (by simp [m.key_isStructureFree]) h0 _) fun h1 o ho => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a ha => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h2 a ha => ?_
     refine Build.Keeps.bind (instFitsT_keeps hd ms mes _ _ _) fun h3 r hr => ?_
-    refine (G.andT_holds _ _).mono fun X hX hc M dat hdat => ?_
+    refine (G.and_holds _ _).mono fun X hX hc M dat hdat => ?_
     have l3 := (Build.le _).trans hX
     have hfX : X.Holds M me.code.instances.fits ↔ (m.instances.toClosure.fits L.count).1 :=
       ((hic.le (show X0.Le X by le_chain)).means M).1
@@ -111,7 +110,7 @@ def encodeFinish {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
   (boundsT L (done.running.data.lift (by le_chain))
     (done.running.tables.lift (by le_chain))).bind fun {t7} h7 cb =>
   (SettleIn.faultT (sc.1.lift (by le_chain))).bind fun {t8} h8 ft =>
-  (G.andT (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t9} h9 a1 =>
+  (G.and (cf.lift (by le_chain)) (cb.lift (by le_chain))).bind fun {t9} h9 a1 =>
   (StepCondIn.withRules (rk.2.lift (by le_chain)) (ri.2.lift (by le_chain)) a1).bind fun {t10} h10 k1 =>
   (k1.and (pp.2.lift (by le_chain))).bind fun {t11} h11 k2 =>
   (k2.whenNot (ft.lift (by le_chain))).bind fun {t12} h12 k3 =>
@@ -202,7 +201,7 @@ theorem encodeFinish_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
   refine Build.Keeps.bind (instFitsT_keeps v.data_isStructureFree _ _ _ _ _) fun {t6} h6 cf hcf => ?_
   refine Build.Keeps.bind (boundsT_keeps _ _) fun {t7} h7 cb hcb => ?_
   refine Build.Keeps.bind (SettleIn.faultT_holds _) fun {t8} h8 ft hft => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 a1 ha1 => ?_
   refine Build.Keeps.bind (StepCondIn.withRules_holds _ _ _) fun {t10} h10 k1 hk1 => ?_
   refine Build.Keeps.bind (StepCondIn.and_holds _ _) fun {t11} h11 k2 hk2 => ?_
   refine Build.Keeps.bind (StepCondIn.whenNot_holds _ _) fun {t12} h12 k3 hk3 => ?_

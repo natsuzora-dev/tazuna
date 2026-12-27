@@ -688,7 +688,7 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
           obtain ⟨e1, e2⟩ := e
           rw [← e2] at hs
           obtain ⟨s0, hs0, rfl⟩ := Option.map_eq_some_iff.1 hs
-          rw [← e1, TermTable.node_typed hi q hq s0 hs0]
+          rw [← e1, TermTable.wants_sorts (TermTable.get?_node hi) (.refl _) q hq s0 hs0]
         match s1.tab.mk (c.setKids cs hl) ha with
         | ⟨(tab', j), hle, hget⟩ =>
           have he : Term.scodeS dts vars lit pars (E.unfold i) = some (tab'.unfold j) := by

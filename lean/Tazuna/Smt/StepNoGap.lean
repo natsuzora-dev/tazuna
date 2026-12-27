@@ -12,7 +12,6 @@ section
 variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)}
     {H : List HandleSite}
 
-/-- A handler's definition fails only where its closure's body has a reportable gap. -/
 theorem _root_.Tazuna.Ir.Closure.define_sound {ps : List Ty} {r : Ty} {f : Closure T (.fn ps r)}
     {hps : ps.all Ty.termCoded = true} {hr : r.termCoded = true} {t : TermTable} {gs : GlobalTable L t}
     (hf : SoundG W (fun o => CodeOk W L P ds H (.fn ps r) o.1.val) (f.body gs))
@@ -20,7 +19,7 @@ theorem _root_.Tazuna.Ir.Closure.define_sound {ps : List Ty} {r : Ty} {f : Closu
     (hra : Avail L T r) : GapsOk W (f.define gs hps hr) :=
   gapsOk_sure (p := fun _ => True) (soundG_bind hf fun _ s hs => soundG_after fun h1 xs =>
     soundG_bind (hs _ (s.1.up h1).valid xs.1 (codesOk_terms (termsCoded_of_all hps) hp _) hra) fun _ _ _ =>
-      soundG_after fun _ _ => soundG_pure trivial)
+      soundG_pure trivial)
 
 theorem ruleCodes_sound {a : Ty} {ha : a.termCoded = true} (hta : Avail L T a) : {rs : List (RuleV T a)} →
     (∀ r ∈ rs, ∀ {t : TermTable} {gs : GlobalTable L t}, SoundG W (fun o => CodeOk W L P ds H _ o.1.val) (r.holds.body gs)) →

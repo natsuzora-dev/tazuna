@@ -1,7 +1,5 @@
 import Tazuna.Smt.EncodeRelThm
-import Tazuna.Smt.Known
-
-/-! Slots read and collections built from handles typed by their table. -/
+import Tazuna.Smt.Slots
 
 namespace Tazuna.Smt
 open Tazuna.Ir (Forall2)
@@ -43,19 +41,26 @@ theorem gate_true {f : Tm .bool} (hf : X.den M f.id = .bool true) : {S S' : List
     {sv : List (Bool × List Val)} → SlotsDen X M S sv → SlotsDen X M S' sv
   | [], [], _, [], _ => trivial
   | _ :: _, _ :: _, ⟨⟨hx, hg⟩, hS⟩, (_, _) :: _, ⟨hgb, hxs, hS'⟩ =>
-    ⟨by rw [hg M, hf, hgb]; rfl, by rw [hx]; exact hxs, gate_true hf hS hS'⟩
+    ⟨hg M hf fun _ => hgb, by rw [hx]; exact hxs, gate_true hf hS hS'⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 theorem gate_false {f : Tm .bool} (hf : X.den M f.id = .bool false) : {S S' : List (Slot ss)} → Gated X f S S' →
     SlotsDen X M S' (S.map fun sl => (false, sl.2.dens X M))
   | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨⟨hx, hg⟩, hS⟩ => ⟨by rw [hg M, hf]; rfl, by rw [hx], gate_false hf hS⟩
+  | _ :: _, _ :: _, ⟨⟨hx, hg⟩, hS⟩ => ⟨hg M (q := false) hf (nomatch ·), by rw [hx], gate_false hf hS⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem occupied_false {α : Type} (g : α → List Val) (S : List α) : occupied (S.map fun a => (false, g a)) = [] := by
   induction S <;> simp [occupied]
 
 end
+
+theorem SlotsDen.holds2 {ss : List SmtSort} {T : TermTable} {M : SolverModel} {α : Type} {E : α → List Val → Prop}
+    {ys : List α} {S : List (Slot ss)} {sv : List (Bool × List Val)}
+    (h : ∃ sv', SlotsDen T M S sv' ∧ occupied sv' = occupied sv) (hh : Holds2 E ys sv) :
+    ∃ sv', SlotsDen T M S sv' ∧ Holds2 E ys sv' := by
+  obtain ⟨sv', h1, h2⟩ := h
+  exact ⟨sv', h1, by unfold Holds2 at hh ⊢; rw [h2]; exact hh⟩
 
 namespace G
 variable {ss : List SmtSort} {t : TermTable} {s r : SmtSort} {β : Type}
@@ -71,18 +76,18 @@ def foldT {V : TermTable → β → Prop} [Stays V] (one : {u : TermTable} → I
 
 theorem foldT_keeps {V : TermTable → β → Prop} [Stays V] {one : {u : TermTable} → In V u → Build u (TmIn · r)}
     {op : {u : TermTable} → TmIn u r → TmIn u r → Build u (TmIn · r)} {base : {u : TermTable} → Build u (TmIn · r)}
-    {oneV : TermTable → SolverModel → β → Val} {opV : Val → Val → Val} {baseV : Val}
-    (hone : ∀ {u} (x : In V u), (one x).Keeps fun X a => ∀ M, X.den M a.id = oneV X M x.val)
-    (hop : ∀ {u} (a b : TmIn u r), (op a b).Keeps fun X c => ∀ M, X.den M c.id = opV (X.den M a.id) (X.den M b.id))
-    (hbase : ∀ {u}, (base (u := u)).Keeps fun X b => ∀ M, X.den M b.id = baseV) :
+    {ζ γ : Type} {One : TermTable → SolverModel → β → ζ → Prop} {Z : Val → ζ → Prop} {A : Val → γ → Prop} {c : ζ → γ → γ}
+    {k : γ} (hone : ∀ {u} (x : In V u), (one x).Keeps fun X a => ∀ M z, One X M x.val z → Z (X.den M a.id) z)
+    (hop : ∀ {u} (a b : TmIn u r), (op a b).Keeps fun X v => ∀ M z n, Z (X.den M a.id) z → A (X.den M b.id) n →
+      A (X.den M v.id) (c z n))
+    (hbase : ∀ {u}, (base (u := u)).Keeps fun X b => ∀ M, A (X.den M b.id) k) :
     {t : TermTable} → (xs : List β) → (h : AllIn V t xs) →
-    (foldT one op base xs h).Keeps fun X a => ∀ M, X.den M a.id = xs.foldr (fun x acc => opV (oneV X M x) acc) baseV
-  | _, [], _ => hbase
-  | _, x :: xs, h => .bind (hone _) fun h1 a ha => .bind (foldT_keeps hone hop hbase xs _) fun h2 b hb X hX M => by
-      have h3 := (Build.le _).trans hX
-      rw [hop _ _ X hX M, List.foldr_cons, ← ha X (by le_chain) M, ← hb X h3 M]; rfl
+    (foldT one op base xs h).Keeps fun X a => ∀ M zs, Forall2 (One X M) xs zs → A (X.den M a.id) (zs.foldr c k)
+  | _, [], _ => hbase.mono fun _ _ h M zs hz => match zs, hz with | [], _ => h M
+  | _, _ :: xs, _ => .bind (hone _) fun _ _ ha => .bind (foldT_keeps hone hop hbase xs _) fun h2 _ hb X hX M zs hz =>
+      match zs, hz with
+      | _ :: _, ⟨hx, hz⟩ => hop _ _ X hX M _ _ (ha X (h2.trans ((Build.le _).trans hX)) M _ hx) (hb X ((Build.le _).trans hX) M _ hz)
 
-/-- `foldT` over the slots with each one's `q`. -/
 def foldSlots (one : {u : TermTable} → TmIn u .bool → TmIn u s → Build u (TmIn · r))
     (op : {u : TermTable} → TmIn u r → TmIn u r → Build u (TmIn · r)) (base : {u : TermTable} → Build u (TmIn · r))
     (S : SlotsIn t ss) (qs : TmsIn s t) : Build t (TmIn · r) :=
@@ -90,35 +95,41 @@ def foldSlots (one : {u : TermTable} → TmIn u .bool → TmIn u s → Build u (
     (fun x => one ⟨x.val.1.1.id, x.valid.1.1⟩ ⟨x.val.2.id, x.valid.2⟩) op base (S.val.zip qs.val)
     (zip_valid S.valid qs.valid)
 
-/-- What `foldSlots` builds from slots standing for `ys`, when a free slot leaves the rest's value and an occupied one
-adds its item's by `c`. -/
+def SlotStands {α : Type} (V : α → Val → Prop) (X : TermTable) (M : SolverModel) (p : Slot ss × Tm s) : Option α → Prop
+  | none => X.den M p.1.1.id = .bool false
+  | some y => X.den M p.1.1.id = .bool true ∧ V y (X.den M p.2.id)
+
+theorem aligned_stands {α γ : Type} {X : TermTable} {M : SolverModel} {E : α → List Val → Prop} {V : α → Val → Prop}
+    (c : α → γ → γ) (k : γ) : {S : List (Slot ss)} → {qs : List (Tm s)} → {sv : List (Bool × List Val)} → {ys : List α} →
+    AlignedV X M E V S qs sv ys → ∃ os, Forall2 (SlotStands V X M) (S.zip qs) os ∧
+      os.foldr (fun o n => o.elim n (c · n)) k = ys.foldr c k
+  | [], [], [], [], _ => ⟨[], trivial, rfl⟩
+  | (_, _) :: _, _ :: _, (false, _) :: _, _, ⟨hf, _, hA⟩ =>
+    have ⟨os, h, e⟩ := aligned_stands c k hA; ⟨none :: os, ⟨hf, h⟩, e⟩
+  | (_, _) :: _, _ :: _, (true, _) :: _, y :: _, ⟨hf, _, _, hq, hA⟩ =>
+    have ⟨os, h, e⟩ := aligned_stands c k hA; ⟨some y :: os, ⟨⟨hf, hq⟩, h⟩, congrArg (c y) e⟩
+
 theorem foldSlots_keeps {α γ : Type} {E : α → List Val → Prop} {V : α → Val → Prop}
     {one : {u : TermTable} → TmIn u .bool → TmIn u s → Build u (TmIn · r)}
     {op : {u : TermTable} → TmIn u r → TmIn u r → Build u (TmIn · r)} {base : {u : TermTable} → Build u (TmIn · r)}
-    {oneV : Val → Val → Val} {opV : Val → Val → Val} {φ : γ → Val} (c : α → γ → γ) (k : γ)
-    (hone : ∀ {u} (f : TmIn u .bool) (q : TmIn u s), (one f q).Keeps fun X a => ∀ M, X.den M a.id = oneV (X.den M f.id) (X.den M q.id))
-    (hop : ∀ {u} (a b : TmIn u r), (op a b).Keeps fun X c => ∀ M, X.den M c.id = opV (X.den M a.id) (X.den M b.id))
-    (hbase : ∀ {u}, (base (u := u)).Keeps fun X b => ∀ M, X.den M b.id = φ k)
-    (free : ∀ q n, opV (oneV (.bool false) q) (φ n) = φ n) (occ : ∀ y q n, V y q → opV (oneV (.bool true) q) (φ n) = φ (c y n))
-    (S : SlotsIn t ss) (qs : TmsIn s t) :
+    {φ : γ → Val} (Z : Option α → Val) (c : α → γ → γ) (k : γ)
+    (free : ∀ {u} (f : TmIn u .bool) (q : TmIn u s), (one f q).Keeps fun X a => ∀ M, X.den M f.id = .bool false →
+      X.den M a.id = Z none)
+    (occ : ∀ {u} (f : TmIn u .bool) (q : TmIn u s), (one f q).Keeps fun X a => ∀ M y, X.den M f.id = .bool true →
+      V y (X.den M q.id) → X.den M a.id = Z (some y))
+    (hop : ∀ {u} (a b : TmIn u r), (op a b).Keeps fun X v => ∀ M o n, X.den M a.id = Z o → X.den M b.id = φ n →
+      X.den M v.id = φ (o.elim n (c · n)))
+    (hbase : ∀ {u}, (base (u := u)).Keeps fun X b => ∀ M, X.den M b.id = φ k) (S : SlotsIn t ss) (qs : TmsIn s t) :
     (foldSlots one op base S qs).Keeps fun X a => ∀ M sv ys, AlignedV X M E V S.val qs.val sv ys →
       X.den M a.id = φ (ys.foldr c k) :=
-  (foldT_keeps (V := BothIn (SlotValid) (@Tm.Valid s))
-    (one := fun x => one ⟨x.val.1.1.id, x.valid.1.1⟩ ⟨x.val.2.id, x.valid.2⟩)
-    (oneV := fun X M p => oneV (X.den M p.1.1.id) (X.den M p.2.id)) (fun _ => hone _ _) hop hbase _
-    (zip_valid S.valid qs.valid)).mono
+  (foldT_keeps (V := BothIn (SlotValid) (@Tm.Valid s)) (One := SlotStands V) (Z := fun v o => v = Z o)
+    (A := fun v n => v = φ n)
+    (fun x X hX M o ho => match o, ho with
+      | none, hf => free _ _ X hX M hf
+      | some y, ⟨hf, hq⟩ => occ _ _ X hX M y hf hq) hop hbase _ (zip_valid S.valid qs.valid)).mono
     fun X _ h M sv ys hA => by
-      rw [h M]
-      generalize S.val = S at hA; generalize qs.val = qs at hA
-      let rec go : (S : List (Slot ss)) → (qs : List (Tm s)) → (sv : List (Bool × List Val)) → (ys : List α) →
-          AlignedV X M E V S qs sv ys → (S.zip qs).foldr
-            (fun p acc => opV (oneV (X.den M p.1.1.id) (X.den M p.2.id)) acc) (φ k) = φ (ys.foldr c k)
-        | [], [], [], [], _ => rfl
-        | (_, _) :: S, _ :: qs, (false, _) :: sv, ys, ⟨hf, _, hA⟩ => by
-          rw [List.zip_cons_cons, List.foldr_cons, go S qs sv ys hA, hf, free]
-        | (_, _) :: S, _ :: qs, (true, _) :: sv, y :: ys, ⟨hf, _, _, hq, hA⟩ => by
-          rw [List.zip_cons_cons, List.foldr_cons, go S qs sv ys hA, hf, occ y _ _ hq]; rfl
-      exact go S qs sv ys hA
+      obtain ⟨os, ho, e⟩ := aligned_stands c k hA
+      exact (h M os ho).trans (congrArg φ e)
 
 def anySlotT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Build t (TmIn · .bool) :=
   foldSlots and or (lit false) S qs
@@ -128,9 +139,11 @@ variable {S : SlotsIn t ss}
 
 theorem anySlotT_keeps (qs : TmsIn .bool t) : (anySlotT S qs).Keeps fun X r => ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} M sv ys,
     Aligned X M E P S.val qs.val sv ys → X.den M r.id = .bool (ys.any P) := fun X hX _ E P M sv ys hA =>
-  (foldSlots_keeps (E := E) (V := fun y v => v = .bool (P y)) (oneV := fun f q => .bool (f.toBool && q.toBool))
-    (opV := fun a b => .bool (a.toBool || b.toBool)) (φ := .bool) (fun y b => P y || b) false and_keeps or_keeps
-    (lit_keeps false) (fun _ _ => rfl) (fun y q n h => by subst h; rfl) S qs X hX M sv ys hA).trans
+  (foldSlots_keeps (E := E) (V := fun y v => v = .bool (P y)) (φ := .bool) (fun o => .bool (o.any P))
+    (fun y b => P y || b) false (fun _ _ X hX M hf => and_keeps _ _ X hX M (q := false) hf (nomatch ·))
+    (fun _ _ X hX M y hf hq => and_keeps _ _ X hX M hf fun _ => hq)
+    (fun _ _ X hX M o n ha hb => (or_keeps _ _ X hX M ha fun _ => hb).trans (by cases o <;> rfl))
+    (lit_keeps false) S qs X hX M sv ys hA).trans
     (congrArg _ (by clear hA; induction ys with
         | nil => rfl
         | cons y ys ih => rw [List.foldr_cons, ih, List.any_cons]))
@@ -172,22 +185,6 @@ theorem slotsTerm_keeps {d dt : Nat} (S : SlotsIn t ss) : (slotsTerm d dt S).Kee
     | x :: xs, (b, vs) :: sv, ⟨hx, hr⟩, ⟨hf, hv, hsv⟩ =>
       simp only [TermTable.dens, List.map_cons] at ih ⊢
       rw [hx M, hf, hv]; exact congrArg _ (ih sv xs (by assumption) (by assumption))
-
-/-- Each occupied slot's `c` holds. -/
-def guardsT (S : SlotsIn t ss) (cs : TmsIn .bool t) : Build t (TmIn · .bool) :=
-  allMap (α := Tm .bool × Tm .bool) (List.zipWith (fun (f, _) c => (f, c)) S.val cs.val) fun h p hp =>
-    have hv : p.1.Valid t ∧ p.2.Valid t := by
-      obtain ⟨sl, hsl, c, hc, rfl⟩ := mem_zipWith_of hp; exact ⟨(S.valid sl hsl).1, cs.valid c hc⟩
-    (not ⟨p.1.id, hv.1.le h⟩).bind fun h1 nf => or nf ⟨p.2.id, hv.2.le (by le_chain)⟩
-
-theorem guardsT_keeps (S : SlotsIn t ss) (cs : TmsIn .bool t) : (guardsT S cs).Keeps fun X r => ∀ M,
-    (X.Holds M r.tm ↔ GuardsHold X M S.val cs.val) := by
-  unfold guardsT allMap
-  refine .bind (mapT_keeps (R := fun p X c => ∀ M, (X.Holds M c ↔ (X.Holds M p.1 → X.Holds M p.2))) _ _
-    fun p hp _ h => .bind (not_holds _) fun h1 nf hnf => (or_holds _ _).mono fun X hX hr M => ?_) fun _ r hr =>
-    (allT_holds _ _).mono fun X hX hc M => ?_
-  · rw [hr M, hnf X ((Build.le _).trans hX) M]; exact ⟨fun h a => h.resolve_left (· a), fun h => (Classical.em _).elim (fun a => .inr (h a)) .inl⟩
-  · rw [hc M]; exact guards_forall2 (Ir.forall2_imp (fun _ _ h => h M) (hr X ((Build.le _).trans hX)))
 
 end G
 
@@ -247,13 +244,14 @@ theorem pickT_keeps {M : SolverModel} {s : SmtSort} {E : α → List Val → Pro
     refine .bind (and_keeps _ _) fun h1 c hc => .bind (pickT_keeps (E := E) (P := P) (V := V) hR _ S _ qs _)
       fun h2 r hr X hX sv ys hA y hy => ?_
     have h3 := (Build.le _).trans hX
-    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, hc X (by le_chain) M]
+    rw [ite_keeps _ _ _ X hX M, TmIn.lift_id]
+    have hc := @hc X (by le_chain) M
     match sv, ys, hA with
     | (false, vs) :: sv, ys, ⟨hf, _, hA⟩ =>
-      simp only [hf, Val.toBool, Bool.false_and]
+      rw [hc (q := false) hf (nomatch ·)]
       exact hr X h3 sv ys hA y hy
     | (true, vs) :: sv, y' :: ys, ⟨hf, hx, he, hqy, hA⟩ =>
-      simp only [hf, hqy, Val.toBool, Bool.true_and]
+      rw [hc hf fun _ => hqy, toBool_bool, Bool.true_and]
       rw [List.find?_cons] at hy
       cases hp : P y' with
       | true =>
@@ -275,121 +273,69 @@ def secondT {u : TermTable} {s s' : SmtSort} (sl : Slot (s :: s' :: ss))
 
 end
 
-/-- Whether some occupied slot's `q` holds, the tests built before their disjunction. -/
-def anyBothT (S : SlotsIn t ss) (qs : TmsIn .bool t) : Build t (TmIn · .bool) :=
-  (mapT (α := Slot ss × Tm .bool) TmIn.plain (S.val.zip qs.val) fun h p hp =>
-    and ⟨p.1.1.id, (S.valid _ (List.of_mem_zip hp).1).1.le h⟩ ⟨p.2.id, (qs.valid _ (List.of_mem_zip hp).2).le h⟩).bind
-    fun _ r => anyT r.val r.valid
-
-theorem anyBothT_keeps (S : SlotsIn t ss) (qs : TmsIn .bool t) : (anyBothT S qs).Keeps fun X r =>
-    ∀ {α : Type} {E : α → List Val → Prop} {P : α → Bool} M sv ys,
-      Aligned X M E P S.val qs.val sv ys → X.den M r.id = .bool (ys.any P) := by
-  refine .bind (mapT_keeps (R := fun (p : Slot ss × Tm .bool) X a => ∀ M, X.den M a.id =
-    .bool ((X.den M p.1.1.id).toBool && (X.den M p.2.id).toBool)) _ _ fun p hp _ h => and_keeps _ _) fun _ as has =>
-    (anyT_keeps _ _).mono fun X hX ha α E P M sv ys hA => (ha M).trans (congrArg _ ?_)
-  have h := has X ((Build.le _).trans hX)
-  generalize S.val = S at hA h; generalize qs.val = qs at hA h; generalize as.val = as at h
-  let rec go : (S : List (Slot ss)) → (qs as : List (Tm .bool)) → (sv : List (Bool × List Val)) → (ys : List α) →
-      Forall2 (fun (p : Slot ss × Tm .bool) a => ∀ M, X.den M a.id =
-        .bool ((X.den M p.1.1.id).toBool && (X.den M p.2.id).toBool)) (S.zip qs) as → Aligned X M E P S qs sv ys →
-      (as.any fun a => (X.den M a.id).toBool) = ys.any P
-    | [], [], [], [], [], _, _ => rfl
-    | (_, _) :: S, _ :: qs, a :: as, (false, _) :: sv, ys, ⟨ha, h⟩, ⟨hf, _, hA⟩ => by
-      rw [List.any_cons, go S qs as sv ys h hA, ha M, hf]; rfl
-    | (_, _) :: S, _ :: qs, a :: as, (true, _) :: sv, y :: ys, ⟨ha, h⟩, ⟨hf, _, _, hq, hA⟩ => by
-      rw [List.any_cons, List.any_cons, go S qs as sv ys h hA, ha M, hf, hq]; rfl
-  exact go S qs as sv ys h hA
-
-/-- Slot `i` of the collection `lst` (datatype `d`, slots of datatype `dt`), read through the constructors it builds. -/
-def knownSlot (d dt i : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Build t (SlotIn · ss) :=
-  (selK d 0 i lst).bind fun _ x => slotK dt ss x
-
-theorem knownSlot_keeps {d dt i : Nat} (lst : TmIn t (.dt d)) : (knownSlot d dt i ss lst).Keeps fun X r =>
-    ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) → vs.length = ss.length →
-      TermTable.SlotReads X M (b, vs) r.slot :=
-  .bind (selK_keeps _) fun _ y hy => (slotK_keeps dt ss y).mono fun X hX h M b vs hv hl => by
-    obtain ⟨hf, hxs⟩ := h M
-    rw [(hy X ((slotK dt ss y).le.trans hX) M).trans hv] at hf hxs
-    refine ⟨hf.trans (by simp), fun hb => (hxs (hf.trans (by simp [show b = true from hb]))).trans ?_⟩
-    rw [sels_ctor M 1 ss.length (by simp [hl]; omega)]
-    simp
-
-/-- The `n` slots of the collection `lst` (datatype `d`, slots of datatype `dt`), as `knownSlot` reads them. -/
-def knownSlotsAll (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Build t (SlotsIn · ss) :=
-  mapT (V := SlotValid) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩)
-    (List.range n) fun h i _ => knownSlot d dt i ss (lst.lift h)
-
-theorem knownSlotsAll_keeps {d dt n : Nat} (lst : TmIn t (.dt d)) :
-    (knownSlotsAll d dt n ss lst).Keeps fun X S => S.val.length = n ∧ ∀ M sv, X.den M lst.id = slotsVal d dt sv →
-      sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) → Forall2 (TermTable.SlotReads X M) sv S.val :=
-  (mapT_keeps (V := SlotValid) (F := (SlotIn · ss))
-    (R := fun i X sl => ∀ M b vs, M.sel d 0 i (X.den M lst.id) = .ctor dt 0 (.bool b :: vs) →
-      vs.length = ss.length → TermTable.SlotReads X M (b, vs) sl) _ _ fun _ _ _ _ => knownSlot_keeps _).mono
-    fun X _ h => ⟨by simpa using (Ir.forall2_length h).symm, fun M sv hv hn hw =>
-      slotReads_of hv hw (by rw [hn]; exact Ir.forall2_imp (fun _ _ h => h M) h)⟩
-
-/-- The slots whose flag is not the literal `false`. -/
 def liveSlots (S : SlotsIn t ss) : SlotsIn t ss :=
-  ⟨S.val.filter fun sl => !TermTable.isFalse t sl.1, fun sl h => S.valid sl (List.mem_filter.1 h).1⟩
+  ⟨S.val.filter fun sl => t.litAt? sl.1.id ≠ some (.bool false), fun sl h => S.valid sl (List.mem_filter.1 h).1⟩
 
-/-- `knownSlotsAll`, the ones whose flag is the literal `false` left out. -/
+theorem liveSlots_den {T : TermTable} (hle : t.Le T) {M : SolverModel} {sv : List (Bool × List Val)} (S : SlotsIn t ss)
+    (h : SlotsDen T M S.val sv) : ∃ sv', SlotsDen T M (liveSlots S).val sv' ∧ occupied sv' = occupied sv := by
+  dsimp only [liveSlots]
+  generalize S.val = S at h
+  let rec go : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen T M S sv →
+      ∃ sv', SlotsDen T M (S.filter fun sl => t.litAt? sl.1.id ≠ some (.bool false)) sv' ∧ occupied sv' = occupied sv
+    | [], [], _ => ⟨[], trivial, rfl⟩
+    | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
+      obtain ⟨sv', h1, h2⟩ := go h
+      rw [List.filter_cons]
+      by_cases hl : t.litAt? f.id = some (.bool false)
+      · simp only [hl, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ite_false]
+        obtain rfl : b = false := by have := hf.symm.trans (TermTable.litAt?_den hle hl M); cases this; rfl
+        exact ⟨sv', h1, by simpa [occupied] using h2⟩
+      · simp only [hl, ne_eq, not_false_eq_true, decide_true, ite_true]
+        exact ⟨(b, vs) :: sv', ⟨hf, hx, h1⟩, by cases b <;> simpa [occupied] using h2⟩
+  exact go h
+
+/-- `heldSlots`, the ones whose flag is the literal `false` left out. -/
 def knownSlots (d dt n : Nat) (ss : List SmtSort) (lst : TmIn t (.dt d)) : Build t (SlotsIn · ss) :=
-  (knownSlotsAll d dt n ss lst).bind fun _ S => .pure (liveSlots S)
+  (heldSlots d dt n ss lst).bind fun _ S => .pure (liveSlots S)
 
 theorem knownSlots_keeps {d dt n : Nat} (lst : TmIn t (.dt d)) :
     (knownSlots d dt n ss lst).Keeps fun X S => ∀ M sv, X.den M lst.id = slotsVal d dt sv → sv.length = n →
       (∀ p ∈ sv, p.2.length = ss.length) → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = occupied sv :=
-  .bind (knownSlotsAll_keeps _) fun _ _ hS X hX M sv hv hn hw => slotReads_live hX ((hS X hX).2 M sv hv hn hw)
+  .bind (heldSlots_keeps _) fun _ S hS X hX M sv hv hn hw => by
+    obtain ⟨sv1, h1, e1⟩ := slotReads_den ((hS X hX).2 M sv hv hn hw)
+    obtain ⟨sv2, h2, e2⟩ := liveSlots_den hX S h1
+    exact ⟨sv2, h2, e2.trans e1⟩
+
+/-- `S`, each flag also requiring `f`. -/
+def gateSlots (f : TmIn t .bool) (S : SlotsIn t ss) : Build t (SlotsIn · ss) :=
+  gate (fun sl => sl) (fun sl g => (g, sl.2)) (fun _ _ => rfl) f S
+
+theorem gateSlots_keeps (f : TmIn t .bool) (S : SlotsIn t ss) :
+    (gateSlots f S).Keeps fun X r => Gated X f.tm S.val r.val :=
+  (gate_keeps _ _ _ f S).mono fun _ _ h => by rwa [List.map_id', List.map_id'] at h
 
 /-- The `n` slots of the collection (datatype `dl`, slots of datatype `dt`) that constructor 0 of `r` (datatype `d`)
 holds first, each flag also requiring that constructor, read as `knownSlots` reads. -/
 def knownOkSlots (d dl dt n : Nat) (ss : List SmtSort) (r : TmIn t (.dt d)) : Build t (SlotsIn · ss) :=
-  (caseK (s := .dt dl) d 0 0 r).bind fun _ c =>
-  (mapT (V := SlotValid) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩)
-    (List.range n) fun h i _ => (knownSlot dl dt i ss (c.2.lift h)).bind fun h1 sl =>
-      (andK (c.1.lift (by le_chain)) sl.flag).bind fun h2 g => .pure ⟨g, sl.items.lift h2⟩).bind fun _ S =>
-  .pure (liveSlots S)
+  (is d 0 r).bind fun h0 ok => (field d 0 0 (r.lift h0)).bind fun h1 c =>
+  (heldSlots dl dt n ss c).bind fun h2 S => (gateSlots (ok.lift (h1.trans h2)) S).bind fun _ S => .pure (liveSlots S)
 
 theorem knownOkSlots_keeps {d dl dt n : Nat} (r : TmIn t (.dt d)) :
     (knownOkSlots d dl dt n ss r).Keeps fun X S => ∀ M,
       ((X.den M r.id).is d 0 = false → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = []) ∧
       ∀ sv, M.sel d 0 0 (X.den M r.id) = slotsVal dl dt sv → sv.length = n → (∀ p ∈ sv, p.2.length = ss.length) →
         (X.den M r.id).is d 0 = true → ∃ sv', SlotsDen X M S.val sv' ∧ occupied sv' = occupied sv := by
-  refine .bind (caseK_keeps _) fun _ c hc => ?_
-  refine .bind (mapT_keeps (V := SlotValid) (F := (SlotIn · ss)) (R := fun i X sl => ∀ M,
-      (X.den M c.1.id = .bool false → X.den M sl.1.id = .bool false) ∧
-      (X.den M c.1.id = .bool true → ∀ b vs, M.sel dl 0 i (X.den M c.2.id) = .ctor dt 0 (.bool b :: vs) →
-        vs.length = ss.length → TermTable.SlotReads X M (b, vs) sl)) _ _ fun i _ u h =>
-    .bind (knownSlot_keeps _) fun h1 sl hsl => .bind (andK_keeps _ _) fun h2 g hg X hX M => ?_) fun h3 S hS X hX M => ?_
-  · have ea := hg X hX M
-    refine ⟨fun hf => ea.trans (by rw [TmIn.lift_id, hf]; rfl), fun ht b vs hv hl => ?_⟩
-    have es := hsl X (by le_chain) M b vs (by rw [TmIn.lift_id]; exact hv) hl
-    exact ⟨ea.trans (by rw [TmIn.lift_id, ht, show X.den M sl.flag.id = _ from es.1]; rfl), es.2⟩
-  · have hP := hS X hX
-    have hc := hc X (by le_chain) M
-    refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
-    · have hR : Forall2 (TermTable.SlotReads X M) (List.replicate n (false, ([] : List Val))) S.val := by
-        rw [List.range_eq_range'] at hP
-        exact forall2_range' 0 _ (by simpa using hP) fun i hi sl h =>
-          ⟨by simpa using (h M).1 (hc.1.trans (congrArg _ hf)), fun h => by simp at h⟩
-      obtain ⟨sv', h1, h2⟩ := slotReads_live hX hR
-      exact ⟨sv', h1, h2.trans (occupied_empty [] n)⟩
-    · have hg : X.den M c.1.id = .bool true := hc.1.trans (congrArg _ ht)
-      exact slotReads_live hX (slotReads_of ((hc.2 hg).trans hv) hw
-        (by rw [hl]; exact Ir.forall2_imp (fun _ _ h => (h M).2 hg) hP))
+  refine .bind (is_keeps _) fun h0 ok hok => .bind (field_keeps _) fun h1 c hc => .bind (heldSlots_keeps _) fun h2 S hS =>
+    .bind (gateSlots_keeps _ _) fun h3 S' hS' X hX M => ?_
+  have eok := hok X (by le_chain) M
+  have hg := hS' X hX
+  refine ⟨fun hf => ?_, fun sv hv hl hw ht => ?_⟩
+  · obtain ⟨sv', h, e⟩ := liveSlots_den hX S' (gate_false (eok.trans (congrArg _ hf)) hg)
+    exact ⟨sv', h, e.trans (occupied_false _ _)⟩
+  · obtain ⟨sv1, a1, e1⟩ := slotReads_den ((hS X (h3.trans hX)).2 M sv ((hc X (by le_chain) M ht).trans hv) hl hw)
+    obtain ⟨sv2, a2, e2⟩ := liveSlots_den hX S' (gate_true (eok.trans (congrArg _ ht)) hg a1)
+    exact ⟨sv2, a2, e2.trans e1⟩
 
-/-- `S`, each flag also requiring `f`. -/
-def gateSlots (f : TmIn t .bool) (S : SlotsIn t ss) : Build t (SlotsIn · ss) :=
-  mapT (V := SlotValid) (F := (SlotIn · ss)) (fun r => ⟨r.slot, r.flag.valid, r.items.valid⟩) S.val
-    fun h sl hsl =>
-      have hv := S.valid sl hsl
-      (and (f.lift h) ⟨sl.1.id, hv.1.le h⟩).bind fun h1 g => .pure ⟨g, ⟨sl.2, hv.2.le (by le_chain)⟩⟩
-
-theorem gateSlots_keeps (f : TmIn t .bool) (S : SlotsIn t ss) :
-    (gateSlots f S).Keeps fun X r => Gated X f.tm S.val r.val :=
-  mapT_keeps _ _ fun _ _ _ _ => .bind (and_keeps _ _) fun _ _ hg X hX => ⟨rfl, hg X hX⟩
-
-/-- `1` where `f` holds, else `0`. -/
 def oneIf (f : TmIn t .bool) : Build t (TmIn · .int) :=
   (int 1).bind fun h1 o => (int 0).bind fun h2 z => ite (f.lift (by le_chain)) (o.lift h2) z
 
@@ -399,36 +345,38 @@ theorem oneIf_keeps (f : TmIn t .bool) :
     have h3 := (Build.le _).trans hX
     rw [ite_keeps _ _ _ X hX M, TmIn.lift_id, TmIn.lift_id, ho X (by le_chain) M, hz X h3 M]; split <;> rfl
 
+theorem flags_den {X : TermTable} {M : SolverModel} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} →
+    SlotsDen X M S sv → Forall2 (fun sl b => X.den M sl.1.id = .bool b) S (sv.map (·.1))
+  | [], [], _ => trivial
+  | _ :: _, (_, _) :: _, ⟨hf, _, h⟩ => ⟨hf, flags_den h⟩
+
 /-- How many slots are occupied. -/
 def sizeT (S : SlotsIn t ss) : Build t (TmIn · .int) :=
   foldT (V := SlotValid) (fun x => oneIf ⟨x.val.1.id, x.valid.1⟩) add (int 0) S.val S.valid
 
 theorem sizeT_keeps (S : SlotsIn t ss) : (sizeT S).Keeps fun X r => ∀ M sv, SlotsDen X M S.val sv →
     X.den M r.id = .int (occupied sv).length :=
-  (foldT_keeps (V := SlotValid) (one := fun x => oneIf ⟨x.val.1.id, x.valid.1⟩)
-    (oneV := fun X M sl => .int (if (X.den M sl.1.id).toBool then 1 else 0))
-    (opV := fun a b => .int (a.toInt + b.toInt)) (fun _ => oneIf_keeps _) add_keeps
+  (foldT_keeps (V := SlotValid) (One := fun X M sl b => X.den M sl.1.id = .bool b)
+    (Z := fun v b => v = .int (if b then 1 else 0)) (A := fun v n => v = .int (n : Nat)) (c := fun b n => n + if b then 1 else 0)
+    (k := 0) (fun _ X hX M b hb => by rw [oneIf_keeps _ X hX M, hb]; rfl)
+    (fun _ _ X hX M b n ha hb => by rw [add_keeps _ _ X hX M, ha, hb]; cases b <;> simp [Val.toInt]; omega)
     (int_keeps 0) _ S.valid).mono fun X _ h M sv hS => by
-      refine (h M).trans ?_
-      generalize S.val = S at hS
-      induction S generalizing sv with
-      | nil => match sv, hS with | [], _ => rfl
-      | cons sl S ih => match sv, hS with
-        | (b, _) :: sv, ⟨hf, _, hS⟩ =>
-          rw [List.foldr_cons, ih sv hS, hf]
-          cases b <;> simp [occupied, Val.toBool, Val.toInt]; omega
+      rw [h M (sv.map (·.1)) (flags_den hS)]
+      congr 2
+      clear hS h
+      induction sv with
+      | nil => rfl
+      | cons p sv ih => obtain ⟨b, _⟩ := p; cases b <;> simp_all [occupied]
 
-/-- The sum of `as`, the last with `0`. -/
 def sumT (as : TmsIn .int t) : Build t (TmIn · .int) :=
   foldT (V := @Tm.Valid .int) (fun x => .pure ⟨x.val.id, x.valid⟩) add (int 0) as.val as.valid
 
 theorem sumT_keeps (as : TmsIn .int t) : (sumT as).Keeps fun X r => ∀ M,
     X.den M r.id = .int (as.val.map fun a => (X.den M a.id).toInt).sum :=
-  (foldT_keeps (V := @Tm.Valid .int) (oneV := fun X M a => X.den M a.id) (opV := fun a b => .int (a.toInt + b.toInt))
-    (fun _ _ _ _ => rfl) add_keeps (int_keeps 0) _ as.valid).mono fun X _ h M => (h M).trans <| by
-      induction as.val with
-      | nil => rfl
-      | cons a as ih => rw [List.foldr_cons, ih]; rfl
+  (foldT_keeps (V := @Tm.Valid .int) (One := fun X M a n => (X.den M a.id).toInt = n) (Z := fun v n => v.toInt = n)
+    (A := fun v n => v = .int n) (c := (· + ·)) (k := 0) (fun _ _ _ _ _ h => h)
+    (fun _ _ X hX M z n ha hb => by rw [add_keeps _ _ X hX M, ha, hb]; rfl) (int_keeps 0) _ as.valid).mono
+    fun X _ h M => h M _ (Ir.forall2_map_right (R := Eq) _ (fun _ _ h => h ▸ rfl) (Ir.forall2_refl_of fun _ _ => rfl))
 
 /-- The number after `n` where `f` takes `n`, else `n`. -/
 def nextT (n : TmIn t .int) (f : TmIn t .bool) : Build t (TmIn · .int) := (oneIf f).bind fun h i => add (n.lift h) i

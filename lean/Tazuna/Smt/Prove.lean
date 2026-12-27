@@ -12,342 +12,26 @@ open Tazuna.Ir
 
 namespace TermTable
 
-/-- The id of field `j` of constructor `k` of datatype `d` at `i`, read through selectors of known constructors. -/
-def fieldAt (t : TermTable) (d k j : Nat) (i : Nat) (hi : i < t.size) : Option {r : Nat // r < i} :=
-  match h : t.node i hi with
-  | .ctor d' k' as =>
-    if d' = d ∧ k' = k then
-      if hj : j < as.size then some ⟨as[j], t.node_below hi (by simp [h, NodeF.kids])⟩ else none
-    else none
-  | .sel _ d2 k2 j2 b =>
-    have hb : b < i := t.node_below hi (by simp [h, NodeF.kids])
-    match t.fieldAt d2 k2 j2 b (Nat.lt_trans hb hi) with
-    | some y => (t.fieldAt d k j y.1 (Nat.lt_trans (Nat.lt_trans y.2 hb) hi)).map fun x =>
-        ⟨x.1, Nat.lt_trans x.2 (Nat.lt_trans y.2 hb)⟩
-    | none => none
-  | _ => none
-termination_by i
-decreasing_by
-  · exact hb
-  · exact Nat.lt_trans y.2 hb
+def foldsFalse (t : TermTable) (g : Tm .bool) : Bool := t.litAt? g.id == some (.bool false)
 
-/-- The value of the node `n` at `i` where it is a constant, the parameters' constants `ps`, reading a child `j` of
-`n` through `rec`: one step of `constAt`. -/
-def constOf (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (n : Node)
-    (hk : ∀ j ∈ n.kids, j < i) (rec : List (Option Val) → (j : Nat) → j < i → Option Val) : Option Val :=
-  let kid (r : Nat) (hr : r ∈ n.kids) : Option Val := rec ps r (hk r hr)
-  match h : n with
-  | .lit l => some l.val
-  | .not a => (kid a (by simp [h, NodeF.kids])).map fun w => .bool !w.toBool
-  | .and a b => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
-    | some x, some y => some (.bool (x.toBool && y.toBool))
-    | some x, none => if x.toBool then none else some (.bool false)
-    | none, some y => if y.toBool then none else some (.bool false)
-    | none, none => none
-  | .or a b => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
-    | some x, some y => some (.bool (x.toBool || y.toBool))
-    | some x, none => if x.toBool then some (.bool true) else none
-    | none, some y => if y.toBool then some (.bool true) else none
-    | none, none => none
-  | .ite _ c a b => match kid c (by simp [h, NodeF.kids]) with
-    | some w => if w.toBool then kid a (by simp [h, NodeF.kids]) else kid b (by simp [h, NodeF.kids])
-    | none => match kid a (by simp [h, NodeF.kids]), kid b (by simp [h, NodeF.kids]) with
-      | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
-      | _, _ => none
-  | .ctor d k as => ((as.toList.attach.map fun r => kid r.1 (by rw [h]; exact r.2)).mapM id).map (.ctor d k)
-  | .sel _ d k j a =>
-    have ha : a < i := hk a (by simp [NodeF.kids])
-    (t.fieldAt d k j a (Nat.lt_trans ha hi)).bind fun x => rec ps x.1 (Nat.lt_trans x.2 ha)
-  | .param _ p => (ps[p]?).join
-  | .call _ b as =>
-    rec (as.toList.attach.map fun r => kid r.1 (by rw [h]; exact List.mem_cons_of_mem _ r.2)) b
-      (hk b (by simp [NodeF.kids]))
-  | _ => none
+def falses (t : TermTable) (gs : List (Tm .bool)) : List Bool := gs.map t.foldsFalse
 
-/-- The value of the node at `i` where it is a constant, the parameters' constants `ps`; none past the table. -/
-def constAt (t : TermTable) (ps : List (Option Val)) (i : Nat) : Option Val :=
-  if hi : i < t.size then t.constOf ps i hi (t.node i hi) (fun _ => t.node_below hi) fun ps j _ => t.constAt ps j
-  else none
-termination_by i
-
-theorem constAt_node {t : TermTable} {ps : List (Option Val)} {i : Nat} (hi : i < t.size) {n : Node}
-    (hn : t.node i hi = n) :
-    t.constAt ps i = t.constOf ps i hi n (fun _ hj => t.node_below hi (hn ▸ hj)) fun ps j _ => t.constAt ps j := by
-  subst hn; rw [constAt]; simp only [hi, ↓reduceDIte]
-
-theorem constAt_of_ge {t : TermTable} {ps : List (Option Val)} {i : Nat} (hi : ¬ i < t.size) :
-    t.constAt ps i = none := by
-  rw [constAt]; simp only [hi, ↓reduceDIte]
-
-mutual
-/-- `constAt ps i`, read through the memo `m` and recorded in it: a shared node is read once. -/
-def constAtM (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (m : EqMemo (t.constAt ps)) :
-    {r // r = t.constAt ps i} × EqMemo (t.constAt ps) :=
-  match m.find? i with
-  | some r => (r, m)
-  | none =>
-    let kid (r : Nat) (hr : r < i) (m : EqMemo (t.constAt ps)) : {x // x = t.constAt ps r} × EqMemo (t.constAt ps) :=
-      t.constAtM ps r (Nat.lt_trans hr hi) m
-    let r : {r // r = t.constAt ps i} × EqMemo (t.constAt ps) := match hv : t.node i hi with
-      | .lit l => (⟨some l.val, by rw [constAt_node hi hv]; rfl⟩, m)
-      | .not a =>
-        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
-        (⟨x.1.map fun w => .bool !w.toBool, by rw [constAt_node hi hv, x.2]; rfl⟩, m)
-      | .and a b =>
-        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
-        let (y, m) := kid b (t.node_below hi (by simp [hv, NodeF.kids])) m
-        (⟨match x.1, y.1 with
-          | some x, some y => some (.bool (x.toBool && y.toBool))
-          | some x, none => if x.toBool then none else some (.bool false)
-          | none, some y => if y.toBool then none else some (.bool false)
-          | none, none => none, by rw [constAt_node hi hv, x.2, y.2]; rfl⟩, m)
-      | .or a b =>
-        let (x, m) := kid a (t.node_below hi (by simp [hv, NodeF.kids])) m
-        let (y, m) := kid b (t.node_below hi (by simp [hv, NodeF.kids])) m
-        (⟨match x.1, y.1 with
-          | some x, some y => some (.bool (x.toBool || y.toBool))
-          | some x, none => if x.toBool then some (.bool true) else none
-          | none, some y => if y.toBool then some (.bool true) else none
-          | none, none => none, by rw [constAt_node hi hv, x.2, y.2]; rfl⟩, m)
-      | .ite _ c a b =>
-        have ha : a < i := t.node_below hi (by simp [hv, NodeF.kids])
-        have hb : b < i := t.node_below hi (by simp [hv, NodeF.kids])
-        let (cv, m) := kid c (t.node_below hi (by simp [hv, NodeF.kids])) m
-        match hcv : cv.1 with
-        | some w =>
-          let (x, m) := kid (if w.toBool then a else b) (by split <;> assumption) m
-          (⟨x.1, by
-            rw [constAt_node hi hv, x.2]; simp only [constOf]; rw [← cv.2, hcv]
-            dsimp only
-            cases w.toBool <;> simp⟩, m)
-        | none =>
-          let (x, m) := kid a ha m
-          let (y, m) := kid b hb m
-          (⟨match x.1, y.1 with
-            | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
-            | _, _ => none, by rw [constAt_node hi hv]; simp only [constOf]; rw [← cv.2, hcv, x.2, y.2]⟩, m)
-      | .ctor d k as =>
-        let (xs, m) := t.constsM ps i hi (as.toList.attachWith _ fun _ h => t.node_below hi (by simp [hv, NodeF.kids, h])) m
-        (⟨(xs.1.mapM id).map (.ctor d k), by
-          rw [constAt_node hi hv, xs.2, List.attachWith_map_val]; simp only [constOf, List.attach_map_val]⟩, m)
-      | .sel _ d k j a =>
-        have ha : a < i := t.node_below hi (by simp [hv, NodeF.kids])
-        match hf : t.fieldAt d k j a (Nat.lt_trans ha hi) with
-        | some x =>
-          let (r, m) := t.constAtM ps x.1 (Nat.lt_trans (Nat.lt_trans x.2 ha) hi) m
-          (⟨r.1, by rw [constAt_node hi hv]; simp only [constOf, hf, Option.bind_some]; exact r.2⟩, m)
-        | none => (⟨none, by rw [constAt_node hi hv]; simp only [constOf, hf, Option.bind_none]⟩, m)
-      | .param _ p => (⟨(ps[p]?).join, by rw [constAt_node hi hv]; rfl⟩, m)
-      | .call _ b as =>
-        have hb : b < i := t.node_below hi (by simp [hv, NodeF.kids])
-        let (xs, m) := t.constsM ps i hi (as.toList.attachWith _ fun _ h => t.node_below hi (by simp [hv, NodeF.kids, h])) m
-        (⟨(t.constAtM xs.1 b (Nat.lt_trans hb hi) .empty).1.1, by
-          rw [constAt_node hi hv]; simp only [constOf, List.attach_map_val]
-          rw [(t.constAtM xs.1 b (Nat.lt_trans hb hi) .empty).1.2, xs.2, List.attachWith_map_val]⟩, m)
-      | .var .. | .eq .. | .lt .. | .le .. | .add .. | .sub .. | .mul .. | .div .. | .mod .. | .len _ | .cat ..
-      | .slt .. | .is .. | .app .. => (⟨none, by rw [constAt_node hi hv]; rfl⟩, m)
-    (r.1, r.2.set i r.1.1 r.1.2)
-termination_by (i, 1, 0)
-decreasing_by
-  all_goals first
-    | exact Prod.Lex.right _ (Prod.Lex.left _ _ Nat.zero_lt_one)
-    | exact Prod.Lex.left _ _ hr
-    | exact Prod.Lex.left _ _ hb
-    | exact Prod.Lex.left _ _ (Nat.lt_trans x.2 ha)
-
-/-- `constAtM` of each of `xs`, left to right. -/
-def constsM (t : TermTable) (ps : List (Option Val)) (i : Nat) (hi : i < t.size) (xs : List {r // r < i})
-    (m : EqMemo (t.constAt ps)) : {rs // rs = xs.map fun x => t.constAt ps x.1} × EqMemo (t.constAt ps) :=
-  match xs with
-  | [] => (⟨[], rfl⟩, m)
-  | x :: xs =>
-    let (r, m) := t.constAtM ps x.1 (Nat.lt_trans x.2 hi) m
-    let (rs, m) := t.constsM ps i hi xs m
-    (⟨r.1 :: rs.1, by rw [r.2, rs.2]; rfl⟩, m)
-termination_by (i, 0, xs.length)
-decreasing_by
-  · exact Prod.Lex.left _ _ x.2
-  · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
-end
-
-theorem fieldAt_den {t : TermTable} {d k j : Nat} : ∀ {i : Nat} {hi : i < t.size} {x : {r // r < i}},
-    t.fieldAt d k j i hi = some x → ∀ M, t.den M x.1 = M.sel d k j (t.den M i) := by
-  intro i
-  induction i using Nat.strongRecOn generalizing d k j with
-  | _ i ih =>
-    intro hi x h M
-    rw [fieldAt] at h
-    rw [den_node hi M]
-    split at h
-    · rename_i d' k' as hn
-      rw [hn]
-      split at h
-      · rename_i hdk
-        obtain ⟨rfl, rfl⟩ := hdk
-        split at h
-        · rename_i hj
-          cases h
-          simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
-          rw [SolverModel.sel_self M (by simpa using hj)]
-          simp
-        · cases h
-      · cases h
-    · rename_i s d2 k2 j2 b hn
-      have hb : b < i := t.node_below hi (by simp [hn, NodeF.kids])
-      rw [hn]
-      dsimp only at h
-      split at h
-      · rename_i y hy
-        obtain ⟨x', hx', rfl⟩ := Option.map_eq_some_iff.1 h
-        rw [ih y.1 (Nat.lt_trans y.2 hb) hx' M, ih b hb hy M]
-        rfl
-      · cases h
-    · cases h
-
-theorem den_of_constAt {t : TermTable} : ∀ {i : Nat} (M : SolverModel) {ps : List (Option Val)} {w : Val},
-    (∀ p w, ps[p]? = some (some w) → M.params p = w) → t.constAt ps i = some w → t.den M i = w := by
-  intro i
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-    intro M ps w hps h
-    by_cases hi : i < t.size
-    case neg => rw [constAt_of_ge hi] at h; cases h
-    obtain ⟨n, hn⟩ : ∃ n, t.node i hi = n := ⟨_, rfl⟩
-    rw [constAt_node hi hn] at h
-    rw [den_node hi M, hn]
-    have hk : ∀ j ∈ n.kids, j < i := fun _ hj => t.node_below hi (hn ▸ hj)
-    have kid : ∀ r ∈ n.kids, ∀ w, t.constAt ps r = some w → t.den M r = w :=
-      fun r hr w hw => ih r (hk r hr) M hps hw
-    have mapM_vals : ∀ (l : List Nat) (vs : List Val), (∀ r ∈ l, ∀ w, t.constAt ps r = some w → t.den M r = w) →
-        (l.map (t.constAt ps)).mapM id = some vs → vs = l.map (t.den M) := by
-      intro l
-      induction l with
-      | nil => intro vs _ h; simpa using h.symm
-      | cons r rs ihl =>
-        intro vs hk h
-        simp only [List.map_cons, List.mapM_cons, id] at h
-        cases hw : t.constAt ps r with
-        | none => simp [hw] at h
-        | some w =>
-        cases hws : (rs.map (t.constAt ps)).mapM id with
-        | none => simp [hw, hws] at h
-        | some ws =>
-        simp [hw, hws] at h
-        subst h
-        rw [List.map_cons, hk r List.mem_cons_self w hw,
-          ihl ws (fun r' hr' => hk r' (List.mem_cons_of_mem _ hr')) hws]
-    unfold constOf at h
-    cases n <;> simp only [reduceCtorEq] at h
-    case lit l => cases h; simp [NodeF.map, NodeF.eval]
-    case not a =>
-      obtain ⟨w0, h0, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp only [NodeF.map, NodeF.eval, kid a (by simp [NodeF.kids]) w0 h0]
-    case and a b | or a b =>
-      simp only [NodeF.map, NodeF.eval]
-      cases ha : t.constAt ps a <;> cases hb' : t.constAt ps b <;> rw [ha, hb'] at h <;> dsimp only at h
-      · cases h
-      all_goals first
-        | (rename_i y; rw [kid b (by simp [NodeF.kids]) y hb']; split at h <;> simp_all)
-        | (rename_i x; rw [kid a (by simp [NodeF.kids]) x ha]; split at h <;> simp_all)
-        | (rename_i x y; rw [kid a (by simp [NodeF.kids]) x ha, kid b (by simp [NodeF.kids]) y hb']; cases h; rfl)
-    case ite s c a b =>
-      simp only [NodeF.map, NodeF.eval]
-      cases hc : t.constAt ps c with
-      | some wc =>
-        rw [hc] at h
-        dsimp only at h
-        rw [kid c (by simp [NodeF.kids]) wc hc]
-        split at h
-        · rename_i hw; simp only [hw, ite_true]; exact kid a (by simp [NodeF.kids]) w h
-        · rename_i hw; simp only [hw, ite_false, Bool.false_eq_true]; exact kid b (by simp [NodeF.kids]) w h
-      | none =>
-        rw [hc] at h
-        dsimp only at h
-        split at h
-        · rename_i x y hx hy
-          split at h
-          · rename_i hxy
-            cases h; subst hxy
-            rw [kid a (by simp [NodeF.kids]) _ hx, kid b (by simp [NodeF.kids]) _ hy]
-            split <;> rfl
-          · cases h
-        · cases h
-    case ctor d k as =>
-      obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp only [List.attach_map_val] at hvs
-      rw [mapM_vals _ vs (fun r hr w hw => kid r (by simp [NodeF.kids, hr]) w hw) hvs]
-      simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
-      rfl
-    case sel s d k j a =>
-      obtain ⟨x, hx, hw⟩ := Option.bind_eq_some_iff.1 h
-      simp only [NodeF.map, NodeF.eval]
-      rw [← fieldAt_den hx M]
-      exact ih x.1 (Nat.lt_trans x.2 (hk a (by simp [NodeF.kids]))) M hps hw
-    case param s p =>
-      simp only [Option.join_eq_some_iff] at h
-      exact hps p w h
-    case call s b as =>
-      simp only [NodeF.map, NodeF.eval, Array.toList_map, List.map_map]
-      simp only [List.attach_map_val] at h
-      refine ih b (hk b (by simp [NodeF.kids])) _ (fun p w hp => ?_) h
-      simp only [List.getElem?_map, Option.map_eq_some_iff] at hp
-      obtain ⟨r, hr, hw⟩ := hp
-      refine SolverModel.at_params M ?_
-      simp only [List.getElem?_map, hr, Option.map_some, Function.comp_apply,
-        kid r (List.mem_cons_of_mem _ (List.mem_of_getElem? hr)) w hw]
-
-/-- Whether `g`, a node of `t`, folds to `false` with no parameters. -/
-def foldsFalse (t : TermTable) (g : Tm .bool) (hg : g.Valid t) : Bool :=
-  ((t.constAtM [] g.id hg.1 .empty).1.1.map Val.toBool) == some false
-
-/-- Whether each of `gs`, nodes of `t`, folds to `false` with no parameters, shared nodes read once for all. -/
-def falses (t : TermTable) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid t) : List Bool :=
-  (gs.attach.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-    let (r, m) := t.constAtM [] g.1.id (h g.1 g.2).1 acc.2
-    ((r.1.map Val.toBool == some false) :: acc.1, m)) ([], .empty)).1.reverse
-
-theorem foldsFalse_eq (t : TermTable) (g : Tm .bool) (hg : g.Valid t) :
-    t.foldsFalse g hg = ((t.constAt [] g.id).map Val.toBool == some false) := by
-  simp only [foldsFalse, (t.constAtM [] g.id hg.1 .empty).1.2]
-
-theorem falses_eq (t : TermTable) (gs : List (Tm .bool)) (hgs : ∀ g ∈ gs, g.Valid t) :
-    t.falses gs hgs = gs.map fun g => (t.constAt [] g.id).map Val.toBool == some false := by
-  have h : ∀ (xs : List {g // g ∈ gs}) (acc : List Bool) (m : EqMemo (t.constAt [])),
-      (xs.foldl (fun (acc : List Bool × EqMemo (t.constAt [])) g =>
-        let (r, m) := t.constAtM [] g.1.id (hgs g.1 g.2).1 acc.2
-        ((r.1.map Val.toBool == some false) :: acc.1, m)) (acc, m)).1 =
-        (xs.map fun g => (t.constAt [] g.1.id).map Val.toBool == some false).reverse ++ acc := by
-    intro xs
-    induction xs with
-    | nil => intro acc m; rfl
-    | cons g xs ih =>
-      intro acc m
-      simp only [List.foldl_cons, (t.constAtM [] g.1.id (hgs g.1 g.2).1 m).1.2, ih, List.map_cons, List.reverse_cons,
-        List.append_assoc, List.cons_append, List.nil_append]
-  simp only [falses, h, List.append_nil, List.reverse_reverse]
-  exact List.map_attach_eq_pmap.trans (List.pmap_eq_map (f := fun g : Tm .bool => (t.constAt [] g.id).map Val.toBool == some false) _)
-
-/-- A node that folds to `false` with no parameters holds in no model. -/
-theorem not_holds_of_folds {t : TermTable} {g : Tm .bool}
-    (h : ((t.constAt [] g.id).map Val.toBool == some false) = true) (M : SolverModel) : ¬ t.Holds M g := by
-  cases hc : t.constAt [] g.id with
-  | none => simp [hc] at h
-  | some w =>
-    simp only [hc, Option.map_some, beq_iff_eq, Option.some.injEq] at h
-    simp only [Holds, den_of_constAt M (fun p w hp => by simp at hp) hc, h, Bool.false_eq_true, not_false_eq_true]
+theorem not_holds_of_folds {t : TermTable} {g : Tm .bool} (h : t.foldsFalse g = true) (M : SolverModel) :
+    ¬ t.Holds M g := by
+  simp only [foldsFalse, beq_iff_eq] at h
+  simp [Holds, litAt?_den (.refl t) h M, Lit.val, Val.toBool]
 
 end TermTable
 
-/-- `q`, none where it folds to `false` in its table. -/
 def TmIn.unlessFalse {t : TermTable} (q : TmIn t .bool) : Option (TmIn t .bool) :=
-  if t.foldsFalse q.tm q.valid then none else some q
+  if t.foldsFalse q.tm then none else some q
 
 theorem TmIn.unlessFalse_none {t : TermTable} {q : TmIn t .bool} (h : q.unlessFalse = none) (M : SolverModel) :
     ¬ (q.den M).toBool = true := by
   unfold TmIn.unlessFalse at h
   split at h
   · rename_i hf
-    exact TermTable.not_holds_of_folds (TermTable.foldsFalse_eq _ _ q.valid ▸ hf) M
+    exact TermTable.not_holds_of_folds hf M
   · cases h
 
 theorem TmIn.unlessFalse_some {t : TermTable} {q q' : TmIn t .bool} (h : q.unlessFalse = some q') : q' = q := by
@@ -358,11 +42,10 @@ theorem TmIn.unlessFalse_some {t : TermTable} {q q' : TmIn t .bool} (h : q.unles
 
 def ruleNames (rules : List (String × Tm .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
-/-- The bound question's assertion: the side conditions fail, or the invariants hold and the condition does not. -/
 def boundT {t : TermTable} (side held cond : TmIn t .bool) : Build t (TmIn · .bool) :=
   (G.not side).bind fun h1 ns =>
   (G.not (cond.lift h1)).bind fun h2 nc =>
-  (G.andT (held.lift (by le_chain)) nc).bind fun h3 a =>
+  (G.and (held.lift (by le_chain)) nc).bind fun h3 a =>
   G.or (ns.lift (by le_chain)) a
 
 def instHoldT {t : TermTable} (checks : InstanceChecks)
@@ -501,7 +184,7 @@ def StepOutIn.reached {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : 
   match o.val, o.valid with
   | .command co, ho =>
     (RulesIn.all ⟨co.decided.ensures, ho.decided.ensures⟩).bind fun h1 al =>
-    (G.andT ⟨co.decided.ok.id, ho.decided.ok.le h1⟩ al).bind fun h2 b =>
+    (G.and ⟨co.decided.ok.id, ho.decided.ok.le h1⟩ al).bind fun h2 b =>
     AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.admit.le (by le_chain)⟩ b
   | .response r, ho => .pure ⟨r.holds.id, ho.holds⟩
   | .clock c, ho | .timer c, ho => ClockIn.taken ⟨c, ho⟩
@@ -577,7 +260,7 @@ theorem boundT_holds {t : TermTable} (side held cond : TmIn t .bool) :
   unfold boundT
   refine Build.Keeps.bind (G.not_holds _) fun h1 ns hns => ?_
   refine Build.Keeps.bind (G.not_holds _) fun h2 nc hnc => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h3 a ha => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h3 a ha => ?_
   refine (G.or_holds _ _).mono fun X hX hb M => ?_
   have x3 := (G.or _ _).le.trans hX
   rw [hb M, TmIn.lift_tm, hns X (by le_chain) M, ha X x3 M, TmIn.lift_tm, hnc X (by le_chain) M, TmIn.lift_tm]
@@ -675,9 +358,9 @@ theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t
       X.Holds M a.val.callerOk ∧ (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
   unfold AdmitIn.admittedAnd
   refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  have x2 := (G.andT _ _).le.trans hX
+  refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
+  refine (G.and_holds _ _).mono fun X hX hc M => ?_
+  have x2 := (G.and _ _).le.trans hX
   rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M]; rfl
 
 section
@@ -701,7 +384,7 @@ theorem StepOutIn.reached_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn 
   cases o with
   | command co =>
     refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
     refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hc M => ?_
     have x2 := (AdmitIn.admittedAnd _ _).le.trans hX
     rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (by le_chain) M]
@@ -726,8 +409,8 @@ def OwnKindOut.breaks {t : TermTable} : (k : OwnKindOut L v lf) → k.Valid t �
     if name = c then
       (RulesIn.all ⟨o.rules, hk.admit.rules⟩).bind fun h1 al =>
       (brokenT rule o.decided.ensures fun p hp => (hk.decided.ensures p hp).le h1).bind fun h2 br =>
-      (G.andT ⟨o.decided.ok.id, hk.decided.ok.le (by le_chain)⟩ br).bind fun h3 b =>
-      G.andT (al.lift (by le_chain)) b
+      (G.and ⟨o.decided.ok.id, hk.decided.ok.le (by le_chain)⟩ br).bind fun h3 b =>
+      G.and (al.lift (by le_chain)) b
     else G.lit false
   | .command name o, hk, .ownRequest c =>
     if name = c then
@@ -753,9 +436,9 @@ theorem OwnKindOut.breaks_keeps {t : TermTable} (k : OwnKindOut L v lf) (hk : k.
       · rename_i he
         refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
         refine Build.Keeps.bind (brokenT_keeps _ _ _) fun h2 br hbr => ?_
-        refine Build.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
-        refine (G.andT_holds _ _).mono fun X hX hr M => ?_
-        have l3 := (G.andT _ _).le.trans hX
+        refine Build.Keeps.bind (G.and_holds _ _) fun h3 b hb => ?_
+        refine (G.and_holds _ _).mono fun X hX hr M => ?_
+        have l3 := (G.and _ _).le.trans hX
         rw [hr M, TmIn.lift_tm, hal X (by le_chain) M, hb X l3 M, TmIn.tm_mk,
           hbr X (by le_chain) M]
         simp [OwnKindOut.Breaks, he]
@@ -798,9 +481,9 @@ def SettleOut.breaks {t : TermTable} (o : SettleOut L v lf) (ho : o.Valid t) (g 
     (G.mapT TmIn.plain o.steps fun hle s hs =>
       (G.mapT TmIn.plain s.2.kinds fun hle' k hk =>
         (k.2.breaks (((ho.steps s hs).2.1 k hk).2.le (by le_chain)) g).bind fun h1 b =>
-        G.andT ⟨k.1.id, ((ho.steps s hs).2.1 k hk).1.le (by le_chain)⟩ b).bind fun h2 bs =>
+        G.and ⟨k.1.id, ((ho.steps s hs).2.1 k hk).1.le (by le_chain)⟩ b).bind fun h2 bs =>
       (G.anyT bs.val bs.valid).bind fun h3 y =>
-      G.andT ⟨s.1.id, (ho.steps s hs).1.le (by le_chain)⟩ y).bind fun _ as =>
+      G.and ⟨s.1.id, (ho.steps s hs).1.le (by le_chain)⟩ y).bind fun _ as =>
     G.anyT as.val as.valid
 
 theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Valid t) (g : FaultTarget) :
@@ -818,11 +501,11 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
   · refine Build.Keeps.bind (G.mapT_keeps (R := fun (k : Tm .bool × OwnKindOut L v lf) X a => ∀ M,
         (X.Holds M a ↔ X.Holds M k.1 ∧ k.2.Breaks X M g)) _ _ fun k hk _ hle' => ?_) fun h2 bs hbs => ?_
     · refine Build.Keeps.bind (OwnKindOut.breaks_keeps _ _ g) fun h1 b hb => ?_
-      refine (G.andT_holds _ _).mono fun X hX ha M => ?_
-      rw [ha M, TmIn.tm_mk, hb X ((G.andT _ _).le.trans hX) M]
+      refine (G.and_holds _ _).mono fun X hX ha M => ?_
+      rw [ha M, TmIn.tm_mk, hb X ((G.and _ _).le.trans hX) M]
     refine Build.Keeps.bind (G.anyT_holds _ _) fun h3 y hy => ?_
-    refine (G.andT_holds _ _).mono fun X hX ha M => ?_
-    have l3 := (G.andT _ _).le.trans hX
+    refine (G.and_holds _ _).mono fun X hX ha M => ?_
+    have l3 := (G.and _ _).le.trans hX
     rw [ha M, TmIn.tm_mk, hy X l3 M, forall2_exists_iff (fun k b h => h M) (hbs X (by le_chain))]
   refine (G.anyT_holds _ _).mono fun X hX hr M => ?_
   rw [hr M, forall2_exists_iff (fun s a h => h M) (has X ((G.anyT _ _).le.trans hX)), hb]
@@ -849,7 +532,7 @@ theorem FinishIn.broken_keeps {t : TermTable} (fo : FinishIn L v lf t) (mach : O
 def AdmitIn.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej) (rule : String)
     (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Build t (TmIn · .bool) :=
   (brokenT rule d.ensures hen).bind fun h1 br =>
-  (G.andT ⟨d.ok.id, hd.le h1⟩ br).bind fun h2 b =>
+  (G.and ⟨d.ok.id, hd.le h1⟩ br).bind fun h2 b =>
   AdmitIn.admittedAnd (a.lift (by le_chain)) b
 
 theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej)
@@ -858,7 +541,7 @@ theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (
       (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M d.ok ∧ ∃ p ∈ d.ensures, p.1 = rule ∧ ¬ X.Holds M p.2) := by
   unfold AdmitIn.ensuresBroken
   refine Build.Keeps.bind (brokenT_keeps _ _ _) fun h1 br hbr => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h2 b hb => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
   refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hr M => ?_
   rw [hr M, hb X ((AdmitIn.admittedAnd _ _).le.trans hX) M, TmIn.tm_mk,
     hbr X (h2.trans ((AdmitIn.admittedAnd _ _).le.trans hX)) M, In.lift_val]
@@ -915,7 +598,6 @@ theorem StepOutIn.topBreaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutI
     | _ => exact none0 fun _ _ h => h
   | _ => exact none0 fun _ _ h => h
 
-/-- The terms whose truth is that the step breaks `g`. -/
 def StepOutIn.breaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
     FaultTarget → Build t (TmIn · .bool)
   | .invariant mach rule => match h : o.val.finish? with
@@ -925,8 +607,8 @@ def StepOutIn.breaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
       (SettleIn.faultT ⟨fo.settle, hfv.settle.le h1⟩).bind fun h2 f =>
       (G.not f).bind fun h3 nf =>
       (FinishIn.broken ⟨fo, hfv.le (by le_chain)⟩ mach rule).bind fun h4 b =>
-      (G.andT (nf.lift h4) b).bind fun h5 a =>
-      G.andT (r.lift (by le_chain)) a
+      (G.and (nf.lift h4) b).bind fun h5 a =>
+      G.and (r.lift (by le_chain)) a
     | none => G.lit false
   | g =>
     (o.topBreaks g).bind fun {t1} h1 top =>
@@ -935,7 +617,7 @@ def StepOutIn.breaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
       have hfv := (StepOut.finish?_valid o.valid h).le h1
       (StepOutIn.reached (o.lift h1)).bind fun h2 r =>
       (fo.settle.breaks (hfv.settle.le h2) g).bind fun h3 b =>
-      (G.andT (r.lift h3) b).bind fun h4 a =>
+      (G.and (r.lift h3) b).bind fun h4 a =>
       G.anyT (top.val ++ [a.tm]) fun x hx => (List.mem_append.1 hx).elim
         (fun hx => (top.valid x hx).le (by le_chain))
         fun hx => (List.mem_singleton.1 hx) ▸ a.valid
@@ -952,9 +634,9 @@ theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L
       refine Build.Keeps.bind (SettleIn.faultT_holds _) fun h2 f hf => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h3 nf hnf => ?_
       refine Build.Keeps.bind (FinishIn.broken_keeps _ _ _) fun h4 b hb => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h5 a ha => ?_
-      refine (G.andT_holds _ _).mono fun X hX hx M => ?_
-      have l5 := (G.andT _ _).le.trans hX
+      refine Build.Keeps.bind (G.and_holds _ _) fun h5 a ha => ?_
+      refine (G.and_holds _ _).mono fun X hX hx M => ?_
+      have l5 := (G.and _ _).le.trans hX
       rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (by le_chain) M,
         hf X (by le_chain) M, hb X (by le_chain) M,
         hr X (by le_chain) M]
@@ -970,7 +652,7 @@ theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L
     · rename_i fo hfo
       refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
       refine Build.Keeps.bind (SettleOut.breaks_keeps _ _ _) fun h3 b hb => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h4 a ha => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h4 a ha => ?_
       refine (G.anyT_holds _ _).mono fun X hX hx M => ?_
       have l4 := (G.anyT _ _).le.trans hX
       rw [hx M]
@@ -1185,9 +867,7 @@ def firstAsserts (j : Nat) : List (Tm .bool) :=
   | some p => (K.val.first.ownHeld.filter (·.1 == p.1)).map (·.2) ++ [p.2]
   | none => []
 
-/-- Whether each goal folds to `false` with no parameters (`TermTable.falses`). -/
-def falses : List Bool := K.tab.falses (K.val.goals.map (·.2)) fun _ h =>
-  have ⟨p, hp, e⟩ := List.mem_map.1 h; e ▸ K.val.valid_goals p hp
+def falses : List Bool := K.tab.falses (K.val.goals.map (·.2))
 
 theorem valid_targetsContext {x : Tm .bool} (h : x ∈ K.targetsContext) : x.Valid K.tab := by
   simp only [targetsContext, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
@@ -1276,8 +956,6 @@ theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .b
     rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> assumption
   · exact ha x hx
 
-/-- The step's questions' nodes: the state's variables, the step encoded at them, its context, side conditions, held
-invariants, condition, bound and each target's goal, built from `t`. -/
 -- Irreducible: a type that names a step's questions (`{p // questions .. = p}`) would otherwise make the elaborator
 -- run the whole encoder while it unfolds the type.
 @[irreducible] def kindNodes [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
@@ -1296,28 +974,28 @@ invariants, condition, bound and each target's goal, built from `t`. -/
     (S.data.lift (by le_chain))).bind fun {t6} h6 shape =>
   (boundsT L (S.data.lift (by le_chain)) (S.tables.lift (by le_chain))).bind fun {t7} h7 bc =>
   (inputT L inp).bind fun {t8} h8 ic =>
-  let asked := asking [bc.lift h8, ic]
+  let asked := dropTrue [bc.lift h8, ic]
   have hrc : RulesCode.Ok senv.tab v.invariants senv.code.service.invariants := hok.code.service.invariants
   (RulesCode.applyIn senv.tys.data hrc (by le_chain) (S.data.lift (by le_chain))).bind fun {t10} h10 ri =>
   (encodeInstChecks L v.machines senv.machines hok.machines (by le_chain)
     (S.tables.lift (by le_chain)) (S.data.lift (by le_chain)) (S.now.lift (by le_chain))).bind fun {t11} h11 rc =>
   have hfits : senv.code.service.invariantsFits.Valid t11 :=
     hok.code.service.fits.1.le (by le_chain)
-  (G.andT (ri.2.lift h11) rc.2).bind fun {t12} h12 a1 =>
-  (G.andT ⟨senv.code.service.invariantsFits.id, hfits.le h12⟩ a1).bind fun {t13} h13 a2 =>
-  (G.andT ⟨es.val.sites.id, he.sites.le (by le_chain)⟩ a2).bind fun {t14} h14 a3 =>
-  (G.andT ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ a3).bind fun {t15} h15 side =>
+  (G.and (ri.2.lift h11) rc.2).bind fun {t12} h12 a1 =>
+  (G.and ⟨senv.code.service.invariantsFits.id, hfits.le h12⟩ a1).bind fun {t13} h13 a2 =>
+  (G.and ⟨es.val.sites.id, he.sites.le (by le_chain)⟩ a2).bind fun {t14} h14 a3 =>
+  (G.and ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ a3).bind fun {t15} h15 side =>
   (RulesIn.all ⟨ri.1.val, fun p hp => (ri.1.valid p hp).le (by le_chain)⟩).bind fun {t16} h16 hr =>
   (ChecksIn.holdT ⟨rc.1.val, fun p hp c hc =>
     let h := rc.1.valid p hp c hc; ⟨h.occupied.le (by le_chain), h.key.le (by le_chain), fun q hq => (h.rules q hq).le (by le_chain)⟩⟩).bind
     fun {t18} h18 hc2 =>
-  (G.andT (hr.lift h18) hc2).bind fun {t19} h19 held =>
+  (G.and (hr.lift h18) hc2).bind fun {t19} h19 held =>
   (boundT (side.lift (by le_chain)) held ⟨es.val.cond.id, he.cond.le (by le_chain)⟩).bind fun {t20} h20 bound =>
   have hout := he.out.le (by le_chain)
   (G.mapT (V := RuleValid) id (stepTargets L v es.val) fun hle g _ =>
     (StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ g).bind fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind
     fun {t21} h21 goals =>
-  (G.andT ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ ⟨es.val.sites.id, he.sites.le (by le_chain)⟩).bind fun {t22} h22 codes =>
+  (G.and ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ ⟨es.val.sites.id, he.sites.le (by le_chain)⟩).bind fun {t22} h22 codes =>
   have hrules : AllIn RuleValid t22 ri.1.val := fun p hp => (ri.1.valid p hp).le (by le_chain)
   have hchecks : ChecksValid t22 rc.1.val := fun p hp c hc =>
     let h := rc.1.valid p hp c hc; ⟨h.occupied.le (by le_chain), h.key.le (by le_chain), fun q hq => (h.rules q hq).le (by le_chain)⟩
@@ -1408,17 +1086,17 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
   refine Build.Keeps.bind (inputT_keeps (hc := chk.callerStructureFree) inp) fun h8 ic hic => ?_
   refine Build.Keeps.bind (RulesCode.applyIn_keeps v.data_isStructureFree _ _ _) fun h10 ri hri => ?_
   refine Build.Keeps.bind (encodeInstChecks_keeps _ _ _ _ _ _ _) fun h11 rc hrc => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h12 a1 ha1 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h14 a3 ha3 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h15 side hside => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h12 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h13 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h14 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h15 side hside => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun h16 hr hhr => ?_
   refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h18 hc2 hhc2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h19 held hheld => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h19 held hheld => ?_
   refine Build.Keeps.bind (boundT_holds _ _ _) fun h20 bound hbound => ?_
   refine Build.Keeps.bind (G.mapT_keeps (R := fun g X p => p.1 = g ∧ ∀ M, (X.Holds M p.2 ↔ es.val.out.Breaks X M g))
     _ _ fun g _ _ hle => Build.Keeps.bind (StepOutIn.breaks_keeps _ g) fun _ _ hx X hX => ⟨rfl, hx X hX⟩) fun h21 goals hgoals => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h22 codes hcodes => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h22 codes hcodes => ?_
   refine Build.Keeps.bind (G.mapT_keeps (R := fun _ X p => ∀ M, (∀ p ∈ ri.1.val, X.Holds M p.2) →
       (∀ cs ∈ rc.1.val.toList, instBroken X M cs = []) → X.Holds M p.2)
     _ _ fun g _ _ hle => Build.Keeps.bind (ownHeldT_holds _ _ g) fun _ _ hx X hX => hx X hX) fun h23 owns howns => ?_

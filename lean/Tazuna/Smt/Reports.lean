@@ -25,8 +25,8 @@ def true : Build t (Exact True) :=
   ⟨r.tab, r.le, r.val.tm, r.val.valid, fun M => iff_of_true ((G.lit_holds .true _ (.refl _) M).2 rfl) trivial⟩
 
 def and (a : Exact φ t) (b : Exact ψ t) : Build t (Exact (φ ∧ ψ)) :=
-  let r := G.andT a.term b.term
-  ⟨r.tab, r.le, r.val.tm, r.val.valid, fun M => (G.andT_holds _ _ _ (.refl _) M).trans (and_congr ((a.valid.le r.le).2 M) ((b.valid.le r.le).2 M))⟩
+  let r := G.and a.term b.term
+  ⟨r.tab, r.le, r.val.tm, r.val.valid, fun M => (G.and_holds _ _ _ (.refl _) M).trans (and_congr ((a.valid.le r.le).2 M) ((b.valid.le r.le).2 M))⟩
 
 @[inline] def of_iff (h : φ ↔ ψ) (c : Exact φ t) : Exact ψ t := ⟨c.val, c.valid.1, fun M => (c.valid.2 M).trans h⟩
 end Exact

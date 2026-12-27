@@ -53,8 +53,8 @@ theorem knownVars_holds {s₁ s₂ : Ty} (hd₁ : s₁.isStructureFree T = true)
   unfold SymInput.knownT.knownVars
   refine Build.Keeps.bind (knownVar_holds hd₁ k₁ shown) fun h1 a ha => ?_
   refine Build.Keeps.bind (knownVar_holds hd₂ k₂ _) fun h2 b hb => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M seen y₁ y₂ hsn hy₁ hy₂ => ?_
-  have l := (G.andT _ _).le.trans hX
+  refine (G.and_holds _ _).mono fun X hX hc M seen y₁ y₂ hsn hy₁ hy₂ => ?_
+  have l := (G.and _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, ha X (by le_chain) M seen y₁ hsn hy₁, hb X l M seen y₂ hsn hy₂]
   simp only [List.mem_append]
   exact ⟨fun ⟨p, q⟩ i hi => hi.elim (p i) (q i), fun r => ⟨fun i hi => r i (.inl hi), fun i hi => r i (.inr hi)⟩⟩
@@ -63,8 +63,6 @@ section
 variable {lf : LayoutFacts v} {n : Nat}
 open TermTable
 
-/-- The validity check of an input: where the counter `fresh` is the state's and the input decodes, it holds exactly
-where the input is valid in the state (`Input.Valid`). -/
 theorem SymInput.validT_holds (h : InputsCoded L lf) {hc : v.caller.isStructureFree T = true}
     (inp : SymInput lf n) {t : TermTable} (fresh : TmIn t .int) :
     (inp.validT L h fresh).Keeps fun X c => ∀ M (s : State v) x,
@@ -76,8 +74,8 @@ theorem SymInput.validT_holds (h : InputsCoded L lf) {hc : v.caller.isStructureF
     refine Build.Keeps.bind (names_holds h.caller hc fresh b) fun h1 a ha => ?_
     refine Build.Keeps.bind (names_holds (h.command i) (v.commands.get i).payload_isStructureFree _ (b + 1))
       fun h2 b hb => ?_
-    refine (G.andT_holds _ _).mono fun X hX hcX M s x hN hx => ?_
-    have l2 := (G.andT _ _).le.trans hX
+    refine (G.and_holds _ _).mono fun X hX hcX M s x hN hx => ?_
+    have l2 := (G.and _ _).le.trans hX
     obtain ⟨y1, hy1, hx⟩ := Option.bind_eq_some_iff.1 hx
     obtain ⟨y2, hy2, rfl⟩ := Option.map_eq_some_iff.1 hx
     rw [hcX M, TmIn.lift_tm, ha X (by le_chain) M _ y1 hN hy1, hb X l2 M _ y2 hN hy2]
@@ -212,19 +210,19 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     | command o =>
       unfold StepOut.after
       refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 rules hru => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h2 a1 ha1 => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 adm hadm => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h2 a1 ha1 => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h3 adm hadm => ?_
       refine Build.Keeps.bind (RulesIn.all_holds _) fun h4 ens hens => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h5 rea hrea => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h5 rea hrea => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h6 nok hnok => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h7 r1 hr1 => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h8 rej hrej => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h7 r1 hr1 => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h8 rej hrej => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h9 nad hnad => ?_
       refine Build.Keeps.bind (G.or_holds _ _) fun h10 o1 ho1 => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h11 nre hnre => ?_
       refine Build.Keeps.bind (FinishIn.ok_holds _) fun h12 fok hfok => ?_
       refine Build.Keeps.bind (G.or_holds _ _) fun h13 o2 ho2 => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h14 tk htk => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h14 tk htk => ?_
       refine Build.Keeps.bind (Q' := fun X c => ∀ M, X.den M c.id = .int 1)
         (fun X hX M => (TmIn.den_at _ hX M).trans (G.int_den _ M)) fun h15 one hone => ?_
       refine Build.Keeps.bind (G.add_keeps _ _) fun h16 sf hsf => ?_
@@ -338,7 +336,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
     | response o =>
       unfold StepOut.after
       refine Build.Keeps.bind (FinishIn.ok_holds _) fun h1 fk hfk => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h2 c hcc => fun X hX => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h2 c hcc => fun X hX => ?_
       dsimp only [Build.pure, StepAfterIn.of]
       intro M s x hR hx hrel
       obtain ⟨-, b, value, rfl, -, -⟩ := decode_response hx
@@ -368,7 +366,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       unfold StepOut.after
       refine Build.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
       refine Build.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h3 c hcc => ?_
       refine Build.Keeps.bind (G.var_keeps _ b) fun h4 av hav => ?_
       refine Build.Keeps.bind (G.add_keeps _ _) fun h5 nw hnw => fun X hX => ?_
       dsimp only [Build.pure, StepAfterIn.of, TmIn.lift_tm]
@@ -400,7 +398,7 @@ theorem StepOut.after_keeps [Runnable v] {n : Nat} (hc : v.caller.isStructureFre
       unfold StepOut.after
       refine Build.Keeps.bind (ClockIn.taken_holds _) fun h1 tk htk => ?_
       refine Build.Keeps.bind (FinishIn.ok_holds _) fun h2 fk hfk => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h3 c hcc => fun X hX => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h3 c hcc => fun X hX => ?_
       dsimp only [Build.pure, StepAfterIn.of]
       intro M s x hR hx hrel
       obtain ⟨t, rfl, -⟩ := decode_timer hx
@@ -524,10 +522,6 @@ structure KindClaim [Runnable v] (X : TermTable) (hc : v.caller.isStructureFree 
     X.Holds M x.assert
 
 variable (L v) in
-/-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
-lines show `shown`: the kind with the condition that it is the one taken, the assertion that where it is taken its step
-from `S` holds with a well-formed input within the written bounds of valid names whose made ids are shown, stays within
-the bounds and meets `goal`, and the state its step leaves. -/
 def unrollKind [Runnable v] (senv : ServiceEnv L v lf) (goal : StepGoal)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) (shown : List (Tm .bool × Tm (L.sort .id)))
     (hsh : PairsValid t shown) (sel : TmIn t .int)
@@ -541,13 +535,13 @@ def unrollKind [Runnable v] (senv : ServiceEnv L v lf) (goal : StepGoal)
   (goal.build inp ⟨es.val.out, he.out.le (by le_chain)⟩ af).bind fun h6 g =>
   (inp.validT L senv.inputs (S.fresh.lift (by le_chain))).bind fun h7 va =>
   (inp.knownT L ⟨shown, hsh.le (by le_chain)⟩).bind fun h8 kn =>
-  (G.andT (va.lift h8) kn).bind fun h9 a6 =>
-  (G.andT (g.lift (by le_chain)) a6).bind fun h10 a5 =>
-  (G.andT ⟨es.val.cond.id, he.cond.le (by le_chain)⟩ a5).bind fun h11 a4 =>
-  (G.andT ⟨es.val.sites.id, he.sites.le (by le_chain)⟩ a4).bind fun h12 a3 =>
-  (G.andT ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ a3).bind fun h13 a2 =>
-  (G.andT (wr.lift (by le_chain)) a2).bind fun h14 a1 =>
-  (G.andT (wf.lift (by le_chain)) a1).bind fun h15 hd =>
+  (G.and (va.lift h8) kn).bind fun h9 a6 =>
+  (G.and (g.lift (by le_chain)) a6).bind fun h10 a5 =>
+  (G.and ⟨es.val.cond.id, he.cond.le (by le_chain)⟩ a5).bind fun h11 a4 =>
+  (G.and ⟨es.val.sites.id, he.sites.le (by le_chain)⟩ a4).bind fun h12 a3 =>
+  (G.and ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ a3).bind fun h13 a2 =>
+  (G.and (wr.lift (by le_chain)) a2).bind fun h14 a1 =>
+  (G.and (wf.lift (by le_chain)) a1).bind fun h15 hd =>
   (G.not (pk.lift (by le_chain))).bind fun h16 np =>
   (G.or np (hd.lift h16)).bind fun h17 asr =>
   .pure ⟨⟨⟨inp, es.val.out, pk.tm⟩, asr.tm, af.val.state⟩,
@@ -569,13 +563,13 @@ theorem unrollKind_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v l
   refine Build.Keeps.bind (StepGoal.build_keeps _ _ _ _) fun h6 g hg => ?_
   refine Build.Keeps.bind (SymInput.validT_holds senv.inputs (hc := hc) inp _) fun h7 va hva => ?_
   refine Build.Keeps.bind (SymInput.knownT_holds (hc := hc) _ _) fun h8 kn hkn => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h9 a6 ha6 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h10 a5 ha5 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h11 a4 ha4 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h12 a3 ha3 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h13 a2 ha2 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h14 a1 ha1 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h15 hd hhd => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h9 a6 ha6 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h10 a5 ha5 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h11 a4 ha4 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h12 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h13 a2 ha2 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h14 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h15 hd hhd => ?_
   refine Build.Keeps.bind (G.not_holds _) fun h16 np hnp => ?_
   refine Build.Keeps.bind (G.or_holds _ _) fun h17 asr hasr => ?_
   intro X hX

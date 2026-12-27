@@ -3,18 +3,14 @@ import SmtCheck.Trees
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-- Levels each built of two equal terms made apart, which the table holds as one node: the assertion and the chain's
-base. -/
-def reshared (depth : Nat) : Except String (AnyScript × Tm .bool) :=
+def reshared (depth : Nat) : Except String AnyScript :=
   let rec levels : Nat → {t : TermTable} → TmIn t .bool → TmIn t .bool → Build t (TmIn · .bool)
-    | 0, _, a, b => G.and a b
-    | n + 1, _, a, b => (G.and a b).bind fun h x => (G.and (b.lift h) (a.lift h)).bind fun h' y => levels n (x.lift h') y
+    | 0, _, a, b => G.eq a b
+    | n + 1, _, a, b => (G.eq a b).bind fun h x => (G.eq (b.lift h) (a.lift h)).bind fun h' y => levels n (x.lift h') y
   let built := (G.var .str 0).bind (t := TermTable.empty) fun _ x => (G.str (str! "a")).bind fun h a =>
-    (G.eq (x.lift h) a).bind fun _ base => (levels depth base base).bind fun h r => .pure (r.tm, (base.lift h).tm)
-  let (r, base) := built.val
-  return (← Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] built.tab [r], base)
+    (G.eq (x.lift h) a).bind fun _ base => (levels depth base base).bind fun _ r => .pure r.tm
+  Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] built.tab [built.val]
 
-/-- Search's run of `d` steps (`depthChain`), its goal true. -/
 def unroll (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (d : Nat) : Except String AnyScript :=
   have : Runnable f.v := (f.c.sound f.v f.hv).runnable
   let p := depthChain L f.v senv d
@@ -45,7 +41,7 @@ def sizeRows (s : Steps) : List (String × (Nat → Except String AnyScript)) :=
    ("event with a cascade of 1", cascEventTermsOf s 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf s k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTerms s),
-   ("re-shared chain (levels, not slots)", fun k => Prod.fst <$> reshared k),
+   ("re-shared chain (levels, not slots)", reshared),
    ("unrolled run of sum (depth, not slots)", unrolledSum s)]
 
 def sizes (s : Steps) (budget : Option System.FilePath) : IO UInt32 := do

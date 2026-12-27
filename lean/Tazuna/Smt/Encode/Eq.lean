@@ -65,8 +65,7 @@ theorem keepQs_keeps {k : Ty} {eq : EqIn (L.sort k) t} (heq : EqMeans (T := T) M
         simp only [SlotItems.dens, List.cons.injEq] at hz
         have h4 := (Build.le _).trans hX
         refine (not_keeps _ X hX M).trans ?_
-        rw [ho X h4 M]
-        rw [TmIn.lift_id, ha X (by le_chain) x (π y) hx (hz.1 ▸ hzr), hb X (by le_chain) (π y) x (hz.1 ▸ hzr) hx]; rfl).mono
+        rw [ho X h4 M (ha X (by le_chain) x (π y) hx (hz.1 ▸ hzr)) fun _ => hb X (by le_chain) (π y) x (hz.1 ▸ hzr) hx]; rfl).mono
     fun X _ h => ⟨(forall2_length h).symm, fun x sv ys hx hS hy => aligned_forall2 _ (fun _ _ y hq _ he => hq x y hx he) hS hy h⟩
 
 /-- Whether `key` is a key of the table `S`, and its value there, else `dv`. -/
@@ -237,12 +236,11 @@ theorem sameSizeAnd_keeps {A B' : SlotsIn t ss}
   have h6 := (Build.le _).trans hX
   have hal' : Aligned X M E P A.val qs.val svA ysA :=
     aligned_forall2 _ (fun sl q y hq _ he => hR sl q.id y hq he) hSA hhA (hqs X (by le_chain))
-  rw [and_keeps _ _ X hX M, TmIn.lift_id, he1 X (by le_chain) M, TmIn.lift_id, hsA X (by le_chain) M svA hSA,
-    hsB X (by le_chain) M svB hSB, hal X h6 M svA ysA hal', ← holds2_length hhA, ← holds2_length hhB]
+  rw [and_keeps _ _ X hX M (he1 X (by le_chain) M) fun _ => hal X h6 M svA ysA hal', TmIn.lift_id,
+    hsA X (by le_chain) M svA hSA, hsB X (by le_chain) M svB hSB, ← holds2_length hhA, ← holds2_length hhB]
   show Val.bool (Val.beq _ _ && _) = _
-  simp only [Val.beq, Val.toBool, natCast_beq]
+  simp only [Val.beq, natCast_beq]
 
-/-- Whether two bags hold the same items as often. -/
 def bagEqT (eq : EqIn s t) (A B' : SlotsIn t [s]) : Build t (TmIn · .bool) :=
   sameSizeAnd A B' fun h sl hs => sameCountT (eq.lift h) (A.lift h) (B'.lift h) (firstT sl hs)
 
@@ -275,15 +273,12 @@ theorem entryT_keeps {k v : Ty} {keq : EqIn (L.sort k) t} {eq : EqIn (L.sort v) 
     fun h2 e2 he2 X hX y e sv ys hek hev hS hp hh => ?_
   have h3 := (Build.le _).trans hX
   obtain ⟨hh1, hh2⟩ := hr X (by le_chain) y e.1 sv ys hS hp hh hek
-  refine (and_keeps _ _ X hX M).trans ?_
-  rw [TmIn.lift_id, hh1]
   cases hl : lookupBy (Ty.deq T k) e.1 y.1 with
-  | none => simp [Val.toBool, entryIn, hl]
+  | none => exact (and_keeps _ _ X hX M (p := false) (q := false) (hh1.trans (by rw [hl]; rfl)) (nomatch ·)).trans (by simp [entryIn, hl])
   | some w' =>
-    rw [he2 X h3 e.2 w' hev (hh2 w' hl)]
-    simp [Val.toBool, entryIn, hl]
+    exact (and_keeps _ _ X hX M (p := true) (hh1.trans (by rw [hl]; rfl)) fun _ => he2 X h3 e.2 w' hev (hh2 w' hl)).trans
+      (by simp [entryIn, hl])
 
-/-- Whether two tables have as many entries, and each of `A`'s is in `B'`. -/
 def tableEqT {sk sv : SmtSort} (keq : EqIn sk t) (eq : EqIn sv t) (dv : TmIn t sv) (A B' : SlotsIn t [sk, sv]) :
     Build t (TmIn · .bool) :=
   sameSizeAnd A B' fun h sl hs =>

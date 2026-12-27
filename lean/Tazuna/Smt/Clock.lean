@@ -22,13 +22,12 @@ variable {M : SolverModel}
 
 def DueRel (X : TermTable) (M : SolverModel) (t : Tm .bool) (o : Option Int) : Prop := X.den M t.id = .bool o.isSome
 
-/-- Whether any term is true, as `G.anyT` reads it: whether any of the related options is set. -/
 theorem anyDue_den {X : TermTable} : {ts : List (Tm .bool)} → {os : List (Option Int)} → Forall2 (DueRel X M) ts os →
     (ts.any fun a => (X.den M a.id).toBool) = !(os.filterMap id).isEmpty
   | [], [], _ => rfl
   | u :: ts, o :: os, ⟨hu, hs⟩ => by
     rw [List.any_cons, anyDue_den hs, hu]
-    cases o <;> simp [Val.toBool]
+    cases o <;> simp
 
 end
 
@@ -39,8 +38,9 @@ open TermTable
 theorem dues_rel (m : MachineV T d e) {X : TermTable} (dat : d.den0 T) {now : Tm .int} {tnow : Int}
     (hnow : X.den M now.id = .int tnow) :
     {St : List (InstanceSlot L m × TimerRead (L.sort m.state))} → {ts : List (Tm .bool)} →
-    Forall2 (fun x t => X.den M t.id = .bool ((X.den M x.1.flag.id).toBool && ((X.den M x.2.isSet.id).toBool &&
-      decide ((X.den M x.2.due.id).toInt ≤ (X.den M now.id).toInt)))) St ts →
+    Forall2 (fun x t => (X.den M x.1.flag.id = .bool false → X.den M t.id = .bool false) ∧
+      ∀ {p}, X.den M x.1.flag.id = .bool true → X.den M x.2.isSet.id = .bool p →
+        X.den M t.id = .bool (p && decide ((X.den M x.2.due.id).toInt ≤ (X.den M now.id).toInt))) St ts →
     {sv : List (Bool × List Val)} → {ys : List (m.key.den T × m.state.den T)} →
     SlotsDen X M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk X M L m dat p.1 p.2) →
     Holds2 (ETab L m.key m.state) ys sv →
@@ -55,8 +55,7 @@ theorem dues_rel (m : MachineV T d e) {X : TermTable} (dat : d.den0 T) {now : Tm
     | false =>
       obtain ⟨os, h1', h2'⟩ := dues_rel m dat hnow hts hS hT' (by simpa [Holds2, occupied] using hy)
       refine ⟨none :: os, ⟨?_, h1'⟩, by simpa using h2'⟩
-      show X.den M t.id = _
-      rw [ht]; simp only at hf ⊢; rw [hf]; rfl
+      exact ht.1 hf
     | true =>
       match ys, hy with
       | y :: ys, ⟨hey, hy⟩ =>
@@ -65,31 +64,29 @@ theorem dues_rel (m : MachineV T d e) {X : TermTable} (dat : d.den0 T) {now : Tm
         obtain ⟨his, hdl⟩ := hT (⟨f, tk, te⟩, tm) (by simp) hf' y (hx ▸ hey)
         refine ⟨dueOf dat tnow (instOfD m y) :: os, ⟨?_, h1'⟩, ?_⟩
         · show X.den M t.id = _
-          rw [ht]
-          simp only at his ⊢
-          rw [hf', his]
+          rw [ht.2 hf' his]
           unfold dueOf Step.timerOf MachineV.timerAt
           cases htm : Step.timerVal (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())) with
-          | none => simp [Val.toBool]
+          | none => simp
           | some p =>
             obtain ⟨dl, tg⟩ := p
             have hX := (hdl dl tg htm).1
-            simp only [hX, hnow, Val.toBool, Val.toInt, Option.isSome_some, Bool.true_and, Option.bind_some]
+            simp only [hX, hnow, Val.toInt, Option.isSome_some, Bool.true_and, Option.bind_some]
             by_cases hle : dl ≤ tnow <;> simp [hle]
         · simp only [List.filterMap_cons, id, List.map_cons, h2']
   | [], _ :: _, h, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _ => h.elim
   | [], [], _, _ :: _, _, h, _, _ | _ :: _, _ :: _, _, [], _, h, _, _ => h.elim
 
-/-- Each instance slot's due flag at `now`: occupied and its timer set and due; read as the instances' due times. -/
 theorem dueSlots_keeps {m : MachineV T d e} {t : TermTable} (St : TimersIn L m t) (now : TmIn t .int) :
     (dueSlots St now).Keeps fun X ts => ∀ M (dat : d.den0 T) (tnow : Int),
       X.den M now.id = .int tnow → ∀ sv ys, SlotsDen X M (St.val.map (·.1.slot)) sv →
       (∀ p ∈ St.val, TimerOk X M L m dat p.1 p.2) → Holds2 (ETab L m.key m.state) ys sv →
       ∃ os, Forall2 (DueRel X M) ts.val os ∧ os.filterMap id = (ys.map (instOfD m)).filterMap (dueOf dat tnow) :=
-  (G.mapT_keeps (R := fun x X t => ∀ M, X.den M t.id = .bool ((X.den M x.1.flag.id).toBool &&
-      ((X.den M x.2.isSet.id).toBool && decide ((X.den M x.2.due.id).toInt ≤ (X.den M now.id).toInt)))) _ _
-    fun x hx _ h => .bind (dueT_keeps _ _) fun h1 u hu => (G.and_keeps _ _).mono fun X hX ht M => (ht M).trans (by
-      rw [hu X ((Build.le _).trans hX) M]; rfl)).mono fun X _ h M dat tnow hnow sv ys hSd hT hy =>
+  (G.mapT_keeps (R := fun x X t => ∀ M, (X.den M x.1.flag.id = .bool false → X.den M t.id = .bool false) ∧
+      ∀ {p}, X.den M x.1.flag.id = .bool true → X.den M x.2.isSet.id = .bool p →
+        X.den M t.id = .bool (p && decide ((X.den M x.2.due.id).toInt ≤ (X.den M now.id).toInt))) _ _
+    fun _ _ _ _ => .bind (dueT_keeps _ _) fun _ _ hu => (G.and_keeps _ _).mono fun X hX ht M =>
+      ⟨fun hf => ht M (p := false) (q := false) hf (nomatch ·), fun hf hs => ht M hf fun _ => hu X ((Build.le _).trans hX) M hs⟩).mono fun _ _ h M dat _ hnow _ _ hSd hT hy =>
     dues_rel (now := now.tm) m dat hnow (Ir.forall2_imp (fun _ _ h => h M) h) hSd hT hy
 
 end
@@ -105,7 +102,6 @@ def TimersValid {ms : List (MachineV T d e)} (u : TermTable)
 instance {ms : List (MachineV T d e)} : Stays (TimersValid (L := L) (ms := ms)) :=
   ⟨fun h hle p hp => Stays.le (h p hp) hle⟩
 
-/-- The machines' timer reads and their condition. -/
 def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) →
     Build t fun u => In (TimersValid (L := L) (ms := ms)) u × TmIn u .bool
@@ -116,8 +112,8 @@ def timersAll {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMach
     (timersAll ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1)).bind fun h2 as =>
     (TimerDef.fitsIn hm (by le_chain)).bind fun h3 f =>
-    (G.andT (a.2.lift (by le_chain)) (as.2.lift h3)).bind fun h4 cc =>
-    (G.andT (f.lift h4) cc).bind fun h5 c =>
+    (G.and (a.2.lift (by le_chain)) (as.2.lift h3)).bind fun h4 cc =>
+    (G.and (f.lift h4) cc).bind fun h5 c =>
     .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le a.1.valid (by le_chain),
       Stays.le (V := TimersValid) as.1.valid (by le_chain)⟩⟩, c)
 
@@ -191,8 +187,6 @@ def TimersRel (X : TermTable) (M : SolverModel) (L : Layout T) {d e : Ty} (dat :
         ys.Perm (Ty.up _ m.table_isStructureFree tblv).1 ∧ Holds2 (ETab L m.key m.state) ys sv) ∧
     (∀ p ∈ St, TimerOk X M L m dat p.1 p.2) ∧ TimersRel X M L dat ms mes xs tmss
 
-/-- The machines' timer reads: where the timers fit, the condition is exact for their fitting and, where it holds, the
-reads are the instances' timers. -/
 theorem timersAll_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
     (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (timersAll ms mes hme h0 xs data).Keeps fun X r =>
@@ -210,8 +204,8 @@ theorem timersAll_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event
     refine .bind (encodeTimers_keeps me _ _ _ _) fun h1 a ha => ?_
     refine .bind (timersAll_keeps ms mes _ _ _ _) fun h2 as has => ?_
     refine .bind (TimerDef.fitsIn_keeps _ _) fun h3 f hf => ?_
-    refine .bind (G.andT_holds _ _) fun h4 cc hcc => ?_
-    refine .bind (G.andT_holds _ _) fun h5 c hc X hX => ?_
+    refine .bind (G.and_holds _ _) fun h4 cc hcc => ?_
+    refine .bind (G.and_holds _ _) fun h5 c hc X hX => ?_
     intro M dat sms hdat hms
     cases sms with
     | cons insts sms =>
@@ -277,23 +271,26 @@ theorem lateAll_keeps : (ms : List (MachineV T v.data v.event)) → (mes : PerMa
       simp only [PerMachine.toSigma_cons, Step.lates, List.flatMap_cons, hb]
       exact (hperm.filterMap _).append he2
 
-/-- The timeliness condition: the clock's time is now, or no instance's timer is late at it. -/
 theorem timelyT_keeps {t : TermTable} (now time : TmIn t .int) (lates : TmsIn .bool t) :
     (timelyT now time lates).Keeps fun X r => ∀ M (s : State v) (tm : Int) os,
       X.den M now.id = .int s.now → X.den M time.id = .int tm → Forall2 (DueRel X M) lates.val os →
       (os.filterMap id).Perm (Step.lates s.data s.machines.toSigma tm) → (X.Holds M r.tm ↔ Step.timely s tm = true) := by
   unfold timelyT
-  refine .bind (G.eq_keeps _ _) fun h1 q hq => .bind (G.anyT_keeps _ _) fun h2 a ha => .bind (G.not_keeps _) fun h3 na hna =>
-    (G.or_keeps _ _).mono fun X hX hr M s t os hnow htime hF hP => ?_
+  refine .bind (G.eq_keeps _ _) fun h1 q hq => .bind (G.anyT_holds _ _) fun h2 a ha => .bind (G.not_holds _) fun h3 na hna =>
+    (G.or_holds _ _).mono fun X hX hr M s t os hnow htime hF hP => ?_
   have x3 := (Build.le _).trans hX
   have hhas := anyDue_den hF
   have hE : (os.filterMap id).isEmpty = (Step.lates s.data s.machines.toSigma t).isEmpty := by
     cases h1 : os.filterMap id <;> cases h2 : Step.lates s.data s.machines.toSigma t <;>
       simp_all [List.Perm.eq_nil]
-  refine (iff_of_eq (congrArg (Val.toBool · = true) (hr M))).trans ?_
-  rw [timely_iff_lates, TmIn.lift_id, hq X (by le_chain) M, hna X x3 M, ha X (by le_chain) M, hhas, hE,
-    hnow, htime]
-  simp [Val.toBool, List.isEmpty_iff, BEq.beq, Val.beq]
+  have hq' : X.Holds M q.tm ↔ t = s.now := by
+    rw [TermTable.Holds, show X.den M q.tm.id = _ from hq X (by le_chain) M, hnow, htime]
+    simp [Val.toBool, BEq.beq, Val.beq]
+  have ha' : X.Holds M a.tm ↔ (lates.val.any fun a => (X.den M a.id).toBool) = true :=
+    (ha X (by le_chain) M).trans List.any_eq_true.symm
+  refine (hr M).trans ?_
+  rw [timely_iff_lates, TmIn.lift_tm, hq', hna X x3 M, ha', hhas, hE]
+  simp
 
 end
 
@@ -494,7 +491,6 @@ theorem splitTerm_valid {m : MachineV T d e} {ms : List (MachineV T d e)} {X : T
   | some ⟨⟨0, _⟩, k⟩, h => ⟨fun kt hk => by cases hk; exact h _ rfl, fun _ h => (nomatch h)⟩
   | some ⟨⟨_ + 1, _⟩, k⟩, h => ⟨fun _ h => (nomatch h), fun k' hk => by cases hk; exact h _ rfl⟩
 
-/-- The machines' timer firings and their condition. -/
 def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → In (TimersValid (L := L) (ms := ms)) t →
     ClockKeyIn L ms t → TmIn t (L.sort d) → TmIn t .int →
@@ -507,8 +503,8 @@ def encodeFires {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMa
     (encodeFires ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨tmss, fun p hp => Stays.le (hv p (List.mem_cons_of_mem _ hp)) h1⟩ ⟨_, Stays.le (V := OptIn (ClockKeyValid L ms)) hk.2 h1⟩
       (data.lift h1) (now.lift h1)).bind fun h2 as =>
-    (G.andT (a.2.lift h2) as.2).bind fun h3 cc =>
-    (G.andT ⟨me.code.entry.fits.id, hm.code.react.entry.built.fits.le (by le_chain)⟩ cc).bind fun h4 c =>
+    (G.and (a.2.lift h2) as.2).bind fun h3 cc =>
+    (G.and ⟨me.code.entry.fits.id, hm.code.react.entry.built.fits.le (by le_chain)⟩ cc).bind fun h4 c =>
     .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := FireOut.Valid) a.1.valid (by le_chain),
       Stays.le (V := FireOutsValid L) as.1.valid (by le_chain)⟩⟩, c)
 
@@ -548,12 +544,12 @@ variable {L} in
 /-- Whether the tick is taken: timely, and the timer it names, if any, is due. -/
 def ClockIn.taken {v : ServiceV T} {lf : LayoutFacts v} {u : TermTable} (o : ClockIn L v lf u) :
     Build u (TmIn · .bool) :=
-  G.andT ⟨o.val.timely.id, o.valid.timely⟩ ⟨o.val.found.id, o.valid.found⟩
+  G.and ⟨o.val.timely.id, o.valid.timely⟩ ⟨o.val.found.id, o.valid.found⟩
 
 variable {L} in
 theorem ClockIn.taken_holds {v : ServiceV T} {lf : LayoutFacts v} {u : TermTable} (o : ClockIn L v lf u) :
     o.taken.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M o.val.timely ∧ X.Holds M o.val.found) :=
-  G.andT_holds _ _
+  G.and_holds _ _
 
 end
 
@@ -584,15 +580,15 @@ noncomputable def foundB {d e : Ty} (X : TermTable) (M : SolverModel) : (ms : Li
 
 theorem foundT_keeps {d e : Ty} : (ms : List (MachineV T d e)) → {t : TermTable} →
     (os : In (FireOutsValid L (ms := ms)) t) → (tm : Option ((j : Fin ms.length) × Tm (L.sort (ms.get j).key))) →
-    (foundT ms os tm).Keeps fun X f => ∀ M, X.den M f.id = .bool (foundB X M ms os.val tm)
-  | [], _, ⟨.nil, _⟩, _ => G.lit_keeps true
+    (foundT ms os tm).Keeps fun X f => ∀ M, (X.den M f.id).toBool = foundB X M ms os.val tm
+  | [], _, ⟨.nil, _⟩, _ => (G.lit_keeps true).mono fun _ _ h M => congrArg Val.toBool (h M)
   | _ :: ms, _, ⟨.cons o os, h⟩, tm => by
     simp only [foundT, foundB]
     rcases (splitTerm tm).1 with _ | k
     · exact (foundT_keeps ms ⟨os, _⟩ _).mono fun X _ h M => by rw [h M]; rfl
-    · refine .bind (foundT_keeps ms ⟨os, _⟩ _) fun h1 f hf => (G.and_keeps _ _).mono fun X hX hr M => ?_
-      rw [hr M, hf X ((Build.le _).trans hX) M]
-      rfl
+    · refine .bind (foundT_keeps ms ⟨os, _⟩ _) fun h1 f hf => (G.and_holds _ _).mono fun X hX hr M => ?_
+      rw [← hf X ((Build.le _).trans hX) M, Bool.eq_iff_iff]
+      exact (hr M).trans (Bool.and_eq_true_iff (x := (X.den M o.hit.id).toBool)).symm
 
 theorem timerDen_cons {d e : Ty} {m : MachineV T d e} {ms : List (MachineV T d e)} {X : TermTable} :
     {tm : Option ((j : Fin (m :: ms).length) × Tm (L.sort ((m :: ms).get j).key))} → {t : Option (TimerAt (m :: ms))} →
@@ -603,8 +599,6 @@ theorem timerDen_cons {d e : Ty} {m : MachineV T d e} {ms : List (MachineV T d e
   | some ⟨_, _⟩, some ⟨⟨0, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.some hr, trivial⟩
   | some ⟨_, _⟩, some ⟨⟨_ + 1, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.none, rfl, hr⟩
 
-/-- The machines' timer firings at `now`: the condition is exact for their fitting; where it holds, `foundB` is
-whether the firing step fires, and the fired tables and start slots hold the step's machines and requests. -/
 theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → (∀ m ∈ ms, m.key.comparable T = true) →
     {t : TermTable} → (h0 : X0.Le t) → (tmss : In (TimersValid (L := L) (ms := ms)) t) → (tm : ClockKeyIn L ms t) →
@@ -633,8 +627,8 @@ theorem encodeFires_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.eve
     unfold encodeFires
     refine .bind (encodeFire_keeps ho _ _ _ _ _ _ _) fun h1 a ha => ?_
     refine .bind (encodeFires_keeps ms mes _ (fun m' hm => hord m' (by simp [hm])) _ _ _ _ _) fun h2 as has => ?_
-    refine .bind (G.andT_holds _ _) fun h3 cc hcc => ?_
-    refine .bind (G.andT_holds _ _) fun h4 c' hc' X hX => ?_
+    refine .bind (G.and_holds _ _) fun h3 cc hcc => ?_
+    refine .bind (G.and_holds _ _) fun h4 c' hc' X hX => ?_
     have x3 := h4.trans hX
     have x2 := h3.trans x3
     have x1 := h2.trans x2
@@ -814,7 +808,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
   have hLs := hlt X x2
   have hFs := hrf X x3
   have hRSs := hRS X x5
-  have hfds : ∀ M, X.den M fd.id = .bool (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩)) := hfd X x6
+  have hfds : ∀ M, (X.den M fd.id).toBool = foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) := hfd X x6
   obtain ⟨-, hfins⟩ := hfr X x8
   have htls := htl X x9
   have hz0 : X.den M z.id = .int ((0 : Nat) : Int) := hz X x4 M
@@ -860,7 +854,7 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
     (hcond X hX M).trans (and_congr Iff.rfl (hc2 X x11 M))
   have eci : X.Holds M ci.full.tm ↔ (foundB X M v.machines os (tm.map fun k => ⟨k.1, k.2.tm⟩) = true → X.Holds M cfin.full.tm) := by
     rw [hci X x10 M]
-    simp only [TermTable.Holds, TmIn.lift_tm, show X.den M fd.tm.id = _ from hfds M, toBool_bool]
+    simp only [TermTable.Holds, TmIn.lift_tm, show (X.den M fd.tm.id).toBool = _ from hfds M]
     exact .rfl
   refine ⟨?_, fun hc => ?_, fun hc s' reqs hfire hok => ?_⟩
   · rw [ec, ET.1, eci]
@@ -900,19 +894,19 @@ theorem encodeClock_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (s
         Step.Begun.finish_done, Step.haltState]
     simp only [show (X.den M tl.tm.id).toBool = true from hT.2 htl, ite_true]
     have hm := parts hct hcf
-    rw [show X.den M fd.tm.id = _ from hfds M]
+    rw [show (X.den M fd.tm.id).toBool = _ from hfds M]
     revert hm
     cases hfire : Step.fire { s with now := t } tr with
     | none =>
       intro hm
       rw [hm]
-      simp only [toBool_bool, Bool.false_eq_true, ite_false, Step.tick_notDue htl hfire, Step.Begun.finish_done,
+      simp only [Bool.false_eq_true, ite_false, Step.tick_notDue htl hfire, Step.Begun.finish_done,
         Step.haltState]
     | some p =>
       obtain ⟨s', reqs⟩ := p
       rintro ⟨hfb, hdone, -⟩
       rw [hfb]
-      simp only [toBool_bool, ite_true]
+      simp only [ite_true]
       have hr : (Step.tick s t tr).finish s = Step.finish s (Step.start { state := s' } reqs (Runnable.fire _ _ _ hfire)) := by
         simp only [Step.tick, htl, ite_true]
         split

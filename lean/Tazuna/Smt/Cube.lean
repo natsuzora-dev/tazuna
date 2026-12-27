@@ -9,17 +9,16 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-/-- A cube's goal: the assertions `U` adds to `Bj`, and `goal`. -/
 def cubeGoal {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
-    G.andT all (goal.lift hl)
+    G.and all (goal.lift hl)
 
 theorem cubeGoal_den {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (goal : TmIn t .bool) (M : SolverModel) :
     ((cubeGoal Bj U hU goal).den M).toBool =
       ((U.asserts.drop Bj.asserts.length).all (fun a => (t.den M a.id).toBool) && (goal.den M).toBool) := by
-  rw [cubeGoal, Build.bind_den, G.andT_den, Build.val_den, G.allT_den, TmIn.den_lift, toBool_bool]
+  rw [cubeGoal, Build.bind_den, (G.and_den _ _ M).1, Build.val_den, (G.allT_den _ _ M).1, TmIn.den_lift]
 
 /-- A cube's run in the table `u`: its steps, and its goal, none where it folds to false. -/
 structure CubeRoots (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) (u : TermTable) where

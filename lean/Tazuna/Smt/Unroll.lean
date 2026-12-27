@@ -80,8 +80,8 @@ def FinishIn.ok {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTa
   (G.not ft).bind fun h2 nf =>
   (RulesIn.all ⟨fo.val.invariants, fun p hp => (fo.valid.invariants p hp).le (by le_chain)⟩).bind fun h3 iv =>
   (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).checks⟩).bind fun h4 ck =>
-  (G.andT (iv.lift h4) ck).bind fun h5 r =>
-  G.andT (nf.lift (by le_chain)) r
+  (G.and (iv.lift h4) ck).bind fun h5 r =>
+  G.and (nf.lift (by le_chain)) r
 
 open TermTable in
 theorem FinishIn.ok_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
@@ -93,9 +93,9 @@ theorem FinishIn.ok_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {
   refine Build.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun h3 iv hiv => ?_
   refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h5 r hr => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  have x5 := (G.andT _ _).le.trans hX
+  refine Build.Keeps.bind (G.and_holds _ _) fun h5 r hr => ?_
+  refine (G.and_holds _ _).mono fun X hX hc M => ?_
+  have x5 := (G.and _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
     hck X (by le_chain) M]
 
@@ -126,19 +126,19 @@ def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
   fun inp o => match inp, o.val, o.valid with
   | ⟨⟨.command _, _⟩, _⟩, .command o, ho =>
     (RulesIn.all ⟨o.rules, ho.admit.rules⟩).bind fun h1 rules =>
-    (G.andT rules ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 a1 =>
-    (G.andT ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ a1).bind fun h3 adm =>
+    (G.and rules ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 a1 =>
+    (G.and ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ a1).bind fun h3 adm =>
     (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h4 ens =>
-    (G.andT (adm.lift h4) ens).bind fun h5 rea =>
+    (G.and (adm.lift h4) ens).bind fun h5 rea =>
     (G.not ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h6 nok =>
-    (G.andT (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
-    (G.andT ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ r1).bind fun h8 rej =>
+    (G.and (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
+    (G.and ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ r1).bind fun h8 rej =>
     (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
     (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
     (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
     (FinishIn.ok ⟨o.finish, ho.finish.le (by le_chain)⟩).bind fun h12 fok =>
     (G.or (nre.lift h12) fok).bind fun h13 o2 =>
-    (G.andT (o1.lift (by le_chain)) o2).bind fun h14 tk =>
+    (G.and (o1.lift (by le_chain)) o2).bind fun h14 tk =>
     (G.int 1).bind fun h15 one =>
     (G.add (S.fresh.lift (by le_chain)) one).bind fun h16 sf =>
     (G.ite (rej.lift (by le_chain)) sf (S.fresh.lift (by le_chain))).bind fun h17 fr =>
@@ -150,7 +150,7 @@ def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
   | ⟨⟨.query _, _⟩, _⟩, .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
   | ⟨⟨.response _, _⟩, _⟩, .response o, ho =>
     (FinishIn.ok ⟨o.finish, ho.finish⟩).bind fun h1 fok =>
-    (G.andT ⟨o.holds.id, ho.holds.le h1⟩ fok).bind fun h2 c =>
+    (G.and ⟨o.holds.id, ho.holds.le h1⟩ fok).bind fun h2 c =>
     .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
   | ⟨⟨.event _, _⟩, _⟩, .event o, ho =>
     (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
@@ -158,14 +158,14 @@ def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
   | ⟨⟨.clock, _⟩, b⟩, .clock o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
-    (G.andT (tk.lift h2) fok).bind fun h3 c =>
+    (G.and (tk.lift h2) fok).bind fun h3 c =>
     (G.var .int b).bind fun h4 av =>
     (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
     .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.finish.le (by le_chain)) nw.valid⟩)
   | ⟨⟨.timer .., _⟩, _⟩, .timer o, ho =>
     (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
     (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
-    (G.andT (tk.lift h2) fok).bind fun h3 c =>
+    (G.and (tk.lift h2) fok).bind fun h3 c =>
     .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
 
 section
@@ -177,7 +177,7 @@ def SymInput.validT {lf : LayoutFacts v} (h : InputsCoded L lf) {t : TermTable} 
   | ⟨⟨.command i, _⟩, b⟩ =>
     (names h.caller fresh b).bind fun h1 a =>
     (names (h.command i) (fresh.lift h1) (b + 1)).bind fun h2 b =>
-    G.andT (a.lift h2) b
+    G.and (a.lift h2) b
   | ⟨⟨.query _, _⟩, _⟩ | ⟨⟨.clock, _⟩, _⟩ | ⟨⟨.timer _ _, _⟩, _⟩ => G.lit true
   | ⟨⟨.response k, _⟩, b⟩ => names (h.response k) fresh (b + 1)
   | ⟨⟨.event i, _⟩, b⟩ => names (h.event i) fresh b
@@ -200,7 +200,7 @@ where
   knownVars (s₁ s₂ : Ty) (k₁ k₂ : Nat) : Build t (TmIn · .bool) :=
     (knownVar shown s₁ k₁).bind fun h1 a =>
     (knownVar (shown.lift h1) s₂ k₂).bind fun h2 b =>
-    G.andT (a.lift h2) b
+    G.and (a.lift h2) b
 
 end
 
@@ -227,10 +227,9 @@ def selectsT {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t :
   (G.int inp.kind.pick.place).bind fun h1 k =>
   (G.eq (sel.lift h1) k).bind fun h2 e =>
   (StepOutIn.case (o.lift (by le_chain))).bind fun h3 c =>
-  G.andT (e.lift h3) c
+  G.and (e.lift h3) c
 
 open TermTable in
-/-- The selector takes the kind where it names the kind's input kind and the model is in the kind's case. -/
 theorem selectsT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (sel : TmIn t .int)
     (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) :
     (selectsT sel inp o).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
@@ -244,8 +243,8 @@ theorem selectsT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n :
       rw [TmIn.den_at _ hX M, Build.val_den, G.eq_den, TmIn.den_lift, ← TmIn.den_at sel (h1.trans l),
         ← TmIn.den_at k l]) fun h2 e he => ?_
   refine Build.Keeps.bind (StepOutIn.case_keeps _) fun h3 c hc => ?_
-  refine (G.andT_holds _ _).mono fun X hX hr M => ?_
-  have lX := (G.andT _ _).le.trans hX
+  refine (G.and_holds _ _).mono fun X hX hr M => ?_
+  have lX := (G.and _ _).le.trans hX
   rw [hr M, TmIn.lift_tm, hc X lX M]
   refine and_congr ?_ Iff.rfl
   simp only [TermTable.Holds, TmIn.tm, he X (by le_chain) M, hk X (by le_chain) M, Val.toBool]
@@ -256,15 +255,14 @@ one whose condition holds. -/
 def firstPicks : (ps : List (Tm .bool)) → {t : TermTable} → (∀ p ∈ ps, p.Valid t) → TmIn t .bool → Build t GoalsIn
   | [], _, _, _ => .pure ⟨[], nofun⟩
   | p :: ps, _, hps, before =>
-    (G.andT before ⟨p.id, hps p (.head _)⟩).bind fun h1 here =>
+    (G.and before ⟨p.id, hps p (.head _)⟩).bind fun h1 here =>
     (G.not ⟨p.id, (hps p (.head _)).le h1⟩).bind fun h2 np =>
-    (G.andT (before.lift (by le_chain)) np).bind fun h3 nb =>
+    (G.and (before.lift (by le_chain)) np).bind fun h3 nb =>
     (firstPicks ps (fun q hq => (hps q (.tail _ hq)).le (by le_chain)) nb).bind fun h4 fs =>
     .pure ⟨(here.lift (by le_chain)).tm :: fs.val, fun f hf => (List.mem_cons.1 hf).elim
       (fun e => e ▸ (here.lift (by le_chain)).valid) (fs.valid f)⟩
 
 open TermTable in
-/-- The `i`th condition `firstPicks` builds holds where `before` and the `i`th of `ps` hold and none before it does. -/
 theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps : ∀ p ∈ ps, p.Valid t) →
     (before : TmIn t .bool) →
     (firstPicks ps hps before).Keeps fun X fs => fs.val.length = ps.length ∧
@@ -273,9 +271,9 @@ theorem firstPicks_keeps : (ps : List (Tm .bool)) → {t : TermTable} → (hps :
   | [], _, _, _ => fun _ _ => ⟨rfl, fun _ _ hi => (nomatch hi)⟩
   | p :: ps, t, hps, before => by
     unfold firstPicks
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h1 here hh => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h1 here hh => ?_
     refine Build.Keeps.bind (G.not_holds _) fun h2 np hnp => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h3 nb hnb => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h3 nb hnb => ?_
     refine Build.Keeps.bind (firstPicks_keeps ps _ nb) fun h4 fs hfs => ?_
     intro X hX
     dsimp only [Build.pure]

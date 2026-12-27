@@ -8,7 +8,7 @@ variable {T : Ir.Program}
 open Tazuna.Ir
 
 def AdmitIn.invalidT {t : TermTable} (a : AdmitIn t) (r : String) : Build t (TmIn · .bool) :=
-  (brokenT r a.val.rules a.valid.rules).bind fun hl b => G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le hl⟩ b
+  (brokenT r a.val.rules a.valid.rules).bind fun hl b => G.and ⟨a.val.callerOk.id, a.valid.callerOk.le hl⟩ b
 
 def variantT (L : LayoutTypes) (T : TypeTable) {t : TermTable} :
     (ty : Ty) → Option String → TmIn t (L.sort ty) → Build t (TmIn · .bool)
@@ -16,7 +16,7 @@ def variantT (L : LayoutTypes) (T : TypeTable) {t : TermTable} :
     (G.lit (k == 0)).bind fun hl l => G.eq ((x.lift hle).lift hl) l
   | .adt i a, V, x => match L.find? (.adt i a) with
     | some (_, _) => G.anyMap ((List.range (TypeDecl.altsAt T i a).length).filter fun k =>
-        variantName (TypeDecl.altsAt T i a) k == V) fun hle k _ => G.testK (L.dtOf (.adt i a)) k (x.lift hle)
+        variantName (TypeDecl.altsAt T i a) k == V) fun hle k _ => G.is (L.dtOf (.adt i a)) k (x.lift hle)
     | none => G.lit false
   | _, V, _ => G.lit (V == none)
 
@@ -43,7 +43,7 @@ end
 def eventsHitT (L : Layout T) (v : ServiceV T) {t : TermTable} (S : List (Slot [L.sort v.event])) (hS : SlotsValid t S)
     (V : Option String) : Build t (TmIn · .bool) :=
   G.anyMap S fun hle sl hsl => (variantT L T v.event V ⟨sl.2.1.id, (hS sl hsl).2.1.le hle⟩).bind fun hl c =>
-    G.andT ⟨sl.1.id, (hS sl hsl).1.le (by le_chain)⟩ c
+    G.and ⟨sl.1.id, (hS sl hsl).1.le (by le_chain)⟩ c
 
 def shapeIsT (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) (e n : String) {t : TermTable}
     (x : TmIn t (L.sort pendingEntry)) : Build t (TmIn · .bool) :=
@@ -57,7 +57,7 @@ def requestHitT (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) {t : TermTa
     (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) : Build t (TmIn · .bool) :=
   G.anyMap news fun hle p hp =>
     (shapeIsT L lf e n ⟨p.entry.id, (hN p hp).2.2.1.le hle⟩).bind fun hl c =>
-    G.andT ⟨p.flag.id, (hN p hp).1.le (by le_chain)⟩ c
+    G.and ⟨p.flag.id, (hN p hp).1.le (by le_chain)⟩ c
 
 section
 variable (L : Layout T) {v : ServiceV T} (g : BehaviorTarget)
@@ -70,16 +70,16 @@ def responseHitT {lf : LayoutFacts v} {t : TermTable} : (k : StepKind v) → Ste
     | .accepted c => if c == x.name then
         (AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
         (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.decided.ensures p hp).le h1⟩).bind fun h2 al =>
-        (G.andT ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h3 b =>
-        G.andT (ad.lift (by le_chain)) b
+        (G.and ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h3 b =>
+        G.and (ad.lift (by le_chain)) b
       else G.lit false
     | .rejected c V =>
       if c == x.name then
         (AdmitIn.admitted ⟨o.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
         (G.not ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 nk =>
         (variantT L T x.rejection V ⟨o.decided.rejection.id, ho.decided.rejection.le (by le_chain)⟩).bind fun h3 va =>
-        (G.andT (nk.lift h3) va).bind fun h4 b =>
-        G.andT (ad.lift (by le_chain)) b
+        (G.and (nk.lift h3) va).bind fun h4 b =>
+        G.and (ad.lift (by le_chain)) b
       else G.lit false
     | .invalidCallers .command c => if c == x.name then G.not ⟨o.callerOk.id, ho.admit.callerOk⟩ else G.lit false
     | .invalidRules .command c r =>
@@ -112,14 +112,13 @@ theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind v} (out : StepOut
   | _ => exact hf.events
 
 variable {L} in
-/-- That the step got past its admission and decision, and what `hit` builds of its end; false where it has none. -/
 def endHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (out : StepOutIn L v lf k t)
     (hit : {u : TermTable} → t.Le u → (fo : FinishOut L v lf) → fo.Valid u → Build u (TmIn · .bool)) :
     Build t (TmIn · .bool) :=
   match hfo : out.val.finish? with
   | some fo => out.reached.bind fun h1 re =>
     (hit h1 fo ((StepOut.finish?_valid out.valid hfo).le h1)).bind fun h2 c =>
-    G.andT (re.lift h2) c
+    G.and (re.lift h2) c
   | none => G.lit false
 
 def kindHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (out : StepOutIn L v lf k t) :
@@ -251,7 +250,6 @@ theorem G.anyMap_holds {α : Type} {Q : TermTable → SolverModel → α → Pro
   exact (G.anyT_holds r.val r.valid X hX M).2 ⟨x, hx, h M hq⟩
 
 open TermTable in
-/-- The variant test holds of a value of the variant. -/
 theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t (L.sort ty)) :
     (variantT L T ty V x).Keeps fun X c => ∀ M (h : ty.isStructureFree T = true) (y : ty.den0 T),
       RelV (T := T) L ty (Ty.up _ h y) (X.den M x.id) → variantOf ty y = V → X.Holds M c.tm := by
@@ -266,8 +264,8 @@ theorem variantT_hits (ty : Ty) (V : Option String) {t : TermTable} (x : TmIn t 
     · simp only
       refine (G.anyMap_holds (Q := fun X M k => (X.den M x.id).is (L.dtOf (.adt i a)) k = true) _ _
         fun k _ u hle X hX M hq => ?_).mono fun X _ hc M h y hr hV => ?_
-      · rw [TmIn.holds_at _ hX, Build.val_den, G.testK_den, TmIn.den_lift,
-          ← TmIn.den_at x (hle.trans ((G.testK _ k (x.lift hle)).le.trans hX))]
+      · rw [TmIn.holds_at _ hX, Build.val_den, G.is_den, TmIn.den_lift,
+          ← TmIn.den_at x (hle.trans ((G.is _ k (x.lift hle)).le.trans hX))]
         simpa [Val.toBool] using hq
       obtain ⟨d, n, hf', hra⟩ := (RelWith_adt L).1 hr
       rw [Ty.up_adt i a h y, Adt.toAlts_ofAlts] at hra
@@ -297,8 +295,8 @@ theorem AdmitIn.invalidT_holds {t : TermTable} (a : AdmitIn t) (r : String) :
       ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∃ p ∈ a.val.rules, p.1 = r ∧ ¬ X.Holds M p.2) := by
   unfold AdmitIn.invalidT
   refine Build.Keeps.bind (brokenT_keeps _ _ _) fun _ b hb => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M, TmIn.tm_mk, hb X ((G.andT _ _).le.trans hX) M]
+  refine (G.and_holds _ _).mono fun X hX hc M => ?_
+  rw [hc M, TmIn.tm_mk, hb X ((G.and _ _).le.trans hX) M]
 
 def ResponseHits (v : ServiceV T) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ responseClasses v x r.outcome, g = c
@@ -591,7 +589,6 @@ theorem slots_some {ss : List SmtSort} {α : Type} {E : α → List Val → Prop
         · obtain ⟨sl, hsl, h⟩ := slots_some hS he' y hy
           exact ⟨sl, List.mem_cons_of_mem _ hsl, h⟩
 
-/-- The event test holds where the slots hold events and one of them is of the variant. -/
 theorem eventsHitT_hits {S : List (Slot [L.sort v.event])} {t : TermTable} (hS : SlotsValid t S) (V : Option String) :
     (eventsHitT L v S hS V).Keeps fun X c => ∀ M (evs : List (v.event.den0 T)), EventsRel X M L S evs →
       ∀ ev ∈ evs, variantOf v.event ev = V → X.Holds M c.tm := by
@@ -599,11 +596,11 @@ theorem eventsHitT_hits {S : List (Slot [L.sort v.event])} {t : TermTable} (hS :
       RelV (T := T) L v.event (Ty.up _ h y) (X.den M sl.2.1.id) ∧ variantOf v.event y = V) S _
     fun sl hsl u hle => ?_).mono fun X _ hc M evs hE ev hev hV => ?_
   · let C := variantT L T v.event V ⟨sl.2.1.id, (hS sl hsl).2.1.le hle⟩
-    let F := G.andT (t := C.tab) ⟨sl.1.id, (hS sl hsl).1.le (hle.trans C.le)⟩ C.val
+    let F := G.and (t := C.tab) ⟨sl.1.id, (hS sl hsl).1.le (hle.trans C.le)⟩ C.val
     refine Build.keeps_bind ?_
     show F.Keeps _
     intro X hX M ⟨hf, h, y, hr, hV⟩
-    exact ((G.andT_holds _ _) X hX M).2 ⟨hf, variantT_hits v.event V _ X (F.le.trans hX) M h y hr hV⟩
+    exact ((G.and_holds _ _) X hX M).2 ⟨hf, variantT_hits v.event V _ X (F.le.trans hX) M h y hr hV⟩
   · obtain ⟨sv, hsv, h2⟩ := hE
     obtain ⟨sl, hsl, hf, z, hz, hr⟩ := slots_some hsv h2 _ (List.mem_map_of_mem hev)
     obtain ⟨f, a, ⟨⟩⟩ := sl
@@ -633,7 +630,6 @@ theorem shapeIsT_hits {lf : LayoutFacts v} (e n : String) {t : TermTable} (x : T
       refine hc M ⟨j, List.mem_filter.2 ⟨List.mem_range.2 hlt, by simp [hj, he, hn]⟩, ?_⟩
       simp [hv, Val.is, LayoutTypes.dtOf_eq hf]
 
-/-- The request test holds where the slots hold requests written and one of them goes to the external and name. -/
 theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t : TermTable}
     (hN : AllIn (SlotOf PendingSlot.slot) t news) (e n : String) :
     (requestHitT L lf news hN e n).Keeps fun X c => ∀ M reqs n0 (ps : List (Step.Pending T v.event)),
@@ -644,11 +640,11 @@ theorem requestHitT_hits {lf : LayoutFacts v} {news : List (PendingSlot L T)} {t
         L.find? pendingEntry = some (dP, nP) ∧ X.den M s.entry.id = .ctor dP j vals) _ _
     fun s hs u hle => ?_).mono fun X _ hc M reqs n0 ps hNr hW p hpm he hn => ?_
   · let C := shapeIsT L lf e n ⟨s.entry.id, (hN s hs).2.2.1.le hle⟩
-    let F := G.andT (t := C.tab) ⟨s.flag.id, (hN s hs).1.le (hle.trans C.le)⟩ C.val
+    let F := G.and (t := C.tab) ⟨s.flag.id, (hN s hs).1.le (hle.trans C.le)⟩ C.val
     refine Build.keeps_bind ?_
     show F.Keeps _
     intro X hX M ⟨hf, j, sh, dP, nP, vals, hj, he, hn, hfP, hv⟩
-    exact ((G.andT_holds _ _) X hX M).2 ⟨hf, shapeIsT_hits e n _ X (F.le.trans hX) M j sh dP nP vals hj he hn hfP hv⟩
+    exact ((G.and_holds _ _) X hX M).2 ⟨hf, shapeIsT_hits e n _ X (F.le.trans hX) M j sh dP nP vals hj he hn hfP hv⟩
   obtain ⟨sv, zs, hS, -, h2, xs, hp, hq⟩ := hNr
   obtain ⟨x, hx, hwx⟩ := forall2_mem_right hW p hpm
   obtain ⟨z, hz, hxz⟩ := forall2_mem_left hq x (hp.mem_iff.2 hx)
@@ -704,10 +700,10 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKin
         · rw [ite_eq_left hne]
           refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
           refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 al hal => ?_
-          refine Build.Keeps.bind (G.andT_holds _ _) fun h3 b hb => ?_
-          refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
+          refine Build.Keeps.bind (G.and_holds _ _) fun h3 b hb => ?_
+          refine (G.and_holds _ _).mono fun X hX hc M hh => ?_
           obtain ⟨_, h1', h2', h3', h4⟩ := hh
-          have lK := (G.andT _ _).le.trans hX
+          have lK := (G.and _ _).le.trans hX
           exact (hc M).2 ⟨(had X (by le_chain) M).2 ⟨h1', h2'⟩,
             (hb X lK M).2 ⟨h3', (hal X (by le_chain) M).2 h4⟩⟩
         · rw [ite_eq_right hne]
@@ -719,10 +715,10 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKin
           refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
           refine Build.Keeps.bind (G.not_holds _) fun h2 nk hnk => ?_
           refine Build.Keeps.bind (variantT_hits _ V _) fun h3 va hva => ?_
-          refine Build.Keeps.bind (G.andT_holds _ _) fun h4 b hb => ?_
-          refine (G.andT_holds _ _).mono fun X hX hc M hh => ?_
+          refine Build.Keeps.bind (G.and_holds _ _) fun h4 b hb => ?_
+          refine (G.and_holds _ _).mono fun X hX hc M hh => ?_
           obtain ⟨_, h1', h2', h3', h, y, hy, hV⟩ := hh
-          have lK := (G.andT _ _).le.trans hX
+          have lK := (G.and _ _).le.trans hX
           exact (hc M).2 ⟨(had X (by le_chain) M).2 ⟨h1', h2'⟩, (hb X lK M).2 ⟨(hnk X (by le_chain) M).2 h3', hva X (by le_chain) M h y hy hV⟩⟩
         · rw [ite_eq_right hne]
           refine hff ?_; intro X M h; exact hne (by simp [h.1])
@@ -893,7 +889,6 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
     obtain ⟨_, rfl, -⟩ := decode_timer hx
     simp [responseClasses] at hcm
 
-/-- The kind test holds where the step it tests, from a state whose terms are its own, hits the target. -/
 theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n : Nat}
     {inp : SymInput lf n} {t : TermTable} (out : StepOutIn L v lf inp.kind t) :
     (kindHitT L g out).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
@@ -913,14 +908,14 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
       refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
       refine Build.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
-      have lH := (G.andT _ _).le.trans hX
+      have lH := (G.and _ _).le.trans hX
       obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
       obtain ⟨fo', hfo', hre'⟩ := (rel_end hx hrel hno).2 (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
       rw [hfo] at hfo'; cases hfo'
       obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre'
       obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
       rw [hevs, hae, List.nil_append] at hev
-      exact ((G.andT_holds _ _) X hX M).2 ⟨(hre X (by le_chain) M).2 hre',
+      exact ((G.and_holds _ _) X hX M).2 ⟨(hre X (by le_chain) M).2 hre',
         hch X lH M _ (shown_rel hx hrel hfo hE) ev hev rfl⟩
     next hfo =>
       refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_
@@ -933,7 +928,7 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
       refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 re hre => ?_
       refine Build.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
       intro X hX _ M s x hx hrel hno hhit
-      have lH := (G.andT _ _).le.trans hX
+      have lH := (G.and _ _).le.trans hX
       obtain ⟨o, ho', he, hn⟩ := hits_request.1 hhit
       obtain ⟨fo', hfo', hre'⟩ := (rel_end hx hrel hno).2 (.inr (List.ne_nil_of_mem ho'))
       rw [hfo] at hfo'; cases hfo'
@@ -941,7 +936,7 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
       obtain ⟨ps, reqs, hout, hN, hW⟩ := finished_out hf hno
       rw [hout, hao, List.nil_append] at ho'
       obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho'
-      exact ((G.andT_holds _ _) X hX M).2 ⟨(hre X (by le_chain) M).2 hre',
+      exact ((G.and_holds _ _) X hX M).2 ⟨(hre X (by le_chain) M).2 hre',
         hch X lH M reqs _ ps hN hW p hpm he hn⟩
     next hfo =>
       refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_

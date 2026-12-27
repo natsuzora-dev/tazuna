@@ -15,7 +15,7 @@ def Valid {s : SmtSort} (t : TermTable) (x : Tm s) : Prop := x.id < t.size ∧ t
 instance {s : SmtSort} {t : TermTable} {x : Tm s} : Decidable (x.Valid t) := inferInstanceAs (Decidable (_ ∧ _))
 
 theorem Valid.le {s : SmtSort} {t t' : TermTable} {x : Tm s} (h : x.Valid t) (hle : t.Le t') : x.Valid t' :=
-  ⟨hle.lt h.1, by rw [TermTable.sortAt_eq, TermTable.unfold_le hle h.1, ← TermTable.sortAt_eq]; exact h.2⟩
+  (TermTable.grown hle).handle h
 
 end Tm
 

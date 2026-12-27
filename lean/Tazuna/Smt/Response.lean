@@ -71,8 +71,6 @@ def pendingHit (M : SolverModel) (d dt dP k i : Nat) (w to : Val) : Bool :=
 section
 variable (L : Layout T) {v : ServiceV T}
 
-/-- A request's `ensures` at the entry's captured environment and payload and the response `vc`: whether it holds,
-and the condition its run fits the bounds under. A request without one holds. -/
 def ensuresTerm {i o : Ty} (hi : i.termCoded = true) {X0 : TermTable} : {j : Option Ty} →
     (k : Ensures (SiteOf T) i o j) → (d : EnsuresDef L k) → d.Ok X0 → (E : Found L (.tuple k.capturedΓ)) →
     (de c : Nat) → {t : TermTable} → X0.Le t → TmIn t (.dt de) → CodeIn L (responseTy o j) t →
@@ -85,7 +83,7 @@ def ensuresTerm {i o : Ty} (hi : i.termCoded = true) {X0 : TermTable} : {j : Opt
     let ic := CodeIn.ofTerm hi b1
     (SiteDef.call hd.built (by le_chain) (σe.lift h3) (.cons ic (vc.up (by le_chain)).single)).bind
       fun _ o =>
-    (G.andT o.2.1 o.2.2).bind fun h5 c => .pure ((CodeIn.term rfl o.1).lift h5, c)
+    (G.and o.2.1 o.2.2).bind fun h5 c => .pure ((CodeIn.term rfl o.1).lift h5, c)
 
 end
 
@@ -120,8 +118,6 @@ section
 variable {L : Layout T}
 open TermTable
 
-/-- A request's `ensures` at an entry holding the payload and the captured environment: the condition is exact for
-the check fitting, and where it holds the term is whether the check holds. -/
 theorem ensuresTerm_keeps {i o : Ty} (hi : i.termCoded = true) {X0 : TermTable} {j : Option Ty} (k : Ensures (SiteOf T) i o j)
     (d : EnsuresDef L k) (hd : d.Ok X0) (E : Found L (.tuple k.capturedΓ)) (de c : Nat)
     {t : TermTable} (h0 : X0.Le t) (entry : TmIn t (.dt de)) (vc : CodeIn L (responseTy o j) t)
@@ -149,7 +145,7 @@ theorem ensuresTerm_keeps {i o : Ty} (hi : i.termCoded = true) {X0 : TermTable} 
     refine .bind (tupleCodes_keeps (T := T) Γ es.site.coded b2 0) fun {t2} h2 σe hσ => ?_
     refine .bind (G.sel_keeps _) fun {t3} h3 b1 hb1 => ?_
     refine .bind (SiteDef.call_exact hd (by le_chain) _ _) fun {t4} h4 rs ho => ?_
-    refine .bind (G.andT_holds _ _) fun {t5} h5 cd hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
+    refine .bind (G.and_holds _ _) fun {t5} h5 cd hc => fun X hX M x env a v0 v1 v2 v3 hen hx henv ha => ?_
     dsimp only [Build.pure]
     have l3X : t3.Le X := by le_chain
     have l3 : t.Le t3 := by le_chain
@@ -291,8 +287,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
     (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
-      (∀ M, X.den M r.1.val.hit.id = .bool (pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j
-        (X.den M S.val.pending.id) (X.den M request.id))) ∧
+      (∀ M, X.Holds M r.1.val.hit ↔ (pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j
+        (X.den M S.val.pending.id) (X.den M request.id)) = true) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s : State v), StateRel X M L lf S.val s → ∀ (to : Nat)
         (value : (responseTy (lf.shape k).result (lf.shape k).rejection).den0 T), X.den M request.id = .int (Int.ofNat to) →
@@ -327,8 +323,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   refine Build.Keeps.bind (pendingSlotAt_keeps L T _ _) fun {t2} h2 sl hslb => ?_
   refine Build.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
   refine Build.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
-  refine Build.Keeps.bind (G.and_keeps _ _) fun {t5} h5 a1 ha1 => ?_
-  refine Build.Keeps.bind (G.and_keeps _ _) fun {t6} h6 hit hhit => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t5} h5 a1 ha1 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t6} h6 hit hhit => ?_
   refine Build.Keeps.bind (G.sel_keeps _) fun {t7} h7 b3 hb3 => ?_
   refine Build.Keeps.bind (tupleCodes_keeps (T := T) _ _ b3 0) fun {t8} h8 σa hσa => ?_
   refine Build.Keeps.bind (encodeOnResponse_keeps (site := sh.onResponse.2) _ _ hev0 hans _ _ _) fun {t9} h9 oe hoe => ?_
@@ -384,9 +380,9 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
         pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
     simp only [pendingSlotV, Prod.mk.injEq] at hD
     obtain ⟨hd1, hd2, hd3⟩ := hD
-    show X.den M hit.id = _
-    rw [hhit X x6 M, ha1 X x5 M, TmIn.lift_id, heq X x3 M, his X x4 M]
-    simp only [pendingHit, pendingSlotV, TmIn.lift_id, ← hd1, ← hd2, ← hd3, toBool_bool]
+    refine ((hhit X x6 M).trans (and_congr .rfl (ha1 X x5 M))).trans ?_
+    simp only [Holds, TmIn.tm, TmIn.lift_id, heq X x3 M, his X x4 M, pendingHit, pendingSlotV, ← hd1, ← hd2, ← hd3,
+      toBool_bool, Bool.and_eq_true]
     rfl
   have ha1H := ha1' X x21 M
   have ha2H := ha2 X x20 M
@@ -394,9 +390,8 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   have ha4H := ha4 X x17 M
   have hi1H : X.Holds M i1.full.tm ↔ (X.Holds M holds.tm → X.Holds M a4.full.tm) := hi1 X x18 M
   refine holds_guarded (hcond X hX M) fun hhitH => ?_
-  have hhb := hhitH
-  simp only [Holds, TmIn.tm, TmIn.lift_id, hhit X x6 M, ha1 X x5 M, heq X x3 M,
-    his X x4 M, toBool_bool, Bool.and_eq_true] at hhb
+  have hhb := ((hhit X x6 M).trans (and_congr .rfl (ha1 X x5 M))).1 hhitH
+  simp only [Holds, TmIn.tm, TmIn.lift_id, heq X x3 M, his X x4 M, toBool_bool] at hhb
   obtain ⟨hhf, hheq, hhis⟩ := hhb
   obtain ⟨tbl, htbl, hlist⟩ := hR.pending
   obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_val htbl senv.hT

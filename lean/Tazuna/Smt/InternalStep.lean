@@ -129,8 +129,6 @@ abbrev OwnCommandIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (rej : 
 section
 variable (L : Layout T) 
 
-/-- An own command's step: its admission, its decision and what its request's `on_response` makes of the answer, and its
-condition. -/
 def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (x : OwnCommandV T v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : cc.Ok senv.tab)
     (N : Found L Ty.nil) (D : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
@@ -156,10 +154,10 @@ def encodeOwnCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : 
   (G.not al).bind fun {t11} h11 nal =>
   (G.and ⟨dd.1.val.ok.id, hdd.ok.le (by le_chain)⟩ nal).bind fun {t12} h12 bad =>
   (G.lit true).bind fun {t13} h13 tt =>
-  (G.andT (oe.2.2.1.lift (by le_chain)) (oe.2.2.2.lift (by le_chain))).bind fun {t14} h14 a67 =>
-  (G.andT (oe.2.1.lift (by le_chain)) a67).bind fun {t15} h15 a5 =>
+  (G.and (oe.2.2.1.lift (by le_chain)) (oe.2.2.2.lift (by le_chain))).bind fun {t14} h14 a67 =>
+  (G.and (oe.2.1.lift (by le_chain)) a67).bind fun {t15} h15 a5 =>
   (G.ite (bad.lift (by le_chain)) (tt.lift (by le_chain)) a5).bind fun {t16} h16 i5 =>
-  (G.andT (dd.2.lift (by le_chain)) i5).bind fun {t17} h17 rest =>
+  (G.and (dd.2.lift (by le_chain)) i5).bind fun {t17} h17 rest =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) rest).bind fun {t18} h18 g =>
   .pure (⟨⟨ac.1.val, dd.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain),
     hdd.le (by le_chain), EventsOut.Valid.after (o := oe.1.val) (oe.1.valid.le (by le_chain)) (hdd.after.le (by le_chain))⟩, g)
@@ -194,7 +192,8 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts 
           | [] =>
             match (X.den M r.1.val.decided.ok.id).toBool, brokenIn X M r.1.val.decided.ensures with
             | true, n :: ns => Step.runCommand a x payload (site.fn env) = .error (.ensures x.name (n :: ns))
-            | _, _ => AccRel X M L lf a r.1.val.done f1 q0 (Step.runCommand a x payload (site.fn env))) := by
+            | _, _ => AccRel X M L lf a r.1.val.done f1 q0 (Step.runCommand a x payload (site.fn env))) ∧
+        ∃ b, X.den M r.1.val.decided.ok.id = .bool b := by
   unfold encodeOwnCommand
   refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hcc.validates h0 si) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeOwnContext_keeps v.data_isStructureFree x.structureFree.payload x.structureFree.context
@@ -211,10 +210,10 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts 
   refine Build.Keeps.bind (G.not_holds _) fun {t11} h11 nal hnal => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t12} h12 bad hbad => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t13} h13 tt htt => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t14} h14 a67 ha67 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t15} h15 a5 ha5 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t14} h14 a67 ha67 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t15} h15 a5 ha5 => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t16} h16 i5 hi5 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t17} h17 rest hrest => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t17} h17 rest hrest => ?_
   refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t18} h18 g hg => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac
@@ -272,7 +271,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts 
     exact her6 _ h7 M (Ty.up _ x.structureFree.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
   have OA := fun ans hac => hE X (by le_chain) M hfA env ans (hσR.le l7) hac
   have hgH := hg X hX M
-  refine ⟨hok, ?_, fun hc => ?_⟩
+  refine ⟨hok, ?_, fun hc => ?_, hD.2.2⟩
   · rw [hgH]
     simp only [In.lift_val, hokH, true_implies]
     have hrestC : X.Holds M c1.tm → ((brokenIn X M adm.rules = [] → X.Holds M rest.tm) ↔
@@ -283,7 +282,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts 
       rw [hrules.2 hc1]
       refine imp_congr_right fun _ => ?_
       rw [hrestH, hD.1]
-      have R := hD.2
+      have R := hD.2.1
       have E := hD.1
       revert R E
       cases hdv : x.decide.fn (Step.ownCtx a.state a.state.data payload, ()) with
@@ -337,7 +336,7 @@ theorem encodeOwnCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts 
     | nil =>
     simp only
     obtain ⟨hcd, hct⟩ := hrestH.1 (hx (hbroken.trans hb))
-    have R := hD.2 hcd
+    have R := hD.2.1 hcd
     revert R
     cases hdec : x.decide.fn (Step.ownCtx a.state a.state.data payload, ()) with
     | inr qq =>
@@ -397,7 +396,6 @@ abbrev OwnQueryIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α
 section
 variable (L : Layout T) 
 
-/-- An own query's step: its admission and what its request's `on_response` makes of the answer, and its condition. -/
 def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
@@ -405,12 +403,12 @@ def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
     (now : TmIn t .int) (R : RunningIn L v t) (si : TmIn t (L.sort x.payload)) : Build t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
   (encodeOwnAdmit L (senv.tys.ownQueries x hx).1 hqc.validates h0 si).bind fun h1 ac =>
   (encodeOwnQueryContext L (senv.ownQueryContexts x hx) (R.data.lift h1) (now.lift h1) (si.lift h1)).bind fun h2 cx =>
-  (HandlerDef.callOpen hqc.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
+  (HandlerDef.call hqc.resolve.built (by le_chain) cx.single).bind fun h3 oc =>
   (encodeOwnAnswer L senv hd (by le_chain) (σ.lift (by le_chain)) oc.1 (now.lift (by le_chain))
     (R.lift (by le_chain))).bind fun h4 oe =>
-  (G.andT oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
-  (G.andT (oe.2.1.lift h5) a45).bind fun h6 a35 =>
-  (G.andT (oc.2.lift (by le_chain)) a35).bind fun h7 a25 =>
+  (G.and oe.2.2.1 oe.2.2.2).bind fun h5 a45 =>
+  (G.and (oe.2.1.lift h5) a45).bind fun h6 a35 =>
+  (G.and (oc.2.lift (by le_chain)) a35).bind fun h7 a25 =>
   (AdmitIn.gate (ac.1.lift (by le_chain)) (ac.2.lift (by le_chain)) a25).bind fun h8 g =>
   .pure (⟨⟨ac.1.val, oe.1.val⟩, ac.1.valid.le (by le_chain), oe.1.valid.le (by le_chain)⟩, g)
 
@@ -445,12 +443,12 @@ theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   refine Build.Keeps.bind (encodeOwnAdmit_keeps x.structureFree.payload hqc.validates h0 si) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeOwnQueryContext_keeps v.data_isStructureFree x.structureFree.payload
     x.structureFree.context _ _ _ _) fun {t2} h2 cx hcx => ?_
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hqc.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
+  refine Build.Keeps.bind (HandlerDef.call_exact hqc.resolve (by le_chain) cx.single) fun {t3} h3 oc hoc => ?_
   refine Build.Keeps.bind (encodeOwnAnswer_keeps chk senv x.structureFree.result hd _ _ _ _ _)
     fun {t4} h4 oe hE => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t5} h5 a45 ha45 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t6} h6 a35 ha35 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t7} h7 a25 ha25 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t5} h5 a45 ha45 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t6} h6 a35 ha35 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t7} h7 a25 ha25 => ?_
   refine Build.Keeps.bind (AdmitIn.gate_keeps _ _ _) fun {t8} h8 g hg => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨adm, hadm⟩, c1⟩ := ac

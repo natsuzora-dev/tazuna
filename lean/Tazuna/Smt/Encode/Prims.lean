@@ -19,7 +19,7 @@ def len (a : TmIn t .str) : Build t (TmIn · .int) := node (.len a.id) (fits2 a 
 def cat (a b : TmIn t .str) : Build t (TmIn · .str) := node (.cat a.id b.id) (fits2 a b)
 
 def scaleT (x : TmIn t .int) (k : Int) : Build t (TmIn · .int) :=
-  match x.node.lit? with
+  match x.lit? with
   | some (.int n) => int (n * k)
   | _ => (int k).bind fun h c => mul (x.lift h) c
 
@@ -141,7 +141,7 @@ def mapOver (T : TypeTable) {ps : List Ty} {r : Ty} {ss : List SmtSort} (hss : p
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) (hc : c.termCoded = true := by rfl) : BuildE t (CondIn L c) :=
   bindE (slotTerms hss f S.val S.valid) fun h1 R =>
   bindE (G.collOf L T c item (mapSlotsT N hN (S.lift h1) R.terms) hs) fun h2 x =>
-  ofG ((G.allSlotT (S.lift (by le_chain)) (ResultsIn.conds (R.lift h2))).bind fun h3 g => (G.andT g (x.2.lift h3)).bind fun h4 c =>
+  ofG ((G.allSlotT (S.lift (by le_chain)) (ResultsIn.conds (R.lift h2))).bind fun h3 g => (G.and g (x.2.lift h3)).bind fun h4 c =>
     .pure (.ofTerm hc (x.1.lift (by le_chain)), c))
 
 /-- The collection `c` of the slots' items, as `N` places them. -/

@@ -18,12 +18,11 @@ def inBagAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (S
   (G.allT ns.val ns.valid).bind fun h4 all =>
   (G.not all).bind fun h5 na => G.or (nf.lift (by le_chain)) na
 
-/-- Whether a bag slot is free or its key is among the table's. -/
 def inTableAt {m : MachineV T d e} {t : TermTable} (eq : EqIn (L.sort m.key) t) (So : InstsIn L m t)
     (f : TmIn t .bool) (key : TmIn t (L.sort m.key)) : Build t (TmIn · .bool) :=
   (G.not f).bind fun h1 nf =>
   (G.keyQs (eq.lift h1) (slotsBy (So.lift h1)) (key.lift h1)).bind fun h2 qs =>
-  (G.anyBothT (slotsBy (So.lift (by le_chain))) qs).bind fun h3 found => G.or (nf.lift (by le_chain)) found
+  (G.anySlotT (slotsBy (So.lift (by le_chain))) qs).bind fun h3 found => G.or (nf.lift (by le_chain)) found
 
 /-- Whether the machine's table holds an instance exactly at each key its instances function gives, where that function
 fits and applies. -/
@@ -31,8 +30,8 @@ def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me
     (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) : Build t (TmIn · .bool) :=
   have hic : me.code.instances.Ok X0 m.instances.toClosure := hme.code.react.instances
   have heq := MachineChecks.eqIn hme.checks
-  (HandlerDef.callOpenIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 b =>
-  (G.knownSlotsAll (L.dtOf (.bag m.key)) me.instances.dt me.instances.n (ss := [L.sort m.key]) b.1).bind fun h2 SB =>
+  (HandlerDef.callIn hic h0 ⟨(data.tm, ()), data.valid, trivial⟩).bind fun h1 b =>
+  (G.heldSlots (L.dtOf (.bag m.key)) me.instances.dt me.instances.n (ss := [L.sort m.key]) b.1).bind fun h2 SB =>
   (instSlotsOf me (tbl.lift (by le_chain))).bind fun h3 So =>
   (G.mapT TmIn.plain So.val fun h _ hsl =>
     inBagAt (heq.lift (by le_chain)) (SB.lift (by le_chain)) (slotMem So h hsl)).bind fun h4 inBag =>
@@ -40,12 +39,11 @@ def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me
     have hv := SB.valid sl hsl
     inTableAt (heq.lift (by le_chain)) (So.lift (by le_chain)) ⟨sl.1.id, hv.1.le (by le_chain)⟩
       ⟨sl.2.1.id, hv.2.1.le (by le_chain)⟩).bind fun h5 inTable =>
-  (G.andT ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ (b.2.lift (by le_chain))).bind fun h6 c =>
+  (G.and ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ (b.2.lift (by le_chain))).bind fun h6 c =>
   (G.allT (inBag.val ++ inTable.val) fun a ha => (List.mem_append.1 ha).elim
     (fun h => (inBag.valid a h).le (by le_chain)) fun h => (inTable.valid a h).le h6).bind fun h7 all =>
   (G.lit true).bind fun h8 tt => G.ite (c.lift (by le_chain)) (all.lift h8) tt
 
-/-- Whether every machine's table holds exactly the instances its data asks for. -/
 def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) →
     Build t (TmIn · .bool)
@@ -54,7 +52,7 @@ def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachin
     (shapeT (hme ⟨m, me⟩ List.mem_cons_self) h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data).bind fun h1 a =>
     (shapesT ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1)).bind fun h2 b =>
-    G.andT (a.lift h2) b
+    G.and (a.lift h2) b
 
 end
 
@@ -105,20 +103,19 @@ theorem inBagAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort m.
   refine .bind (G.mapT_keeps (R := fun (q : Tm .bool) X (n : Tm .bool) => ∀ M, X.den M n.id = .bool !(X.den M q.id).toBool) _ _
     fun q hq _ h => G.not_keeps _) fun h3 ns hns => ?_
   refine .bind (G.allT_holds _ _) fun h4 all hall => ?_
-  refine .bind (G.not_holds _) fun h5 na hna => (G.or_keeps _ _).mono fun X hX ht M => ?_
+  refine .bind (G.not_holds _) fun h5 na hna => (G.or_holds _ _).mono fun X hX ht M => ?_
   have x5 := (Build.le _).trans hX
   have x4 := h5.trans x5
   have x3 := h4.trans x4
   have x2 := h3.trans x3
-  have ht : X.den M _ = .bool ((X.den M nf.id).toBool || (X.den M na.id).toBool) := ht M
   refine ⟨fun hf0 => ?_, fun key svB ysB hkey hSd hy hany => ?_⟩
   · have hnf : X.den M nf.id = .bool !(X.den M sl.val.flag.id).toBool := hnf X (by le_chain) M
-    exact (congrArg Val.toBool ht).trans (by rw [hnf, hf0]; rfl)
+    exact (ht M).2 (.inl ((congrArg Val.toBool hnf).trans (by rw [hf0]; rfl)))
   · have hpn := prev_nots key hkey (hqs X x2 M) (forall2_imp (fun _ _ h => h M) (hns X x3)) hSd hy
     have hna' : (X.den M na.id).toBool = true := (hna X x5 M).2 fun h => by
       have := hpn.1 ((hall X x4 M).1 h)
       rw [hany] at this; exact Bool.noConfusion this
-    exact (congrArg Val.toBool ht).trans (by rw [hna', Bool.or_true]; rfl)
+    exact (ht M).2 (.inr hna')
 
 theorem inTableAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort m.key) t}
     (heq : ∀ M, EqMeans (T := T) M L m.key eq.val) (So : InstsIn L m t) (f : TmIn t .bool)
@@ -131,15 +128,14 @@ theorem inTableAt_keeps {m : MachineV T d e} {t : TermTable} {eq : EqIn (L.sort 
         (ETab L m.key m.state) (fun y => Ty.deq T m.key y.1 k) (So.val.map InstanceSlot.slot) qs.val sv ys)
     (fun X hX M => G.keyQs_keeps (eq := In.lift eq h1) (heq M) (slotsBy (So.lift h1)) (key.lift h1) Prod.fst
       (fun _ _ ⟨z, _, h, hk, _⟩ => ⟨z, _, h, hk⟩) X hX) fun h2 qs hqs => ?_
-  refine .bind (G.anyBothT_keeps _ _) fun h3 found hf => (G.or_keeps _ _).mono fun X hX ht M => ?_
+  refine .bind (G.anySlotT_keeps _) fun h3 found hf => (G.or_holds _ _).mono fun X hX ht M => ?_
   have x3 := (Build.le _).trans hX
-  have ht : X.den M _ = .bool ((X.den M nf.id).toBool || (X.den M found.id).toBool) := ht M
   refine ⟨fun hf0 => ?_, fun k sv ys hkey hSd hy hany => ?_⟩
   · have hnf : X.den M nf.id = .bool !(X.den M f.id).toBool := hnf X (by le_chain) M
-    exact (congrArg Val.toBool ht).trans (by rw [hnf, show X.den M f.id = _ from hf0]; rfl)
+    exact (ht M).2 (.inl ((congrArg Val.toBool hnf).trans (by rw [show X.den M f.id = _ from hf0]; rfl)))
   · have hfd : X.den M found.id = .bool true := by
       rw [hf X x3 M sv ys (hqs X (by le_chain) M k sv ys hkey hSd hy), hany]
-    exact (congrArg Val.toBool ht).trans (by rw [hfd]; exact Bool.or_true _)
+    exact (ht M).2 (.inr (congrArg Val.toBool hfd))
 
 theorem inBag_holds (m : MachineV T d e) {X : TermTable} {SB : List (Slot [L.sort m.key])}
     {svB : List (Bool × List Val)} {ysB : List (m.key.den T)}
@@ -187,9 +183,6 @@ theorem inTable_holds (m : MachineV T d e) {X : TermTable} {So : List (InstanceS
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-/-- A machine's shape question: where the instances function fits and applies at data related to `dat`, the table
-holds an instance exactly at each of the function's keys, so the question holds for a table related to `tbl` whose
-instances have `dat`'s keys. -/
 theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me.Ok X0) {t : TermTable}
     (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) :
     (shapeT hme h0 tbl data).Keeps fun X t => ∀ M (dat : d.den0 T) (tblv : m.table.den0 T),
@@ -200,14 +193,14 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
   have hbagT : (Ty.bag m.key).isStructureFree T = true := by simp [hkd]
   have hic : me.code.instances.Ok X0 m.instances.toClosure := hme.code.react.instances
   unfold shapeT
-  refine .bind (HandlerDef.callOpenIn_exact hic hbagT _ _) fun h1 b hb => ?_
-  refine .bind (G.knownSlotsAll_keeps _) fun h2 SB hSB => ?_
+  refine .bind (HandlerDef.callIn_exact hic hbagT _ _) fun h1 b hb => ?_
+  refine .bind (G.heldSlots_keeps _) fun h2 SB hSB => ?_
   refine .bind (instSlotsOf_keeps me _) fun h3 So hSo => ?_
   refine .bind (G.mapT_keeps (R := fun sl X (t : Tm .bool) => ∀ M, InBagAt X M m SB.val sl t) _ _ fun _ hsl _ h =>
     inBagAt_keeps (eq := In.lift _ _) hme.checks.keyEq.2 (SB.lift _) (slotMem So h hsl)) fun h4 inBag hin => ?_
   refine .bind (G.mapT_keeps (R := fun sl X (t : Tm .bool) => ∀ M, InTableAt X M m So.val sl t) _ _ fun _ _ _ _ =>
     inTableAt_keeps (eq := In.lift _ _) hme.checks.keyEq.2 (So.lift _) _ _) fun h5 inTable hint => ?_
-  refine .bind (G.andT_holds _ _) fun h6 c hc => ?_
+  refine .bind (G.and_holds _ _) fun h6 c hc => ?_
   refine .bind (G.allT_holds _ _) fun h7 all hall => ?_
   refine .bind (G.lit_holds true) fun h8 tt ht => (G.ite_holds _ _ _).mono fun X hX hr M dat tblv hor hdat htb hk => ?_
   have hpl := Ty.isKeyable_of_orderable _ hor
@@ -263,7 +256,7 @@ theorem shapesT_keeps {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T
   | m :: ms, .cons me mes, hme, _, h0, ⟨.cons x xs, hxs⟩, data => by
     unfold shapesT
     refine .bind (shapeT_keeps _ _ _ _) fun h1 a ha => .bind (shapesT_keeps ms mes _ _ _ _) fun h2 b hb =>
-      (G.andT_holds _ _).mono fun X hX ht M dat sms hor hdat hms hsh => ?_
+      (G.and_holds _ _).mono fun X hX ht M dat sms hor hdat hms hsh => ?_
     match sms, hms with
     | .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩ =>
       subst hsm

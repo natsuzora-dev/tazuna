@@ -15,15 +15,15 @@ def lift {t' : TermTable} (k : StepCondIn t) (h : t.Le t') : StepCondIn t' :=
   ⟨k.full.lift h, k.withoutInvariants.lift h, fun X hX => k.weakens X (h.trans hX)⟩
 
 def withRules (rk ri c : TmIn t .bool) : Build t StepCondIn :=
-  let a := G.andT rk c
-  let b := G.andT (ri.lift a.le) a.val
+  let a := G.and rk c
+  let b := G.and (ri.lift a.le) a.val
   ⟨b.tab, a.le.trans b.le, b.val, c.lift (a.le.trans b.le), fun X hX M h =>
-    ((G.andT_holds _ _ X (b.le.trans hX) M).1 ((G.andT_holds _ _ X hX M).1 h).2).2⟩
+    ((G.and_holds _ _ X (b.le.trans hX) M).1 ((G.and_holds _ _ X hX M).1 h).2).2⟩
 
 theorem withRules_holds (rk ri c : TmIn t .bool) :
     (withRules rk ri c).Keeps fun X r => ∀ M, X.Holds M r.full.tm ↔ X.Holds M ri.tm ∧ X.Holds M rk.tm ∧ X.Holds M c.tm :=
-  fun X hX M => (G.andT_holds _ _ X hX M).trans
-    (and_congr_right fun _ => G.andT_holds _ _ X ((G.andT (ri.lift _) _).le.trans hX) M)
+  fun X hX M => (G.and_holds _ _ X hX M).trans
+    (and_congr_right fun _ => G.and_holds _ _ X ((G.and (ri.lift _) _).le.trans hX) M)
 
 structure Under (t : TermTable) where
   P : TermTable → SolverModel → Prop → Prop
@@ -44,9 +44,9 @@ theorem under_holds (k : StepCondIn t) (f : Under t) :
 
 def and (c : TmIn t .bool) (k : StepCondIn t) : Build t StepCondIn := k.under
   { P := fun X M p => X.Holds M c.tm ∧ p
-    build := fun h x => G.andT (c.lift h) x
+    build := fun h x => G.and (c.lift h) x
     mono := fun _ _ _ _ h => And.imp_right h
-    means := fun _ _ => G.andT_holds _ _ }
+    means := fun _ _ => G.and_holds _ _ }
 
 theorem and_holds (c : TmIn t .bool) (k : StepCondIn t) :
     (k.and c).Keeps fun X r => ∀ M, X.Holds M r.full.tm ↔ X.Holds M c.tm ∧ X.Holds M k.full.tm :=

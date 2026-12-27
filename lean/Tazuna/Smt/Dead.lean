@@ -86,12 +86,10 @@ theorem showsHits_keeps [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTar
 def showsAsks {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat}
     (inp : SymInput lf n) (a : StepAsk L v lf inp.kind) : List (Option Posed) :=
   let r := showsHits L gs inp a
-  (r.val.val.attach.zip (r.tab.falses r.val.val r.val.valid)).map fun p =>
+  (r.val.val.attach.zip (r.tab.falses r.val.val)).map fun p =>
     if p.2 then none else some (a.pose ⟨r.tab, r.le, ⟨p.1.1.id, r.val.valid _ p.1.2⟩⟩)
 
 variable {L} in
-/-- The `j`th dead question at a step is none where its hit holds in no model, or the question of its hit: a term
-built in a table that keeps the step's, which holds where the step hits the target and may show it. -/
 theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarget) {n : Nat} {inp : SymInput lf n}
     (a : StepAsk L v lf inp.kind) {j : Nat} (hj : j < gs.length) :
     ∃ r : Build a.kind.tab (TmIn · .bool), (mayShow lf gs[j] inp.kind = true → ∀ hc M s x, inp.decode M L hc = some x →
@@ -106,7 +104,7 @@ theorem showsAsks_get [Runnable v] {lf : LayoutFacts v} (gs : List BehaviorTarge
   have hjl : j < R.val.val.length := (List.getElem?_eq_some_iff.1 hhj).1
   refine ⟨⟨R.tab, R.le, ⟨hit.id, R.val.valid hit (List.mem_of_getElem? hhj)⟩⟩, hR, ?_⟩
   unfold showsAsks
-  simp only [List.getElem?_map, TermTable.falses_eq]
+  simp only [List.getElem?_map, TermTable.falses]
   rw [List.getElem?_eq_getElem (by simpa using hjl)]
   simp only [Option.map_some, List.getElem_zip, List.getElem_attach, List.getElem_map]
   obtain ⟨_, e⟩ := List.getElem_of_getElem? hhj

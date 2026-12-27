@@ -109,7 +109,7 @@ def putFrom {sk sv : SmtSort} (d dt dp : Nat) : {t : TermTable} → EqIn sk t �
     have h := h1.trans (h2.trans h3)
     (putFrom d dt dp (eq.lift h) r.1 P (hP'.2.le h)).bind fun h4 q => (lit true).bind fun h5 tr =>
     (ite (f.lift (by le_chain)) (r.2.lift (by le_chain)) tr).bind fun h6 i =>
-    (andT i (q.2.lift (h5.trans h6))).bind fun h7 c => .pure (q.1.lift (h5.trans (h6.trans h7)), c)
+    (and i (q.2.lift (h5.trans h6))).bind fun h7 c => .pure (q.1.lift (h5.trans (h6.trans h7)), c)
 
 theorem putFrom_keeps {k w : Ty} (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) : {t : TermTable} →
     {eq : EqIn (L.sort k) t} → EqMeans (T := T) M L k eq.val → (S : SlotsIn t [L.sort k, L.sort w]) →
@@ -130,7 +130,7 @@ theorem putFrom_keeps {k w : Ty} (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [
     refine .bind (sel_keeps _) fun h1 a ha => .bind (sel_keeps _) fun h2 b hb =>
       .bind (putWhere_keeps (eq := eq.lift (h1.trans h2)) heq d dt _ _ _ _) fun h3 r hr =>
       .bind (putFrom_keeps d dt dp hdp (eq := eq.lift (h1.trans (h2.trans h3))) heq r.1 P _) fun h4 q hq =>
-      .bind (lit_keeps true) fun h5 tr htr => .bind (ite_keeps _ _ _) fun h6 i hi => .bind (andT_holds _ _)
+      .bind (lit_keeps true) fun h5 tr htr => .bind (ite_keeps _ _ _) fun h6 i hi => .bind (and_holds _ _)
       fun h7 c hc X hX => ?_
     obtain ⟨hrl, hr⟩ := hr X (by le_chain)
     obtain ⟨hql, hq⟩ := hq X (by le_chain)

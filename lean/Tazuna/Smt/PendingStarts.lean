@@ -30,18 +30,18 @@ theorem gatePending_keeps {L : Layout T} {t : TermTable} (f : TmIn t .bool)
 def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val :=
   (M.sel dt 0 0 (M.sel d 0 i w), M.sel dt 0 1 (M.sel d 0 i w), M.sel dt 0 2 (M.sel d 0 i w))
 
-/-- The slot `i` of the pending table `s`. -/
 def pendingSlotAt (L : LayoutTypes) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
     Build t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
-  (G.slotAt d dt [L.sort (.dsl .fresh []), L.sort pendingEntry] s i).bind fun _ r =>
+  (G.slotAt (dt := dt) .always d [L.sort (.dsl .fresh []), L.sort pendingEntry] s i).bind fun _ r =>
   .pure ⟨⟨r.flag.tm, r.items.val.1, r.items.val.2.1⟩, r.flag.valid, r.items.valid⟩
 
 theorem pendingSlotAt_keeps (L : LayoutTypes) (T : TypeTable) {d dt : Nat} (i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
     (pendingSlotAt L T d dt i s).Keeps fun X p => ∀ M,
       (X.den M p.val.flag.id, X.den M p.val.id.id, X.den M p.val.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
   unfold pendingSlotAt
-  refine .bind (G.slotAt_exact s i) fun _ r hr => fun X hX M => ?_
+  refine .bind (G.slotAt_keeps (dt := dt) s i) fun _ r hr => fun X hX M => ?_
   obtain ⟨hf, hi⟩ := hr X hX M
+  replace hi := hi Need.asks_always
   simp only [SlotItems.dens, List.length_cons, List.length_nil, List.range'_succ, List.range'_zero, List.map_cons,
     List.map_nil, List.cons.injEq, and_true] at hi
   exact Prod.ext hf (Prod.ext hi.1 hi.2)
@@ -547,7 +547,6 @@ def StartsRel (X : TermTable) (M : SolverModel) (L : Layout T) (once : Bool) :
   | [], .nil, .nil => True
   | m :: ms, .cons st sts, .cons reqs reqss => StartSlots X M L once m st reqs ∧ StartsRel X M L once ms sts reqss
 
-/-- Where the machines' condition holds, their start slots hold the requests the machines' step sends. -/
 theorem machines_starts {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
     (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) → (ev : TmIn t (L.sort v.event)) →
@@ -569,7 +568,7 @@ theorem machines_starts {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV
     have ho := hor m (by simp)
     refine .bind (encodeMachine_keeps ho _ _ _ _ _ _) fun h1 a ha => ?_
     refine .bind (machines_starts ms mes _ _ _ _ _ _ fun m' hm => hor m' (by simp [hm])) fun h2 as has => ?_
-    refine .bind (G.andT_holds _ _) fun h3 c hc X hX => ?_
+    refine .bind (G.and_holds _ _) fun h3 c hc X hX => ?_
     intro M dat tnow evv sms hdat hnw hevr hms hcH
     cases sms with
     | cons insts sms =>

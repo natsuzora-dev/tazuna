@@ -84,14 +84,14 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     obtain ⟨d', n', hF'⟩ := F
     obtain ⟨rfl, rfl⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hF'
     refine rels_ofItems (.refl _) ?_
-    rw [dens_sels (hxs _ (.refl _)) e (relVs_length _ _ hv).symm]
+    rw [dens_sels (fun M => hxs _ (.refl _) M Need.asks_always) e (relVs_length _ _ hv).symm]
     exact hv
   | @Pat.ctor _ i args _ v ps, t, s => by
     simp only [encodePat]
     refine .look fun F hF => .bind (.ofG (G.sels_keeps _ _ _ _ 0)) fun h1 xs hxs => .needs fun hc => ?_
     have hnf := fun a ha => Ty.notFn_of_termCoded (hc a ha)
     refine .bind (encodePats_keeps ps _) fun h2 r hr => .ofG (.bind (G.is_keeps _) fun h3 c hcv =>
-      .bind (G.andT_holds _ _) fun h4 m hm X hX => ?_)
+      .bind (G.and_holds _ _) fun h4 m hm X hX => ?_)
     have hnf := (hr _ (.refl _)).2 hnf
     refine ⟨fun x hx => ?_, fun _ => hnf, fun _ _ _ δ _ => frels_of_notFn hnf δ _ _⟩
     have hX2 := h2.trans (h3.trans (h4.trans hX))
@@ -105,7 +105,7 @@ theorem encodePat_keeps {a : Ty} {Δ : List Ty} : (p : Pat T a Δ) → {t : Term
     | some y =>
       obtain ⟨vals, e, hv⟩ := hfields y hp
       obtain ⟨h1', h2'⟩ := (hr X (by le_chain)).1 y (rels_ofItems (.refl _) (by
-        rw [dens_sels (hxs _ (.refl _)) (by
+        rw [dens_sels (fun M => hxs _ (.refl _) M Need.asks_always) (by
           exact (TermTable.den_le hX2 M ((TmIn.mk s.val.id s.valid).lift h1).valid.1).symm.trans e) (relVs_length _ _ hv).symm]
         exact hv))
       exact ⟨hm.trans ((and_congr hcv h1').trans (by simp [hp])), fun δ' hδ => h2' δ' (by simpa using hδ)⟩
@@ -133,7 +133,7 @@ theorem encodePats_keeps {ts : List Ty} {Δ : List Ty} : (ps : Pats T ts Δ) →
   | .cons p ps, _, s => by
     simp only [encodePats]
     refine .bind (encodePat_keeps p _) fun h1 r1 hr1 => .bind (encodePats_keeps ps _) fun h2 r2 hr2 =>
-      .ofG (.bind (G.andT_holds _ _) fun h3 m hm X hX => ⟨fun (x, xs) ⟨hx, hxs⟩ => ?_, fun h u hu => ?_⟩)
+      .ofG (.bind (G.and_holds _ _) fun h3 m hm X hX => ⟨fun (x, xs) ⟨hx, hxs⟩ => ?_, fun h u hu => ?_⟩)
     · obtain ⟨a1, b1⟩ := (hr1 X (by le_chain)).1 x hx
       obtain ⟨a2, b2⟩ := (hr2 X (by le_chain)).1 xs (Rels.le h1 hxs)
       refine ⟨(hm X hX M).trans ((and_congr a1 a2).trans ?_), fun δ hδ => ?_⟩

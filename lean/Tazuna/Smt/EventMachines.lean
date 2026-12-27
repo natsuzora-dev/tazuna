@@ -66,16 +66,13 @@ section
 variable {L : Layout T} {d e : Ty}
 open TermTable
 
-/-- A machine's reaction and the condition its handlers and their applications fit under. -/
 def encodeMachine {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me.Ok X0) {t : TermTable}
     (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table)) (data : TmIn t (L.sort d)) (now : TmIn t .int)
     (ev : TmIn t (L.sort e)) : Build t fun u => In (ReactOut.Valid (L := L) (m := m)) u × TmIn u .bool :=
   (ReactCode.fitsIn hme.code.react h0).bind fun h1 c0 =>
   (encodeReact hme hme.code.react (by le_chain) (tbl.lift h1) (data.lift h1) (now.lift h1) (ev.lift h1)).bind fun h2 o =>
-  (G.andT (c0.lift h2) o.2).bind fun h3 c => .pure (o.1.lift h3, c)
+  (G.and (c0.lift h2) o.2).bind fun h3 c => .pure (o.1.lift h3, c)
 
-/-- One machine's reaction: its condition is exact for the machine's fittings; where it holds, the new table is the
-machine step's and the started requests are each reacting key's. -/
 theorem encodeMachine_keeps {m : MachineV T d e} (hor : m.key.orderable T = true) {me : MachineEnv L m}
     {X0 : TermTable} (hme : me.Ok X0) {t : TermTable} (h0 : X0.Le t) (tbl : TmIn t (L.sort m.table))
     (data : TmIn t (L.sort d)) (now : TmIn t .int) (ev : TmIn t (L.sort e)) :
@@ -94,7 +91,7 @@ theorem encodeMachine_keeps {m : MachineV T d e} (hor : m.key.orderable T = true
   unfold encodeMachine
   refine .bind (ReactCode.fitsIn_keeps _ _) fun h1 c0 hc0 => ?_
   refine .bind (encodeReact_keeps hor hme hme.code.react _ _ _ _ _) fun h2 o ho => ?_
-  refine .bind (G.andT_holds _ _) fun h3 c hc X hX => ?_
+  refine .bind (G.and_holds _ _) fun h3 c hc X hX => ?_
   intro M dat tnow evv tblv hdat hnw hevr htb
   have hcX : X.Holds M c.tm ↔ X.Holds M c0.tm ∧ X.Holds M o.2.tm := hc X hX M
   show (X.Holds M c.tm ↔ _) ∧ (X.Holds M c.tm → _)
@@ -122,7 +119,6 @@ theorem ReactOutsValid.starts {ms : List (MachineV T d e)} {u : TermTable} {x : 
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
   exact (h q hq).starts
 
-/-- The machines' reactions and their condition. -/
 def encodeMachines {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) → TmIn t .int →
     TmIn t (L.sort e) → Build t fun u => In (ReactOutsValid (L := L) (ms := ms)) u × TmIn u .bool
@@ -133,7 +129,7 @@ def encodeMachines {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : Pe
     (encodeMachines ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1) (now.lift h1) (ev.lift h1)).bind
       fun h2 as =>
-    (G.andT (a.2.lift h2) as.2).bind fun h3 c =>
+    (G.and (a.2.lift h2) as.2).bind fun h3 c =>
     .pure (⟨.cons a.1.val as.1.val, List.forall_mem_cons.2 ⟨Stays.le (V := ReactOut.Valid) a.1.valid (by le_chain),
       Stays.le (V := ReactOutsValid) as.1.valid h3⟩⟩, c)
 
@@ -143,8 +139,6 @@ section
 variable {L : Layout T} {v : ServiceV T}
 open TermTable
 
-/-- The machines' reactions: the condition is exact for every machine's fittings; where it holds, the new tables are
-the machines' after the event. -/
 theorem encodeMachines_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
     (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) → (ev : TmIn t (L.sort v.event)) →
@@ -166,7 +160,7 @@ theorem encodeMachines_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.
     unfold encodeMachines
     refine .bind (encodeMachine_keeps (hor m (by simp)) _ _ _ _ _ _) fun h1 a ha => ?_
     refine .bind (encodeMachines_keeps ms mes _ _ _ _ _ _ fun m' hm => hor m' (by simp [hm])) fun h2 as has => ?_
-    refine .bind (G.andT_holds _ _) fun h3 c hc X hX => ?_
+    refine .bind (G.and_holds _ _) fun h3 c hc X hX => ?_
     intro M dat tnow evv sms hdat hnw hevr hms
     cases sms with
     | cons insts sms =>
@@ -191,7 +185,6 @@ def ChecksValid {d e : Ty} {ms : List (MachineV T d e)} (u : TermTable)
 abbrev ChecksIn {d e : Ty} (ms : List (MachineV T d e)) := In (ChecksValid (ms := ms))
 
 variable (L) in
-/-- The machines' instance invariants: each machine's checks over its table, and their condition. -/
 def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort v.data) →
     TmIn t .int → Build t (fun u => ChecksIn ms u × TmIn u .bool)
@@ -201,16 +194,14 @@ def encodeInstChecks {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) 
     (encodeInstInvariants me hcode.invariants h0 ⟨x.id, hxs ⟨m, x⟩ List.mem_cons_self⟩ data now).bind fun h1 r1 =>
     (encodeInstChecks ms mes (fun p hp => hme p (List.mem_cons_of_mem _ hp)) (by le_chain)
       ⟨xs, fun p hp => (hxs p (List.mem_cons_of_mem _ hp)).le h1⟩ (data.lift h1) (now.lift h1)).bind fun h2 r2 =>
-    (G.andT (r1.2.lift h2) r2.2).bind fun h3 a =>
-    (G.andT ⟨me.code.invariants.2.id, hcode.fits.1.le (by le_chain)⟩ a).bind fun h4 c =>
+    (G.and (r1.2.lift h2) r2.2).bind fun h3 a =>
+    (G.and ⟨me.code.invariants.2.id, hcode.fits.1.le (by le_chain)⟩ a).bind fun h4 c =>
     .pure (⟨.cons r1.1.val r2.1.val, fun p hp => by
       rw [PerMachine.toSigma_cons, List.mem_cons] at hp
       rcases hp with rfl | hp
       · exact Stays.le (V := AllIn InstanceCheck.Valid) r1.1.valid (by le_chain)
       · exact Stays.le (V := AllIn InstanceCheck.Valid) (r2.1.valid p hp) (by le_chain)⟩, c)
 
-/-- The machines' instance invariants: the condition is exact for every machine's invariants fitting at each
-instance; where it holds, the broken rules read off the checks are the instances'. -/
 theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →
     (xs : TablesIn L ms t) → (data : TmIn t (L.sort v.data)) → (now : TmIn t .int) →
@@ -233,8 +224,8 @@ theorem encodeInstChecks_keeps {X0 : TermTable} : (ms : List (MachineV T v.data 
     have hc0 := ((hme ⟨m, me⟩ List.mem_cons_self).code.le h0).fits.2
     refine Build.Keeps.bind (encodeInstInvariants_keeps me _ _ _ _ _) fun {t1} h1 r1 hr1 => ?_
     refine Build.Keeps.bind (encodeInstChecks_keeps ms mes _ _ _ _ _) fun {t2} h2 r2 hr2 => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t3} h3 a ha => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t3} h3 a ha => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t4} h4 c hc => fun X hX => ?_
     dsimp only [Build.pure]
     have hA := hr1 X (by le_chain)
     have hR := hr2 X (by le_chain)

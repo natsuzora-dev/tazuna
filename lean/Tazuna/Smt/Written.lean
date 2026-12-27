@@ -7,20 +7,6 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir
 
-def andAll {t : TermTable} : (cs : List (Tm .bool)) → (∀ c ∈ cs, c.Valid t) → Build t (TmIn · .bool)
-  | [], _ => G.lit true
-  | c :: cs, h => (andAll cs fun x hx => h x (.tail _ hx)).bind fun h1 r => G.andT ⟨c.id, (h c (.head _)).le h1⟩ r
-
-/-- `c` where `f` holds; nothing new where `c` is `true`. -/
-def guardT {t : TermTable} (f c : TmIn t .bool) : Build t (TmIn · .bool) :=
-  if c.node.lit? = some (.bool true) then G.lit true else (G.not f).bind fun h n => G.or n (c.lift h)
-
-/-- `ite c a b`, or `true` when both branches are; the condition is built only when it is read. -/
-def iteT {t : TermTable} (c : Read t .bool) (a b : TmIn t .bool) : Build t (TmIn · .bool) :=
-  if a.node.lit? = some (.bool true) ∧ b.node.lit? = some (.bool true) then G.lit true
-  else (c.build (.refl t)).bind fun h i => G.ite i (a.lift h) (b.lift h)
-
-/-- That at most `n` of the slots are occupied, asked only where there are more slots than that. -/
 def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) {t : TermTable} (S : SlotsIn t ss) : Build t (TmIn · .bool) :=
   match n with
   | some n => if n < k then
@@ -28,40 +14,34 @@ def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) {t : TermTable} (S : 
     else G.lit true
   | none => G.lit true
 
-/-- The checks that are not `true` already. -/
-def asking {t : TermTable} (cs : List (TmIn t .bool)) : List (TmIn t .bool) :=
-  cs.filter fun c => c.node.lit? != some (.bool true)
+def dropTrue {t : TermTable} (cs : List (TmIn t .bool)) : List (TmIn t .bool) :=
+  cs.filter fun c => c.lit? != some (.bool true)
 
-/-- That at most `top` of the slots `S` are occupied, and that `item` holds of each occupied one's items. -/
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) {t : TermTable} (S : SlotsIn t ss)
     (item : {u : TermTable} → ItemsIn u ss → Build u (TmIn · .bool)) : Build t (TmIn · .bool) :=
   (sizeLeT top k S).bind fun h1 sz =>
   (G.mapT TmIn.plain S.val fun hle sl hsl =>
     (item ⟨sl.2, (S.valid sl hsl).2.le (by le_chain)⟩).bind fun h3 c =>
-    guardT ⟨sl.1.id, (S.valid sl hsl).1.le (by le_chain)⟩ c).bind fun h2 cs =>
-  (andAll cs.val cs.valid).bind fun h3 r =>
-  G.andT (sz.lift (by le_chain)) r
+    (G.not ⟨sl.1.id, (S.valid sl hsl).1.le (by le_chain)⟩).bind fun h4 free => G.or free (c.lift h4)).bind fun h2 cs =>
+  (G.allT cs.val cs.valid).bind fun h3 r =>
+  G.and (sz.lift (by le_chain)) r
 
-/-- `slotsCapT` of the `n` slots of the collection `x`. -/
 def collCapT {ss : List SmtSort} (top : Option Nat) (d dt n : Nat) {t : TermTable} (x : Read t (.dt d))
     (item : {u : TermTable} → ItemsIn u ss → Build u (TmIn · .bool)) : Build t (TmIn · .bool) :=
   (x.build (.refl t)).bind fun _ y =>
   (G.slotsOf d dt n ss y).bind fun _ S =>
   slotsCapT top n S item
 
-/-- The checks `f` and `g` of the two items of a slot. -/
 def bothItems {s1 s2 : SmtSort} (f : {u : TermTable} → Read u s1 → Build u (TmIn · .bool))
     (g : {u : TermTable} → Read u s2 → Build u (TmIn · .bool)) {u : TermTable} (xs : ItemsIn u [s1, s2]) :
     Build u (TmIn · .bool) :=
   (f (.of xs.fst)).bind fun h1 a =>
   (g (.of (xs.snd.lift h1))).bind fun h2 b =>
-  G.andT (a.lift h2) b
+  G.and (a.lift h2) b
 
 section
 variable (L : Layout T)
 
-/-- The bound of each field `j, j + 1, …` of constructor `k` of `x`, by `f`; a field's selector is built only when its
-bound reads it. -/
 def capFieldsWith (d k : Nat) : (ts : List Ty) →
     ((t : Ty) → t ∈ ts → {u : TermTable} → Read u (L.sort t) → Build u (TmIn · .bool)) →
     {u : TermTable} → Read u (.dt d) → Nat → Build u (TmIn · .bool)
@@ -69,9 +49,8 @@ def capFieldsWith (d k : Nat) : (ts : List Ty) →
   | t :: ts, f, _, x, j =>
     (f t List.mem_cons_self (x.sel k j)).bind fun h1 c =>
     (capFieldsWith d k ts (fun u h => f u (List.mem_cons_of_mem _ h)) (x.lift h1) (j + 1)).bind fun h2 r =>
-    G.andT (c.lift h2) r
+    G.and (c.lift h2) r
 
-/-- The bound of the fields of whichever constructor `k, k + 1, …` `x` is, by `f`. -/
 def capAltsWith (d : Nat) : Nat → (vs : List (Alt Ty)) →
     ((a : Alt Ty) → a ∈ vs → (t : Ty) → t ∈ a.tys → {u : TermTable} → Read u (L.sort t) → Build u (TmIn · .bool)) →
     {u : TermTable} → Read u (.dt d) → Build u (TmIn · .bool)
@@ -79,7 +58,7 @@ def capAltsWith (d : Nat) : Nat → (vs : List (Alt Ty)) →
   | k, a :: vs, f, _, x =>
     (capFieldsWith L d k a.tys (f a List.mem_cons_self) x 0).bind fun h1 c =>
     (capAltsWith d (k + 1) vs (fun b h => f b (List.mem_cons_of_mem _ h)) (x.lift h1)).bind fun h2 r =>
-    iteT ((x.lift (by le_chain)).is k) (c.lift h2) r
+    (((x.lift (by le_chain)).is k).build (.refl _)).bind fun h3 i => G.ite i (c.lift (by le_chain)) (r.lift h3)
 
 def capT (T : TypeTable) (n : Option Nat) : (t : Ty) → {u : TermTable} → Read u (L.sort t) → Build u (TmIn · .bool)
   | .list t, _, x => match L.coll? (.list t) [t] with
@@ -127,7 +106,7 @@ def fieldsRT (T : TypeTable) (w : Written) (d k : Nat) : List Ty → {u : TermTa
   | t :: ts, _, x, j =>
     (fieldBoundT L T w j t (x.sel k j)).bind fun h1 c =>
     (fieldsRT T w d k ts (x.lift h1) (j + 1)).bind fun h2 r =>
-    G.andT (c.lift h2) r
+    G.and (c.lift h2) r
 
 def altsRT (T : TypeTable) (w : Written) (d : Nat) : Nat → List (Alt Ty) → {u : TermTable} → Read u (.dt d) →
     Build u (TmIn · .bool)
@@ -135,7 +114,7 @@ def altsRT (T : TypeTable) (w : Written) (d : Nat) : Nat → List (Alt Ty) → {
   | k, ⟨_, fs⟩ :: vs, _, x =>
     (fieldsRT L T w d k (fs.map Field.ty) x 0).bind fun h1 c =>
     (altsRT T w d (k + 1) vs (x.lift h1)).bind fun h2 r =>
-    iteT ((x.lift (by le_chain)).is k) (c.lift h2) r
+    (((x.lift (by le_chain)).is k).build (.refl _)).bind fun h3 i => G.ite i (c.lift (by le_chain)) (r.lift h3)
 
 def dataT (T : TypeTable) (w : Written) : (t : Ty) → {u : TermTable} → Read u (L.sort t) → Build u (TmIn · .bool)
   | .adt i a, _, x => match L.find? (.adt i a) with
@@ -157,7 +136,7 @@ def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → {u : 
   | m :: ms, _, xs =>
     (tableBoundT L w m xs.uncons.1).bind fun h1 c =>
     (instancesT w ms (xs.uncons.2.lift h1)).bind fun h2 r =>
-    G.andT (c.lift h2) r
+    G.and (c.lift h2) r
 
 def inputT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {u : TermTable} : SymInput lf n → Build u (TmIn · .bool)
   | ⟨⟨.command i, _⟩, b⟩ => both v.caller (v.commands.get i).payload b (b + 1)
@@ -170,7 +149,7 @@ where
   both {u : TermTable} (t₁ t₂ : Ty) (k₁ k₂ : Nat) : Build u (TmIn · .bool) :=
     (capT L T L.written.maxItems t₁ (.var _ k₁)).bind fun _ a =>
     (capT L T L.written.maxItems t₂ (.var _ k₂)).bind fun h2 b =>
-    G.andT (a.lift h2) b
+    G.and (a.lift h2) b
 
 end
 
@@ -189,38 +168,10 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
   rw [List.all_eq_true]
   exact ⟨fun hy x hx => hy x (h.mem_iff.2 hx), fun hx y hy => hx y (h.mem_iff.1 hy)⟩
 
-theorem andAll_holds {t : TermTable} : (cs : List (Tm .bool)) → (h : ∀ c ∈ cs, c.Valid t) →
-    (andAll cs h).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ ∀ c ∈ cs, X.Holds M c)
-  | [], _ => (G.lit_holds true).mono fun _ _ h M => iff_of_true ((h M).2 rfl) (by simp)
-  | c :: cs, h => by
-    unfold andAll
-    refine Build.Keeps.bind (andAll_holds cs _) fun _ r hr => (G.andT_holds _ _).mono fun X hX hc M => ?_
-    rw [hc M, hr X ((Build.le _).trans hX) M]
-    simp [TmIn.tm]
-
-theorem guardT_holds {t : TermTable} (f c : TmIn t .bool) :
-    (guardT f c).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ (X.Holds M f.tm → X.Holds M c.tm)) := by
-  unfold guardT
-  split
-  · rename_i h
-    exact (G.lit_holds true).mono fun X hX hr M =>
-      iff_of_true ((hr M).2 rfl) fun _ => c.holds_of_lit h ((Build.le _).trans hX) M
-  · refine Build.Keeps.bind (G.not_holds _) fun _ n hn => (G.or_holds _ _).mono fun X hX hr M => ?_
-    rw [hr M, hn X ((Build.le _).trans hX) M, TmIn.lift_tm]
-    exact Classical.or_iff_not_imp_left.trans (imp_congr_left Classical.not_not)
-
-/-- `iteT` on a condition read as `w`. -/
-theorem iteT_holds {t : TermTable} {c : Read t .bool} (a b : TmIn t .bool) {w : SolverModel → Val} (hc : c.Gives w) :
-    (iteT c a b).Keeps fun X r => ∀ M, (X.Holds M r.tm ↔ if (w M).toBool then X.Holds M a.tm else X.Holds M b.tm) := by
-  unfold iteT
-  split
-  · rename_i h
-    refine (G.lit_holds true).mono fun X hX hr M => iff_of_true ((hr M).2 rfl) ?_
-    have l := (Build.le _).trans hX
-    split
-    · exact a.holds_of_lit h.1 l M
-    · exact b.holds_of_lit h.2 l M
-  · refine Build.Keeps.bind (hc _) fun _ y hy => (G.ite_keeps _ _ _).mono fun X hX hr M => ?_
+theorem iteRead_holds {t : TermTable} {c : Read t .bool} (a b : TmIn t .bool) {w : SolverModel → Val} (hc : c.Gives w) :
+    ((c.build (.refl t)).bind fun h i => G.ite i (a.lift h) (b.lift h)).Keeps fun X r => ∀ M,
+      (X.Holds M r.tm ↔ if (w M).toBool then X.Holds M a.tm else X.Holds M b.tm) :=
+  .bind (hc _) fun _ y hy => (G.ite_keeps _ _ _).mono fun X hX hr M => by
     simp only [TermTable.Holds, TmIn.tm, hr M, TmIn.lift_id, hy X ((Build.le _).trans hX) M trivial]
     split <;> rfl
 
@@ -254,10 +205,12 @@ theorem slotsCapT_keeps {α : Type} {ss : List SmtSort} {E : α → List Val →
   refine Build.Keeps.bind (G.mapT_keeps (R := fun (sl : Slot ss) X c => ∀ M, (¬ X.Holds M sl.1 → X.Holds M c) ∧
       (X.Holds M sl.1 → ∀ y, E y (sl.2.dens X M) → (X.Holds M c ↔ P y))) S.val _
     fun sl hsl _ hle => ?_) fun h2 cs hcs => ?_
-  · refine Build.Keeps.bind (hitem _) fun h3 ic hic => (guardT_holds _ _).mono fun X hX hr M =>
-      ⟨fun hf => (hr M).2 fun h => absurd h hf, fun hf y hy => ?_⟩
-    exact (hr M).trans ((forall_prop_of_true hf).trans (hic X ((Build.le _).trans hX) M y hy))
-  refine Build.Keeps.bind (andAll_holds _ _) fun h3 al hal => (G.andT_holds _ _).mono fun X hX hr M sv ys hSD hk hh => ?_
+  · refine Build.Keeps.bind (hitem _) fun h3 ic hic => Build.Keeps.bind (G.not_holds _) fun h4 _ hn =>
+      (G.or_holds _ _).mono fun X hX hr M => ?_
+    have hn := hn X ((Build.le _).trans hX) M
+    exact ⟨fun hf => (hr M).2 (.inl (hn.2 hf)), fun hf y hy => (hr M).trans ((or_iff_right fun h => hn.1 h hf).trans
+      (hic X (h4.trans ((Build.le _).trans hX)) M y hy))⟩
+  refine Build.Keeps.bind (G.allT_holds _ _) fun h3 al hal => (G.and_holds _ _).mono fun X hX hr M sv ys hSD hk hh => ?_
   have l3 := (Build.le _).trans hX
   rw [hr M, TmIn.lift_tm, hsz X (by le_chain) M sv hSD hk, hal X l3 M,
     slots_rel S.val sv hSD ys hh cs.val (forall2_imp (fun _ _ h => h M) (hcs X (by le_chain))), holds2_length hh]
@@ -317,7 +270,7 @@ theorem capFieldsWith_keeps {P : (t : Ty) → t.den0 T → Bool} (d k : Nat) : (
     unfold capFieldsWith
     refine Build.Keeps.bind (hf t List.mem_cons_self (Read.When.sel hx k j)) fun h1 c hc => ?_
     refine Build.Keeps.bind (capFieldsWith_keeps d k ts (fun u h => hf u (List.mem_cons_of_mem _ h))
-      (Read.When.lift hx h1) (j + 1)) fun h2 r hr => (G.andT_holds _ _).mono fun X hX ha M vals hw y hy => ?_
+      (Read.When.lift hx h1) (j + 1)) fun h2 r hr => (G.and_holds _ _).mono fun X hX ha M vals hw y hy => ?_
     have l2 := (Build.le _).trans hX
     obtain ⟨y0, ys⟩ := y
     obtain ⟨v, hsel, hv, hvs⟩ := field_at (M := M) hw hy
@@ -351,7 +304,7 @@ theorem capAltsWith_keeps {P : (t : Ty) → t.den0 T → Bool} (d : Nat) : (k : 
     refine Build.Keeps.bind (capFieldsWith_keeps d k a.tys (hf a List.mem_cons_self) hx 0) fun h1 cf hcf => ?_
     refine Build.Keeps.bind (capAltsWith_keeps d (k + 1) vs (fun b hb => hf b (List.mem_cons_of_mem _ hb))
       (Read.When.lift hx h1)) fun h2 ca hca => ?_
-    refine (iteT_holds _ _ (Read.When.is (Read.When.lift hx (by le_chain)) k)).mono fun X hX hc M y hy => ?_
+    refine (iteRead_holds (cf.lift h2) ca (Read.When.is (Read.When.lift hx (by le_chain)) k)).mono fun X hX hc M y hy => ?_
     have l2 := (Build.le _).trans hX
     refine (hc M).trans (alts_arms hy (fun vals z hv hz e => ?_) fun z hz e => ?_) <;> subst e
     · exact hcf X (by le_chain) M vals hv z (by simpa using hz)
@@ -375,7 +328,7 @@ theorem bothItems_keeps {k w : Ty} {f : {u : TermTable} → Read u (L.sort k) �
   unfold bothItems
   refine Build.Keeps.bind (hf (Read.gives_of _)) fun h1 a ha => ?_
   refine Build.Keeps.bind (hg (Read.gives_of _)) fun h2 b hb =>
-    (G.andT_holds _ _).mono fun X hX hc M e ⟨zk, zv, hz, hk, hv⟩ => ?_
+    (G.and_holds _ _).mono fun X hX hc M e ⟨zk, zv, hz, hk, hv⟩ => ?_
   have l := (Build.le _).trans hX
   simp only [SlotItems.dens, List.cons.injEq, and_true] at hz
   rw [hc M, TmIn.lift_tm, ha X (by le_chain) M e.1 (by
@@ -517,7 +470,7 @@ theorem fieldsRT_keeps (w : Written) (d k : Nat) : (ts : List Ty) → {u : TermT
     unfold fieldsRT
     refine Build.Keeps.bind (fieldBoundT_caps w j t (Read.When.sel hx k j)) fun h1 c hc => ?_
     refine Build.Keeps.bind (fieldsRT_keeps w d k ts (Read.When.lift hx h1) (j + 1)) fun h2 r hr =>
-      (G.andT_holds _ _).mono fun X hX ha M vals hw y hy => ?_
+      (G.and_holds _ _).mono fun X hX ha M vals hw y hy => ?_
     have l2 := (Build.le _).trans hX
     obtain ⟨y0, ys⟩ := y
     obtain ⟨v, hsel, hv, hvs⟩ := field_at (M := M) hw hy
@@ -533,7 +486,7 @@ theorem altsRT_keeps (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)
     unfold altsRT
     refine Build.Keeps.bind (fieldsRT_keeps w d k (fs.map Field.ty) hx 0) fun h1 cf hcf => ?_
     refine Build.Keeps.bind (altsRT_keeps w d (k + 1) vs (Read.When.lift hx h1)) fun h2 ca hca => ?_
-    refine (iteT_holds _ _ (Read.When.is (Read.When.lift hx (by le_chain)) k)).mono fun X hX hc M y hy => ?_
+    refine (iteRead_holds (cf.lift h2) ca (Read.When.is (Read.When.lift hx (by le_chain)) k)).mono fun X hX hc M y hy => ?_
     have l2 := (Build.le _).trans hX
     refine (hc M).trans (alts_arms hy (fun vals z hv hz e => ?_) fun z hz e => ?_) <;> subst e
     · exact hcf X (by le_chain) M vals hv z (by simpa using hz)
@@ -592,7 +545,7 @@ theorem instancesT_keeps (w : Written) {v : ServiceV T} : (ms : List (MachineV T
     unfold instancesT
     refine Build.Keeps.bind (tableBoundT_keeps w m _) fun h1 c hc => ?_
     refine Build.Keeps.bind (instancesT_keeps w ms _) fun h2 r hr =>
-      (G.andT_holds _ _).mono fun X hX ha M sms hrel => ?_
+      (G.and_holds _ _).mono fun X hX ha M sms hrel => ?_
     have l2 := (Build.le _).trans hX
     cases sms with
     | cons insts sms =>
@@ -604,12 +557,11 @@ theorem instancesT_keeps (w : Written) {v : ServiceV T} : (ms : List (MachineV T
     simp only [Written.instances, instancesIn_val, Bool.and_eq_true, hlen, hall, List.all_eq_true]
 
 variable (L) in
-/-- Whether the data and the machines' tables stay within the written bounds. -/
 def boundsT {v : ServiceV T} {t : TermTable} (data : TmIn t (L.sort v.data)) (tables : TablesIn L v.machines t) :
     Build t (TmIn · .bool) :=
   (dataT L T L.written v.data (.of data)).bind fun h1 a =>
   (instancesT L L.written v.machines (tables.lift h1)).bind fun h2 b =>
-  G.andT (a.lift h2) b
+  G.and (a.lift h2) b
 
 theorem boundsT_keeps {v : ServiceV T} {t : TermTable} (data : TmIn t (L.sort v.data))
     (tables : TablesIn L v.machines t) :
@@ -619,7 +571,7 @@ theorem boundsT_keeps {v : ServiceV T} {t : TermTable} (data : TmIn t (L.sort v.
       (X.Holds M c.tm ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true) := by
   unfold boundsT
   refine Build.Keeps.bind (dataT_caps _ _ (Read.gives_of data)) fun h1 a ha => ?_
-  refine Build.Keeps.bind (instancesT_keeps _ _ _) fun h2 b hb => (G.andT_holds _ _).mono fun X hX hc M r sms hr hms => ?_
+  refine Build.Keeps.bind (instancesT_keeps _ _ _) fun h2 b hb => (G.and_holds _ _).mono fun X hX hc M r sms hr hms => ?_
   have l := (Build.le _).trans hX
   rw [hc M, TmIn.lift_tm, ha X (by le_chain) M r (by
     rw [← TmIn.den_at data (h1.trans (h2.trans l))]; exact relV_up _ v.data_isStructureFree r _ hr), hb X l M sms hms,
@@ -637,7 +589,7 @@ theorem inputT_keeps {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.cal
     unfold inputT.both
     refine Build.Keeps.bind (capT_caps _ t₁ (Read.gives_var _ k₁)) fun h1 a ha => ?_
     refine Build.Keeps.bind (capT_caps _ t₂ (Read.gives_var _ k₂)) fun h2 b hb =>
-      (G.andT_holds _ _).mono fun X hX hcX M y₁ y₂ e₁ e₂ => ?_
+      (G.and_holds _ _).mono fun X hX hcX M y₁ y₂ e₁ e₂ => ?_
     have l := (Build.le _).trans hX
     rw [hcX M, TmIn.lift_tm, ha X (by le_chain) M y₁ e₁, hb X l M y₂ e₂]
   obtain ⟨⟨kd, slot⟩, b⟩ := inp

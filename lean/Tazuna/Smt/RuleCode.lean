@@ -85,12 +85,10 @@ def RulesCode.apply {a : Ty} {X0 t : TermTable} : (fs : RulesCode L a) → (∀ 
   | (n, _) :: fs, hf, h0, x =>
     (HandlerDef.call (hf _ List.mem_cons_self) h0 x.single).bind fun h1 bc =>
     (RulesCode.apply fs (fun f h => hf f (List.mem_cons_of_mem _ h)) (by le_chain) (x.lift h1)).bind fun h2 rc =>
-    (G.andT (bc.2.lift h2) rc.2).bind fun h3 c =>
+    (G.and (bc.2.lift h2) rc.2).bind fun h3 c =>
     .pure (⟨(n, (bc.1.term rfl).tm) :: rc.1.val, List.forall_mem_cons.2
       ⟨(bc.1.term rfl).valid.le (by le_chain), fun p hp => (rc.1.valid p hp).le h3⟩⟩, c)
 
-/-- Where every rule's fitting holds, for a value related to the code, the condition is exact for the rules' fittings
-at it and, where that holds, the rules each code reports broken are the rules broken at it. -/
 theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree T = true) : {rs : List (RuleV T a)} →
     {fs : RulesCode L a} → (hfs : RulesCode.Ok X0 rs fs) → {t : TermTable} → (h0 : X0.Le t) → (xc : CodeIn L a t) →
     (RulesCode.apply fs hfs.built h0 xc).Keeps fun X r =>
@@ -103,7 +101,7 @@ theorem RulesCode.apply_keeps {X0 : TermTable} {a : Ty} (ha : a.isStructureFree 
     simp only [RulesCode.apply]
     refine .bind (HandlerDef.call_exact hf h0 xc.single) fun h1 bc hbc => ?_
     refine .bind (RulesCode.apply_keeps ha hr (by le_chain) (xc.lift h1)) fun h2 rc hrc => ?_
-    refine .bind (G.andT_holds _ _) fun h3 c hc => fun X hX M hfits x hx => ?_
+    refine .bind (G.and_holds _ _) fun h3 c hc => fun X hX M hfits x hx => ?_
     have hargs : (Ty.tuple [a]).isStructureFree T = true := by simp [ha]
     obtain ⟨e1, e2⟩ := hbc X (by le_chain) M (((hf.means M).1).2 (hfits r List.mem_cons_self)) _
       (rels1 ha hargs hx)

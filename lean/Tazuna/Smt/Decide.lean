@@ -277,23 +277,24 @@ def encodeDecide {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload)) {t : TermTable}
     (h0 : senv.tab.Le t) (ctx : CodeIn L (side.commandContext v.data x.payload) t) (now : TmIn t .int)
     (R : RunningIn L v t) : Build t (fun u => DecideIn L v lf x.rejection u × TmIn u .bool) :=
-  (HandlerDef.callOpen hcc.decide.built h0 ctx.single).bind fun h1 oc =>
+  (HandlerDef.call hcc.decide.built h0 ctx.single).bind fun h1 oc =>
   have r : TmIn _ (.dt D.d) := D.viewT (oc.1.term rfl)
-  (G.testK D.d 0 r).bind fun h2 ok =>
+  (G.is D.d 0 r).bind fun h2 ok =>
   (G.knownOkSlots D.d (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] (r.lift h2)).bind fun h3 S =>
   (encodeEvents L senv S.val (by le_chain) S.valid (now.lift (by le_chain)) (R.lift (by le_chain))).bind fun h4 eo =>
   (encodeAfter L A ((ctx.term (Side.commandContext_termCoded side)).lift (by le_chain))
     ⟨eo.1.val.data.id, eo.1.valid.data⟩).bind fun h5 af =>
   (RulesCode.apply cc.ensures hcc.ensures.built (by le_chain) af).bind fun h6 ec =>
-  (G.caseK (s := L.sort x.rejection) D.d 1 0 (r.lift (by le_chain))).bind fun h7 gj =>
+  (G.is D.d 1 (r.lift (by le_chain))).bind fun h7 gjf =>
+  (G.field (s := L.sort x.rejection) D.d 1 0 (r.lift (by le_chain))).bind fun h7' gjv =>
   (G.lit true).bind fun h8 tt =>
   (G.ite (ok.lift (by le_chain)) (ec.2.lift (by le_chain)) tt).bind fun h9 i =>
-  have l49 := h5.trans (h6.trans (h7.trans (h8.trans h9)))
-  (G.andT (eo.2.lift l49) i).bind fun h10 a3 =>
-  (G.andT (oc.2.lift (by le_chain)) a3).bind fun h11 a2 =>
-  .pure (⟨⟨ok.tm, gj.2.tm, eo.1.val, ec.1.val⟩, ok.valid.le (by le_chain),
-    gj.2.valid.le (h8.trans (by le_chain)), eo.1.valid.le (l49.trans (h10.trans h11)), fun p hp =>
-      (ec.1.valid p hp).le (h7.trans (h8.trans (by le_chain)))⟩, a2)
+  have l49 := h5.trans (h6.trans (h7.trans (h7'.trans (h8.trans h9))))
+  (G.and (eo.2.lift l49) i).bind fun h10 a3 =>
+  (G.and (oc.2.lift (by le_chain)) a3).bind fun h11 a2 =>
+  .pure (⟨⟨ok.tm, gjv.tm, eo.1.val, ec.1.val⟩, ok.valid.le (by le_chain),
+    gjv.valid.le (h8.trans (by le_chain)), eo.1.valid.le (l49.trans (h10.trans h11)), fun p hp =>
+      (ec.1.valid p hp).le (h7.trans (h7'.trans (h8.trans (by le_chain))))⟩, a2)
 
 end
 
@@ -320,10 +321,11 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
           | .inr (.inl (j, ())) => X.den M r.1.val.ok.id = .bool false ∧
             RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M r.1.val.rejection.id) ∧
             AccRel X M L lf a r.1.val.after fresh q0 (.ok a)
-          | .inr (.inr e) => e.elim) := by
+          | .inr (.inr e) => e.elim) ∧
+        ∃ b, X.den M r.1.val.ok.id = .bool b := by
   unfold encodeDecide
-  refine Build.Keeps.bind (HandlerDef.callOpen_exact hcc.decide h0 ctx.single) fun {t1} h1 oc hoc => ?_
-  refine Build.Keeps.bind (G.testK_keeps _) fun {t2} h2 ok hok => ?_
+  refine Build.Keeps.bind (HandlerDef.call_exact hcc.decide h0 ctx.single) fun {t1} h1 oc hoc => ?_
+  refine Build.Keeps.bind (G.is_keeps _) fun {t2} h2 ok hok => ?_
   refine Build.Keeps.bind (G.knownOkSlots_keeps _) fun {t3} h3 S hS => ?_
   have l03 := h1.trans (h2.trans h3)
   refine Build.Keeps.bind (encodeEvents_acc chk senv _ _ _ _ _) fun {t4} h4 eo hoc4 => ?_
@@ -332,11 +334,12 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
   refine Build.Keeps.bind (encodeAfter_keeps x.structureFree.context v.data_isStructureFree x.structureFree.after A _ _)
     fun {t5} h5 af haf => ?_
   refine Build.Keeps.bind (RulesCode.apply_keeps x.structureFree.after hcc.ensures (by le_chain) af) fun {t6} h6 ec hec => ?_
-  refine Build.Keeps.bind (G.caseK_keeps _) fun {t7} h7 gj hgj => ?_
+  refine Build.Keeps.bind (G.is_keeps _) fun {t7} h7 gjf hgjf => ?_
+  refine Build.Keeps.bind (G.field_keeps _) fun {t7'} h7' gjv hgjv => ?_
   refine Build.Keeps.bind (G.lit_holds _) fun {t8} h8 tt ht => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t9} h9 i hi => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 a3 ha3 => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t10} h10 a3 ha3 => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t11} h11 a2 ha2 => fun X hX => ?_
   dsimp only [Build.pure]
   obtain ⟨⟨o, ov⟩, c2⟩ := oc
   obtain ⟨⟨o1, eov⟩, c3⟩ := eo
@@ -382,7 +385,7 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
           (Step.applyEvents a events).state.data = (Step.reactAll a.state events).1.data ∧
           o1.Reads X M L (Step.reactAll a.state events).1
         | .inr (.inl (j, ())) => X.den M ok.id = .bool false ∧
-          RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M gj.2.id) ∧
+          RelV (T := T) L x.rejection (Ty.up _ x.structureFree.rejection j) (X.den M gjv.id) ∧
           AccRel X M L lf a o1 fresh q0 (.ok a)
         | .inr (.inr e) => e.elim) := by
     intro hc2
@@ -429,14 +432,15 @@ theorem encodeDecide_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
       have E3 := EV sv' hS' [] hev
       refine ⟨iff_of_true ⟨E3.1.2 trivial, fun h => absurd (hokF.symm.trans h) (by simp)⟩ trivial,
         fun ⟨hc3, _⟩ => ⟨hokF, ?_, (E3.2 fresh q0 hn hfresh hc3).1⟩⟩
-      · have hg := hgj X x7 M
-        unfold G.CaseOk at hg
-        dsimp only [TmIn.tm] at hg
-        erw [hu] at hg
-        rw [hg.2 (by rw [hg.1]; simp [Val.is]), SolverModel.sel_self M (by simp)]
+      · have hgv : (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id).is D.d 1 = true →
+            X.den M gjv.id = M.sel D.d 1 0 (X.den M (D.viewT (CodeIn.term rfl ⟨o, ov⟩)).id) := fun hb => by
+          have h' := hgjv X (by le_chain) M (by simp only [TmIn.lift_id]; exact hb)
+          simpa only [TmIn.lift_id] using h'
+        erw [hu] at hgv
+        rw [hgv (by simp [Val.is]), SolverModel.sel_self M (by simp)]
         simpa using hur
     · exact y.elim
-  refine ⟨?_, fun hc => ?_⟩
+  refine ⟨?_, fun hc => ?_, _, hok X (by le_chain) M⟩
   · rw [hA2]
     exact ⟨fun ⟨hc2, hx⟩ => ⟨e2.1 hc2, ((key hc2).1).1 hx⟩, fun ⟨p2, px⟩ => ⟨e2.2 p2, ((key (e2.2 p2)).1).2 px⟩⟩
   · obtain ⟨hc2, hx⟩ := hA2.1 hc

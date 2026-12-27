@@ -1,6 +1,6 @@
 import Tazuna.Smt.GlobalTable
 import Tazuna.Smt.Wf
-import Tazuna.Smt.Arms
+import Tazuna.Smt.Call
 import Tazuna.Smt.Errors
 import Tazuna.Semantics.Sites
 
@@ -102,22 +102,6 @@ structure SiteDef (T : Signatures) (L : Layout T) (Γ ps : List Ty) (r : Ty) whe
   fits : Tm .bool
   appFits : Tm .bool
 
-/-- The last argument's constructor arms of a definition's result `out` and condition `fits`. -/
-def lastArms (L : Layout T) (tt : Ir.TypeTable) {s : SmtSort} (ss : List SmtSort) (out : TmIn t s) (fits : TmIn t .bool) :
-    Build t (In (α := Option (LastArms ss out.tm fits.tm)) fun X o => ∀ A, o = some A → A.Ok X) :=
-  match h : ss.getLast? with
-  | some (.dt e) =>
-    match L.types[e]? >>= L.datatype? L.requests.fields tt with
-    | some dt =>
-      if 2 ≤ dt.ctors.length then
-        (G.armsOf out ss.dropLast e dt.ctors).bind fun h1 o =>
-        (G.armsOf (fits.lift h1) ss.dropLast e dt.ctors).bind fun h2 f =>
-        .pure ⟨some ⟨ss.dropLast, e, by obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 h; simp, o.val, f.val⟩,
-          fun _ hA => by cases hA; exact ⟨o.valid.le h2, f.valid⟩⟩
-      else .pure ⟨none, nofun⟩
-    | none => .pure ⟨none, nofun⟩
-  | _ => .pure ⟨none, nofun⟩
-
 /-- A top-level handler as one definition of the script: its result and its application's fitting condition, each a
 body over the arguments as parameters, and its closure's fitting condition, which reads no argument. Everything that
 can have no terms failed in building it, so a question applies it without failing. -/
@@ -127,18 +111,15 @@ structure HandlerDef (L : Layout T) (ps : List Ty) (r : Ty) where
   out : Tm (L.sort r)
   fits : Tm .bool
   appFits : Tm .bool
-  arms : Option (LastArms (ps.map L.sort) out appFits)
 
-/-- A handler's definition built in `X`: its terms and its arms. -/
 structure HandlerDef.Built {ps : List Ty} {r : Ty} (X : TermTable) (d : HandlerDef L ps r) : Prop where
   out : d.out.Valid X
   fits : d.fits.Valid X
   appFits : d.appFits.Valid X
-  arms : ∀ A, d.arms = some A → A.Ok X
 
 theorem HandlerDef.Built.le {ps : List Ty} {r : Ty} {X X' : TermTable} {d : HandlerDef L ps r} (h : d.Built X)
     (hle : X.Le X') : d.Built X' :=
-  ⟨h.out.le hle, h.fits.le hle, h.appFits.le hle, fun A hA => (h.arms A hA).le hle⟩
+  ⟨h.out.le hle, h.fits.le hle, h.appFits.le hle⟩
 
 open TermTable
 
@@ -208,13 +189,11 @@ theorem SiteDef.Ok.le {Γ ps : List Ty} {r : Ty} {X X' : TermTable} {s : Structu
 def _root_.Tazuna.Ir.Closure.define (gs : GlobalTable L t) {ps : List Ty} {r : Ty} (f : Closure T (.fn ps r)) (hps : ps.all Ty.termCoded = true)
     (hr : r.termCoded = true) : BuildE t (In fun X (d : HandlerDef L ps r) => d.Ok X f) :=
   sure (bindE (f.body gs) fun _ s => (paramCodes ps hps 0).bind fun h1 xs => bindE ((s.1.up h1).app xs.1) fun _ o =>
-      let out := o.1.term hr
-      (lastArms L T (ps.map L.sort) out o.2).bind fun _ A => .pure (.ok ⟨termsCoded_of_all hps, hr, out.tm, s.2.tm, o.2.tm, A.val⟩))
+      .pure (.ok ⟨termsCoded_of_all hps, hr, (o.1.term hr).tm, s.2.tm, o.2.tm⟩))
     (.bind (KeepsOk.forall fun M => f.body_ok gs M) fun hs s hsc => .after fun h1 xs =>
-      .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (s.1.up h1) xs.1) fun h2 o ho =>
-      .after fun h3 A X hX d hd => by
+      .bind (KeepsOk.forall fun M => app_keeps (T := T) (M := M) (s.1.up h1) xs.1) fun h2 o ho X hX d hd => by
         cases hd
-        refine ⟨⟨(o.1.term hr).valid.le (by le_chain), s.2.valid.le (by le_chain), o.2.valid.le (by le_chain), fun B e => (A.valid B e).le hX⟩, fun M => ?_⟩
+        refine ⟨⟨(o.1.term hr).valid.le (by le_chain), s.2.valid.le (by le_chain), o.2.valid.le hX⟩, fun M => ?_⟩
         refine ⟨(hsc X (by le_chain) M).1, fun hh xs' vals hv => ?_⟩
         have hh := (hsc _ (.refl _) (M.at vals)).2 ((hsc _ (.refl _) (M.at vals)).1.2 ((hsc X (by le_chain) M).1.1 hh))
         have hrels := xs.2 (M.at vals) xs' vals (fun j v hj => by rw [Nat.zero_add]; exact SolverModel.at_params M hj) hv
@@ -258,84 +237,34 @@ end
 section
 variable {L : Layout T}
 
-theorem CodesIn.terms_sorts : {ts : List Ty} → {h : termsCoded ts} → {t : TermTable} → {c : CodesIn L ts t} →
-    (c.terms ts h).val.map (·.1) = ts.map L.sort
-  | [], _, _, _ => rfl
-  | _ :: _, _, _, ⟨(_, _), _⟩ => congrArg (_ :: ·) CodesIn.terms_sorts
-
-/-- The codes of one argument. -/
 def CodeIn.single {a : Ty} {t : TermTable} (c : CodeIn L a t) : CodesIn L [a] t := .cons c .nil
-
-/-- A term built as `body` read at `as` stays that. -/
-theorem _root_.Tazuna.Smt.Build.keeps_at {t : TermTable} {s : SmtSort} {x : Build t (TmIn · s)} {body : Tm s} (hb : body.Valid t)
-    (as : ArgsIn t) (h : ∀ M, x.den M = t.den (M.at (t.dens M as.val)) body.id) :
-    x.Keeps fun X r => ∀ M, X.den M r.id = X.den (M.at (X.dens M as.val)) body.id := fun X hX M => by
-  have hle := x.le.trans hX
-  rw [TmIn.den_at _ hX, Build.val_den, h, TermTable.dens_le hle M as.valid, TermTable.den_le hle _ hb.1]
 
 open TermTable
 
-/-- What a call builds in `u`: the result `o` and the application's condition `c`, each the definition's read at the arguments, whichever
-arm it takes. -/
 abbrev CallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s) (c : TmIn u .bool) : Prop :=
   ∀ M, X.den M o.id = X.den (M.at (X.dens M as.val)) out.id ∧ X.den M c.id = X.den (M.at (X.dens M as.val)) appFits.id
 
 section
 variable {ps : List Ty} {r : Ty} {d : HandlerDef L ps r} {X0 t : TermTable}
 
-/-- The handler applied to `xs`: its result and its application's fitting condition, each through the arm of the last
-argument's constructor where the argument builds one. -/
+/-- The handler applied to `xs`: its result and its application's fitting condition. -/
 def HandlerDef.call (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     Build t fun u => CodeIn L r u × TmIn u .bool :=
   let as := xs.terms ps d.hps
   have hd := hd.le h0
-  match hA : d.arms with
-  | some A =>
-    have h := hd.arms A hA
-    have hs := CodesIn.terms_sorts (c := xs) (h := d.hps)
-    (LastArms.callOut h as hs).bind fun h1 o =>
-    (LastArms.callFits (h.le h1) (as.lift h1) hs).bind fun h2 f =>
-    .pure (CodeIn.ofTerm d.hr (o.lift h2), f)
-  | none =>
-    (G.call ⟨d.out.id, hd.out⟩ as).bind fun h1 o =>
-    (G.leafCall ⟨d.appFits.id, hd.appFits.le h1⟩ (as.lift h1)).bind fun h2 f =>
-    .pure (CodeIn.ofTerm d.hr (o.lift h2), f)
-
-/-- `call` with its result's branches and constructors built at the call (`G.openRes`): the same value, whose
-constructors a reader of its fields sees. -/
-def HandlerDef.callOpen (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
-    Build t fun u => CodeIn L r u × TmIn u .bool :=
-  (HandlerDef.call hd h0 xs).bind fun _ oc =>
-  (G.openRes (CodeIn.term d.hr oc.1)).bind fun h2 o => .pure (CodeIn.ofTerm d.hr o, oc.2.lift h2)
+  (G.call ⟨d.out.id, hd.out⟩ as).bind fun h1 o =>
+  (G.call ⟨d.appFits.id, hd.appFits.le h1⟩ (as.lift h1)).bind fun h2 f =>
+  .pure (CodeIn.ofTerm d.hr (o.lift h2), f)
 
 theorem HandlerDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
     (HandlerDef.call hd h0 xs).Keeps fun X o =>
       CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.1.term d.hr) o.2 := by
   unfold HandlerDef.call
   have hd' := hd.le h0
-  dsimp only
-  split
-  · rename_i A hA
-    have h := hd'.arms A hA
-    refine .bind (Build.keeps_at hd'.out _ (LastArms.callOut_den h _ _)) fun h1 _ ho => ?_
-    refine .bind (Build.keeps_at (hd'.appFits.le h1) _ (LastArms.callFits_den (h.le h1) _ _)) fun h2 _ hf =>
-      fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
-  · refine .bind (Build.keeps_at hd'.out _ (G.call_den _ _)) fun h1 _ ho => ?_
-    refine .bind (Build.keeps_at (hd'.appFits.le h1) _ (G.leafCall_den _ _)) fun h2 f hf =>
-      fun X hX M => ⟨?_, hf X hX M⟩
-    exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
+  refine .bind (G.call_keeps ⟨_, hd'.out⟩ _) fun h1 _ ho => ?_
+  refine .bind (G.call_keeps ⟨_, hd'.appFits.le h1⟩ _) fun h2 _ hf => fun X hX M => ⟨?_, hf X hX M⟩
+  exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
 
-theorem HandlerDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (xs : CodesIn L ps t) :
-    (HandlerDef.callOpen hd h0 xs).Keeps fun X o =>
-      CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.1.term d.hr) o.2 :=
-  .bind (HandlerDef.call_keeps hd h0 xs) fun _ oc hoc =>
-  .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
-    ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
-      (hoc X (by le_chain) M).1, (hoc X (by le_chain) M).2⟩
-
-/-- Where the closure's condition holds, for arguments related to the call's codes, its application condition is exact for the
-closure's at them and, where that holds, its result relates to the closure's. -/
 theorem HandlerDef.Ok.call_means {u X : TermTable} {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : X0.Le t) (hX : t.Le X) {xs : CodesIn L ps t}
     {o : CodeIn L r u} {c : TmIn u .bool} (hu : u.Le X) (h : CallMeans X d.out d.appFits (xs.terms ps d.hps) (o.term d.hr) c) :
     ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs xs.val →
@@ -353,16 +282,8 @@ theorem HandlerDef.call_exact {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : 
       (Y.Holds M o.2.tm → Rel M L Y r (f.eval vs) o.1.val) :=
   (HandlerDef.call_keeps hd.built h0 xs).mono fun _ hY h => hd.call_means h0 ((Build.le _).trans hY) hY h
 
-theorem HandlerDef.callOpen_exact {f : Closure T (.fn ps r)} (hd : d.Ok X0 f) (h0 : X0.Le t) (xs : CodesIn L ps t) :
-    (HandlerDef.callOpen hd.built h0 xs).Keeps fun Y o => ∀ M, X0.Holds M d.fits → ∀ vs, Rels M L t ps vs xs.val →
-      (Y.Holds M o.2.tm ↔ ((f.fits L.count).2 vs (Fittings.dflt ps)).1) ∧
-      (Y.Holds M o.2.tm → Rel M L Y r (f.eval vs) o.1.val) :=
-  (HandlerDef.callOpen_keeps hd.built h0 xs).mono fun _ hY h => hd.call_means h0 ((Build.le _).trans hY) hY h
-
 end
 
-/-- What a call of a site's definition builds: the result, the environment's and the application's conditions, each
-the definition's read at the arguments. -/
 abbrev SiteCallMeans (X : TermTable) {t u : TermTable} {s : SmtSort} (out : Tm s) (fits appFits : Tm .bool) (as : ArgsIn t) (o : TmIn u s)
     (c1 c2 : TmIn u .bool) : Prop :=
   ∀ M, X.den M o.id = X.den (M.at (X.dens M as.val)) out.id ∧ X.den M c1.id = X.den (M.at (X.dens M as.val)) fits.id ∧
@@ -384,38 +305,21 @@ def SiteDef.call (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : Co
   let as := d.args σ xs
   have hd := hd.le h0
   (G.call ⟨d.out.id, hd.out⟩ as).bind fun h1 o =>
-  (G.leafCall ⟨d.fits.id, hd.fits.le h1⟩ (as.lift h1)).bind fun h2 f =>
-  (G.leafCall ⟨d.appFits.id, hd.appFits.le (by le_chain)⟩ (as.lift (by le_chain))).bind fun h3 g =>
+  (G.call ⟨d.fits.id, hd.fits.le h1⟩ (as.lift h1)).bind fun h2 f =>
+  (G.call ⟨d.appFits.id, hd.appFits.le (by le_chain)⟩ (as.lift (by le_chain))).bind fun h3 g =>
   .pure (CodeIn.ofTerm d.hr (o.lift (by le_chain)), f.lift h3, g)
-
-/-- `call` with its result opened, as `HandlerDef.callOpen`. -/
-def SiteDef.callOpen (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
-    Build t fun u => CodeIn L r u × TmIn u .bool × TmIn u .bool :=
-  (SiteDef.call hd h0 σ xs).bind fun _ oc =>
-  (G.openRes (CodeIn.term d.hr oc.1)).bind fun h2 o =>
-  .pure (CodeIn.ofTerm d.hr o, oc.2.1.lift h2, oc.2.2.lift h2)
 
 theorem SiteDef.call_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
     (SiteDef.call hd h0 σ xs).Keeps fun X o =>
       SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.1.term d.hr) o.2.1 o.2.2 := by
   have hd' := hd.le h0
   unfold SiteDef.call
-  refine .bind (Build.keeps_at hd'.out _ (G.call_den _ _)) fun h1 _ ho => ?_
-  refine .bind (Build.keeps_at (hd'.fits.le h1) _ (G.leafCall_den _ _)) fun h2 f hf => ?_
-  refine .bind (Build.keeps_at (hd'.appFits.le (by le_chain)) _ (G.leafCall_den _ _)) fun h3 _ hg =>
+  refine .bind (G.call_keeps ⟨_, hd'.out⟩ _) fun h1 _ ho => ?_
+  refine .bind (G.call_keeps ⟨_, hd'.fits.le h1⟩ _) fun h2 f hf => ?_
+  refine .bind (G.call_keeps ⟨_, hd'.appFits.le (by le_chain)⟩ _) fun h3 _ hg =>
     fun X hX M => ⟨?_, hf X (by le_chain) M, hg X hX M⟩
   exact (congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X (by le_chain) M)
 
-theorem SiteDef.callOpen_keeps (hd : d.Built X0) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
-    (SiteDef.callOpen hd h0 σ xs).Keeps fun X o =>
-      SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.1.term d.hr) o.2.1 o.2.2 :=
-  .bind (SiteDef.call_keeps hd h0 σ xs) fun _ oc hoc =>
-  .bind (G.openRes_keeps (CodeIn.term d.hr oc.1)) fun h2 _ ho X hX M =>
-    ⟨((congrArg (fun y => X.den M (TmIn.id y)) (CodeIn.term_ofTerm d.hr _)).trans (ho X hX M)).trans
-      (hoc X (by le_chain) M).1, (hoc X (h2.trans hX) M).2⟩
-
-/-- For an environment and arguments related to the call's codes, its environment condition is exact for the closure's fitting, and where
-that holds, its application condition for the closure's at the arguments and, where that holds, its result relates to the closure's. -/
 theorem SiteDef.Ok.call_means {u X : TermTable} {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (hX : t.Le X)
     {σ : CodesIn L Γ t} {xs : CodesIn L ps t} {o : CodeIn L r u} {c1 c2 : TmIn u .bool} (hu : u.Le X)
     (h : SiteCallMeans X d.out d.fits d.appFits (d.args σ xs) (o.term d.hr) c1 c2) :
@@ -439,14 +343,6 @@ theorem SiteDef.call_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0
         (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
         (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=
   (SiteDef.call_keeps hd.built h0 σ xs).mono fun _ hY h => hd.call_means h0 ((Build.le _).trans hY) hY h
-
-theorem SiteDef.callOpen_exact {s : StructureFreeSite T Γ (.fn ps r)} (hd : d.Ok X0 s) (h0 : X0.Le t) (σ : CodesIn L Γ t) (xs : CodesIn L ps t) :
-    (SiteDef.callOpen hd.built h0 σ xs).Keeps fun Y o =>
-      ∀ M env, Rels M L t Γ (Ty.up _ s.site.hΓ env) σ.val → ∀ vs, Rels M L t ps vs xs.val →
-        (Y.Holds M o.2.1.tm ↔ ((s.fn env).fits L.count).1) ∧
-        (Y.Holds M o.2.1.tm → (Y.Holds M o.2.2.tm ↔ (((s.fn env).fits L.count).2 vs (Fittings.dflt ps)).1)) ∧
-        (Y.Holds M o.2.1.tm → Y.Holds M o.2.2.tm → Rel M L Y r ((s.fn env).eval vs) o.1.val) :=
-  (SiteDef.callOpen_keeps hd.built h0 σ xs).mono fun _ hY h => hd.call_means h0 ((Build.le _).trans hY) hY h
 
 end
 

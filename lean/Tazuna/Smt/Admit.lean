@@ -78,12 +78,12 @@ def AdmitIn.rules {t : TermTable} (a : AdmitIn t) : RulesIn t := ⟨a.val.rules,
 
 def AdmitIn.admitted {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
   a.rules.all.bind fun h1 al =>
-  G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le h1⟩ al
+  G.and ⟨a.val.callerOk.id, a.valid.callerOk.le h1⟩ al
 
 def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : Build t (TmIn · .bool) :=
   a.rules.all.bind fun h1 al =>
-  (G.andT al (rest.lift h1)).bind fun h2 b =>
-  G.andT ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b
+  (G.and al (rest.lift h1)).bind fun h2 b =>
+  G.and ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b
 
 def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
   (G.not ⟨a.val.callerOk.id, a.valid.callerOk⟩).bind fun h1 nc =>
@@ -95,7 +95,7 @@ def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Build
   (G.lit true).bind fun h1 tt =>
   (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
   (G.ite al (rest.lift (by le_chain)) (tt.lift h2)).bind fun h3 i =>
-  (G.andT (c.lift (by le_chain)) i).bind fun h4 b =>
+  (G.and (c.lift (by le_chain)) i).bind fun h4 b =>
   G.ite ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b (tt.lift (by le_chain))
 
 def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i) →
@@ -415,9 +415,6 @@ def encodeAdmit {i c : Ty} (hit : i.termCoded = true) {X0 : TermTable} (eq : EqI
   (G.anyT rs.val rs.valid).bind fun h3 r =>
   .pure (⟨⟨r.tm, rc.1.val⟩, r.valid, fun p hp => (rc.1.valid p hp).le (by le_chain)⟩, rc.2.lift (by le_chain))
 
-/-- A request's admission from outside: its callers' check is whether the caller is one of them, and its rules'
-condition is exact for the rules' fittings at the payload and, where it holds, the rules reported broken are the
-rules broken at the payload. -/
 theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.termCoded = true}
     (hc : c.isStructureFree T = true) {X0 : TermTable} {eq : EqIn (L.sort c) X0} (heq : ∀ M, EqMeans (T := T) M L c eq.val)
     {validates : List (RuleV T i)} {ac : RulesCode L i} (hac : RulesCode.Ok X0 validates ac)
@@ -436,8 +433,11 @@ theorem encodeAdmit_keeps {i c : Ty} (hi : i.isStructureFree T = true) {hit : i.
   refine Build.Keeps.bind (G.anyT_keeps _ _) fun {t3} h3 r hr => fun X hX' => ?_
   dsimp only [Build.pure]
   refine ⟨fun M caller hcal => ?_, hrc X (by le_chain)⟩
-  erw [hr X hX' M, any_callers ((hks.le (by le_chain)).2 M) (forall2_imp (fun k r h x hx => (h M _ _ hcal hx).trans
-    (congrArg Val.bool (Ty.deq_up c hc caller x))) (hrs X (by le_chain)))]
+  have hrs := hrs X (by le_chain)
+  have hks := (hks.le (by le_chain : X0.Le X)).2 M
+  erw [hr X hX' M fun a ha => have ⟨_, hk, h⟩ := forall2_mem_right hrs a ha
+    have ⟨_, _, hy⟩ := forall2_mem_right hks _ hk; ⟨_, h M _ _ hcal hy⟩, any_callers hks (forall2_imp (fun k r h x hx => (h M _ _ hcal hx).trans
+    (congrArg Val.bool (Ty.deq_up c hc caller x))) hrs)]
 
 variable (L) in
 /-- An own request's admission: its rules at the payload, with no caller to test. -/
@@ -475,12 +475,12 @@ theorem AdmitIn.inadmissible_keeps {t : TermTable} (a : AdmitIn t) :
     a.inadmissible.Keeps fun X r => ∀ M, (∃ b, X.den M r.id = .bool b) ∧
       (X.Holds M r.tm ↔ ¬ X.Holds M a.val.callerOk ∨ ¬ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
   unfold AdmitIn.inadmissible
-  refine Build.Keeps.bind (G.not_holds _) fun h1 nc hnc => ?_
+  refine Build.Keeps.bind ((G.not_holds _).and (G.not_keeps _)) fun h1 nc hnc => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 al hal => ?_
-  refine Build.Keeps.bind (G.not_holds _) fun h3 nr hnr => fun X hX M => ?_
+  refine Build.Keeps.bind ((G.not_holds _).and (G.not_keeps _)) fun h3 nr hnr => fun X hX M => ?_
   have l3 := (G.or _ _).le.trans hX
-  refine ⟨⟨_, G.or_keeps _ _ X hX M⟩, ?_⟩
-  rw [G.or_holds _ _ X hX M, TmIn.lift_tm, hnc X (by le_chain) M, TmIn.tm_mk, hnr X l3 M,
+  refine ⟨⟨_, G.or_keeps _ _ X hX M ((hnc X (by le_chain)).2 M) fun _ => (hnr X l3).2 M⟩, ?_⟩
+  rw [G.or_holds _ _ X hX M, TmIn.lift_tm, (hnc X (by le_chain)).1 M, TmIn.tm_mk, (hnr X l3).1 M,
     hal X (by le_chain) M]; rfl
 
 theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) :
@@ -490,7 +490,7 @@ theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .boo
   refine Build.Keeps.bind (G.lit_holds _) fun {t1} h1 tt ht => ?_
   refine Build.Keeps.bind (RulesIn.all_holds _) fun {t2} h2 al hal => ?_
   refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t3} h3 i hi => ?_
-  refine Build.Keeps.bind (G.andT_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
   have l4 := (G.ite _ _ _).le.trans hX
   have htX : X.Holds M tt.tm := (ht X (by le_chain) M).2 rfl
   refine (G.ite_holds _ _ _ X hX M).trans ?_

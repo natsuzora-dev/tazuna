@@ -34,6 +34,7 @@ import Tazuna.Smt.LayoutCovers
 import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Solver
 import Tazuna.Smt.TermTable
+import Tazuna.Smt.TableExamples
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
 import Tazuna.Wire.Thm

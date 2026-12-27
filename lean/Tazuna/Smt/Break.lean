@@ -32,11 +32,10 @@ theorem breakAfter_keeps {t : TermTable} (h0 : senv.tab.Le t) (U : BaseRoots L v
 
 end
 
-/-- A break cube's goal: the assertions `U` adds to `Bj`, and those of the breaking step, `brk`. -/
 def breakGoal {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (Bj U : UnrollBase L v lf n)
     (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t) : Build t (TmIn · .bool) :=
   (G.allT (U.asserts.drop Bj.asserts.length) fun a ha => hU a (List.mem_of_mem_drop ha)).bind fun hl all =>
-    (G.allT brk fun a ha => (hb a ha).le hl).bind fun hl' b => G.andT (all.lift hl') b
+    (G.allT brk fun a ha => (hb a ha).le hl).bind fun hl' b => G.and (all.lift hl') b
 
 theorem breakGoal_den {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : ∀ a ∈ U.asserts, a.Valid t) (brk : List (Tm .bool)) (hb : ∀ a ∈ brk, a.Valid t)
@@ -44,8 +43,8 @@ theorem breakGoal_den {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : 
     ((breakGoal Bj U hU brk hb).den M).toBool =
       ((U.asserts.drop Bj.asserts.length).all (fun a => (t.den M a.id).toBool) &&
         brk.all fun a => (t.den M a.id).toBool) := by
-  rw [breakGoal, Build.bind_den, Build.bind_den, G.andT_den, TmIn.den_lift, Build.val_den, Build.val_den, G.allT_den,
-    G.allT_den, toBool_bool, toBool_bool]
+  rw [breakGoal, Build.bind_den, Build.bind_den, (G.and_den _ _ M).1, TmIn.den_lift, Build.val_den, Build.val_den,
+    (G.allT_den _ _ M).1, (G.allT_den _ _ M).1]
   congr 1
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
   exact forall_congr' fun a => imp_congr_right fun ha => by

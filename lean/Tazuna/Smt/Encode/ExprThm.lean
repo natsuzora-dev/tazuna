@@ -212,7 +212,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) 
   | .call f args, gs, hg, σ => by
     rw [encode]
     refine bothE_keeps (encode_ok f hg σ) (fun h => KeepsOk.unlift (encodes_ok args (hg.lift h) (σ.lift h))) fun h1 f' h2 xs hf hxs => .bind (app_keeps (T := T) (M := M) _ _) fun h3 r hr => ?_
-    refine .ofG (.bind (G.andT_holds _ _) fun h4 c hc => .bind (G.andT_holds _ _) fun h5 c' hc' X hX ρ hρ => ?_)
+    refine .ofG (.bind (G.and_holds _ _) fun h4 c hc => .bind (G.and_holds _ _) fun h5 c' hc' X hX ρ hρ => ?_)
     have h4X := h4.trans (h5.trans hX)
     have hh := (hc' X hX M).trans (and_congr ((Holds.at f'.2 (by le_chain)).trans (Holds.at f'.2 h2).symm)
       ((hc X (by le_chain) M).trans (and_congr (Holds.at xs.2 (by le_chain)) .rfl)))
@@ -268,7 +268,7 @@ theorem encode_ok {Γ : List Ty} {a : Ty} {t : TermTable} : (e : Expr T k Γ a) 
   | @ExprAt.update _ _ _ _ _ i args fs hfs e p pl, gs, hg, σ => by
     rw [encode]
     refine placed_keeps (.bind (encode_ok e hg σ) fun h1 r hr => .look fun F _ => .bind (KeepsOk.unlift (encodePatch_ok p (hg.lift h1) (σ.lift h1) F.d _ 0)) fun h2 q hq =>
-      .ofG (.bind (ctor_keeps _ _ _) fun h3 x hx => .bind (G.andT_holds _ _) fun h4 c hc X hX ρ hρ => ?_))
+      .ofG (.bind (ctor_keeps _ _ _) fun h3 x hx => .bind (G.and_holds _ _) fun h4 c hc X hX ρ hρ => ?_))
     have h3X := h3.trans (h4.trans hX)
     refine ((hr X (by le_chain) ρ hρ).and (hq X h3X ρ hρ) (hc X hX M)).map (fun ⟨h, hp⟩ => (rel_ofTerm (h := rfl) hX).2 ?_) .rfl (fun _ => .rfl) fun _ _ _ => trivial
     obtain ⟨d', n', hf', hr'⟩ := (RelWith_adt L).1 ((rel_term rfl _ (by le_chain)).1 h)
@@ -407,11 +407,11 @@ theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool}
     obtain ⟨m, g', b⟩ := mgb
     match o with
     | ⟨none, hne⟩ =>
-      refine .ofG (.bind (G.andT_holds _ _) fun h3 c _ X hX v ev ρ x hρ hx hsx => ?_)
+      refine .ofG (.bind (G.and_holds _ _) fun h3 c _ X hX v ev ρ x hρ hx hsx => ?_)
       exact absurd hsx (by rw [shapes_nil rest (Bool.eq_false_iff.2 fun h => nomatch hne h)]; simp)
     | ⟨some o, _⟩ =>
-      refine .needs fun hr => .ofG (.bind (and_keeps _ _) fun h3 mg hmg => .bind (ite_keeps _ _ _) fun h4 v hv => .bind (ite_keeps _ _ _) fun h5 i hi =>
-        .bind (G.andT_holds _ _) fun h6 j hj => .bind (ite_keeps _ _ _) fun h7 c hc X hX v' ev ρ x hρ hx hsx => ?_)
+      refine .needs fun hr => .ofG (.bind (and_holds _ _) fun h3 mg hmg => .bind (ite_keeps _ _ _) fun h4 v hv => .bind (ite_keeps _ _ _) fun h5 i hi =>
+        .bind (G.and_holds _ _) fun h6 j hj => .bind (ite_keeps _ _ _) fun h7 c hc X hX v' ev ρ x hρ hx hsx => ?_)
       cases ev
       have h6X := h6.trans (h7.trans hX)
       have h4X := h4.trans (h5.trans h6X)
@@ -423,9 +423,8 @@ theorem encodeClauses_ok {Γ : List Ty} {a r : Ty} {sh : List Shape} {ne : Bool}
         holds_ite (hi X h6X M)
       have hcc : X.Holds M c.tm ↔ (X.Holds M m.tm → X.Holds M j.tm) ∧ (¬ X.Holds M m.tm → X.Holds M o.2.tm) := holds_ite (hc X hX M)
       have hjj : X.Holds M j.tm ↔ X.Holds M g'.2.tm ∧ X.Holds M i.tm := (hj X (by le_chain) M).trans (and_congr (Holds.at g'.2 (by le_chain) |>.trans (Holds.at g'.2 (by le_chain)).symm) .rfl)
-      have hmg' : X.Holds M mg.tm ↔ X.Holds M m.tm ∧ X.Holds M (g'.1.term rfl : TmIn _ .bool).tm := by
-        show (X.den M mg.id).toBool = true ↔ _
-        rw [hmg X h4X M]; exact Bool.and_eq_true_iff
+      have hmg' : X.Holds M mg.tm ↔ X.Holds M m.tm ∧ X.Holds M (g'.1.term rfl : TmIn _ .bool).tm  :=
+        hmg X h4X M
       cases hpm : p.match x with
       | none =>
         have hm : ¬ X.Holds M m.tm := fun h => by have := hm.1 h; simp [hpm] at this

@@ -178,7 +178,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     (encodeCommand L senv i (inp.kind.live lf) (by le_chain) (S.lift (by le_chain)) (sc.lift h2)
       si).bind fun {t3} h3 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t4} h4 ff =>
-    (G.andT ⟨(senv.code.commands.get i).2.id, hce.2.1.le (by le_chain)⟩ ff).bind
+    (G.and ⟨(senv.code.commands.get i).2.id, hce.2.1.le (by le_chain)⟩ ff).bind
       fun {t5} h5 cd =>
     (sitesT senv (by le_chain)).bind fun {t6} h6 sT =>
     .pure ⟨⟨.command oc.1.val, oc.2.full.tm, oc.2.withoutInvariants.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain), (oc.2.full.lift (by le_chain)).valid,
@@ -210,7 +210,7 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
     (G.var (L.sort (v.subscriptions.get i).event) b).bind fun {t1} h1 vT =>
     (encodeEvent L senv i (inp.kind.live lf) (by le_chain) (S.lift h1) vT).bind fun {t2} h2 oc =>
     (ServiceCode.fits _ hfin (by le_chain)).bind fun {t3} h3 ff =>
-    (G.andT ⟨(senv.code.wraps.get i).fits.id, hw.built.fits.le (by le_chain)⟩ ff).bind
+    (G.and ⟨(senv.code.wraps.get i).fits.id, hw.built.fits.le (by le_chain)⟩ ff).bind
       fun {t4} h4 cd =>
     (sitesT senv (by le_chain)).bind fun {t5} h5 sT =>
     .pure ⟨⟨.event oc.1.val, oc.2.full.tm, oc.2.withoutInvariants.tm, cd.tm, sT.tm⟩, oc.1.valid.le (by le_chain),
@@ -237,9 +237,6 @@ def encodeStep [Runnable v] (senv : ServiceEnv L v lf) (inp : SymInput lf senv.n
       fun X hX => oc.2.weakens X (l4.trans hX), (ff.lift h4).valid,
       sT.valid⟩
 
-/-- A step: its codes' condition is exact for the input kind's handlers fitting and its sites' for the own requests'
-fitting; where both hold and the case holds, its condition is exact for the step fitting and, where it holds, the
-terms read off are the step's (`StepOut.Rel`) and a step that begins a cascade begins it with a coded queue. -/
 theorem encodeStep_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) (S : StateIn L v t) :
     (encodeStep L v senv inp h0 S).Keeps fun X e => StepMeans X S.val inp e.val ∧
@@ -254,7 +251,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v l
     refine Build.Keeps.bind (G.var_keeps _ _) fun h2 siT hsi => ?_
     refine Build.Keeps.bind (encodeCommand_keeps chk _ _ hJ _ _ _ _) fun h3 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h4 ff hff => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h5 cd hcd => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h5 cd hcd => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h6 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
     have hceX := (senv.ok.code.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans (h6.trans hX))))))))
@@ -299,8 +296,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v l
       fun M => ?_⟩
     rotate_right
     · show X.Holds M oc.1.val.hit ↔ _
-      rw [TermTable.Holds, hoX.1 M]; dsimp only [TmIn.lift_id]; rw [htT X (by le_chain) M]
-      simp only [toBool_bool]; rfl
+      rw [hoX.1 M]; dsimp only [TmIn.lift_id]; rw [htT X (by le_chain) M]; rfl
     have hx' : decodeResponse M L (responseTy (lf.shape k).result (lf.shape k).rejection) b = some x := hx
     obtain ⟨_, to, value, rfl, hto, hval⟩ := decode_response hx'
     obtain ⟨hfA, hfI⟩ := (hff X (h5.trans hX) M).1 hcodes
@@ -317,7 +313,7 @@ theorem encodeStep_keeps [Runnable v] (chk : Checked v) (senv : ServiceEnv L v l
     refine Build.Keeps.bind (G.var_keeps _ _) fun h1 vT hvT => ?_
     refine Build.Keeps.bind (encodeEvent_keeps chk _ _ hJ _ _ _) fun h2 oc hoc => ?_
     refine Build.Keeps.bind (ServiceCode.fits_keeps _ _) fun h3 ff hff => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun h4 cd hcd => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun h4 cd hcd => ?_
     refine Build.Keeps.bind (sitesT_keeps _ _) fun h5 sT hsT => fun X hX => ?_
     dsimp only [Build.pure]
     have hwX := hw.le (h0.trans (h1.trans (h2.trans (h3.trans (h4.trans (h5.trans hX))))))

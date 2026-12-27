@@ -180,16 +180,15 @@ section
 variable {d e : Ty} {L : Layout T}
 open TermTable
 
-/-- Whether a machine's reaction handlers fit. -/
 def ReactCode.fitsIn {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0) {t : TermTable}
     (h0 : X0.Le t) : Build t (TmIn · .bool) :=
-  (G.andT ⟨rc.on.fits.id, h.on.built.fits.le h0⟩ ⟨rc.entry.fits.id, h.entry.built.fits.le h0⟩).bind fun h1 a =>
-  G.andT ⟨rc.instances.fits.id, h.instances.built.fits.le (by le_chain)⟩ a
+  (G.and ⟨rc.on.fits.id, h.on.built.fits.le h0⟩ ⟨rc.entry.fits.id, h.entry.built.fits.le h0⟩).bind fun h1 a =>
+  G.and ⟨rc.instances.fits.id, h.instances.built.fits.le (by le_chain)⟩ a
 
 theorem ReactCode.fitsIn_keeps {m : MachineV T d e} {rc : ReactCode L m} {X0 : TermTable} (h : rc.Ok X0)
     {t : TermTable} (h0 : X0.Le t) : (ReactCode.fitsIn h h0).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
       (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1) := by
-  refine Build.Keeps.bind (G.andT_holds _ _) fun h1 a ha => (G.andT_holds _ _).mono fun X hX hc M => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun h1 a ha => (G.and_holds _ _).mono fun X hX hc M => ?_
   have l := (Build.le _).trans hX
   have hl := h0.trans (h1.trans l)
   rw [hc M, ha X l M]

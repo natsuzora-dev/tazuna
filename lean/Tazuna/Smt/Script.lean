@@ -1,5 +1,5 @@
 import Tazuna.Smt.Printer
-import Tazuna.Smt.Build
+import Tazuna.Smt.Walk
 import Tazuna.Smt.Syntax
 import Tazuna.Sha256
 

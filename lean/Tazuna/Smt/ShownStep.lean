@@ -13,7 +13,7 @@ def entryIds (d : Nat) {t : TermTable} (entry : TmIn t (.dt d)) : List (PendingS
   | [], _ => .pure .nil
   | sh :: shs, k =>
     (idsT L T sh.payload ((Read.of entry).field k 1)).bind fun h1 ps =>
-    (guardIds ((Read.of (entry.lift h1)).test k) ps).bind fun h2 qs =>
+    (guardIds ((Read.of (entry.lift h1)).is k) ps).bind fun h2 qs =>
     (entryIds d (entry.lift (by le_chain)) shs (k + 1)).bind fun h3 rs =>
     .pure ((qs.lift h3).append rs)
 
@@ -87,8 +87,8 @@ theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
     a.admitted.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
   unfold AdmitIn.admitted
   refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-  refine (G.andT_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M, TmIn.tm_mk, hal X ((G.andT _ _).le.trans hX) M]; rfl
+  refine (G.and_holds _ _).mono fun X hX hc M => ?_
+  rw [hc M, TmIn.tm_mk, hal X ((G.and _ _).le.trans hX) M]; rfl
 
 theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T ds e)) → (k0 : Nat) → {t : TermTable} → (entry : TmIn t (.dt d)) →
     (entryIds L d entry shs k0).Keeps fun X ps => ∀ M,
@@ -103,7 +103,7 @@ theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T ds e)) → (k0 : 
     refine Build.Keeps.bind (guardIds_keeps (T := T) _ _ (C := fun _ M => (entry.den M).is d k0 = true)
       (E := fun _ => True) fun X hX M hE => ?_) fun h2 qs hqs => ?_
     · rw [← TmIn.den_lift entry h1]
-      exact ((Read.when_of (entry.lift h1) fun _ => True).test k0 (.refl _)) X hX M hE
+      exact ((Read.when_of (entry.lift h1) fun _ => True).is_holds k0 (.refl _)) X hX M hE
     refine Build.Keeps.bind (entryIds_keeps shs (k0 + 1) _) fun h3 rs hrs X hX M => ?_
     have hden : X.den M entry.id = entry.den M := entry.den_at (by le_chain) M
     have hqs := hqs X (by le_chain) M trivial
@@ -239,11 +239,11 @@ def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t :
     (AdmitIn.admitted ⟨co.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
     (idsT L T (v.commands.get i).rejection (.of ⟨co.decided.rejection.id, ho.decided.rejection.le h1⟩)).bind fun h2 rp =>
     (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h3 nk =>
-      G.andT (ad.lift (by le_chain)) nk⟩ rp).bind fun h3 rej =>
+      G.and (ad.lift (by le_chain)) nk⟩ rp).bind fun h3 rej =>
     (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish.le (by le_chain)⟩ (ho.finish.events.le (by le_chain))).bind fun h4 fp =>
     (guardIds ⟨fun h => (RulesIn.all ⟨co.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h5 al =>
-      (G.andT ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h6 b =>
-      G.andT (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
+      (G.and ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h6 b =>
+      G.and (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
     .pure ((rej.lift (by le_chain)).append fin)
   | .query (i := i) qo, ho =>
     (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.result⟩)).bind fun h1 rp =>
@@ -281,7 +281,7 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
       dsimp only
       refine Build.Keeps.bind (G.not_holds _) fun h3 nk hnk X hX M _ => ?_
       have x3 := (Build.le _).trans hX
-      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M, hnk X x3 M]
+      rw [G.and_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M, hnk X x3 M]
       rfl
     refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h6 fp hfp => ?_
     refine Build.Keeps.bind (Q' := fun X (fin : PairsIn L _) => ∀ M,
@@ -295,9 +295,9 @@ theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v
         fun X _ h M => h M trivial
       dsimp only
       refine Build.Keeps.bind (RulesIn.all_holds _) fun h7 al hal => ?_
-      refine Build.Keeps.bind (G.andT_holds _ _) fun h8 b hb X hX M _ => ?_
+      refine Build.Keeps.bind (G.and_holds _ _) fun h8 b hb X hX M _ => ?_
       have x8 := (Build.le _).trans hX
-      rw [G.andT_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
+      rw [G.and_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
         hb X x8 M, hal X (by le_chain) M]
       rfl
     intro X hX M x s hdec hrel hnf

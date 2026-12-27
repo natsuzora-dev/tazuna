@@ -102,14 +102,14 @@ With the patch, `prove` leaves the invariant `every_held_quantity_is_positive` u
 The line, with parts left out as `...`, shows the first of its four `open` entries in full:
 
 ```json
-{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[[{"fresh":"id1"},[]],["zzzz",[{"Line":{"quantity":-1,"sku":"z"}},{"Line":{"quantity":-30056,"sku":"zzz"}}]]],"stock":[["z",2]]}},"fresh":47122,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-1,"sku":"z"}},{"Line":{"quantity":-30056,"sku":"zzz"}}],"order":"zzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[[{"fresh":"id1"},[]]],"stock":[["z",1]]}},"fresh":47121,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
+{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzz",[{"Line":{"quantity":-26665,"sku":"z"}}]],["zzzz",[{"Line":{"quantity":1,"sku":"zzzzzzz"}}]]],"stock":[["zzzzzz",60449],["zzzzzzz",103757]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-26665,"sku":"z"}}],"order":"zzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[["zzzz",[{"Line":{"quantity":1,"sku":"zzzzzzz"}}]]],"stock":[["zzzzzz",60449],["zzzzzzz",103757]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
 ```
 
 Read the line from `open`:
 
 - Each entry is a counterexample to induction, `notInductive`: a state in which every invariant holds, and an input whose step breaks the target from that state.
 - The four entries, one per input kind of the topic `order_events`, share one `question`, the topic itself, so they show the same counterexample.
-- The `input` is an `OrderOpened` event with two lines, of quantities -1 and -30056. The solver picked these values and the names such as `"zzzz"`.
+- The `input` is an `OrderOpened` event with one line, of quantity -26665. The solver picked this value and the names such as `"zzz"`.
 - The `outcome` is a fault that breaks two invariants: `hold_stock` held the negative quantity.
 
 This counterexample to induction is [a real bug](../../docs/concepts.md#a-counterexample-to-induction-is-a-decision-about-the-spec).
@@ -148,13 +148,13 @@ With the patch, `prove` leaves the deadline undecided.
 The line, with the state after the step left out as `...`:
 
 ```json
-{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzzzzz",{"Order":{"email":"zzz","lines":[],"pay_by":-60000,"status":{"AwaitingPayment":{}},"total":16908}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzzzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzzzzz","lines":[],"order":"zzzzzzz","total":39}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
+{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[["zzzz",{"Order":{"email":"zzzzzzzzzzzzzzzzzz","lines":[],"pay_by":-60000,"status":{"AwaitingStock":{}},"total":23612}}]],"prices":[]}},"fresh":0,"machines":{"payment_window":[{"key":"zzzz","state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzz","lines":[],"order":"zzzz","total":34}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
 ```
 
 Read the line from `open`:
 
 - The `input` is a clock line, and `breaks` is `passes`: as time moves on, it passes the time by which the trigger in `trigger` had to be met.
-- In the `state`, the instance of the order is already `Passed`, but the order is still `AwaitingPayment`, and its `pay_by` lies before `now`.
+- In the `state`, the instance of the order is already `Passed`, but the order is still `AwaitingStock`, and its `pay_by` lies before `now`.
 
 No run reaches that state.
 The step that fires the timer also cancels the order, so an instance in `Passed` always belongs to a cancelled order.

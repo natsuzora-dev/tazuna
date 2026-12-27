@@ -139,7 +139,7 @@ def encodeOnResponse {e r : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
     {site : StructureFreeSite T Γ (Ty.fn [r] (.list e))} {d : SiteDef T L Γ [r] (.list e)} (hd : d.Ok X0 site)
     {t : TermTable} (h0 : X0.Le t) (σ : CodesIn L Γ t) (ans : CodeIn L r t) :
     Build t (fun u => SlotsIn u [L.sort e] × TmIn u .bool × TmIn u .bool) :=
-  (SiteDef.callOpen hd.built h0 σ ans.single).bind fun _ o =>
+  (SiteDef.call hd.built h0 σ ans.single).bind fun _ o =>
   (G.knownSlots (L.dtOf (.list e)) EL.dt EL.n [L.sort e] (CodeIn.term rfl o.1)).bind fun h2 S =>
   .pure (S, o.2.1.lift h2, o.2.2.lift h2)
 
@@ -161,7 +161,7 @@ theorem encodeOnResponse_keeps {r : Ty} {Γ : List Ty} (EL : FoundColl L (.list 
         (X.Holds M o.2.1.tm → X.Holds M o.2.2.tm →
           ∃ sv, SlotsDen X M o.1.val sv ∧ Holds2 (EBag (T := T) L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   unfold encodeOnResponse
-  refine Build.Keeps.bind (SiteDef.callOpen_exact hd h0 σ ans.single) fun h1 o ho => ?_
+  refine Build.Keeps.bind (SiteDef.call_exact hd h0 σ ans.single) fun h1 o ho => ?_
   refine Build.Keeps.bind (G.knownList_keeps EL.h _) fun h2 LS hLS => fun X hX M env a hσr hacr => ?_
   dsimp only [Build.pure]
   have hX1 := h2.trans hX
@@ -253,7 +253,6 @@ def encodeEventStep {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L v
   .pure ⟨rca.1.lift (by le_chain), ⟨oc.1.val.map (·.table), fun p hp => (oc.1.valid.tables p hp).le (by le_chain)⟩,
     sr.append h5 rr.1, rca.2.lift (by le_chain), oc.2.lift (by le_chain), rr.2⟩
 
-/-- The events the slots hold applied in order, and their condition. -/
 def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L v lf) :
     (S : List (Slot [L.sort v.event])) → {t : TermTable} → senv.tab.Le t → SlotsValid t S → (now : TmIn t .int) →
     RunningIn L v t → Build t (fun u => EventsIn L v lf u × TmIn u .bool)
@@ -265,11 +264,11 @@ def encodeEvents {v : ServiceV T} {lf : LayoutFacts v} (senv : ServiceEnv L v lf
     (encodeEvents senv S (by le_chain) (hv.2.le (by le_chain)) (now.lift (by le_chain)) R').bind fun h6 o =>
     (gatePending ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.news.lift (by le_chain))).bind fun h7 gN =>
     (gateOwns ⟨f.id, hv.1.1.le (by le_chain)⟩ (e.sends.owns.lift (by le_chain))).bind fun h8 gO =>
-    (G.andT (e.moved.lift (by le_chain)) (e.reacted.lift (by le_chain))).bind fun h9 c1 =>
-    (G.andT (e.applied.lift (by le_chain)) c1).bind fun h10 c2 =>
+    (G.and (e.moved.lift (by le_chain)) (e.reacted.lift (by le_chain))).bind fun h9 c1 =>
+    (G.and (e.applied.lift (by le_chain)) c1).bind fun h10 c2 =>
     (G.lit true).bind fun h11 tu =>
     (G.ite ⟨f.id, hv.1.1.le (by le_chain)⟩ (c2.lift h11) tu).bind fun h12 c3 =>
-    (G.andT c3 (o.2.lift (by le_chain))).bind fun h13 c4 =>
+    (G.and c3 (o.2.lift (by le_chain))).bind fun h13 c4 =>
     have ho := o.1.valid.le (by le_chain)
     .pure (⟨⟨o.1.val.toRunning, gN.1 ++ o.1.val.news, gO.val ++ o.1.val.owns, (f, ev, ()) :: S⟩, ho.toValid,
       AllIn.append_iff.2 ⟨gN.2.le (by le_chain), ho.news⟩,
@@ -373,11 +372,11 @@ theorem encodeEvents_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
     refine Build.Keeps.bind (encodeEvents_keeps chk senv S _ _ _ _) fun {t6} h6 o hO => ?_
     refine Build.Keeps.bind (gatePending_keeps _ _) fun {t7} h7 gN hgN => ?_
     refine Build.Keeps.bind (gateOwns_keeps _ _) fun {t8} h8 gO hgO => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 c1 hc1 => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t10} h10 c2 hc2 => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 c1 hc1 => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t10} h10 c2 hc2 => ?_
     refine Build.Keeps.bind (G.lit_holds _) fun {t11} h11 tu htu => ?_
     refine Build.Keeps.bind (G.ite_keeps _ _ _) fun {t12} h12 c3 hc3 => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t13} h13 c4 hc4 => fun X hX => ?_
     dsimp only [Build.pure]
     refine ⟨rfl, fun M hfits sv hSD evs hev s hnow hR => ?_⟩
     cases sv with

@@ -1,11 +1,6 @@
-import Tazuna.Smt.Term
-
-/-! A hash-consed term table, after `Std.Sat.AIG`: a node names its children by id, children come first, and an index
-finds a node's id. Equal trees get one id, so a term used twice is one id and no pointer test ever finds a repeat. -/
+import Tazuna.Smt.Road
 
 namespace Tazuna.Smt
-
-deriving instance Hashable for SmtSort
 
 instance : Hashable Str := ⟨fun x => hash x.1⟩
 
@@ -476,30 +471,31 @@ theorem call?_setKids {n : NodeF κ} (h : n.call? = none) (ks : List κ') (hl : 
     (n.setKids ks hl).call? = none := by
   cases n <;> simp_all [call?, setKids]
 
-/-- A node other than a call or a parameter, its children's values given, reads nothing of the model a call sets. -/
-theorem eval_at_const {n : NodeF Val} (hc : n.call? = none) (hp : ∀ s i, n ≠ .param s i) (M : SolverModel)
-    (w : List Val) : (n.map fun v (_ : SolverModel) => v).eval (M.at w) = (n.map fun v _ => v).eval M := by
-  cases n <;> simp [call?] at hc
-  case param s i => exact absurd rfl (hp s i)
-  case ctor => simp [map, eval, Function.comp_def]
-  case app => simp [map, eval, Function.comp_def, Vector.toList_map]; rfl
-  all_goals rfl
-
-/-- A node other than a call reads each child in the model it is read in. -/
 theorem eval_vals {n : NodeF κ} (h : n.call? = none) (M : SolverModel) (f : κ → SolverModel → Val) :
     (n.map f).eval M = (n.map fun k _ => f k M).eval M := by
   cases n <;> simp [call?] at h <;> simp [map, eval, Function.comp_def, Vector.toList_map]
+
+theorem eval_at {n : NodeF κ} (h : ∀ s i, n ≠ .param s i) (M : SolverModel) (vs : List Val) (f : κ → Val) :
+    (n.map fun k _ => f k).eval (M.at vs) = (n.map fun k _ => f k).eval M := by
+  cases n <;> first | exact absurd rfl (h _ _) | rfl | simp [map, eval, Function.comp_def, SolverModel.at, Vector.toList_map]
 
 end NodeF
 
 /-- A node of the table: its children are ids. -/
 abbrev Node := NodeF Nat
 
-/-- One segment of a table: the nodes it adds, ids `start ..< start + nodes.size`, and its index. -/
+inductive Ask where
+  | read {s m : SmtSort} (need : Need s) (road : Road s m) (a : Nat)
+  | at (a : Nat) (as : Array Nat)
+  deriving DecidableEq, Hashable
+
+/-- One segment of a table: the nodes it adds, ids `start ..< start + nodes.size`, its index, and the answers it
+remembers. -/
 structure Seg where
   start : Nat
   nodes : Array Node
   index : Std.HashMap Node Nat
+  answers : Std.HashMap Ask Nat
 
 namespace Seg
 
@@ -516,13 +512,29 @@ def lookupIn : List Seg → Node → Option Nat
 
 /-- `g` with `n` added at id `k`, the chain's size. It takes `g` apart first, so its array and index grow in place. -/
 def push : Seg → Node → Nat → Seg
-  | ⟨start, nodes, index⟩, n, k => ⟨start, nodes.push n, index.insert n k⟩
+  | ⟨start, nodes, index, answers⟩, n, k => ⟨start, nodes.push n, index.insert n k, answers⟩
 
 def sizeIn : List Seg → Nat
   | [] => 0
   | g :: _ => g.start + g.nodes.size
 
-/-- Each segment starts where its parent ends. -/
+def record : Seg → Ask → Nat → Seg
+  | ⟨start, nodes, index, answers⟩, q, r => ⟨start, nodes, index, answers.insert q r⟩
+
+def findIn : List Seg → Ask → Option Nat
+  | [], _ => none
+  | g :: gs, q => match g.answers[q]? with
+    | some r => some r
+    | none => findIn gs q
+
+theorem findIn_mem : {gs : List Seg} → {q : Ask} → {r : Nat} → findIn gs q = some r →
+    ∃ g ∈ gs, g.answers[q]? = some r
+  | g :: gs, q, r, h => by
+    unfold findIn at h
+    split at h
+    · rename_i hm; cases h; exact ⟨g, List.mem_cons_self, hm⟩
+    · obtain ⟨g', hg', e⟩ := findIn_mem h; exact ⟨g', List.mem_cons_of_mem _ hg', e⟩
+
 def Starts : List Seg → Prop
   | [] => True
   | g :: gs => g.start = sizeIn gs ∧ Starts gs
@@ -536,11 +548,28 @@ structure Fits (get : Nat → Option Node) (i : Nat) (n : Node) : Prop where
   below : ∀ j ∈ n.kids, j < i
   typed : ∀ p ∈ n.wants, ∀ s, p.2 = some s → ∃ m, get p.1 = some m ∧ m.sort = s
 
+/-- The value at an id, by recursion on ids: a child that does not come before its node, which no table holds, reads as
+`false`. Noncomputable on purpose: it reads a shared node once per use, so compiled code reads values through `denM`'s
+memo. -/
+noncomputable def den (get : Nat → Option Node) (M : SolverModel) (i : Nat) : Val :=
+  match get i with
+  | none => .bool false
+  | some n => (n.map fun j M' => if _ : j < i then den get M' j else .bool false).eval M
+termination_by i
+
+def Handle (gs : List Seg) (s : SmtSort) (i : Nat) : Prop := i < sizeIn gs ∧ sortIn (getIn gs) i = s
+
+def Answers (gs : List Seg) (r : Nat) : Ask → Prop
+  | @Ask.read _ m w rd a => a < sizeIn gs ∧ Handle gs m r ∧
+      ∀ M, w.Asks M (den (getIn gs) M a) → den (getIn gs) M r = Road.val M rd (den (getIn gs) M a)
+  | .at a as => a < sizeIn gs ∧ (∀ j ∈ as.toList, j < sizeIn gs) ∧ Handle gs (sortIn (getIn gs) a) r ∧
+      ∀ M, den (getIn gs) M r = den (getIn gs) (M.at (as.toList.map (den (getIn gs) M))) a
+
 structure Wf (gs : List Seg) : Prop where
   starts : Starts gs
   fits : ∀ i n, getIn gs i = some n → Fits (getIn gs) i n
-  /-- The index finds every node, at its id. With `fits`, equal trees get one id (`TermTable.unfold_inj`). -/
   index : ∀ n i, lookupIn gs n = some i ↔ getIn gs i = some n
+  answers : ∀ g ∈ gs, ∀ q r, g.answers[q]? = some r → Answers gs r q
 
 theorem getIn_lt : {gs : List Seg} → Starts gs → {i : Nat} → {n : Node} → getIn gs i = some n → i < sizeIn gs
   | [], _, _, _, h => by simp [getIn] at h
@@ -580,7 +609,7 @@ theorem lookupIn_push (g : Seg) (gs : List Seg) (n : Node) (k : Nat) (n' : Node)
   by_cases e : n = n' <;> simp [e]
 
 theorem getIn_fork {gs : List Seg} (hs : Starts gs) (i : Nat) :
-    getIn (⟨sizeIn gs, #[], {}⟩ :: gs) i = getIn gs i := by
+    getIn (⟨sizeIn gs, #[], {}, {}⟩ :: gs) i = getIn gs i := by
   simp only [getIn]
   split
   · cases h : getIn gs i with
@@ -588,7 +617,7 @@ theorem getIn_fork {gs : List Seg} (hs : Starts gs) (i : Nat) :
     | some n => have := getIn_lt hs h; omega
   · rfl
 
-theorem lookupIn_fork (gs : List Seg) (n : Node) : lookupIn (⟨sizeIn gs, #[], {}⟩ :: gs) n = lookupIn gs n := by
+theorem lookupIn_fork (gs : List Seg) (n : Node) : lookupIn (⟨sizeIn gs, #[], {}, {}⟩ :: gs) n = lookupIn gs n := by
   simp [lookupIn]
 
 theorem Fits.congr {get get' : Nat → Option Node} {i : Nat} {n : Node} (he : ∀ j < i, get' j = get j)
@@ -602,13 +631,50 @@ theorem Wf.unique {gs : List Seg} (hw : Wf gs) {i j : Nat} {n : Node} (hi : getI
   have := ((hw.index n i).2 hi).symm.trans ((hw.index n j).2 hj)
   simpa using this
 
+theorem den_some {get : Nat → Option Node} {M : SolverModel} {i : Nat} {n : Node} (h : get i = some n)
+    (hk : ∀ j ∈ n.kids, j < i) : den get M i = (n.map fun j M' => den get M' j).eval M := by
+  rw [den, h]
+  exact congrArg (NodeF.eval M) (NodeF.map_congr fun j hj => by simp [hk j hj])
+
+structure Grown (gs gs' : List Seg) : Prop where
+  wf : Wf gs
+  starts : Starts gs'
+  keeps : ∀ i n, getIn gs i = some n → getIn gs' i = some n
+
+theorem Grown.sort {gs gs' : List Seg} (h : Grown gs gs') {i : Nat} (hi : i < sizeIn gs) :
+    sortIn (getIn gs') i = sortIn (getIn gs) i := by
+  obtain ⟨n, hn⟩ := getIn_of_lt h.wf.starts hi
+  simp [sortIn, hn, h.keeps _ _ hn]
+
+theorem Grown.lt {gs gs' : List Seg} (h : Grown gs gs') {i : Nat} (hi : i < sizeIn gs) : i < sizeIn gs' :=
+  have ⟨_, hn⟩ := getIn_of_lt h.wf.starts hi
+  getIn_lt h.starts (h.keeps _ _ hn)
+
+theorem Grown.handle {gs gs' : List Seg} (h : Grown gs gs') {i : Nat} {s : SmtSort} (hv : Handle gs s i) :
+    Handle gs' s i := ⟨h.lt hv.1, by rw [h.sort hv.1]; exact hv.2⟩
+
+theorem Grown.den {gs gs' : List Seg} (h : Grown gs gs') {i : Nat} (hi : i < sizeIn gs) (M : SolverModel) :
+    den (getIn gs') M i = den (getIn gs) M i := by
+  induction i using Nat.strongRecOn generalizing M with
+  | _ i ih =>
+    obtain ⟨n, hn⟩ := getIn_of_lt h.wf.starts hi
+    have hk := (h.wf.fits i n hn).below
+    rw [den_some (h.keeps _ _ hn) hk, den_some hn hk]
+    exact congrArg (NodeF.eval M) (NodeF.map_congr fun j hj => funext fun M' => ih j (hk j hj) (Nat.lt_trans (hk j hj) hi) M')
+
+theorem Grown.answers {gs gs' : List Seg} (h : Grown gs gs') {r : Nat} : {q : Ask} → Answers gs r q → Answers gs' r q
+  | .read .., ⟨ha, hr, hd⟩ => ⟨h.lt ha, h.handle hr, fun M hM => by
+      rw [h.den ha] at hM ⊢; rw [h.den hr.1]; exact hd M hM⟩
+  | .at _ as, ⟨ha, has, hr, hd⟩ => ⟨h.lt ha, fun j hj => h.lt (has j hj), by rw [h.sort ha]; exact h.handle hr, fun M => by
+      rw [h.den ha, h.den hr.1, hd M, List.map_congr_left fun j hj => h.den (has j hj) M]⟩
+
 theorem Wf.push {g : Seg} {gs : List Seg} (hw : Wf (g :: gs)) {n : Node} (hl : lookupIn (g :: gs) n = none)
     (hf : Fits (getIn (g :: gs)) (sizeIn (g :: gs)) n) :
     Wf (g.push n (sizeIn (g :: gs)) :: gs) := by
   have hs := hw.starts
   have hold : ∀ j < sizeIn (g :: gs), getIn (g.push n (sizeIn (g :: gs)) :: gs) j = getIn (g :: gs) j :=
     fun j hj => by rw [getIn_push]; simp [show j ≠ sizeIn (g :: gs) by omega]
-  refine ⟨hs, fun i m h => ?_, fun m i => ?_⟩
+  refine ⟨hs, fun i m h => ?_, fun m i => ?_, fun g' hg' q r e => ?_⟩
   · rw [getIn_push] at h
     by_cases ei : i = sizeIn (g :: gs)
     · simp only [ei, ite_true, Option.some.injEq] at h
@@ -633,10 +699,35 @@ theorem Wf.push {g : Seg} {gs : List Seg} (hw : Wf (g :: gs)) {n : Node} (hl : l
         · intro h; have := getIn_lt hs h; omega
         · intro h; exact absurd h e
       · simp [ei]
+  · have hgrow : Grown (g :: gs) (g.push n (sizeIn (g :: gs)) :: gs) := ⟨hw, hs, fun i m hm => by
+      rw [getIn_push]
+      have := getIn_lt hs hm
+      simp [show i ≠ sizeIn (g :: gs) by omega, hm]⟩
+    refine hgrow.answers ?_
+    rcases List.mem_cons.1 hg' with rfl | hm
+    · exact hw.answers g List.mem_cons_self q r e
+    · exact hw.answers g' (List.mem_cons_of_mem _ hm) q r e
 
-theorem Wf.fork {gs : List Seg} (hw : Wf gs) : Wf (⟨sizeIn gs, #[], {}⟩ :: gs) := by
-  have e : getIn (⟨sizeIn gs, #[], {}⟩ :: gs) = getIn gs := funext (getIn_fork hw.starts)
-  exact ⟨⟨rfl, hw.starts⟩, by rw [e]; exact hw.fits, by rw [e]; simpa [lookupIn_fork] using hw.index⟩
+theorem Wf.fork {gs : List Seg} (hw : Wf gs) : Wf (⟨sizeIn gs, #[], {}, {}⟩ :: gs) := by
+  have e : getIn (⟨sizeIn gs, #[], {}, {}⟩ :: gs) = getIn gs := funext (getIn_fork hw.starts)
+  have hgrow : Grown gs (⟨sizeIn gs, #[], {}, {}⟩ :: gs) := ⟨hw, ⟨rfl, hw.starts⟩, fun i m hm => by rw [e]; exact hm⟩
+  refine ⟨hgrow.starts, by rw [e]; exact hw.fits, by rw [e]; simpa [lookupIn_fork] using hw.index,
+    fun g' hg' q r en => hgrow.answers ?_⟩
+  rcases List.mem_cons.1 hg' with rfl | hm
+  · simp at en
+  · exact hw.answers g' hm q r en
+
+theorem Wf.record {g : Seg} {gs : List Seg} (hw : Wf (g :: gs)) {q : Ask} {r : Nat} (h : Answers (g :: gs) r q) :
+    Wf (g.record q r :: gs) := by
+  have hgrow : Grown (g :: gs) (g.record q r :: gs) := ⟨hw, hw.starts, fun _ _ hm => hm⟩
+  refine ⟨hw.starts, hw.fits, hw.index, fun g' hg' q' r' e => hgrow.answers ?_⟩
+  rcases List.mem_cons.1 hg' with rfl | hm
+  · replace e : (g.answers.insert q r)[q']? = some r' := e
+    rw [Std.HashMap.getElem?_insert] at e
+    split at e
+    · rename_i hk; cases e; cases eq_of_beq hk; exact h
+    · exact hw.answers g List.mem_cons_self q' r' e
+  · exact hw.answers g' (List.mem_cons_of_mem _ hm) q' r' e
 
 end Seg
 
@@ -673,11 +764,16 @@ def sortAt (t : TermTable) (i : Nat) : SmtSort := sortIn t.get? i
 /-- `t'` keeps every node of `t` at its id. -/
 def Le (t t' : TermTable) : Prop := ∀ i n, t.get? i = some n → t'.get? i = some n
 
-def empty : TermTable := ⟨⟨0, #[], {}⟩, [], ⟨⟨rfl, trivial⟩, fun i n h => by simp [getIn] at h, fun n i => by
-  simp [getIn, lookupIn]⟩⟩
+theorem grown {t t' : TermTable} (h : t.Le t') : Seg.Grown t.segs t'.segs := ⟨t.wf, t'.wf.starts, h⟩
+
+def empty : TermTable := ⟨⟨0, #[], {}, {}⟩, [], ⟨⟨rfl, trivial⟩, fun i n h => by simp [getIn] at h, fun n i => by
+  simp [getIn, lookupIn], fun g hg q r e => by
+    rcases List.mem_cons.1 hg with rfl | hm
+    · simp at e
+    · cases hm⟩⟩
 
 /-- A table whose new nodes go to a segment of their own, so `t` stays as it is. -/
-def fork (t : TermTable) : TermTable := ⟨⟨t.size, #[], {}⟩, t.segs, t.wf.fork⟩
+def fork (t : TermTable) : TermTable := ⟨⟨t.size, #[], {}, {}⟩, t.segs, t.wf.fork⟩
 
 /-- Whether `mk` may add the node: each child is in `t`, at the sort the node wants of it. -/
 def accepts (t : TermTable) (n : Node) : Bool :=
@@ -785,13 +881,7 @@ decreasing_by all_goals exact below h ‹_›
 /-- The tree at an id. -/
 noncomputable def unfold (t : TermTable) (i : Nat) : Σ s, Term s := (t.unfoldS i).1
 
-/-- The value at an id, by recursion on ids. Noncomputable on purpose: it reads a shared node once per use, so compiled
-code reads values through `denM`'s memo. -/
-noncomputable def den (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
-  match h : t.get? i with
-  | none => .bool false
-  | some n => (n.pmap fun j hj => have : j < i := below h hj; fun M' => t.den M' j).eval M
-termination_by i
+noncomputable def den (t : TermTable) (M : SolverModel) (i : Nat) : Val := Seg.den t.get? M i
 
 theorem unfold_fst (t : TermTable) (i : Nat) : (t.unfold i).1 = t.sortAt i := (t.unfoldS i).2
 
@@ -815,18 +905,11 @@ theorem unfold_get {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) 
     exact sigma_tree (NodeF.pmap_eq_map _ _) _ _
 
 theorem den_none {t : TermTable} {M : SolverModel} {i : Nat} (h : t.get? i = none) : t.den M i = .bool false := by
-  rw [den]; split <;> simp_all
+  rw [den, Seg.den, h]
 
 theorem den_get {t : TermTable} {M : SolverModel} {i : Nat} {n : Node} (h : t.get? i = some n) :
-    t.den M i = (n.map fun j M' => t.den M' j).eval M := by
-  rw [den]
-  split
-  · rename_i h'; rw [h] at h'; cases h'
-  · rename_i n' h'
-    rw [h] at h'; cases h'
-    rw [NodeF.pmap_eq_map]
+    t.den M i = (n.map fun j M' => t.den M' j).eval M := Seg.den_some h fun _ => below h
 
-/-- Extending a table keeps the tree at every older id (`Std.Sat.AIG.LawfulOperator`). -/
 theorem unfold_le {t t' : TermTable} (hle : t.Le t') {i : Nat} (hi : i < t.size) : t'.unfold i = t.unfold i := by
   induction i using Nat.strongRecOn with
   | _ i ih =>
@@ -888,11 +971,10 @@ theorem node_eq {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) (hi
 theorem node_below {t : TermTable} {i : Nat} (hi : i < t.size) {j : Nat} (hj : j ∈ (t.node i hi).kids) : j < i :=
   below (get?_node hi) hj
 
-/-- Each child of the node at `i` has the sort the node wants of it. -/
-theorem node_typed {t : TermTable} {i : Nat} (hi : i < t.size) :
-    ∀ p ∈ (t.node i hi).wants, ∀ s, p.2 = some s → t.sortAt p.1 = s := fun p hp s hs => by
-  obtain ⟨m, hm, ms⟩ := (t.wf.fits i _ (get?_node hi)).typed _ hp _ hs
-  rw [sortAt_get hm, ms]
+theorem wants_sorts {t T : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) (hle : t.Le T) :
+    ∀ p ∈ n.wants, ∀ s, p.2 = some s → T.sortAt p.1 = s := fun p hp s hs => by
+  obtain ⟨m, hm, e⟩ := (t.wf.fits i n h).typed p hp s hs
+  rw [sortAt_get (hle _ _ hm), e]
 
 theorem typed_node {t : TermTable} {i : Nat} (hi : i < t.size) : ((t.node i hi).map t.unfold).Typed :=
   typed_unfold (get?_node hi)
@@ -922,6 +1004,35 @@ theorem le_fork (t : TermTable) : t.Le t.fork := fun i n h => by rw [get?_fork];
 theorem empty_le (t : TermTable) : TermTable.empty.Le t := fun i n h => by simp [empty, get?] at h
 
 theorem sortAt_eq (t : TermTable) (i : Nat) : t.sortAt i = (t.unfold i).1 := (unfold_fst t i).symm
+
+theorem sortAt_le {t t' : TermTable} (hle : t.Le t') {i : Nat} (hi : i < t.size) : t'.sortAt i = t.sortAt i := by
+  rw [sortAt_eq, unfold_le hle hi, ← sortAt_eq]
+
+def litAt? (t : TermTable) (i : Nat) : Option Lit := (t.get? i).bind NodeF.lit?
+
+theorem litAt?_get {t : TermTable} {i : Nat} {l : Lit} (h : t.litAt? i = some l) : t.get? i = some (.lit l) := by
+  unfold litAt? at h
+  cases hg : t.get? i with
+  | none => simp [hg] at h
+  | some n => simp only [hg, Option.bind_some] at h; rw [NodeF.lit?_some h]
+
+theorem litAt?_den {t T : TermTable} (hle : t.Le T) {i : Nat} {l : Lit} (h : t.litAt? i = some l) (M : SolverModel) :
+    T.den M i = l.val := by
+  rw [den_get (hle _ _ (litAt?_get h))]
+  rfl
+
+theorem litAt?_le {t T : TermTable} (hle : t.Le T) {i : Nat} (hi : i < t.size) : T.litAt? i = t.litAt? i := by
+  obtain ⟨n, hn⟩ := get?_of_lt hi
+  simp only [litAt?, hn, hle _ _ hn]
+
+def find? (t : TermTable) (q : Ask) : Option { r : Nat // Answers t.segs r q } :=
+  match h : findIn t.segs q with
+  | some r => some ⟨r, have ⟨g, hg, e⟩ := findIn_mem h; t.wf.answers g hg q r e⟩
+  | none => none
+
+def record (t : TermTable) (q : Ask) (r : Nat) (h : Answers t.segs r q) : { t' : TermTable // t.Le t' } :=
+  match t with
+  | ⟨g, gs, wf⟩ => ⟨⟨g.record q r, gs, wf.record h⟩, fun _ _ hn => hn⟩
 
 end TermTable
 

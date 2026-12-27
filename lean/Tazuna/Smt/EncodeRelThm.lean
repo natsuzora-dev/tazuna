@@ -210,8 +210,6 @@ theorem allFit_perm {α : Type} {P : α → Prop} {ys xs : List α} (hp : ys.Per
     (∀ y ∈ ys, P y) ↔ allFit xs P :=
   ⟨fun h x hx => h x (hp.mem_iff.2 hx), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
-/-- Every occupied slot's guard holds exactly when every item satisfies `P`, given each guard's exactness on its
-occupied slot's items. -/
 theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {ss : List SmtSort} {s : SmtSort}
     {X : TermTable} (G : Slot ss → Tm s × Tm .bool → Prop)
     (hG : ∀ sl r y, G sl r → X.den M sl.1.id = .bool true → E y (sl.2.dens X M) → (X.Holds M r.2 ↔ P y)) :
@@ -231,21 +229,6 @@ theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop
     rw [← ih, ← hy]
     simp [GuardsHold, TermTable.Holds, hf, Val.toBool]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
-
-theorem guards_forall2 {ss : List SmtSort} {T : TermTable} {M : SolverModel} : {S : List (Slot ss)} → {cs : List (Tm .bool)} →
-    {os : List (Tm .bool)} →
-    Forall2 (fun p o => T.Holds M o ↔ (T.Holds M p.1 → T.Holds M p.2))
-      (List.zipWith (fun (f, _) c => (f, c)) S cs) os →
-    ((∀ o ∈ os, T.Holds M o) ↔ GuardsHold T M S cs)
-  | [], _, [], _ => by simp [GuardsHold]
-  | _ :: _, [], [], _ => by simp [GuardsHold]
-  | (f, xs) :: S, c :: cs, o :: os, ⟨h, hs⟩ => by
-    have ih := guards_forall2 hs
-    have h' : T.Holds M o ↔ (T.Holds M f → T.Holds M c) := h
-    show (∀ o' ∈ o :: os, T.Holds M o') ↔
-      (((T.den M f.id).toBool = true → (T.den M c.id).toBool = true) ∧ GuardsHold T M S cs)
-    rw [List.forall_mem_cons, ← ih, h']
-    exact Iff.rfl
 
 theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).length < sv.length ↔ sv.all (·.1) = false)
   | [] => by simp [occupied]

@@ -70,7 +70,7 @@ def encodeSettle {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Serv
     (G.lit true).bind fun h7 tb =>
     (G.ite (act.lift (by le_chain)) (oc.2.lift (by le_chain))
       tb).bind fun h8 it =>
-    (G.andT it (rc.2.lift (by le_chain))).bind fun h9 cc =>
+    (G.and it (rc.2.lift (by le_chain))).bind fun h9 cc =>
     have hr := rc.1.valid.le (by le_chain)
     .pure (⟨⟨(act.tm, oc.1.val) :: rc.1.val.steps, rc.1.val.over,
         { rc.1.val.terms with done := rc.1.val.terms.done.after t1.val.done }⟩,
@@ -150,9 +150,8 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
     have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
     have hovd : X.den M ov.tm.id = .bool (decide (k < a.own.length)) := by
-      rw [show ov.tm.id = ov.id from rfl, hov X (by le_chain) M, TmIn.lift_id, hnf X (by le_chain) M,
-        show X.den M tm.fault.id = _ from htf, hk.1]
-      rfl
+      exact hov X (by le_chain) M ((hnf X (by le_chain) M).trans (by rw [show X.den M tm.fault.id = _ from htf]))
+        fun _ => hk.1
     refine ⟨iff_of_true ((hc X hX M).2 rfl) trivial, fun _ => ?_⟩
     simp only [SettleOut.fault?, StepTermsIn.bare, List.find?_nil, hovd, htf, toBool_bool, Bool.false_or]
     by_cases hlt : k < a.own.length
@@ -174,7 +173,7 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
     refine Build.Keeps.bind (encodeSettle_keeps chk senv hJ f (k + 1) _ _ _ _) fun {t6} h6 rc hrc => ?_
     refine Build.Keeps.bind (G.lit_holds _) fun {t7} h7 tb htb => ?_
     refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t8} h8 it hit => ?_
-    refine Build.Keeps.bind (G.andT_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
+    refine Build.Keeps.bind (G.and_holds _ _) fun {t9} h9 cc hcc => fun X hX => ?_
     dsimp only [Build.pure]
     intro M hfA hfit
     have hoX := hoc X (by le_chain)
@@ -182,20 +181,20 @@ theorem encodeSettle_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (
     have hrX := hrc X (by le_chain) M hfA fun _ => hfit (Nat.succ_ne_zero f)
     dsimp only at hrX
     have hquiet : tm.bare.val.Quiet X M L := quiet_quiet
-    have hactd : X.den M act.id = .bool (!(X.den M tm.val.fault.id).toBool && (X.den M qa.1.id).toBool) := by
-      rw [hact X (by le_chain) M, hnf X (by le_chain) M]; rfl
     have hcond : X.Holds M cc.tm ↔ (X.Holds M act.tm → X.Holds M oc.2.tm) ∧ (¬ X.Holds M act.tm → X.Holds M tb.tm) ∧
         X.Holds M rc.2.tm := by
       rw [hcc X hX M, hit X (by le_chain) M, and_assoc]; exact Iff.rfl
     have htbX : X.Holds M tb.tm := (htb X (by le_chain) M).2 rfl
     refine ⟨fun htf => ?_, fun a hJa hS htf hat => ?_⟩
-    · have hactF : X.den M act.id = .bool false := by rw [hactd, htf]; rfl
+    · have hactF : X.den M act.id = .bool false :=
+        hact X (by le_chain) M (p := false) (q := false) ((hnf X (by le_chain) M).trans (by erw [htf]; rfl)) (nomatch ·)
       have hag := ((ht1X M).2 hactF).1
       obtain ⟨hc', hfl⟩ := hrX.1 (hag.fault.trans htf)
       exact ⟨hcond.2 ⟨fun h => by simp [Holds, TmIn.tm, hactF] at h, fun _ => htbX, hc'⟩, hfl⟩
     have hk := hqa X (by le_chain) M _ 0 k hS (by simp)
     simp only [List.length_map] at hk
-    have hactd' : X.den M act.id = .bool (decide (k < a.own.length)) := by rw [hactd, htf, hk.1]; rfl
+    have hactd' : X.den M act.id = .bool (decide (k < a.own.length)) :=
+      hact X (by le_chain) M (p := true) ((hnf X (by le_chain) M).trans (by erw [htf]; rfl)) fun _ => hk.1
     by_cases hlt : k < a.own.length
     · have hactT : X.den M act.id = .bool true := by rw [hactd']; simp [hlt]
       have hact' : X.Holds M act.tm := by simp [Holds, TmIn.tm, hactT]

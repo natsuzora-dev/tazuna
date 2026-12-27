@@ -7,6 +7,7 @@ pub type Data {
 
 pub type Event {
   Added
+  Tripled
 }
 
 pub type Caller {
@@ -23,7 +24,7 @@ pub fn model() -> tazuna.Model {
   // test/determinism/check runs it at the default limit too, where no cube splits,
   // and compares the two.
   tazuna.model(
-    resource_limit: 1700,
+    resource_limit: 900,
     try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: option.Some(100),
@@ -57,7 +58,10 @@ fn counter() -> tazuna.Service(Data) {
     name: "counter",
     initial: Data(count: 0),
     apply: apply,
-    declarations: [tazuna.declare_command(add())],
+    declarations: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(triple()),
+    ],
     subscriptions: [],
     machines: [],
     reactions: [],
@@ -71,6 +75,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   let data = ctx.data
   case event {
     Added -> Data(count: data.count + 1)
+    Tripled -> Data(count: data.count * 3)
   }
 }
 
@@ -79,6 +84,15 @@ fn add() -> tazuna.Command(Data, Event, Caller, Nil, tazuna.Never) {
     callers: tazuna.outside(User, []),
     validates: [],
     decide: fn(_ctx: tazuna.CommandContext(Data, Caller, Nil)) { Ok([Added]) },
+    ensures: [],
+  )
+}
+
+fn triple() -> tazuna.Command(Data, Event, Caller, Nil, tazuna.Never) {
+  tazuna.command(
+    callers: tazuna.outside(User, []),
+    validates: [],
+    decide: fn(_ctx: tazuna.CommandContext(Data, Caller, Nil)) { Ok([Tripled]) },
     ensures: [],
   )
 }
