@@ -66,15 +66,6 @@ inductive TermTable.StrBelow (t : TermTable) : Nat → String → Prop
   | kid {i : Nat} {n : Node} {j : Nat} {x : String} : t.get? i = some n → j ∈ n.kids → t.StrBelow j x →
     t.StrBelow i x
 
-theorem TermTable.StrBelow.of_le {t t' : TermTable} (h : t.Le t') {i : Nat} {x : String} (hx : t'.StrBelow i x)
-    (hi : i < t.size) : t.StrBelow i x := by
-  induction hx with
-  | here hs => exact .here (by rwa [TermTable.litAt?_le h hi] at hs)
-  | kid hg hj _ ih =>
-    obtain ⟨n', hn'⟩ := TermTable.get?_of_lt hi
-    rw [h _ _ hn'] at hg; cases hg
-    exact .kid hn' hj (ih (Nat.lt_trans (TermTable.below hn' hj) hi))
-
 /-- The literals below the node at `i` are those below its children, and its own if it is a string literal. -/
 theorem TermTable.strBelow_node {t : TermTable} {i : Nat} (hi : i < t.size) {x : String} (hx : t.StrBelow i x) :
     (∃ y : Str, t.litAt? i = some (.str y) ∧ y.val = x) ∨ ∃ j ∈ (t.node i hi).kids, t.StrBelow j x := by
@@ -101,10 +92,6 @@ def sorted (w : LitWalk t) : List String := (w.lits.toArray.qsort (· < ·)).toL
 /-- `w` with the literal `x` met. -/
 def add (w : LitWalk t) (x : String) : LitWalk t :=
   ⟨w.lits.insert x, w.seen.weaken fun _ _ h => ⟨h.1, fun y hy => Std.HashSet.mem_insert.2 (.inr (h.2 y hy))⟩⟩
-
-/-- The walk in a table that keeps `t`: a node it walked has the same literals below it there. -/
-def grow {t' : TermTable} (w : LitWalk t) (h : t.Le t') : LitWalk t' :=
-  ⟨w.lits, w.seen.weaken fun _ _ hs => ⟨h.lt hs.1, fun x hx => hs.2 x (hx.of_le h hs.1)⟩⟩
 
 end LitWalk
 

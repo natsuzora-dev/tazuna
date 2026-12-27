@@ -1,12 +1,11 @@
 import Tazuna.Smt.Build
 import Tazuna.Smt.EncodeRelThm
-import Tazuna.Smt.EncodeRelThm
 
-/-! Reading a question's terms in places. A place is one value of the state or the input: a variable, or a field of a
-record that is one. `Reads.look` gives any term of the question as a term over places: a function's body is read where it
-is called, and a field of a built value is the value built there. What it gives has the term's value in every model of
-the question, so a fact read in places may stand for its assertion, and an example found in places is an example of the
-question. -/
+/-! Reading a question's terms in places. A place is one value of the state or the input that is no record: a variable, or a field
+of a record that is one, and a record is read as its fields. `Reads.look` gives any term of the question as a term over places: a
+function's body is read where it is called, and a field of a built value is the value built there. What it gives has the term's
+value in every model of the question, so a fact read in places may stand for its assertion, and an example found in places is an
+example of the question. -/
 
 namespace Tazuna.Smt
 
@@ -386,6 +385,78 @@ def ite (c : TmIn S.tab .bool) (a b : TmIn S.tab s) :
       | _, _ => node ()
     | _, _, _, node => node ()
 
+/-- The value that constructor `k` of `d` builds of the terms `as`. -/
+def ctor {d k : Nat} {fs : List SmtSort} (as : Array Nat) (h : ∀ a ∈ as.toList, a < S.tab.size) (hf : σ.fields? d k = some fs)
+    (hs : as.toList.map S.tab.sortAt = fs) : S.Found (Is · (.dt d) fun N v => v = .ctor d k (as.toList.map (S.tab.den N))) :=
+  have e N : S.tab.nodeDen (.ctor d k as) N = .ctor d k (as.toList.map (S.tab.den N)) := by
+    simp [TermTable.nodeDen, NodeF.map, NodeF.eval, Function.comp_def]
+  S.add (.ctor d k as) (TermTable.fits_of fun p hp =>
+    ⟨h _ (List.of_mem_zip hp).1, fun s hs => by have := (List.of_mem_zip hp).2; simp [NodeF.kidSorts, hs] at this⟩) rfl (fun N _ => e N) fun N hN => e N ▸
+    Sorts.has_ctor hf (by
+      have (xs : List Nat) (hx : ∀ x ∈ xs, x < S.tab.size) :
+          Val.InSorts σ.dts.toList (xs.map S.tab.sortAt) (xs.map (S.tab.den N)) := by
+        induction xs with
+        | nil => trivial
+        | cons x xs ih => exact ⟨has ⟨x, hx x (.head _), rfl⟩ hN, ih fun y hy => hx y (.tail _ hy)⟩
+      exact hs ▸ this as.toList h)
+
+def selNode {d : Nat} (x : TmIn S.tab (.dt d)) (k j : Nat) (h : ∀ N, σ.Fits N → σ.Has s (N.sel d k j (x.den N))) :
+    S.Found (Is · s fun N v => v = N.sel d k j (x.den N)) :=
+  S.add (.sel s d k j x.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, x.id_lt, x.sortAt_id]))
+    rfl (fun _ _ => rfl) h
+
+theorem record_sel {d j : Nat} {fs : List SmtSort} (x : TmIn S.tab (.dt d)) (hr : σ.record? d = some fs) (hj : fs[j]? = some s)
+    (N : SolverModel) (hN : σ.Fits N) : σ.Has s (N.sel d 0 j (x.den N)) := by
+  obtain ⟨vs, e, hv⟩ := Sorts.has_record hr (has x hN)
+  obtain ⟨w, hw, h⟩ := Sorts.inSorts_get hv hj
+  rw [e, SolverModel.sel_ctor, hw]; exact h
+
+theorem sel_fields {N : SolverModel} {d : Nat} {vs : List Val} :
+    (List.range' 0 vs.length).map (fun i => N.sel d 0 i (.ctor d 0 vs)) = vs := by
+  refine List.ext_getElem (by simp) fun i h1 h2 => ?_
+  simp only [List.getElem_map, List.getElem_range', Nat.zero_add, Nat.one_mul]
+  exact N.sel_self h2
+
+mutual
+/-- The value `x`, where it is a record as what its fields are, `n` records deep: so it is one thing whether it is read whole or by
+its fields. -/
+def parts (n : Nat) {S : Reads σ t} {s : SmtSort} (x : TmIn S.tab s) : S.Found (Is · s fun N v => v = x.den N) :=
+  match n, s, x with
+  | n + 1, .dt d, x => match hr : σ.record? d with
+    | some fs => (partsFrom n x hr 0 fs fun i => by rw [Nat.zero_add]).bind fun _ _ rs =>
+      (ctor rs.1.toArray (by simpa using rs.2.1) (Sorts.record?_fields hr) (by simpa using rs.2.2.1)).imp fun N _ hN e => e.trans <| by
+        obtain ⟨vs, e, hv⟩ := Sorts.has_record hr (has x hN)
+        rw [List.toList_toArray, rs.2.2.2 N hN, e, Sorts.inSorts_length hv, sel_fields]
+    | none => .pure ⟨x, fun _ _ => rfl⟩
+  | _, _, x => .pure ⟨x, fun _ _ => rfl⟩
+termination_by (n, 0)
+
+/-- Fields `j`, `j + 1`, … of the record `x`, as `parts` gives each. -/
+def partsFrom (n : Nat) {S : Reads σ t} {d : Nat} {fs : List SmtSort} (x : TmIn S.tab (.dt d)) (hr : σ.record? d = some fs) (j : Nat) :
+    (rest : List SmtSort) → (∀ i, rest[i]? = fs[j + i]?) → S.Found fun S' => {rs : List Nat // (∀ r ∈ rs, r < S'.tab.size) ∧
+      rs.map S'.tab.sortAt = rest ∧ ∀ N, σ.Fits N → rs.map (S'.tab.den N) = (List.range' j rest.length).map fun i => N.sel d 0 i (x.den N)}
+  | [], _ => .pure ⟨[], nofun, rfl, fun _ _ => rfl⟩
+  | s :: rest, h' =>
+    (selNode x 0 j (record_sel x hr ((h' 0).symm.trans (List.getElem?_cons_zero ..)))).bind fun _ h1 y =>
+    (parts n y.1).bind fun _ h2 z =>
+    (partsFrom n (x.lift (h1.trans h2)) hr (j + 1) rest fun i => by
+      rw [Nat.add_assoc, Nat.add_comm 1 i, ← h' (i + 1), List.getElem?_cons_succ]).bind fun _ h3 zs =>
+    .pure ⟨z.1.id :: zs.1, List.forall_mem_cons.2 ⟨h3.lt z.1.id_lt, zs.2.1⟩,
+      by rw [List.map_cons, zs.2.2.1, TermTable.sortAt_le h3 z.1.id_lt, z.1.sortAt_id],
+      fun N hN => by
+        rw [List.map_cons, zs.2.2.2 N hN, TermTable.den_le h3 N z.1.id_lt, List.length_cons, List.range'_succ, List.map_cons]
+        exact congr (congrArg _ ((z.2 N hN).trans (y.2 N hN))) (by simp only [TmIn.den_lift])⟩
+termination_by rest => (n, 1 + rest.length)
+end
+
+/-- The variable `n`. -/
+def var (s : SmtSort) (n : Nat) (hs : σ.vars[n]? = some s) : S.Found (Is · s fun N v => v = N.vars n) :=
+  (once S (.node (.var s n)) fun _ =>
+    (S.add (s := s) (R := fun N v => v = N.vars n) (.var s n) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids])) rfl (fun _ _ => rfl)
+      fun _ hN => hN.var hs).bind fun _ _ x => (parts σ.dts.size x.1).bind fun _ _ r =>
+    .pure ⟨r.1.id, r.1.id_lt, by simp [NodeF.kids], r.1.sortAt_id, fun N hN => (r.2 N hN).trans (x.2 N hN)⟩).bind fun _ _ r =>
+  .pure ⟨⟨r.1, r.2.1, r.2.2.2.1⟩, fun N hN => r.2.2.2.2 N hN⟩
+
 /-- What a field reads as where another constructor built the value. -/
 def other (f : Field) (s : SmtSort) : S.Found (Is · s fun N v => v = N.selOther f.d f.k f.j) :=
   match hi : σ.others.findIdx? (· == f) with
@@ -394,7 +465,7 @@ def other (f : Field) (s : SmtSort) : S.Found (Is · s fun N v => v = N.selOther
       have h N (hN : σ.Fits N) : N.vars i = N.selOther f.d f.k f.j := by
         obtain ⟨hl, he, -⟩ := Array.findIdx?_eq_some_iff_getElem.1 hi
         exact hN.other i f (by rw [Array.getElem?_eq_getElem hl, eq_of_beq he])
-      S.add (.var s i) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids])) rfl h fun _ hN => hN.var hs
+      (var s i hs).imp fun N _ hN e => e.trans (h N hN)
     else none
 
 /-- What `f` finds of each arm of the choice `x`, chosen between, once for the node `n` that asks it of `x`. -/
@@ -441,11 +512,6 @@ def is {S : Reads σ t} {d : Nat} (x : TmIn S.tab (.dt d)) (k : Nat) : S.Found (
         rfl (fun _ _ => rfl) fun _ _ => trivial
 termination_by x.id
 
-def selNode {d : Nat} (x : TmIn S.tab (.dt d)) (k j : Nat) (h : ∀ N, σ.Fits N → σ.Has s (N.sel d k j (x.den N))) :
-    S.Found (Is · s fun N v => v = N.sel d k j (x.den N)) :=
-  S.add (.sel s d k j x.id) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids, NodeF.kidSorts, x.id_lt, x.sortAt_id]))
-    rfl (fun _ _ => rfl) h
-
 /-- Field `j` of the value `x`: the one it was built with, and another term where another constructor built it. -/
 def field {S : Reads σ t} {d : Nat} (x : TmIn S.tab (.dt d)) (k j : Nat) {fs : List SmtSort}
     (hf : σ.fields? d k = some fs) (hj : fs[j]? = some s) : S.Found (Is · s fun N v => v = N.sel d k j (x.den N)) :=
@@ -465,11 +531,7 @@ def field {S : Reads σ t} {d : Nat} (x : TmIn S.tab (.dt d)) (k j : Nat) {fs : 
   | .ite .. => arms (R := fun N u v => v = N.sel d k j u) x hn (.sel s d k j x.id) rfl (by simp [NodeF.kids, x.id_lt]) (fun _ _ => .rfl)
       fun _ y _ => field y k j hf hj
   | _ => match hr : σ.record? d with
-    | some gs => selNode x k j fun N hN => by
-        obtain ⟨vs, e, hv⟩ := Sorts.has_record hr (has x hN)
-        obtain ⟨rfl, rfl⟩ := Sorts.record?_only hr hf
-        obtain ⟨w, hw, h⟩ := Sorts.inSorts_get hv hj
-        rw [e, SolverModel.sel_ctor, hw]; exact h
+    | some gs => selNode x k j (by obtain ⟨rfl, rfl⟩ := Sorts.record?_only hr hf; exact record_sel x hr hj)
     | none => (other ⟨d, k, j⟩ s).bind fun _ h1 o =>
       (selNode (x.lift h1) k j fun N hN => Sorts.has_sel hf hj (has _ hN) (by have := has o.1 hN; rwa [o.2 N hN] at this)).bind fun _ h2 y =>
       (is (x.lift (h1.trans h2)) k).bind fun _ h3 c =>
@@ -480,12 +542,6 @@ def field {S : Reads σ t} {d : Nat} (x : TmIn S.tab (.dt d)) (k j : Nat) {fs : 
         · simp [hk, Val.is, Val.toBool]
         · simp only [SolverModel.sel]; rw [dite_eq_right fun h => hk h.2.1]; simp [hk, Val.is, Val.toBool]
 termination_by x.id
-
-theorem sel_fields {N : SolverModel} {d : Nat} {vs : List Val} :
-    (List.range' 0 vs.length).map (fun i => N.sel d 0 i (.ctor d 0 vs)) = vs := by
-  refine List.ext_getElem (by simp) fun i h1 h2 => ?_
-  simp only [List.getElem_map, List.getElem_range', Nat.zero_add, Nat.one_mul]
-  exact N.sel_self h2
 
 theorem lit?_node {x : TmIn S.tab s} {l : Lit} (h : x.node = .lit l) : x.lit? = some l := by
   rw [TmIn.lit?, TermTable.litAt?, x.get?_id h]; rfl
@@ -592,13 +648,8 @@ def put (n : Node) (h : Seg.Fits S.tab.get? S.tab.size n) : S.Found (Is · n.sor
   | .ctor d k as, h, _ => match hf : σ.fields? d k with
     | none => none
     | some fs => if hs : as.toList.map S.tab.sortAt = fs then
-        S.add (.ctor d k as) h rfl (fun _ _ => rfl) fun N hN => Sorts.has_ctor hf (by
-          have (xs : List Nat) (hx : ∀ x ∈ xs, x < S.tab.size) :
-              Val.InSorts σ.dts.toList (xs.map S.tab.sortAt) (xs.map (S.tab.den N)) := by
-            induction xs with
-            | nil => trivial
-            | cons x xs ih => exact ⟨has ⟨x, hx x (.head _), rfl⟩ hN, ih fun y hy => hx y (.tail _ hy)⟩
-          simpa [← hs, NodeF.map, Function.comp_def] using this as.toList fun x hx => h.below x (by simpa [NodeF.kids] using hx))
+        (ctor as (by simpa [NodeF.kids] using h.below) hf hs).imp fun N _ _ e => e.trans <| by
+          simp [TermTable.nodeDen, NodeF.map, NodeF.eval, Function.comp_def]
       else none
   | .lit _, h, _ | .lt .., h, _ | .le .., h, _ | .add .., h, _ | .sub .., h, _ | .mul .., h, _ | .div .., h, _ | .mod .., h, _
   | .len _, h, _ | .cat .., h, _ | .slt .., h, _ => S.add _ h rfl (fun _ _ => rfl) fun N _ => op_has rfl _ N
@@ -632,9 +683,8 @@ def look {S : Reads σ t} (as : Array Nat) (has : ∀ j ∈ as.toList, j < S.tab
       else none
     else none
   | .var _ n => if hs : σ.vars[n + σ.others.size]? = some s then
-      (S.add (s := s) (R := fun N v => v = N.vars (n + σ.others.size)) (.var s (n + σ.others.size)) (TermTable.fits_of (by simp [NodeF.wants, NodeF.kids])) rfl (fun _ _ => rfl)
-        fun _ hN => hN.var hs).bind fun _ _ r => .pure ⟨r.1, fun N hN ps _ => by
-          rw [TermTable.den_get (x.get?_id hn)]; exact (r.2 N hN).symm⟩
+      (var s _ hs).bind fun _ _ r => .pure ⟨r.1, fun N hN ps _ => by
+        rw [TermTable.den_get (x.get?_id hn)]; exact (r.2 N hN).symm⟩
     else none
   | _ => (once S (.term as x.id) fun _ => (lookNode as has x).bind fun _ h r => .pure ⟨r.1.id, r.1.id_lt,
       fun j hj => h.lt (has j hj), x.id_lt, r.1.sortAt_id.trans x.sortAt_id.symm, r.2⟩).bind fun _ _ r =>

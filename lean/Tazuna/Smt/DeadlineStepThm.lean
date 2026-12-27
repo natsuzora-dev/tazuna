@@ -103,8 +103,8 @@ end
 section
 variable {L : Layout T} {M : SolverModel} {v : ServiceV T} 
 
-/-- A step's deadline questions are asked in the table of the step's deadline goals, after the step's targets' prefix
-and the trigger's well-formedness, each about one of its goals, over the step's variables and the trigger's. -/
+/-- A step's deadline questions are asked in the table of the step's deadline goals, where the targets' context and the
+trigger's well-formedness hold, each about one of its goals, over the step's variables and the trigger's. -/
 theorem deadlineQuestions_asked {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {coded : StateCoded L lf}
     {senv : ServiceEnv L v lf} {deadline : DeadlineV T Nat v.data v.event}
     {dc : DeadlineCode L deadline} {hdc : dc.Ok senv.tab} {inp : SymInput lf senv.nT}

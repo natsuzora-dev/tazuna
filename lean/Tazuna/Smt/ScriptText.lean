@@ -16,8 +16,8 @@ theorem ScriptPrefix.extend_script {t : TermTable} : (p : ScriptPrefix t) → (g
     show p.script = _
     unfold Script.append
     simp only [List.append_nil]
-  | ⟨script, names, printed, parts, digest⟩, g :: gs, h =>
-    (ScriptPrefix.extend_script (ScriptPrefix.add ⟨script, names, printed, parts, digest⟩ g _) gs _).trans
+  | ⟨script, names, printed, parts⟩, g :: gs, h =>
+    (ScriptPrefix.extend_script (ScriptPrefix.add ⟨script, names, printed, parts⟩ g _) gs _).trans
       (Script.append_append script [g] gs (fun _ hx => (List.mem_singleton.1 hx) ▸ h g List.mem_cons_self)
         (fun x hx => h x (List.mem_cons_of_mem _ hx)) h)
 
@@ -66,18 +66,17 @@ structure PrefixRel {t₁ t₂ : TermTable} (p₁ : ScriptPrefix t₁) (p₂ : S
   datatypes : p₁.script.datatypes = p₂.script.datatypes
   names : p₁.names = p₂.names
   parts : p₁.parts = p₂.parts
-  digest : p₁.digest = p₂.digest
   scope : TermTable.ScopeRel t₁ t₂ p₁.printed.scope p₂.printed.scope
   funs : TermTable.FunsRel t₁ t₂ p₁.printed.funs p₂.printed.funs
 
 theorem PrefixRel.add {t₁ t₂ : TermTable} {p₁ : ScriptPrefix t₁} {p₂ : ScriptPrefix t₂} (h : PrefixRel p₁ p₂)
     {g₁ g₂ : Tm .bool} (hg₁ : g₁.Valid t₁) (hg₂ : g₂.Valid t₂) (hg : t₁.Rel t₂ g₁.id g₂.id) :
     PrefixRel (p₁.add g₁ hg₁) (p₂.add g₂ hg₂) := by
-  obtain ⟨script₁, names₁, printed₁, parts₁, digest₁⟩ := p₁
-  obtain ⟨script₂, names₂, printed₂, parts₂, digest₂⟩ := p₂
-  obtain ⟨hd, hn, hp, hdg, hs, hf⟩ := h
-  simp only at hd hn hp hdg hs hf hg
-  subst hn hp hdg
+  obtain ⟨script₁, names₁, printed₁, parts₁⟩ := p₁
+  obtain ⟨script₂, names₂, printed₂, parts₂⟩ := p₂
+  obtain ⟨hd, hn, hp, hs, hf⟩ := h
+  simp only at hd hn hp hs hf hg
+  subst hn hp
   have he := TermTable.emit_rel g₁.id g₂.id _ _ false _ _ _ _ hg
     (TermTable.uses_rel hs.names g₁.id g₂.id {} {} hg TermTable.MapRel.empty) hs hf
   rw [← printed₁.addRoot_fields hg.1, ← printed₂.addRoot_fields hg.2.1] at he
@@ -90,8 +89,7 @@ theorem PrefixRel.add {t₁ t₂ : TermTable} {p₁ : ScriptPrefix t₁} {p₂ :
   obtain ⟨e₂, P₂⟩ := r₂
   simp only at he hs' hf' ⊢
   subst he
-  exact ⟨hd, by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs],
-    by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], hs', hf'⟩
+  exact ⟨hd, by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], by rw [hd, hf'.texts, hs'.defs, hf.texts, hs.defs], hs', hf'⟩
 
 theorem PrefixRel.extend {t₁ t₂ : TermTable} : {p₁ : ScriptPrefix t₁} → {p₂ : ScriptPrefix t₂} → PrefixRel p₁ p₂ →
     (gs₁ gs₂ : List (Tm .bool)) → (h₁ : ∀ g ∈ gs₁, g.Valid t₁) → (h₂ : ∀ g ∈ gs₂, g.Valid t₂) →
@@ -108,13 +106,13 @@ theorem PrefixRel.start {t₁ t₂ : TermTable} {s₁ : Script t₁} {s₂ : Scr
     PrefixRel (s₁.start header) (s₂.start header) := by
   simp only [Script.start]
   rw [hd, hv, ha, hs]
-  exact ⟨rfl, rfl, rfl, rfl, TermTable.ScopeRel.empty, TermTable.FunsRel.empty⟩
+  exact ⟨rfl, rfl, rfl, TermTable.ScopeRel.empty, TermTable.FunsRel.empty⟩
 
 theorem PrefixRel.rebase {t₁ t₂ t : TermTable} {p₁ : ScriptPrefix t₁} {p₂ : ScriptPrefix t₂} (h : PrefixRel p₁ p₂)
     (hle : t₁.Le t) : PrefixRel (p₁.rebase hle) p₂ := by
-  obtain ⟨script₁, names₁, ⟨sc, fs, ok⟩, parts₁, digest₁⟩ := p₁
-  obtain ⟨hd, hn, hp, hdg, hs, hf⟩ := h
-  exact ⟨hd, hn, hp, hdg, hs.mono hle, hf.mono hle⟩
+  obtain ⟨script₁, names₁, ⟨sc, fs, ok⟩, parts₁⟩ := p₁
+  obtain ⟨hd, hn, hp, hs, hf⟩ := h
+  exact ⟨hd, hn, hp, hs.mono hle, hf.mono hle⟩
 
 theorem rels_ids {t₁ t₂ : TermTable} {as₁ as₂ : List (Tm .bool)} (h₁ : ∀ x ∈ as₁, x.Valid t₁)
     (h₂ : ∀ x ∈ as₂, x.Valid t₂) (ht : as₁.map (t₁.unfold ·.id) = as₂.map (t₂.unfold ·.id)) :
@@ -135,8 +133,8 @@ theorem ScriptPrefix.extend_printed {t : TermTable} : (p : ScriptPrefix t) → (
     (h : ∀ g ∈ gs, g.Valid t) → (p.extend gs h).printed.plan =
       (p.printed.addRoots (gs.map (·.id)) (Tm.ids_lt h)).2.plan
   | _, [], _ => rfl
-  | ⟨script, names, printed, parts, digest⟩, g :: gs, h =>
-    ScriptPrefix.extend_printed (ScriptPrefix.add ⟨script, names, printed, parts, digest⟩ g
+  | ⟨script, names, printed, parts⟩, g :: gs, h =>
+    ScriptPrefix.extend_printed (ScriptPrefix.add ⟨script, names, printed, parts⟩ g
       (h g List.mem_cons_self)) gs fun x hx => h x (List.mem_cons_of_mem _ hx)
 
 /-- The definitions the script's text gives are its plan's. -/

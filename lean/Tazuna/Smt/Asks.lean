@@ -1,7 +1,8 @@
-import Tazuna.Smt.Cut
+import Tazuna.Smt.Example
+import Tazuna.Smt.Sent
 
-/-! A question asked in fewer facts. Most answers need few of a question's assertions, and z3 takes longer the more it is
-told. A fact is told where the goal reads every place it is about. -/
+/-! A question asked as facts about places. Most answers need few of them, and z3 takes longer the more it is told, so it is told
+first those whose places the goal reads, and all of them where that leaves some out and does not settle it. -/
 
 namespace Tazuna.Smt
 
@@ -80,20 +81,22 @@ def facts {t : TermTable} (P : SolverModel → Prop) {S : Reads σ t} (xs : List
 
 end Reads
 
-/-- The facts of the assertions a step's questions share, read once for all of them, and what says how far the step got. -/
-structure Known (σ : Sorts) (t : TermTable) (context : List (Tm .bool)) where
+/-- What the assertions `context`, which a step's questions share, say in places, read once for all of them, and what says how far the
+step got. -/
+structure Context (σ : Sorts) (t : TermTable) (context : List (Tm .bool)) where
+  valid : ∀ x ∈ context, x.Valid t
   reads : Reads σ t
   facts : Each (Stated.Of σ (σ.AllHold t context) reads.tab)
   progress : Std.HashSet Claim
-  numbered : Numbered
+  numbered : Numbered reads.tab
 
-/-- The facts of `context`; none where one of its terms cannot be read in places. -/
-def Known.of (σ : Sorts) (t : TermTable) (context progress : List (Tm .bool)) (hc : ∀ x ∈ context, x.Valid t)
-    (hp : ∀ x ∈ progress, x.Valid t) : Option (Known σ t context) := do
-  let r ← Reads.facts (S := .start σ t) (σ.AllHold t context) context fun x hx => ⟨hc x hx, fun _ h => h.2 x hx⟩
-  let s ← Reads.stateAll r.val.1.toList (fun f hf => r.val.2 f (Array.mem_toList_iff.1 hf)) ⟨#[], #[], {}, {}⟩ {} .empty
+/-- What `context` says, read after what `S` has read; none where one of its terms cannot be read in places. -/
+def Context.of {σ : Sorts} {t : TermTable} (S : Reads σ t) (context progress : List (Tm .bool)) (hc : ∀ x ∈ context, x.Valid t)
+    (hp : ∀ x ∈ progress, x.Valid t) : Option (Context σ t context) := do
+  let r ← Reads.facts (S := S) (σ.AllHold t context) context fun x hx => ⟨hc x hx, fun _ h => h.2 x hx⟩
+  let s ← Reads.stateAll r.val.1.toList (fun f hf => r.val.2 f (Array.mem_toList_iff.1 hf)) .empty {} .empty
   let p ← Reads.readAll (S := s.reads) (σ.AllHold t progress) progress (fun x hx => ⟨hp x hx, fun _ h => h.2 x hx⟩) .empty
-  return ⟨p.reads, s.val.1.weaken fun _ h => h.le p.le, .ofList (p.reads.outright p.val).val, s.val.2⟩
+  return ⟨hc, p.reads, s.val.1.weaken fun _ h => h.le p.le, .ofList (p.reads.outright p.val).val, s.val.2.le p.le⟩
 
 /-- Claims that hold, as they simplify facts and as facts. -/
 def Claims.known {σ : Sorts} {P : SolverModel → Prop} {F : TermTable} (c : In (AllIn (Claim.Of σ P)) F) :
@@ -117,41 +120,78 @@ theorem Stated.Of.mono {σ : Sorts} {more : List SmtSort} {P P' : SolverModel �
   fact := ⟨hf.fact.guards, hf.fact.leaf, fun N hN hP => hf.fact.means N hN.of_and (h N hP)⟩
   term := ⟨hf.term.1, fun N hN hP => hf.term.2 N hN.of_and (h N hP)⟩
 
-/-- What a question that uses `u` keeps of `F`: places in the order of their paths and strings in their own, so that nothing
-else the service has moves them. -/
-def Numbered.cut (w : Numbered) (u : Uses) (F : TermTable) : Option (Cut F) :=
-  let named {α : Type} (xs : Array α) (bits : Nat) : Array α := (xs.zipIdx.filter fun x => bits.testBit x.2).map (·.1)
-  let places := ((named w.places u.places).qsort (·.1 < ·.1)).map (·.2)
-  if h : ∀ i ∈ places, i < F.size then some ⟨places, h, (named w.strings u.strings).qsort (· < ·)⟩ else none
+/-- The places in the order of their paths and the strings in their own, of those that `u` uses: nothing else that the service has
+moves them. -/
+def Numbered.named {F : TermTable} (w : Numbered F) (u : Uses) : Each fun x : Origin × Nat => x.2 < F.size :=
+  let used {α : Type} {R : α → Prop} (xs : Each R) (bits : Nat) : List {x // R x} :=
+    (xs.1.attach.zipIdx.filter fun x => bits.testBit x.2).toList.map fun x => ⟨x.1.1, xs.2 _ x.1.2⟩
+  let text (i : Nat) := match F.litAt? i with
+    | some (.str x) => x.val
+    | _ => ""
+  let places := (used w.places u.places).toArray.qsort (·.1.1 < ·.1.1)
+  let strings := ((used w.strings u.strings).map fun x => (text x.1, x)).toArray.qsort (·.1 < ·.1)
+  strings.foldl (fun o x => o.push (.text, x.2.1) x.2.2) (places.foldl (fun o x => o.push (.place x.1.1, x.1.2) x.2) .empty)
 
-/-- What z3 is asked first of `goals`, which read the variables `more` too: the goals, and the known facts whose places the
-goals all read. -/
-def Known.ask {σ : Sorts} {t t' : TermTable} {context : List (Tm .bool)} (K : Known σ t context) (more : List SmtSort)
-    (hle : t.Le t') (hc : ∀ x ∈ context, x.Valid t) (goals : List (Tm .bool)) (hg : ∀ x ∈ goals, x.Valid t') :
-    Option (Implied ((σ.and more).AllHold t' (context ++ goals))) := do
+/-- What z3 is told of a question that `P` answers yes, and what values the question's variables have in z3's model. -/
+structure Told (P : SolverModel → Prop) where
+  means : Implied P
+  values : List (Nat × Val) → Option (List (Nat × Val))
+
+/-- What z3 is sent. -/
+def Told.keyed {P : SolverModel → Prop} (q : Told P) (header : List String) : Keyed := (q.means.script.written header).keyed
+
+theorem Told.keyed_text {P : SolverModel → Prop} (q : Told P) (header : List String) :
+    (q.keyed header).text () = q.means.script.text header := rfl
+
+/-- How z3 is asked a question: first in part, then whole, which is none where the part was all of it. -/
+structure Asks (P : SolverModel → Prop) where
+  first : Told P
+  whole : Unit → Option (Told P)
+
+/-- What a question says in places: its goal's own facts, then the others. -/
+structure Facts (σ : Sorts) (P : SolverModel → Prop) where
+  {t : TermTable}
+  reads : Reads σ t
+  numbered : Numbered reads.tab
+  goal : Each (Stated.Of σ P reads.tab)
+  others : Each (Stated.Of σ P reads.tab)
+
+/-- What `goals`, which read the variables `more` too, and `context` say. -/
+def Context.with {σ : Sorts} {t t' : TermTable} {context : List (Tm .bool)} (C : Context σ t context) (more : List SmtSort)
+    (hle : t.Le t') (goals : List (Tm .bool)) (hg : ∀ x ∈ goals, x.Valid t') :
+    Option (Facts (σ.and more) ((σ.and more).AllHold t' (context ++ goals))) := do
   let P := (σ.and more).AllHold t' (context ++ goals)
-  have hP : ∀ N, P N → σ.AllHold t context N := fun N h =>
-    ⟨h.1.of_and, fun x hx => (TermTable.Holds.le hle (hc x hx).1).1 (h.2 x (List.mem_append_left _ hx))⟩
-  let S := K.reads.fork more hle
+  have hP : ∀ N, P N → σ.AllHold t context N := fun _ h =>
+    ⟨h.1.of_and, fun x hx => (TermTable.Holds.le hle (C.valid x hx).1).1 (h.2 x (List.mem_append_left _ hx))⟩
+  let S := C.reads.fork more hle
   let r ← Reads.readAll (S := S.1) P goals (fun x hx => ⟨hg x hx, fun _ h => h.2 x (List.mem_append_right _ hx)⟩) .empty
   let (units, facts) := Claims.known (r.reads.outright r.val)
-  let goal := facts.filter fun f => !K.progress.contains f.leaf
-  let sofar := facts.filter fun f => K.progress.contains f.leaf
-  let (same, new) := units.cut (K.facts.weaken fun _ h => (h.le (S.2.trans r.le)).mono hP)
-  let g ← Reads.stateAll (S := r.reads) goal.1.toList (fun f hf => goal.2 f (Array.mem_toList_iff.1 hf)) K.numbered.fork {} .empty
-  let k ← Reads.stateAll (S := g.reads) (new.1 ++ sofar.1).toList (fun f hf => by
-    rcases Array.mem_append.1 (Array.mem_toList_iff.1 hf) with hf | hf
-    · exact (new.2 f hf).le g.le
-    · exact (sofar.2 f hf).le g.le) g.val.2 {} (same.weaken fun _ h => h.le g.le)
-  let goal := g.val.1.weaken fun _ h => h.le k.le
-  let read := goal.1.foldl (· ||| ·.uses.places) 0
-  let told := k.val.1.filter fun f => f.uses.places ||| read == read
-  let all := goal.1 ++ told.1
-  let C ← k.val.2.cut (all.foldl (·.and ·.uses) ⟨0, 0⟩) k.reads.tab
-  let draft ← Cut.say (dts := σ.dts.toList) (K := C) (P := P) (all.toList.map (·.term)) fun i hi => by
+  let goal := facts.filter fun f => !C.progress.contains f.leaf
+  let sofar := facts.filter fun f => C.progress.contains f.leaf
+  let g ← Reads.stateAll (S := r.reads) goal.1.toList (fun f hf => goal.2 f (Array.mem_toList_iff.1 hf)) (C.numbered.fork.le (S.2.trans r.le)) {} .empty
+  let (same, new) := units.cut (C.facts.weaken fun _ h => (h.le (S.2.trans r.le)).mono hP)
+  let o ← Reads.stateAll (S := g.reads) (sofar.1 ++ new.1).toList (fun f hf => (Array.mem_append.1 (Array.mem_toList_iff.1 hf)).elim
+    (fun hf => (sofar.2 f hf).le g.le) fun hf => (new.2 f hf).le g.le) g.val.2 {} (same.weaken fun _ h => h.le g.le)
+  return ⟨o.reads, o.val.2, g.val.1.weaken fun _ h => h.le o.le, o.val.1⟩
+
+/-- How z3 is told the facts `xs` of a question that `P'` answers yes. -/
+def Facts.tell {σ : Sorts} {P P' : SolverModel → Prop} (Q : Facts σ P) (hP : ∀ N, P N → σ.Fits N)
+    (h : ∀ M, P' M → ∃ N, P N) (xs : Each (Stated.Of σ P Q.reads.tab)) : Option (Told P') :=
+  let named := Q.numbered.named (xs.1.foldl (·.and ·.uses) ⟨0, 0⟩)
+  let K : Cut Q.reads.tab := ⟨named.1, named.2⟩
+  (K.say (dts := σ.dts.toList) (xs.1.toList.map (·.term)) fun i hi => by
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hi
-    have hf := ((Array.mem_append.1 (Array.mem_toList_iff.1 hf)).elim (goal.2 _) (told.2 _)).term
-    exact ⟨hf.1.1, hf.1.2, fun N h => hf.2 N h.1 h⟩
-  return draft.script fun N h => ⟨h.1.sorted.2, fun i hi => Reads.has (S := k.reads) ⟨i, hi, rfl⟩ h.1⟩
+    have hf := (xs.2 f (Array.mem_toList_iff.1 hf)).term
+    exact ⟨hf.1.1, hf.1.2, fun N hN => hf.2 N (hP N hN) hN⟩).map fun D =>
+  ⟨(D.implied fun N hN => ⟨(hP N hN).sorted.2, fun i hi => Reads.has (S := Q.reads) ⟨i, hi, rfl⟩ (hP N hN)⟩).of h, K.values σ⟩
+
+/-- How z3 is asked a question that `P'` answers yes: first with the facts that are the goal's own or read no place but the goal's. -/
+def Facts.asks {σ : Sorts} {P P' : SolverModel → Prop} (Q : Facts σ P) (hP : ∀ N, P N → σ.Fits N)
+    (h : ∀ M, P' M → ∃ N, P N) : Option (Asks P') := do
+  let tell (others : Each (Stated.Of σ P Q.reads.tab)) :=
+    Q.tell hP h ⟨Q.goal.1 ++ others.1, fun f hf => (Array.mem_append.1 hf).elim (Q.goal.2 f) (others.2 f)⟩
+  let read := Q.goal.1.foldl (· ||| ·.uses.places) 0
+  let near := Q.others.filter fun f => f.uses.places ||| read == read
+  return ⟨← tell near, fun _ => if near.1.size = Q.others.1.size then none else tell Q.others⟩
 
 end Tazuna.Smt

@@ -104,50 +104,7 @@ theorem abs_text {q : TypedScript} {t : TermTable} {S : Script t} (hS : S.tree =
 
 end TypedScript
 
-def Prefixed.Sends (p : Prefixed) (q : TypedScript) (header : List String) : Prop :=
-  ∃ (t : TermTable) (S : Script t) (lits : List String) (g : Goals t), S.tree = q.contextScript.tree ∧
-    g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree ∧ p = ⟨S.sentPrefix header lits, g⟩
-
-theorem TypedScript.prefixed_sends (q : TypedScript) (header : List String) : (q.prefixed header).Sends q header :=
-  ⟨_, _, _, q.goals, rfl, rfl, Script.sharedPrefix_ask _ _ _⟩
-
-theorem Prefixed.Sends.exact_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header) :
-    (p.pre.exactAsk p.goals).text () = q.script.text header := by
-  obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
-  exact q.exact_text hS header lits g hg
-
-theorem Prefixed.Sends.abs_text {p : Prefixed} {q : TypedScript} {header : List String} (h : p.Sends q header)
-    {a : AbstractPrefix p.pre.exact.get} {k : Keyed} (ha : p.pre.absAsk p.goals = some (a, k)) :
-    ∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
-  obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
-  exact ⟨lits, TypedScript.abs_text hS hg ha⟩
-
-/-- A goal built from a table keeps the trees of the assertions the table holds, so asked after them in that table it sends the
-question asked in the goal's own. -/
-theorem Prefixed.sends_goal {t : TermTable} {S : Script t} {q : TypedScript} {g : Goals t} (header : List String)
-    (hS : S.tree = q.contextScript.tree) (hg : g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree) :
-    ((S.sharedPrefix header).ask g).Sends q header :=
-  ⟨_, S, _, g, hS, hg, Script.sharedPrefix_ask _ _ _⟩
-
-theorem QuestionEnv.goal_tree (q : QuestionEnv) (r : Build q.kind.tab (TmIn · .bool)) {xs : List (Tm .bool)} (hx : ∀ x ∈ xs, x.Valid q.kind.tab) :
-    xs.map q.kind.tab.tree = (xs ++ []).map r.tab.tree := by
-  rw [List.append_nil]
-  exact List.map_congr_left fun x h => (TermTable.tree_le r.le (hx x h).1).symm
-
-theorem Request.sent (r : Request) : r.prefixed.Sends r.posed r.header := by
-  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header, _⟩
-  · cases r with
-    | bound => exact q.bound.prefixed_sends header
-    | target j => exact (q.target j).prefixed_sends header
-  · refine Prefixed.sends_goal header ?_ rfl
-    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, Request.posed, QuestionEnv.ask, QuestionEnv.askWith, q.goal_tree r fun _ => q.kind.valid_targetsContext]
-    rfl
-  · exact s.prefixed_sends header
-
-theorem Request.first_text (r : Request) {k : Keyed} (h : r.firstKeyed? = some k) :
-    ∃ w, r.first? = some w ∧ k.text () = w.script.text r.header := by
-  obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 h
-  exact ⟨w, hw, rfl⟩
+theorem Request.text_text (r : Request) : r.text.text () = r.posed.script.text r.header := rfl
 
 /-- Z3's unsat answer, read in the question's table: every model whose variables are in their sorts fails one of the
 question's assertions. -/

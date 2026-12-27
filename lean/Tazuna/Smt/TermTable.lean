@@ -1045,10 +1045,6 @@ theorem litAt?_den {t T : TermTable} (hle : t.Le T) {i : Nat} {l : Lit} (h : t.l
   rw [den_get (hle _ _ (litAt?_get h))]
   rfl
 
-theorem litAt?_le {t T : TermTable} (hle : t.Le T) {i : Nat} (hi : i < t.size) : T.litAt? i = t.litAt? i := by
-  obtain ⟨n, hn⟩ := get?_of_lt hi
-  simp only [litAt?, hn, hle _ _ hn]
-
 def find? (t : TermTable) (q : Ask) : Option { r : Nat // Answers t.segs r q } :=
   match h : findIn t.segs q with
   | some r => some ⟨r, have ⟨g, hg, e⟩ := findIn_mem h; t.wf.answers g hg q r e⟩
@@ -1100,15 +1096,47 @@ namespace TermTable
 abbrev DenMemo (t : TermTable) (M : SolverModel) := EqMemo (t.den M)
 
 mutual
-/-- `den M i`, read through the memo `m` and recorded in it: a shared node is read once. A `call`'s body is read in
-its arguments' model, with a memo of its own. -/
+/-- `den M i`, read through the memo `m` and recorded in it: a shared node is read once, and of `and`, `or` and `ite` no more than
+decides them. A `call`'s body is read in its arguments' model, with a memo of its own. -/
 def denM (t : TermTable) (M : SolverModel) (i : Nat) (hi : i < t.size) (m : t.DenMemo M) :
     {v // v = t.den M i} × t.DenMemo M :=
   match m.find? i with
   | some v => (v, m)
   | none =>
-    let n := t.node i hi
-    let r : {v // v = t.den M i} × t.DenMemo M := match hc : n.call? with
+    let r : {v // v = t.den M i} × t.DenMemo M := match hn : t.node i hi with
+    | .and a b =>
+      have ha : a < i := node_below hi (by simp [hn, NodeF.kids])
+      have hb : b < i := node_below hi (by simp [hn, NodeF.kids])
+      have hd : t.den M i = .bool ((t.den M a).toBool && (t.den M b).toBool) := by rw [den_node hi, hn]; rfl
+      let (x, m) := t.denM M a (Nat.lt_trans ha hi) m
+      if hx : x.1.toBool then
+        let (y, m) := t.denM M b (Nat.lt_trans hb hi) m
+        (⟨.bool y.1.toBool, by simp only [hd, ← x.2, hx, y.2, Bool.true_and]⟩, m)
+      else (⟨.bool false, by rw [hd, ← x.2]; simp [hx]⟩, m)
+    | .or a b =>
+      have ha : a < i := node_below hi (by simp [hn, NodeF.kids])
+      have hb : b < i := node_below hi (by simp [hn, NodeF.kids])
+      have hd : t.den M i = .bool ((t.den M a).toBool || (t.den M b).toBool) := by rw [den_node hi, hn]; rfl
+      let (x, m) := t.denM M a (Nat.lt_trans ha hi) m
+      if hx : x.1.toBool then (⟨.bool true, by rw [hd, ← x.2, hx]; rfl⟩, m)
+      else
+        let (y, m) := t.denM M b (Nat.lt_trans hb hi) m
+        (⟨.bool y.1.toBool, by simp only [hd, ← x.2, hx, y.2, Bool.false_or]⟩, m)
+    | .ite _ c a b =>
+      have hc : c < i := node_below hi (by simp [hn, NodeF.kids])
+      have ha : a < i := node_below hi (by simp [hn, NodeF.kids])
+      have hb : b < i := node_below hi (by simp [hn, NodeF.kids])
+      have hd : t.den M i = if (t.den M c).toBool then t.den M a else t.den M b := by rw [den_node hi, hn]; rfl
+      let (x, m) := t.denM M c (Nat.lt_trans hc hi) m
+      if hx : x.1.toBool then
+        let (y, m) := t.denM M a (Nat.lt_trans ha hi) m
+        (⟨y.1, by rw [hd, ← x.2, ite_eq_left hx, y.2]⟩, m)
+      else
+        let (y, m) := t.denM M b (Nat.lt_trans hb hi) m
+        (⟨y.1, by rw [hd, ← x.2, ite_eq_right hx, y.2]⟩, m)
+    | _ =>
+      let n := t.node i hi
+      match hc : n.call? with
       | some (_, b, args) =>
         have hb : b < i := node_below hi (NodeF.call?_body hc)
         let (xs, m) := t.densM M i hi (args.toList.attachWith _ fun _ hk => node_below hi (NodeF.call?_arg hc hk)) m
@@ -1128,7 +1156,7 @@ def denM (t : TermTable) (M : SolverModel) (i : Nat) (hi : i < t.size) (m : t.De
 termination_by (i, 1, 0)
 decreasing_by
   all_goals first
-    | exact Prod.Lex.left _ _ hb
+    | exact Prod.Lex.left _ _ (by assumption)
     | exact Prod.Lex.right _ (Prod.Lex.left _ _ (by omega))
 
 /-- `denM` of each of `xs`, left to right. -/
@@ -1158,6 +1186,19 @@ def denOf (t : TermTable) (M : SolverModel) (i : Nat) : Val :=
     exact (den_none (by cases h : t.get? i with
       | none => rfl
       | some n => exact absurd (get?_lt h) hi)).symm
+
+/-- Whether all of `xs` hold in `M`, up to the first that does not. -/
+def allHold (t : TermTable) (M : SolverModel) : (xs : List (Tm .bool)) → (∀ x ∈ xs, x.id < t.size) → t.DenMemo M → Bool
+  | [], _, _ => true
+  | x :: xs, h, m =>
+    let r := t.denM M x.id (h x (.head _)) m
+    r.1.1.toBool && t.allHold M xs (fun y hy => h y (.tail _ hy)) r.2
+
+theorem allHold_iff (t : TermTable) (M : SolverModel) : (xs : List (Tm .bool)) → (h : ∀ x ∈ xs, x.id < t.size) → (m : t.DenMemo M) →
+    (t.allHold M xs h m = true ↔ ∀ x ∈ xs, (t.den M x.id).toBool = true)
+  | [], _, _ => by simp [allHold]
+  | x :: xs, h, m => by
+    rw [allHold, Bool.and_eq_true, allHold_iff t M xs, (t.denM M x.id _ m).1.2, List.forall_mem_cons]
 
 end TermTable
 

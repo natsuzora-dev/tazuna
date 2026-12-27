@@ -216,6 +216,11 @@ def Reads.oneOf {σ : Sorts} {t : TermTable} {P : SolverModel → Prop} (S : Rea
     | some dt => (List.range dt.ctors.length).all fun k => denied.contains (d, k, x)
     | none => false
 
+/-- What a term is that z3 is told no more of: a place, by the path to it, or a string. -/
+inductive Origin where
+  | place (path : List Nat)
+  | text
+
 /-- What a term's places and strings are, by their numbers in `Numbered`: a bit each. -/
 structure Uses where
   places : Nat
@@ -223,15 +228,20 @@ structure Uses where
 
 def Uses.and (a b : Uses) : Uses := ⟨a.places ||| b.places, a.strings ||| b.strings⟩
 
-/-- The places, with their paths, and the strings met in a table's terms, each at its number, and what each term met
+/-- The places, with their paths, and the strings met in the terms of `F`, each at its number, and what each term met
 uses. What a question of its own meets goes to `own`, which leaves the ones before as they are. -/
-structure Numbered where
-  places : Array (List Nat × Nat)
-  strings : Array String
+structure Numbered (F : TermTable) where
+  places : Each fun x : List Nat × Nat => x.2 < F.size
+  strings : Each (· < F.size)
   older : Std.HashMap Nat Uses
   own : Std.HashMap Nat Uses
 
-def Numbered.fork (w : Numbered) : Numbered := { w with older := w.older.fold (·.insert) w.own, own := {} }
+def Numbered.empty {F : TermTable} : Numbered F := ⟨.empty, .empty, {}, {}⟩
+
+def Numbered.fork {F : TermTable} (w : Numbered F) : Numbered F := { w with older := w.older.fold (·.insert) w.own, own := {} }
+
+@[inline] def Numbered.le {F F' : TermTable} (w : Numbered F) (h : F.Le F') : Numbered F' :=
+  ⟨w.places.weaken fun _ => h.lt, w.strings.weaken fun _ => h.lt, w.older, w.own⟩
 
 /-- A fact as it is stated: its term, and what that uses. -/
 structure Stated where
@@ -259,13 +269,13 @@ def path? (S : Reads σ t) (i : Nat) : Option (List Nat) := match h : S.tab.get?
 termination_by i
 
 /-- What the term `i` uses. -/
-def uses (S : Reads σ t) (i : Nat) (hi : i < S.tab.size) (w : Numbered) : Uses × Numbered :=
+def uses (S : Reads σ t) (i : Nat) (hi : i < S.tab.size) (w : Numbered S.tab) : Uses × Numbered S.tab :=
   match w.own[i]? <|> w.older[i]? with
   | some u => (u, w)
   | none =>
-    let (u, w) : Uses × Numbered := match S.path? i, S.tab.litAt? i with
-      | some path, _ => (⟨1 <<< w.places.size, 0⟩, { w with places := w.places.push (path, i) })
-      | none, some (.str x) => (⟨0, 1 <<< w.strings.size⟩, { w with strings := w.strings.push x.val })
+    let (u, w) : Uses × Numbered S.tab := match S.path? i, S.tab.litAt? i with
+      | some path, _ => (⟨1 <<< w.places.1.size, 0⟩, { w with places := w.places.push (path, i) hi })
+      | none, some (.str _) => (⟨0, 1 <<< w.strings.1.size⟩, { w with strings := w.strings.push i hi })
       | none, _ => (S.tab.node i hi).kids.attach.foldl (fun (u, w) k =>
         have := TermTable.node_below hi k.2
         let (v, w) := S.uses k.1 (Nat.lt_trans this hi) w
@@ -309,15 +319,15 @@ def factTerm {S : Reads σ t} (leaf : Claim) (h : leaf.Valid S.tab) : (gs : List
         rw [hp] at this; cases this; rfl
 
 /-- `f` as it is stated. -/
-def state {S : Reads σ t} {P : SolverModel → Prop} (f : Fact) (h : f.Of σ P S.tab) (w : Numbered) :
-    S.Found fun S' => {s : Stated // s.Of σ P S'.tab} × Numbered :=
+def state {S : Reads σ t} {P : SolverModel → Prop} (f : Fact) (h : f.Of σ P S.tab) (w : Numbered S.tab) :
+    S.Found fun S' => {s : Stated // s.Of σ P S'.tab} × Numbered S'.tab :=
   (factTerm f.leaf h.leaf f.guards h.guards).bind fun S' h1 r =>
-  let (u, w) := S'.uses r.1.id r.1.id_lt w
+  let (u, w) := S'.uses r.1.id r.1.id_lt (w.le h1)
   .pure (⟨⟨f, r.1.id, u⟩, h.le h1, r.1.valid, fun N hN hP => r.2 N hN (h.means N hN hP)⟩, w)
 
 /-- The facts of `fs` as they are stated, without those that say nothing or the same as one before. -/
-def stateAll {P : SolverModel → Prop} : {S : Reads σ t} → (fs : List Fact) → (∀ f ∈ fs, f.Of σ P S.tab) → Numbered →
-    Std.HashSet Nat → Each (Stated.Of σ P S.tab) → S.Found fun S' => Each (Stated.Of σ P S'.tab) × Numbered
+def stateAll {P : SolverModel → Prop} : {S : Reads σ t} → (fs : List Fact) → (∀ f ∈ fs, f.Of σ P S.tab) → Numbered S.tab →
+    Std.HashSet Nat → Each (Stated.Of σ P S.tab) → S.Found fun S' => Each (Stated.Of σ P S'.tab) × Numbered S'.tab
   | _, [], _, w, _, o => .pure (o, w)
   | S, f :: fs, h, w, said, o =>
     have hf := h f (.head _)

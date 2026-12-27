@@ -35,7 +35,7 @@ import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Solver
 import Tazuna.Smt.TermTable
 import Tazuna.Smt.TableExamples
-import Tazuna.Smt.ShorterExamples
+import Tazuna.Smt.AsksExamples
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
 import Tazuna.Wire.Thm
@@ -95,9 +95,9 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
     ``Tazuna.Smt.cti_sound,
     ``Tazuna.Smt.deadline_cti,
-    ``Tazuna.Smt.Request.sent, ``Tazuna.Smt.Request.first_text, ``Tazuna.Smt.Prefixed.Sends.exact_text,
-    ``Tazuna.Smt.Prefixed.Sends.abs_text, ``Tazuna.Smt.questions_script,
+    ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff, ``Tazuna.Smt.questions_script,
     ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
+    ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
     ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
     ``Tazuna.Cli.reach_trace,

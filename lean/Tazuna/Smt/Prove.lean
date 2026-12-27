@@ -1,6 +1,6 @@
 import Tazuna.Smt.Progress
 import Tazuna.Smt.Sent
-import Tazuna.Smt.Shorter
+import Tazuna.Smt.Asks
 import Tazuna.Smt.Solver
 import Tazuna.Smt.Names
 import Tazuna.Smt.Shape
@@ -533,16 +533,9 @@ def script : Script q.asked.tab :=
   { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length,
     asserts := q.asked.val.context ++ q.asked.val.asserts, valid := q.asked.val.valid }
 
-/-- The prefix the question's own assertions are asked after. -/
+/-- The question's context alone. -/
 def contextScript : Script q.asked.tab :=
   { q.script with asserts := q.asked.val.context, valid := fun x hx => q.asked.val.valid x (List.mem_append_left _ hx) }
-
-/-- The question's own assertions, as goals after its context. -/
-def goals : Goals q.asked.tab :=
-  ⟨q.asked.tab, .refl _, q.asked.val.asserts, fun x hx => q.asked.val.valid x (List.mem_append_right _ hx)⟩
-
-/-- The question sent after its context. -/
-def prefixed (header : List String) : Prefixed := (q.contextScript.sharedPrefix header).ask q.goals
 
 def Refuted (M : SolverModel) : Prop :=
   ∃ x ∈ q.asked.val.context ++ q.asked.val.asserts, ¬ q.asked.tab.Holds M x
@@ -550,6 +543,14 @@ def Refuted (M : SolverModel) : Prop :=
 /-- The question's assertions hold in `M`, a model of its sorts. -/
 def Held (M : SolverModel) : Prop :=
   WellSorted q.datatypes q.vars M ∧ ∀ x ∈ q.asked.val.context ++ q.asked.val.asserts, q.asked.tab.Holds M x
+
+/-- Whether the values `vs` of the question's variables are a yes to it. -/
+def holdsAt (vs : List (Nat × Val)) : Bool :=
+  q.asked.tab.allHold (modelOf vs) (q.asked.val.context ++ q.asked.val.asserts) (fun x hx => (q.asked.val.valid x hx).1) .empty
+
+theorem holdsAt_iff (vs : List (Nat × Val)) :
+    q.holdsAt vs = true ↔ ∀ x ∈ q.asked.val.context ++ q.asked.val.asserts, q.asked.tab.Holds (modelOf vs) x :=
+  TermTable.allHold_iff _ _ _ _ _
 
 def addVar (ty : Ty) (srt : SmtSort) : TypedScript := { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt] }
 
@@ -562,7 +563,7 @@ inductive KindRequest where
 structure Question (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
   input : SymInput lf n
   target : Option FaultTarget
-  /-- Which of the step's questions it is (`QuestionEnv.script`), and so the prefix it is sent after. -/
+  /-- Which of the step's questions it is (`QuestionEnv.script`). -/
   request : KindRequest
   ask : TypedScript
   goalFalse : Bool
@@ -675,8 +676,7 @@ abbrev KindTable := Rooted KindRoots
 namespace KindTable
 variable (K : KindTable)
 
-/-- The context with the side conditions, the held invariants and the condition: what the questions about targets
-are asked after. -/
+/-- The context with the side conditions, the held invariants and the condition: what holds in the questions about targets. -/
 def targetsContext : List (Tm .bool) := K.val.context ++ [K.val.side, K.val.held, K.val.cond]
 
 def falses : List Bool := K.tab.falses (K.val.goals.map (·.2))
@@ -934,8 +934,7 @@ def bound : TypedScript :=
       · exact q.kind.val.valid_context _ hx
       · exact q.kind.val.valid_bound⟩⟩
 
-/-- The question of the goal `r`, built from the step's table, after the step's targets' prefix and `ctx`, built with
-it. -/
+/-- The question of the goal `r`, built from the step's table, where the targets' context holds, and `ctx`, built with `r`. -/
 def askWith (ctx : List (Tm .bool)) (r : Build q.kind.tab (TmIn · .bool)) (hv : ∀ x ∈ ctx, x.Valid r.tab) :
     TypedScript :=
   ⟨q.datatypes, q.tys, q.vars, .of r.tab ⟨q.kind.targetsContext ++ ctx, [r.val.tm], fun x hx => by
@@ -945,10 +944,10 @@ def askWith (ctx : List (Tm .bool)) (r : Build q.kind.tab (TmIn · .bool)) (hv :
     · exact hv x hx
     · exact r.val.valid⟩⟩
 
-/-- The question of the goal `r`, built from the step's table, after the step's targets' prefix. -/
+/-- The question of the goal `r`, built from the step's table, where the targets' context holds. -/
 def ask (r : Build q.kind.tab (TmIn · .bool)) : TypedScript := q.askWith [] r fun _ h => nomatch h
 
-/-- The question of the `j`th target's goal after the step's targets' prefix. -/
+/-- The question of the `j`th target's goal, where the targets' context holds. -/
 def target (j : Nat) : TypedScript :=
   ⟨q.datatypes, q.tys, q.vars,
     .of q.kind.tab ⟨q.kind.targetsContext, (q.kind.val.goals[j]?.map (·.2)).toList, fun x hx => by
@@ -963,73 +962,96 @@ def script : KindRequest → TypedScript
   | .bound => q.bound
   | .target j => q.target j
 
-/-- What the step's questions about targets share: the exact prefix they are asked after, and the facts it says. -/
+/-- What the step's questions share: the facts that each of its two contexts says. -/
 structure Shared where
-  full : Thunk (SharedPrefix q.kind.tab)
   sorts : Thunk {σ : Sorts // σ = .of q.datatypes q.vars}
-  known : Thunk (Option (Known sorts.get.1 q.kind.tab q.kind.targetsContext))
+  bound : Thunk (Option (Context sorts.get.1 q.kind.tab q.kind.val.context))
+  targets : Thunk (Option (Context sorts.get.1 q.kind.tab q.kind.targetsContext))
 
-def shared (header : List String) : q.Shared where
-  full := Thunk.mk fun _ => Script.sharedPrefix { datatypes := q.datatypes, vars := q.vars, shows := List.range q.tys.length,
-                                                  asserts := q.kind.targetsContext, valid := fun _ => q.kind.valid_targetsContext } header
-  sorts := Thunk.mk fun _ => ⟨_, rfl⟩
-  known := Thunk.mk fun _ => Known.of _ _ _ q.kind.val.progress (fun _ => q.kind.valid_targetsContext) q.kind.val.valid_progress
-
-/-- What z3 is asked first of `s`, which asks `goals` after the step's targets' context and reads the variables `more` too. -/
-def first (S : q.Shared) (s : TypedScript) (more : List SmtSort) (goals : List (Tm .bool)) (hle : q.kind.tab.Le s.asked.tab)
-    (hs : s.datatypes = q.datatypes ∧ s.vars = q.vars ++ more ∧
-      s.asked.val.context ++ s.asked.val.asserts = q.kind.targetsContext ++ goals) : Option (Implied s.Held) := do
-  let K ← S.known.get
-  let w ← K.ask more hle (fun _ => q.kind.valid_targetsContext) goals fun x hx =>
-    s.asked.val.valid x (hs.2.2 ▸ List.mem_append_right _ hx)
-  return w.of fun M hM => by
-    refine ⟨(S.sorts.get.1.and more).lift M, ?_, fun x hx => ?_⟩
-    · rw [S.sorts.get.2, ← Sorts.of_append, ← hs.1, ← hs.2.1]; exact Sorts.of_fits hM.1
-    · exact (Sorts.source_lift _ M).symm ▸ hM.2 x (hs.2.2 ▸ hx)
-
-def sent (S : q.Shared) (header : List String) : KindRequest → Prefixed
-  | .bound => q.bound.prefixed header
-  | .target j => S.full.get.ask (q.target j).goals
-
-/-- The goal `r` as asked after the step's targets' prefix. -/
-def goal (r : Build q.kind.tab (TmIn · .bool)) : Goals q.kind.tab :=
-  ⟨r.tab, r.le, ⟨[r.val.tm], fun _ h => List.mem_singleton.1 h ▸ r.val.valid⟩⟩
+def shared : q.Shared :=
+  let sorts : Thunk {σ : Sorts // σ = .of q.datatypes q.vars} := Thunk.mk fun _ => ⟨_, rfl⟩
+  let targets : Thunk (Option (Context sorts.get.1 q.kind.tab q.kind.targetsContext)) := Thunk.mk fun _ =>
+    Context.of (.start _ _) _ q.kind.val.progress (fun _ => q.kind.valid_targetsContext) q.kind.val.valid_progress
+  -- Starts from what the targets' context read.
+  let bound : Thunk (Option (Context sorts.get.1 q.kind.tab q.kind.val.context)) := Thunk.mk fun _ =>
+    let S := match targets.get with
+      | some C => C.reads
+      | none => .start _ _
+    Context.of S _ [] q.kind.val.valid_context nofun
+  ⟨sorts, bound, targets⟩
 
 end QuestionEnv
 
-/-- A question as data: what to build, built where it is looked up or sent. A step's own question (`kind`) and the question of a goal
-built from its table (`goal`) use what the step's questions share. -/
-inductive Request where
-  | kind (q : QuestionEnv) (header : List String) (shared : {S : q.Shared // S = q.shared header}) (r : KindRequest)
-  | goal (q : QuestionEnv) (header : List String) (shared : {S : q.Shared // S = q.shared header}) (r : Build q.kind.tab (TmIn · .bool))
-  | own (s : TypedScript) (header : List String) (first : Thunk (Option (Implied s.Held)))
+/-- A question as data: what is asked, and how. A question that waits holds no more than this: `asks` is made each time it is asked,
+from what the step's questions share. -/
+structure Request where
+  posed : TypedScript
+  header : List String
+  asks : Unit → Option (Asks posed.Held)
 
-namespace Request
+/-- The question as it stands, with strings as z3's own. -/
+def Request.text (r : Request) : Keyed := (r.posed.script.written r.header).keyed
 
-def posed : Request → TypedScript
-  | .kind q _ _ r => q.script r
-  | .goal q _ _ r => q.ask r
-  | .own s _ _ => s
+/-- The question `s`, which asks `goals` where `context` holds and reads the variables `more` too, as it is asked. -/
+def Request.of {dts : List Datatype} {vars : List SmtSort} {σ : {σ : Sorts // σ = .of dts vars}} {t : TermTable} {context : List (Tm .bool)}
+    (header : List String) (C : Thunk (Option (Context σ.1 t context))) (s : TypedScript) (more : List SmtSort) (goals : List (Tm .bool))
+    (hle : t.Le s.asked.tab)
+    (hs : s.datatypes = dts ∧ s.vars = vars ++ more ∧ s.asked.val.context ++ s.asked.val.asserts = context ++ goals) : Request where
+  posed := s
+  header := header
+  asks _ := do
+    let Q ← (← C.get).with more hle goals fun x hx => s.asked.val.valid x (hs.2.2 ▸ List.mem_append_right _ hx)
+    Q.asks (fun _ h => h.1) fun M hM => by
+      refine ⟨(σ.1.and more).lift M, ?_, fun x hx => ?_⟩
+      · rw [σ.2, ← Sorts.of_append, ← hs.1, ← hs.2.1]; exact Sorts.of_fits hM.1
+      · exact (Sorts.source_lift _ M).symm ▸ hM.2 x (hs.2.2 ▸ hx)
 
-def header : Request → List String
-  | .kind _ header _ _ | .goal _ header _ _ | .own _ header _ => header
+section
+variable {m : Type → Type} [Monad m] (ask : Keyed → m Answer)
 
-def prefixed : Request → Prefixed
-  | .kind q header shared r => q.sent shared.1 header r
-  | .goal q _ shared r => shared.1.full.get.ask (q.goal r)
-  | .own s header _ => s.prefixed header
+/-- Asks what tells of a question. Unsat answers the question, since what z3 is told follows from it. Sat counts only where `holds`
+agrees. Output that does not read is the answer, so a crash never decides which script answers. -/
+def askTold (header : List String) {P : SolverModel → Prop} (q : Told P) (holds : List (Nat × Val) → Bool) : m (Option Answer) := do
+  return match ← ask (q.keyed header) with
+  | .unsat => some .unsat
+  | .failed out => some (.failed out)
+  | .sat vs => ((q.values vs).filter holds).map .sat
+  | .satNoLeanValue | .solverUnknown _ => none
 
-/-- What z3 is asked first, where that is less than the question: its unsat answer alone answers the question. -/
-def first? : (r : Request) → Option (Implied r.posed.Held)
-  | .kind _ _ _ .bound => none
-  | .kind q _ shared (.target j) => q.first shared.1 (q.target j) [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
-  | .goal q _ shared r => q.first shared.1 (q.ask r) [] [r.val.tm] r.le
-    ⟨rfl, (List.append_nil _).symm, by simp [QuestionEnv.ask, QuestionEnv.askWith]⟩
-  | .own _ _ first => first.get
+/-- Asks a question of prove's: in part, then whole, then as it stands. -/
+def askStages (r : Request) : m Answer := do
+  if let some a := r.asks () then
+    if let some a ← askTold ask r.header a.first r.posed.holdsAt then return a
+    if let some q := a.whole () then
+      if let some a ← askTold ask r.header q r.posed.holdsAt then return a
+  ask r.text
 
-def firstKeyed? (r : Request) : Option Keyed := r.first?.map fun w => (w.script.written r.header).keyed
+end
 
-end Request
+/-- How a question asked in stages comes out from the cache alone, with how many scripts that counts; none where the
+cache lacks the answer of one. -/
+def Solver.recallStages (s : Solver) (r : Request) : IO (Option (Answer × Nat)) :=
+  ((askStages (m := StateT Nat (OptionT IO)) (fun k => do modify (· + 1); OptionT.mk (s.recall k)) r).run 0).run
+
+namespace QuestionEnv
+variable (q : QuestionEnv)
+
+/-- The step's question that `r` names, as it is asked. -/
+def request (header : List String) (S : q.Shared) : KindRequest → Request
+  | .bound => .of header S.bound q.bound [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
+  | .target j => .of header S.targets (q.target j) [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
+
+/-- The question of the goal `r`, as it is asked. -/
+def goalRequest (header : List String) (S : q.Shared) (r : Build q.kind.tab (TmIn · .bool)) : Request :=
+  .of header S.targets (q.ask r) [] [r.val.tm] r.le
+    ⟨rfl, (List.append_nil _).symm, by simp [ask, askWith]⟩
+
+theorem request_posed (header : List String) (S : q.Shared) (r : KindRequest) : (q.request header S r).posed = q.script r := by cases r <;> rfl
+
+theorem goalRequest_posed (header : List String) (S : q.Shared) (r : Build q.kind.tab (TmIn · .bool)) :
+    (q.goalRequest header S r).posed = q.ask r := rfl
+
+end QuestionEnv
 
 /-- A question of a goal built from the step's table, asked after `context` too, with a variable of its own. -/
 structure VarQuestion (q : QuestionEnv) where
@@ -1044,10 +1066,10 @@ variable {q : QuestionEnv} (g : VarQuestion q)
 
 def script : TypedScript := (q.askWith g.context g.goal g.valid).addVar g.ty g.sort
 
-/-- The question as sent to z3, with what the step's questions share. -/
+/-- The question as it is asked, with what the step's questions share. -/
 def request (header : List String) (S : q.Shared) : Request :=
-  .own g.script header (Thunk.mk fun _ => q.first S _ [g.sort] (g.context ++ [g.goal.val.tm]) g.goal.le
-    ⟨rfl, rfl, by simp [script, QuestionEnv.askWith, TypedScript.addVar]⟩)
+  .of header S.targets g.script [g.sort] (g.context ++ [g.goal.val.tm]) g.goal.le
+    ⟨rfl, rfl, by simp [script, QuestionEnv.askWith, TypedScript.addVar]⟩
 
 theorem request_posed (header : List String) (S : q.Shared) : (g.request header S).posed = g.script := rfl
 

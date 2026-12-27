@@ -1,4 +1,3 @@
-import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
 import Tazuna.Sha256
 import Tazuna.Toolchain
@@ -191,24 +190,6 @@ def askPrefixed {t : TermTable} (p : SentPrefix t) (goals : Goals t) : m Answer 
   if let some a ← askOrSplit ask p goals then return a
   ask (p.exactAsk goals)
 
-/-- Asks the weaker question `q`, whose unsat answer alone answers the full one. -/
-def askFirst (q : Keyed) : m (Option Answer) := do
-  match ← ask q with
-  | .unsat => return some .unsat
-  | .failed out => return some (.failed out)
-  | .sat _ | .satNoLeanValue | .solverUnknown _ => return none
-
-def askStages (first? : Option Keyed) (q : Unit → Prefixed) : m Answer := do
-  if let some first := first? then
-    if let some a ← askFirst ask first then return a
-  let q := q ()
-  askPrefixed ask q.pre q.goals
-
 end
-
-/-- How a question asked in stages comes out from the cache alone, with how many scripts that counts; none where the
-cache lacks the answer of one. -/
-def Solver.recallStages (s : Solver) (first? : Option Keyed) (q : Unit → Prefixed) : IO (Option (Answer × Nat)) :=
-  ((askStages (m := StateT Nat (OptionT IO)) (fun k => do modify (· + 1); OptionT.mk (s.recall k)) first? q).run 0).run
 
 end Tazuna.Smt

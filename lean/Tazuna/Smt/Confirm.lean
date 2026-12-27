@@ -1,55 +1,9 @@
+import Tazuna.Smt.Example
 import Tazuna.Smt.Sent
 
 /-! A model's values as constants to ask a question at, each string code given a string in the codes' order. -/
 
 namespace Tazuna.Smt
-
-/-- `k` strings in increasing order strictly between `lo` and `hi` (none: no bound); none where fewer exist. Between
-`s` and `s ++ "\u{0}"` there is none, so the order of strings is not dense; `fuel` bounds the recursion, which drops a
-character of `hi` each time. With no `hi` one step is enough, so the strings after every literal never depend on it. -/
-def between : Nat → Option (List Char) → Option (List Char) → Nat → Option (List (List Char))
-  | _, _, _, 0 => some []
-  | _, some lo, none, k => some ((List.range k).map fun j => lo ++ List.replicate (j + 1) 'z')
-  | 0, _, _, _ => none
-  | fuel + 1, none, hi, k + 1 =>
-    if hi == some [] then none else (between fuel (some []) hi k).map ([] :: ·)
-  | fuel + 1, some lo, some hi, k =>
-    if lo.isPrefixOf hi then
-      match hi.drop lo.length with
-      | [] => none
-      | r :: rs =>
-        if 0 < r.toNat then some ((List.range k).map fun j => lo ++ Char.ofNat (r.toNat - 1) :: List.replicate j 'z')
-        else if rs.isEmpty then none
-        else (between fuel (some []) (some rs) k).map (·.map fun x => lo ++ '\x00' :: x)
-    else if lo < hi then some ((List.range k).map fun j => lo ++ List.replicate (j + 1) 'z')
-    else none
-
-#guard between 1 none none 3 = some [[], ['z'], ['z', 'z']]
-
-/-- A string for each code, in the codes' order, each literal's code its literal: the codes between two literals'
-codes get strings between the literals where there are enough, the others strings after every string given. -/
-def strictStrings (litCodes : List (Int × String)) (codes : List Int) : List (Int × String) := Id.run do
-  let lits := litCodes.map fun (n, s) => (n, s.toList)
-  let all := ((codes ++ lits.map (·.1)).toArray.qsort (· < ·)).toList.eraseDups
-  let mut out : List (Int × List Char) := lits
-  let mut left : List Int := []
-  let mut lo : Option (List Char) := none
-  let mut run : List Int := []
-  for n in all do
-    match lits.lookup n with
-    | some s =>
-      match between (s.length + 1) lo (some s) run.length with
-      | some ss => out := out ++ run.zip ss
-      | none => left := left ++ run
-      lo := some s
-      run := []
-    | none => run := run ++ [n]
-  match between 1 lo none run.length with
-  | some ss => out := out ++ run.zip ss
-  | none => left := left ++ run
-  let top := out.foldl (fun m (_, s) => if m < s then s else m) []
-  out := out ++ left.zipIdx.map fun (n, j) => (n, top ++ List.replicate (j + 1) 'z')
-  return out.map fun (n, s) => (n, String.ofList s)
 
 /-- A builder of one constant, from any table. -/
 abbrev ConstB (s : SmtSort) := (t : TermTable) → Build t (TmIn · s)
@@ -106,17 +60,6 @@ def looseAll {t : TermTable} : List (Nat × SmtSort × Val) → Build t GoalsIn
   | [] => .pure ⟨[], fun _ h => nomatch h⟩
   | (n, s, w) :: ins => (G.var s n).bind fun _ x => (looseFix dts s x w).bind fun _ as =>
     (looseAll ins).bind fun hl bs => .pure (as.lift hl ++ bs)
-
-def strCodes : SmtSort → Val → List Int
-  | .str, .int n => [n]
-  | .dt _, .ctor e k ws => match fieldsOf dts e k with
-    | some fs => (fs.zip ws).attach.flatMap fun ⟨(f, w), _⟩ => strCodes f w
-    | none => []
-  | _, _ => []
-decreasing_by
-  have := List.of_mem_zip ‹_›
-  have := List.sizeOf_lt_of_mem this.2
-  simp_wf; omega
 
 /-- The fixings to confirm the variant's model `vs` by, in the order to try: strict, where every value fits, then
 loose. `vars` are the exact script's variables and `lits` its literals, whose variables the variant adds after

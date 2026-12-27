@@ -1,7 +1,8 @@
 import Tazuna.Smt.StrCode
 import Tazuna.Smt.ScriptText
+import Tazuna.Sha256
 
-/-! What a question is sent as: its goals after a prefix it shares with others, with the key its answer is cached under. -/
+/-! A script as it is sent, with the key its answer is cached under, and the goals that `search` asks after a prefix they share. -/
 
 namespace Tazuna.Smt
 
@@ -11,10 +12,9 @@ structure Keyed where
   text : Unit → String
   names : DatatypeNames
   shows : List Nat
-  utf8Bytes : Nat
 
 def ScriptPrefix.keyed {t : TermTable} (p : ScriptPrefix t) : Keyed :=
-  ⟨p.digest, fun _ => p.parts.text, p.names, p.script.shows, p.parts.head.utf8ByteSize + p.parts.body.utf8ByteSize + p.parts.tail.utf8ByteSize⟩
+  ⟨Sha256.hex p.parts.text.toUTF8, fun _ => p.parts.text, p.names, p.script.shows⟩
 
 /-- Goals asked after a prefix whose table is `t`: boolean handles built from `t`. -/
 abbrev Goals (t : TermTable) := Build t GoalsIn
@@ -112,49 +112,6 @@ def SentPrefix.absAsk {t : TermTable} (p : SentPrefix t) (g : Goals t) :
     Option (AbstractPrefix p.exact.get × Keyed) := do
   let a ← p.abs.get
   pure (a, ← a.ask g)
-
-/-- `p` with the literals `lits` for its abstract variant: its own variant where they are `cur`, its literals. -/
-def SentPrefix.relit {t : TermTable} (p : SentPrefix t) (header cur lits : List String) : SentPrefix t :=
-  ⟨p.exact, if lits = cur then p.abs else Thunk.mk fun _ => p.exact.get.absPrefix header lits⟩
-
-theorem SentPrefix.relit_of {t : TermTable} (exact : Thunk (ScriptPrefix t))
-    (header cur lits : List String) :
-    (SentPrefix.of exact header cur).relit header cur lits = SentPrefix.of exact header lits := by
-  unfold SentPrefix.relit SentPrefix.of
-  split
-  · rename_i h; subst h; rfl
-  · rfl
-
-/-- A question as the solver is sent it: the prefix it is asked after, and its goals. -/
-structure Prefixed where
-  {t : TermTable}
-  pre : SentPrefix t
-  goals : Goals t
-
-/-- A prefix that questions share, each asked with its whole script's literals: the literal walk after the prefix,
-and the prefix as sent with the walk's literals. A question whose goals add a literal gets an abstract variant of its
-own; its exact prefix is the shared one. -/
-structure SharedPrefix (t : TermTable) where
-  header : List String
-  walk : LitWalk t
-  sent : SentPrefix t
-
-/-- The script `S` as a prefix that questions share. -/
-def Script.sharedPrefix {t : TermTable} (S : Script t) (header : List String) : SharedPrefix t :=
-  let walk := t.litsAdd .empty S.asserts S.valid
-  ⟨header, walk, S.sentPrefix header walk.sorted⟩
-
-/-- The question of the goals `g` after the prefix, with its whole script's literals. -/
-def SharedPrefix.ask {t : TermTable} (p : SharedPrefix t) (g : Goals t) : Prefixed :=
-  ⟨p.sent.relit p.header p.walk.sorted (g.tab.litsAdd (p.walk.grow g.le) g.val.val g.val.valid).sorted, g⟩
-
-/-- Asking goals after a shared prefix sends what the script's own prefix would, with the literals of its assertions
-and the goals. -/
-theorem Script.sharedPrefix_ask {t : TermTable} (S : Script t) (header : List String) (g : Goals t) :
-    (S.sharedPrefix header).ask g =
-      ⟨S.sentPrefix header
-        (g.tab.litsAdd ((t.litsAdd .empty S.asserts S.valid).grow g.le) g.val.val g.val.valid).sorted, g⟩ :=
-  congrArg (fun p => (⟨p, g⟩ : Prefixed)) (SentPrefix.relit_of _ _ _ _)
 
 /-- A written script, moved to a table that keeps its own and extended by `gs`, prints the text of the script it
 becomes. -/

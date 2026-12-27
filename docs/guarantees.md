@@ -79,7 +79,10 @@ Before them, every command but `explain` runs `check`, which loads the IR and ev
 
 `prove` asks, for each target, one question per group of steps: the steps of a command, of a response shape (one requester's request with one payload), of an event topic, of a clock line, and of a machine's timer, not per variant.
 A question asks for a state where every invariant holds and an input of its group whose step breaks the target.
-`prove` first asks it with no invariant but the target's own, and asks it in full only where that does not settle it.
+`prove` first tells z3 only part of what holds: the facts that speak of nothing but the values the target reads, such as an invariant about the same fields.
+Where z3 finds no such state and input even so, there is none.
+A state and input that z3 finds count only where the engine computes that they answer the whole question.
+Where neither comes out, `prove` tells z3 every fact, and last sends the question as it stands.
 Where a target stays undecided, its line's `open` holds an entry per input kind whose steps `prove` did not show keep the target.
 An entry takes the weakest answer of the questions that cover its input kind's inputs, and its `question` names the question whose counterexample it shows or that it leaves undecided.
 The target's line lists in `assumes`, as `invariantTaken`, each other invariant that this run did not prove, since a question may take it as holding.
@@ -156,7 +159,7 @@ A run exits with the code of its worst line, in the order `internal`, `cannotRun
 ## Lines do not depend on the schedule
 
 What a line of `prove`, `explore` or `search` says depends on the spec, the model, the engine and the Z3 version.
-The Z3 version counts because the model that Z3 returns for a question decides which further scripts the engine sends to confirm it.
+The Z3 version counts because the values that Z3 gives decide which further scripts the engine sends.
 `--only` chooses which targets a run judges and changes none of their lines, but a budget line counts only the work for those targets.
 No line depends on `--jobs`, on the machine's speed, or on the cache. The doc comment of `budgets` says why the cache changes no measure.
 So with the Z3 version that the release pins, a run over a budget fails the same way on every machine.

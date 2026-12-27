@@ -484,38 +484,54 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
-/-- `Solver.recallStages` gives a question's answer and count of scripts as asking it did. Where an answer file is
-damaged or missing it gives none, and asking again writes a damaged file anew. -/
+/-- The question whether `g` can hold of a string. -/
+def ofString (header : List String) {t : TermTable} (g : TmIn t .bool) : Request :=
+  let σ : {σ : Sorts // σ = .of [] [.str]} := ⟨_, rfl⟩
+  .of (σ := σ) header (Thunk.mk fun _ => Context.of (.start _ t) [] [] nofun nofun)
+    ⟨[], [.str], [.str], .of t ⟨[], [g.tm], fun _ h => List.mem_singleton.1 h ▸ g.valid⟩⟩ [] _ (.refl t) ⟨rfl, rfl, rfl⟩
+
+/-- `Solver.recallStages` gives a question's answer and count of scripts as asking it did, of a question whose first answer
+has values that do not hold too. Where an answer file is damaged or missing it gives none, and asking again writes a damaged file anew. -/
 def recallCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
-  let sat : TreeScript := { vars := [.bool], asserts := [.var 0], shows := [0] }
-  let unsat : TreeScript := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
+  let s := G.var (t := .empty) .str 0
+  let empty := G.str (t := s.tab) default
+  let isEmpty := G.eq (s.val.lift empty.le) empty.val
+  let len := G.len (s.val.lift (empty.le.trans isEmpty.le))
+  let three := G.int (t := len.tab) 3
+  let long := G.eq (len.val.lift three.le) three.val
+  let both := G.and (isEmpty.val.lift (len.le.trans (three.le.trans long.le))) long.val
+  let no := G.lt three.val three.val
+  let ask {t : TermTable} (g : TmIn t .bool) := ofString solver.header g
+  -- z3 first chooses the lengths itself, so it says that the empty string may be as long as three.
+  let questions := [(ask isEmpty.val, "sat", 1), (ask no.val, "unsat", 1), (ask both.val, "unsat", 2)]
   let cache := Dir.BuildFile.scripts.place.path.withFileName "prove-cache"
+  let readBack := solver.recallStages
+  let askAsIs := askStages solver.runKeyed
   let mut ok := true
-  for (script, want) in [(sat, "sat"), (unsat, "unsat")] do
-    let q ← IO.ofExcept (script.prefixed solver.header)
-    unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} before it was asked"; ok := false
+  for (q, want, scripts) in questions do
+    unless (← readBack q).isNone do IO.println s!"smt-check: recall: {want} before it was asked"; ok := false
     let before ← solver.scripts.get
-    let a ← askStages solver.runKeyed none fun _ => q
+    let a ← askAsIs q
     let asked := (← solver.scripts.get) - before
+    unless asked == scripts do IO.println s!"smt-check: recall: {want} asked {asked} scripts"; ok := false
     unless (match a with | .sat _ => "sat" | .unsat => "unsat" | _ => "") == want do IO.println s!"smt-check: recall: {want} answered {repr a}"; ok := false
-    unless reprStr (← solver.recallStages none fun _ => q) == reprStr (some (a, asked)) do
+    unless reprStr (← readBack q) == reprStr (some (a, asked)) do
       IO.println s!"smt-check: recall: {want} read back otherwise"; ok := false
     for (damage, bytes) in [("cut short", "sat".toUTF8), ("not UTF-8", ⟨#[0xFF]⟩)] do
       for file in ← cache.walkDir do
         unless ← file.isDir do IO.FS.writeBinFile file bytes
-      unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} from a file {damage}"; ok := false
-      let again ← askStages solver.runKeyed none fun _ => q
-      unless reprStr again == reprStr a && (← solver.recallStages none fun _ => q).isSome do
+      unless (← readBack q).isNone do IO.println s!"smt-check: recall: {want} from a file {damage}"; ok := false
+      let again ← askAsIs q
+      unless reprStr again == reprStr a && (← readBack q).isSome do
         IO.println s!"smt-check: recall: {want} asked over a file {damage} came to {repr again}"; ok := false
     IO.FS.removeDirAll cache
-    unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} without its file"; ok := false
+    unless (← readBack q).isNone do IO.println s!"smt-check: recall: {want} without its file"; ok := false
   return ok
 
 /-- An answer that cannot be replaced, as one that another job reads on Windows, stays and ends no run, and the failed
 write leaves no part file. A directory of that name stands in for it: no system renames a file over one. -/
 def keepCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
-  let script ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0] } : TreeScript).prefixed solver.header)
-  let q := script.pre.exactAsk script.goals
+  let q ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0] } : TreeScript).keyed solver.header)
   let path := (Dir.BuildFile.answer solver.z3.digest (.of q.key)).place.path
   IO.FS.createDirAll (path / "held")
   solver.keep q "sat"

@@ -57,13 +57,12 @@ def Firsts.answer : Firsts → Smt.Answer
 /-- A question with its answer and how many scripts that took, or as it is to be sent. -/
 inductive Asked where
   | known (scripts : Nat) (a : Smt.Answer)
-  | send (r : Request) (first : {k? : Option Keyed // k? = r.firstKeyed?})
+  | send (r : Request)
 
 def Asked.of (solver : Solver) (r : Request) : IO Asked :=
-  let first : {k? // k? = r.firstKeyed?} := ⟨_, rfl⟩
-  return match ← solver.recallStages first.1 fun _ => r.prefixed with
+  return match ← solver.recallStages r with
   | some (a, scripts) => .known scripts a
-  | none => .send r first
+  | none => .send r
 
 def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | [], f => pure f.answer
@@ -71,7 +70,7 @@ def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | q :: rest, f => do
     let a ← match q with
       | .known scripts a => do solver.count scripts; pure a
-      | .send r first => askStages solver.runKeyed first.1 fun _ => r.prefixed
+      | .send r => askStages solver.runKeyed r
     askFirsts solver rest (f.add a)
 
 def sends : List Asked → Firsts → Bool

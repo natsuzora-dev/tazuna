@@ -250,18 +250,17 @@ structure InputAsked (sv : CheckedService c) (o : Only sv.v) (inp : SymInput sv.
 def InputAsked.of (solver : Solver) (sv : CheckedService c) (o : Only sv.v) (inp : SymInput sv.lf sv.senv.nT) (step : InputStep) :
     IO (InputAsked sv o inp) := do
   let a := stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp
-  let header := solver.header
-  let shared : {S : a.toQuestionEnv.Shared // S = a.toQuestionEnv.shared header} := ⟨_, rfl⟩
+  let shared := a.toQuestionEnv.shared
   return {
     step
     faults := ← (questionsOf sv.L sv.v sv.senv inp a).2.mapM fun q => return ⟨q.target, ← Kept.make _ fun _ =>
-      if q.goalFalse then pure (.known 0 .unsat) else Asked.of solver (.kind a.toQuestionEnv header shared q.request)⟩
+      if q.goalFalse then pure (.known 0 .unsat) else Asked.of solver (a.toQuestionEnv.request solver.header shared q.request)⟩
     deadlines := ← PerItem.makeA _ fun j _ => Kept.make _ fun _ => do
       let qs := sv.deadlineQuestions inp j a rfl
-      return (← Asked.of solver (qs.bound.request header shared.1), ← Asked.of solver (qs.target.request header shared.1))
+      return (← Asked.of solver (qs.bound.request solver.header shared), ← Asked.of solver (qs.target.request solver.header shared))
     shows := ← (PerItem.ofList _ _ (showsGoals_length o.shown.1 inp a)).mapA fun
       | _, none => pure (.known 0 .unsat)
-      | _, some r => Asked.of solver (.goal a.toQuestionEnv header shared r) }
+      | _, some r => Asked.of solver (a.toQuestionEnv.goalRequest solver.header shared r) }
 
 def InputAsked.read {inp : SymInput sv.lf sv.senv.nT} (x : InputAsked sv o inp) : Batch (InputRead sv o inp) :=
   InputRead.mk x.step <$>

@@ -1,7 +1,6 @@
 import Tazuna.Smt.Printer
 import Tazuna.Smt.Walk
 import Tazuna.Smt.Syntax
-import Tazuna.Sha256
 
 namespace Tazuna.Smt
 
@@ -188,14 +187,11 @@ def TextParts.text (p : TextParts) : String := p.head ++ p.body ++ p.tail
 
 def linesText (ls : List String) : String := String.join (ls.map (· ++ "\n"))
 
-def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
-
 structure ScriptPrefix (t : TermTable) where
   script : Script t
   names : DatatypeNames
   printed : Printed t
   parts : TextParts
-  digest : String
 
 def Script.start {t : TermTable} (s : Script t) (header : List String) : ScriptPrefix t :=
   let nm := DatatypeNames.of s.datatypes s.vars
@@ -209,11 +205,11 @@ def Script.start {t : TermTable} (s : Script t) (header : List String) : ScriptP
       body := ""
       tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
-  ⟨{ s with asserts := [], valid := by simp }, nm, .empty t, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
+  ⟨{ s with asserts := [], valid := by simp }, nm, .empty t, parts⟩
 
 /-- The prefix with assertion `goal` added: the definitions and functions its text adds, then the assertion. -/
 def ScriptPrefix.add {t : TermTable} : ScriptPrefix t → (goal : Tm .bool) → goal.Valid t → ScriptPrefix t
-  | ⟨script, names, printed, parts, digest⟩, goal, hg =>
+  | ⟨script, names, printed, parts⟩, goal, hg =>
     let nf := printed.funs.texts.size
     let nd := printed.scope.defs.size
     let (g, P) := printed.addRoot goal.id hg.1
@@ -224,7 +220,7 @@ def ScriptPrefix.add {t : TermTable} : ScriptPrefix t → (goal : Tm .bool) → 
     let defs := linesText (flines ++ lines ++ nm'.linesFrom dts nm.back.size)
     let asserts := s!"(assert {(g.rename nm'.name).print})\n"
     ⟨script.append [goal] fun _ hx => (List.mem_singleton.1 hx) ▸ hg, nm', P,
-      ⟨parts.head ++ defs, parts.body ++ asserts, parts.tail⟩, Sha256.hex (frame [digest, defs, asserts]).toUTF8⟩
+      ⟨parts.head ++ defs, parts.body ++ asserts, parts.tail⟩⟩
 
 def ScriptPrefix.extend {t : TermTable} : ScriptPrefix t → (goals : List (Tm .bool)) → (∀ g ∈ goals, g.Valid t) →
     ScriptPrefix t
@@ -233,7 +229,7 @@ def ScriptPrefix.extend {t : TermTable} : ScriptPrefix t → (goals : List (Tm .
 
 /-- The prefix over a table that keeps every node of its own, so assertions built in it can be added. -/
 def ScriptPrefix.rebase {t t' : TermTable} : ScriptPrefix t → t.Le t' → ScriptPrefix t'
-  | ⟨script, names, printed, parts, digest⟩, h => ⟨script.rebase h, names, printed.rebase h, parts, digest⟩
+  | ⟨script, names, printed, parts⟩, h => ⟨script.rebase h, names, printed.rebase h, parts⟩
 
 def Script.written {t : TermTable} (s : Script t) (header : List String) : ScriptPrefix t :=
   (s.start header).extend s.asserts s.valid
