@@ -511,6 +511,20 @@ def recallCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
     unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} without its file"; ok := false
   return ok
 
+/-- An answer that cannot be replaced, as one that another job reads on Windows, stays and ends no run, and the failed
+write leaves no part file. A directory of that name stands in for it: no system renames a file over one. -/
+def keepCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
+  let script ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0] } : TreeScript).prefixed solver.header)
+  let q := script.pre.exactAsk script.goals
+  let path := (Dir.BuildFile.answer solver.z3.digest (.of q.key)).place.path
+  IO.FS.createDirAll (path / "held")
+  solver.keep q "sat"
+  let some dir := path.parent | return false
+  let names := (← dir.readDir).map fun e => e.path
+  if names == #[path] then return true
+  IO.println s!"smt-check: keep: a failed write left {names}"
+  return false
+
 /-- On Windows a deleted file keeps its name while another process still holds it, so a script's name is never reused,
 even after the script before it was deleted. -/
 def scratchCheck : IO Bool := inTempDir fun _ => do
@@ -616,7 +630,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks (s : Steps) : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck s,
-   fun _ => ownKindsCheck s, recallCheck, fun _ => scratchCheck, fun _ => writeCheck]
+   fun _ => ownKindsCheck s, recallCheck, keepCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
 prints that release's version. -/

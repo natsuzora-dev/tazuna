@@ -138,6 +138,12 @@ def Solver.recall (s : Solver) (q : Keyed) : IO (Option Answer) := do
   let a := (Answer.parse text q.shows).named q.names.back
   return if a.cacheable then some a else none
 
+/-- Keeps z3's answer to the script `q`. Another job or run may ask the same script, and Windows replaces no file that
+someone is reading, so a write that fails leaves the answer that is there. -/
+def Solver.keep (s : Solver) (q : Keyed) (out : String) : IO Unit := do
+  let p := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place
+  try p.write out catch e => unless ← p.path.pathExists do throw e
+
 def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
   s.count 1
   if let some a ← s.recall q then return a
@@ -145,7 +151,7 @@ def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
   | .error a => return a
   | .ok out =>
     let a := (Answer.parse out q.shows).named q.names.back
-    if a.cacheable then (Dir.BuildFile.answer s.z3.digest (.of q.key)).place.write out
+    if a.cacheable then s.keep q out
     return a
 
 /-! A question is asked in stages, each script's answer deciding the next. `ask` answers a script: the solver, or the

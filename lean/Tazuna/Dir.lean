@@ -195,7 +195,10 @@ def Place.write (p : Place) (text : String) : IO Unit := do
   let dir : Place := { p with names := p.names.dropLast }
   claimFits dir ".part" p.names
   IO.FS.createDirAll dir.path
-  IO.FS.rename (← claim dir ".part" text) p.path
+  let part ← claim dir ".part" text
+  try IO.FS.rename part p.path catch e =>
+    IO.FS.removeFile part
+    throw e
 
 /-- Runs `f` on a new file in the directory `p` that holds `text`, its name ending in `suffix`, and deletes it after. -/
 def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.FilePath → IO α) : IO α := do
