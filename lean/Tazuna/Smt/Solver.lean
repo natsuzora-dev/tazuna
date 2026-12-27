@@ -91,11 +91,14 @@ def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × 
   return some (← child.wait, out.get)
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
-part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
+part of size 10 or more that occurs twice; both limits are raised so every value prints as a term.
+The default tactic simplifies under each condition before it searches, which on these scripts takes most of the time and decides nothing
+that the search does not. -/
 def Solver.header (s : Solver) : List String :=
   [s!"(set-option :rlimit {s.resourceLimit.1})", s!"(set-option :smt.random_seed {s.seed})",
     s!"(set-option :sat.random_seed {s.seed})", "(set-option :pp.max_depth 4294967295)",
-    "(set-option :pp.min_alias_size 4294967295)"]
+    "(set-option :pp.min_alias_size 4294967295)",
+    "(set-option :tactic.default_tactic smt)"]
 
 /-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a file of its own in
 `build/tazuna/scripts`, a write target, deleted once z3 answers. -/
