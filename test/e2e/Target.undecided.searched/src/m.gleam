@@ -24,7 +24,7 @@ pub fn model() -> tazuna.Model {
   // test/determinism/check runs it at the default limit too, where no cube splits,
   // and compares the two.
   tazuna.model(
-    resource_limit: 900,
+    resource_limit: 450,
     try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: option.Some(100),

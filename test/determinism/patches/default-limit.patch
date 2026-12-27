@@ -4,7 +4,7 @@
    // test/determinism/check runs it at the default limit too, where no cube splits,
    // and compares the two.
    tazuna.model(
--    resource_limit: 900,
+-    resource_limit: 450,
 +    resource_limit: 50_000_000,
      try_limit: 100_000,
      budgets: tazuna.budgets(

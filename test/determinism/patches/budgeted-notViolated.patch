@@ -1,7 +1,7 @@
 --- m.gleam
 +++ m.gleam
 @@ -26,9 +26,9 @@
-     resource_limit: 900,
+     resource_limit: 450,
      try_limit: 100_000,
      budgets: tazuna.budgets(
 -      questions: option.Some(100),
