@@ -1,4 +1,4 @@
-import Tazuna.Smt.Step
+import Tazuna.Smt.Progress
 import Tazuna.Smt.Solver
 import Tazuna.Smt.Names
 import Tazuna.Smt.Shape
@@ -47,28 +47,6 @@ def boundT {t : TermTable} (side held cond : TmIn t .bool) : Build t (TmIn · .b
   (G.not (cond.lift h1)).bind fun h2 nc =>
   (G.and (held.lift (by le_chain)) nc).bind fun h3 a =>
   G.or (ns.lift (by le_chain)) a
-
-def instHoldT {t : TermTable} (checks : InstanceChecks)
-    (hv : AllIn InstanceCheck.Valid t checks.slots) : Build t (TmIn · .bool) :=
-  G.allMap checks.slots fun hle c hc =>
-    (G.not ⟨c.occupied.id, (hv c hc).occupied.le hle⟩).bind fun h1 n =>
-    (RulesIn.all ⟨c.rules, fun p hp => ((hv c hc).rules p hp).le (by le_chain)⟩).bind fun h2 a =>
-    G.or (n.lift h2) a
-
-theorem PerMachine.mem_toList {β : Type} {d e : Ty} :
-    {ms : List (MachineV T d e)} → (xs : PerMachine (fun _ => β) ms) → ∀ b ∈ xs.toList, ∃ p ∈ xs.toSigma, p.2 = b
-  | _, .nil, _, h => by simp at h
-  | _, .cons (m := m) x xs, b, h => by
-    rcases List.mem_cons.1 h with he | h
-    · exact ⟨⟨m, x⟩, by rw [PerMachine.toSigma_cons]; exact List.mem_cons_self, he.symm⟩
-    · obtain ⟨p, hp, he⟩ := PerMachine.mem_toList xs b h
-      exact ⟨p, by simp [hp], he⟩
-
-/-- Whether no machine's instance checks are broken. -/
-def ChecksIn.holdT {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) : Build t (TmIn · .bool) :=
-  G.allMap cs.val.toList fun hle ic hic => instHoldT ic <| by
-    obtain ⟨p, hp, rfl⟩ := PerMachine.mem_toList cs.val ic hic
-    exact (cs.valid p hp).le hle
 
 def invariantTargets {v : ServiceV T} (rules : List (String × Tm .bool)) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List FaultTarget :=
@@ -166,24 +144,6 @@ def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInp
 
 end
 
-def StepOutIn.reached {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
-    (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
-  match o.val, o.valid with
-  | .command co, ho =>
-    (RulesIn.all ⟨co.decided.ensures, ho.decided.ensures⟩).bind fun h1 al =>
-    (G.and ⟨co.decided.ok.id, ho.decided.ok.le h1⟩ al).bind fun h2 b =>
-    AdmitIn.admittedAnd ⟨co.toAdmitOut, ho.admit.le (by le_chain)⟩ b
-  | .response r, ho => .pure ⟨r.holds.id, ho.holds⟩
-  | .clock c, ho | .timer c, ho => ClockIn.taken ⟨c, ho⟩
-  | .query _, _ | .event _, _ => G.lit true
-
-def StepOut.finish? {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} : StepOut L v lf k → Option (FinishOut L v lf)
-  | .command o => some o.finish
-  | .response o => some o.finish
-  | .event o => some o
-  | .clock o | .timer o => some o.finish
-  | .query _ => none
-
 def machineChecks {v : ServiceV T} (name : String) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
@@ -204,9 +164,9 @@ def SettleOut.targets {L : Layout T} {lf : LayoutFacts v} (o : SettleOut L v lf)
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
 def StepOut.topTargets {L : Layout T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
-  match o with
-  | .command co => (ruleNames co.decided.ensures).map (.ensures co.name)
-  | .query _ | .response _ | .event _ | .clock _ | .timer _ => []
+  match o.ensures? with
+  | some (c, rules) => (ruleNames rules).map (.ensures c)
+  | none => []
 
 def StepOut.targets {L : Layout T} {lf : LayoutFacts v} {k : StepKind v} (o : StepOut L v lf k) : List FaultTarget :=
   o.invTargets ++ o.topTargets ++ match o.finish? with
@@ -217,29 +177,6 @@ end
 
 section
 open TermTable
-
-theorem instBroken_nil (X : TermTable) (M : SolverModel) (ic : InstanceChecks) :
-    instBroken X M ic = [] ↔ ∀ c ∈ ic.slots, X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2 := by
-  simp only [instBroken, List.flatMap_eq_nil_iff, List.mem_mergeSort, List.mem_filter, brokenIn_nil, and_imp, Holds]
-
-theorem instHoldT_holds {t : TermTable} (ic : InstanceChecks)
-    (hv : AllIn InstanceCheck.Valid t ic.slots) :
-    (instHoldT ic hv).Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ instBroken X M ic = []) := by
-  unfold instHoldT
-  refine (G.allMap_iff (fun (c : InstanceCheck ic.s) X M => X.Holds M c.occupied → ∀ q ∈ c.rules, X.Holds M q.2) _ _
-    fun c hc _ hle => ?_).mono fun X _ h M => (h M).trans (instBroken_nil _ _ _).symm
-  refine Build.Keeps.bind (G.not_holds _) fun h1 n hn => ?_
-  refine Build.Keeps.bind (RulesIn.all_holds _) fun h2 a ha => ?_
-  refine (G.or_holds _ _).mono fun X hX hr M => ?_
-  have x2 := (G.or _ _).le.trans hX
-  refine (hr M).trans ?_
-  rw [TmIn.lift_tm, hn X (by le_chain) M, TmIn.tm_mk, ha X x2 M]
-  simp only [Holds]
-  exact Decidable.imp_iff_not_or.symm
-
-theorem ChecksIn.holdT_holds {d e : Ty} {ms : List (MachineV T d e)} {t : TermTable} (cs : ChecksIn ms t) :
-    cs.holdT.Keeps fun X h => ∀ M, (X.Holds M h.tm ↔ ∀ ic ∈ cs.val.toList, instBroken X M ic = []) :=
-  G.allMap_iff (fun ic X M => instBroken X M ic = []) _ _ fun ic _ _ _ => instHoldT_holds ic _
 
 theorem boundT_holds {t : TermTable} (side held cond : TmIn t .bool) :
     (boundT side held cond).Keeps fun X b =>
@@ -340,47 +277,8 @@ theorem InvariantBroken.not_of_held {v : ServiceV T} {X : TermTable} {M : Solver
       exact hn ((brokenIn_nil ..).1 (hb c ⟨hc', ho⟩) p hp)
     · cases he
 
-theorem AdmitIn.admittedAnd_keeps {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) :
-    (a.admittedAnd rest).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
-      X.Holds M a.val.callerOk ∧ (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M rest.tm) := by
-  unfold AdmitIn.admittedAnd
-  refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-  refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
-  refine (G.and_holds _ _).mono fun X hX hc M => ?_
-  have x2 := (G.and _ _).le.trans hX
-  rw [hc M, TmIn.tm_mk, hb X x2 M, TmIn.lift_tm, hal X (by le_chain) M]; rfl
-
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
-
-/-- What `StepOutIn.reached` builds means: the step got past its admission, decision and ensures, or its response's
-case or its clock's advance. -/
-def StepOut.Reached (X : TermTable) (M : SolverModel) {k : StepKind v} : StepOut L v lf k → Prop
-  | .command o => X.Holds M o.callerOk ∧ (∀ p ∈ o.rules, X.Holds M p.2) ∧ X.Holds M o.decided.ok ∧
-      ∀ p ∈ o.decided.ensures, X.Holds M p.2
-  | .response o => X.Holds M o.holds
-  | .clock o | .timer o => X.Holds M o.timely ∧ X.Holds M o.found
-  | .query _ | .event _ => True
-
-theorem StepOutIn.reached_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
-    o.reached.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Reached X M) := by
-  have htrue : (G.lit (t := t) true).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ True) :=
-    (G.lit_holds true).mono fun _ _ h M => iff_of_true ((h M).2 rfl) trivial
-  obtain ⟨o, ho⟩ := o
-  unfold StepOutIn.reached
-  cases o with
-  | command co =>
-    refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-    refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
-    refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hc M => ?_
-    have x2 := (AdmitIn.admittedAnd _ _).le.trans hX
-    rw [hc M, hb X x2 M, TmIn.tm_mk, hal X (by le_chain) M]
-    rfl
-  | query => exact htrue
-  | response r => exact fun _ _ _ => Iff.rfl
-  | event => exact htrue
-  | clock c | timer c =>
-    exact ClockIn.taken_holds _
 
 /-- What `OwnKindOut.breaks` builds means: the own request named by the target got past its rules and decision and
 broke the ensures rule, or was inadmissible. -/
@@ -497,15 +395,6 @@ theorem SettleOut.breaks_keeps {t : TermTable} (o : SettleOut L v lf) (ho : o.Va
   refine (G.anyT_holds _ _).mono fun X hX hr M => ?_
   rw [hr M, forall2_exists_iff (fun s a h => h M) (has X ((G.anyT _ _).le.trans hX)), hb]
 
-theorem StepOut.finish?_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
-    {fo : FinishOut L v lf} (h : o.finish? = some fo) : fo.Valid X := by
-  cases o with
-  | command o => cases h; exact ho.finish
-  | query o => cases h
-  | response o => cases h; exact ho.finish
-  | event o => cases h; exact ho
-  | clock o | timer o => cases h; exact ho.finish
-
 def FinishOut.Broken (X : TermTable) (M : SolverModel) (fo : FinishOut L v lf) : Option String → String → Prop :=
   InvariantBroken X M fo.invariants fo.checks
 
@@ -516,108 +405,89 @@ theorem FinishIn.broken_keeps {t : TermTable} (fo : FinishIn L v lf t) (mach : O
     (fo.broken mach rule).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ fo.val.Broken X M mach rule) :=
   invariantBrokenT_keeps _ _ _ _
 
-def AdmitIn.ensuresBroken {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej) (rule : String)
-    (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) : Build t (TmIn · .bool) :=
-  (brokenT rule d.ensures hen).bind fun h1 br =>
-  (G.and ⟨d.ok.id, hd.le h1⟩ br).bind fun h2 b =>
-  AdmitIn.admittedAnd (a.lift (by le_chain)) b
-
-theorem AdmitIn.ensuresBroken_keeps {rej : Ty} {t : TermTable} (a : AdmitIn t) (d : DecideOut L v lf rej)
-    (rule : String) (hd : d.ok.Valid t) (hen : ∀ p ∈ d.ensures, p.2.Valid t) :
-    (a.ensuresBroken d rule hd hen).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧
-      (∀ p ∈ a.val.rules, X.Holds M p.2) ∧ X.Holds M d.ok ∧ ∃ p ∈ d.ensures, p.1 = rule ∧ ¬ X.Holds M p.2) := by
-  unfold AdmitIn.ensuresBroken
-  refine Build.Keeps.bind (brokenT_keeps _ _ _) fun h1 br hbr => ?_
-  refine Build.Keeps.bind (G.and_holds _ _) fun h2 b hb => ?_
-  refine (AdmitIn.admittedAnd_keeps _ _).mono fun X hX hr M => ?_
-  rw [hr M, hb X ((AdmitIn.admittedAnd _ _).le.trans hX) M, TmIn.tm_mk,
-    hbr X (h2.trans ((AdmitIn.admittedAnd _ _).le.trans hX)) M, In.lift_val]
-
-/-- The top-level target the command's own ensures rule names: the command ran past its admission and decision and
-broke it. -/
+/-- The step decided and broke its own ensures rule the target names. -/
 def StepOut.TopBreaks (X : TermTable) (M : SolverModel) {k : StepKind v} (o : StepOut L v lf k) :
     FaultTarget → Prop
-  | .ensures c rule => match o with
-    | .command co => co.name = c ∧ X.Holds M co.callerOk ∧ (∀ p ∈ co.rules, X.Holds M p.2) ∧
-        X.Holds M co.decided.ok ∧ ∃ p ∈ co.decided.ensures, p.1 = rule ∧ ¬ X.Holds M p.2
-    | .query _ | .response _ | .event _ | .clock _ | .timer _ => False
+  | .ensures c rule => ∃ rules, o.ensures? = some (c, rules) ∧ o.Decided X M ∧
+      ∃ p ∈ rules, p.1 = rule ∧ ¬ X.Holds M p.2
   | _ => False
 
-/-- What `StepOut.breaks` builds means. -/
+/-- What `ProgressIn.breaks` builds means. -/
 def StepOut.Breaks (X : TermTable) (M : SolverModel) {k : StepKind v} (o : StepOut L v lf k) :
     FaultTarget → Prop
   | .invariant mach rule => ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧
       ¬ (X.Holds M fo.settle.terms.fault ∨ X.Holds M fo.settle.over) ∧ fo.Broken X M mach rule
   | g => o.TopBreaks X M g ∨ ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧ fo.settle.Breaks X M g
 
-def StepOutIn.topBreaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
+def ProgressIn.topBreaks {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t) :
     FaultTarget → Build t GoalsIn
-  | .ensures c rule => match o.val, o.valid with
-    | .command co, ho =>
-      if co.name = c then
-        (AdmitIn.ensuresBroken ⟨co.toAdmitOut, ho.admit⟩ co.decided rule ho.decided.ok ho.decided.ensures).bind fun _ x =>
+  | .ensures c rule => match h : o.val.ensures? with
+    | some (n, rules) =>
+      if n = c then
+        (brokenT rule rules (StepOut.ensures?_valid o.valid h)).bind fun h1 br =>
+        (G.and (o.progress.decided.lift h1) br).bind fun _ x =>
         .pure ⟨[x.tm], fun _ hy => (List.mem_singleton.1 hy) ▸ x.valid⟩
       else .pure ⟨[], fun _ h => nomatch h⟩
-    | .query _, _ | .response _, _ | .event _, _ | .clock _, _ | .timer _, _ => .pure ⟨[], fun _ h => nomatch h⟩
+    | none => .pure ⟨[], fun _ h => nomatch h⟩
   | _ => .pure ⟨[], fun _ h => nomatch h⟩
 
-theorem StepOutIn.topBreaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
+theorem ProgressIn.topBreaks_keeps {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t)
     (g : FaultTarget) :
     (o.topBreaks g).Keeps fun X l => ∀ M, ((∃ x ∈ l.val, X.Holds M x) ↔ o.val.TopBreaks X M g) := by
   have none0 : ∀ {P : TermTable → SolverModel → Prop}, (∀ X M, ¬ P X M) →
       (Build.pure (F := GoalsIn) (t := t) ⟨[], fun _ h => nomatch h⟩).Keeps fun X l =>
         ∀ M, ((∃ x ∈ l.val, X.Holds M x) ↔ P X M) :=
     fun hP X _ M => iff_of_false (fun ⟨_, h, _⟩ => nomatch h) (hP X M)
-  obtain ⟨o, ho⟩ := o
   cases g with
   | ensures c rule =>
-    cases o with
-    | command co =>
-      unfold StepOutIn.topBreaks
-      dsimp only
+    unfold ProgressIn.topBreaks
+    dsimp only
+    split
+    · rename_i n rules he
       split
       · rename_i hc
-        refine Build.Keeps.bind (AdmitIn.ensuresBroken_keeps _ _ _ _ _) fun _ x hx X hX M => ?_
-        simp only [Build.pure, List.mem_singleton, exists_eq_left, StepOut.TopBreaks, hc, true_and]
-        exact hx X hX M
+        subst hc
+        refine Build.Keeps.bind (brokenT_keeps _ _ _) fun h1 br hbr => ?_
+        refine Build.Keeps.bind (G.and_holds _ _) fun h2 x hx X hX M => ?_
+        simp only [Build.pure, List.mem_singleton, exists_eq_left, StepOut.TopBreaks, he, Option.some.injEq,
+          Prod.mk.injEq, true_and, exists_eq_left']
+        rw [hx X hX M, hbr X (h2.trans hX) M, TmIn.lift_tm, o.progress.decided_iff X (h1.trans (h2.trans hX)) M]
       · rename_i hc
-        exact none0 fun _ _ h => hc h.1
-    | _ => exact none0 fun _ _ h => h
+        exact none0 fun _ _ ⟨_, h, _⟩ => by rw [he] at h; cases h; exact hc rfl
+    · rename_i he
+      exact none0 fun _ _ ⟨_, h, _⟩ => by rw [he] at h; cases h
   | _ => exact none0 fun _ _ h => h
 
-def StepOutIn.breaks {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t) :
+def ProgressIn.breaks {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t) :
     FaultTarget → Build t (TmIn · .bool)
   | .invariant mach rule => match h : o.val.finish? with
     | some fo =>
       have hfv := StepOut.finish?_valid o.valid h
-      o.reached.bind fun h1 r =>
-      (SettleIn.faultT ⟨fo.settle, hfv.settle.le h1⟩).bind fun h2 f =>
+      (SettleIn.faultT ⟨fo.settle, hfv.settle⟩).bind fun h2 f =>
       (G.not f).bind fun h3 nf =>
       (FinishIn.broken ⟨fo, hfv.le (by le_chain)⟩ mach rule).bind fun h4 b =>
       (G.and (nf.lift h4) b).bind fun h5 a =>
-      G.and (r.lift (by le_chain)) a
+      G.and (o.progress.reached.lift (by le_chain)) a
     | none => G.lit false
   | g =>
     (o.topBreaks g).bind fun {t1} h1 top =>
     match h : o.val.finish? with
     | some fo =>
       have hfv := (StepOut.finish?_valid o.valid h).le h1
-      (StepOutIn.reached (o.lift h1)).bind fun h2 r =>
-      (fo.settle.breaks (hfv.settle.le h2) g).bind fun h3 b =>
-      (G.and (r.lift h3) b).bind fun h4 a =>
+      (fo.settle.breaks hfv.settle g).bind fun h3 b =>
+      (G.and (o.progress.reached.lift (by le_chain)) b).bind fun h4 a =>
       G.anyT (top.val ++ [a.tm]) fun x hx => (List.mem_append.1 hx).elim
         (fun hx => (top.valid x hx).le (by le_chain))
         fun hx => (List.mem_singleton.1 hx) ▸ a.valid
     | none => G.anyT (top.val ++ []) fun x hx => top.valid x (by simpa using hx)
 
-theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L v lf k t)
+theorem ProgressIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t)
     (g : FaultTarget) : (o.breaks g).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Breaks X M g) := by
   cases g
   case invariant mach rule =>
-    simp only [StepOutIn.breaks]
+    simp only [ProgressIn.breaks]
     split
     · rename_i fo hfo
-      refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h1 r hr => ?_
       refine Build.Keeps.bind (SettleIn.faultT_holds _) fun h2 f hf => ?_
       refine Build.Keeps.bind (G.not_holds _) fun h3 nf hnf => ?_
       refine Build.Keeps.bind (FinishIn.broken_keeps _ _ _) fun h4 b hb => ?_
@@ -626,18 +496,17 @@ theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L
       have l5 := (G.and _ _).le.trans hX
       rw [hx M, TmIn.lift_tm, ha X l5 M, TmIn.lift_tm, hnf X (by le_chain) M,
         hf X (by le_chain) M, hb X (by le_chain) M,
-        hr X (by le_chain) M]
+        o.progress.reached_iff X (by le_chain) M]
       simp only [StepOut.Breaks, hfo, Option.some.injEq, exists_eq_left']
     · rename_i hfo
       intro X hX M
       rw [G.lit_holds false X hX M]
       simp [StepOut.Breaks, hfo]
   all_goals
-    simp only [StepOutIn.breaks]
-    refine Build.Keeps.bind (StepOutIn.topBreaks_keeps _ _) fun h1 top htop => ?_
+    simp only [ProgressIn.breaks]
+    refine Build.Keeps.bind (ProgressIn.topBreaks_keeps _ _) fun h1 top htop => ?_
     split
     · rename_i fo hfo
-      refine Build.Keeps.bind (StepOutIn.reached_keeps _) fun h2 r hr => ?_
       refine Build.Keeps.bind (SettleOut.breaks_keeps _ _ _) fun h3 b hb => ?_
       refine Build.Keeps.bind (G.and_holds _ _) fun h4 a ha => ?_
       refine (G.anyT_holds _ _).mono fun X hX hx M => ?_
@@ -645,7 +514,7 @@ theorem StepOutIn.breaks_keeps {k : StepKind v} {t : TermTable} (o : StepOutIn L
       rw [hx M]
       simp only [StepOut.Breaks, ← htop X (by le_chain) M, List.mem_append,
         List.mem_singleton, or_and_right, exists_or, exists_eq_left, hfo, Option.some.injEq, exists_eq_left',
-        ha X l4 M, TmIn.lift_tm, In.lift_val, hr X (by le_chain) M, hb X (by le_chain) M]
+        ha X l4 M, TmIn.lift_tm, o.progress.reached_iff X (by le_chain) M, hb X (by le_chain) M]
     · rename_i hfo
       refine (G.anyT_holds _ _).mono fun X hX hx M => ?_
       rw [hx M]
@@ -904,12 +773,18 @@ variable (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v}
 
 structure StepAsk (v : ServiceV T) (lf : LayoutFacts v) (k : StepKind v) extends QuestionEnv where
   t : EncodedIn L v lf k kind.tab
+  progress : t.val.out.Progress kind.tab
   /-- The state the step starts from: the solver variables from 0. -/
   S : StateIn L v kind.tab
 
 def StepAsk.ofNodes {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (vars : QuestionVars)
-    (E : Build t fun u => StateIn L v u × EncodedIn L v lf k u × KindRoots u) (h : E.val.2.2.Narrows E.tab) : StepAsk L v lf k :=
-  ⟨⟨vars, .of E.tab E.val.2.2, h⟩, E.val.2.1, E.val.1⟩
+    (E : Build t fun u => StateIn L v u × ((t : EncodedIn L v lf k u) × t.val.out.Progress u) × KindRoots u)
+    (h : E.val.2.2.Narrows E.tab) : StepAsk L v lf k :=
+  ⟨⟨vars, .of E.tab E.val.2.2, h⟩, E.val.2.1.1, E.val.2.1.2, E.val.1⟩
+
+variable {L v} in
+/-- The step's terms with how far it gets, in the questions' table. -/
+def StepAsk.step {k : StepKind v} (a : StepAsk L v lf k) : ProgressIn L v lf k a.kind.tab := ⟨a.t.out, a.progress⟩
 
 /-- The targets a step's questions are about, in their order. -/
 def stepTargets {lf : LayoutFacts v} {n : Nat} {inp : SymInput lf n} (t : EncodedStep L v lf inp.kind) :
@@ -946,7 +821,7 @@ theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .b
 @[irreducible] def kindNodes [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
     (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
-    Build t fun u => StateIn L v u × EncodedIn L v lf inp.kind u × KindRoots u :=
+    Build t fun u => StateIn L v u × ((t : EncodedIn L v lf inp.kind u) × t.val.out.Progress u) × KindRoots u :=
   have hok := senv.ok
   have hc := chk.callerStructureFree
   (StateIn.vars (L := L) (v := v) (t := t) 0).bind fun {t1} h1 S =>
@@ -977,8 +852,10 @@ theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .b
   (G.and (hr.lift h18) hc2).bind fun {t19} h19 held =>
   (boundT (side.lift (by le_chain)) held ⟨es.val.cond.id, he.cond.le (by le_chain)⟩).bind fun {t20} h20 bound =>
   have hout := he.out.le (by le_chain)
+  (StepOutIn.progress ⟨es.val.out, hout⟩).bind fun {tr} hrung ru =>
+  let step : ProgressIn L v lf inp.kind tr := ⟨⟨es.val.out, hout.le hrung⟩, ru⟩
   (G.mapT (V := RuleValid) id (stepTargets L v es.val) fun hle g _ =>
-    (StepOutIn.breaks ⟨es.val.out, hout.le hle⟩ g).bind fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind
+    ((step.lift hle).breaks g).bind fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind
     fun {t21} h21 goals =>
   (G.and ⟨es.val.codes.id, he.codes.le (by le_chain)⟩ ⟨es.val.sites.id, he.sites.le (by le_chain)⟩).bind fun {t22} h22 codes =>
   have hrules : AllIn RuleValid t22 ri.1.val := fun p hp => (ri.1.valid p hp).le (by le_chain)
@@ -987,7 +864,7 @@ theorem kindContext_valid {X : TermTable} {wf iwf below names case shape : Tm .b
   (G.mapT (V := RuleValid) id (invariantTargets ri.1.val rc.1.val) fun hle g _ =>
     (ownHeldT (v := v) ⟨ri.1.val, fun p hp => (hrules p hp).le hle⟩ ⟨rc.1.val, fun p hp => AllIn.le (hchecks p hp) hle⟩ g).bind
       fun _ x => .pure ⟨(g, x.tm), x.valid⟩).bind fun {t23} h23 owns =>
-  .pure ⟨S.lift (by le_chain), es.lift (by le_chain),
+  .pure ⟨S.lift (by le_chain), ⟨es.lift (by le_chain), ru.lift (by le_chain)⟩,
     ⟨[ctx.wf.tm, iwf.tm, ctx.below.tm, ctx.names.tm, case.tm, shape.tm] ++ asked.map (·.tm), side.tm, held.tm,
       es.val.cond, bound.tm, goals.val,
       ⟨codes.tm, es.val.withoutInvariants, owns.val, (codes.lift (by le_chain)).valid, he.withoutInvariants.le (by le_chain), owns.valid⟩,
@@ -1058,7 +935,7 @@ open TermTable in
 theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT)
     {t : TermTable} (h0 : senv.tab.Le t) :
     (kindNodes L v senv chk coded inp h0).Keeps fun X r =>
-      KindMeans L v senv chk X r.1.val inp r.2.1.val r.2.2 := by
+      KindMeans L v senv chk X r.1.val inp r.2.1.1.val r.2.2 := by
   have hok := senv.ok
   unfold kindNodes
   refine Build.Keeps.bind (StateIn.vars_keeps 0) fun h1 S hS => ?_
@@ -1079,8 +956,10 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
   refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h18 hc2 hhc2 => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun h19 held hheld => ?_
   refine Build.Keeps.bind (boundT_holds _ _ _) fun h20 bound hbound => ?_
+  refine Build.Keeps.bind (Q' := fun _ _ => True) (fun _ _ => trivial) fun hrung ru _ => ?_
   refine Build.Keeps.bind (G.mapT_keeps (R := fun g X p => p.1 = g ∧ ∀ M, (X.Holds M p.2 ↔ es.val.out.Breaks X M g))
-    _ _ fun g _ _ hle => Build.Keeps.bind (StepOutIn.breaks_keeps _ g) fun _ _ hx X hX => ⟨rfl, hx X hX⟩) fun h21 goals hgoals => ?_
+    _ _ fun g _ _ hle => Build.Keeps.bind (ProgressIn.breaks_keeps _ g) fun _ _ hx X hX => ⟨rfl, hx X hX⟩)
+    fun h21 goals hgoals => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun h22 codes hcodes => ?_
   refine Build.Keeps.bind (G.mapT_keeps (R := fun _ X p => ∀ M, (∀ p ∈ ri.1.val, X.Holds M p.2) →
       (∀ cs ∈ rc.1.val.toList, instBroken X M cs = []) → X.Holds M p.2)
@@ -1089,7 +968,7 @@ theorem kindNodes_keeps [Runnable v] (chk : Checked v) (coded : StateCoded L lf)
   dsimp only [Build.pure, In.lift_val]
   have e22 := h23.trans hX
   have e21 := h22.trans e22
-  have e20 := h21.trans e21
+  have e20 := hrung.trans (h21.trans e21)
   have e19 := h20.trans e20
   have e18 := h19.trans e19
   have e16 := h18.trans e18

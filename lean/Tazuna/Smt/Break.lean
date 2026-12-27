@@ -157,7 +157,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
-  obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
+  obtain ⟨hinYs, hinX⟩ := Step.eachStep_last ys _ hin
   obtain ⟨hshYs, hshX⟩ := shownRun_last ys _ _ hshown
   refine Bool.eq_false_iff.2 fun hg => ?_
   suffices h : ∀ ps, BreakCover L senv g d ps →
@@ -223,7 +223,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     have hc1 := hbrk'.covers chk senv hRend
       (fun h => by rw [List.length_eq_zero_iff.1 h]; rfl) hsEnd hinX.1 hinX.2.1 hinX.2.2 hshX
       (fun _ => by rw [hf]; intro h; cases h)
-      (fun _ _ _ hdec _ _ _ hG hrel => hG M _ x f hrel hf hg)
+      (fun _ _ _ hdec _ _ _ hG hrel => hG _ M _ x f hdec hrel hf hg)
       (by simp [hsplit.2]) fun q h => coverModel_vars (by
         rw [List.getElem?_append_right (by omega), show (r.append r').tys.length + q -
           (runVals L v lf chk.callerStructureFree senv.nT 0 0 ys).length = q by omega]

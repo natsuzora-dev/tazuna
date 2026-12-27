@@ -173,81 +173,20 @@ theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v}
     obtain ⟨mach, rule, rfl, hb⟩ := hb
     exact ⟨fo, hfo, hreach, hF, hb⟩
 
-theorem clock_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {o : StepOut L v lf k}
-    {co : ClockOut L v lf} (hfo : o.finish? = some co.finish)
-    (hreach : o.Reached X M ↔ X.Holds M co.timely ∧ X.Holds M co.found) {s : State v} {now : Int} {res : Stepped v}
-    {f : Fault} (hrel : co.Rel X M L lf s now res) (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f o.targets (o.Breaks X M) := by
-  simp only [ClockOut.Rel] at hrel
-  split at hrel
-  · rename_i hti
-    split at hrel
-    · rename_i hfound
-      exact breaks_of_finished hfo (hreach.2 ⟨hti, hfound⟩) hrel ho
-    · subst hrel; cases ho
-  · subst hrel; cases ho
-
-theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {s : State v} {k : StepKind v}
-    {o : StepOut L v lf k} {x : Input v} {res : Stepped v}
-    {f : Fault} (hrel : o.Rel X M L lf s x res) (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f o.targets (o.Breaks X M) := by
-  cases o with
-  | command co =>
-    cases x with
-    | command i caller payload =>
-      obtain ⟨hc, hrel⟩ := hrel
-      split at hrel
-      · rename_i hcall
-        split at hrel
-        · subst hrel; cases ho
-        · rename_i hrules
-          split at hrel
-          · rename_i hok
-            split at hrel
-            · rename_i n rest hens
-              subst hrel; cases ho
-              intro t ht
-              simp only [Fault.atoms, List.mem_map] at ht
-              obtain ⟨r, hr, rfl⟩ := ht
-              obtain ⟨hmem, hb⟩ := brokenT_of_mem (X := X) (M := M) (r := r) (by rw [hens]; exact hr)
-              refine ⟨.ensures (v.commands.get i).name r, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
-                rfl, .inl ⟨hc, hcall, (brokenIn_nil X M _).1 hrules, hok, hb⟩⟩
-            · rename_i hens
-              refine breaks_of_finished (o := .command co) rfl ?_ hrel ho
-              exact ⟨hcall, (brokenIn_nil X M _).1 hrules, hok, (brokenIn_nil X M _).1 hens⟩
-          · obtain ⟨-, j, hj, -⟩ := hrel
-            rw [hj] at ho; cases ho
-      · subst hrel; cases ho
-    | _ => cases hrel
-  | query qo =>
-    cases x with
-    | query i caller payload =>
-      obtain ⟨-, hq⟩ := hrel
-      rw [ho] at hq
-      cases hq
-    | _ => cases hrel
-  | response ao =>
-    cases x with
-    | response to value =>
-      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
-      split at hrel
-      · rename_i hh
-        refine breaks_of_finished (o := .response ao) rfl ?_ hrel ho
-        exact hh
-      · subst hrel; cases ho
-    | _ => cases hrel
-  | event eo =>
-    cases x with
-    | event i value =>
-      refine breaks_of_finished (o := .event eo) rfl ?_ hrel.2 ho
-      trivial
-    | _ => cases hrel
-  | clock co => cases x with
-    | clock advance => exact clock_faults rfl Iff.rfl hrel ho
-    | _ => cases hrel
-  | timer co => cases x with
-    | timer t => exact clock_faults rfl Iff.rfl hrel ho
-    | _ => cases hrel
+theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
+    {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {o : StepOut L v lf inp.kind} {s : State v}
+    {x : Input v} {res : Stepped v} {f : Fault} (hx : inp.decode M L hc = some x) (hrel : o.Rel X M L lf s x res)
+    (ho : res.outcome = .halted (.fault f)) : BreaksAll f o.targets (o.Breaks X M) := by
+  cases StepOut.ends hx hrel with
+  | refused _ _ ho' => rw [ho] at ho'; cases ho'
+  | answered _ _ _ ho' ha => rw [ho, StepOut.answer?_halt ha] at ho'; split at ho' <;> cases ho'
+  | stopped hd _ _ _ hf =>
+    obtain ⟨c, rules, he, rfl⟩ := hf f ho
+    intro t ht
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.1 ht
+    obtain ⟨hmem, hb⟩ := brokenT_of_mem hr
+    exact ⟨.ensures c r, by simp [StepOut.targets, StepOut.topTargets, he, hmem], rfl, .inl ⟨rules, he, hd, hb⟩⟩
+  | finished hre hfo _ _ _ _ _ hf => exact breaks_of_finished hfo hre hf ho
 
 end
 
@@ -333,14 +272,6 @@ theorem stepAsk_side [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {
   obtain ⟨_, _, _, _, -, -, -, -, hsd, -⟩ := (stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).sideMeans
   rw [hsd] at h
   exact ⟨h.1, h.2.1⟩
-
-theorem checksBroken_nil {X : TermTable} {d e : Ty} : (ms : List (MachineV T d e)) →
-    (checks : PerMachine (fun _ => InstanceChecks) ms) →
-    (checksBroken X M ms checks = [] ↔ ∀ cs ∈ checks.toList, instBroken X M cs = [])
-  | [], .nil => by simp [checksBroken, PerMachine.toList]
-  | _ :: ms, .cons cs rest => by
-    simp only [checksBroken, List.append_eq_nil_iff, List.map_eq_nil_iff, PerMachine.toList, List.mem_cons,
-      forall_eq_or_imp, checksBroken_nil ms rest]
 
 theorem KindMeans.held_iff [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {X : TermTable}
     {S : SymState L v} {inp : SymInput lf senv.nT} {t : EncodedStep L v lf inp.kind}
@@ -507,7 +438,7 @@ theorem question_fault [Runnable v] (chk : Checked v)
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hsupp hkeys hheld hx hcase hsb hxb hb
-  obtain ⟨g, hg, hn, hbr⟩ := rel_faults hrel hfault g0 (List.contains_iff_mem.1 hf)
+  obtain ⟨g, hg, hn, hbr⟩ := rel_faults hx hrel hfault g0 (List.contains_iff_mem.1 hf)
   have hgm : g ∈ stepTargets L v a.t.val := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   subst ha
   obtain ⟨p, hp, rfl, hgj⟩ :=

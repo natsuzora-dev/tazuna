@@ -1,5 +1,6 @@
 import Tazuna.Smt.Dead
-import Tazuna.Smt.Unroll
+import Tazuna.Smt.SearchGoal
+import Tazuna.Smt.Boundary
 
 /-! Search's cubes: a run that extends a shared base, and a goal, asked as one question. -/
 
@@ -68,7 +69,7 @@ def CubeGoal [Runnable v] {n : Nat} (X : TermTable) (hc : v.caller.isStructureFr
 
 /-- The last of `U`'s steps takes no kind that may show `g`. -/
 def NoShowLast {n : Nat} (g : BehaviorTarget) (U : UnrollBase L v lf n) : Prop :=
-  (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow (k.inp.kind.events? lf) g k.inp.kind) = true
+  (U.steps.getLast?.any fun st => st.kinds.all fun k => !(k.inp.kind.emits lf).mayShow g) = true
 
 /-- A cube's goal of a goal `sg` that hits `g` at `U`'s last step means `CubeGoal`. -/
 theorem cubeGoal_hits [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat}
@@ -87,7 +88,7 @@ variable (L) in
 hold and its last step hits `g`; none where that step shows nothing of `g` or the goal folds to false. -/
 def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Build t (CubeRoots L v lf n) :=
-  if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow (k.inp.kind.events? lf) g k.inp.kind then .pure ⟨U.steps, none⟩
+  if U.steps.getLast?.any fun st => st.kinds.all fun k => !(k.inp.kind.emits lf).mayShow g then .pure ⟨U.steps, none⟩
   else
     (searchGoal L g U.steps hU.steps).bind fun hl sg =>
       (cubeGoal Bj U (fun a ha => (hU.asserts a ha).le hl) sg).bind fun _ q =>
@@ -151,13 +152,6 @@ end
 
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
-
-theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
-    Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
-  | [], _, h => ⟨trivial, by simpa [run] using h.1⟩
-  | _ :: ys, _, ⟨h1, h2⟩ => by
-    have ih := eachStep_last ys _ h2
-    exact ⟨⟨h1, ih.1⟩, by simpa [run] using ih.2⟩
 
 theorem inputVals_isSome {hc : v.caller.isStructureFree T = true} {x : Input v} (h : (unrollVals L hc x).isSome) :
     (inputVals L hc x).isSome := by
@@ -291,7 +285,7 @@ theorem noModel_cubes [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
         unfold NoShowLast at hrule
         rw [hlast] at hrule
         simp only [Option.any_some, List.all_eq_true, Bool.not_eq_true'] at hrule
-        exact mayShow_sound (hrule k (List.mem_of_find?_eq_some hk)) hdec hhit
+        exact EmitsOf.mayShow_sound (hrule k (List.mem_of_find?_eq_some hk)) hdec hhit
       · exact key q hG fun M _ _ => ⟨q, by simp, hf M⟩
     · rcases hq with hq | ⟨q', hq', hu⟩
       · cases ho.symm.trans hq
@@ -306,11 +300,6 @@ theorem noModel_cubes [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     refine ih ((ys ++ [x])[d - ps.length - 1]'(by omega)).pick ?_
     rw [List.length_cons, show d - (ps.length + 1) = d - ps.length - 1 by omega,
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
-
-theorem eachStep_prefix [Runnable v] {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
-    Step.EachStep p s (ys ++ zs) → Step.EachStep p s ys
-  | [], _, _, _ => trivial
-  | _ :: ys, zs, _, ⟨h1, h2⟩ => ⟨h1, eachStep_prefix ys zs _ h2⟩
 
 theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun seen s (ys ++ zs) → Step.ShownRun seen s ys
@@ -329,12 +318,12 @@ theorem noModel_upto [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
   rw [e] at hin has hlen
   rw [List.length_append, List.length_append] at hlen
   refine noModel_cubes chk senv (hc (ys.length + 1) (by omega) (by simp at hlen; omega)) rfl
-    (eachStep_prefix _ zs _ hin) fun a ha => ?_
+    (Step.eachStep_prefix _ zs _ hin) fun a ha => ?_
   have h := has a ha
   simp only [Step.Assumption.ofRuns, List.mem_cons, List.not_mem_nil, or_false] at ha
   rcases ha with rfl | rfl
   · exact shownRun_prefix _ zs _ _ h
-  · exact eachStep_prefix _ zs _ h
+  · exact Step.eachStep_prefix _ zs _ h
 
 end
 

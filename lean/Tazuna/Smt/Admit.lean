@@ -80,11 +80,6 @@ def AdmitIn.admitted {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :
   a.rules.all.bind fun h1 al =>
   G.and ⟨a.val.callerOk.id, a.valid.callerOk.le h1⟩ al
 
-def AdmitIn.admittedAnd {t : TermTable} (a : AdmitIn t) (rest : TmIn t .bool) : Build t (TmIn · .bool) :=
-  a.rules.all.bind fun h1 al =>
-  (G.and al (rest.lift h1)).bind fun h2 b =>
-  G.and ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b
-
 def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .bool) :=
   (G.not ⟨a.val.callerOk.id, a.valid.callerOk⟩).bind fun h1 nc =>
   (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
@@ -108,6 +103,10 @@ def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i
       .pure (.ofTerm rfl (A.termT x))
 
 end
+
+/-- The caller may send the command or query and its rules hold. -/
+def AdmitOut.Ok (X : TermTable) (M : SolverModel) (o : AdmitOut) : Prop :=
+  X.Holds M o.callerOk ∧ ∀ p ∈ o.rules, X.Holds M p.2
 
 noncomputable def AdmitOut.invalid (X : TermTable) (M : SolverModel) (o : AdmitOut) : Option Inadmissible :=
   if (X.den M o.callerOk.id).toBool then
@@ -233,6 +232,16 @@ theorem brokenIn_nil (X : TermTable) (M : SolverModel) (rules : List (String × 
     obtain ⟨n, b⟩ := p
     simp only [brokenIn, List.filterMap_cons, List.mem_cons, forall_eq_or_imp] at ih ⊢
     split <;> simp_all [Holds]
+
+theorem AdmitOut.invalid_none {X : TermTable} {M : SolverModel} (o : AdmitOut) : o.invalid X M = none ↔ o.Ok X M := by
+  unfold AdmitOut.invalid AdmitOut.Ok
+  rw [← brokenIn_nil]
+  split
+  · rename_i hcall
+    split
+    · rename_i hr; exact iff_of_true rfl ⟨hcall, hr⟩
+    · rename_i hr; exact iff_of_false nofun fun h => by rw [h.2] at hr; cases hr
+  · rename_i hcall; exact iff_of_false nofun fun h => hcall h.1
 
 /-- What the callers' terms mean in `X`: each built there and related to its caller. -/
 abbrev CallersOk {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) (X : TermTable) (ks : List (Tm (L.sort c))) : Prop :=

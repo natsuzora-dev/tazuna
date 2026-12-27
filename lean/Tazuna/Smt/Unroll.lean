@@ -73,32 +73,6 @@ def FinishOut.state {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (fo : F
   ⟨fo.settle.terms.done.data, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
-/-- Whether the cascade neither faults nor overflows, every invariant holds and no instance check is broken. -/
-def FinishIn.ok {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
-    Build t (TmIn · .bool) :=
-  (SettleIn.faultT ⟨fo.val.settle, fo.valid.settle⟩).bind fun h1 ft =>
-  (G.not ft).bind fun h2 nf =>
-  (RulesIn.all ⟨fo.val.invariants, fun p hp => (fo.valid.invariants p hp).le (by le_chain)⟩).bind fun h3 iv =>
-  (ChecksIn.holdT ⟨fo.val.checks, (fo.valid.le (by le_chain)).checks⟩).bind fun h4 ck =>
-  (G.and (iv.lift h4) ck).bind fun h5 r =>
-  G.and (nf.lift (by le_chain)) r
-
-open TermTable in
-theorem FinishIn.ok_holds {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (fo : FinishIn L v lf t) :
-    fo.ok.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔
-      ¬ (X.Holds M fo.val.settle.terms.fault ∨ X.Holds M fo.val.settle.over) ∧
-        (∀ p ∈ fo.val.invariants, X.Holds M p.2) ∧ ∀ cs ∈ fo.val.checks.toList, instBroken X M cs = []) := by
-  unfold FinishIn.ok
-  refine Build.Keeps.bind (SettleIn.faultT_holds _) fun h1 ft hft => ?_
-  refine Build.Keeps.bind (G.not_holds _) fun h2 nf hnf => ?_
-  refine Build.Keeps.bind (RulesIn.all_holds _) fun h3 iv hiv => ?_
-  refine Build.Keeps.bind (ChecksIn.holdT_holds _) fun h4 ck hck => ?_
-  refine Build.Keeps.bind (G.and_holds _ _) fun h5 r hr => ?_
-  refine (G.and_holds _ _).mono fun X hX hc M => ?_
-  have x5 := (G.and _ _).le.trans hX
-  rw [hc M, TmIn.lift_tm, hnf X (by le_chain) M, hft X (by le_chain) M, hr X x5 M, TmIn.lift_tm, hiv X (by le_chain) M,
-    hck X (by le_chain) M]
-
 theorem FinishOut.state_valid {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {fo : FinishOut L v lf}
     {X : TermTable} (hf : fo.Valid X) {now : Tm .int} (hn : now.Valid X) : (fo.state now).Valid X :=
   ⟨hf.settle.terms.done.data, hn, hf.settle.terms.fresh, hf.settle.terms.done.nextId, hf.pending, hf.settle.terms.done.tables⟩
@@ -117,56 +91,27 @@ abbrev StepAfterIn (L : Layout T) (v : ServiceV T) := In (α := StepAfter L v) S
     StepAfterIn L v t := ⟨⟨taken.tm, state.val⟩, taken.valid, state.valid⟩
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
-notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
-end's; a rejected command's is the state past one counter (`Step.haltState`); elsewhere it is Invalid, notEnabled, a
-fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
-enable are notEnabled, so no run takes them. -/
-def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t) :
-    (inp : SymInput lf n) → StepOutIn L v lf inp.kind t → Build t (StepAfterIn L v) :=
-  fun inp o => match inp, o.val, o.valid with
-  | ⟨⟨.command _, _⟩, _⟩, .command o, ho =>
-    (RulesIn.all ⟨o.rules, ho.admit.rules⟩).bind fun h1 rules =>
-    (G.and rules ⟨o.decided.ok.id, ho.decided.ok.le h1⟩).bind fun h2 a1 =>
-    (G.and ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ a1).bind fun h3 adm =>
-    (RulesIn.all ⟨o.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h4 ens =>
-    (G.and (adm.lift h4) ens).bind fun h5 rea =>
-    (G.not ⟨o.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h6 nok =>
-    (G.and (rules.lift (by le_chain)) nok).bind fun h7 r1 =>
-    (G.and ⟨o.callerOk.id, ho.admit.callerOk.le (by le_chain)⟩ r1).bind fun h8 rej =>
-    (G.not (adm.lift (by le_chain))).bind fun h9 nad =>
-    (G.or nad (ens.lift (by le_chain))).bind fun h10 o1 =>
-    (G.not (rea.lift (by le_chain))).bind fun h11 nre =>
-    (FinishIn.ok ⟨o.finish, ho.finish.le (by le_chain)⟩).bind fun h12 fok =>
-    (G.or (nre.lift h12) fok).bind fun h13 o2 =>
-    (G.and (o1.lift (by le_chain)) o2).bind fun h14 tk =>
-    (G.int 1).bind fun h15 one =>
-    (G.add (S.fresh.lift (by le_chain)) one).bind fun h16 sf =>
-    (G.ite (rej.lift (by le_chain)) sf (S.fresh.lift (by le_chain))).bind fun h17 fr =>
-    have l17 : t.Le _ := by le_chain
-    StateIn.ite (rea.lift (by le_chain)) ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le l17) (S.valid.now.le l17)⟩
-      ⟨{ S.val with fresh := fr.tm }, S.valid.data.le l17, S.valid.now.le l17, fr.valid, S.valid.nextId.le l17,
-        S.valid.pending.le l17, fun p hp => (S.valid.machines p hp).le l17⟩ |>.bind fun h18 S' =>
+notEnabled, `Outcome.taken`), and the state after it where it does. A step that decides takes place only where it is
+accepted, and its state is the end's. One that does not is Invalid or answers, and the state stays, but for the counter
+a rejection moves (`Step.haltState`). -/
+def StepOut.after {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {t : TermTable} (S : StateIn L v t)
+    (inp : SymInput lf n) (o : ProgressIn L v lf inp.kind t) : Build t (StepAfterIn L v) :=
+  match h : o.val.finish? with
+  | none => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
+  | some fo =>
+    (G.not o.progress.decided).bind fun h1 nd =>
+    (G.or nd (o.progress.accepted.lift h1)).bind fun h2 tk =>
+    (inp.nowAfter (S.now.lift (by le_chain))).bind fun h3 nw =>
+    (o.lift (by le_chain)).answers.bind fun h4 an =>
+    (G.int 1).bind fun h5 one =>
+    (G.add (S.fresh.lift (by le_chain)) one).bind fun h6 sf =>
+    (G.ite (an.lift (by le_chain)) sf (S.fresh.lift (by le_chain))).bind fun h7 fr =>
+    have l : t.Le _ := by le_chain
+    (StateIn.ite (o.progress.decided.lift l)
+      ⟨fo.state nw.tm, FinishOut.state_valid ((StepOut.finish?_valid o.valid h).le l) (nw.valid.le (by le_chain))⟩
+      ⟨{ S.val with fresh := fr.tm }, S.valid.data.le l, S.valid.now.le l, fr.valid, S.valid.nextId.le l,
+        S.valid.pending.le l, fun p hp => (S.valid.machines p hp).le l⟩).bind fun h8 S' =>
     .pure (.of (tk.lift (by le_chain)) S')
-  | ⟨⟨.query _, _⟩, _⟩, .query _, _ => (G.lit true).bind fun h1 c => .pure (.of c (S.lift h1))
-  | ⟨⟨.response _, _⟩, _⟩, .response o, ho =>
-    (FinishIn.ok ⟨o.finish, ho.finish⟩).bind fun h1 fok =>
-    (G.and ⟨o.holds.id, ho.holds.le h1⟩ fok).bind fun h2 c =>
-    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
-  | ⟨⟨.event _, _⟩, _⟩, .event o, ho =>
-    (FinishIn.ok ⟨o, ho⟩).bind fun h1 fok =>
-    .pure (.of fok ⟨o.state S.val.now, FinishOut.state_valid (ho.le h1) (S.valid.now.le h1)⟩)
-  | ⟨⟨.clock, _⟩, b⟩, .clock o, ho =>
-    (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
-    (G.and (tk.lift h2) fok).bind fun h3 c =>
-    (G.var .int b).bind fun h4 av =>
-    (G.add (S.now.lift (by le_chain)) av).bind fun h5 nw =>
-    .pure (.of (c.lift (by le_chain)) ⟨o.finish.state nw.tm, FinishOut.state_valid (ho.finish.le (by le_chain)) nw.valid⟩)
-  | ⟨⟨.timer .., _⟩, _⟩, .timer o, ho =>
-    (ClockIn.taken ⟨o, ho⟩).bind fun h1 tk =>
-    (FinishIn.ok ⟨o.finish, ho.finish.le h1⟩).bind fun h2 fok =>
-    (G.and (tk.lift h2) fok).bind fun h3 c =>
-    .pure (.of c ⟨o.finish.state S.val.now, FinishOut.state_valid (ho.finish.le (by le_chain)) (S.valid.now.le (by le_chain))⟩)
 
 section
 variable (L : Layout T) {v : ServiceV T} {n : Nat}

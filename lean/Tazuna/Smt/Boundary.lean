@@ -1,5 +1,4 @@
 import Tazuna.Smt.StepNoGap
-import Tazuna.Smt.Unroll
 import Tazuna.Smt.Cti
 import Tazuna.Smt.InternalDispatch
 import Tazuna.Smt.Names

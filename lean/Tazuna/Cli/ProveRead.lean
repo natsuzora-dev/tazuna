@@ -7,7 +7,6 @@ import Tazuna.Smt.Names
 import Tazuna.Semantics.Settle
 import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Dead
-import Tazuna.Smt.Cube
 import Tazuna.Smt.Safe
 import Tazuna.Smt.DeadlineStepThm
 import Tazuna.Semantics.TargetsCover
@@ -79,7 +78,7 @@ theorem deadAssumes_run {v : ServiceV T} [Runnable v] {firing : List Assumed} {i
     h (.run .idsShownBeforeUse) (by simp [deadAssumes, Step.Assumption.ofRuns])
   have ht : Step.TakenRun (Step.State.init v) (is ++ [x]) :=
     h (.run .stepsTaken) (by simp [deadAssumes, Step.Assumption.ofRuns])
-  exact ⟨eachStep_prefix is [x] _ hs.valid, Outcome.taken_fault (eachStep_last is _ ht).2⟩
+  exact ⟨Step.eachStep_prefix is [x] _ hs.valid, Outcome.taken_fault (Step.eachStep_last is _ ht).2⟩
 
 section
 variable {c : CheckedSpec T W} (sv : CheckedService c)

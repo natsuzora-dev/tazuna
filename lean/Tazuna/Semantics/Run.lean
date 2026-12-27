@@ -17,6 +17,18 @@ instance EachStep.decidable [Runnable v] {p : State v → Input v → Prop} [hp 
   | _, [] => .isTrue trivial
   | s, x :: xs => @instDecidableAnd _ _ (hp s x) (EachStep.decidable _ xs)
 
+theorem eachStep_prefix [Runnable v] {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
+    EachStep p s (ys ++ zs) → EachStep p s ys
+  | [], _, _, _ => trivial
+  | _ :: ys, zs, _, ⟨h1, h2⟩ => ⟨h1, eachStep_prefix ys zs _ h2⟩
+
+theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
+    EachStep p s (ys ++ [x]) → EachStep p s ys ∧ p (run v s ys).1 x
+  | [], _, h => ⟨trivial, by simpa [run] using h.1⟩
+  | _ :: ys, _, ⟨h1, h2⟩ => by
+    have ih := eachStep_last ys _ h2
+    exact ⟨⟨h1, ih.1⟩, by simpa [run] using ih.2⟩
+
 abbrev ValidRun [Runnable v] : State v → List (Input v) → Prop := EachStep fun s x => x.Valid s
 
 def _root_.Tazuna.Ir.Outcome.taken : Outcome T → Bool

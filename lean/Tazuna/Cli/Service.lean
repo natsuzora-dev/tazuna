@@ -1,12 +1,11 @@
 import Tazuna.Cli.Output
 import Tazuna.Cli.Assumes
-import Tazuna.Smt.Break
 import Tazuna.Smt.Bounds
 import Tazuna.Cli.Target
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
+import Tazuna.Smt.Shows
 import Tazuna.Trace.ReplayOk
-import Tazuna.Smt.SearchGoal
 import Tazuna.Trace.Verify
 
 

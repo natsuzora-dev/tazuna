@@ -1,4 +1,5 @@
 import Tazuna.Smt.Shown
+import Tazuna.Smt.Shows
 
 namespace Tazuna.Smt
 
@@ -43,16 +44,6 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × ExternalHandle)} {x : (Requester T × RequestV T e) × Nat} {p p' : Step.Pending T e}
-    (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
-  obtain ⟨r, o, h1, h2, rfl⟩ := h
-  obtain ⟨r', o', h1', h2', rfl⟩ := h'
-  rw [h1] at h1'
-  cases h1'
-  rw [h2] at h2'
-  cases h2'
-  rfl
-
 abbrev linesIds (ps : List (Step.Pending T e)) : List IdV :=
   ps.flatMap fun p => Ir.idsOf p.request.payload p.request.value
 
@@ -82,13 +73,6 @@ end
 section
 variable {L : Layout T} {ds : List (String × ExternalHandle)} {e : Ty}
 open TermTable
-
-theorem AdmitIn.admitted_keeps {t : TermTable} (a : AdmitIn t) :
-    a.admitted.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ X.Holds M a.val.callerOk ∧ ∀ p ∈ a.val.rules, X.Holds M p.2) := by
-  unfold AdmitIn.admitted
-  refine Build.Keeps.bind (RulesIn.all_holds _) fun h1 al hal => ?_
-  refine (G.and_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M, TmIn.tm_mk, hal X ((G.and _ _).le.trans hX) M]; rfl
 
 theorem entryIds_keeps {d : Nat} : (shs : List (PendingShape T ds e)) → (k0 : Nat) → {t : TermTable} → (entry : TmIn t (.dt d)) →
     (entryIds L d entry shs k0).Keeps fun X ps => ∀ M,
@@ -171,7 +155,7 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
   refine (h M sv zs hS hh).congr fun i => ?_
   have hu : ∀ (x : (Requester T × RequestV T v.event) × Nat) (p p' : Step.Pending T v.event), Step.Writes v.declared x p →
       Step.Writes v.declared x p' → (i ∈ Ir.idsOf p.request.payload p.request.value ↔ i ∈ Ir.idsOf p'.request.payload p'.request.value) :=
-    fun x p p' h h' => by rw [writes_one h h']
+    fun x p p' h h' => by rw [writes_det h h']
   rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes v.declared x (pendingOf lf.shapes z.1 (lf.entry z.2)))
       (fun x z z' h h' => hu x _ _ h h') (forall2_imp (fun _ _ h => h.2) hq),
     mem_flatMap_of_forall2 (R := Step.Writes v.declared) (fun x p p' h h' => hu x p p' h h') hw]
@@ -183,24 +167,6 @@ theorem newsIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} {ne
   · rintro ⟨x, hx, p, hpw, hi⟩
     obtain ⟨z, -, hz⟩ := forall2_mem_left hq' x (hp.mem_iff.2 hx)
     exact ⟨x, hp.mem_iff.2 hx, z, hz, (hu x _ _ hpw hz).1 hi⟩
-
-/-- An event line's step's first event slot, which holds, holds the event its `wrap` makes. -/
-theorem eventsRel_wrapped {v : ServiceV T} {X : TermTable} {M : SolverModel} {i : Fin v.subscriptions.length}
-    {value : (v.subscriptions.get i).event.den0 T} {f : Tm .bool} {y : SlotItems [L.sort v.event]}
-    {rest : List (Slot [L.sort v.event])} {evs : List (v.event.den0 T)} (hf : X.den M f.id = .bool true)
-    (h : EventsRel X M L ((f, y) :: rest) evs) :
-    EventsRel X M L (((f, y) :: rest).drop 1) ((Input.event i value).shownEvents evs) := by
-  obtain ⟨sv, hS, hh⟩ := h
-  match sv, evs, hS with
-  | (b, vs) :: sv', e :: evs', ⟨hb, _, hS'⟩ =>
-    have hb : b = true := by rw [hf] at hb; simpa using hb.symm
-    subst hb
-    simp only [Holds2, occupied, List.filterMap_cons, ite_true, List.map_cons, Forall2] at hh
-    exact ⟨sv', hS', hh.2⟩
-  | (b, vs) :: sv', [], ⟨hb, _, _⟩ =>
-    have hb : b = true := by rw [hf] at hb; simpa using hb.symm
-    subst hb
-    simp [Holds2, occupied, Forall2] at hh
 
 /-- The ids a step's end shows: those of the event slots `S` that are out lines, and of the requests it sends. -/
 def FinishIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {t : TermTable} (S : List (Slot [L.sort v.event]))
@@ -220,269 +186,113 @@ theorem FinishIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} {t : TermTab
   refine Build.Keeps.bind (eventIds_keeps ⟨S, hS⟩) fun h1 ps hps => ?_
   refine Build.Keeps.bind (newsIdsT_keeps _) fun h2 qs hqs => ?_
   intro X hX M s0 a r hF hnf ha ho x hSx
-  obtain ⟨-, hF⟩ := hF
-  split at hF
-  · subst hF; exact absurd rfl (hnf _)
-  · split at hF
-    · subst hF; exact absurd rfl (hnf _)
-    · obtain ⟨e, hE⟩ := hF
-      obtain ⟨reqs, hn, hw⟩ := hE.news
-      rw [hE.result]
-      refine ((hps X (by le_chain) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ hn hw)).congr fun i => ?_
-      simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
+  rcases hF.ends with ⟨-, e, hE⟩ | ⟨-, f, rfl⟩
+  · obtain ⟨reqs, hn, hw⟩ := hE.news
+    rw [hE.result]
+    refine ((hps X (by le_chain) M _ (hSx _ hE.events)).append (hqs X hX M _ _ _ hn hw)).congr fun i => ?_
+    simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
+  · exact absurd rfl (hnf _)
 
-/-- The ids the step's output shows. Every guard is built only where there are ids to show under it. -/
-def StepOutIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
-    (o : StepOutIn L v lf k t) : Build t (PairsIn L) :=
-  match o.val, o.valid with
-  | .command (i := i) co, ho =>
-    (AdmitIn.admitted ⟨co.toAdmitOut, ho.admit⟩).bind fun h1 ad =>
-    (idsT L T (v.commands.get i).rejection (.of ⟨co.decided.rejection.id, ho.decided.rejection.le h1⟩)).bind fun h2 rp =>
-    (guardIds ⟨fun h => (G.not ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩).bind fun h3 nk =>
-      G.and (ad.lift (by le_chain)) nk⟩ rp).bind fun h3 rej =>
-    (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish.le (by le_chain)⟩ (ho.finish.events.le (by le_chain))).bind fun h4 fp =>
-    (guardIds ⟨fun h => (RulesIn.all ⟨co.decided.ensures, fun p hp => (ho.decided.ensures p hp).le (by le_chain)⟩).bind fun h5 al =>
-      (G.and ⟨co.decided.ok.id, ho.decided.ok.le (by le_chain)⟩ al).bind fun h6 b =>
-      G.and (ad.lift (by le_chain)) b⟩ fp).bind fun h5 fin =>
-    .pure ((rej.lift (by le_chain)).append fin)
-  | .query (i := i) qo, ho =>
-    (idsT L T (v.queries.get i).result (.of ⟨qo.result.id, ho.result⟩)).bind fun h1 rp =>
-    guardIds ⟨fun h => AdmitIn.admitted ⟨qo.toAdmitOut, ho.admit.le (by le_chain)⟩⟩ rp
-  | .response ao, ho =>
-    (FinishIn.shownT ao.finish.events ⟨ao.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
-    guardIds (.of ⟨ao.holds.id, ho.holds.le h1⟩) fp
-  | .event fo, ho => FinishIn.shownT (fo.events.drop 1) ⟨fo, ho⟩ fun sl hsl => ho.events sl (List.mem_of_mem_drop hsl)
-  | .clock co, ho | .timer co, ho =>
-    (FinishIn.shownT co.finish.events ⟨co.finish, ho.finish⟩ ho.finish.events).bind fun h1 fp =>
-    guardIds ⟨fun h => ClockIn.taken ⟨co, ClockOut.Valid.le ho (by le_chain)⟩⟩ fp
+/-- The ids of the step's answer. The guard is built only where there are ids to show under it. -/
+def ProgressIn.answerIdsT {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
+    (o : ProgressIn L v lf k t) : Build t (PairsIn L) :=
+  match h : o.val.answer? with
+  | some ⟨s, a, _⟩ => (idsT L T s (.of ⟨a.id, StepOut.answer?_valid o.valid h⟩)).bind fun h1 ps =>
+    guardIds ⟨fun h => (o.lift (h1.trans h)).answers⟩ ps
+  | none => .pure .nil
 
-theorem StepOutIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
-    (hc : v.caller.isStructureFree T = true) (inp : SymInput lf n) (o : StepOutIn L v lf inp.kind t) :
+/-- The ids the step's output shows: its answer's, or its end's. -/
+def ProgressIn.shownT {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
+    (o : ProgressIn L v lf k t) : Build t (PairsIn L) :=
+  o.answerIdsT.bind fun h1 ans =>
+  match h : o.val.finish? with
+  | some fo =>
+    have hf := (StepOut.finish?_valid o.valid h).le h1
+    (FinishIn.shownT (o.val.shown fo) ⟨fo, hf⟩ (o.val.shown_valid hf)).bind fun h2 fp =>
+    (guardIds (.of (o.progress.reached.lift (h1.trans h2))) fp).bind fun h3 fin =>
+    .pure ((ans.lift (h2.trans h3)).append fin)
+  | none => .pure ans
+
+theorem ProgressIn.answerIdsT_keeps {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {t : TermTable}
+    (o : ProgressIn L v lf k t) : o.answerIdsT.Keeps fun X ps => ∀ M,
+      (¬ (o.val.Admitted X M ∧ ¬ o.val.Decided X M) → IdsExact (T := T) X M L ps.val []) ∧
+      (o.val.Admitted X M ∧ ¬ o.val.Decided X M →
+        ∀ (s : Ty) (a : Tm (L.sort s)) (halt : WireVal T → Halt T) (y : s.den0 T) (hf : s.isStructureFree T = true),
+        o.val.answer? = some ⟨s, a, halt⟩ → RelV (T := T) L s (Ty.up _ hf y) (X.den M a.id) →
+        IdsExact (T := T) X M L ps.val (Ir.idsOf s y)) := by
+  unfold ProgressIn.answerIdsT
+  split
+  · rename_i s a _ ha
+    refine Build.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h1 ps hps => ?_
+    refine (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => o.val.Admitted X M ∧ ¬ o.val.Decided X M) _ _
+      ((ProgressIn.answers_keeps _).mono fun X _ h M _ => h M)).mono fun X hX h M => ?_
+    refine ⟨(h M trivial).1, fun hc s' a' _ y hf ha' hr => ?_⟩
+    cases ha.symm.trans ha'
+    have l1 := (Build.le _).trans hX
+    refine ((h M trivial).2 _ hc (hps X l1 M trivial _ ?_)).congr fun i => (idsOf_up _ hf y i).symm
+    rw [← TmIn.den_at _ (h1.trans l1) M]; exact hr
+  · rename_i ha
+    exact fun X _ M => ⟨fun _ => .nil, fun _ _ _ _ _ _ ha' => by rw [ha] at ha'; cases ha'⟩
+
+theorem ProgressIn.shownT_keeps {v : ServiceV T} {lf : LayoutFacts v} [Runnable v] {n : Nat} {t : TermTable}
+    (hc : v.caller.isStructureFree T = true) (inp : SymInput lf n) (o : ProgressIn L v lf inp.kind t) :
     o.shownT.Keeps fun X ps => ∀ M (x : Input v) (s : State v),
       inp.decode M L hc = some x → o.val.Rel X M L lf s x (step v s x) →
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → IdsExact (T := T) X M L ps.val ((step v s x).shownIds x) := by
-  obtain ⟨o, ho⟩ := o
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
-  cases kd with
-  | command i =>
-    cases o
-    rename_i co
-    unfold StepOutIn.shownT
-    dsimp only
-    refine Build.Keeps.bind (AdmitIn.admitted_keeps _) fun h1 ad had => ?_
-    refine Build.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h2 rp hrp => ?_
-    refine Build.Keeps.bind (Q' := fun X (rej : PairsIn L _) => ∀ M,
-        (¬ ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) →
-          IdsExact (T := T) X M L rej.val []) ∧
-        ∀ l, ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) →
-          IdsExact (T := T) X M L rp.val l → IdsExact (T := T) X M L rej.val l) ?_ fun h5 rej hrej => ?_
-    · refine (guardIds_keeps (E := fun _ => True) (C := fun X M => (X.Holds M co.callerOk ∧
-        ∀ p ∈ co.rules, X.Holds M p.2) ∧ ¬ X.Holds M co.decided.ok) _ _ ?_).mono fun X _ h M => h M trivial
-      dsimp only
-      refine Build.Keeps.bind (G.not_holds _) fun h3 nk hnk X hX M _ => ?_
-      have x3 := (Build.le _).trans hX
-      rw [G.and_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M, hnk X x3 M]
-      rfl
-    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h6 fp hfp => ?_
-    refine Build.Keeps.bind (Q' := fun X (fin : PairsIn L _) => ∀ M,
-        (¬ ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧
-          ∀ p ∈ co.decided.ensures, X.Holds M p.2) → IdsExact (T := T) X M L fin.val []) ∧
-        ∀ l, ((X.Holds M co.callerOk ∧ ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧
-          ∀ p ∈ co.decided.ensures, X.Holds M p.2) →
-          IdsExact (T := T) X M L fp.val l → IdsExact (T := T) X M L fin.val l) ?_ fun h10 fin hfin => ?_
-    · refine (guardIds_keeps (E := fun _ => True) (C := fun X M => (X.Holds M co.callerOk ∧
-        ∀ p ∈ co.rules, X.Holds M p.2) ∧ X.Holds M co.decided.ok ∧ ∀ p ∈ co.decided.ensures, X.Holds M p.2) _ _ ?_).mono
-        fun X _ h M => h M trivial
-      dsimp only
-      refine Build.Keeps.bind (RulesIn.all_holds _) fun h7 al hal => ?_
-      refine Build.Keeps.bind (G.and_holds _ _) fun h8 b hb X hX M _ => ?_
-      have x8 := (Build.le _).trans hX
-      rw [G.and_holds _ _ X hX M, TmIn.lift_tm, had X (by le_chain) M,
-        hb X x8 M, hal X (by le_chain) M]
-      rfl
-    intro X hX M x s hdec hrel hnf
-    have l : t.Le X := h1.trans (h2.trans (h5.trans (h6.trans (h10.trans hX))))
-    have R1 := hrej X (by le_chain) M
-    have R2 := hfin X hX M
-    simp only [SymInput.decode] at hdec
-    obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
-    obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    obtain ⟨-, hrel⟩ := hrel
-    generalize hr : step v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi)) = r
-      at hrel hnf ⊢
-    split at hrel
-    · rename_i hco
-      split at hrel
-      · rename_i n ns hb
-        subst hrel
-        have hbr : ¬ ∀ p ∈ co.rules, X.Holds M p.2 := fun h => by
-          rw [← brokenIn_nil, hb] at h; cases h
-        exact ((R1.1 fun h => hbr h.1.2).append (R2.1 fun h => hbr h.1.2)).congr
-          (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-      · rename_i hb
-        have hrs' : ∀ p ∈ co.rules, X.Holds M p.2 := (brokenIn_nil _ _ _).1 hb
-        split at hrel
-        · rename_i hok
-          split at hrel
-          · subst hrel; exact absurd rfl (hnf _)
-          · rename_i he
-            have he' := (brokenIn_nil _ _ _).1 he
-            exact ((R1.1 fun h => h.2 hok).append (R2.2 _ ⟨⟨hco, hrs'⟩, hok, he'⟩
-              (hfp X (by le_chain) M _ _ _ hrel hnf rfl rfl
-                (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi))
-                fun _ h => h))).congr (by simp)
-        · rename_i hok
-          obtain ⟨-, j, hout, hj⟩ := hrel
-          have hq : r.events = [] ∧ r.out = [] := by
-            rw [← hr]; exact Step.step_quiet (by rw [hr, hout]; nofun)
-          refine ((R1.2 _ ⟨⟨hco, hrs'⟩, hok⟩ (hrp X (by le_chain) M trivial _ (by
-              rw [← TmIn.den_at _ (h2.trans (h5.trans (h6.trans (h10.trans hX)))) M]; exact hj))).append
-            (R2.1 fun h => hok h.2.1)).congr fun i => ?_
-          simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte, hout, hq.1, hq.2,
-            List.flatMap_nil, List.append_nil]
-          exact (idsOf_up _ _ j i).symm
-    · rename_i hco
-      subst hrel
-      exact ((R1.1 fun h => hco h.1.1).append (R2.1 fun h => hco h.1.1)).congr
-        (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-  | query i =>
-    cases o
-    rename_i qo
-    unfold StepOutIn.shownT
-    dsimp only
-    refine Build.Keeps.bind (ids_keeps _ (Read.when_of _ fun _ => True)) fun h1 rp hrp => ?_
-    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
-        (¬ (X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2) → IdsExact (T := T) X M L qs.val []) ∧
-        ∀ l, (X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2) → IdsExact (T := T) X M L rp.val l →
-          IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
-    · exact (guardIds_keeps (E := fun _ => True) (C := fun X M => X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2)
-        _ _ ((AdmitIn.admitted_keeps _).mono fun _ _ h M _ => h M)).mono fun X _ h M => h M trivial
-    have l1 := (Build.le _).trans hX
-    have l : t.Le X := h1.trans l1
-    have R := hgs M
-    simp only [SymInput.decode] at hdec
-    obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
-    obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    simp only [StepOut.Rel] at hrel
-    obtain ⟨_, -, hqs⟩ := Step.query_done s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree xi)
-    have hq1 := congrArg Stepped.events hqs
-    have hq2 := congrArg Stepped.out hqs
-    obtain ⟨-, hrel⟩ := hrel
-    generalize hout : (step v s _).outcome = out at hrel
-    cases out with
-    | accepted => simp [QueryOut.Rel] at hrel
-    | halted out =>
-      cases out with
-      | invalid ns =>
-        have hg : ¬ (X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2) := fun h => by
-          simp only [QueryOut.Rel, AdmitOut.invalid, show (X.den M qo.callerOk.id).toBool = true from h.1,
-            (brokenIn_nil _ _ _).2 h.2, ite_true] at hrel
-          cases hrel
-        exact (R.1 hg).congr fun i => by
-          simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]
-          rw [hout, hq1, hq2]; simp
-      | resolved w =>
-        obtain ⟨t', y⟩ := w
-        obtain ⟨hinv, ht, hy⟩ := hrel
-        subst ht
-        have hg : X.Holds M qo.callerOk ∧ ∀ p ∈ qo.rules, X.Holds M p.2 := by
-          simp only [AdmitOut.invalid] at hinv
-          split at hinv
-          · rename_i hco
-            split at hinv
-            · rename_i hb; exact ⟨hco, (brokenIn_nil _ _ _).1 hb⟩
-            · cases hinv
-          · cases hinv
-        refine (R.2 _ hg (hrp X l1 M trivial _ (by
-            show RelV _ _ _ (t.den M qo.result.id); rw [← den_le l M ho.result.1]; exact hy))).congr fun i => ?_
-        simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]
-        rw [hout, hq1, hq2]
-        simp only [List.flatMap_nil, List.append_nil]
-        exact (idsOf_up _ _ y i).symm
-      | _ => simp [QueryOut.Rel] at hrel
-  | response k =>
-    cases o
-    rename_i ao
-    unfold StepOutIn.shownT
-    dsimp only
-    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
-    refine (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => X.Holds M ao.holds) _ _
-      fun X hX M _ => Iff.rfl).mono fun X hX hgs M x s hdec hrel hnf => ?_
-    have R := hgs M trivial
-    simp only [SymInput.decode, decodeResponse] at hdec
-    split at hdec
-    · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
-      obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
-      split at hrel
-      · rename_i hb
-        exact R.2 _ hb (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
-      · rename_i hb
-        rw [hrel] at hnf ⊢
-        exact (R.1 hb).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-    · cases hdec
-  | event i =>
-    cases o
-    rename_i fo
-    unfold StepOutIn.shownT
-    dsimp only
-    refine (FinishIn.shownT_keeps _ _ _).mono fun X _ h M x s hdec hrel hnf => ?_
-    simp only [SymInput.decode] at hdec
-    obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    simp only [StepOut.Rel] at hrel
-    obtain ⟨⟨f, y, rest, he, hf⟩, hrel⟩ := hrel
-    exact h M _ _ _ hrel hnf rfl rfl _ fun _ h => by rw [he] at h ⊢; exact eventsRel_wrapped hf h
-  | clock =>
-    cases o
-    rename_i co
-    unfold StepOutIn.shownT
-    dsimp only
-    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
-    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
-        (¬ (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L qs.val []) ∧
-        ∀ l, (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L fp.val l →
-          IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
-    · exact (guardIds_keeps (E := fun _ => True) (C := fun X M => X.Holds M co.timely ∧ X.Holds M co.found)
-        _ _ ((ClockIn.taken_holds _).mono fun _ _ h M _ => h M)).mono fun X _ h M => h M trivial
-    have R := hgs M
-    obtain ⟨_, rfl, -⟩ := decode_clock hdec
-    simp only [StepOut.Rel, ClockOut.Rel] at hrel
-    split at hrel
-    · rename_i hti
-      split at hrel
-      · rename_i hfd
-        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
-      · rename_i hfd
-        rw [hrel] at hnf ⊢
-        exact (R.1 fun h => hfd h.2).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-    · rename_i hti
-      rw [hrel] at hnf ⊢
-      exact (R.1 fun h => hti h.1).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-  | timer j timed =>
-    cases o with | timer co =>
-    unfold StepOutIn.shownT
-    dsimp only
-    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h1 fp hfp => ?_
-    refine Build.Keeps.mono (Q := fun X (qs : PairsIn L _) => ∀ M,
-        (¬ (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L qs.val []) ∧
-        ∀ l, (X.Holds M co.timely ∧ X.Holds M co.found) → IdsExact (T := T) X M L fp.val l →
-          IdsExact (T := T) X M L qs.val l) ?_ fun X hX hgs M x s hdec hrel hnf => ?_
-    · exact (guardIds_keeps (E := fun _ => True) (C := fun X M => X.Holds M co.timely ∧ X.Holds M co.found)
-        _ _ ((ClockIn.taken_holds _).mono fun _ _ h M _ => h M)).mono fun X _ h M => h M trivial
-    have R := hgs M
-    obtain ⟨_, rfl, -⟩ := decode_timer hdec
-    simp only [StepOut.Rel, ClockOut.Rel] at hrel
-    split at hrel
-    · rename_i hti
-      split at hrel
-      · rename_i hfd
-        exact R.2 _ ⟨hti, hfd⟩ (hfp X ((Build.le _).trans hX) M _ _ _ hrel hnf rfl rfl _ fun _ h => h)
-      · rename_i hfd
-        rw [hrel] at hnf ⊢
-        exact (R.1 fun h => hfd h.2).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
-    · rename_i hti
-      rw [hrel] at hnf ⊢
-      exact (R.1 fun h => hti h.1).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
+  have quiet {s : State v} {x : Input v} (hq : (step v s x).outcome ≠ .accepted)
+      (ha : ∀ a, (step v s x).outcome ≠ .halted (.resolved a) ∧ (step v s x).outcome ≠ .halted (.rejected a)) :
+      (step v s x).shownIds x = [] := by
+    obtain ⟨h1, h2⟩ := Step.step_quiet hq
+    have h3 : x.shownEvents (step v s x).events = [] := by rw [h1]; cases x <;> rfl
+    unfold Stepped.shownIds
+    rw [h2, h3]
+    split
+    · rename_i h; exact absurd h (ha _).1
+    · rename_i h; exact absurd h (ha _).2
+    · rfl
+  have answered {s : State v} {x : Input v} {k : StepKind v} {out : StepOut L v lf k} {t : Ty} {y : t.den0 T}
+      {a : Tm (L.sort t)} {halt : WireVal T → Halt T} (ha : out.answer? = some ⟨t, a, halt⟩)
+      (ho : (step v s x).outcome = .halted (halt ⟨t, y⟩)) : (step v s x).shownIds x = Ir.idsOf t y := by
+    obtain ⟨h1, h2⟩ := Step.step_quiet (s := s) (x := x) (by rw [ho]; nofun)
+    have h3 : x.shownEvents (step v s x).events = [] := by rw [h1]; cases x <;> rfl
+    unfold Stepped.shownIds
+    rw [h2, h3, ho, StepOut.answer?_halt ha]
+    cases out.finish?.isSome <;> simp
+  unfold ProgressIn.shownT
+  refine Build.Keeps.bind (ProgressIn.answerIdsT_keeps _) fun h1 ans hans => ?_
+  split
+  · rename_i fo hfo
+    refine Build.Keeps.bind (FinishIn.shownT_keeps _ _ _) fun h2 fp hfp => ?_
+    refine Build.Keeps.bind (guardIds_keeps (T := T) (E := fun _ => True) (C := fun X M => o.val.Reached X M) _ _
+      fun X hX M _ => o.progress.reached_iff X (by le_chain) M) fun h3 fin hfin X hX M x s hx hrel hno => ?_
+    have R1 := hans X (by le_chain) M
+    have R2 := hfin X hX M trivial
+    show IdsExact X M L (ans.val ++ fin.val) _
+    cases StepOut.ends hx hrel with
+    | refused hn _ ho =>
+      rw [quiet (by rw [ho]; nofun) fun a => by rw [ho]; exact ⟨nofun, nofun⟩]
+      exact (R1.1 fun h => hn h.1).append (R2.1 fun h => hn h.1.1)
+    | answered ha hn _ ho hans' hf hr =>
+      rw [answered hans' ho]
+      simpa using (R1.2 ⟨ha, hn⟩ _ _ _ _ hf hans' hr).append (R2.1 fun h => hn h.1)
+    | stopped hd hn _ ht =>
+      rw [quiet (fun h => by rw [h] at ht; cases ht) fun a =>
+        ⟨(fun h => by rw [h] at ht; cases ht), (fun h => by rw [h] at ht; cases ht)⟩]
+      exact (R1.1 fun h => h.2 hd).append (R2.1 hn)
+    | finished hre hfo' _ _ _ he hout hf =>
+      cases hfo.symm.trans hfo'
+      exact (R1.1 fun h => h.2 hre.1).append
+        (R2.2 _ hre (hfp X (by le_chain) M _ _ _ hf hno he hout x fun _ h => shown_rel hx hrel hfo h))
+  · rename_i hfo
+    intro X hX M x s hx hrel _
+    have R1 := hans X hX M
+    cases StepOut.ends hx hrel with
+    | refused hn _ ho =>
+      rw [quiet (by rw [ho]; nofun) fun a => by rw [ho]; exact ⟨nofun, nofun⟩]
+      exact R1.1 fun h => hn h.1
+    | answered ha hn _ ho hans' hf hr => rw [answered hans' ho]; exact R1.2 ⟨ha, hn⟩ _ _ _ _ hf hans' hr
+    | stopped hd => exact absurd hd (StepOut.not_decided hfo)
+    | finished hre => exact absurd hre.1 (StepOut.not_decided hfo)
 
 end
 

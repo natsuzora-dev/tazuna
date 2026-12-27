@@ -357,7 +357,7 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (s
     by_cases hacc : (step v s x).outcome = .accepted
     · have hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
       obtain ⟨fo, hfo, ⟨hre0, -⟩, -, -, hfitpost⟩ := accepted_end hxd hrel hacc
-      obtain ⟨_, _, hre, -, hF⟩ := (rel_end hxd hrel hno).1 fo hfo hre0
+      obtain ⟨_, _, hre, -, hF⟩ := rel_finished hxd hrel hfo hre0
       have hevs : ∀ ev ∈ (step v s x).events, FitsV L.count v.event ev := by
         obtain ⟨evs, hevs, sv, hSd, h2⟩ := finished_events hF hno
         rw [hevs, hre, List.nil_append]
