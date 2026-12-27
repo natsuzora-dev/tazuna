@@ -157,14 +157,13 @@ theorem NoModel.reach_sound {g : BehaviorTarget}
     (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
 
 def Answered.breakDead (r : Answered T) (g : FaultTarget) (k : PickKind r.sv.v) : Bool :=
-  r.read.kinds.toSigma.all fun p => p.1.pick != k || p.2.targetUnsat g
+  r.read.kinds.toSigma.all fun p => p.1.kind.pick != k || p.2.targetUnsat g
 
 theorem Answered.breakDead_dead {r : Answered T} (t : r.Trusted) {g : FaultTarget} {k : PickKind r.sv.v} (h : r.breakDead g k = true) :
     BreakDead r.sv.L g k := fun κ hw hk => by
   refine Answered.safe_of (r := r) (K := fun κ => κ.pick = k) (fun p hp hpk => ?_) κ hw hk
-  obtain ⟨_, hb⟩ := t.unit hp
   have := List.all_eq_true.1 h p hp
-  exact (hb.noFault (by simpa [hpk] using this)).only fun _ _ => .inl
+  exact ((t p hp).noFault (r.read.asked hp) (by simpa [hpk] using this)).only fun _ _ => .inl
 
 theorem NoModel.break_sound {r : Answered T} {g : FaultTarget}
     (nm : NoModel r.sv (breakCube r.sv.L r.sv.v r.sv.senv g) (r.breakDead g))
@@ -244,9 +243,9 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       have ht : (rd.prefixes[j]'hjd).1 = (rs ⟨j, by omega⟩).tab :=
         (rd.prefixes_tab ⟨j, hjd⟩).trans (congrArg Build.tab (rs ⟨j, by omega⟩).eq)
       let goals := cubeGoals s _ ht C q
-      let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre goals else
-        match ← solver.askOrSplit pre goals with
-        | some (a, _) => pure a
+      let answer ← if hj : j = 0 then askPrefixed solver.runKeyed pre goals else
+        match ← askOrSplit solver.runKeyed pre goals with
+        | some a => pure a
         | none => return .ok ⟨ps, .split (by omega)⟩
       let rejected (why : String) : CubeAnswer α (ps.1.length < d) := .open (.unreadModel s!"a solver model {why}")
       match answer with
@@ -306,7 +305,7 @@ end
 inductive Searched {c : CheckedSpec T W} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv} (hc : cube = reachCube s.L s.v s.senv g)
     (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
-  | brk (g : FaultTarget) {o : Only} (read : ServiceRead s o) {cube : CubeFn s.L s.v s.senv}
+  | brk (g : FaultTarget) {o : Only s.v} (read : ServiceRead s o) {cube : CubeFn s.L s.v s.senv}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L s.v s.senv g) (hd : dead = Answered.breakDead ⟨s, o, read⟩ g)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
@@ -332,19 +331,17 @@ def searchStage (r : Session) (e : Explored r.spec.checked) :
   let c := r.spec.checked
   let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
-  let asked : Batch (Array ((run : ServiceTargets c) × Array (Except String (JudgedTarget run.sv.v)))) :=
+  let asked : Batch (Array (ServiceTargets c)) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1
-    let mut batch : Batch (Array ((run : ServiceTargets c) × Array (Except String (JudgedTarget run.sv.v)))) :=
-      pure #[]
+    let mut batch : Batch (Array (ServiceTargets c)) := pure #[]
     for run in e.services do
       let sv := run.sv
       let v := sv.v
       let L := sv.L
       let taken := run.targets.filter (·.flow matches .toSearch ..)
-      let unchanged (t : JudgedTarget v) : IO (Except String (JudgedTarget v)) := pure (.ok t)
       if taken.isEmpty then
-        batch := (fun xs rs => xs.push ⟨run, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
+        batch := (·.push run) <$> batch
         continue
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd r.program res.target) (e : Later res.target) :
@@ -363,21 +360,11 @@ def searchStage (r : Session) (e : Explored r.spec.checked) :
               (fun B ps => breakCube_some ps.2 B) (Answered.breakDead ⟨sv, run.o, run.read⟩ g)
               (Built.of (breakTrace (c.checked v sv.mem) g))).map fun res => searched (.brk g run.read rfl rfl res) o p e
         | ⟨⟨.deadline _, _⟩, .toSearch _ h _, _⟩ => absurd rfl (Target.route_search h _)
-        | t => unchanged t
-      batch := (fun xs rs => xs.push ⟨run, rs⟩) <$> batch <*>
-        Batch.all (run.targets.toArray.map job)
+        | t => return .ok t
+      batch := (fun xs ts => xs.push { run with targets := ts.toList }) <$> batch <*> Batch.all (run.targets.toArray.map job)
     batch.start pool⟩
-  let some results ← runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ asked
+  let some services ← runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ asked
     | return none
-  let mut services : Array (ServiceTargets c) := #[]
-  for ⟨run, rs⟩ in results do
-    let mut targets : Array (JudgedTarget run.sv.v) := #[]
-    for res in rs do
-      let t ← match res with
-        | .ok r => pure r
-        | .error m => return ← stop m
-      targets := targets.push t
-    services := services.push { run with targets := targets.toList }
   return some services.toList
 
 end Tazuna.Cli

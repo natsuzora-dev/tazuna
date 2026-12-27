@@ -29,10 +29,8 @@ structure CheckedService (c : CheckedSpec T W) where
   /-- Holds the service's pending shapes and layout table. -/
   lf : LayoutFacts v
   b : BoundsV T Nat v.data
-  sl : Slots v
-  sl_eq : sl = .ofBounds lf b
   L : Layout T
-  L_eq : L = Layout.ofService lf sl
+  L_eq : L = Layout.ofService lf (.ofBounds lf b)
   senv : ServiceEnv L v lf
   /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
   init : initFits L lf = true

@@ -762,9 +762,6 @@ theorem Multi.map_iff {f : β → α} {f' : β' → α'} {g' : α' → β'} (hfg
   · rintro ⟨zs, h, hz⟩
     exact ⟨zs.map f', forall2_map_iff.2 h, hz.map f'⟩
 
-theorem Multi.map_left_iff {r : α → β' → Prop} {f : β → α} {xs : List β} {ys : List β'} : Multi r (xs.map f) ys ↔ Multi (fun a b => r (f a) b) xs ys :=
-  exists_congr fun _ => and_congr forall2_map_left_iff Iff.rfl
-
 end Up
 
 theorem forall2_congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a b ↔ r' a b) :

@@ -1129,13 +1129,5 @@ def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked v) (coded
     (a.poseWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.target⟩ fun _ hx =>
       List.mem_singleton.1 hx ▸ E.val.trigger.valid).addVar v.event senv.inputs.trigger.sort⟩
 
-/-- The questions built after any copy of the step's ask are those built after the ask itself. -/
-theorem deadlineQuestions_ask [Runnable v] {lf : LayoutFacts v} (chk : Checked v) (coded : StateCoded L lf)
-    (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
-    (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
-    (a : StepAsk L v lf inp.kind) (ha : stepAsk L v senv chk coded inp = a) :
-    deadlineQuestions L chk coded senv deadline dc hdc inp a ha = deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl := by
-  subst ha; rfl
-
 end
 end Tazuna.Smt

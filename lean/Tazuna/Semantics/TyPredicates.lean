@@ -179,12 +179,6 @@ include hT
 theorem Ty.sorted_le {t : Ty} (h : t.within T.has = true) : Ty.sorted T' t = Ty.sorted T t :=
   TyAlg.foldBy_le hT _ _ h
 
-theorem Ty.isPlain_le {t : Ty} (h : t.within T.has = true) : Ty.isPlain T' t = Ty.isPlain T t := TyAlg.foldBy_le hT _ _ h
-
-theorem Ty.encodes_le {t : Ty} (h : t.within T.has = true) : Ty.encodes T' t = Ty.encodes T t := TyAlg.foldBy_le hT _ _ h
-
-theorem Ty.orderable_le {t : Ty} (h : t.within T.has = true) : Ty.orderable T' t = Ty.orderable T t := TyAlg.foldBy_le hT _ _ h
-
 theorem Ty.keysKeyable_le {t : Ty} (h : t.within T.has = true) : Ty.keysKeyable T' t = Ty.keysKeyable T t :=
   congrArg Prod.snd (TyAlg.foldBy_le hT _ _ h)
 

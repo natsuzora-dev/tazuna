@@ -1,4 +1,3 @@
-import Tazuna.Cli.UnitRecord
 import SmtCheck.Sizes
 
 open Tazuna Tazuna.Ir Tazuna.Smt
@@ -470,13 +469,12 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let conf ← IO.ofExcept (({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : TreeScript).keyed header)
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
-  let asked (s : Solver) (abs : Keyed) : IO (Option (Answer × Keyed)) :=
-    s.overApprox [] [.bool] [] abs (fun _ => conf)
+  let asked (s : Solver) (abs : Keyed) : IO (Option Answer) := overApprox s.runKeyed [] [.bool] [] abs (fun _ => conf)
   match ← asked crashed conf with
-  | some (.failed _, _) => pure ()
+  | some (.failed _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
   match ← asked crashed abs with
-  | some (.failed _, _) => pure ()
+  | some (.failed _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
   let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
   match ← memout.runKeyed conf with
@@ -486,22 +484,31 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
-def recordCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
+/-- `Solver.recallStages` gives a question's answer and count of scripts as asking it did. Where an answer file is
+damaged or missing it gives none, and asking again writes a damaged file anew. -/
+def recallCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let sat : TreeScript := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : TreeScript := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
-  let send (script : TreeScript) := do solver.send none (← IO.ofExcept (script.prefixed solver.header))
-  let (a, e) ← send sat
-  let (b, f) ← send unsat
-  let record : Cli.UnitRecord Entry := { faults := some [(none, f), (some "g", e)], deadlines := [], shows := ∅ }
-  (Cli.UnitRecord.place solver.z3 "0").write (record.text "0")
+  let cache := Dir.BuildFile.scripts.place.path.withFileName "prove-cache"
   let mut ok := true
-  let read : IO (Option (List (Option String × Option Answer))) := do
-    return (← Cli.UnitRecord.load solver "0").faults.map (·.map fun (n, k) => (n, k.map (·.2)))
-  unless a matches .sat _ && b matches .unsat do IO.println s!"smt-check: record: {repr a} and {repr b}"; ok := false
-  unless reprStr (← read) == reprStr (some [(none, some b), (some "g", some a)]) do IO.println "smt-check: record: other answers read back"; ok := false
-  if let some ⟨_, .file k⟩ := e then IO.FS.removeFile (Dir.BuildFile.answer solver.z3.digest (.of k.key)).place.path
-  unless reprStr (← read) == reprStr (some [(none, some b), (some "g", none)]) do IO.println "smt-check: record: an answer without its file"; ok := false
-  unless (← Cli.UnitRecord.load solver "1").faults.isNone do IO.println "smt-check: record: one under another key"; ok := false
+  for (script, want) in [(sat, "sat"), (unsat, "unsat")] do
+    let q ← IO.ofExcept (script.prefixed solver.header)
+    unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} before it was asked"; ok := false
+    let before ← solver.scripts.get
+    let a ← askStages solver.runKeyed none fun _ => q
+    let asked := (← solver.scripts.get) - before
+    unless (match a with | .sat _ => "sat" | .unsat => "unsat" | _ => "") == want do IO.println s!"smt-check: recall: {want} answered {repr a}"; ok := false
+    unless reprStr (← solver.recallStages none fun _ => q) == reprStr (some (a, asked)) do
+      IO.println s!"smt-check: recall: {want} read back otherwise"; ok := false
+    for (damage, bytes) in [("cut short", "sat".toUTF8), ("not UTF-8", ⟨#[0xFF]⟩)] do
+      for file in ← cache.walkDir do
+        unless ← file.isDir do IO.FS.writeBinFile file bytes
+      unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} from a file {damage}"; ok := false
+      let again ← askStages solver.runKeyed none fun _ => q
+      unless reprStr again == reprStr a && (← solver.recallStages none fun _ => q).isSome do
+        IO.println s!"smt-check: recall: {want} asked over a file {damage} came to {repr again}"; ok := false
+    IO.FS.removeDirAll cache
+    unless (← solver.recallStages none fun _ => q).isNone do IO.println s!"smt-check: recall: {want} without its file"; ok := false
   return ok
 
 /-- On Windows a deleted file keeps its name while another process still holds it, so a script's name is never reused,
@@ -609,7 +616,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks (s : Steps) : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck s,
-   fun _ => ownKindsCheck s, recordCheck, fun _ => scratchCheck, fun _ => writeCheck]
+   fun _ => ownKindsCheck s, recallCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
 prints that release's version. -/

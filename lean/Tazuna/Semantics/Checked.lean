@@ -60,36 +60,6 @@ theorem shapeFields_within {sh : PendingShape T v.declared v.event} (hsh : sh �
   obtain ⟨m, hm, rfl⟩ := key_of_requester_field hsh ht
   exact (hv.decl.machines m hm).1
 
-theorem stateTys_within : ∀ t ∈ v.stateTys, t.within T.has = true := by
-  intro t ht
-  simp only [ServiceIn.stateTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
-  rcases ht with ((rfl | ⟨m, hm, rfl⟩) | ht) | rfl | rfl
-  · exact hv.decl.data
-  · exact Ty.within_table.2 (hv.decl.machines m hm)
-  · obtain ⟨sh, hsh, ht⟩ := List.mem_flatMap.1 ht
-    exact shapeFields_within hv hsh t ht
-  · exact hv.decl.event
-  · exact hv.decl.caller
-
-theorem wireTys_within : ∀ t ∈ v.wireTys, t.within T.has = true := by
-  intro t ht
-  simp only [ServiceIn.wireTys, ServiceIn.lineTypes, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at ht
-  rcases ht with ((⟨x, ((((rfl | rfl) | ⟨c, hc, rfl | rfl⟩) | ⟨q, hq, rfl | rfl⟩) | ⟨c, hc, rfl | rfl⟩) | ⟨q, hq, rfl | rfl⟩, rfl⟩ | ⟨s, hs, rfl⟩) |
-    ⟨x, hx, ht⟩) | ⟨m, hm, rfl⟩
-  · exact hv.decl.caller
-  · exact hv.decl.event
-  · exact (hv.command hc).1
-  · exact (hv.command hc).2
-  · exact (hv.query hq).1
-  · exact (hv.query hq).2
-  · exact (hv.ownCommand hc).1
-  · exact (hv.ownCommand hc).2
-  · exact (hv.ownQuery hq).1
-  · exact (hv.ownQuery hq).2
-  · exact hv.decl.subscriptions s hs
-  · exact hv.declared x hx t ht
-  · exact (hv.decl.machines m hm).1
-
 end
 
 structure Checked (v : ServiceV T) : Prop where

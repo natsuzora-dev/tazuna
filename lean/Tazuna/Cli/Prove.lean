@@ -14,7 +14,6 @@ import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Semantics.FaultCover
 import Tazuna.Cli.ProveRead
-import Tazuna.Cli.UnitRecord
 
 namespace Tazuna.Cli
 
@@ -103,7 +102,9 @@ def Options.keeps (o : Options) (service : ServiceV T) (target : Target) : Bool 
   | some p => p.isPrefixOf (targetId service target)
   | none => true
 
-def Options.keeping (o : Options) (service : ServiceV T) : Only := ⟨o.keeps service⟩
+def Options.keeping (o : Options) (service : ServiceV T) : Only service where
+  keeps := o.keeps service
+  shown := ⟨_, rfl⟩
 
 inductive SafetyTarget (v : ServiceV T) where
   | fault (g : FaultTarget)
@@ -193,39 +194,26 @@ end
 section
 variable {c : CheckedSpec T W}
 
-structure UnitAsked (sv : CheckedService c) (k : StepKind sv.v) where
-  u : StepUnit
-  eq : u = sv.unit k
-  a : u.Asked
+variable (sv : CheckedService c) (inp : SymInput sv.lf sv.senv.nT) (here : InputStep)
 
-namespace UnitAsked
-variable {sv : CheckedService c} {k : StepKind sv.v} (x : UnitAsked sv k)
-
-def of (sv : CheckedService c) (k : StepKind sv.v) (hk : k.writes = true) : Except String (UnitAsked sv k) := do
-  let u : {u // u = sv.unit k} := ⟨_, rfl⟩
-  return ⟨u.1, u.2, ← u.1.ask (by rw [u.2]; exact (k.writes_unit _).trans hk)⟩
-
-def deadlineIndex (j : Fin sv.v.deadlines.length) : Fin x.a.codes.1.size :=
-  j.cast (by rw [x.a.codes_size, x.eq]; exact (sv.deadlines_unit k).symm)
-
-def cexOf (here : InputStep) (g : FaultTarget) (vs : List (Nat × Val)) : Except String (QuestionAnswer LineOf.Cex) :=
-  let v := x.u.v
+def cexOf (g : FaultTarget) (vs : List (Nat × Val)) : Except String (QuestionAnswer LineOf.Cex) :=
+  let v := sv.v
   let M := modelOf vs
-  let S := StateIn.vars (L := x.a.L) (v := v) (t := .empty) 0
-  match hS : S.val.val.decode S.tab M x.a.L x.a.lf, x.a.inp.decode M x.a.L x.u.sound.checked.callerStructureFree with
+  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty) 0
+  match hS : S.val.val.decode S.tab M sv.L sv.lf, inp.decode M sv.L sv.callerStructureFree with
   | some s, some i => match hr : ctiRejected v g s i with
     | some why => .ok (rejectedModel why)
-    | none => .ok (.model ((stepCex v x.u.sound.checked s (decode_inv hS) i (ctiRejected_matched v hr)).run' {}))
+    | none => .ok (.model ((stepCex v sv.sound.checked s (decode_inv hS) i (ctiRejected_matched v hr)).run' {}))
   -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
   | _, _ => .error s!"a model of {here.text} does not decode"
 
-def deadlineCexOf (here : InputStep) (j : Fin sv.v.deadlines.length) (vs : List (Nat × Val)) : Except String (QuestionAnswer DeadlineShown) :=
-  let v := x.u.v
-  let deadline := x.a.codes.1[x.deadlineIndex j].1
+def deadlineCexOf (j : Fin sv.v.deadlines.length) (vs : List (Nat × Val)) : Except String (QuestionAnswer DeadlineShown) :=
+  let v := sv.v
+  let deadline := v.deadlines[j]
   let M := modelOf vs
-  let S := StateIn.vars (L := x.a.L) (v := v) (t := .empty) 0
-  match hS : S.val.val.decode S.tab M x.a.L x.a.lf, x.a.inp.decode M x.a.L x.u.sound.checked.callerStructureFree,
-      decodeV (T := x.u.program) x.a.L v.event (M.vars (trigVar x.a.inp)) with
+  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty) 0
+  match hS : S.val.val.decode S.tab M sv.L sv.lf, inp.decode M sv.L sv.callerStructureFree,
+      decodeV (T := T) sv.L v.event (M.vars (trigVar inp)) with
   | some s, some i, some tr =>
     let tr := Ty.down _ v.event_isStructureFree tr
     match hb : deadline.breaks s i tr with
@@ -234,87 +222,57 @@ def deadlineCexOf (here : InputStep) (j : Fin sv.v.deadlines.length) (vs : List 
       let hm := fun h => nomatch hb.symm.trans (deadline.breaks_quiet tr (step_unmatched_quiet v h).1
         (by rw [(step_unmatched_quiet v h).2]) (by rw [(step_unmatched_quiet v h).2]))
       let shown : Show (LineOf.Cex × CanonicalWire) := do
-        let cex ← stepCex v x.u.sound.checked s (decode_inv hS) i hm
-        let trw ← wireOf v.event (wire_encodes x.u.sound.checked (ServiceIn.wire_of_line (what := "event")
+        let cex ← stepCex v sv.sound.checked s (decode_inv hS) i hm
+        let trw ← wireOf v.event (wire_encodes sv.sound.checked (ServiceIn.wire_of_line (what := "event")
           (by simp [v, ServiceIn.lineTypes]))) tr
         pure (cex, trw)
       let (cex, trigger) := shown.run' {}
       .ok (.model (cex, if (b :: bs).any (·.waiting) then some trigger else none, b :: bs))
   | _, _, _ => .error s!"a model of {here.text} does not decode"
 
-end UnitAsked
-
-def _root_.Tazuna.Ir.FaultTarget.recordId (g : FaultTarget) : String := (Target.fault g).idInService
-
-def _root_.Tazuna.Ir.BehaviorTarget.recordId (g : BehaviorTarget) : String := (Target.behavior g).idInService
-
-/-- A kind of step as prove asks about it: what the cache keeps under its unit's key, and the unit, made where a question is sent or a
-model is read. -/
-structure KindSource (sv : CheckedService c) (asker : Asker) (k : StepKind sv.v) where
-  key : KeyOf (sv.unitParts k) asker
-  known : UnitRecord UnitRecord.Known
-  unit : Thunk (Except String (UnitAsked sv k))
-  /-- The question whether the step shows a behavior target, by the target's id: none where its terms show it unsat. Made together. -/
-  shows : Thunk (Except String (Std.HashMap String (Option Posed)))
-
-def KindSource.of (sv : CheckedService c) (asker : Asker) (behaviors : List BehaviorTarget) (solver : Solver) (k : StepKind sv.v)
-    (hk : k.writes = true) (key : KeyOf (sv.unitParts k) asker) : IO (KindSource sv asker k) := do
-  let unit := Thunk.mk fun _ => UnitAsked.of sv k hk
-  return { key, known := ← UnitRecord.load solver key.text, unit
-           shows := .mk fun _ => unit.get.map fun x =>
-             .ofList ((behaviors.map (·.recordId)).zip (showsAsks x.a.L behaviors x.a.inp x.a.step.1)) }
-
-namespace KindSource
-variable {sv : CheckedService c} {asker : Asker} {k : StepKind sv.v} (src : KindSource sv asker k) (o : Only)
-
-abbrev FaultAsked : Type := (g? : Option FaultTarget) × Kept (o.asks g?) Asked
-
-def knownFaults (target? : String → Option FaultTarget) : Option (List (FaultAsked o)) := do
-  (← src.known.faults).mapM fun (id?, known?) => do
-    let g? ← match id? with
-      | none => some none
-      | some id => some <$> target? id
-    if hk : o.asks g? = true then return ⟨g?, .of hk (.known (← known?).1 (← known?).2)⟩
-    else return ⟨g?, .skip (by simpa using hk)⟩
-
-def faults (target? : String → Option FaultTarget) : Except String (List (FaultAsked o)) :=
-  match src.knownFaults o target? with
-  | some qs => .ok qs
-  | none => do
-    let x ← src.unit.get
-    let env := x.a.step.1.toQuestionEnv
-    let targets := env.prefixes asker.header
-    return x.a.qs.1.2.mapIdx fun i q =>
-      if hk : o.asks q.target = true then
-        ⟨q.target, .of hk <| match src.known.fault? i (q.target.map (·.recordId)) with
-          | some (e, a) => .known e a
-          | none => if q.goalFalse then .known .unsatUnsent .unsat else .send (.kind env asker.header ⟨targets, rfl⟩ q.request)⟩
-      else ⟨q.target, .skip (by simpa using hk)⟩
-
-def faultAnswer (here : InputStep) : (g? : Option FaultTarget) → Smt.Answer → Except String (QuestionAnswer (StepShown g?))
+def faultAnswer : (g? : Option FaultTarget) → Smt.Answer → Except String (QuestionAnswer (StepShown g?))
   | none => questionAnswerOf fun _ => .ok (.model ())
-  | some g => questionAnswerOf fun vs => do (← src.unit.get).cexOf here g vs
+  | some g => questionAnswerOf (cexOf sv inp here g)
 
-def deadline (j : Fin sv.v.deadlines.length) : Except String (DeadlinePair Asked) :=
-  match src.known.deadline sv.v.deadlines[j].name with
-  | ⟨some (e, a), some (e', a')⟩ => .ok ⟨.known e a, .known e' a'⟩
-  | known => do
-    let x ← src.unit.get
-    let qs := x.a.deadline (x.deadlineIndex j)
-    let asked (known? : Option UnitRecord.Known) (s : Posed) : Asked := match known? with
-      | some (e, a) => .known e a
-      | none => .send (.own s asker.header)
-    return ⟨asked known.bound qs.bound, asked known.target qs.target⟩
+end
 
-def behavior (id : String) : Except String Asked :=
-  match src.known.shows[id]? with
-  | some (e, a) => .ok (.known e a)
-  | none => do match (← src.shows.get)[id]? with
-    | some (some s) => return .send (.own s asker.header)
-    | some none => return .known .unsatUnsent .unsat
-    | none => .error s!"no question whether a step shows {id}"
+section
+variable {c : CheckedSpec T W} {sv : CheckedService c} {o : Only sv.v}
 
-end KindSource
+/-- Prove's questions at one input, each answered where the cache keeps its answer. -/
+structure InputAsked (sv : CheckedService c) (o : Only sv.v) (inp : SymInput sv.lf sv.senv.nT) where
+  step : InputStep
+  faults : List ((g? : Option FaultTarget) × Kept (o.asks g?) Asked)
+  deadlines : PerItem (fun j => Kept (o.keeps (.deadline sv.v.deadlines[j].name)) (Asked × Asked)) (List.finRange sv.v.deadlines.length)
+  shows : PerItem (fun _ => Asked) o.shown.1
+
+/-- The input's terms are built here, and only a question still to be sent holds them after. -/
+def InputAsked.of (solver : Solver) (sv : CheckedService c) (o : Only sv.v) (inp : SymInput sv.lf sv.senv.nT) (step : InputStep) :
+    IO (InputAsked sv o inp) := do
+  let a := stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp
+  let header := solver.header
+  let shared : {p : a.toQuestionEnv.Prefixes // p = a.toQuestionEnv.prefixes header} := ⟨_, rfl⟩
+  return {
+    step
+    faults := ← (questionsOf sv.L sv.v sv.senv inp a).2.mapM fun q => return ⟨q.target, ← Kept.make _ fun _ =>
+      if q.goalFalse then pure (.known 0 .unsat) else Asked.of solver (.kind a.toQuestionEnv header shared q.request)⟩
+    deadlines := ← PerItem.makeA _ fun j _ => Kept.make _ fun _ => do
+      let qs := sv.deadlineQuestions inp j a rfl
+      return (← Asked.of solver (.own qs.bound header), ← Asked.of solver (.own qs.target header))
+    shows := ← (PerItem.ofList _ _ (showsGoals_length o.shown.1 inp a)).mapA fun
+      | _, none => pure (.known 0 .unsat)
+      | _, some r => Asked.of solver (.goal a.toQuestionEnv header shared r) }
+
+def InputAsked.read {inp : SymInput sv.lf sv.senv.nT} (x : InputAsked sv o inp) : Batch (InputRead sv o inp) :=
+  InputRead.mk x.step <$>
+    x.faults.mapA (fun ⟨g?, q⟩ => (⟨g?, ·⟩) <$> q.mapA fun q => Batch.first [q] (faultAnswer sv inp x.step g?)) <*>
+    x.deadlines.mapA fun j qs => qs.mapA fun (bound, target) => Prod.mk <$>
+      Batch.first [bound] (questionAnswerOf fun _ => .ok (.model ())) <*> Batch.first [target] (questionAnswerOf (deadlineCexOf sv inp x.step j))
+
+def readService (kinds : PerItem (InputAsked sv o) sv.inputs) : Batch (ServiceRead sv o) :=
+  ServiceRead.mk <$> kinds.mapA (fun _ => InputAsked.read) <*>
+    (PerItem.collect (kinds.toSigma.map (·.2.shows))).mapA fun _ qs =>
+      Batch.first qs (questionAnswerOf fun _ => .ok (.model ()))
 
 end
 
@@ -328,10 +286,10 @@ inductive KindHolds where
   | withinBounds
 
 def Answered.KindBounded (r : Answered T) (K : InputKind) : Prop :=
-  ∀ p ∈ r.read.kinds.toSigma, p.1.inputKind r.sv.lf = K.unsplit → p.2.bound = .unsat
+  ∀ p ∈ r.read.kinds.toSigma, p.1.kind.inputKind r.sv.lf = K.unsplit → p.2.bound = .unsat
 
 def Answered.DeadlineBounded (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.length) : Prop :=
-  ∀ p ∈ r.read.kinds.toSigma, p.1.inputKind r.sv.lf = K.unsplit → (p.2.deadline j).status.bound = .unsat
+  ∀ p ∈ r.read.kinds.toSigma, p.1.kind.inputKind r.sv.lf = K.unsplit → (p.2.deadline j).status.bound = .unsat
 
 /-- What an input kind's proof on a target rests on: every step that takes inputs of the kind keeps the target. -/
 def Answered.KindBacked (r : Answered T) (K : InputKind) : SafetyTarget r.sv.v → KindHolds → Prop
@@ -411,11 +369,11 @@ inductive KindProof (r : Answered T) (K : InputKind) (q : SafetyTarget r.sv.v) w
   | proved (backed : r.Trusted → r.KindBacked K q .proved)
   | withinBounds (backed : r.Trusted → r.KindBacked K q .withinBounds)
 
-def FaultRead.about? {o : Only} (g : FaultTarget) : ((g? : Option FaultTarget) × FaultRead o g?) → Option (QuestionAnswer LineOf.Cex)
+def FaultRead.about? {v : ServiceV T} {o : Only v} (g : FaultTarget) : ((g? : Option FaultTarget) × FaultRead o g?) → Option (QuestionAnswer LineOf.Cex)
   | ⟨some g', a⟩ => if g' = g then Kept.get? a else none
   | ⟨none, _⟩ => none
 
-theorem FaultRead.status_about {o : Only} {g : FaultTarget} :
+theorem FaultRead.status_about {v : ServiceV T} {o : Only v} {g : FaultTarget} :
     ∀ {p : (g? : Option FaultTarget) × FaultRead o g?}, p.1 = some g → Kept.status p.2 = QuestionAnswer.status? (FaultRead.about? g p)
   | ⟨some g', a⟩, h => by
     cases h
@@ -454,12 +412,12 @@ variable (r : Answered T)
 /-- The answers to the fault target's questions at the steps that take inputs of the kind `K`, in the steps' order. -/
 def faultAnswers (K : InputKind) (g : FaultTarget) : List (InputStep × QuestionAnswer LineOf.Cex) :=
   r.read.kinds.toSigma.flatMap fun p =>
-    if p.1.inputKind r.sv.lf = K.unsplit then (p.2.faults.filterMap (FaultRead.about? g)).map (p.2.step, ·) else []
+    if p.1.kind.inputKind r.sv.lf = K.unsplit then (p.2.faults.filterMap (FaultRead.about? g)).map (p.2.step, ·) else []
 
 def deadlineAnswers (K : InputKind) (j : Fin r.sv.v.deadlines.length) :
     List (InputStep × (QuestionAnswer Unit × QuestionAnswer DeadlineShown)) :=
   r.read.kinds.toSigma.flatMap fun p =>
-    if p.1.inputKind r.sv.lf = K.unsplit then (Kept.get? (p.2.deadline j)).toList.map (p.2.step, ·) else []
+    if p.1.kind.inputKind r.sv.lf = K.unsplit then (Kept.get? (p.2.deadline j)).toList.map (p.2.step, ·) else []
 
 /-- The answers to the deadline's target questions at the steps that take inputs of the kind `K`. -/
 def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (InputStep × QuestionAnswer DeadlineShown) :=
@@ -467,19 +425,19 @@ def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (In
 
 variable {r}
 
-theorem mem_faultAnswers {K : InputKind} {g : FaultTarget} {p : (k : StepKind r.sv.v) × KindRead r.sv r.o k} (hp : p ∈ r.read.kinds.toSigma)
-    (he : p.1.inputKind r.sv.lf = K.unsplit) {q} (hq : q ∈ p.2.faults) {a : QuestionAnswer LineOf.Cex}
+theorem mem_faultAnswers {K : InputKind} {g : FaultTarget} {p : (inp : SymInput r.sv.lf r.sv.senv.nT) × InputRead r.sv r.o inp} (hp : p ∈ r.read.kinds.toSigma)
+    (he : p.1.kind.inputKind r.sv.lf = K.unsplit) {q} (hq : q ∈ p.2.faults) {a : QuestionAnswer LineOf.Cex}
     (ha : FaultRead.about? g q = some a) : (p.2.step, a) ∈ r.faultAnswers K g :=
   List.mem_flatMap.2 ⟨p, hp, by simp only [he, ↓reduceIte]; exact List.mem_map.2 ⟨a, List.mem_filterMap.2 ⟨q, hq, ha⟩, rfl⟩⟩
 
-theorem mem_deadlineAnswers {K : InputKind} {j : Fin r.sv.v.deadlines.length} {p : (k : StepKind r.sv.v) × KindRead r.sv r.o k}
-    (hp : p ∈ r.read.kinds.toSigma) (he : p.1.inputKind r.sv.lf = K.unsplit) {x}
+theorem mem_deadlineAnswers {K : InputKind} {j : Fin r.sv.v.deadlines.length} {p : (inp : SymInput r.sv.lf r.sv.senv.nT) × InputRead r.sv r.o inp}
+    (hp : p ∈ r.read.kinds.toSigma) (he : p.1.kind.inputKind r.sv.lf = K.unsplit) {x}
     (hx : Kept.get? (p.2.deadline j) = some x) : (p.2.step, x) ∈ r.deadlineAnswers K j :=
   List.mem_flatMap.2 ⟨p, hp, by simp only [he, ↓reduceIte, hx]; exact List.mem_singleton_self _⟩
 
 theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
-    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {p : (k : StepKind r.sv.v) × KindRead r.sv r.o k}
-    (hp : p ∈ r.read.kinds.toSigma) (he : p.1.inputKind r.sv.lf = K.unsplit) : p.2.targetUnsat g = true := by
+    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {p : (inp : SymInput r.sv.lf r.sv.senv.nT) × InputRead r.sv r.o inp}
+    (hp : p ∈ r.read.kinds.toSigma) (he : p.1.kind.inputKind r.sv.lf = K.unsplit) : p.2.targetUnsat g = true := by
   refine List.all_eq_true.2 fun q hq => ?_
   by_cases hg : q.1 = some g
   · have hs := FaultRead.status_about hg
@@ -493,7 +451,7 @@ theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
       simp [hs, ha, this, QuestionAnswer.status?, QuestionAnswer.status]
   · simp [hg]
 
-theorem deadline_read {W : NodeRef → Prop} {c : CheckedSpec T W} {o : Only} {sv : CheckedService c} {k : StepKind sv.v} (kr : KindRead sv o k) {j : Fin sv.v.deadlines.length}
+theorem deadline_read {W : NodeRef → Prop} {c : CheckedSpec T W} {sv : CheckedService c} {o : Only sv.v} {inp : SymInput sv.lf sv.senv.nT} (kr : InputRead sv o inp) {j : Fin sv.v.deadlines.length}
     (hk : o.keeps (.deadline sv.v.deadlines[j].name) = true) :
     ∃ b t, Kept.get? (kr.deadline j) = some (b, t) ∧ (kr.deadline j).status = ⟨b.status, t.status⟩ :=
   have hx := Kept.get?_of_true hk (kr.deadline j)
@@ -508,8 +466,7 @@ def faultProof (r : Answered T) (K : InputKind) (g : FaultTarget)
   have safe (t : r.Trusted) {A : State r.sv.v → Input r.sv.v → Prop}
       (hA : ∀ s x, A s x → StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) : r.Safe (r.Takes K) A (NoFault g) :=
     Answered.safe_of fun p hp hK =>
-      let ⟨_, h⟩ := t.unit hp
-      (h.noFault (Answered.targetUnsat_of hk hu hp hK)).only fun s x ha =>
+      ((t p hp).noFault (r.read.asked hp) (Answered.targetUnsat_of hk hu hp hK)).only fun s x ha =>
         (hA s x ha).imp_right fun hb => by simpa using List.all_eq_true.1 hb p hp
   if hb : r.read.boundsUnsat = true ∧ r.fits = true then
     .proved fun t => ⟨r.bounded_of t hb, safe t fun _ _ _ => .inr hb.1⟩
@@ -526,24 +483,23 @@ trigger, else within them. -/
 def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.length)
     (hk : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true) (hu : ∀ a ∈ r.deadlineAnswers K j, a.2.2 = .unsat) :
     KindProof r K (.deadline j) :=
-  have target {p} (hp : p ∈ r.read.kinds.toSigma) (he : p.1.inputKind r.sv.lf = K.unsplit) : (p.2.deadline j).status.target = .unsat := by
+  have target {p} (hp : p ∈ r.read.kinds.toSigma) (he : p.1.kind.inputKind r.sv.lf = K.unsplit) : (p.2.deadline j).status.target = .unsat := by
     obtain ⟨b, t, hx, hs⟩ := Answered.deadline_read p.2 hk
     have : t = .unsat := hu _ (Answered.mem_deadlineAnswers hp he hx)
     simp [hs, this, QuestionAnswer.status]
   have safe (t : r.Trusted) {b d : Prop}
-      (hb : ∀ p ∈ r.read.kinds.toSigma, r.Takes K p.1 → b → p.2.bound = .unsat)
-      (hd : ∀ p ∈ r.read.kinds.toSigma, r.Takes K p.1 → d → (p.2.deadline j).status.bound = .unsat) :
+      (hb : ∀ p ∈ r.read.kinds.toSigma, r.Takes K p.1.kind → b → p.2.bound = .unsat)
+      (hd : ∀ p ∈ r.read.kinds.toSigma, r.Takes K p.1.kind → d → (p.2.deadline j).status.bound = .unsat) :
       r.Safe (r.Takes K) (fun s x => (StepFits r.sv.L r.sv.v s x ∨ b) ∧ (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ d))
         (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) :=
     Answered.safe_of fun p hp hK =>
-      let ⟨_, h⟩ := t.unit hp
-      h.keepsDeadline (target hp hK) (hb p hp hK) (hd p hp hK)
+      (t p hp).keepsDeadline (r.read.asked hp) (target hp hK) (hb p hp hK) (hd p hp hK)
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ deadlineLeft (r.read.deadline j) = false ∧
-      r.read.kinds.toSigma.all fun p => p.1.inputKind r.sv.lf != K.unsplit || (p.2.deadline j).status.bound == .unsat then
+      r.read.kinds.toSigma.all fun p => p.1.kind.inputKind r.sv.lf != K.unsplit || (p.2.deadline j).status.bound == .unsat then
     .proved fun t => ⟨r.bounded_of t ⟨hb.1, hb.2.1⟩,
       (safe t (b := True) (d := True) (fun p hp _ _ => by simpa using List.all_eq_true.1 hb.1 p hp) fun p hp he _ => by
         have := List.all_eq_true.1 hb.2.2.2 p hp
-        rw [show p.1.inputKind r.sv.lf = K.unsplit from he] at this
+        rw [show p.1.kind.inputKind r.sv.lf = K.unsplit from he] at this
         simpa using this).only fun _ _ _ => ⟨.inr trivial, .inr trivial⟩⟩
   else .withinBounds fun t => safe t (fun p hp hK h => h p hp hK) fun p hp hK h => h p hp hK
 
@@ -708,21 +664,11 @@ structure JudgedTarget (v : ServiceV T) extends Aimed v where
 
 structure ServiceTargets (c : CheckedSpec T W) where
   sv : CheckedService c
-  o : Only
+  o : Only sv.v
   read : ServiceRead sv o
   targets : List (JudgedTarget sv.v)
 
-/-- The two programs a run takes answers from, hashed while the spec loads: each hash reads a file of many megabytes. -/
-structure Programs where
-  engineHash : Task (Except IO.Error String)
-  solver : Task (Except IO.Error Solver)
-
-def Programs.start : IO Programs :=
-  return ⟨← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath)),
-    ← IO.asTask (prio := .dedicated) Solver.find⟩
-
 structure Session where
-  engineHash : Task (Except IO.Error String)
   checked : CheckedRoot
   cm : CheckedModel checked.spec
   opts : Options
@@ -879,7 +825,7 @@ theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st =
     (h : st ∈ meetingStatuses g r.read.statuses) (hw : r.o.keeps (.fault g) = true) :
     r.opens (.fault g) ≠ [] := by
   obtain ⟨p, hp, q, hq, hg, hs⟩ := of_meeting h
-  obtain ⟨K, hKl, he⟩ := p.1.inputKind_listed (lf := r.sv.lf)
+  obtain ⟨K, hKl, he⟩ := p.1.kind.inputKind_listed (lf := r.sv.lf)
   have hab := FaultRead.status_about hg
   rw [hs] at hab
   obtain ⟨a, ha, hau⟩ : ∃ a, FaultRead.about? g q = some a ∧ a.status = st := by
@@ -924,7 +870,7 @@ theorem deadline_opens_of {j : Fin r.sv.v.deadlines.length} {st : DeadlineStatus
   obtain ⟨p, hp, rfl⟩ := h
   obtain ⟨b, t, hx, e⟩ := deadline_read p.2 hw
   rw [e] at hst
-  obtain ⟨K, hKl, he⟩ := p.1.inputKind_listed (lf := r.sv.lf)
+  obtain ⟨K, hKl, he⟩ := p.1.kind.inputKind_listed (lf := r.sv.lf)
   have hmem : (p.2.step, t) ∈ r.deadlineTargets K j := List.mem_map.2 ⟨_, mem_deadlineAnswers hp he hx, rfl⟩
   refine deadline_opened hKl hw ?_
   cases t with
@@ -939,8 +885,7 @@ theorem boundsUnsat_of (h : r.fits = true ∧ ∀ k ∈ r.read.statuses, k.bound
 theorem noFaults (t : r.Trusted) {g : FaultTarget} (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds) :
     r.AllSafe (fun s x => StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) (NoFault g) := by
   refine safe_of fun p hp _ => ?_
-  obtain ⟨_, hb⟩ := t.unit hp
-  exact (hb.noFault (KindRead.targetUnsat_of (faultVerdict_open h _ (List.mem_map_of_mem hp)))).only
+  exact ((t p hp).noFault (r.read.asked hp) (InputRead.targetUnsat_of (faultVerdict_open h _ (List.mem_map_of_mem hp)))).only
     fun _ _ => .imp_right fun hb => by simpa using List.all_eq_true.1 hb p hp
 
 theorem keepsDeadlines (t : r.Trusted) {j : Fin r.sv.v.deadlines.length}
@@ -948,9 +893,8 @@ theorem keepsDeadlines (t : r.Trusted) {j : Fin r.sv.v.deadlines.length}
     r.AllSafe (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
       (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ r.read.deadlineBoundsUnsat j = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) := by
   refine safe_of fun p hp _ => ?_
-  obtain ⟨_, hb⟩ := t.unit hp
   have hm : (p.2.deadline j).status ∈ r.read.deadline j := List.mem_map_of_mem hp
-  exact hb.keepsDeadline (deadlineVerdict_open h _ hm) (fun hb => by simpa using List.all_eq_true.1 hb p hp)
+  exact (t p hp).keepsDeadline (r.read.asked hp) (deadlineVerdict_open h _ hm) (fun hb => by simpa using List.all_eq_true.1 hb p hp)
     fun hd => by simpa using List.all_eq_true.1 hd _ hm
 
 /-- prove's verdict on a fault target `--only` keeps. -/
@@ -1010,36 +954,27 @@ def Answered.safetyRun (unproved : List Target) : SafetyTarget r.sv.v → Judged
         Flow.ofEnd (T := T) <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.deadlineEnd j hw
       else .omitted }
 
-def Answered.behaviorEnd (b : (g : BehaviorTarget) × BehaviorRead r.o g) (hm : b ∈ r.read.behaviors.toSigma) : ProveVerdict T (.behavior b.1) :=
-  match h : Kept.get? b.2 with
-  | none | some (.model _) => .notUnreachable rfl
-  | some (.undecided u) => .undecided ⟨[u.whole .prove], by simp⟩
-  | some .unsat =>
-    have hu : Kept.status b.2 = .unsat := by simp [Kept.status, h, QuestionAnswer.status?, QuestionAnswer.status]
-    have hq : b.1.byQuery = false := by
-      have : r.o.asksShown b.1 = true := by
-        cases e : r.o.asksShown b.1 with
-        | true => rfl
-        | false =>
-          have := Kept.get?_of_false e b.2
-          rw [h] at this
-          cases this
-      simpa using (Bool.and_eq_true_iff.1 this).1
+def Answered.behaviorEnd (g : BehaviorTarget) (hg : g ∈ r.o.shown.1) : ProveVerdict T (.behavior g) :=
+  match h : r.read.behaviors.find g hg with
+  | .model _ => .notUnreachable rfl
+  | .undecided u => .undecided ⟨[u.whole .prove], by simp⟩
+  | .unsat =>
+    have hq := r.o.not_byQuery hg
     have safe (t : r.Trusted) {F : Prop} (hF : F → r.read.boundsUnsat = true) :
-        r.AllSafe (fun s x => StepFits r.sv.L r.sv.v s x ∨ F) (Unshown b.1) :=
+        r.AllSafe (fun s x => StepFits r.sv.L r.sv.v s x ∨ F) (Unshown g) :=
       Answered.safe_of fun p hp _ =>
-        let ⟨_, hb⟩ := t.unit hp
-        hb.unshown hm hu hq fun hf => by simpa using List.all_eq_true.1 (hF hf) p hp
+        (t p hp).unshown (r.read.asked hp) (r.read.behaviors.find_mem g hg) (by rw [h]; rfl) hq fun hf => by simpa using List.all_eq_true.1 (hF hf) p hp
     if hb : r.read.boundsUnsat = true ∧ r.fits = true then
       .unreachable rfl r fun t => ⟨hq, r.bounded_of t hb, (safe t (F := True) fun _ => hb.1).only fun _ _ _ => .inr trivial⟩
     else
       .unreachableWithinBounds rfl r (fun t => ⟨hq, (safe t (F := False) False.elim).only fun _ _ => .inl⟩) r.gap
 
-def Answered.behaviorRuns (unproved : List Target) : List (JudgedTarget r.sv.v) :=
-  r.read.behaviors.toSigma.attach.map fun ⟨b, hb⟩ =>
-    { toAimed := ⟨.behavior b.1, ()⟩,
-      flow := if r.o.keeps (.behavior b.1) then
-        Flow.ofEnd (ProveEnd.of r.sv.v.timerAssumptions unproved (r.behaviorEnd b hb)) else .omitted }
+def Answered.behaviorRun (unproved : List Target) (g : BehaviorTarget) : JudgedTarget r.sv.v :=
+  { toAimed := ⟨.behavior g, ()⟩,
+    flow := if r.o.keeps (.behavior g) then
+      Flow.ofEnd <| ProveEnd.of r.sv.v.timerAssumptions unproved <|
+        if hg : g ∈ r.o.shown.1 then r.behaviorEnd g hg else .notUnreachable rfl
+      else .omitted }
 
 end
 
@@ -1048,88 +983,11 @@ structure ServiceJudged (c : CheckedSpec T W) where
   /-- Every target a fault of the service can break is one of its targets. -/
   faults : ∀ g ∈ faultTargetsOf run.sv.v, ∃ t ∈ run.targets, t.target = .fault g
 
-def judgeService {c : CheckedSpec T W} (sv : CheckedService c) (o : Only) (sr : ServiceRead sv o) : ServiceJudged c :=
+def judgeService {c : CheckedSpec T W} (sv : CheckedService c) (o : Only sv.v) (sr : ServiceRead sv o) : ServiceJudged c :=
   let r : Answered T := ⟨sv, o, sr⟩
   let unproved := r.unproved
-  { run := ⟨sv, o, sr, r.behaviorRuns unproved ++ (safetyTargetsOf sv.v).map (r.safetyRun unproved)⟩,
+  { run := ⟨sv, o, sr, (behaviorsOf sv.v).map (r.behaviorRun unproved) ++ (safetyTargetsOf sv.v).map (r.safetyRun unproved)⟩,
     faults := fun _ hg => ⟨_, List.mem_append_right _ (List.mem_map_of_mem (List.mem_append_left _ (List.mem_map_of_mem hg))), rfl⟩ }
-
-section
-variable {c : CheckedSpec T W} (sv : CheckedService c) (o : Only) (asker : Asker)
-
-structure KindCame (k : StepKind sv.v) where
-  read : KindRead sv o k
-  src : KindSource sv asker k
-  after : UnitRecord Entry
-
-def readKind (target? : String → Option FaultTarget) (step : InputStep) {k : StepKind sv.v} (src : KindSource sv asker k) :
-    Asks (Except String (KindCame sv o asker k)) :=
-  let fault : KindSource.FaultAsked o → Asks (Except String (((g? : Option FaultTarget) × FaultRead o g?) × Option Entry))
-    | ⟨g?, q⟩ =>
-      if hk : o.asks g? = true then
-        (fun (a, e) => return (⟨g?, .of hk (← src.faultAnswer step g? a)⟩, e)) <$> Asks.one (q.get hk)
-      else pure (.ok (⟨g?, .skip (by simpa using hk)⟩, none))
-  let deadline (j : Fin sv.v.deadlines.length) : Asks (Except String (DeadlineRead sv o j × DeadlinePair (Option Entry))) :=
-    if hk : o.keeps (.deadline sv.v.deadlines[j].name) = true then
-      match src.deadline j with
-      | .error m => pure (.error m)
-      | .ok ⟨b, t⟩ =>
-        (fun (b, e) (t, e') => return (.of hk (← questionAnswerOf (fun _ => .ok (.model ())) b,
-          ← questionAnswerOf (fun vs => do (← src.unit.get).deadlineCexOf step j vs) t), ⟨e, e'⟩)) <$> Asks.one b <*> Asks.one t
-    else pure (.ok (.skip (by simpa using hk), ⟨none, none⟩))
-  match src.faults o target? with
-  | .error m => pure (.error m)
-  | .ok qs =>
-    (fun fs ds => do
-      let fs ← fs
-      let ds ← ds
-      let old := src.known.entries
-      return {
-        read := ⟨step, fs.map (·.1), ds.map fun _ x => x.1⟩, src
-        after := { old with
-          faults := some (fs.mapIdx fun i (q, e) =>
-            let id? := q.1.map (·.recordId)
-            (id?, e <|> old.fault? i id?))
-          deadlines := ds.toSigma.map fun ⟨j, _, e⟩ =>
-            let name := sv.v.deadlines[j].name
-            (name, ⟨e.bound <|> (old.deadline name).bound, e.target <|> (old.deadline name).target⟩) } }) <$>
-      Asks.all fault qs <*> Asks.each _ fun j _ => deadline j
-
-def showQuestions (id : String) : List ((k : StepKind sv.v) × KindSource sv asker k) → Except String (List (String × Asked))
-  | [] => .ok []
-  | ⟨_, src⟩ :: rest => do
-    let q ← src.behavior id
-    if q matches .known _ (.sat _) then return [(src.key.text, q)]
-    return (src.key.text, q) :: (← showQuestions id rest)
-
-def KindCame.record? {k : StepKind sv.v} (x : KindCame sv o asker k) (shows : List (String × Entry)) : Option (UnitRecord Entry) :=
-  let after := { x.after with shows := shows.foldl (fun m (id, e) => m.insert id e) x.after.shows }
-  if after == x.src.known.entries then none else some after
-
-def readService (I : T.code.SiteInfos) (srcs : PerItem (KindSource sv asker) sv.proveKinds) :
-    Asks (Except String (ServiceRead sv o × List (String × UnitRecord Entry))) :=
-  let targets : Std.HashMap String FaultTarget := .ofList ((faultTargetsOf sv.v).map fun g => (g.recordId, g))
-  let kinds := Asks.each sv.proveKinds fun k hk =>
-    readKind sv o asker (targets[·]?) (k.step I sv.lf (sv.proveKinds_writes hk)) (srcs.find k hk)
-  let behaviors := Asks.each (β := fun g => BehaviorRead o g × List (String × Option Entry)) (behaviorsOf sv.v) fun g _ =>
-    if hk : o.asksShown g = true then
-      match showQuestions sv asker g.recordId srcs.toSigma with
-      | .error m => pure (.error m)
-      | .ok qs => (fun (a, es) => return (.of hk (← questionAnswerOf (fun _ => .ok (.model ())) a), es)) <$> Asks.first qs
-    else pure (.ok (.skip (by simpa using hk), []))
-  (fun ks bs => do
-    let ks ← ks
-    let bs ← bs
-    let showsByKey : Std.HashMap String (List (String × Entry)) := bs.toSigma.foldl (init := ∅) fun m ⟨g, _, es⟩ =>
-      es.foldl (init := m) fun m (key, e?) => match e? with
-        | some e => m.alter key fun old => some ((g.recordId, e) :: old.elim [] id)
-        | none => m
-    let records := ks.toSigma.filterMap fun ⟨_, x⟩ =>
-      let key := x.src.key.text
-      (x.record? _ _ _ (showsByKey[key]?.elim [] id)).map (key, ·)
-    return (⟨ks.map fun _ x => x.read, bs.map fun _ x => x.1⟩, records)) <$> kinds <*> behaviors
-
-end
 
 def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
   let cm := r.cm
@@ -1147,27 +1005,15 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
       emit (LineOf.usageArguments s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
-  let digests := Digests.of r.program
-  let asker : Asker := ⟨← IO.ofExcept (← IO.wait r.engineHash), solver.header⟩
-  let mut asked : Asks (Array ((sv : CheckedService c) × Except String (ServiceRead sv (opts.keeping sv.v) × List (String × UnitRecord Entry)))) :=
-    pure #[]
-  for sv in scopes do
-    let behaviors := behaviorsOf sv.v
-    let srcs ← PerItem.makeM sv.proveKinds fun k hk =>
-      KindSource.of sv asker behaviors solver k (sv.proveKinds_writes hk) (unitKey digests sv.sl (sv.marks k) k asker)
-    asked := (fun xs rd => xs.push ⟨sv, rd⟩) <$> asked <*>
-      readService sv (opts.keeping sv.v) asker r.spec.load.rooted.infos srcs
-  let some results ← asked.run solver opts.jobs | return none
-  let mut services : Array (ServiceJudged c) := #[]
-  for ⟨sv, rd⟩ in results do
-    match rd with
-    | .ok (rd, records) =>
-      for (key, record) in records do
-        (UnitRecord.place solver.z3 key).write (record.text key)
-      services := services.push (judgeService sv (opts.keeping sv.v) rd)
-    | .error m => return ← stop m
-  return some
-    { services := services.toList.map (·.run)
-      faults := fun sr hsr => by obtain ⟨j, -, rfl⟩ := List.mem_map.1 hsr; exact j.faults }
+  let infos := r.spec.load.rooted.infos
+  let asking : Batch (List ((sv : CheckedService c) × (o : Only sv.v) × PerItem (InputAsked sv o) sv.inputs)) := scopes.mapA fun sv =>
+    let o := opts.keeping sv.v
+    (⟨sv, o, ·⟩) <$> PerItem.makeA _ fun inp hm =>
+      .one (.ok <$> InputAsked.of solver sv o inp (inp.kind.step infos sv.lf (mem_proveInputs.1 hm).1.1))
+  let some asked ← runAll solver opts.jobs asking | return none
+  let some services ← runAll solver opts.jobs (asked.mapA fun ⟨sv, _, kinds⟩ => judgeService sv _ <$> readService kinds) | return none
+  return some {
+    services := services.map (·.run)
+    faults := fun sr hsr => by obtain ⟨j, -, rfl⟩ := List.mem_map.1 hsr; exact j.faults }
 
 end Tazuna.Cli

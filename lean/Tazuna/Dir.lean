@@ -73,8 +73,6 @@ inductive BuildFile where
   | scripts
   /-- The answer of the z3 build `z3` to the script `key`. -/
   | answer (z3 key : Digest)
-  /-- What the z3 build `z3` answered to the questions about the kind of step with the key `key`. -/
-  | kind (z3 key : Digest)
 
 def irSuffix : String := ".ir.json"
 
@@ -82,7 +80,6 @@ def BuildFile.names : BuildFile → List String
   | .ir r => [r.name ++ irSuffix]
   | .scripts => ["scripts"]
   | .answer z k => ["prove-cache", z.name, k.name ++ ".answer"]
-  | .kind z k => ["prove-cache", z.name, "kind", k.name]
 
 def BuildFile.place (f : BuildFile) : Place := ⟨.build, f.names⟩
 
@@ -95,12 +92,12 @@ def claimLength : Nat := 16
 /-- The longest path below `build/tazuna`, a cache answer. -/
 def buildLongest : Nat := 85
 
-private theorem fixedNames : "scripts".length = 7 ∧ "prove-cache".length = 11 ∧ "kind".length = 4 ∧
+private theorem fixedNames : "scripts".length = 7 ∧ "prove-cache".length = 11 ∧
     ".answer".length = 7 ∧ irSuffix.length = 8 := by decide
 
 theorem BuildFile.below_le (f : BuildFile) : belowRoot f.names ≤ buildLongest := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := fixedNames
-  cases f <;> simp [BuildFile.names, belowRoot, buildLongest, Digest.name_length, h1, h2, h3, h4, h5]
+  obtain ⟨h1, h2, h3, h4⟩ := fixedNames
+  cases f <;> simp [BuildFile.names, belowRoot, buildLongest, Digest.name_length, h1, h2, h3, h4]
 
 /-- The directory a build file's own claimed files go in: the scripts, or the part file a cache file is written
 through. -/
@@ -111,9 +108,8 @@ def BuildFile.dir : BuildFile → List String
 
 theorem BuildFile.claimed_le (f : BuildFile) (name : String) (h : name.length ≤ claimLength + 5) :
     belowRoot (f.dir ++ [name]) ≤ buildLongest := by
-  obtain ⟨h1, h2, h3, -⟩ := fixedNames
-  cases f <;> simp [BuildFile.dir, BuildFile.names, belowRoot, buildLongest, claimLength, Digest.name_length, h1, h2,
-    h3] at h ⊢ <;> omega
+  obtain ⟨h1, h2, -⟩ := fixedNames
+  cases f <;> simp [BuildFile.dir, BuildFile.names, belowRoot, buildLongest, claimLength, Digest.name_length, h1, h2] at h ⊢ <;> omega
 
 /-- A name that stays where it is: no `..` or `.`, and no separator. -/
 def fileName? (n : String) : Bool :=

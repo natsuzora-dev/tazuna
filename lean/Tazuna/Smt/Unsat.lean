@@ -121,19 +121,39 @@ theorem Prefixed.Sends.abs_text {p : Prefixed} {q : TypedScript} {header : List 
   obtain ⟨_, S, lits, g, hS, hg, rfl⟩ := h
   exact ⟨lits, TypedScript.abs_text hS hg ha⟩
 
+/-- A goal built from a table keeps the trees of the assertions the table holds, so asked after them in that table it sends the
+question asked in the goal's own. -/
+theorem Prefixed.sends_goal {t : TermTable} {S : Script t} {q : TypedScript} {g : Goals t} (header : List String)
+    (hS : S.tree = q.contextScript.tree) (hg : g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree) :
+    ((S.sharedPrefix header).ask g).Sends q header :=
+  ⟨_, S, _, g, hS, hg, Script.sharedPrefix_ask _ _ _⟩
+
+theorem QuestionEnv.goal_tree (q : QuestionEnv) (r : Build q.kind.tab (TmIn · .bool)) {xs : List (Tm .bool)} (hx : ∀ x ∈ xs, x.Valid q.kind.tab) :
+    xs.map q.kind.tab.tree = (xs ++ []).map r.tab.tree := by
+  rw [List.append_nil]
+  exact List.map_congr_left fun x h => (TermTable.tree_le r.le (hx x h).1).symm
+
 theorem Request.sent (r : Request) : r.prefixed.Sends r.posed.full r.header := by
-  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
+  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
   · cases r with
     | bound => exact q.bound.prefixed_sends header
     | target j => exact (q.target j).prefixed_sends header
+  · refine Prefixed.sends_goal header ?_ rfl
+    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, Request.posed, QuestionEnv.pose, QuestionEnv.poseWith,
+      QuestionEnv.askWith, q.goal_tree r fun _ => q.kind.valid_targetsContext]
+    rfl
   · exact s.full.prefixed_sends header
 
 theorem Request.first_sent (r : Request) {p : Prefixed} (h : r.first? = some p) :
     ∃ f, r.posed.first? = some f ∧ p.Sends f.ask r.header := by
-  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
+  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
   · cases r with
     | bound => cases h
     | target j => cases h; exact ⟨_, rfl, (q.targetFirst j).ask.prefixed_sends header⟩
+  · cases h
+    refine ⟨_, rfl, Prefixed.sends_goal header ?_ rfl⟩
+    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, q.goal_tree r fun _ => q.kind.valid_firstContext]
+    rfl
   · obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 h
     exact ⟨f, hf, f.ask.prefixed_sends header⟩
 

@@ -2,8 +2,7 @@ import Tazuna.Linter
 
 /-! The JSON value tazuna reads and writes (IR files, trace lines), its text printer and its reader. Both are total
 and proved to agree: reading the printed text of a canonical value gives the value back (`Wire.parse_print`), every
-value read is canonical (`Wire.parse_canonical`), so a text reads as at most one value and that value prints as one
-text (`Wire.print_inj`). Canonical means every object's keys are strictly ascending, the order Lean's JSON printer
+value read is canonical (`Wire.parse_canonical`). Canonical means every object's keys are strictly ascending, the order Lean's JSON printer
 writes. -/
 
 namespace Tazuna.Trace

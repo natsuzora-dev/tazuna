@@ -1,8 +1,8 @@
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Table
 
-/-! A declared type's words are its name, which tells it, and its fingerprint, so equal text also means equal
-declarations across tables but for a hash collision. -/
+/-! Types of one table with equal text are equal (`TypeText.ty_inj`): a declared type's words hold its name, which tells
+it in the table. -/
 
 namespace Tazuna.Ir.TypeText
 

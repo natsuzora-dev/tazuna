@@ -68,7 +68,7 @@ def CubeGoal [Runnable v] {n : Nat} (X : TermTable) (hc : v.caller.isStructureFr
 
 /-- The last of `U`'s steps takes no kind that may show `g`. -/
 def NoShowLast {n : Nat} (g : BehaviorTarget) (U : UnrollBase L v lf n) : Prop :=
-  (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow lf g k.inp.kind) = true
+  (U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow (k.inp.kind.events? lf) g k.inp.kind) = true
 
 /-- A cube's goal of a goal `sg` that hits `g` at `U`'s last step means `CubeGoal`. -/
 theorem cubeGoal_hits [Runnable v] (hc : v.caller.isStructureFree T = true) (g : BehaviorTarget) {n : Nat}
@@ -87,7 +87,7 @@ variable (L) in
 hold and its last step hits `g`; none where that step shows nothing of `g` or the goal folds to false. -/
 def reachGoal (g : BehaviorTarget) {n : Nat} {t : TermTable}
     (Bj U : UnrollBase L v lf n) (hU : U.Valid t) : Build t (CubeRoots L v lf n) :=
-  if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow lf g k.inp.kind then .pure ⟨U.steps, none⟩
+  if U.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow (k.inp.kind.events? lf) g k.inp.kind then .pure ⟨U.steps, none⟩
   else
     (searchGoal L g U.steps hU.steps).bind fun hl sg =>
       (cubeGoal Bj U (fun a ha => (hU.asserts a ha).le hl) sg).bind fun _ q =>

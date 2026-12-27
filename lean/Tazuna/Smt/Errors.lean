@@ -55,13 +55,24 @@ def find [DecidableEq α] : {xs : List α} → PerItem β xs → (x : α) → x 
   | [], .nil, _, h => absurd h List.not_mem_nil
   | y :: _, .cons b bs, x, h => if hx : x = y then hx ▸ b else bs.find x ((List.mem_cons.1 h).resolve_left hx)
 
-def map {γ : α → Type} (f : (x : α) → β x → γ x) : {xs : List α} → PerItem β xs → PerItem γ xs
-  | _, .nil => .nil
-  | _, .cons b bs => .cons (f _ b) (bs.map f)
-
-def makeM {m : Type → Type} [Monad m] : (xs : List α) → ((x : α) → x ∈ xs → m (β x)) → m (PerItem β xs)
+def makeA {m : Type → Type} [Applicative m] : (xs : List α) → ((x : α) → x ∈ xs → m (β x)) → m (PerItem β xs)
   | [], _ => pure .nil
-  | x :: xs, f => return .cons (← f x List.mem_cons_self) (← makeM xs fun y hy => f y (List.mem_cons_of_mem _ hy))
+  | x :: xs, f => .cons <$> f x List.mem_cons_self <*> makeA xs fun y hy => f y (List.mem_cons_of_mem _ hy)
+
+def mapA {γ : α → Type} {m : Type → Type} [Applicative m] (f : (x : α) → β x → m (γ x)) :
+    {xs : List α} → PerItem β xs → m (PerItem γ xs)
+  | _, .nil => pure .nil
+  | _, .cons b bs => .cons <$> f _ b <*> bs.mapA f
+
+/-- The values each of `ps` has at an element, together. -/
+def collect : {xs : List α} → List (PerItem β xs) → PerItem (fun x => List (β x)) xs
+  | [], _ => .nil
+  | _ :: _, ps => .cons (ps.map fun | .cons b _ => b) (collect (ps.map fun | .cons _ bs => bs))
+
+/-- The values of a list as long as `xs`, each at the element in its place. -/
+def ofList {γ : Type} : (xs : List α) → (ys : List γ) → ys.length = xs.length → PerItem (fun _ => γ) xs
+  | [], _, _ => .nil
+  | _ :: xs, y :: ys, h => .cons y (ofList xs ys (Nat.succ.inj h))
 
 def toSigma : {xs : List α} → PerItem β xs → List ((x : α) × β x)
   | _, .nil => []
@@ -74,6 +85,12 @@ theorem toSigma_fst : {xs : List α} → (p : PerItem β xs) → p.toSigma.map (
 theorem get_mem : {xs : List α} → (p : PerItem β xs) → (i : Fin xs.length) → ⟨xs.get i, p.get i⟩ ∈ p.toSigma
   | _ :: _, .cons _ _, ⟨0, _⟩ => List.mem_cons_self
   | _ :: _, .cons _ bs, ⟨i + 1, h⟩ => List.mem_cons_of_mem _ (get_mem bs ⟨i, Nat.lt_of_succ_lt_succ h⟩)
+
+theorem mem_get : {xs : List α} → {p : PerItem β xs} → {b : (x : α) × β x} → b ∈ p.toSigma → ∃ i, b = ⟨xs.get i, p.get i⟩
+  | [], .nil, _, h => absurd h List.not_mem_nil
+  | _ :: _, .cons _ _, _, h => (List.mem_cons.1 h).elim (fun e => ⟨⟨0, Nat.zero_lt_succ _⟩, e⟩) fun h =>
+    let ⟨i, e⟩ := mem_get h
+    ⟨i.succ, e⟩
 
 theorem find_mem [DecidableEq α] : {xs : List α} → (p : PerItem β xs) → (x : α) → (h : x ∈ xs) →
     ⟨x, p.find x h⟩ ∈ p.toSigma

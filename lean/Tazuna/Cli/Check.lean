@@ -287,7 +287,7 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
         built.zipIdx.attach.map fun ⟨(⟨⟨v, hmem⟩, s⟩, i), hi⟩ =>
           have hb := List.mk_mem_zipIdx_iff_getElem?.1 hi
           have hx := List.mem_of_getElem? hb
-          ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, .ofBounds s.lf (bounds v hmem), rfl, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
+          ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
             List.all_eq_true.1 hinit _ hx, inputsFit s.L s.lf, rfl⟩⟩
     else
       throw (built.filterMap fun ⟨⟨v, hv⟩, x⟩ =>

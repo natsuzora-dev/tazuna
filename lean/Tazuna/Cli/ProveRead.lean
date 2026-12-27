@@ -1,4 +1,4 @@
-import Tazuna.Cli.Unit
+import Tazuna.Cli.Service
 import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.Cover
 import Tazuna.Smt.Cti
@@ -8,7 +8,8 @@ import Tazuna.Semantics.Settle
 import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Dead
 import Tazuna.Smt.Cube
-import Tazuna.Smt.UnitKey
+import Tazuna.Smt.Safe
+import Tazuna.Smt.DeadlineStepThm
 import Tazuna.Semantics.TargetsCover
 
 /-! What prove's questions came to, read off the answers each question holds by pure functions that return each fact
@@ -83,9 +84,18 @@ theorem deadAssumes_run {v : ServiceV T} [Runnable v] {firing : List Assumed} {i
 section
 variable {c : CheckedSpec T W} (sv : CheckedService c)
 
+def behaviorsOf (v : ServiceV T) : List BehaviorTarget := dedupBy (· == ·) (Tazuna.Ir.targets v (ruleNamesOf v))
+
 /-- What `--only` keeps of one service: the targets whose id starts with its prefix. -/
-structure Only where
+structure Only (v : ServiceV T) where
   keeps : Target → Bool
+  /-- The behavior targets prove asks about, computed once for the service. Only a query's response shows a query's
+  target, and prove asks about no query's step. -/
+  shown : {gs : List BehaviorTarget // gs = (behaviorsOf v).filter fun g => !g.byQuery && keeps (.behavior g)}
+
+theorem Only.not_byQuery {v : ServiceV T} (o : Only v) {g : BehaviorTarget} (h : g ∈ o.shown.1) : g.byQuery = false := by
+  rw [o.shown.2] at h
+  simp_all
 
 /-- A question's answer as a line reads it, a model showing an `α`. -/
 inductive QuestionAnswer (α : Type) where
@@ -103,11 +113,14 @@ abbrev Kept : Bool → Type → Type
   | true, α => α
   | false, _ => Unit
 
-def Kept.of {α : Type} : {b : Bool} → b = true → α → Kept b α
-  | true, _, a => a
+/-- What `f` makes where `b` holds. -/
+def Kept.make {m : Type → Type} [Applicative m] {α : Type} : (b : Bool) → (b = true → m α) → m (Kept b α)
+  | true, f => f rfl
+  | false, _ => pure ()
 
-def Kept.skip {α : Type} : {b : Bool} → b = false → Kept b α
-  | false, _ => ()
+def Kept.mapA {m : Type → Type} [Applicative m] {α β : Type} (f : α → m β) : {b : Bool} → Kept b α → m (Kept b β)
+  | true, a => f a
+  | false, _ => pure ()
 
 def Kept.get {α : Type} : {b : Bool} → b = true → Kept b α → α
   | true, _, a => a
@@ -118,9 +131,6 @@ def Kept.get? {α : Type} : {b : Bool} → Kept b α → Option α
 
 theorem Kept.get?_of_true {α : Type} : {b : Bool} → (h : b = true) → (k : Kept b α) → Kept.get? k = some (Kept.get h k)
   | true, _, _ => rfl
-
-theorem Kept.get?_of_false {α : Type} : {b : Bool} → b = false → (k : Kept b α) → Kept.get? k = none
-  | false, _, _ => rfl
 
 /-- What a question came to: skipped where prove did not ask it. -/
 def QuestionAnswer.status? {α : Type} : Option (QuestionAnswer α) → Status
@@ -145,87 +155,87 @@ abbrev DeadlineShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List 
 
 /-- Whether prove asks a step's question about the target, none the bound one: the bound question and an invariant's always, as every
 line rests on the bounds and on each invariant it did not prove (`targetAssumes`); another target's where `--only` keeps it. -/
-def Only.asks (o : Only) : Option FaultTarget → Bool
+def Only.asks {v : ServiceV T} (o : Only v) : Option FaultTarget → Bool
   | some g => (g matches .invariant ..) || o.keeps (.fault g)
   | none => true
 
-/-- Whether prove asks which steps show the target: not a query's, which only a query's response shows, nor one `--only` leaves out. -/
-def Only.asksShown (o : Only) (g : BehaviorTarget) : Bool := !g.byQuery && o.keeps (.behavior g)
+abbrev FaultRead {v : ServiceV T} (o : Only v) (g? : Option FaultTarget) : Type := Kept (o.asks g?) (QuestionAnswer (StepShown g?))
 
-abbrev FaultRead (o : Only) (g? : Option FaultTarget) : Type := Kept (o.asks g?) (QuestionAnswer (StepShown g?))
-
-abbrev DeadlineRead (o : Only) (j : Fin sv.v.deadlines.length) : Type :=
+abbrev DeadlineRead (o : Only sv.v) (j : Fin sv.v.deadlines.length) : Type :=
   Kept (o.keeps (.deadline sv.v.deadlines[j].name)) (QuestionAnswer Unit × QuestionAnswer DeadlineShown)
 
-/-- What the questions whether some step shows the target came to together: unsat where each step's was. -/
-abbrev BehaviorRead (o : Only) (g : BehaviorTarget) : Type := Kept (o.asksShown g) (QuestionAnswer Unit)
+/-- The inputs prove asks about, one per kind of step that can change the state. -/
+abbrev _root_.Tazuna.Cli.CheckedService.inputs : List (SymInput sv.lf sv.senv.nT) := proveInputs sv.v sv.lf sv.senv.nT (stateWidth sv.v)
 
-def behaviorsOf (v : ServiceV T) : List BehaviorTarget := dedupBy (· == ·) (Tazuna.Ir.targets v (ruleNamesOf v))
-
-structure KindRead (o : Only) (k : StepKind sv.v) where
+/-- What the questions at one input came to. -/
+structure InputRead (o : Only sv.v) (inp : SymInput sv.lf sv.senv.nT) where
   step : InputStep
   faults : List ((g? : Option FaultTarget) × FaultRead o g?)
   deadlines : PerItem (DeadlineRead sv o) (List.finRange sv.v.deadlines.length)
 
-structure ServiceRead (o : Only) where
-  kinds : PerItem (KindRead sv o) sv.proveKinds
-  behaviors : PerItem (BehaviorRead o) (behaviorsOf sv.v)
+structure ServiceRead (o : Only sv.v) where
+  kinds : PerItem (InputRead sv o) sv.inputs
+  /-- What the questions whether some step shows the target came to together: unsat where each step's was. -/
+  behaviors : PerItem (fun _ => QuestionAnswer Unit) o.shown.1
+
+/-- The two questions of a deadline at an input, from the terms the service holds of the deadline. -/
+def _root_.Tazuna.Cli.CheckedService.deadlineQuestions (inp : SymInput sv.lf sv.senv.nT) (j : Fin sv.v.deadlines.length)
+    (a : StepAsk sv.L sv.v sv.lf inp.kind) (ha : stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp = a) : DeadlineQuestions :=
+  Smt.deadlineQuestions sv.L sv.sound.checked sv.coded sv.senv _ (sv.senv.code.deadlines.get j) (sv.senv.ok.code.deadlines _ (PerItem.get_mem _ j))
+    inp a ha
 
 variable {sv}
 
-def DeadlineRead.status {o : Only} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : DeadlineStatus :=
+def DeadlineRead.status {o : Only sv.v} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : DeadlineStatus :=
   match Kept.get? r with
   | some (b, t) => ⟨b.status, t.status⟩
   | none => ⟨.skipped, .skipped⟩
 
 section
-variable {o : Only} {k : StepKind sv.v} (kr : KindRead sv o k)
+variable {o : Only sv.v} {inp : SymInput sv.lf sv.senv.nT} (kr : InputRead sv o inp)
 
-def KindRead.deadline (j : Fin sv.v.deadlines.length) : DeadlineRead sv o j := kr.deadlines.find j (List.mem_finRange j)
+def InputRead.deadline (j : Fin sv.v.deadlines.length) : DeadlineRead sv o j := kr.deadlines.find j (List.mem_finRange j)
 
-def KindRead.bound : Status := boundOf ((kr.faults.filter (·.1.isNone)).map fun p => Kept.status p.2)
+def InputRead.bound : Status := boundOf ((kr.faults.filter (·.1.isNone)).map fun p => Kept.status p.2)
 
-def KindRead.kindStatus : KindStatus := ⟨kr.bound, kr.faults.filterMap fun p => p.1.map (·, Kept.status p.2)⟩
+def InputRead.kindStatus : KindStatus := ⟨kr.bound, kr.faults.filterMap fun p => p.1.map (·, Kept.status p.2)⟩
 
 /-- The target's questions at the kind are unsat. -/
-def KindRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != some g || Kept.status p.2 == .unsat
+def InputRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != some g || Kept.status p.2 == .unsat
 
-structure KindRead.BackedBy (behaviors : List ((g : BehaviorTarget) × BehaviorRead o g)) {u : StepUnit} (a : u.Asked) : Prop where
-  faults : Forall2 (fun (p : (g? : Option FaultTarget) × FaultRead o g?) (q : a.Question) =>
-    p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat a.L a.lf.table ∨ q.goalFalse = true)) kr.faults a.qs.1.2
-  deadlines : ∀ (j : Fin sv.v.deadlines.length) (h : j.1 < a.codes.1.size),
-    ((kr.deadline j).status.bound = .unsat → (a.deadline ⟨j, h⟩).bound.Unsat a.L a.lf.table) ∧
-      ((kr.deadline j).status.target = .unsat → (a.deadline ⟨j, h⟩).target.Unsat a.L a.lf.table)
-  behaviors : ∀ b ∈ behaviors, Kept.status b.2 = .unsat → ∃ (gs : List BehaviorTarget) (i : Nat) (h : i < gs.length), gs[i] = b.1 ∧
-    ∀ q, (showsAsks a.L gs a.inp a.step.1)[i]? = some (some q) → q.Unsat a.L a.lf.table
+/-- The answers at the input are Z3's to the questions of the service there: each unsat one says that its question has no model. -/
+structure InputRead.BackedBy (behaviors : PerItem (fun _ => QuestionAnswer Unit) o.shown.1) : Prop where
+  faults : Forall2 (fun (p : (g? : Option FaultTarget) × FaultRead o g?) (q : Question sv.L sv.v sv.lf sv.senv.nT) =>
+      p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat sv.L sv.lf.table ∨ q.goalFalse = true))
+    kr.faults (questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp).2
+  deadlines : ∀ j, ((kr.deadline j).status.bound = .unsat → (sv.deadlineQuestions inp j _ rfl).bound.Unsat sv.L sv.lf.table) ∧
+    ((kr.deadline j).status.target = .unsat → (sv.deadlineQuestions inp j _ rfl).target.Unsat sv.L sv.lf.table)
+  behaviors : ∀ i, (behaviors.get i).status = .unsat → ∀ q,
+    (showsAsks sv.L o.shown.1 inp (stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp))[i.1]? = some (some q) →
+      q.Unsat sv.L sv.lf.table
 
 end
 
 section
-variable {o : Only}
+variable {o : Only sv.v}
 
-/-- What prove's verdicts take on trust: the answers of each kind are Z3's to the questions of a unit with this kind's key, and SHA-256
-gives no two of the texts hashed for the two keys one hash. A run that asks makes this kind's unit; one that reads what an earlier run
-kept finds it by the key. -/
-def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
-  ∀ p ∈ sr.kinds.toSigma, ∃ (u : StepUnit) (a : u.Asked) (asker : Asker), u.parts.key asker = (sv.unitParts p.1).key asker ∧
-    Apart (u.parts.hashed asker) ((sv.unitParts p.1).hashed asker) ∧ p.2.BackedBy sr.behaviors.toSigma a
+/-- What prove's verdicts take on trust: the answers read are Z3's to the questions of this service. -/
+def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop := ∀ p ∈ sr.kinds.toSigma, p.2.BackedBy sr.behaviors
 
-theorem ServiceRead.Trusted.unit {sr : ServiceRead sv o} (ht : sr.Trusted) {p : (k : StepKind sv.v) × KindRead sv o k} (hp : p ∈ sr.kinds.toSigma) :
-    ∃ a : (sv.unit p.1).Asked, p.2.BackedBy sr.behaviors.toSigma a := by
-  obtain ⟨u, a, _, h, hs, hb⟩ := ht p hp
-  obtain rfl := StepUnit.parts_inj ((UnitParts.key_inj hs h).1.trans (sv.unit_parts p.1).symm)
-  exact ⟨a, hb⟩
+theorem ServiceRead.asked {sr : ServiceRead sv o} {p : (inp : SymInput sv.lf sv.senv.nT) × InputRead sv o inp} (hp : p ∈ sr.kinds.toSigma) :
+    p.1 ∈ sv.inputs := PerItem.toSigma_fst sr.kinds ▸ List.mem_map_of_mem hp
 
-namespace KindRead
-variable {k : StepKind sv.v} {kr : KindRead sv o k} {bs : List ((g : BehaviorTarget) × BehaviorRead o g)}
+namespace InputRead
+variable {inp : SymInput sv.lf sv.senv.nT} {kr : InputRead sv o inp} {bs : PerItem (fun _ => QuestionAnswer Unit) o.shown.1}
 
-theorem BackedBy.fault {u : StepUnit} {a : u.Asked} (h : kr.BackedBy bs a) {q : a.Question} (hq : q ∈ a.qs.1.2) :
-    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat a.L a.lf.table ∨ q.goalFalse = true) :=
+theorem BackedBy.fault (h : kr.BackedBy bs) {q : Question sv.L sv.v sv.lf sv.senv.nT}
+    (hq : q ∈ (questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp).2) :
+    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat sv.L sv.lf.table ∨ q.goalFalse = true) :=
   forall2_mem_right h.faults q hq
 
-theorem BackedBy.bound {u : StepUnit} {a : u.Asked} (h : kr.BackedBy bs a) (hb : kr.bound = .unsat) (F : Prop) : a.BoundObligation F := by
-  obtain ⟨q, hq, hn, hf, e⟩ := questions_bound a.qs.2
+theorem BackedBy.bound (h : kr.BackedBy bs) (hb : kr.bound = .unsat) (F : Prop) :
+    BoundObligation sv.L sv.v sv.sound.checked sv.senv sv.coded F inp := by
+  obtain ⟨q, hq, hn, hf, e⟩ := questions_bound (chk := sv.sound.checked) (coded := sv.coded) (inp := inp) rfl
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have hs := boundOf_unsat hb (Kept.status p.2) (List.mem_map.2 ⟨p, List.mem_filter.2 ⟨hp, by simp [ht, hn]⟩, rfl⟩)
   refine .inl ?_
@@ -240,41 +250,35 @@ theorem targetUnsat_of {g : FaultTarget} (h : ∀ p ∈ kr.kindStatus.about, p.1
     exact Bool.or_eq_true_iff.2 (.inr (beq_iff_eq.2 this))
   · simp [hg]
 
-theorem BackedBy.noFault {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {g : FaultTarget} (hg : kr.targetUnsat g = true) :
-    k.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ kr.bound = .unsat) (NoFault g) := by
-  refine a.noFault sv.L_eq (noFault_of_questions a.asked fun s x hA => ⟨⟨_, _, a.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hA.elim .inr (h.bound · _)⟩)
+variable (hm : inp ∈ sv.inputs)
+include hm
+
+theorem BackedBy.noFault (h : kr.BackedBy bs) {g : FaultTarget} (hg : kr.targetUnsat g = true) :
+    inp.kind.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ kr.bound = .unsat) (NoFault g) := by
+  refine noFault_of_questions hm fun s x hA => ⟨⟨_, _, rfl, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hA.elim .inr (h.bound · _)⟩
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have := List.all_eq_true.1 hg p hp
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
   exact hu (this.resolve_left fun hn => hn (ht.trans (hg'.trans (congrArg some hm))))
 
-theorem BackedBy.stays {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) (hb : kr.bound = .unsat) :
-    k.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) := a.stays sv.L_eq (stays_of_bound a.asked (h.bound hb False))
+theorem BackedBy.stays (h : kr.BackedBy bs) (hb : kr.bound = .unsat) :
+    inp.kind.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) := stays_of_bound hm (h.bound hb False)
 
-theorem BackedBy.keepsDeadline {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {j : Fin sv.v.deadlines.length}
+theorem BackedBy.keepsDeadline (h : kr.BackedBy bs) {j : Fin sv.v.deadlines.length}
     (hu : (kr.deadline j).status.target = .unsat) {b d : Prop} (hb : b → kr.bound = .unsat) (hd : d → (kr.deadline j).status.bound = .unsat) :
-    k.Safe sv.L.count sv.L.written
-      (fun s x => (StepFits sv.L sv.v s x ∨ b) ∧ (DeadlineStepFits sv.L.count sv.v.deadlines[j] s x ∨ d)) (KeepsDeadline sv.L.count sv.v.deadlines[j]) := by
-  have hj : j.1 < a.codes.1.size := Nat.lt_of_lt_of_eq j.2 ((sv.deadlines_unit k).symm.trans a.codes_size.symm)
-  obtain ⟨h1, h2⟩ := h.deadlines j hj
-  have hat := a.code_at j
-  rw [Array.getElem?_eq_getElem hj] at hat
-  have hdc := a.code_ok ⟨j, hj⟩
-  exact a.keepsDeadline sv.L_eq (List.getElem?_eq_getElem j.2) hat.symm (keeps_of_questions a.asked ⟨_, hdc, a.deadline_eq ⟨j, hj⟩ ▸ h2 hu⟩ fun _ _ hA =>
-    ⟨hA.1.imp_right fun hb' => h.bound (hb hb') False, hA.2.imp_right fun hd' => ⟨_, hdc, a.deadline_eq ⟨j, hj⟩ ▸ h1 (hd hd')⟩⟩)
+    inp.kind.Safe sv.L.count sv.L.written
+      (fun s x => (StepFits sv.L sv.v s x ∨ b) ∧ (DeadlineStepFits sv.L.count sv.v.deadlines[j] s x ∨ d)) (KeepsDeadline sv.L.count sv.v.deadlines[j]) :=
+  keeps_of_questions hm ⟨_, _, (h.deadlines j).2 hu⟩ fun _ _ hA =>
+    ⟨hA.1.imp_right fun hb' => h.bound (hb hb') False, hA.2.imp_right fun hd' => ⟨_, _, (h.deadlines j).1 (hd hd')⟩⟩
 
-theorem BackedBy.unshown {a : (sv.unit k).Asked} (h : kr.BackedBy bs a) {b : (g : BehaviorTarget) × BehaviorRead o g} (hm : b ∈ bs)
-    (hu : Kept.status b.2 = .unsat) (hq : b.1.byQuery = false) {F : Prop} (hF : F → kr.bound = .unsat) :
-    k.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ F) (Unshown b.1) := by
-  obtain ⟨gs, i, hi, e, hs⟩ := h.behaviors b hm hu
-  rw [← e] at hq ⊢
-  refine a.unshown sv.L_eq hq (unshown_of_questions a.asked hi hq fun s x hA =>
-    ⟨hA.elim .inr fun hf => (h.bound (hF hf) False).imp_right False.elim, fun a' ha q hq' => ?_⟩)
-  have e' : a.step.1 = a' := a.step.2.symm.trans ha
-  subst e'
-  exact hs q hq'
+theorem BackedBy.unshown (h : kr.BackedBy bs) {b : (_ : BehaviorTarget) × QuestionAnswer Unit} (hb : b ∈ bs.toSigma)
+    (hu : b.2.status = .unsat) (hq : b.1.byQuery = false) {F : Prop} (hF : F → kr.bound = .unsat) :
+    inp.kind.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ F) (Unshown b.1) := by
+  obtain ⟨i, rfl⟩ := PerItem.mem_get hb
+  exact unshown_of_questions hm i.2 hq fun s x hA =>
+    ⟨hA.elim .inr fun hf => (h.bound (hF hf) False).imp_right False.elim, fun a ha q hq' => h.behaviors i hu q (ha ▸ hq')⟩
 
-end KindRead
+end InputRead
 
 def ServiceRead.statuses (sr : ServiceRead sv o) : List KindStatus := sr.kinds.toSigma.map (·.2.kindStatus)
 
@@ -294,7 +298,7 @@ structure Answered (T : Ir.Program) where
   {W : NodeRef → Prop}
   {c : CheckedSpec T W}
   sv : CheckedService c
-  o : Only
+  o : Only sv.v
   read : ServiceRead sv o
 
 namespace Answered
@@ -316,14 +320,13 @@ def Bounded : Prop :=
 
 variable {r} in
 theorem safe_of {K : StepKind r.sv.v → Prop} {A C : State r.sv.v → Input r.sv.v → Prop}
-    (h : ∀ p ∈ r.read.kinds.toSigma, K p.1 → p.1.Safe r.sv.L.count r.sv.L.written A C) : r.Safe K A C :=
+    (h : ∀ p ∈ r.read.kinds.toSigma, K p.1.kind → p.1.kind.Safe r.sv.L.count r.sv.L.written A C) : r.Safe K A C :=
   fun _ hk hK => safe_of_inputs r.sv.senv hk fun inp hm e => by
-    have hu : inp.kind ∈ r.read.kinds.toSigma.map (·.1) := (PerItem.toSigma_fst _).symm ▸ List.mem_map_of_mem hm
-    obtain ⟨p, hp, hi⟩ := List.mem_map.1 hu
-    exact hi ▸ h p hp (hi ▸ e ▸ hK)
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ((PerItem.toSigma_fst r.read.kinds).symm ▸ hm : inp ∈ r.read.kinds.toSigma.map (·.1))
+    exact h p hp (e ▸ hK)
 
 theorem bounded_of (t : r.Trusted) (hb : r.read.boundsUnsat = true ∧ r.fits = true) : r.Bounded :=
-  ⟨r.sv.fits_eq ▸ hb.2, safe_of fun _ hp _ => let ⟨_, h⟩ := t.unit hp; h.stays (by simpa using List.all_eq_true.1 hb.1 _ hp)⟩
+  ⟨r.sv.fits_eq ▸ hb.2, safe_of fun p hp _ => (t p hp).stays (r.read.asked hp) (by simpa using List.all_eq_true.1 hb.1 p hp)⟩
 
 /-- What prove's proved verdict on the target rests on. -/
 def Proves : Target → Prop

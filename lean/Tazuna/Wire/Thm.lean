@@ -585,11 +585,6 @@ theorem Wire.parse_canonical {text : String} {w : Wire} (h : Wire.parse text = .
     · cases hr
   · cases h
 
-theorem Wire.print_inj {a b : Wire} (ha : a.Canonical) (hb : b.Canonical) (h : a.print = b.print) : a = b := by
-  have := Wire.parse_print a ha
-  rw [h, Wire.parse_print b hb] at this
-  cases this; rfl
-
 theorem Wire.parse_reprint {text : String} {w : Wire} (h : Wire.parse text = .ok w) : Wire.parse w.print = .ok w :=
   Wire.parse_print w (Wire.parse_canonical h)
 

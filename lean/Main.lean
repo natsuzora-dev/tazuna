@@ -9,7 +9,10 @@ def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit := do
   let run ← match c with
     | .check => pure Tazuna.Cli.check
     | .verify dir model => pure (Tazuna.Cli.verify dir model)
-    | .staged route model opts => pure (Tazuna.Cli.staged (← Programs.start) route model opts)
+    | .staged route model opts =>
+      -- Found while the spec loads, as it hashes z3, a file of many megabytes.
+      let solver ← IO.asTask (prio := .dedicated) Smt.Solver.find
+      pure (Tazuna.Cli.staged solver route model opts)
   CheckedRoot.run root ir run
 
 def badLine (args : List String) : CliM Unit :=

@@ -127,107 +127,82 @@ def modelOf (vs : List (Nat × Val)) : SolverModel :=
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0, params := fun _ => default,
     calls := fun _ _ => default, lets := fun _ => default }
 
+/-- The answer the cache keeps of the script; a file that does not read as one, such as a file cut short, keeps none. -/
+def Solver.recall (s : Solver) (q : Keyed) : IO (Option Answer) := do
+  let path := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place.path
+  unless ← path.pathExists do return none
+  let some text := String.fromUTF8? (← IO.FS.readBinFile path) | return none
+  let a := (Answer.parse text q.shows).named q.names.back
+  return if a.cacheable then some a else none
+
 def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
   s.count 1
-  let answerFile := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place
-  if ← answerFile.path.pathExists then
-    return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
+  if let some a ← s.recall q then return a
   match ← s.runText (q.text ()) with
   | .error a => return a
   | .ok out =>
     let a := (Answer.parse out q.shows).named q.names.back
-    if a.cacheable then answerFile.write out
+    if a.cacheable then (Dir.BuildFile.answer s.z3.digest (.of q.key)).place.write out
     return a
+
+/-! A question is asked in stages, each script's answer deciding the next. `ask` answers a script: the solver, or the
+cache alone. -/
+
+section
+variable {m : Type → Type} [Monad m] (ask : Keyed → m Answer)
 
 /-- Over-approximate, confirm: asks the abstract variant `abs` of the exact script whose datatypes and variables are
 `dts` and `vars` and whose literals are `lits`; an unsat answer is the answer, as `Unsat` reads it. A sat answer is
 confirmed by the exact script with the variant's model fixed (`confirmations`, keyed by `fixed`), whose sat answer is
-the answer, with the keyed script that gave it, whose kept answer it is. Where no fixing confirms it, or the variant
-has no verdict, it decides nothing (none), and the exact script is the caller's to ask. Output that does not read, the
-variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script asked is
-cached by its own text. -/
-def Solver.overApprox (s : Solver) (dts : List Datatype) (vars : List SmtSort)
-    (lits : List String) (abs : Keyed) (fixed : Fixing → Keyed) : IO (Option (Answer × Keyed)) := do
-  match ← s.runKeyed abs with
-  | .unsat => return some (.unsat, abs)
-  | .failed out => return some (.failed out, abs)
+the answer. Where no fixing confirms it, or the variant has no verdict, it decides nothing (none), and the exact script
+is the caller's to ask. Output that does not read, the variant's or a confirmation's, is the answer, so a crash never
+decides which script answers. -/
+def overApprox (dts : List Datatype) (vars : List SmtSort) (lits : List String) (abs : Keyed)
+    (fixed : Fixing → Keyed) : m (Option Answer) := do
+  match ← ask abs with
+  | .unsat => return some .unsat
+  | .failed out => return some (.failed out)
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
-      let q := fixed fixes
-      match ← s.runKeyed q with
-      | .sat ws => return some (.sat ws, q)
-      | .failed out => return some (.failed out, q)
+      match ← ask (fixed fixes) with
+      | .sat ws => return some (.sat ws)
+      | .failed out => return some (.failed out)
       | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
-    IO (Answer × Keyed) := do
-  let q := p.exactAsk goals
-  return (← s.runKeyed q, q)
-
-/-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
-variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
-    IO (Option (Answer × Keyed)) := do
-  let some (a, k) := p.absAsk goals | some <$> s.askExact p goals
+/-- Asks the prefix `p`'s script with `goals` added as `askPrefixed` does, except that where its abstract variant
+decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
+def askOrSplit {t : TermTable} (p : SentPrefix t) (goals : Goals t) : m (Option Answer) := do
+  let some (a, k) := p.absAsk goals | some <$> ask (p.exactAsk goals)
   let q := p.exact.get.script
-  s.overApprox q.datatypes q.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+  overApprox ask q.datatypes q.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed {t : TermTable} (s : Solver) (p : SentPrefix t) (goals : Goals t) :
-    IO (Answer × Keyed) := do
-  if let some r ← s.askOrSplit p goals then return r
-  s.askExact p goals
+def askPrefixed {t : TermTable} (p : SentPrefix t) (goals : Goals t) : m Answer := do
+  if let some a ← askOrSplit ask p goals then return a
+  ask (p.exactAsk goals)
 
-def Solver.askFirst (s : Solver) (q : Prefixed) : IO (Option (Answer × Keyed)) := do
+/-- Asks the weaker question `q`, whose unsat answer alone answers the full one. -/
+def askFirst (q : Prefixed) : m (Option Answer) := do
   let k := match q.pre.absAsk q.goals with
     | some (_, k) => k
     | none => q.pre.exactAsk q.goals
-  match ← s.runKeyed k with
-  | .unsat => return some (.unsat, k)
-  | .failed out => return some (.failed out, k)
+  match ← ask k with
+  | .unsat => return some .unsat
+  | .failed out => return some (.failed out)
   | .sat _ | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.runCached (s : Solver) (first? : Option Prefixed) (q : Prefixed) : IO (Answer × Keyed) := do
+def askStages (first? : Option Prefixed) (q : Unit → Prefixed) : m Answer := do
   if let some first := first? then
-    if let some r ← s.askFirst first then return r
-  s.askPrefixed q.pre q.goals
+    if let some a ← askFirst ask first then return a
+  let q := q ()
+  askPrefixed ask q.pre q.goals
 
-/-- Where the cache keeps a script's answer: the script's key, its names back, and what it shows. -/
-structure KeptAnswer where
-  key : String
-  back : Array Nat
-  shows : List Nat
-deriving DecidableEq
+end
 
-/-- An answer as the cache keeps it: unsat has nothing to read, so it is kept in place. -/
-inductive AnswerKept where
-  | unsat
-  | file (k : KeptAnswer)
-deriving DecidableEq
-
-/-- What the cache keeps of a question: how many scripts it sent, and the answer. -/
-structure Entry where
-  scripts : Nat
-  answer : AnswerKept
-deriving DecidableEq
-
-def Entry.unsatUnsent : Entry := ⟨0, .unsat⟩
-
-def Solver.recall (s : Solver) (e : Entry) : IO (Option Answer) := do
-  let .file k := e.answer | return some .unsat
-  let answerFile := (Dir.BuildFile.answer s.z3.digest (.of k.key)).place.path
-  unless ← answerFile.pathExists do return none
-  return some ((Answer.parse (← IO.FS.readFile answerFile) k.shows).named k.back)
-
-def Solver.send (s : Solver) (first? : Option Prefixed) (script : Prefixed) : IO (Answer × Option Entry) := do
-  let mine ← IO.mkRef 0
-  let (a, q) ← { s with scripts := mine }.runCached first? script
-  let t ← mine.get
-  s.count t
-  let kept : Option AnswerKept := match a with
-    | .unsat => some .unsat
-    | _ => if a.cacheable then some (.file ⟨q.key, q.names.back, q.shows⟩) else none
-  return (a, kept.map (⟨t, ·⟩))
+/-- How a question asked in stages comes out from the cache alone, with how many scripts that counts; none where the
+cache lacks the answer of one. -/
+def Solver.recallStages (s : Solver) (first? : Option Prefixed) (q : Unit → Prefixed) : IO (Option (Answer × Nat)) :=
+  ((askStages (m := StateT Nat (OptionT IO)) (fun k => do modify (· + 1); OptionT.mk (s.recall k)) first? q).run 0).run
 
 end Tazuna.Smt

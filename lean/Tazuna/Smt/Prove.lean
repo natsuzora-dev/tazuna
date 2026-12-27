@@ -160,19 +160,6 @@ def StepCase.atFirst : StepCase v n → Bool
   | ⟨.response _, j⟩ => j.1 == 0
   | ⟨.command _, _⟩ | ⟨.query _, _⟩ | ⟨.event _, _⟩ | ⟨.clock, _⟩ | ⟨.timer .., _⟩ => true
 
-def _root_.Tazuna.Ir.StepKind.firstSlot (n : Nat) : (k : StepKind v) → Option (k.Slot n)
-  | .response _ => if h : 0 < n then some ⟨0, h⟩ else none
-  | .command _ | .query _ | .event _ | .clock | .timer .. => some ()
-
-theorem _root_.Tazuna.Ir.StepKind.atFirst_firstSlot {k : StepKind v} {slot : k.Slot n} (h : k.firstSlot n = some slot) :
-    StepCase.atFirst ⟨k, slot⟩ = true := by
-  cases k with
-  | response =>
-    simp only [StepKind.firstSlot, Option.dite_none_right_eq_some, Option.some.injEq] at h
-    obtain ⟨_, rfl⟩ := h
-    rfl
-  | _ => rfl
-
 /-- The steps prove asks about: one per input, a response's at the first pending slot. -/
 def proveInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput lf n) :=
   (stepInputs v lf n b).filter (·.atFirst)
@@ -905,9 +892,7 @@ structure QuestionVars where
   tys : List Ty
   vars : List SmtSort
 
-/-- What a step's questions are built from. It holds no part of the encoded step, so a question built from it where
-it is sent, on a pool thread, cannot keep the service's IR alive and make every later walk of the IR count references
-atomically. -/
+/-- What a step's questions are built from. -/
 structure QuestionEnv extends QuestionVars where
   /-- The step's questions' nodes, in a fork of the service's table. -/
   kind : KindTable
@@ -1267,29 +1252,37 @@ def sentFirst (ps : q.Prefixes) : KindRequest → Option Prefixed
   | .bound => none
   | .target j => some (ps.first.get.ask (q.targetFirst j).ask.goals)
 
+/-- The goal `r` as asked after a prefix of the step's (`Prefixes`). -/
+def goal (r : Build q.kind.tab (TmIn · .bool)) : Goals q.kind.tab :=
+  ⟨r.tab, r.le, ⟨[r.val.tm], fun _ h => List.mem_singleton.1 h ▸ r.val.valid⟩⟩
+
 end QuestionEnv
 
-/-- A question for the solver pool, as data: what to build, built where it is sent. Its only closures are the targets'
-prefixes' memos, which hold the step's scripts alone, so nothing a pool thread reaches through it is the service's IR. -/
+/-- A question as data: what to build, built where it is looked up or sent. A step's own question (`kind`) and the question of a goal
+built from its table (`goal`) are asked after the prefixes the step's questions share. -/
 inductive Request where
-  | kind (q : QuestionEnv) (header : List String) (targets : {p : q.Prefixes // p = q.prefixes header}) (r : KindRequest)
+  | kind (q : QuestionEnv) (header : List String) (shared : {p : q.Prefixes // p = q.prefixes header}) (r : KindRequest)
+  | goal (q : QuestionEnv) (header : List String) (shared : {p : q.Prefixes // p = q.prefixes header}) (r : Build q.kind.tab (TmIn · .bool))
   | own (s : Posed) (header : List String)
 
 namespace Request
 
 def posed : Request → Posed
   | .kind q _ _ r => q.script r
+  | .goal q _ _ r => q.pose r
   | .own s _ => s
 
 def header : Request → List String
-  | .kind _ header _ _ | .own _ header => header
+  | .kind _ header _ _ | .goal _ header _ _ | .own _ header => header
 
 def prefixed : Request → Prefixed
-  | .kind q header targets r => q.sent targets.1 header r
+  | .kind q header shared r => q.sent shared.1 header r
+  | .goal q _ shared r => shared.1.full.get.ask (q.goal r)
   | .own s header => s.full.prefixed header
 
 def first? : Request → Option Prefixed
-  | .kind q _ targets r => q.sentFirst targets.1 r
+  | .kind q _ shared r => q.sentFirst shared.1 r
+  | .goal q _ shared r => some (shared.1.first.get.ask (q.goal r))
   | .own s header => s.first?.map (·.ask.prefixed header)
 
 end Request
