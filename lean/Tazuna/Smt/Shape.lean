@@ -42,7 +42,7 @@ def shapeT {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable} (hme : me
   (G.and ⟨me.code.instances.fits.id, hic.built.fits.le (by le_chain)⟩ (b.2.lift (by le_chain))).bind fun h6 c =>
   (G.allT (inBag.val ++ inTable.val) fun a ha => (List.mem_append.1 ha).elim
     (fun h => (inBag.valid a h).le (by le_chain)) fun h => (inTable.valid a h).le h6).bind fun h7 all =>
-  (G.lit true).bind fun h8 tt => G.ite (c.lift (by le_chain)) (all.lift h8) tt
+  G.when (c.lift (by le_chain)) all
 
 def shapesT {X0 : TermTable} : (ms : List (MachineV T d e)) → (mes : PerMachine (MachineEnv L) ms) →
     (∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → X0.Le t → TablesIn L ms t → TmIn t (L.sort d) →
@@ -202,48 +202,47 @@ theorem shapeT_keeps {m : MachineV T d e} {me : MachineEnv L m} {X0 : TermTable}
     inTableAt_keeps (eq := In.lift _ _) hme.checks.keyEq.2 (So.lift _) _ _) fun h5 inTable hint => ?_
   refine .bind (G.and_holds _ _) fun h6 c hc => ?_
   refine .bind (G.allT_holds _ _) fun h7 all hall => ?_
-  refine .bind (G.lit_holds true) fun h8 tt ht => (G.ite_holds _ _ _).mono fun X hX hr M dat tblv hor hdat htb hk => ?_
+  refine (G.when_holds _ _).mono fun X hX hr M dat tblv hor hdat htb hk => ?_
   have hpl := Ty.isKeyable_of_orderable _ hor
-  have x8 := (Build.le _).trans hX
-  have x7 := h8.trans x8
+  have x7 := (Build.le _).trans hX
   have x6 := h7.trans x7
   have x5 := h6.trans x6
   have x4 := h5.trans x5
   have x3 := h4.trans x4
   have x2 := h3.trans x3
   have x1 := h2.trans x2
-  refine (hr M).2 ⟨fun hcT => ?_, fun _ => (ht X x8 M).2 rfl⟩
-  · obtain ⟨hfI, hc0⟩ := (hc X x6 M).1 hcT
-    have hfC := ((hic.le (by le_chain)).means M).1.1 hfI
-    have hbagR := (hb X x1 M ((hic.means M).1.2 hfC) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).2 hc0
-    obtain ⟨svb, ysB, hv, hl, hw, hpB, hh⟩ := bag_val hbagR me.instances.h
-    obtain ⟨svB, hSBd, hyB⟩ := SlotsDen.holds2 (slotReads_den ((hSB X x2).2 M svb hv hl hw)) hh
-    obtain ⟨sv, ys, hS, -, -, hp, hhT⟩ := hSo X x3 M tblv htb
-    have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (dat, ())) := by
-      have := hpB.map (Ty.down _ hkd)
-      rw [Ty.up_bag _ hbagT hkd] at this
-      erw [map_down_up m.key hkd] at this
-      exact this
-    have hkeys : ∀ k, k ∈ (ys.map (instOfD m)).map (·.key) ↔ k ∈ ysB.map (Ty.down _ hkd) := fun k => by
-      rw [((instancesOf_perm m tblv hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
-        (List.mergeSort_perm _ _).mem_iff, hb.mem_iff]
-      exact mem_dedupBy (Ty.beq_isKeyable _ hpl) _ k
-    refine (hall X x7 M).2 fun a ha => ?_
-    rcases List.mem_append.1 ha with ha | ha
-    · refine inBag_holds m hSBd hyB So.val inBag.val sv ys (forall2_imp (fun _ _ h => h M) (hin X x4)) hS hhT
-        (fun y hy => ?_) a ha
-      have hin' : Ty.down _ hkd y.1 ∈ ysB.map (Ty.down _ hkd) :=
-        (hkeys _).1 (List.mem_map.2 ⟨instOfD m y, List.mem_map_of_mem hy, rfl⟩)
-      obtain ⟨b, hbm, hbe⟩ := List.mem_map.1 hin'
-      refine List.any_eq_true.2 ⟨b, hbm, (deq_iff m hpl _ _).2 ?_⟩
-      rw [← Ty.up_down _ hkd b, hbe, Ty.up_down]
-    · refine inTable_holds m hS hhT SB.val inTable.val svB ysB (forall2_imp (fun _ _ h => h M) (hint X x5)) hSBd
-        hyB (fun b hbm => ?_) a ha
-      obtain ⟨i, hi, hik⟩ := List.mem_map.1 ((hkeys _).2 (List.mem_map_of_mem hbm))
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hi
-      refine List.any_eq_true.2 ⟨y, hy, (deq_iff m hpl _ _).2 ?_⟩
-      rw [← Ty.up_down _ hkd y.1, ← Ty.up_down _ hkd b]
-      exact congrArg _ hik
+  refine (hr M).2 fun hcT => ?_
+  obtain ⟨hfI, hc0⟩ := (hc X x6 M).1 hcT
+  have hfC := ((hic.le (by le_chain)).means M).1.1 hfI
+  have hbagR := (hb X x1 M ((hic.means M).1.2 hfC) (dat, ()) ⟨_, _, rfl, relV_up _ _ _ _ hdat, rfl⟩).2 hc0
+  obtain ⟨svb, ysB, hv, hl, hw, hpB, hh⟩ := bag_val hbagR me.instances.h
+  obtain ⟨svB, hSBd, hyB⟩ := SlotsDen.holds2 (slotReads_den ((hSB X x2).2 M svb hv hl hw)) hh
+  obtain ⟨sv, ys, hS, -, -, hp, hhT⟩ := hSo X x3 M tblv htb
+  have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (dat, ())) := by
+    have := hpB.map (Ty.down _ hkd)
+    rw [Ty.up_bag _ hbagT hkd] at this
+    erw [map_down_up m.key hkd] at this
+    exact this
+  have hkeys : ∀ k, k ∈ (ys.map (instOfD m)).map (·.key) ↔ k ∈ ysB.map (Ty.down _ hkd) := fun k => by
+    rw [((instancesOf_perm m tblv hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
+      (List.mergeSort_perm _ _).mem_iff, hb.mem_iff]
+    exact mem_dedupBy (Ty.beq_isKeyable _ hpl) _ k
+  refine (hall X x7 M).2 fun a ha => ?_
+  rcases List.mem_append.1 ha with ha | ha
+  · refine inBag_holds m hSBd hyB So.val inBag.val sv ys (forall2_imp (fun _ _ h => h M) (hin X x4)) hS hhT
+      (fun y hy => ?_) a ha
+    have hin' : Ty.down _ hkd y.1 ∈ ysB.map (Ty.down _ hkd) :=
+      (hkeys _).1 (List.mem_map.2 ⟨instOfD m y, List.mem_map_of_mem hy, rfl⟩)
+    obtain ⟨b, hbm, hbe⟩ := List.mem_map.1 hin'
+    refine List.any_eq_true.2 ⟨b, hbm, (deq_iff m hpl _ _).2 ?_⟩
+    rw [← Ty.up_down _ hkd b, hbe, Ty.up_down]
+  · refine inTable_holds m hS hhT SB.val inTable.val svB ysB (forall2_imp (fun _ _ h => h M) (hint X x5)) hSBd
+      hyB (fun b hbm => ?_) a ha
+    obtain ⟨i, hi, hik⟩ := List.mem_map.1 ((hkeys _).2 (List.mem_map_of_mem hbm))
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hi
+    refine List.any_eq_true.2 ⟨y, hy, (deq_iff m hpl _ _).2 ?_⟩
+    rw [← Ty.up_down _ hkd y.1, ← Ty.up_down _ hkd b]
+    exact congrArg _ hik
 
 theorem shapesT_keeps {v : ServiceV T} {X0 : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (mes : PerMachine (MachineEnv L) ms) → (hme : ∀ p ∈ mes.toSigma, p.2.Ok X0) → {t : TermTable} → (h0 : X0.Le t) →

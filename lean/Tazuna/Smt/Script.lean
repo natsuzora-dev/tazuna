@@ -131,6 +131,15 @@ theorem Tm.ids_lt {s : SmtSort} {t : TermTable} {xs : List (Tm s)} (h : ∀ x �
     ∀ i ∈ xs.map (·.id), i < t.size := fun _ hi => by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hi; exact (h x hx).1
 
+/-- A script that has a model wherever `P` holds: where it has none, `P` holds nowhere. -/
+structure Implied (P : SolverModel → Prop) where
+  tab : TermTable
+  script : Script tab
+  model : ∀ M, P M → ∃ M', WellSorted script.datatypes script.vars M' ∧ ∀ x ∈ script.asserts, tab.Holds M' x
+
+def Implied.of {P P' : SolverModel → Prop} (h : ∀ M, P' M → ∃ N, P N) (w : Implied P) : Implied P' :=
+  ⟨w.tab, w.script, fun M hM => (h M hM).elim w.model⟩
+
 /-- The script over a table that keeps its own. -/
 def Script.rebase {t t' : TermTable} (s : Script t) (h : t.Le t') : Script t' :=
   { s with valid := fun x hx => (s.valid x hx).le h }

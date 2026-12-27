@@ -127,7 +127,7 @@ where
 set_option linter.tazuna.silentDefault false in
 def modelOf (vs : List (Nat × Val)) : SolverModel :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
-    selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0, params := fun _ => default,
+    selOther := fun _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0, params := fun _ => default,
     calls := fun _ _ => default, lets := fun _ => default }
 
 /-- The answer the cache keeps of the script; a file that does not read as one, such as a file cut short, keeps none. -/
@@ -192,16 +192,13 @@ def askPrefixed {t : TermTable} (p : SentPrefix t) (goals : Goals t) : m Answer 
   ask (p.exactAsk goals)
 
 /-- Asks the weaker question `q`, whose unsat answer alone answers the full one. -/
-def askFirst (q : Prefixed) : m (Option Answer) := do
-  let k := match q.pre.absAsk q.goals with
-    | some (_, k) => k
-    | none => q.pre.exactAsk q.goals
-  match ← ask k with
+def askFirst (q : Keyed) : m (Option Answer) := do
+  match ← ask q with
   | .unsat => return some .unsat
   | .failed out => return some (.failed out)
   | .sat _ | .satNoLeanValue | .solverUnknown _ => return none
 
-def askStages (first? : Option Prefixed) (q : Unit → Prefixed) : m Answer := do
+def askStages (first? : Option Keyed) (q : Unit → Prefixed) : m Answer := do
   if let some first := first? then
     if let some a ← askFirst ask first then return a
   let q := q ()
@@ -211,7 +208,7 @@ end
 
 /-- How a question asked in stages comes out from the cache alone, with how many scripts that counts; none where the
 cache lacks the answer of one. -/
-def Solver.recallStages (s : Solver) (first? : Option Prefixed) (q : Unit → Prefixed) : IO (Option (Answer × Nat)) :=
+def Solver.recallStages (s : Solver) (first? : Option Keyed) (q : Unit → Prefixed) : IO (Option (Answer × Nat)) :=
   ((askStages (m := StateT Nat (OptionT IO)) (fun k => do modify (· + 1); OptionT.mk (s.recall k)) first? q).run 0).run
 
 end Tazuna.Smt

@@ -284,6 +284,23 @@ theorem NodeF.scode_kidSorts {κ : Type} {pars : List SmtSort} {n : NodeF (κ ×
   all_goals simp only [scode] at h
   all_goals (try split at h) <;> simp at h <;> subst h <;> simp [kidSorts, Vector.toList, Function.comp_def]
 
+/-- The variant of a node of `E` over its children's in `Q` fits at the end of `Q`. -/
+theorem NodeF.scode_fits {E Q : TermTable} {i : Nat} {n : Node} (hn : E.get? i = some n) {pars : List SmtSort} {c : Node}
+    (hc : NodeF.scode dts vars lit pars (n.map fun j => (j, E.sortAt j)) = some c) {cs : List Nat} (hl : cs.length = c.kids.length)
+    (hcs : ∀ j ∈ cs, j < Q.size) (hs : cs.map Q.sortAt = n.kids.map fun j => (E.sortAt j).code) :
+    Seg.Fits Q.get? Q.size (c.setKids cs hl) := by
+  refine TermTable.fits_of fun p hp => ?_
+  simp only [NodeF.wants, NodeF.kids_setKids, NodeF.kidSorts_setKids] at hp
+  refine ⟨hcs _ (List.of_mem_zip hp).1, fun s hs' => ?_⟩
+  have hp' := List.mem_map_of_mem (f := Prod.map Q.sortAt id) hp
+  rw [← List.zip_map_left, hs, NodeF.scode_kidSorts hc, NodeF.kidSorts_map, List.zip_map] at hp'
+  obtain ⟨q, hq, e⟩ := List.mem_map.1 hp'
+  simp only [Prod.map, Prod.mk.injEq, id] at e
+  obtain ⟨e1, e2⟩ := e
+  rw [← e2] at hs'
+  obtain ⟨s0, hs0, rfl⟩ := Option.map_eq_some_iff.1 hs'
+  rw [← e1, TermTable.wants_sorts hn (.refl _) q hq s0 hs0]
+
 theorem Term.scodeS_fst {pars : List SmtSort} {x y : Σ s, Term s} (h : Term.scodeS dts vars lit pars x = some y) :
     y.1 = x.1.code := by
   obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -677,18 +694,8 @@ def SCoding.code {E : TermTable} (st : SCoding dts vars lit E) (pars : List SmtS
           have := Term.mapM_scodeS_fst hk
           rw [map_zip_fst (fun x : Σ s, Term s => x.1.code) _ _ (by simp [NodeF.kidPars_length])] at this
           simpa [List.map_map, Function.comp_def, ← TermTable.sortAt_eq] using this
-        have ha : Seg.Fits s1.tab.get? s1.tab.size (c.setKids cs hl) := by
-          refine TermTable.fits_of fun p hp => ?_
-          simp only [NodeF.wants, NodeF.kids_setKids, NodeF.kidSorts_setKids] at hp
-          refine ⟨hcs _ (List.of_mem_zip hp).1, fun s hs => ?_⟩
-          have hp' := List.mem_map_of_mem (f := Prod.map s1.tab.sortAt id) hp
-          rw [← List.zip_map_left, hsorts, NodeF.scode_kidSorts hc, NodeF.kidSorts_map, List.zip_map] at hp'
-          obtain ⟨q, hq, e⟩ := List.mem_map.1 hp'
-          simp only [Prod.map, Prod.mk.injEq, id] at e
-          obtain ⟨e1, e2⟩ := e
-          rw [← e2] at hs
-          obtain ⟨s0, hs0, rfl⟩ := Option.map_eq_some_iff.1 hs
-          rw [← e1, TermTable.wants_sorts (TermTable.get?_node hi) (.refl _) q hq s0 hs0]
+        have ha : Seg.Fits s1.tab.get? s1.tab.size (c.setKids cs hl) :=
+          NodeF.scode_fits (TermTable.get?_node hi) hc hl hcs hsorts
         match s1.tab.mk (c.setKids cs hl) ha with
         | ⟨(tab', j), hle, hget⟩ =>
           have he : Term.scodeS dts vars lit pars (E.unfold i) = some (tab'.unfold j) := by

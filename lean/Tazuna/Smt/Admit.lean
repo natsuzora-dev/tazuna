@@ -87,11 +87,10 @@ def AdmitIn.inadmissible {t : TermTable} (a : AdmitIn t) : Build t (TmIn · .boo
   G.or (nc.lift (by le_chain)) nr
 
 def AdmitIn.gate {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .bool) : Build t (TmIn · .bool) :=
-  (G.lit true).bind fun h1 tt =>
-  (RulesIn.all (a.rules.lift h1)).bind fun h2 al =>
-  (G.ite al (rest.lift (by le_chain)) (tt.lift h2)).bind fun h3 i =>
-  (G.and (c.lift (by le_chain)) i).bind fun h4 b =>
-  G.ite ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b (tt.lift (by le_chain))
+  (RulesIn.all a.rules).bind fun h1 al =>
+  (G.when al (rest.lift h1)).bind fun h2 i =>
+  (G.and (c.lift (h1.trans h2)) i).bind fun h3 b =>
+  G.when ⟨a.val.callerOk.id, a.valid.callerOk.le (by le_chain)⟩ b
 
 def encodeAfter {d i : Ty} {t : TermTable} : {s : Side} → Found L (s.after d i) →
     (ctx : TmIn t (L.sort (s.commandContext d i))) → (data : TmIn t (L.sort d)) → Build t (CodeIn L (s.after d i))
@@ -496,15 +495,12 @@ theorem AdmitIn.gate_keeps {t : TermTable} (a : AdmitIn t) (c rest : TmIn t .boo
     (a.gate c rest).Keeps fun X g => ∀ M, (X.Holds M g.tm ↔
       (X.Holds M a.val.callerOk → X.Holds M c.tm ∧ (brokenIn X M a.val.rules = [] → X.Holds M rest.tm))) := by
   unfold AdmitIn.gate
-  refine Build.Keeps.bind (G.lit_holds _) fun {t1} h1 tt ht => ?_
-  refine Build.Keeps.bind (RulesIn.all_holds _) fun {t2} h2 al hal => ?_
-  refine Build.Keeps.bind (G.ite_holds _ _ _) fun {t3} h3 i hi => ?_
-  refine Build.Keeps.bind (G.and_holds _ _) fun {t4} h4 b hb => fun X hX M => ?_
-  have l4 := (G.ite _ _ _).le.trans hX
-  have htX : X.Holds M tt.tm := (ht X (by le_chain) M).2 rfl
-  refine (G.ite_holds _ _ _ X hX M).trans ?_
-  rw [hb X l4 M, hi X (by le_chain) M, hal X (by le_chain) M, brokenIn_nil]
-  simp only [TmIn.lift_tm, TmIn.tm_mk, htX, implies_true, and_true]
+  refine Build.Keeps.bind (RulesIn.all_holds _) fun {t1} h1 al hal => ?_
+  refine Build.Keeps.bind (G.when_holds _ _) fun {t2} h2 i hi => ?_
+  refine Build.Keeps.bind (G.and_holds _ _) fun {t3} h3 b hb => fun X hX M => ?_
+  have l3 := (G.when _ _).le.trans hX
+  refine (G.when_holds _ _ X hX M).trans ?_
+  rw [hb X l3 M, hi X (by le_chain) M, hal X (by le_chain) M, brokenIn_nil]
 
   rfl
 end

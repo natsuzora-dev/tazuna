@@ -448,6 +448,19 @@ def lit? : NodeF κ → Option Lit
   | lit l => some l
   | _ => none
 
+/-- An operator of numbers, text or booleans: its value is of its sort whatever its children are. -/
+def isOp : NodeF κ → Bool
+  | .lit _ | .not _ | .and .. | .or .. | .eq .. | .lt .. | .le .. | .add .. | .sub .. | .mul .. | .div .. | .mod ..
+  | .len _ | .cat .. | .slt .. => true
+  | _ => false
+
+/-- Its value is of its children's: it reads no variable and no parameter, and a call reads its body in another model. -/
+def isPlain : NodeF κ → Bool
+  | .var .. | .param .. | .app .. | .call .. => false
+  | _ => true
+
+theorem isPlain_call? {n : NodeF κ} (h : n.isPlain = true) : n.call? = none := by cases n <;> first | rfl | cases h
+
 theorem lit?_some {n : NodeF κ} {l : Lit} (h : n.lit? = some l) : n = lit l := by
   cases n <;> simp [lit?] at h; rw [h]
 
@@ -841,6 +854,17 @@ def mk (t : TermTable) (n : Node) (h : Fits t.get? t.size n) :
       have := get?_lt hm
       rw [get?_push]; simp [show i ≠ t.size by omega, hm],
       by rw [get?_push]; simp [k]⟩
+
+/-- What interning adds is the node interned. -/
+theorem mk_get {t : TermTable} {n : Node} {h : Fits t.get? t.size n} {i : Nat} {m : Node} (hm : (t.mk n h).1.1.get? i = some m) :
+    t.get? i = some m ∨ m = n := by
+  unfold mk at hm
+  split at hm
+  · exact .inl hm
+  · rw [get?_push] at hm
+    split at hm
+    · cases hm; exact .inr rfl
+    · exact .inl hm
 
 theorem sortAt_get {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) : t.sortAt i = n.sort := by
   simp [sortAt, sortIn, h]

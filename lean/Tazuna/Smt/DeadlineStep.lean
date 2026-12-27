@@ -953,19 +953,18 @@ theorem deadlineGoals_keeps [Runnable v] {lf : LayoutFacts v} (chk : Checked v) 
 
 /-- A step's two questions about a deadline: whether the deadline's functions fail to fit, and whether the step breaks
 the deadline. -/
-structure DeadlineQuestions where
-  bound : Posed
-  target : Posed
+structure DeadlineQuestions (q : QuestionEnv) where
+  bound : VarQuestion q
+  target : VarQuestion q
 
 def deadlineQuestions [Runnable v] {lf : LayoutFacts v} (chk : Checked v) (coded : StateCoded L lf)
     (senv : ServiceEnv L v lf) (deadline : DeadlineV T Nat v.data v.event)
     (dc : DeadlineCode L deadline) (hdc : dc.Ok senv.tab) (inp : SymInput lf senv.nT)
-    (a : StepAsk L v lf inp.kind) (ha : stepAsk L v senv chk coded inp = a) : DeadlineQuestions :=
+    (a : StepAsk L v lf inp.kind) (ha : stepAsk L v senv chk coded inp = a) : DeadlineQuestions a.toQuestionEnv :=
   have E := deadlineGoals L chk coded senv deadline dc hdc inp a ha
-  ⟨(a.poseWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.bound⟩ fun _ hx =>
-      List.mem_singleton.1 hx ▸ E.val.trigger.valid).addVar v.event senv.inputs.trigger.sort,
-    (a.poseWith [E.val.trigger.tm] ⟨E.tab, E.le, E.val.target⟩ fun _ hx =>
-      List.mem_singleton.1 hx ▸ E.val.trigger.valid).addVar v.event senv.inputs.trigger.sort⟩
+  let ask (r : TmIn E.tab .bool) : VarQuestion a.toQuestionEnv :=
+    ⟨[E.val.trigger.tm], ⟨E.tab, E.le, r⟩, fun _ hx => List.mem_singleton.1 hx ▸ E.val.trigger.valid, v.event, senv.inputs.trigger.sort⟩
+  ⟨ask E.val.bound, ask E.val.target⟩
 
 end
 end Tazuna.Smt

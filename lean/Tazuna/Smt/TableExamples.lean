@@ -16,7 +16,7 @@ private def sample : TermTable × List Nat :=
   (b.tab, b.val)
 
 private def model : SolverModel :=
-  { vars := fun _ => .int 41, divZero := id, modZero := id, selOther := fun _ _ _ v => v, defs := fun _ => .bool false,
+  { vars := fun _ => .int 41, divZero := id, modZero := id, selOther := fun _ _ _ => .int 0, defs := fun _ => .bool false,
     funs := fun _ _ => 0, params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
 
 #guard match sample with

@@ -53,11 +53,12 @@ theorem NoModel.none {t : TermTable} {s : Script t} {P : SolverModel → Prop} (
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
 
 /-- Z3's unsat answer to a question: no model of the question's script, or of a script that means an abstract variant
-of it. -/
+of it, or of what a model of the question gives a model of. -/
 structure Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
-    ∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ NoModel V (AbstractSorted L T q)
+    (∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ NoModel V (AbstractSorted L T q)) ∨
+    ∃ w : Implied q.Held, NoModel w.script fun _ => True
 
 /-- A script's assertions hold in `M`, read over its trees or in its table alike. -/
 theorem Script.holds_iff {t : TermTable} (S : Script t) (M : SolverModel) :
@@ -133,29 +134,20 @@ theorem QuestionEnv.goal_tree (q : QuestionEnv) (r : Build q.kind.tab (TmIn · .
   rw [List.append_nil]
   exact List.map_congr_left fun x h => (TermTable.tree_le r.le (hx x h).1).symm
 
-theorem Request.sent (r : Request) : r.prefixed.Sends r.posed.full r.header := by
-  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
+theorem Request.sent (r : Request) : r.prefixed.Sends r.posed r.header := by
+  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header, _⟩
   · cases r with
     | bound => exact q.bound.prefixed_sends header
     | target j => exact (q.target j).prefixed_sends header
   · refine Prefixed.sends_goal header ?_ rfl
-    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, Request.posed, QuestionEnv.pose, QuestionEnv.poseWith,
-      QuestionEnv.askWith, q.goal_tree r fun _ => q.kind.valid_targetsContext]
+    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, Request.posed, QuestionEnv.ask, QuestionEnv.askWith, q.goal_tree r fun _ => q.kind.valid_targetsContext]
     rfl
-  · exact s.full.prefixed_sends header
+  · exact s.prefixed_sends header
 
-theorem Request.first_sent (r : Request) {p : Prefixed} (h : r.first? = some p) :
-    ∃ f, r.posed.first? = some f ∧ p.Sends f.ask r.header := by
-  rcases r with ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨q, header, ⟨_, rfl⟩, r⟩ | ⟨s, header⟩
-  · cases r with
-    | bound => cases h
-    | target j => cases h; exact ⟨_, rfl, (q.targetFirst j).ask.prefixed_sends header⟩
-  · cases h
-    refine ⟨_, rfl, Prefixed.sends_goal header ?_ rfl⟩
-    simp only [Script.tree, TypedScript.contextScript, TypedScript.script, q.goal_tree r fun _ => q.kind.valid_firstContext]
-    rfl
-  · obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 h
-    exact ⟨f, hf, f.ask.prefixed_sends header⟩
+theorem Request.first_text (r : Request) {k : Keyed} (h : r.firstKeyed? = some k) :
+    ∃ w, r.first? = some w ∧ k.text () = w.script.text r.header := by
+  obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 h
+  exact ⟨w, hw, rfl⟩
 
 /-- Z3's unsat answer, read in the question's table: every model whose variables are in their sorts fails one of the
 question's assertions. -/
@@ -165,28 +157,21 @@ theorem Unsat.refutes {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} (h 
   refine (q.refuted_iff M).2 (Classical.byContradiction fun hno => ?_)
   have hall : ∀ a ∈ q.script.tree.asserts, Holds M a := fun a ha =>
     Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
-  rcases h.answered with hn | ⟨_, _, V, hs, hn⟩
+  rcases h.answered with hn | ⟨_, _, V, hs, hn⟩ | ⟨w, hn⟩
   · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
   · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
     obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
     exact hna (hall₂ a ha)
+  · obtain ⟨M', hS', hall'⟩ := w.model M ⟨hS, fun x hx => Classical.byContradiction fun hx' =>
+      hno ((q.refuted_iff M).1 ⟨x, hx, hx'⟩)⟩
+    obtain ⟨a, ha, hna⟩ := hn.none M' (fun _ _ _ => trivial) hS'
+    exact hna ((w.script.holds_iff M').2 hall' a ha)
 
 theorem Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} (h : Unsat L T q) {tys : List Ty} (ht : q.tys = tys)
     (hd : L.datatypes? T = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
     (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) : q.Refuted M := by
   subst ht; exact h.refutes M hM (hS _ _ hd hv)
-
-def Posed.Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (p : Posed) : Prop :=
-  Smt.Unsat L T p.full ∨ ∃ f, p.first? = some f ∧ Smt.Unsat L T f.ask
-
-theorem Posed.Unsat.refutes_at {Sg : Ir.Signatures} {L : Layout Sg} {p : Posed} (h : p.Unsat L T) {tys : List Ty}
-    (ht : p.full.tys = tys) (hd : L.datatypes? T = some p.full.datatypes) (hv : p.full.tys.mapM L.sort? = some p.full.vars)
-    (M : SolverModel) (hM : ∀ n (h : n < tys.length), VarSorted L T tys[n] (M.vars n)) (hS : LayoutSorted L T tys M) :
-    p.full.Refuted M := by
-  rcases h with h | ⟨f, -, h⟩
-  · exact h.refutes_at ht hd hv M hM hS
-  · exact f.narrows M (h.refutes_at (f.tys.trans ht) (f.datatypes ▸ hd) (by rw [f.tys, f.vars]; exact hv) M hM hS)
 
 section
 variable {X : TermTable} {M : SolverModel}
@@ -220,7 +205,7 @@ variable {T : Ir.Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
     (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.full.Refuted M := by
+    ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.Refuted M := by
   intro q hq' hd M
   rcases mem_questions hq hq' with rfl | ⟨j, g, f, hj, rfl⟩
   · cases hd

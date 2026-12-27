@@ -36,7 +36,7 @@ noncomputable def layoutField {S : Signatures} (L : Layout S) (T : TypeTable) (d
 set_option linter.tazuna.silentDefault false in
 noncomputable def coverModel {S : Signatures} (L : Layout S) (T : TypeTable) (ws : List Val) : SolverModel :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
-    selOther := fun d k j _ => layoutField L T d k j, defs := fun _ => .bool false, funs := fun _ _ => 0,
+    selOther := fun d k j => layoutField L T d k j, defs := fun _ => .bool false, funs := fun _ _ => 0,
     params := fun _ => .bool false, calls := fun _ _ => .bool false, lets := fun _ => .bool false }
 
 theorem LayoutFacts.inTypeSort_push {v : ServiceV T} (lf : LayoutFacts v) {L : Layout T} {t : Ty}
@@ -45,7 +45,7 @@ theorem LayoutFacts.inTypeSort_push {v : ServiceV T} (lf : LayoutFacts v) {L : L
 
 theorem selectorSorted_coverModel {S : Signatures} (L : Layout S) (T : TypeTable) (ws : List Val) {dts : List Datatype}
     (hd : L.datatypes? T = some dts) : SelectorSorted dts (coverModel L T ws) := by
-  intro e k j s v hf hinh
+  intro e k j s hf hinh
   have h : ∃ s w, fieldSort? dts e k j = some s ∧ Val.InSort dts s w := ⟨s, hinh.choose, hf, hinh.choose_spec⟩
   simp only [coverModel, layoutField, hd, h, dite_true]
   obtain ⟨hf', hw⟩ := h.choose_spec.choose_spec
@@ -178,8 +178,6 @@ theorem pendingHit_slot {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L 
       (slotsVal (L.dtOf pendingTable) senv.dtT sv) (.int (Int.ofNat to)) = true := by
   simp only [pendingHit, pendingSlotV, sel_slotsVal _ _ hi, hsv]
   simp [hk, Val.toBool]
-  show Val.beq (.int _) (.int _) = true
-  simp [Val.beq]
 
 theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : Nat) {w : Val}
     (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf) {p : Step.Pending T v.event}
@@ -720,8 +718,8 @@ structure ReachedAt (L : Layout T) (v : ServiceV T) [Runnable v]
   kept : Step.Kept s
   bounded : L.written.state s = true
   inBounds : L.written.input x = true
-  unsat : ∀ q : Posed, q.full.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.full.datatypes →
-    q.full.tys.mapM L.sort? = some q.full.vars → q.Unsat L lf.table → q.full.Refuted M
+  unsat : ∀ q : TypedScript, q.tys = stateTys v ++ inp.tys → L.datatypes? lf.table = some q.datatypes →
+    q.tys.mapM L.sort? = some q.vars → Unsat L lf.table q → q.Refuted M
 
 theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT} {M : SolverModel} {s : State v}
     {x : Input v} (r : ReachedAt L v chk senv coded inp M s x) {a : StepAsk L v lf inp.kind}
@@ -733,7 +731,7 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
   have hd := questions_dts rfl q hq
   have hv := questions_vars rfl q hq
   rw [hqa] at ht hd hv
-  exact r.unsat _ ht hd hv (.inl hu)
+  exact r.unsat _ ht hd hv hu
 
 theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
@@ -752,7 +750,7 @@ def FaultObligation (L : Layout T) (v : ServiceV T) [Runnable v]
     (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput lf senv.nT) : Prop :=
   (∃ gs qs, questions L v senv chk coded inp = (gs, qs) ∧
-    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → q.ask.Unsat L lf.table ∨ q.goalFalse = true) ∧
+    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
     BoundObligation L v chk senv coded F inp
 
 theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g : FaultTarget) (f : Fault)
@@ -765,7 +763,7 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
   have ha : stepAsk L v senv chk coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, q.ask.Unsat L lf.table ∨ q.goalFalse = true → q.ask.full.Refuted M := fun q hq' hu =>
+  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → q.ask.Refuted M := fun q hq' hu =>
     hu.elim (fun hu => hu.refutes_at (questions_tys hqs q hq') (questions_dts hqs q hq')
       (questions_vars hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       (fun hd => questions_goalFalse hqs q hq' hd M)
@@ -775,7 +773,7 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
     fun q hq' hg => hno q hq' (htg q hq' hg)
   rcases hor with hb | hfit
   · obtain ⟨q, hq, -, -, hqa⟩ := questions_bound hqs
-    have hn := hno q hq (.inl (hqa ▸ .inl hb))
+    have hn := hno q hq (.inl (hqa ▸ hb))
     rw [hqa] at hn
     exact .inl hn
   · exact .inr (stepFits_front.2 hfit)

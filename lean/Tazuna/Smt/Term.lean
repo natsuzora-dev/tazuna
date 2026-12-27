@@ -60,7 +60,8 @@ structure SolverModel where
   vars : Nat → Val
   divZero : Int → Int
   modZero : Int → Int
-  selOther : Nat → Nat → Nat → Val → Val
+  /-- What field `j` of constructor `k` of datatype `d` reads as where another constructor built the value. -/
+  selOther : Nat → Nat → Nat → Val
   defs : Nat → Val
   funs : Nat → List Int → Int
   /-- The arguments of the call whose body is read. -/
@@ -79,19 +80,20 @@ theorem SolverModel.at_params {vs : List Val} {j : Nat} {v : Val} (M : SolverMod
     (M.at vs).params j = v := by
   simp [SolverModel.at, List.getD_eq_getElem?_getD, h]
 
-/-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise, as
-SMT-LIB 2.6 leaves a selector applied to another constructor (Definition 8 and Remark 11). -/
+/-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise.
+SMT-LIB 2.6 leaves a selector applied to another constructor open (Definition 8 and Remark 11), so a model that
+chooses one value for each selector is a model. -/
 def SolverModel.sel (M : SolverModel) (d k j : Nat) (v : Val) : Val :=
   match v with
-  | .ctor d' k' vs => if h : d' = d ∧ k' = k ∧ j < vs.length then vs[j] else M.selOther d k j v
-  | _ => M.selOther d k j v
+  | .ctor d' k' vs => if h : d' = d ∧ k' = k ∧ j < vs.length then vs[j] else M.selOther d k j
+  | _ => M.selOther d k j
 
 theorem SolverModel.sel_self (M : SolverModel) {d k j : Nat} {vs : List Val} (h : j < vs.length) :
     M.sel d k j (.ctor d k vs) = vs[j] := by
   simp [SolverModel.sel, h]
 
 @[simp] theorem SolverModel.sel_ctor (M : SolverModel) {d k j : Nat} {vs : List Val} :
-    M.sel d k j (.ctor d k vs) = vs[j]?.elim (M.selOther d k j (.ctor d k vs)) id := by
+    M.sel d k j (.ctor d k vs) = vs[j]?.elim (M.selOther d k j) id := by
   by_cases h : j < vs.length
   · simp [SolverModel.sel, h]
   · simp [SolverModel.sel, h]
@@ -114,7 +116,7 @@ def fieldSort? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.
 one: SMT-LIB 2.6 leaves the value open but keeps it in the sort (Definition 8 and Remark 11), and a solver accepts only
 datatypes whose sorts hold values (Section 4.2.3), so every field sort of a script it answers does. -/
 def SelectorSorted (dts : List Datatype) (M : SolverModel) : Prop :=
-  ∀ d k j s v, fieldSort? dts d k j = some s → (∃ w, Val.InSort dts s w) → Val.InSort dts s (M.selOther d k j v)
+  ∀ d k j s, fieldSort? dts d k j = some s → (∃ w, Val.InSort dts s w) → Val.InSort dts s (M.selOther d k j)
 
 def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : SolverModel) : Prop :=
   (∀ n σ, vars[n]? = some σ → Val.InSort dts σ (M.vars n)) ∧ SelectorSorted dts M

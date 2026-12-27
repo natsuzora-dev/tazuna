@@ -418,7 +418,7 @@ def BoundObligation (L : Layout T) (v : ServiceV T) [Runnable v]
 theorem questions_bound [Runnable v] {chk : Checked v}
     {senv : ServiceEnv L v lf} {inp : SymInput lf senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∃ q ∈ qs, q.target = none ∧ q.goalFalse = false ∧ q.ask = ⟨(stepAsk L v senv chk coded inp).bound, none⟩ := by
+    ∃ q ∈ qs, q.target = none ∧ q.goalFalse = false ∧ q.ask = (stepAsk L v senv chk coded inp).bound := by
   simp only [questions] at hq
   obtain ⟨-, rfl⟩ := hq
   exact ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩
@@ -434,7 +434,7 @@ theorem question_fault [Runnable v] (chk : Checked v)
     (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
-    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → q.ask.full.Refuted M) :
+    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → q.ask.Refuted M) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hsupp hkeys hheld hx hcase hsb hxb hb

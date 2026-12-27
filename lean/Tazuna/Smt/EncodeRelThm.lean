@@ -294,6 +294,13 @@ theorem Val.eq_of_beqs : (as bs : List Val) → Val.beqs as bs = true → as = b
 
 end
 
+instance : LawfulBEq Val where
+  eq_of_beq := Val.eq_of_beq _ _
+  rfl := Val.beq_refl _
+
+theorem Val.ctor_beq {d k : Nat} {us vs : List Val} : (Val.ctor d k us == Val.ctor d k vs) = (us == vs) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]; simp
+
 theorem lookupBy_find {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : List (κ × ν)) →
     lookupBy f k xs = (xs.find? fun e => f k e.1).map (·.2)
   | [] => rfl

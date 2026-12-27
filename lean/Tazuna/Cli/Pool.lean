@@ -57,12 +57,13 @@ def Firsts.answer : Firsts → Smt.Answer
 /-- A question with its answer and how many scripts that took, or as it is to be sent. -/
 inductive Asked where
   | known (scripts : Nat) (a : Smt.Answer)
-  | send (r : Request)
+  | send (r : Request) (first : {k? : Option Keyed // k? = r.firstKeyed?})
 
 def Asked.of (solver : Solver) (r : Request) : IO Asked :=
-  return match ← solver.recallStages r.first? fun _ => r.prefixed with
+  let first : {k? // k? = r.firstKeyed?} := ⟨_, rfl⟩
+  return match ← solver.recallStages first.1 fun _ => r.prefixed with
   | some (a, scripts) => .known scripts a
-  | none => .send r
+  | none => .send r first
 
 def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | [], f => pure f.answer
@@ -70,13 +71,13 @@ def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | q :: rest, f => do
     let a ← match q with
       | .known scripts a => do solver.count scripts; pure a
-      | .send r => askStages solver.runKeyed r.first? fun _ => r.prefixed
+      | .send r first => askStages solver.runKeyed first.1 fun _ => r.prefixed
     askFirsts solver rest (f.add a)
 
 def sends : List Asked → Firsts → Bool
   | [], _ | _, .decided _ => false
   | .known _ a :: rest, f => sends rest (f.add a)
-  | .send _ :: _, _ => true
+  | .send .. :: _, _ => true
 
 /-- Jobs of the solver pool with what their results make together: starting the batch starts its jobs in order, and
 its task holds what they make, else the first error in the jobs' order: one a job threw, or else one a job found in an

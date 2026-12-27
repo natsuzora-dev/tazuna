@@ -179,7 +179,7 @@ structure ServiceRead (o : Only sv.v) where
 
 /-- The two questions of a deadline at an input, from the terms the service holds of the deadline. -/
 def _root_.Tazuna.Cli.CheckedService.deadlineQuestions (inp : SymInput sv.lf sv.senv.nT) (j : Fin sv.v.deadlines.length)
-    (a : StepAsk sv.L sv.v sv.lf inp.kind) (ha : stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp = a) : DeadlineQuestions :=
+    (a : StepAsk sv.L sv.v sv.lf inp.kind) (ha : stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp = a) : DeadlineQuestions a.toQuestionEnv :=
   Smt.deadlineQuestions sv.L sv.sound.checked sv.coded sv.senv _ (sv.senv.code.deadlines.get j) (sv.senv.ok.code.deadlines _ (PerItem.get_mem _ j))
     inp a ha
 
@@ -205,13 +205,13 @@ def InputRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1
 /-- The answers at the input are Z3's to the questions of the service there: each unsat one says that its question has no model. -/
 structure InputRead.BackedBy (behaviors : PerItem (fun _ => QuestionAnswer Unit) o.shown.1) : Prop where
   faults : Forall2 (fun (p : (g? : Option FaultTarget) × FaultRead o g?) (q : Question sv.L sv.v sv.lf sv.senv.nT) =>
-      p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat sv.L sv.lf.table ∨ q.goalFalse = true))
+      p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true))
     kr.faults (questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp).2
-  deadlines : ∀ j, ((kr.deadline j).status.bound = .unsat → (sv.deadlineQuestions inp j _ rfl).bound.Unsat sv.L sv.lf.table) ∧
-    ((kr.deadline j).status.target = .unsat → (sv.deadlineQuestions inp j _ rfl).target.Unsat sv.L sv.lf.table)
+  deadlines : ∀ j, ((kr.deadline j).status.bound = .unsat → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).bound.script) ∧
+    ((kr.deadline j).status.target = .unsat → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).target.script)
   behaviors : ∀ i, (behaviors.get i).status = .unsat → ∀ q,
     (showsAsks sv.L o.shown.1 inp (stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp))[i.1]? = some (some q) →
-      q.Unsat sv.L sv.lf.table
+      Unsat sv.L sv.lf.table q
 
 end
 
@@ -229,7 +229,7 @@ variable {inp : SymInput sv.lf sv.senv.nT} {kr : InputRead sv o inp} {bs : PerIt
 
 theorem BackedBy.fault (h : kr.BackedBy bs) {q : Question sv.L sv.v sv.lf sv.senv.nT}
     (hq : q ∈ (questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp).2) :
-    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → q.ask.Unsat sv.L sv.lf.table ∨ q.goalFalse = true) :=
+    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true) :=
   forall2_mem_right h.faults q hq
 
 theorem BackedBy.bound (h : kr.BackedBy bs) (hb : kr.bound = .unsat) (F : Prop) :
@@ -237,10 +237,7 @@ theorem BackedBy.bound (h : kr.BackedBy bs) (hb : kr.bound = .unsat) (F : Prop) 
   obtain ⟨q, hq, hn, hf, e⟩ := questions_bound (chk := sv.sound.checked) (coded := sv.coded) (inp := inp) rfl
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have hs := boundOf_unsat hb (Kept.status p.2) (List.mem_map.2 ⟨p, List.mem_filter.2 ⟨hp, by simp [ht, hn]⟩, rfl⟩)
-  refine .inl ?_
-  rcases e ▸ (hu hs).resolve_right (by simp [hf]) with h | ⟨_, h, -⟩
-  · exact h
-  · cases h
+  exact .inl (e ▸ (hu hs).resolve_right (by simp [hf]))
 
 theorem targetUnsat_of {g : FaultTarget} (h : ∀ p ∈ kr.kindStatus.about, p.1 = g → p.2 = .unsat) : kr.targetUnsat g = true := by
   refine List.all_eq_true.2 fun p hp => ?_
