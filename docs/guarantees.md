@@ -22,10 +22,10 @@ An output kind, a class of `out` line such as the `accepted` response of one com
 An own command or own query has no output kind: an implementation has no route to it from outside, so a trace that sent it from outside would judge only the adapter that writes the response.
 Nor has an event variant that no `decide` or `on_response` builds, where none of them takes or captures an event: only a subscription's `wrap` can make it, and a step applies that event but writes no `out` line of it.
 
-Three stages answer the question, as the TLA+ tools do:
+Three stages answer the question:
 
 - `prove` by induction from one step, as TLAPS and Ivy do.
-- `explore` by a breadth-first search over concrete states, as TLC does.
+- `explore` by running the spec on inputs it picks, going on from states it reached before, as a coverage-guided fuzzer does. It finds runs and proves nothing.
 - `search` by the solver's bounded search over runs within the bounds, as Apalache does.
 
 Each stage takes only the targets that the stages before it did not settle, and each command runs the stages up to its own, as a build tool's phases do.
@@ -54,7 +54,7 @@ The line's kind is the answer the stages gave, with the exit code in brackets:
 A run a later stage found is never hidden.
 A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `cause`.
 The exit code stays 0.
-`open` says why a target is undecided, and `looked` gives where `explore` and `search` looked for a run and found none.
+`open` says why a target is undecided, and `looked` gives how far `explore` and `search` looked for a run and found none.
 
 ## Verdicts are scoped to the model
 
@@ -73,7 +73,7 @@ A step whose computed value has more items than its type's slots also goes past 
 
 ## What each stage adds
 
-Each stage adds its own evidence to a verdict: `prove` an induction over one step, `explore` the runs it tried, and `search` a certificate that its cubes cover each length of run.
+Each stage adds its own evidence to a verdict: `prove` an induction over one step, `explore` the runs it found, and `search` a certificate that its cubes cover each length of run.
 Before them, every command but `explain` runs `check`, which loads the IR and evaluates `spec()`, and stops at a finding.
 
 `prove` asks, for each target, one question per group of steps: the steps of a command, of a response shape (one requester's request with one payload), of an event topic, of a clock line, and of a machine's timer, not per variant.
@@ -88,13 +88,25 @@ The target's line lists in `assumes`, as `invariantTaken`, each other invariant 
 The semantics discharges them itself, since a step that breaks an invariant faults and leaves the state as it was.
 The list matters for an implementation that does not roll a faulting step back.
 
-`explore` searches the states the service reaches, breadth first, on the inputs that the scope generates.
-The doc comments of `explore` and `values` say which values each input takes, and every explore line's `coverage` lists each field's values, by where each comes from, under `values`.
-As far as a step compares a time only with the instants the state holds, moved by the lengths of time the spec writes, the times that `explore` tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
-[Limits](#limits) says where that coverage ends.
-`explore` keeps no state past the bounds, so it covers no run through one, as no verdict speaks of such a state.
-Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
-`explore` never stops by wall time, and every scoped line names the coverage it reached.
+`explore` looks for a run that breaks or reaches each target that `prove` left it.
+It keeps some of the states that its runs reach, and goes on from them for a few inputs at a time.
+It keeps a state that holds, somewhere in its data, its machines or its waiting requests, something that no kept state held there before: an order in a new phase, another number, text or date, a time another distance from now, or one more item of a kind.
+It looks at each number, text, date, time and id by itself, whatever stands beside it, and goes on from the places it went on from least.
+At each turn it takes the kind of input it took least so far right after the last one, and of that kind an input whose outcome came up least.
+It stops for a service once every target has a run, or after 8,000 turns in a row in which no output kind, broken rule or late deadline came up for the first time.
+It shortens each run it finds.
+Before a line names a run, the run is run again from the initial state: that the last step of this run breaks or reaches the target is proved.
+
+What `explore` did not find, it says nothing about: it does not try every run of any length, so it can miss a run, a short one too.
+Its `looked` entry and the `Explore.coverage` line count the turns it took.
+The doc comments of `explore` and `values` say which values each input takes, and the `Explore.coverage` line lists each field's values, by where each comes from, under the scope's `values`.
+`explore` goes on from no state past the bounds, as no verdict speaks of such a state.
+It never stops by wall time, and its choices follow from the spec and the model alone.
+
+Before it looks for a target, `explore` runs the inputs of each target's file in `examples/generated/` that an earlier run left.
+Where they still break or reach the target in today's spec, with no state before the last step past the bounds, that run counts as found and stays the target's example as it is, not shortened.
+So an edit elsewhere in the spec does not lose it.
+A file that does not read, or whose run shows its target no more or goes past the bounds before, counts as none.
 
 `search` unrolls runs one input longer each time, up to `max_steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
 A `search` entry of a target's `looked` does not rest on how the search picks and splits its cubes.
@@ -168,10 +180,12 @@ A run exits with the code of its worst line, in the order `internal`, `cannotRun
 ## Lines do not depend on the schedule
 
 What a line of `prove`, `explore` or `search` says depends on the spec, the model, the engine and the Z3 version.
+A line of `explore` or `search` also depends on the files in `examples/generated/`: a run they hold can settle a target that `explore` would miss without it.
+Delete the directory first for lines that depend on nothing an earlier run left.
 The Z3 version counts because the values that Z3 gives decide which further scripts the engine sends.
-`--only` chooses which targets a run judges and changes none of their lines, but a budget line counts only the work for those targets.
+`--only` chooses which targets a run judges and changes none of their lines, but a budget line and the counts of an `Explore.coverage` line speak only of the work for those targets.
 No line depends on `--jobs`, on the machine's speed, or on the cache. The doc comment of `budgets` says why the cache changes no measure.
-So with the Z3 version that the release pins, a run over a budget fails the same way on every machine.
+So with the Z3 version that the release pins, a run over a budget fails the same way on every machine that has the same files in `examples/generated/`.
 What `generate` writes, its line and its files, depends on the spec, the model, `--seed` and the engine, and starts no Z3.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
 It names a declared type with its module, so moving a type to another module can change a line.
@@ -250,10 +264,11 @@ This section lists everything tazuna does not check or does not prove.
 
 - `explore` reads a field's boundaries off the spec's source, from the comparisons that the doc comment of `values` describes. A computed value, such as `bag.size(input.lines) >= 1`, gets no boundaries, so list the values it needs in `tazuna.values`.
 - Each service is checked alone, and a subscribed event may hold [any value of its type](concepts.md#what-comes-from-outside-is-any-value). No line checks that what one service publishes matches what another expects, nor any property that spans services.
-- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the `coverage`'s `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored due times. Every service with a timer or a deadline keeps one, since its data keep each due time. Where the coverage lists any `uncoveredTimes`, `explore`'s `looked` entries speak only of the runs it tried, and no line's kind changes.
-- Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the `coverage`'s `uncoveredTimes`. No theorem ties that reading to the step, so the one-step coverage behind `explore`'s `looked` entries rests on it.
+- `explore` tries a choice of runs, never all of them. A target it found no run for may still have one. An edit of the spec changes what it picks, so without the files of `examples/generated/` it can miss a run it found before. For an output kind that `search` finds no run for either, write the run by hand as an example.
+- `explore` sees that one value is new, not that a combination of values is. A rule that breaks only where certain values stand together can be missed in a small service too: four numbers that are 3, 6, 5 and 4 at the same time, or a session that began three hours ago and was renewed a moment ago.
+- The times `explore` tries come from the instants the state holds and the lengths of time the spec and the model write. A run that needs another time, such as one between two stored due times, needs a length in `advances`.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.error`, a tazuna bug.
-- No stage judges a run with a step past the model's bounds, and `explore` and `search` judge no run longer than the scope's `max_depth` and `max_steps`.
+- No stage judges a run with a step past the model's bounds, and `search` judges no run longer than the scope's `max_steps`.
 - `verify` does not check deadlines, and `search` does not look for a run that meets a deadline late. `explore` alone looks for one.
 - `verify` does not check the four assumptions with `checkedBy` `recorder`. No trace can show them.
 - For an example of a run that breaks a property other than a deadline and ends in an input other than a request, `verify` promises no line.

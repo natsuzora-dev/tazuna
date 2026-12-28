@@ -42,7 +42,7 @@ def decl : Dsl → String × List String × String
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.")
+  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, what the inputs of explore are made of, and how far search runs.")
   | .values => ("Values", [], "The values `explore` tries for an input's fields besides their boundaries, by leaf type.")
   | .valuesFor => ("ValuesFor", ["data"], "The values `explore` tries for one input kind of a service, in place of the scope's.")
   | .budgets => ("Budgets", [], "A model's limit on each measure a run spends.")
@@ -58,7 +58,7 @@ def decl : Dsl → String × List String × String
       "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
   | .timers => ("Timers", ["data", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
-  | .explore => ("Explore", ["data"], "What `explore` covers in one service: its caps, the advances of the clock it tries and the values of its inputs' fields.")
+  | .explore => ("Explore", ["data"], "What the inputs `explore` and `generate` try in one service are made of: the advances of the clock and the values of the inputs' fields.")
   | .search => ("Search", [], "What `search` covers in one service: the most inputs of a run it unrolls.")
   | .rule => ("Rule", ["subject"],
       "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")

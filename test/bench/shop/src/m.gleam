@@ -49,8 +49,8 @@ pub fn model() -> tazuna.Model {
       // 1.6 KB, and a shop state holds several tables of data, so take 4
       // times that; 150,000 states then keep about 1 GB.
       states: option.Some(150_000),
-      // explore runs one service after another on one core, measured at 70,000
-      // to 72,000 steps a second, so its 90 s is about 6.3 million steps.
+      // One core runs 70,000 to 72,000 steps a second, so 90 s of explore is
+      // at least 6.3 million steps.
       steps_run: option.Some(6_300_000),
     ),
     scopes: [

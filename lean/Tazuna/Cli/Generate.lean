@@ -46,11 +46,11 @@ def writtenRuns {c : CheckedRoot} (cm : CheckedModel c.spec) (seed : UInt64) (sv
   let v := sv.v
   let sc := (cm.scope v sv.mem).1
   let tries := triesOf c.spec.load.rooted.root sc v
-  let (runs, shown) := runsOf v sv.L.written tries seed
+  let g := Ground.of v sv.L.written tries
+  let (runs, shown) := runsOf g seed
   let texts ← runs.mapM (runText (c.spec.checked.checked v sv.mem))
-  let kinds := inputKinds v
-  let taken := groups kinds shown (0 < ·)
-  let left := groups kinds shown (· == 0)
+  let taken := groups g.kinds shown (0 < ·)
+  let left := groups g.kinds shown (· == 0)
   return {
     service := v.name
     files := texts.zipIdx.map fun (text, i) => (runFile i, text)
@@ -58,7 +58,7 @@ def writtenRuns {c : CheckedRoot} (cm : CheckedModel c.spec) (seed : UInt64) (sv
       (runs.map (·.length)).sum (linePath (Dir.generatedRuns [v.name]).path)
       (taken.map fun (kind, shows, before) => ⟨kind, shows, before.map fun (b, n) => (b, some n)⟩)
       (left.map fun (kind, shows, before) => ⟨kind, shows, before.map fun (b, _) => (b, none)⟩)
-      (kinds.filter fun k => !taken.any (·.1 == k)) }
+      (g.kinds.filter fun k => !taken.any (·.1 == k)) }
 
 /-- Every file generate writes for a service holds a run that `verify` passes. What the line counts and lists of the runs
 is computed and not proved. -/

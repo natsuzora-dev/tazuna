@@ -249,10 +249,9 @@ def TargetKind.info : TargetKind → KindInfo
         deadline, a run whose clock lines pass no waiting timer and whose steps violate it. Its trace is written at \
         `trace`: read with the names its lines show, each line before the last takes place, and for a fault the last \
         faults by that fault. Where the last line is a request, verify on the trace gives a fault there unless it \
-        runs out of tries. explore finds it among the runs it tries, search among the runs of at most the scope's \
-        steps; no later line hides it."
+        runs out of tries. Whatever chose the run, it was run again from the start before this line was printed."
       exit := .failure
-      basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.break_trace,
+      basis := .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.late_trace,
         `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met]
       slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
@@ -272,8 +271,7 @@ def TargetKind.info : TargetKind → KindInfo
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.deadline_cti,
         `Tazuna.Cli.Answered.faultProof_proved, `Tazuna.Cli.Answered.faultProof_within,
         `Tazuna.Cli.Answered.deadlineProof_proved, `Tazuna.Cli.Answered.deadlineProof_within,
-        `Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
-        `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound,
+        `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.NoModel.reach_sound,
         `Tazuna.Cli.Target.route_open]
       slots := [req .service, req .target, req .id, req .scope, req .«open», req .looked] }
   | .unreachable => {
@@ -294,21 +292,18 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "A run from the initial state whose last step shows the output kind, its steps before the last \
         taking place: its trace is written at `trace`."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Flow.result_met]
+      basis := .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Flow.result_met]
       slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps] }
   | .notFound => {
-      means := "No stage found a run that shows the output kind, in the ranges `looked` gives."
-      next := "Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names."
+      means := "No stage found a run that shows the output kind; `looked` says how far they looked."
+      next := "Nothing, if no run is meant to show it; else fix the behavior, or give explore more `values` and search a larger `max_steps`."
       contract := "prove did not show the output kind unreachable, every question about it has an answer, and no \
-        stage found a run that shows it. An `explore` entry claims that no run explore tried shows it: every run \
-        from the initial state of at most the depth `Explore.coverage` gives, or of any length where it stopped \
-        exhausted, on the inputs the scope generates, whose states stay within the written bounds and on which its \
-        `assumes` hold. A `search` entry claims that no run of at most `maxSteps` inputs within the bounds, on \
+        stage found a run that shows it. An `explore` entry says only how many turns explore took without meeting \
+        one, and claims nothing of the runs it did not try, short ones included. A `search` entry claims that no run of at most `maxSteps` inputs within the bounds, on \
         which its `assumes` hold, shows it. Not unreachable: other inputs, a longer run or larger bounds may show \
         it. With `looked` empty, prove alone ran."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover,
-        `Tazuna.Cli.Target.route_open]
+      basis := .theorems [`Tazuna.Cli.NoModel.reach_sound, `Tazuna.Cli.Target.route_open]
       slots := [req .service, req .target, req .id, req .scope, req .looked] }
 
 def readingSpec : List Name := [`Tazuna.Ir.Surface.readProgram_print, `Tazuna.Ir.Surface.readProgram_unique]
@@ -413,14 +408,15 @@ def ownInfo : Kind → KindInfo
       slots := [req .trace, req .line, req .limits] }
   | target k => k.info
   | exploreCoverage => {
-      means := "What explore covered of the service."
-      next := "Nothing; where a target's `looked` is too narrow, raise what stopped it or give explore more `values`."
-      contract := "What explore covered of the service: the depth it reached and why it stopped, the values its \
-        inputs tried, the time uses its tries do not cover, the states first reached at each depth and the steps \
-        it ran. Every `explore` entry of a target's `looked` speaks of the runs this coverage gives."
+      means := "How far explore looked in the service, and the values its inputs took."
+      next := "Nothing; where explore missed a run you expect, give it more `values`."
+      contract := "What explore did in the service, counted and not proved: the turns its runs took, the states it \
+        kept to go on from, the steps it ran, and the values its inputs tried. explore tries a choice of runs and not \
+        all of any length, so it can miss a run, a short one too. The same spec, model, `--only`, engine and files in \
+        `examples/generated/` give the same runs: explore looks for no target that a file there still shows."
       exit := .ok
-      basis := .theorems [`Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover]
-      slots := [req .service, req .scope, req .coverage, req .states, req .stepsRun] }
+      basis := .definitional "explore counts what it did" []
+      slots := [req .service, req .scope, req .turns, req .states, req .stepsRun] }
   | generateWritten => {
       means := "Long runs of the service are written to `directory`, a file each."
       next := "Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs."
@@ -446,7 +442,8 @@ def ownInfo : Kind → KindInfo
       means := "A measure of the run is within the model's budget for it."
       next := "Nothing."
       contract := "A measure of the run is within the model's budget for it. A measure depends on the spec, the \
-        model, `--only`, the engine and the Z3 version, never on the machine, the schedule or the cache. A run \
+        model, `--only`, the engine, the Z3 version and, for explore and search, the files in `examples/generated/`, \
+        never on the machine, the schedule or the cache. A run \
         prints one Budget line per budget it measures, before its `Target` lines."
       exit := .ok
       basis := .definitional "the line compares the run's measure with the model's budget" []

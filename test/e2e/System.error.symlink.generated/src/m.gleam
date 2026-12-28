@@ -38,8 +38,6 @@ fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
     service: service,
     bounds: tazuna.bounds(max_items: 1, except: []),
     explore: tazuna.explore(
-      max_depth: 2,
-      max_states: 100,
       advances: [],
       values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
       except: [],

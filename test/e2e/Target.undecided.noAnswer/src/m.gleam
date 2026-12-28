@@ -43,8 +43,6 @@ pub fn model() -> tazuna.Model {
         service: cubes(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -62,8 +60,6 @@ pub fn model() -> tazuna.Model {
           tazuna.bound(of: fn(data: Tasks) { data.tasks }, max_items: 2),
         ]),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [1],

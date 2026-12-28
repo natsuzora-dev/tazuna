@@ -11,7 +11,18 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Changed
 
-- `explore` writes no short run for each pair of input kinds any more. `Explore.coverage` lists no covered pairs and none that explore showed to be impossible within its coverage, and has no `assumes`. No verdict on a target changes.
+- `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. On `test/bench/large-shop` it finds a run for 401 targets, where 0.8.0 found 320, in a fifth of the time. On none of the 35 specs we compared does it lose a target that 0.8.0 found. It does not try every run, so it can miss one on yours.
+- `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target stays the target's example, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
+- **Breaking:** `tazuna.explore` takes only `advances`, `values` and `except`. How deep to look and how many states to keep are no settings any more. A model that still passes them does not compile: `gleam build` says `Incorrect arity` at the call, and tazuna prints `Build.failed`. Delete these two lines from each scope:
+
+  ```gleam
+  max_depth: 6,
+  max_states: 1000,
+  ```
+
+- **Breaking:** `Explore.coverage` has no `coverage` object and no `assumes`. Its `values` are under `scope`, and `turns` counts how far explore looked. The depth, the reason it stopped, the uncovered times and the pairs of input kinds are gone. In `looked`, explore's entry holds only `turns`.
+- An example that `explore` writes is short, but need not be the shortest. Some examples change with this version. Run `explore` or `search` once and commit what it writes.
+- `explore` writes no short run for each pair of input kinds any more.
 - `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
 - `explore` and `search` without `--only` delete the old `pairs/` directories in `examples/generated/`. With `--only` they leave them, so delete them yourself, or your tests go on reading them.
 - tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.

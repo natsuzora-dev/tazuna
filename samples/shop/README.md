@@ -220,7 +220,7 @@ return have !== undefined && units <= have;
 ```
 
 The edit changes `units <= have` to `units < have`, so the last units on the shelf are never held.
-`examples/generated/inventory/outputs/event.StockHeld.jsonl` still passes, since the shortest run that holds stock opens an order without lines.
+`examples/generated/inventory/outputs/event.StockHeld.jsonl` still passes, since its run opens an order without lines.
 Some of the long runs fail, and `verify` prints this line for one of them:
 
 ```json

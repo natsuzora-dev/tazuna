@@ -1,59 +1,12 @@
 import Tazuna.Cli.Prove
-import Tazuna.Cli.Target
-import Tazuna.Explore.Run
+import Tazuna.Cli.Verify
+import Tazuna.Explore.Walk
 
 namespace Tazuna.Cli
 
 variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
-
-section
-variable {v : ServiceV T} [Runnable v]
-
-/-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
-trace wrote, so its trace is written without a check; `Claim` holds of it. -/
-structure Witness (v : ServiceV T) [Runnable v] (Claim : List (Input v) → Prop) where
-  run : List (Input v)
-  taken : TakenRun (State.init v) run
-  known : knownRun [] (State.init v) run = true
-  claim : Claim run
-
-def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked v) (m : Witness v Claim) : TraceFile :=
-  traceOf chk m.run m.taken
-
-theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked v) (hv : v.Equivariant)
-    (m : Witness v Claim) :
-    Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
-  ⟨traceOf_reads chk hv m.taken m.known, m.claim⟩
-
-def Reaches (v : ServiceV T) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
-  ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
-
-def Violates (deadline : DeadlineV T Nat v.data v.event) (xs : List (Input v)) : Prop :=
-  deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)
-
-/-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
-covers, and every input names only ids an earlier line wrote. -/
-structure Broken (v : ServiceV T) [Runnable v] (g : FaultTarget) where
-  ys : List (Input v)
-  x : Input v
-  f : Fault
-  taken : TakenRun (State.init v) ys
-  known : knownRun [] (State.init v) (ys ++ [x]) = true
-  faults : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)
-  covers : g.covers f = true
-
-def Broken.trace {g : FaultTarget} (chk : Ir.Checked v) (m : Broken v g) : TraceFile :=
-  faultTrace chk m.ys m.x m.taken m.faults
-
-theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked v) (hv : v.Equivariant) (m : Broken v g) :
-    TakenRun (State.init v) m.ys ∧ (step v (run v (State.init v) m.ys).1 m.x).outcome = .halted (.fault m.f) ∧
-      g.covers m.f = true ∧
-      FaultReads v m.f (State.init v) {} (m.trace chk).numbered :=
-  ⟨m.taken, m.faults, m.covers, faultTrace_reads chk hv m.known⟩
-
-end
 
 /-- A trace builder's answer on the run a stage found, with the equation its theorem reads. -/
 structure Built {β α : Type} (build : β → Except String α) where
@@ -66,158 +19,139 @@ def Built.of {β α : Type} (build : β → Except String α) (b : β) : Except 
   | .ok a => .ok ⟨b, a, h⟩
   | .error m => .error m
 
-/-- explore's search on a service: what `bfs` found on its written bounds and tries, which every explore line on the
-service reads. -/
-structure BfsRun (v : ServiceV T) [Runnable v] where
-  w : Written
-  sc : Tries T
-  depth : Nat
-  cap : Nat
-  found : Found v
-  eq : found = bfs v w sc depth cap
-  /-- The initial state is within the written bounds, as check refuses a model otherwise. -/
-  init : w.state (State.init v) = true
-  /-- The service's kept functions make no id but by `fresh`, which `bfs` reads to show every key it tries
-  a timer line on is one a trace can name. -/
-  facts : IdFacts v
+/-! ## Workers
 
-namespace BfsRun
+A run of the walk reads the spec's code all the time, and tasks that read one copy of it count the references to it on the
+same memory: two of them run slower than one. So each worker makes the spec again from its IR and runs on its own copy. -/
+
+/-- A copy of the spec, which only checking the same IR makes. -/
+abbrev SpecCopy (c : CheckedRoot) : Type := { s : SpecParts // s = c.spec }
+
+def SpecCopy.make (c : CheckedRoot) : SpecCopy c :=
+  match h : checkSpec c.ir c.root with
+  | .ok s => ⟨s, Except.ok.inj (h.symm.trans c.checkSpec)⟩
+  | .error _ => absurd (h.symm.trans c.checkSpec) nofun
+
+def SpecCopy.run {c : CheckedRoot} (copy : SpecCopy c) (sv : CheckedService c.spec.checked)
+    {In Out : {T : Ir.Program} → ServiceV T → Type} (f : {T : Ir.Program} → (v : ServiceV T) → [Runnable v] → In v → Out v)
+    (x : In sv.v) : Out sv.v :=
+  let ⟨s, hs⟩ := copy
+  match hv : s.checked.spec.services[sv.pos]? with
+  | some v =>
+    have h : (⟨s.load.program, v⟩ : (T : Ir.Program) × ServiceV T) = ⟨c.spec.load.program, sv.v⟩ := by
+      subst hs
+      rw [Option.some.inj (hv.symm.trans sv.at_pos)]
+    have := (s.checked.sound v (List.mem_of_getElem? hv)).runnable
+    cast (congrArg (fun s => Out s.2) h) (f v (cast (congrArg (fun s => In s.2) h.symm) x))
+  | none => absurd hv (by subst hs; simp [sv.at_pos])
+
+/-- Threads that each run what they are asked, first asked first, on their own copy of the spec. `ready` has a permit for
+each question that waits in `asked`, and once closed for each thread. -/
+structure Workers (c : CheckedRoot) where
+  asked : IO.Ref (List (SpecCopy c → BaseIO Unit))
+  ready : Std.Semaphore
+  threads : Nat
+
+def Workers.start (c : CheckedRoot) (threads : Nat) : BaseIO (Workers c) := do
+  let ws : Workers c := ⟨← IO.mkRef [], ← Std.Semaphore.new 0, threads⟩
+  for _ in List.range threads do
+    let _ ← BaseIO.asTask (prio := .dedicated) do
+      let copy := SpecCopy.make c
+      repeat
+        IO.wait (← ws.ready.acquire).result!
+        let next ← ws.asked.modifyGet fun asked => (asked.head?, asked.tail)
+        let some job := next | break
+        job copy
+  return ws
+
+/-- Only once nothing is asked any more. -/
+def Workers.close {c : CheckedRoot} (ws : Workers c) : BaseIO Unit := do
+  for _ in List.range ws.threads do ws.ready.release
+
+def Workers.ask {c : CheckedRoot} (ws : Workers c) (sv : CheckedService c.spec.checked)
+    {In Out : {T : Ir.Program} → ServiceV T → Type} [Nonempty (Out sv.v)]
+    (f : {T : Ir.Program} → (v : ServiceV T) → [Runnable v] → In v → Out v) (x : In sv.v) : BaseIO (Task (Out sv.v)) := do
+  let answer ← IO.Promise.new
+  ws.asked.modify (· ++ [fun copy => answer.resolve (copy.run sv f x)])
+  ws.ready.release
+  return answer.result!
+
+/-! ## Judges -/
 
 section
-variable {v : ServiceV T} [Runnable v] (e : BfsRun v)
+variable {v : ServiceV T} [Runnable v]
 
-def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.coverage.stopped = .exhausted
+/-- What the judge of the target says of the run on `xs`: it shows the target, ending in the fault for a fault target,
+and `tr` is its trace. `reach_trace`, `break_trace` and `late_trace` say what that means. -/
+def Aimed.Shows (chk : Ir.Checked v) (xs : List (Input v)) (tr : TraceFile) : (t : Aimed v) → t.target.MetFault → Prop
+  | ⟨.behavior g, _⟩, _ => reachTrace v g chk xs = .ok tr
+  | ⟨.fault g, _⟩, f => breakTrace chk g xs = .ok (tr, f)
+  | ⟨.deadline _, ⟨j, _⟩⟩, _ => lateTrace chk v.deadlines[j] xs = .ok tr
 
-theorem unreached_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : BehaviorTarget}
-    (h : ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
-    ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
-      (∀ a ∈ firing, a.Holds (State.init v) (ys ++ [x])) →
-      ¬ Smt.Hits v g x (step v (run v (State.init v) ys).1 x) := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
-  intro ys n ht x hx hcov _ ⟨c, hc, hgc⟩
-  dsimp only [Covers] at *
-  have hr := ht.reach (.init h0)
-  rw [Nat.zero_add] at hr
-  have hs : n.state = (run v (State.init v) ys).1 := ht.state
-  rw [← hs] at hc
-  obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).1 c hc
-  exact h hit (hgc ▸ hh)
+/-- A run that the target's judge accepted. -/
+structure Found (chk : Ir.Checked v) (t : Aimed v) where
+  run : List (Input v)
+  trace : TraceFile
+  fault : t.target.MetFault
+  shows : t.Shows chk run trace fault
 
-theorem notBroken_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : FaultTarget}
-    (h : ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
-    ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
-      (∀ a ∈ firing, a.Holds (State.init v) (ys ++ [x])) →
-      ∀ f, (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) → g.covers f = false := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
-  intro ys n ht x hx hcov _ f hf
-  dsimp only [Covers] at *
-  have hr := ht.reach (.init h0)
-  rw [Nat.zero_add] at hr
-  have hs : n.state = (run v (State.init v) ys).1 := ht.state
-  rw [← hs] at hf
-  obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).2 f hf
-  exact h _ hh
+def Found.of (chk : Ir.Checked v) (t : Aimed v) (xs : List (Input v)) : Except String (Found chk t) :=
+  match t with
+  | ⟨.behavior g, _⟩ => (Built.of (reachTrace v g chk) xs).map fun b => ⟨b.run, b.out, (), b.eq⟩
+  | ⟨.fault g, _⟩ => (Built.of (breakTrace chk g) xs).map fun b => ⟨b.run, b.out.1, b.out.2, b.eq⟩
+  | ⟨.deadline _, ⟨j, _⟩⟩ => (Built.of (lateTrace chk v.deadlines[j]) xs).map fun b => ⟨b.run, b.out, (), b.eq⟩
 
-theorem deadlineNotViolated_sound (chk : Ir.Checked v) (hv : v.Equivariant) {j : Nat}
-    {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
-    (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
-    ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
-      (∀ a ∈ firing, a.Holds (State.init v) xs) →
-      ¬ deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment) := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
-  intro xs n ht hcov _ hviol
-  obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
-  exact h hit hh
+def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.root / file)
 
-def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
-    Witness v (Reaches v g) where
-  run := h.run
-  taken := by
-    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.taken_snoc (classes_taken hc)
-  known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.known_snoc hx
-  claim := by
-    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact ⟨h.path.reverse, h.input, rfl, c, by rw [← hw.state]; exact hc, hg⟩
+def Found.judged {chk : Ir.Checked v} {t : Aimed v} (f : Found chk t) (p : ProveEnd T t.target) : JudgedTarget v :=
+  let file := t.target.file v.name
+  { toAimed := t, flow := .explored p (.met .explore (tracePath file) f.run.length f.fault), testInput := some (file, f.trace) }
 
-def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
-    Broken v g where
-  ys := h.path.reverse
-  x := h.input
-  f := f
-  taken := by
-    obtain ⟨n, hw, -, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.taken
-  known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.known_snoc hx
-  faults := by
-    obtain ⟨n, hw, -, hf⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
-    rw [← hw.state]; exact hf
-  covers := hc
+/-- Every fault a step ends in is of a target of the service, so no fault a walk meets goes without a line. -/
+theorem faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services) (s : State sr.sv.v)
+    (x : Input sr.sv.v) {f : Fault} (hf : (step sr.sv.v s x).outcome = .halted (.fault f)) :
+    ∀ a ∈ f.atoms, ∃ t ∈ sr.targets, t.target = .fault a :=
+  fun a ha => p.faults sr hsr a (faultTargets_cover_runnable s x f hf a ha)
 
-def violated {j : Nat} {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
-    (hm : (j, h) ∈ e.found.deadlines) : Witness v (Violates deadline) where
-  run := h.run
-  taken := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.taken_snoc (hw.broken hr hj).2
-  known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact hw.known_snoc hx
-  claim := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
-    exact (hw.broken hr hj).1
+/-! ## The last run's examples -/
 
-theorem reached_trace (chk : Ir.Checked v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
-    (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
-    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
-      Reads v (State.init v) {}
-        ((e.reached h c hm hg).trace chk).numbered ∧ Reaches v g h.run := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
-  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
+/-- The inputs of a trace a run wrote, with the names that writing them again gives. -/
+def inputsAgain (chk : Ir.Checked v) : (run : Recording v) → PendingInv run.state → List Line → Option (List (Input v))
+  | _, _, [] => some []
+  | run, hinv, line :: lines =>
+    if !line.isIn then inputsAgain chk run hinv lines else
+    match readIn v run.state run.names line with
+    | .error _ => none
+    | .ok (x, _) =>
+      if hx : (step v run.state x).outcome.taken = true then
+        (x :: ·) <$> inputsAgain chk (run.input chk hinv x hx) (step_inv run.state hinv x) lines
+      else some [x]
 
-theorem broken_trace (chk : Ir.Checked v) (hv : v.Equivariant) {g : FaultTarget} {f : Fault} {h : Hit v}
-    (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
-    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
-      TakenRun (State.init v) h.path.reverse ∧
-      (step v (run v (State.init v) h.path.reverse).1 h.input).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      FaultReads v f (State.init v) {}
-        ((e.broken h f hm hc).trace chk).numbered := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
-  exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
+/-- The run in the target's file from an earlier run, where it still shows the target and every state before its last step
+is within the model's bounds, as in a run the walk finds. -/
+def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (t : Aimed sv.v) :
+    IO (Option (Found (c.checked sv.v sv.mem) t)) := do
+  let v := sv.v
+  let chk := c.checked v sv.mem
+  let .ok text ← (IO.FS.readFile (Dir.generatedAt (t.target.file v.name)).path).toBaseIO | return none
+  return do
+    let (of, lines) ← (readTrace c.spec text).toOption
+    guard (of.1.name == v.name)
+    let run ← inputsAgain chk { state := State.init v } init_inv (lines.map (·.2))
+    guard (lastAttempt sv.L.written (Node.init v) run).isSome
+    (Found.of chk t run).toOption
 
-theorem violated_trace (chk : Ir.Checked v) (hv : v.Equivariant) {j : Nat}
-    {deadline : DeadlineV T Nat v.data v.event}
-    (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
-    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
-      Reads v (State.init v) {}
-        ((e.violated hr h hm).trace chk).numbered ∧ Violates deadline h.run := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
-  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
+/-- The targets explore is to judge whose examples still show them end with those; the walk looks for the others. -/
+def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) : IO (ServiceTargets c) := do
+  let targets ← sr.targets.mapM fun t => do
+    let .toExplore p _ := t.flow | return t
+    let some f ← exampleOf sr.sv t.toAimed | return t
+    return f.judged p
+  return { sr with targets }
 
 end
 
-end BfsRun
-
-end Tazuna.Cli
-
-namespace Tazuna.Cli
-
-variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
-
-open Trace (Wire)
-open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
-
-def exploreCaps (name : String) (tries : Tries T) : LineOf.ExploreCaps :=
-  let sc := tries.scope
-  { model := name, maxDepth := sc.maxDepth, maxStates := sc.maxStates, advances := advancesOf sc }
-
-def exploreCoverage {k : Kind} (v : ServiceV T) (tries : Tries T) (c : Coverage) (uses : List TimeUse) :
-    FieldEl 4 4 k coverageShape :=
-  LineOf.coverage (valuesTried tries v) c uses
+/-! ## The stage -/
 
 structure ExploreSpent where
   states : Nat
@@ -233,105 +167,59 @@ def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
 def unwriteTrace (file : String) : IO Unit :=
   (Dir.generatedAt file).remove
 
-def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.root / file)
-
-/-- What explore found of a target: a run its trace theorem reads, or none, with the facts its theorem turns into a
-claim about every run explore covered. -/
-inductive ExploreFound (Met : Type) (Unmet : Prop) where
-  | met (m : Met) (steps : Nat)
-  | unmet (h : Unmet)
-
-def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Met U) (path : String)
-    (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later t × Option TraceFile :=
-  match l with
-  | .met m steps => (.met .explore path steps (fault m), some (trace m))
-  | .unmet _ => (.looked looked, none)
-
-theorem explored_faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
-    (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
-  intro q hq a ha
-  rw [e.eq] at hq
-  obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
-  exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
-
-def copyOf (c : CheckedRoot) (sv : CheckedService c.spec.checked) : Copy sv.v := fun _ =>
-  match h : checkSpec c.ir c.root with
-  | .ok s =>
-    have hs : s = c.spec := Except.ok.inj (h.symm.trans c.checkSpec)
-    match hv : s.checked.spec.services[sv.pos]? with
-    | some v => ⟨⟨_, v, (s.checked.sound v (List.mem_of_getElem? hv)).runnable⟩, by
-        subst hs
-        obtain rfl : v = sv.v := Option.some.inj (hv.symm.trans sv.at_pos)
-        rfl⟩
-    | none => absurd hv (by subst hs; simp [sv.at_pos])
-  | .error _ => absurd (h.symm.trans c.checkSpec) nofun
+/-- Walks the service for the targets no stage ended yet, and gives them with what the walk found. -/
+def exploreService (r : Session) (ws : Workers r.checked) (sr : ServiceTargets r.spec.checked) (tries : Tries r.program) :
+    BaseIO (Except String (Walk sr.sv.v × List (JudgedTarget sr.sv.v))) := do
+  let sv := sr.sv
+  let v := sv.v
+  let g := Ground.of v sv.L.written tries
+  let go (p : Walk v) (s : Start v) :=
+    ws.ask sv (In := fun v => Ground v × Walk v × Start v) (Out := Ran) (fun _ _ (g, p, s) => s.run g p) (g, p, s)
+  let short (t : Target) (path : List (TakenAt v)) :=
+    ws.ask sv (In := fun v => Ground v × List (TakenAt v)) (Out := fun v => List (Input v))
+      (fun _ _ (g, path) => shortRun g t path) (g, path)
+  let wanted := sr.targets.filterMap fun t => if t.flow matches .toExplore .. then some t.target else none
+  let walk ← walk v wanted fun p starts => do (← starts.mapM (go p)).mapM IO.wait
+  let asked ← wanted.filterMapM fun t => walk.met[t]?.mapM fun path => return (t, ← short t path)
+  let runs ← asked.mapM fun (t, run) => return (t, ← IO.wait run)
+  let judged (t : JudgedTarget v) : Except String (JudgedTarget v) :=
+    match t.flow with
+    | .toExplore p _ => match runs.lookup t.target with
+      | some run => do
+        let f ← (Found.of (r.spec.checked.checked v sv.mem) t.toAimed run).mapError fun e =>
+          s!"a run explore found for {targetId v t.target} {e}, so no run is written"
+        return f.judged p
+      | none =>
+        let later : Later t.target := .looked (.explored walk.turns)
+        let flow : Flow r.program t.target := match r.stages with
+          | .search => if h : t.target.route (some p.verdict) = .search then .toSearch p h later else .explored p later
+          | _ => .explored p later
+        .ok { toAimed := t.toAimed, flow }
+    | _ => .ok t
+  return do return (walk, ← sr.targets.mapM judged)
 
 def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explored r.spec.checked)) := do
-  let cm := r.cm
-  let name := r.name
-  let c := r.spec.checked
-  let mut services : Array (ServiceTargets c) := #[]
-  let mut states := 0
-  let mut stepsRun := 0
-  for sr in p.services do
-    let sv := sr.sv
-    let runs := sr.targets
-    let v := sv.v
-    -- No file of a target the run judges is left from an earlier run: one is written only with its line.
-    for pr in runs do
-      unless pr.flow matches .omitted do unwriteTrace (pr.target.file v.name)
-    if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
-      services := services.push sr
-      continue
-    let sc := (cm.scope v sv.mem).1
-    let tries := triesOf r.spec.load.rooted.root sc v
-    let chk := c.checked v sv.mem
-    have h0 : sv.L.written.state (State.init v) = true := by
-      have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2
-    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _,
-      bfsRun_eq chk sv.sound.equivariant (copyOf r.checked sv) r.opts.jobs sv.L.written tries sc.maxDepth sc.maxStates h0,
-      h0, IdFacts.of chk sv.sound.equivariant⟩
-    let found := e.found
-    let cov := found.coverage
-    states := states + cov.levels.sum
-    stepsRun := stepsRun + cov.stepsRun
-    let caps := exploreCaps name tries
-    let firing := v.timerAssumptions
-    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.stepsRun)
-    let mut judged : Array (JudgedTarget v) := #[]
-    for pr in runs do
-      let ⟨⟨t, objects⟩, .toExplore p _, _⟩ := pr
-        | do judged := judged.push pr; continue
-      let file := t.file v.name
-      let path := tracePath file
-      let looked : LineOf.Looked := .explored caps firing
-      let (later, met) : Later t × Option TraceFile := match t, objects with
-        | .behavior g, _ =>
-          let l : ExploreFound (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=
-            match hm : e.found.classes.find? (g == ·.1) with
-            | some (c, h) => .met (e.reached h c (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm))
-                h.depth
-            | none => .unmet fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
-          l.later path (·.trace chk) (fun _ => ()) looked
-        | .fault g, _ =>
-          let l : ExploreFound (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
-            match hm : e.found.faults.find? (g.covers ·.1) with
-            | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
-            | none => .unmet fun p hp => by simpa using List.find?_eq_none.1 hm p hp
-          l.later path (·.trace chk) (·.f) looked
-        | .deadline _, ⟨j, _⟩ =>
-          let l : ExploreFound (Witness v (Violates v.deadlines[j])) (∀ hit, (j.1, hit) ∉ e.found.deadlines) :=
-            match hm : e.found.deadlines.lookup j.1 with
-            | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by
-                obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm
-                rw [he]; simp)) h.depth
-            | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
-          l.later path (·.trace chk) (fun _ => ()) looked
-      let flow : Flow r.program t := match met, r.stages with
-        | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
-        | _, _ => .explored p later
-      judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }
-    services := services.push { sr with targets := judged.toList }
-  return some { services := services.toList, spent := ⟨states, stepsRun⟩ }
+  let ws ← Workers.start r.checked r.opts.jobs
+  let walks ← p.services.mapM fun sr => do
+    if sr.targets.all (·.flow matches .omitted) then return ⟨sr, none⟩
+    let sr ← withExamples sr
+    let tries := triesOf r.spec.load.rooted.root (r.cm.scope sr.sv.v sr.sv.mem).1 sr.sv.v
+    let task ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr tries)
+    return (⟨sr, some (tries, task)⟩ : (sr : ServiceTargets r.spec.checked) ×
+      Option (Tries r.program × Task (Except String (Walk sr.sv.v × List (JudgedTarget sr.sv.v)))))
+  for ⟨_, walk⟩ in walks do
+    if let some (_, task) := walk then let _ ← IO.wait task
+  ws.close
+  let mut services : Array (ServiceTargets r.spec.checked) := #[]
+  let mut spent : ExploreSpent := ⟨0, 0⟩
+  for ⟨sr, walk⟩ in walks do
+    let some (tries, task) := walk | services := services.push sr; continue
+    match task.get with
+    | .error e => return ← stop e
+    | .ok (w, targets) =>
+      emit (LineOf.exploreCoverage sr.sv.v.name r.name (advancesOf tries.scope) sr.sv.b (valuesTried tries sr.sv.v) w.turns w.states.size w.stepsRun)
+      spent := ⟨spent.states + w.states.size, spent.stepsRun + w.stepsRun⟩
+      services := services.push { sr with targets }
+  return some ⟨services.toList, spent⟩
 
 end Tazuna.Cli

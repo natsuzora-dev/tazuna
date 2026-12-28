@@ -40,8 +40,6 @@ pub fn model() -> tazuna.Model {
           tazuna.instances_bound(of: watch(), max_items: 2),
         ]),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [1],

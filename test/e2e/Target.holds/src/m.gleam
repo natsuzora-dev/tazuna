@@ -61,8 +61,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -80,8 +78,6 @@ pub fn model() -> tazuna.Model {
           tazuna.bound(of: fn(data: JobRecords) { data.queued }, max_items: 1),
         ]),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [1],
@@ -97,8 +93,6 @@ pub fn model() -> tazuna.Model {
         service: calendar_checks(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],

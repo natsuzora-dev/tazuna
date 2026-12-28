@@ -88,13 +88,6 @@ nonzero() {
       fail "$run printed no Budget.within line with a non-zero $measure"
   done
 }
-# subset <a> <b> <what>: every line of a is a line of b, and a printed one.
-subset() {
-  [ -s "$work/$1/out.jsonl" ] || fail "$3 printed no line"
-  while IFS= read -r line; do
-    grep -qxF "$line" "$work/$2/out.jsonl" || { printf '%s\n' "$line"; fail "$3 printed a line the full run lacks"; }
-  done <"$work/$1/out.jsonl"
-}
 
 # --jobs: one solver and four print the same, through prove's counterexamples, search's runs, search's split cubes
 # (Target.undecided.searched's low resource limit leaves cubes open, so they split), and a run found in a batch of
@@ -127,18 +120,20 @@ grep -q '"maxSteps":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || 
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
 
 # --only: a run prints some of the full run's lines, each the same in every field, wherever a key cuts: at each id a
-# line of the full run prints, the run with --only <key> prints only lines of the full run but Budget lines, which count
-# its own work. Each such run reuses the full run's directory, cache included.
-nobudget() { grep -v '"kind":"Budget' "$work/$1/out.jsonl" >"$work/$1/$2" || true; }
+# line of the full run prints, the run with --only <key> prints only lines of the full run but Budget lines and the
+# numbers of an Explore.coverage line, which count its own work. Each such run reuses the full run's directory, cache included.
+lines() {
+  sed '/"kind":"Budget/d;/"kind":"Explore.coverage"/s/"states":[0-9]*,"stepsRun":[0-9]*,"turns":[0-9]*//' "$work/$1/out.jsonl" >"$work/$1/$2"
+}
 keeps() {
   dir=$1
   shift
-  nobudget "$dir" full
+  lines "$dir" full
   sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*/\1/p;}' "$work/$dir/full" | sort -u >"$work/$dir/keys"
   [ -s "$work/$dir/keys" ] || fail "$dir printed no key"
   while IFS= read -r key; do
     rerun "$dir" "$@" --only "$key"
-    nobudget "$dir" part
+    lines "$dir" part
     while IFS= read -r line; do
       grep -qxF "$line" "$work/$dir/full" || { printf '%s\n' "$line"; fail "$dir --only $key printed a line unlike the full run"; }
     done <"$work/$dir/part"
@@ -151,7 +146,11 @@ keeps owithin prove m --model model
 run oexplore e2e/Explore.coverage/src explore m --model model
 keeps oexplore explore m --model model
 run gonly e2e/Target.reached.search/src search m --model model --only counter/outputs/command.add/invalid
-subset gonly reached-one "search --only"
+for v in gonly reached-one; do lines "$v" compared; done
+[ -s "$work/gonly/compared" ] || fail "search --only printed no line"
+while IFS= read -r line; do
+  grep -qxF "$line" "$work/reached-one/compared" || { printf '%s\n' "$line"; fail "search --only printed a line unlike the full run"; }
+done <"$work/gonly/compared"
 for f in $(find "$work/gonly/examples/generated" -type f); do
   cmp -s "$f" "$work/reached-one/examples/generated/${f#"$work/gonly/examples/generated/"}" || fail "search --only wrote $f unlike the full run"
 done
@@ -236,16 +235,30 @@ for v in limited limited-flipped; do run "$v" "$v" explore m --model model; done
 same limited limited-flipped "a limit written the other way round and named by a constant"
 grep -q '"boundaries":\[0,1,3,4\]' "$work/limited/out.jsonl" || fail "the limited case printed no boundaries of add's input"
 # A duration's amount named by a constant reads as one a function of no arguments returns (timed-const): explore
-# spreads instants by the same lengths and finds the same time uses.
+# spreads instants by the same lengths.
 for v in timed timed-const; do run "$v" "$v" explore m --model model; done
 same timed timed-const "a duration's amount named by a constant"
 
-# The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
-# at its cap and prints as itself reordered and with moved's edit.
-for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m --model model; done
-grep -q '"coverage":{[^}]*"stopped":"maxStates".*"kind":"Explore.coverage"' "$work/capped/out.jsonl" ||
-  fail "the capped case's explore no longer stops at its state cap"
-for v in capped-reordered capped-moved; do same capped "$v" "an edit that changes no meaning ($v)"; done
+# The order of declarations changes no run of explore: walked, whose steps have more inputs to draw from, prints as
+# itself reordered and with moved's edit.
+for v in walked walked-reordered walked-moved; do run "$v" "$v" explore m --model model; done
+for v in walked-reordered walked-moved; do same walked "$v" "an edit that changes no meaning ($v)"; done
+# explore finds a rule that breaks only after many steps in one direction, beside commands that have nothing to do with
+# it: a number, a count of items, a duration, a text and what only a waiting request holds are each something new.
+run counted determinism/counted/src explore m --model model
+for rule in under_20 fewer_than_20_open not_worked_two_hours not_closed not_given_up; do
+  grep -q "\"id\":\"beta/properties/invariant.$rule\",\"kind\":\"Target.violated\"" "$work/counted/out.jsonl" ||
+    fail "explore found no run that breaks $rule"
+done
+# explore tries the last run's examples first. On the spec they were written from they show what the walk finds, and
+# one that does not read counts as none: neither changes a line or a file.
+cp -R "$work/walked" "$work/walked-again"
+[ -n "$(find "$work/walked-again/examples/generated" -type f)" ] || fail "the walked case wrote no example"
+rerun walked-again explore m --model model
+same walked walked-again "the last run's examples"
+find "$work/walked-again/examples/generated" -type f | while IFS= read -r f; do echo '{' >"$f"; done
+rerun walked-again explore m --model model
+same walked walked-again "examples that do not read"
 
 # A cached answer serves only the question it answered: two models with the same resource limit and other slots, and
 # shadow/ with its helper's parameter renamed to the shorthand label's name (renamed), each run after the other in one

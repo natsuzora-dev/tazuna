@@ -261,11 +261,10 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
     let ex : ExploreV T Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
-      maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
-      values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref, searchRef := sr.2 }
+      advances := ex.advances, values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref, searchRef := sr.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
-  | .explore, ⟨pl, _⟩, _, _ => fun (maxDepth, maxStates, advances, vs, except, ()) =>
-    { maxDepth, maxStates, advances, values := vs, valuesExcept := except, ref := pl }
+  | .explore, ⟨pl, _⟩, _, _ => fun (advances, vs, except, ()) =>
+    { advances, values := vs, valuesExcept := except, ref := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
   | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩

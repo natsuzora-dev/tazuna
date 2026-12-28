@@ -7,4 +7,4 @@
 {"out":"response","outcome":"accepted","to":"2"}
 {"out":"event","value":{"Armed":{"key":1}}}
 {"in":"timer","key":1,"machine":"alarm"}
-{"advance":11,"in":"clock"}
+{"advance":21,"in":"clock"}

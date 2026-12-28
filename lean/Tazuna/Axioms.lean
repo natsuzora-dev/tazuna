@@ -6,7 +6,7 @@ import Tazuna.Cli.Verify
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Final
 import Tazuna.Cli.Generate
-import Tazuna.Explore.Sound
+import Tazuna.Explore.Walk
 import Tazuna.Cli.Explain
 import Tazuna.Semantics.After
 import Tazuna.Smt.Prove
@@ -87,7 +87,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
-    ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.explored_faults_targeted,
+    ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.faults_targeted,
     ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff, ``Tazuna.Smt.questions_script,
     ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
     ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,

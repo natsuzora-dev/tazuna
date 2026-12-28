@@ -501,18 +501,6 @@ inductive Closure.Rel (R : ValRen) {t : Ty} : Closure T t → Closure T' t → P
 
 abbrev Fun.Rel (R : ValRen) {t : Ty} (f : Fun T t) (g : Fun T' t) : Prop := Closure.Rel R f.toClosure g.toClosure
 
-theorem Fun.rel_iff {R : ValRen} {t : Ty} {f g : Fun T t} :
-    Fun.Rel R f g ↔ ∃ env', g = { f with env := env' } ∧ Ty.rel0 R (.tuple f.Γ) f.env env' := by
-  obtain ⟨⟨Γ, ⟨n, hn⟩, env⟩, ht⟩ := f
-  obtain ⟨⟨Γ', ⟨n', hn'⟩, env'⟩, ht'⟩ := g
-  constructor
-  · intro h
-    cases h with
-    | mk hs he => cases hs; exact ⟨_, rfl, he⟩
-  · rintro ⟨env'', h, he⟩
-    cases h
-    exact .mk rfl he
-
 inductive WireVal.Rel (R : ValRen) : WireVal T → WireVal T' → Prop
   | mk {t : Ty} {x : t.den0 T} {y : t.den0 T'} : Ty.rel0 R t x y → WireVal.Rel R ⟨t, x⟩ ⟨t, y⟩
 

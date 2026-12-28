@@ -77,7 +77,7 @@ def stateWire {v : ServiceV T} (chk : Checked v) (s : State v) (hinv : PendingIn
 
 /-- What a target's lines read of the service `v` for it: a deadline target's deadline, by its place in
 `v.deadlines`. -/
-@[reducible] def Target.Objects (v : ServiceV T) : Target → Type
+@[reducible] def _root_.Tazuna.Ir.Target.Objects (v : ServiceV T) : Target → Type
   | .deadline n => {j : Fin v.deadlines.length // v.deadlines[j].name = n}
   | _ => Unit
 
@@ -540,7 +540,7 @@ def Answered.opens (r : Answered T) (q : SafetyTarget r.sv.v) : List (LineOf.Ope
   (inputKinds r.sv.v).attach.filterMap fun K => (kindEnd r K q).bind (·.open?)
 
 /-- Whether prove judges the target by input kinds' proofs. -/
-def Target.stepped : Target → Bool
+def _root_.Tazuna.Ir.Target.stepped : Target → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ => false
 
@@ -564,7 +564,7 @@ inductive ProveVerdict (T : Ir.Program) (t : Target) where
 
 /-- The stage that judges the target after prove. A target prove judges by input kinds' proofs goes on only with a
 verdict that leaves it open (`Target.route_open`). -/
-def Target.route : (t : Target) → Option (ProveVerdict T t) → Route
+def _root_.Tazuna.Ir.Target.route : (t : Target) → Option (ProveVerdict T t) → Route
   | _, some (.proved ..) | _, some (.unreachable ..) => .prove
   | _, some (.withinBounds ..) | _, some (.unreachableWithinBounds ..) => .explore
   | t, some (.unproved ..) | t, some (.undecided ..) => searched t
@@ -611,7 +611,7 @@ def ProveEnd.of {t : Target} (firing : List Assumed) (unproved : List Target) (v
   ⟨v, if t.stepped then targetAssumes firing unproved t else deadAssumes firing⟩
 
 /-- What explore or search gave a target: a run it found, with the fault its last step ends in for a target a fault
-breaks; the range it looked in and found none; or, for search, a question with no answer. -/
+breaks; how far it looked and found none; or, for search, a question with no answer. -/
 inductive Later (t : Target) where
   | met (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
   | looked (l : LineOf.Looked)

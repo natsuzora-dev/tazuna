@@ -38,8 +38,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(s: Stock) { s.items }, max_items: 2),
     ]),
     explore: tazuna.explore(
-      max_depth: 1,
-      max_states: 10,
       advances: [],
       values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
       except: [],

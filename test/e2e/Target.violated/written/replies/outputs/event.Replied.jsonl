@@ -2,6 +2,6 @@
 {"caller":{"Asker":{}},"id":"1","in":"request","name":"ask","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"Asked":{"key":1}}}
-{"advance":10,"in":"clock"}
+{"advance":12,"in":"clock"}
 {"in":"timer","key":1,"machine":"replier"}
 {"out":"event","value":{"Replied":{"key":1}}}

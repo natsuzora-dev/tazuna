@@ -98,8 +98,6 @@ pub fn model() -> tazuna.Model {
         service: pool(),
         bounds: tazuna.bounds(max_items: 10, except: []),
         explore: tazuna.explore(
-          max_depth: 7,
-          max_states: 100_000,
           advances: [],
           values: tazuna.values(
             ints: [],

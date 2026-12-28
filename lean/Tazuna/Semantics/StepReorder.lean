@@ -181,8 +181,6 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
     Multi (fun x y : OwnSend v => OwnRequestV.Rel R.ctr x.1 y.1) a.own a'.own
 
-def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
-
 theorem writes_of_declared (ds : List (String × ExternalHandle)) {e : Ty} : (l : List (Requester T × RequestV T e)) → (N : Nat) →
     (∀ x ∈ l, ∃ r, x.2 = .external r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
@@ -514,10 +512,6 @@ variable {d e : Ty}
 end Step
 
 end Inverse
-
-theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t) {env env' : (Ty.tuple Γ).den0 T}
-    (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
-  Fun.rel_iff.2 ⟨env', rfl, h⟩
 
 theorem ServiceV.Sound.equivariant {v : ServiceV T} (s : v.Sound) : v.Equivariant where
   caller := comparable_of_embeddable _ (stateTysOk_iff.1 s.checked.stateTysOk).2.2.2.2.1

@@ -2,4 +2,4 @@
 {"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"Added":{"amount":1}}}
-{"advance":2,"in":"clock"}
+{"advance":3,"in":"clock"}

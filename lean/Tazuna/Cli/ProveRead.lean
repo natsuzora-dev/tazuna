@@ -38,7 +38,7 @@ theorem boundOf_unsat {sts : List Status} (h : boundOf sts = .unsat) : ∀ s ∈
     have := List.find?_eq_none.1 e s hs
     simpa using this
 
-def Target.invariantTaken? : Target → Option Assumed
+def _root_.Tazuna.Ir.Target.invariantTaken? : Target → Option Assumed
   | .fault (.invariant m r) => some (.invariantTaken m r)
   | _ => none
 

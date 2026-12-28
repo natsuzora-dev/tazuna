@@ -104,10 +104,6 @@ inductive Machines.Renaming (R : ValRen) : {ms : List (MachineV T d e)} → {ms'
       {rest : Machines ms} {rest' : Machines ms'} : Instances.Renaming R l.1 l'.1 → Machines.Renaming R rest rest' →
       Machines.Renaming R (.cons l rest) (.cons l' rest')
 
-theorem Machines.renaming_cons {m : MachineV T d e} {ms : List (MachineV T d e)} {l l' : Instances m} {rest rest' : Machines ms} :
-    Machines.Renaming R (.cons l rest) (.cons l' rest') ↔ Instances.Renaming R l.1 l'.1 ∧ Machines.Renaming R rest rest' :=
-  ⟨fun h => by cases h; exact ⟨‹_›, ‹_›⟩, fun ⟨h, hs⟩ => .cons h hs⟩
-
 theorem machineStep_ren (hT : Program.Rel T T') (hmo : R.Mono) {μ : MachineTys} {m : MachineBody T d e μ}
     {m' : MachineBody T' d e μ} (hm : m.Rel R m') (hc : μ.key.comparable T = true) (hc' : μ.key.comparable T' = true)
     {data : d.den0 T} {data' : d.den0 T'} (hdata : Ty.rel0 R d data data') {now now' : Int}

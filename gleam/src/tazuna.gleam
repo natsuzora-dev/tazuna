@@ -76,7 +76,7 @@ pub type Subscription(event)
 /// The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.
+/// How far prove, explore and search look in one service: the bounds of its collections, what the inputs of explore are made of, and how far search runs.
 pub type Scope
 
 /// The values `explore` tries for an input's fields besides their boundaries, by leaf type.
@@ -109,7 +109,7 @@ pub type Timers(data, key, state)
 /// A kind of input a service takes, as `values_for` names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.
 pub type InputKind(data)
 
-/// What `explore` covers in one service: its caps, the advances of the clock it tries and the values of its inputs' fields.
+/// What the inputs `explore` and `generate` try in one service are made of: the advances of the clock and the values of the inputs' fields.
 pub type Explore(data)
 
 /// What `search` covers in one service: the most inputs of a run it unrolls.
@@ -451,7 +451,7 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what `explore` covers (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.
+/// How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what the inputs of `explore` are made of (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.
 pub fn scope(
   service _service: Service(data),
   bounds _bounds: Bounds(data),
@@ -461,7 +461,7 @@ pub fn scope(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state, and every state of a run of generate is within them.
+/// The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.
 pub fn bounds(
   max_items _max_items: Int,
   except _except: List(Bound(data)),
@@ -469,10 +469,8 @@ pub fn bounds(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// What `explore` covers in a scope's service, and what the inputs of `generate` are made of. explore stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).
+/// What the inputs `explore` and `generate` try in a scope's service are made of. How far explore looks is not set here: it goes on until it finds every target or has long found no new one, and `Explore.coverage` says how many turns that took. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).
 pub fn explore(
-  max_depth _max_depth: Int,
-  max_states _max_states: Int,
   advances _advances: List(duration.Duration),
   values _values: Values,
   except _except: List(ValuesFor(data)),
@@ -536,7 +534,7 @@ pub fn external_query_input(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.
+/// A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps to go on from, over every service together; and `steps_run`, the steps `explore` runs and checks over every service together, one for each input it tries at a state.
 pub fn budgets(
   questions _questions: option.Option(Int),
   states _states: option.Option(Int),

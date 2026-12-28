@@ -213,11 +213,6 @@ def Recording.finish' [Runnable v] (run : Recording v) (input : Input v) (inLine
   let o := outLines v run.names input responseTo r hr
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
-theorem TakenRun.append [Runnable v] : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
-    TakenRun s (xs ++ ys)
-  | _, [], _, _, h => h
-  | _, _ :: xs, ys, ⟨hx, hxs⟩, h => ⟨hx, TakenRun.append _ xs ys hxs (by simpa [run] using h)⟩
-
 end
 
 /-- The trace format's number. Recorders and committed traces outlive a release, so it moves only when a trace of

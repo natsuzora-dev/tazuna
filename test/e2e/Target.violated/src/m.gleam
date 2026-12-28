@@ -96,8 +96,6 @@ pub fn model() -> tazuna.Model {
           tazuna.bound(of: fn(data: ReplyRecords) { data.asked }, max_items: 1),
         ]),
         explore: tazuna.explore(
-          max_depth: 3,
-          max_states: 100,
           advances: [duration.milliseconds(5)],
           values: tazuna.values(
             ints: [1],
@@ -113,8 +111,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 3,
-          max_states: 100,
           advances: [duration.milliseconds(5)],
           values: tazuna.values(
             ints: [1],
@@ -133,8 +129,6 @@ pub fn model() -> tazuna.Model {
           tazuna.bound(of: fn(data: AlarmRecords) { data.armed }, max_items: 1),
         ]),
         explore: tazuna.explore(
-          max_depth: 6,
-          max_states: 1000,
           advances: [duration.milliseconds(60)],
           values: tazuna.values(
             ints: [1],
@@ -150,8 +144,6 @@ pub fn model() -> tazuna.Model {
         service: ledger(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 1,
-          max_states: 10,
           advances: [],
           values: tazuna.values(
             ints: [1],

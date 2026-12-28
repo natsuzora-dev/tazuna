@@ -175,7 +175,7 @@ def question (s : InputStep) : FieldEl n 2 k questionShape :=
   | .timer m => obj% questionShape "timer" { machine := m }
 
 /-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
-def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
+def target (t : Ir.Target) (within : Int) : FieldEl n 3 k targetShape :=
   match t with
   | .fault (.invariant m r) => obj% targetShape "invariant" { machine := m, rule := r }
   | .fault (.ensures c r) => obj% targetShape "ensures" { command := c, rule := r }
@@ -265,21 +265,10 @@ theorem outcome_after (k : Kind) (o : Ending) (rest : Before) :
 /-- A target line's head: its service, its target, and its id, which `--only` keeps it by. -/
 structure Aim where
   service : String
-  target : Target
+  target : Ir.Target
   /-- The deadline's time limit, for a deadline target; no other target reads it. -/
   within : Int
   id : String
-
-/-- Explore's caps, which its lines' scope names. -/
-structure ExploreCaps where
-  model : String
-  maxDepth : Int
-  maxStates : Int
-  advances : List Int
-
-def exploreScope {d : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV T Nat d) : FieldEl n 4 .exploreCoverage scopeShape :=
-  obj% scopeShape { model := caps.model, bounds := bounds b, maxDepth := caps.maxDepth,
-    maxStates := caps.maxStates, advances := caps.advances }
 
 /-- The target kinds whose lines name the scope. -/
 inductive Scoped where
@@ -293,11 +282,6 @@ def Scoped.kind : Scoped → Kind
 
 def targetScope {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) (e : Scoped) : FieldEl n 4 e.kind scopeShape :=
   obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b }
-
-def stopped (s : Explore.Stopped) : {t // t ∈ Explore.Stopped.Tag.all.map (·.name)} :=
-  ⟨s.name, by cases s <;> decide⟩
-
-def timeUse (u : Ir.TimeUse) : {t // t ∈ Ir.TimeUse.Tag.all.map (·.name)} := ⟨u.name, by cases u <;> decide⟩
 
 def fieldPath (path : String) : List String := path.splitOn "."
 
@@ -316,10 +300,17 @@ def triedValues (values : List (Ir.InputKind × List Explore.FieldValues × Nat)
   values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
     { inputKind := inputKind i, inputFields := fs.map fieldValues, outsideIds := (ids : Int) }
 
-def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (c : Explore.Coverage) (uses : List Ir.TimeUse) : FieldEl n 4 k coverageShape :=
-  obj% coverageShape { depth := (c.depth : Int), stopped := stopped c.stopped,
-    values := triedValues values,
-    uncoveredTimes := uses.map timeUse }
+/-- The kinds whose lines name the inputs their runs were made of. -/
+inductive OfInputs where
+  | explore | generate
+
+def OfInputs.kind : OfInputs → Kind
+  | .explore => .exploreCoverage
+  | .generate => .generateWritten
+
+def inputScope {d : Ir.Ty} (e : OfInputs) (model : String) (b : Ir.BoundsV T Nat d) (advances : List Int)
+    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) : FieldEl n 4 e.kind scopeShape :=
+  obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b, advances := advances, values := triedValues values }
 
 /-- The line that refuses a model leaving the input kind `kind` of `service` with the fields `fields`, each by its path
 and type, that take no value. -/
@@ -333,11 +324,11 @@ def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illeg
   line% (.illegal .initialBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
     service := service }
 
-def exploreCoverage {d : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV T Nat d)
-    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (stepsRun : Nat) :
+def exploreCoverage {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
+    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (turns states stepsRun : Nat) :
     LineOf .exploreCoverage :=
-  line% .exploreCoverage { service := service, scope := exploreScope caps b, coverage := cov,
-    states := states.map fun (s : Nat) => (s : Int), stepsRun := (stepsRun : Int) }
+  line% .exploreCoverage { service := service, scope := inputScope .explore model b advances values,
+    turns := (turns : Int), states := (states : Int), stepsRun := (stepsRun : Int) }
 
 /-- A combination as a line groups it: the input kind, what its step shows, and each input kind before it, none at the
 start of a run, with how often, where the line counts it. -/
@@ -356,13 +347,12 @@ def generateWritten {d : Ir.Ty} (service model : String) (advances : List Int) (
     (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (seed : UInt64) (runs inputs : Nat)
     (directory : String) (taken left : List Combinations) (kindsNotTaken : List Ir.InputKind) :
     LineOf .generateWritten :=
-  line% .generateWritten { service := service, scope := obj% scopeShape { model := model, bounds := bounds b,
-      advances := advances, values := triedValues values }, seed := (seed.toNat : Int), runs := (runs : Int), inputs := (inputs : Int),
+  line% .generateWritten { service := service, scope := inputScope .generate model b advances values, seed := (seed.toNat : Int), runs := (runs : Int), inputs := (inputs : Int),
     directory := directory, taken := combinations taken, left := combinations left,
     kindsNotTaken := kindsNotTaken.map inputKind }
 
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
-@[reducible] def _root_.Tazuna.Cli.Target.MetFault : Target → Type
+@[reducible] def _root_.Tazuna.Ir.Target.MetFault : Ir.Target → Type
   | .fault _ => Ir.Fault
   | _ => Unit
 
@@ -384,15 +374,14 @@ structure Cex where
 def breakPart (p : Ir.DeadlineV.Part) : {t // t ∈ Ir.DeadlineV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
-/-- A stage that looked for a run of a target and found none, with the range it looked in. -/
+/-- A stage that looked for a run of a target and found none, with how far it looked. -/
 inductive Looked where
-  | explored (caps : ExploreCaps) (assumes : List Assumed)
+  | explored (turns : Nat)
   | searched (maxSteps : Nat) (assumes : List Assumed)
 
 def looked (l : Looked) : FieldEl n 3 k lookedShape :=
   match l with
-  | .explored c as => obj% lookedShape "explore" { maxDepth := c.maxDepth, maxStates := c.maxStates,
-      advances := c.advances, assumes := assumes as }
+  | .explored n => obj% lookedShape "explore" { turns := (n : Int) }
   | .searched m as => obj% lookedShape "search" { maxSteps := (m : Int), assumes := assumes as }
 
 inductive Asker where

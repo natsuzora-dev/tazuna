@@ -58,8 +58,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -75,8 +73,6 @@ pub fn model() -> tazuna.Model {
         service: probe(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 5,
-          max_states: 10_000,
           advances: [],
           values: tazuna.values(
             ints: [1],
@@ -122,7 +118,11 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
 fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    validates: [
+      tazuna.rule("positive", fn(n: Int) { n > 0 }),
+      // explore reads no value off a product, so only search finds 21.
+      tazuna.rule("not_half_of_42", fn(n: Int) { n * 2 != 42 }),
+    ],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
       Ok([Added(ctx.payload)])
     },

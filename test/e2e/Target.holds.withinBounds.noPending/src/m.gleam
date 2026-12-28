@@ -58,8 +58,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 0, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -75,8 +73,6 @@ pub fn model() -> tazuna.Model {
         service: probe(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 5,
-          max_states: 10_000,
           advances: [],
           values: tazuna.values(
             ints: [1],

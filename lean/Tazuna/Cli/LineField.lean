@@ -13,12 +13,11 @@ inductive LineField where
   | payload | digest
   | cause | format | reads | rules | key | jsonType | held | string | idName | what | part | handle
   | assumes | checkedBy | lateBy | «open» | looked
-  | scope | limits | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit | depth | stopped | maxDepth
-  | maxStates | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
-  | uncoveredTimes | coverage
+  | scope | limits | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit
+  | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
-  | number | value | least | measure | spent | budget | states | stepsRun
+  | number | value | least | measure | spent | budget | turns | states | stepsRun
   | seed | runs | inputs | directory | taken | left | kindsNotTaken | shows | previous | times
   | nameScope | other | namedBy | call | declaredBy | role | setting
 deriving DecidableEq

@@ -282,8 +282,6 @@ fn scope() -> tazuna.Scope {
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: []),
     explore: tazuna.explore(
-      max_depth: 7,
-      max_states: 10_000,
       advances: [time_to_remind()],
       values: tazuna.values(
         ints: [],

@@ -5,8 +5,7 @@
 {"col":3,"file":"src/models.gleam","kind":"Illegal.minimum","least":1,"line":55,"model":"model","number":"try_limit","value":0}
 {"col":14,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":58,"model":"model","number":"questions","value":-1}
 {"col":17,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":66,"model":"model","number":"max_items","value":-1}
-{"col":18,"file":"src/models.gleam","kind":"Illegal.minimum","least":1,"line":67,"model":"model","number":"max_states","value":0}
 {"col":18,"file":"src/models.gleam","kind":"Illegal.minimum","least":1,"line":67,"model":"model","number":"advances[2]","value":0}
-{"col":19,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":71,"model":"model","number":"outside_ids","value":-1}
-{"col":23,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":80,"model":"model","number":"outside_ids","value":-2}
-{"col":17,"file":"src/models.gleam","kind":"Illegal.minimum","least":1,"line":89,"model":"model","number":"max_steps","value":0}
+{"col":19,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":69,"model":"model","number":"outside_ids","value":-1}
+{"col":23,"file":"src/models.gleam","kind":"Illegal.minimum","least":0,"line":78,"model":"model","number":"outside_ids","value":-2}
+{"col":17,"file":"src/models.gleam","kind":"Illegal.minimum","least":1,"line":87,"model":"model","number":"max_steps","value":0}

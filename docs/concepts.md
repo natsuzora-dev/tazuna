@@ -139,7 +139,7 @@ Lean runs the core and the solver encodes it exactly, so a verdict about it is n
 
 Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type.
-`prove` and `search` range over every value, and `explore` over the values that its lines' `coverage` prints.
+`prove` and `search` range over every value, and `explore` over the values that its `Explore.coverage` lines print.
 A success then holds of every outside a real system can have, with no model of the outside that the spec did not write.
 A violation may rest on a value no real outside sends.
 Such a violation is a decision about the spec. Handle the value, or narrow the type that carries it.
@@ -180,7 +180,7 @@ No other flag changes the scope. `--only` leaves targets out.
 A model never repeats what the spec says.
 `explore` takes the values on both sides of each limit that a rule writes, such as 10 and 11 for `quantity <= 10`, from the rule itself.
 So changing the limit changes what `explore` tries, with no second copy to forget.
-A model's `values` list only what no rule says, such as a SKU, and each explore line prints every field's values with where they came from.
+A model's `values` list only what no rule says, such as a SKU, and each `Explore.coverage` line prints every field's values with where they came from.
 
 ## A counterexample to induction is a decision about the spec
 

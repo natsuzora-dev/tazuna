@@ -38,8 +38,6 @@ pub fn model() -> tazuna.Model {
           tazuna.bound(of: fn(data: Data) { data.others }, max_items: 3),
         ]),
         explore: tazuna.explore(
-          max_depth: 3,
-          max_states: 100,
           advances: [],
           values: tazuna.values(
             ints: [],

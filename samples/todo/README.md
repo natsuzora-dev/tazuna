@@ -103,18 +103,16 @@ gleam run -m tazuna -- search todo_spec --model model
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
-`explore` searches the states the service reaches within the bounds the model writes, breadth first, and tries every input from each state.
+`explore` runs the spec from its initial state on inputs it picks, within the bounds the model writes, and goes on from the states that show something new.
 `add` takes the title `""`, from the rule `title_is_not_empty`, and `"Buy milk"`, which the model's `values` lists.
-The search stops at the `max_depth` of `explore`, seven inputs.
-Its `Explore.coverage` line, with parts left out as `...`, shows where each value came from and where the search stopped:
+Its `Explore.coverage` line, with parts left out as `...`, shows where each value came from and how many turns `explore` took:
 
 ```json
-{"coverage":{"depth":7,"stopped":"maxDepth","uncoveredTimes":["keptTimes"],"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"kind":"Explore.coverage",...}
+{"kind":"Explore.coverage","scope":{...,"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"service":"todo",...,"turns":8160}
 ```
 
-`uncoveredTimes` lists `keptTimes`, because the data keeps each reminder's time for later steps to compare.
-So `explore`'s `looked` entries speak only of the runs it tried.
-[Limits](../../docs/guarantees.md#limits) says why.
+`explore` does not try every run, so a target it finds no run for may still have one.
+[Limits](../../docs/guarantees.md#limits) says what follows from that.
 
 `explore` writes one trace for each output kind it reaches to `examples/generated/todo/`:
 
@@ -130,7 +128,7 @@ The command exits 0, so no target is violated or undecided.
 gleam run -m tazuna -- generate todo_spec --model model
 ```
 
-A trace of `search` is the shortest run that shows one output kind.
+A trace of `search` is a short run that shows one output kind.
 `generate` writes runs that go on: 50 runs of the service with 40 inputs each, to `examples/generated_runs/todo/`.
 Each input is one the spec takes in the state the run is in, and the runs bring as many input kinds as they can right after each other.
 
@@ -179,7 +177,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 In this line, the spec gives `Reminded` and a mail request for the timer line, and the implementation wrote nothing:
 
 ```json
-{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}
+{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":7,"trace":"traces/generated_runs/50.jsonl"}
 ```
 <!-- /break -->
 

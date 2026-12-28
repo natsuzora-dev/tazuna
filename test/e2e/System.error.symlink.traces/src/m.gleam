@@ -35,8 +35,6 @@ pub fn model() -> tazuna.Model {
         service: outside(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 1,
-          max_states: 10,
           advances: [],
           values: tazuna.values(
             ints: [1],

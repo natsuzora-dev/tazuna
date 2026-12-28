@@ -25,9 +25,9 @@ timed e2e/Target.violated/src timed
 timed-const e2e/Target.violated/src timed timed-const
 clauses determinism/edits/src clauses
 clauses-swapped determinism/edits/src clauses clauses-swapped
-capped determinism/edits/src capped
-capped-reordered determinism/edits/src capped capped-reordered
-capped-moved determinism/edits/src capped moved
+walked determinism/edits/src walked
+walked-reordered determinism/edits/src walked walked-reordered
+walked-moved determinism/edits/src walked moved
 renamed determinism/shadow/src renamed
 swapped-rules determinism/order/src swapped-rules
 joined determinism/edits/src joined

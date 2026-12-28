@@ -63,9 +63,9 @@ inductive Illegal where
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, a budget below 0, and in a scope `bounds`'
-  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and the `outside_ids` of a `values` below 0, and
-  `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a due time before its trigger or an
-  advance back in time means nothing, and a search of no depth, a cap of no state, an advance of no time or a limit of no work
+  `max_items`, a `bound`'s `max_items`, and the `outside_ids` of a `values` below 0, and
+  `max_steps` and each of explore's `advances` below 1. A bound of no slots, a due time before its trigger or an
+  advance back in time means nothing, and a search of no depth, an advance of no time or a limit of no work
   would read as a verdict. -/
   | minimum
   /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
@@ -863,7 +863,6 @@ def ModelV.leasts (m : ModelV T Int) : List FlooredNumber :=
     m.scopes.flatMap fun sc =>
     [⟨sc.boundsRef, "max_items", sc.maxItems, .zero⟩] ++
       sc.except.map (fun c => ⟨c.ref, "max_items", c.maxItems, .zero⟩) ++
-      [⟨sc.exploreRef, "max_depth", sc.maxDepth, .zero⟩, ⟨sc.exploreRef, "max_states", sc.maxStates, .one⟩] ++
       sc.advances.zipIdx.map (fun (w, k) => ⟨sc.exploreRef, s!"advances[{k + 1}]", w, .one⟩) ++
       (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.ref, "outside_ids", vs.outsideIds, .zero⟩) ++
       [⟨sc.searchRef, "max_steps", sc.maxSteps, .one⟩]

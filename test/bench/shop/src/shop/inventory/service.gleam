@@ -421,8 +421,6 @@ pub fn scope() -> tazuna.Scope {
       ),
     ]),
     explore: tazuna.explore(
-      max_depth: 6,
-      max_states: 3000,
       advances: [],
       values: tazuna.values(
         ints: [4, 5],

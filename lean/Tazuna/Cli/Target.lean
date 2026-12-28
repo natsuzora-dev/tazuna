@@ -1,17 +1,10 @@
 import Tazuna.Semantics.InputKind
-import Tazuna.Semantics.FaultTarget
+import Tazuna.Semantics.Target
 
 namespace Tazuna.Cli
 
 variable {T : Ir.Program}
 open Tazuna.Ir
-
-/-- A target: a property, which a fault or a late event breaks, or an output kind, which a run reaches. -/
-inductive Target where
-  | fault (g : FaultTarget)
-  | deadline (name : String)
-  | behavior (g : BehaviorTarget)
-deriving DecidableEq, Repr
 
 inductive InputStep where
   | command (name : String)
@@ -125,7 +118,7 @@ def _root_.Tazuna.Ir.CallKind.word : CallKind → List Char
 
 /-- A target's id below its service: the group of its kind (`properties` or `outputs`), then what it is of, an owner before
 what it owns. -/
-def Target.levels : Target → List (List (List Char))
+def _root_.Tazuna.Ir.Target.levels : Target → List (List (List Char))
   | .fault (.invariant none r) => [["properties".toList], ["invariant".toList, r.toList]]
   | .fault (.invariant (some m) r) =>
     [["properties".toList], ["machine".toList, m.toList], ["invariant".toList, r.toList]]
@@ -146,7 +139,7 @@ def Target.levels : Target → List (List (List Char))
   | .behavior (.request x n) => [["outputs".toList], ["request".toList, x.toList, n.toList]]
 
 /-- The names a target's id holds. -/
-def Target.names : Target → List String
+def _root_.Tazuna.Ir.Target.names : Target → List String
   | .fault (.invariant m r) => m.toList ++ [r]
   | .fault (.ensures c r) => [c, r]
   | .fault .cascade => []
@@ -181,11 +174,11 @@ theorem Target.levels_inj {t t' : Target} (h : t.levels = t'.levels) : t = t' :=
 
 /-- A target's id in full: its service, then its levels. `--only` keeps the lines whose id it starts, a line names its
 target by it, and the target's example is in the file of the id with `.jsonl`. -/
-def Target.id (service : String) (t : Target) : List Char :=
+def _root_.Tazuna.Ir.Target.id (service : String) (t : Target) : List Char :=
   idChars ([service.toList] :: t.levels)
 
 /-- The file of a target's example below examples/generated: the target's id with `.jsonl`. -/
-def Target.file (service : String) (t : Target) : String :=
+def _root_.Tazuna.Ir.Target.file (service : String) (t : Target) : String :=
   String.ofList (t.id service ++ ".jsonl".toList)
 
 theorem Target.file_inj {s s' : String} {t t' : Target} (hs : SeparatorFree s.toList)
@@ -206,9 +199,9 @@ theorem Target.file_inj {s s' : String} {t t' : Target} (hs : SeparatorFree s.to
 def targetId (v : ServiceV T) (t : Target) : String := String.ofList (t.id v.name)
 
 /-- A target's id below its service, which names the target among the service's. -/
-def Target.idInService (t : Target) : String := String.ofList (idChars t.levels)
+def _root_.Tazuna.Ir.Target.idInService (t : Target) : String := String.ofList (idChars t.levels)
 
-def Target.breakable : Target → Bool
+def _root_.Tazuna.Ir.Target.breakable : Target → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ => false
 

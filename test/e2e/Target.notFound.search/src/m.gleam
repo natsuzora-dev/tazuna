@@ -44,11 +44,9 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
-            ints: [],
+            ints: [0],
             strings: [],
             dates: [],
             outside_ids: 0,
@@ -86,7 +84,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
 fn add() -> tazuna.Command(Data, Event, Caller, Int, Rejection) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    validates: [tazuna.rule("positive", fn(n: Int) { n - 1 >= 0 })],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
       use <- tazuna.require(ctx.data.count < 4, Full)
       Ok([Added(ctx.payload)])

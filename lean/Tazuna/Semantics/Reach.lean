@@ -458,7 +458,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     exact Reach_dsl.2 (BoundV.ofField_placed W hpl)
   case valuesFor => rintro ⟨input, vs, ⟨⟩⟩ ⟨-, hv, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hv, hpl⟩
   case explore =>
-    rintro ⟨maxDepth, maxStates, advances, vs, except, ⟨⟩⟩ ⟨-, -, -, hv, he, -⟩
+    rintro ⟨advances, vs, except, ⟨⟩⟩ ⟨-, hv, he, -⟩
     exact Reach_dsl.2 ⟨Reach_dsl.1 hv, reach_dsls P W he, hpl⟩
   case budgets =>
     rintro ⟨questions, states, stepsRun, ⟨⟩⟩ -

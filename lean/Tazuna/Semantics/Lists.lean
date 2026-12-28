@@ -409,21 +409,6 @@ theorem Multi.imp_mem {α β : Type} {r r' : α → β → Prop} {xs : List α} 
 section
 variable {α β γ δ : Type} {r : α → β → Prop}
 
-theorem forall2_zip_same {κ : Type} : (ks : List κ) → {xs : List α} → {ys : List β} → Forall2 r xs ys →
-    Forall2 (fun p q => p.1 = q.1 ∧ r p.2 q.2) (ks.zip xs) (ks.zip ys)
-  | [], _, _, _ => by simp only [List.zip_nil_left]; trivial
-  | _ :: _, [], [], _ => by simp only [List.zip_nil_right]; trivial
-  | k :: ks, _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨rfl, h⟩, forall2_zip_same ks hs⟩
-  | _ :: _, [], _ :: _, h | _ :: _, _ :: _, [], h => h.elim
-
-theorem forall2_map_mem {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} :
-    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → r' (f a) (g b)) → Forall2 r xs ys →
-    Forall2 r' (xs.map f) (ys.map g)
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ =>
-    ⟨hfg _ List.mem_cons_self _ h, forall2_map_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs⟩
-  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
-
 theorem pairwise_forall2 {p : α → α → Prop} {q : β → β → Prop} (hpq : ∀ a b a' b', r a b → r a' b' → (p a a' ↔ q b b')) :
     {xs : List α} → {ys : List β} → Forall2 r xs ys → (xs.Pairwise p ↔ ys.Pairwise q)
   | [], [], _ => by simp
@@ -442,16 +427,6 @@ theorem forall2_flatMap_same {α γ δ : Type} {r : γ → δ → Prop} {f : α 
   | x :: xs, h => by
     simp only [List.flatMap_cons]
     exact forall2_append (h x List.mem_cons_self) (forall2_flatMap_same xs fun a ha => h a (List.mem_cons_of_mem _ ha))
-
-theorem forall2_flatMap_mem {α β γ δ : Type} {r : α → β → Prop} {r' : γ → δ → Prop} {f : α → List γ}
-    {g : β → List δ} : {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → Forall2 r' (f a) (g b)) →
-    Forall2 r xs ys → Forall2 r' (xs.flatMap f) (ys.flatMap g)
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ => by
-    simp only [List.flatMap_cons]
-    exact forall2_append (hfg _ List.mem_cons_self _ h)
-      (forall2_flatMap_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs)
-  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
 end
 

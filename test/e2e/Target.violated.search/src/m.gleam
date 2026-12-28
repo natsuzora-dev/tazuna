@@ -32,8 +32,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -87,7 +85,7 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("under_50", fn(data: Data) { data.total < 50 })]
+  [tazuna.rule("under_a_million", fn(data: Data) { data.total < 1_000_000 })]
 }
 
 fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Data, Event) {

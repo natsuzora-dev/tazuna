@@ -80,8 +80,6 @@ pub fn model() -> tazuna.Model {
           tazuna.instances_bound(of: elsewhere(), max_items: 1),
         ]),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -122,8 +120,6 @@ pub fn fine() -> tazuna.Model {
         service: tasks("tasks"),
         bounds: tazuna.bounds(max_items: 2, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],

@@ -48,8 +48,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(data: orders.Data) { data.orders }, max_items: 3),
     ]),
     explore: tazuna.explore(
-      max_depth: 6,
-      max_states: 20_000,
       advances: [],
       values: tazuna.values(
         ints: [],

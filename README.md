@@ -64,8 +64,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 3,
-          max_states: 100,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -163,7 +161,7 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 | 1. check | `check <root>` | The spec and its models break no rule. |
 | 2. verify the examples | `verify <root> examples/<dir> --model <name>` | Each example that you wrote by hand matches the spec, step by step. You can run it before you prove anything. |
 | 3. prove | `prove <root> --model <name>` | Whether each property holds, and which output kinds no run can show, at any run length, by induction over one step. |
-| 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, among the runs `explore` tries breadth first. |
+| 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, where `explore` finds one among the runs it tries. |
 | 5. search | `search <root> --model <name>` | For each target `explore` found no run for, such a run up to the model's step count. |
 | 6. Write long runs for the implementation | `generate <root> --model <name>` | Nothing. It writes 50 long runs of each service, 40 inputs each, to feed to the implementation. |
 | 7. Run the implementation's tests | your test command | Nothing. The tests feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation, and a recorder writes its traces. |

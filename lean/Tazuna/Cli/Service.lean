@@ -252,4 +252,27 @@ theorem break_trace [Runnable v] (hv : v.Equivariant) {xs : List (Input v)} {tr 
 
 end
 
+section
+variable {v : ServiceV T} (chk : Ir.Checked v) (deadline : DeadlineV T Nat v.data v.event)
+
+/-- The run on `xs` as a trace, where it leaves a trigger of the deadline waiting past its time. -/
+def lateTrace [Runnable v] (xs : List (Input v)) : Except String TraceFile := do
+  let tr ← foundTrace chk xs
+  if deadline.violatedBy (State.init v) xs then .ok tr else .error "meets the deadline"
+
+theorem late_trace [Runnable v] {chk : Ir.Checked v} {deadline : DeadlineV T Nat v.data v.event} (hv : v.Equivariant)
+    {xs : List (Input v)} {tr : TraceFile} (h : lateTrace chk deadline xs = .ok tr) :
+    Reads v (State.init v) {} tr.numbered ∧ deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment) := by
+  simp only [lateTrace, bind, Except.bind] at h
+  split at h
+  · cases h
+  · rename_i htr
+    split at h
+    · rename_i hl
+      cases h
+      exact ⟨foundTrace_reads hv htr, (deadline.violated_iff _).1 hl⟩
+    · cases h
+
+end
+
 end Tazuna.Cli

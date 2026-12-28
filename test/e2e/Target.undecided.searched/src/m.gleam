@@ -36,8 +36,6 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          max_depth: 0,
-          max_states: 1,
           advances: [],
           values: tazuna.values(
             ints: [],
@@ -74,7 +72,7 @@ fn counter() -> tazuna.Service(Data) {
 fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   let data = ctx.data
   case event {
-    Added -> Data(count: data.count + 1)
+    Added -> Data(count: data.count + 2)
     Tripled -> Data(count: data.count * 3)
   }
 }

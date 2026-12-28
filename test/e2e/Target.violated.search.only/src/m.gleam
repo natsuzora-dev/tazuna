@@ -38,8 +38,6 @@ fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
     service: service,
     bounds: tazuna.bounds(max_items: 1, except: []),
     explore: tazuna.explore(
-      max_depth: 0,
-      max_states: 1,
       advances: [],
       values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
       except: [],
@@ -120,5 +118,5 @@ fn grow() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("under_50", fn(data: Data) { data.total < 50 })]
+  [tazuna.rule("under_a_million", fn(data: Data) { data.total < 1_000_000 })]
 }

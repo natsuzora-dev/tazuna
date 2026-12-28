@@ -588,8 +588,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(data: payments.Data) { data.payments }, max_items: 3),
     ]),
     explore: tazuna.explore(
-      max_depth: 6,
-      max_states: 10_000,
       advances: [],
       values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
       except: [

@@ -139,7 +139,16 @@ def startSession (solver : Task (Except IO.Error Solver)) (name : String) (opts 
     checked := c, cm, opts, stages
     solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
+/-- Removes the files of an earlier run that this one judges the targets of: all of them without `--only`. They are its
+examples, so they go only once every stage has ended. -/
+def clearTraces (r : Session) (services : List (ServiceTargets r.spec.checked)) : IO Unit := do
+  if r.opts.only.isNone then Dir.generated.clear
+  for sr in services do
+    for t in sr.targets do
+      unless t.flow matches .omitted do unwriteTrace (t.target.file sr.sv.v.name)
+
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.spec.checked)) : CliM Unit := do
+  unless r.stages matches .prove do clearTraces r services
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
   for sr in services do
     for t in sr.targets do
@@ -147,21 +156,17 @@ def endSession (r : Session) (spent : Option ExploreSpent) (services : List (Ser
       if let some (file, tr) := t.testInput then writeTrace file tr
       emit l
 
-/-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search clear
-`examples/generated` only once their stages start writing. -/
+/-- Runs the stages up to the command's own, then the budgets and each target's line. -/
 def staged (solver : Task (Except IO.Error Solver)) (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startSession solver model opts route c | return
   let some p ← proveStage r | return
-  let explored : CliM (Option (Explored r.spec.checked)) := do
-    if opts.only.isNone then Dir.generated.clear
-    exploreStage r p
   match route with
   | .prove => endSession r none p.services
   | .explore =>
-    let some e ← explored | return
+    let some e ← exploreStage r p | return
     endSession r (some e.spent) e.services
   | .search =>
-    let some e ← explored | return
+    let some e ← exploreStage r p | return
     let some ss ← searchStage r e | return
     endSession r (some e.spent) ss
 

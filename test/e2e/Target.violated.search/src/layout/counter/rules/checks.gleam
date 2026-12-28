@@ -4,7 +4,11 @@ import tazuna
 import tazuna/duration
 
 pub fn invariants() -> List(tazuna.Rule(data.Data)) {
-  [tazuna.rule("under_50", fn(data: data.Data) { data.total < 50 })]
+  [
+    tazuna.rule("under_a_million", fn(data: data.Data) {
+      data.total < 1_000_000
+    }),
+  ]
 }
 
 pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(

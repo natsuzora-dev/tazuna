@@ -134,8 +134,8 @@ The table below says what to do on each kind of line.
 | `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
-| `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names. |
-| `Explore.coverage` | `service` | Nothing; where a target's `looked` is too narrow, raise what stopped it or give explore more `values`. |
+| `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or give explore more `values` and search a larger `max_steps`. |
+| `Explore.coverage` | `service` | Nothing; where explore missed a run you expect, give it more `values`. |
 | `Generate.written` | `service` | Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs. |
 | `Explain.kind` | `kind` | Nothing. |
 | `Budget.within` | `run` | Nothing. |

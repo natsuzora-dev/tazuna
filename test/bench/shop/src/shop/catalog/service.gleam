@@ -444,8 +444,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(data: catalog.Data) { data.sales }, max_items: 2),
     ]),
     explore: tazuna.explore(
-      max_depth: 6,
-      max_states: 10_000,
       advances: [],
       values: tazuna.values(
         ints: [],

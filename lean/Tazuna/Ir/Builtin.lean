@@ -328,22 +328,22 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what `explore` covers (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.",
+      doc := "How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what the inputs of `explore` are made of (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.",
       tvars := ["data"], structureFreeArgs := true,
       params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "explore" (.dsl .explore [a]),
         l "search" (.dsl .search [])],
       ret := .dsl .scope [] }
   | .bounds =>
     { name := "bounds",
-      doc := "The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state, and every state of a run of generate is within them.",
+      doc := "The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.",
       tvars := ["data"], structureFreeArgs := true,
       params := [l "max_items" .int, l "except" (.list (.dsl .bound [a]))],
       ret := .dsl .bounds [a] }
   | .explore =>
     { name := "explore",
-      doc := "What `explore` covers in a scope's service, and what the inputs of `generate` are made of. explore stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).",
+      doc := "What the inputs `explore` and `generate` try in a scope's service are made of. How far explore looks is not set here: it goes on until it finds every target or has long found no new one, and `Explore.coverage` says how many turns that took. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).",
       tvars := ["data"], structureFreeArgs := true,
-      params := [l "max_depth" .int, l "max_states" .int, l "advances" (.list .span),
+      params := [l "advances" (.list .span),
         l "values" (.dsl .values []), l "except" (.list (.dsl .valuesFor [a]))],
       ret := .dsl .explore [a] }
   | .search =>
@@ -383,7 +383,7 @@ def sig : Prim → PrimSig :=
       params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
   | .budgets =>
     { name := "budgets",
-      doc := "A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.",
+      doc := "A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps to go on from, over every service together; and `steps_run`, the steps `explore` runs and checks over every service together, one for each input it tries at a state.",
       tvars := [], params := [l "questions" (Ty.option .int), l "states" (Ty.option .int), l "steps_run" (Ty.option .int)],
       ret := .dsl .budgets [] }
   | .bound =>

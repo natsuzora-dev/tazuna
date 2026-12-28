@@ -26,20 +26,18 @@ pub fn model() -> tazuna.Model {
     try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: option.Some(21),
-      states: option.Some(5),
-      steps_run: option.Some(12),
+      states: option.Some(20),
+      steps_run: option.Some(640),
     ),
-    scopes: [scope(counter(), depth: 2), scope(meter(), depth: 1)],
+    scopes: [scope(counter()), scope(meter())],
   )
 }
 
-fn scope(service: tazuna.Service(Data), depth depth: Int) -> tazuna.Scope {
+fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
   tazuna.scope(
     service: service,
     bounds: tazuna.bounds(max_items: 1, except: []),
     explore: tazuna.explore(
-      max_depth: depth,
-      max_states: 100,
       advances: [],
       values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
       except: [],

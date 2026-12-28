@@ -411,8 +411,6 @@ def ValuesForV.toNat (vs : ValuesForV T Int) : ValuesForV T Nat := { vs with val
 
 /-- `advances` are lengths of time, added to instants, so they stay `Int`. -/
 structure ExploreV (T : Signatures) (N : Type) where
-  maxDepth : N
-  maxStates : N
   advances : List Int
   values : ValuesV N
   valuesExcept : List (ValuesForV T N)
@@ -425,8 +423,6 @@ structure ScopeV (T : Signatures) (N : Type) where
   except : List (BoundV T N data)
   /-- Where a `bound` reads what is no table, bag or list. -/
   notCollections : List NodeRef
-  maxDepth : N
-  maxStates : N
   advances : List Int
   values : ValuesV N
   valuesExcept : List (ValuesForV T N)
@@ -646,8 +642,7 @@ structure ModelV (T : Signatures) (N : Type) where
   ref : NodeRef
 
 def ScopeV.toNat (sc : ScopeV T Int) : ScopeV T Nat :=
-  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, maxDepth := sc.maxDepth.toNat,
-            maxStates := sc.maxStates.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat,
+  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat,
             maxSteps := sc.maxSteps.toNat }
 
 def ModelV.toNat (m : ModelV T Int) : ModelV T Nat :=
