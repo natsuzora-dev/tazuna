@@ -253,7 +253,7 @@ def TargetKind.info : TargetKind → KindInfo
         steps; no later line hides it."
       exit := .failure
       basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.break_trace,
-        `Tazuna.Cli.traceFile_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met]
+        `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met]
       slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
@@ -294,7 +294,7 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "A run from the initial state whose last step shows the output kind, its steps before the last \
         taking place: its trace is written at `trace`."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj, `Tazuna.Cli.Flow.result_met]
+      basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Flow.result_met]
       slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps] }
   | .notFound => {
       means := "No stage found a run that shows the output kind, in the ranges `looked` gives."
@@ -413,22 +413,28 @@ def ownInfo : Kind → KindInfo
       slots := [req .trace, req .line, req .limits] }
   | target k => k.info
   | exploreCoverage => {
-      means := "What explore covered of the service, and the pairs of input kinds it covered and did not."
-      next := "Nothing, if no run is meant to take an uncovered pair; else give explore the `values` that cover it."
+      means := "What explore covered of the service."
+      next := "Nothing; where a target's `looked` is too narrow, raise what stopped it or give explore more `values`."
       contract := "What explore covered of the service: the depth it reached and why it stopped, the values its \
         inputs tried, the time uses its tries do not cover, the states first reached at each depth and the steps \
-        it ran. Every `explore` entry of a target's `looked` speaks of the runs this coverage gives. Each pair in \
-        `pairsCovered` has a run written to its `trace` whose last two steps take an input of the first kind, \
-        which the service accepts and which changes its state (no renaming of ids and instants relates the states \
-        before and after it), and then one of the second, every step taking place, so an implementation sees both \
-        orders of two kinds of input. For each pair in `pairsUncovered`, no run of this coverage within the written \
-        bounds, on which `assumes` holds, takes an input of the first kind that the service accepts and that changes \
-        its state, and right after it one of the second; not never: other inputs or a longer run may take it."
+        it ran. Every `explore` entry of a target's `looked` speaks of the runs this coverage gives."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.BfsRun.pairCovered_trace, `Tazuna.Cli.BfsRun.pairUncovered_sound,
-        `Tazuna.Cli.traceFile_inj, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover]
-      slots := [req .service, req .scope, req .coverage, req .states, req .stepsRun, req .pairsCovered,
-        req .pairsUncovered, req .assumes] }
+      basis := .theorems [`Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover]
+      slots := [req .service, req .scope, req .coverage, req .states, req .stepsRun] }
+  | generateWritten => {
+      means := "Long runs of the service are written to `directory`, a file each."
+      next := "Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs."
+      contract := "Each file of `directory` holds a run of the spec in the trace format: inputs with the out lines \
+        the spec answers them with. This is proved: each file is the text of a trace that `verify`'s comparison with \
+        the spec passes, unless the comparison reaches the model's `try_limit`. The rest is counted and not proved. \
+        `taken`, `runs` and `inputs` count what the files hold, `kindsNotTaken` lists the input kinds none holds, and \
+        every state of a run is within the bounds. `left` lists what an input tried would have given and no run took. \
+        A combination in neither `taken` nor `left` never came up among the inputs tried, which is no claim that it \
+        cannot. The line answers no question about the spec."
+      exit := .ok
+      basis := .theorems [`Tazuna.Cli.writtenRuns_pass]
+      slots := [req .service, req .scope, req .seed, req .runs, req .inputs, req .directory, req .taken, req .left,
+        req .kindsNotTaken] }
   | explainKind => {
       means := "What one kind of line means, and what to do on one."
       next := "Nothing."

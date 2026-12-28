@@ -346,7 +346,7 @@ def searchStage (r : Session) (e : Explored r.spec.checked) :
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd r.program res.target) (e : Later res.target) :
           JudgedTarget v :=
-        let file := traceFile v res.target.exampleOf
+        let file := res.target.file v.name
         let (l, tr) := res.later file v.timerAssumptions
         { toAimed := ⟨res.target, o⟩, flow := .searched p e l, testInput := tr.map (file, ·) }
       let job (t : JudgedTarget v) : IO (Except String (JudgedTarget v)) :=

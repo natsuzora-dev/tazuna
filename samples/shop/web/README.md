@@ -64,7 +64,8 @@ Two inputs need care in a replay:
 - A response from the mailer has no counterpart in the app, because the shop does not read delivery reports. The replay writes its line itself.
 - The spec takes an order's email as any string, such as `MUG`, that stands for an address the app has parsed. A replay sends each such string as an address at the reserved domain `replay.invalid`, and the recorder reads it back as the same string.
 
-`npm run verify` replays `../spec/examples/generated` into `traces/examples/generated` and verifies the traces.
+`npm run verify` replays the traces in `../spec/examples/` into `traces/examples/` and verifies what it recorded.
+Run [`generate`](../README.md#run-the-commands) in `../spec` first, so that the replay has the long runs in `examples/generated_runs/` too.
 
 ## Record the end-to-end tests
 

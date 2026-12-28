@@ -5,6 +5,7 @@ import Tazuna.Trust
 import Tazuna.Cli.Verify
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Final
+import Tazuna.Cli.Generate
 import Tazuna.Explore.Sound
 import Tazuna.Cli.Explain
 import Tazuna.Semantics.After
@@ -63,62 +64,41 @@ by `rfl` without naming it in the proof, so those are not checked. -/
 open Lean Elab Command in
 elab "#check_tazuna_reach" : command => do
   let env ← getEnv
-  let roots := [
+  -- What the build keeps although no other root uses it, besides the theorems explain names.
+  let tops := [
     ``Tazuna.Cli.engine,
     ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all,
     ``Tazuna.Ir.Measure.mem_all, ``Tazuna.Smt.StateField.mem_all, ``Tazuna.LineUnit.mem_all,
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
     ``Tazuna.Ir.Ty.deq_bag_perm, ``Tazuna.Ir.Literal.parseStr_printStr,
-    ``Tazuna.Trace.TraceFile.read_wires, ``Tazuna.Trace.Line.parse_print, ``Tazuna.Trace.Line.ofWire_unique,
+    ``Tazuna.Trace.TraceFile.read_wires, ``Tazuna.Trace.Line.parse_print,
     ``Tazuna.Trace.dec_parse_print_enc,
-    ``Tazuna.Ir.Surface.readProgram_print, ``Tazuna.Ir.Surface.readProgram_unique, ``Tazuna.Cli.irWire_readProgram,
-    ``Tazuna.Trace.replayAt_iff, ``Tazuna.Trace.replayAt_fault, ``Tazuna.Trace.replayAt_of_faultReads,
-    ``Tazuna.Ir.step_settled,
+    ``Tazuna.Cli.irWire_readProgram,
     -- The examples' services, which their `#guard`s step: a step runs only on a `Runnable` service; and the fact their
     -- findings `#guard`s give check that the types they name are within the table.
     ``Tazuna.Ir.StepExamples.runnable_svc, ``Tazuna.Ir.StepExamples.runnable_loop,
     ``Tazuna.Ir.StepExamples.runnable_asking, ``Tazuna.Ir.StepExamples.runnable_keyed,
     ``Tazuna.Ir.RunExamples.runnable_lax,
-    ``Tazuna.Ir.targets_cover, ``Tazuna.Ir.exhaustive?_none,
-    ``Tazuna.Cli.traceFile_inj, ``Tazuna.Cli.separatorFree_of_nameOk,
-    ``Tazuna.Cli.Flow.result_met, ``Tazuna.Cli.Flow.result_proof,
+    ``Tazuna.Ir.exhaustive?_none,
+    ``Tazuna.Cli.separatorFree_of_nameOk,
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
-    ``Tazuna.Cli.Answered.faultProof_within, ``Tazuna.Cli.Answered.faultProof_proved, ``Tazuna.Smt.inputKinds_covered,
     ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.explored_faults_targeted,
-    ``Tazuna.Cli.Answered.within_fault,
-    ``Tazuna.Cli.Answered.proves_fault,
-    ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
-    ``Tazuna.Smt.cti_sound,
-    ``Tazuna.Smt.deadline_cti,
     ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff, ``Tazuna.Smt.questions_script,
     ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
     ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
     ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
-    ``Tazuna.Cli.reach_trace,
-    ``Tazuna.Cli.NoModel.reach_sound,
-    ``Tazuna.Cli.break_trace,
-    ``Tazuna.Cli.BfsRun.reached_trace, ``Tazuna.Cli.BfsRun.broken_trace, ``Tazuna.Cli.BfsRun.violated_trace,
-    ``Tazuna.Cli.BfsRun.pairCovered_trace,
-    ``Tazuna.Cli.BfsRun.unreached_sound, ``Tazuna.Cli.BfsRun.notBroken_sound,
-    ``Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
     ``Tazuna.Explore.Cmp.flip_holds, ``Tazuna.Explore.Limit.ints_sides,
-    ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
-    ``Tazuna.Cli.BfsRun.pairUncovered_sound,
-    ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
-    ``Tazuna.Cli.Answered.deadlineProof_within, ``Tazuna.Cli.Answered.deadlineProof_proved,
-    ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b
     | .error e => throwError "could not read the theorems explain names: {e}"
-  let notRoots := backing.eraseDups.filter (!roots.contains ·)
-  unless notRoots.isEmpty do throwError "explain names theorems that are no roots: {notRoots}"
+  let roots := tops ++ backing.eraseDups
   let misplaced := backing.eraseDups.filter fun n =>
     match n.components, (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) |>.map (·.components) with
     | `Tazuna :: ns :: _, some (`Tazuna :: d :: _ :: _) =>
@@ -147,9 +127,9 @@ elab "#check_tazuna_reach" : command => do
     usedByOther := uses.foldl (fun acc m => if !block.contains m && roots.contains m then acc.insert m else acc)
       usedByOther
     todo := (uses ++ block).filter (!used.contains ·) ++ todo
-  let inner := roots.filter usedByOther.contains
+  let inner := tops.filter fun n => usedByOther.contains n || backing.contains n
   unless inner.isEmpty do
-    throwError "another root uses these roots, so they are not tops; drop them from the roots: {inner}"
+    throwError "another root uses these tops or explain names them; drop them from the tops: {inner}"
   let mut unused := #[]
   for (n, ci) in env.constants.toList do
     unless (`Tazuna).isPrefixOf n && ci matches .thmInfo _ do continue

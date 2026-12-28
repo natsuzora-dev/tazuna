@@ -245,6 +245,8 @@ structure TraceFile where
 
 def TraceFile.wires (tr : TraceFile) : List Wire := header tr.service :: tr.lines.map Line.toWire
 
+def TraceFile.text (tr : TraceFile) : String := String.join (tr.wires.map (·.print ++ "\n"))
+
 def numberFrom (m : Nat) (L : List Line) : List (Nat × Line) := (L.zipIdx m).map fun (l, j) => (j + 2, l)
 
 def TraceFile.numbered (tr : TraceFile) : List (Nat × Line) := numberFrom 0 tr.lines

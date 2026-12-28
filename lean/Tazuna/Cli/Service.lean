@@ -21,6 +21,15 @@ def noLeanValue : String := "holds a string with a surrogate code point, which n
 def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
   { scope := sc, named := T.namedIds root, spans := T.spans root, limits := Explore.kindLimits v }
 
+/-- The scope's `advances` as a line prints them. -/
+def advancesOf (sc : ScopeV T Nat) : List Int := (sc.advances.mergeSort (· ≤ ·)).eraseDups
+
+/-- What the inputs of explore and generate try, per input kind that tries a value or an outside id. -/
+def valuesTried (tries : Explore.Tries T) (v : ServiceV T) : List (InputKind × List Explore.FieldValues × Nat) :=
+  (Explore.kindValues tries v).filterMap fun (i, fs, ids) =>
+    let fs := fs.filter (!·.empty)
+    if fs.isEmpty && ids == 0 then none else some (i, fs, ids)
+
 structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
   pos : Nat
@@ -116,6 +125,14 @@ theorem foundTrace_reads {v : ServiceV T} [Runnable v]
       cases h
       exact traceOf_reads chk hv hnf hkn
     · cases h
+  · split at h <;> cases h
+
+theorem foundTrace_service {v : ServiceV T} [Runnable v] {chk : Ir.Checked v} {xs : List (Input v)} {tr : TraceFile}
+    (h : foundTrace chk xs = .ok tr) : tr.service = v.name := by
+  unfold foundTrace at h
+  split at h
+  · split at h <;> cases h
+    rfl
   · split at h <;> cases h
 
 /-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform

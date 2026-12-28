@@ -1,5 +1,0 @@
-{"format":1,"service":"orders"}
-{"caller":{"Staff":{}},"id":"1","in":"request","name":"set_price","payload":{"NewPrice":{"price":1,"sku":"MUG"}}}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"PriceSet":{"price":1,"sku":"MUG"}}}
-{"declaredBy":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":"0"}}}

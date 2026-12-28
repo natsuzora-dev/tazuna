@@ -1,7 +1,0 @@
-{"format":1,"service":"inventory"}
-{"caller":{"Staff":{}},"id":"1","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"MUG","units":1}}}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"ProductRestocked":{"sku":"MUG","units":1}}}
-{"caller":{"Staff":{}},"id":"2","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"MUG","units":1}}}
-{"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"ProductRestocked":{"sku":"MUG","units":1}}}

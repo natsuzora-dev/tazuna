@@ -73,26 +73,16 @@ theorem ShownRun.valid [Runnable v] : {seen : List IdV} → {s : State v} → {x
   | _, _, [], _ => trivial
   | _, _, _ :: _, ⟨hx, hxs⟩ => ⟨hx.1, ShownRun.valid hxs⟩
 
-theorem run_snoc [Runnable v] (x : Input v) : (s : State v) → (xs : List (Input v)) →
-    (run v s (xs ++ [x])).1 = (step v (run v s xs).1 x).state
-  | s, [] => by simp [run]
-  | s, y :: ys => by
-    have e : ∀ zs, (run v s (y :: zs)).1 = (run v (step v s y).state zs).1 := fun zs => by simp [run]
-    rw [List.cons_append, e, e]
-    exact run_snoc x _ ys
-
 inductive Assumption where
   | idsShownBeforeUse
   | stepsTaken
   | stepsBeforeLastTaken
-  | lastStepTaken
 deriving DecidableEq
 
 def Assumption.Holds [Runnable v] : Assumption → State v → List (Input v) → Prop
   | .idsShownBeforeUse => ShownRun []
   | .stepsTaken => TakenRun
   | .stepsBeforeLastTaken => fun s xs => TakenRun s xs.dropLast
-  | .lastStepTaken => fun s xs => ∀ ys y, xs = ys ++ [y] → (step v (run v s ys).1 y).outcome.taken = true
 
 def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 

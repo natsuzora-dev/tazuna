@@ -39,6 +39,7 @@ inductive Tazuna.Kind : Type
   | verify (k : Tazuna.VerifyKind)
   | target (k : Tazuna.TargetKind)
   | exploreCoverage
+  | generateWritten
   | explainKind
   | budgetWithin
   | budgetOver
@@ -48,7 +49,7 @@ namespace Tazuna
 
 /-- What a line is about, the first part of its kind's name. -/
 inductive Prefix : Type
-  | build | restricted | illegal | check | explore | verify | target | budget | usage | system | internal | explain
+  | build | restricted | illegal | check | explore | generate | verify | target | budget | usage | system | internal | explain
 deriving DecidableEq
 
 def Prefix.name : Prefix → String
@@ -57,6 +58,7 @@ def Prefix.name : Prefix → String
   | .illegal => "Illegal"
   | .check => "Check"
   | .explore => "Explore"
+  | .generate => "Generate"
   | .verify => "Verify"
   | .target => "Target"
   | .budget => "Budget"
@@ -114,6 +116,7 @@ def «prefix» : Kind → Prefix
   | verify _ => .verify
   | target _ => .target
   | exploreCoverage => .explore
+  | generateWritten => .generate
   | explainKind => .explain
   | budgetWithin | budgetOver => .budget
 
@@ -129,6 +132,7 @@ def suffix : Kind → String
   | verify k => k.name
   | target k => k.name
   | exploreCoverage => "coverage"
+  | generateWritten => "written"
   | explainKind => "kind"
   | budgetWithin => "within"
   | budgetOver => "over"
@@ -138,7 +142,7 @@ def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 def all : List Kind :=
   [internalError, usageArguments, systemError, buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
-    [exploreCoverage, explainKind, budgetWithin, budgetOver]
+    [exploreCoverage, generateWritten, explainKind, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with

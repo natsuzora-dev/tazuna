@@ -9,24 +9,23 @@ open Tazuna.Ir Tazuna.Ir.Step
 
 variable {v : ServiceV T} {sc : Tries T}
 
-abbrev Refusal := List BehaviorTarget × InputKind
-
-def refusal (v : ServiceV T) : Input v → Option Refusal
+/-- The output kinds of an input that admission refuses, which are the same from every state. -/
+def refusal (v : ServiceV T) : Input v → Option (List BehaviorTarget)
   | .command i caller payload =>
     let c := v.commands.get i
     (admit c.callers c.validates caller payload).map fun w =>
-      (responseClasses v (.command i caller payload) (.halted (.invalid w)), .command c.name (kindVariant _ payload))
+      responseClasses v (.command i caller payload) (.halted (.invalid w))
   | .query i caller payload =>
     let q := v.queries.get i
     (admit q.callers q.validates caller payload).map fun w =>
-      (responseClasses v (.query i caller payload) (.halted (.invalid w)), .query q.name (kindVariant _ payload))
+      responseClasses v (.query i caller payload) (.halted (.invalid w))
   | .response .. | .event .. | .clock _ | .timer _ => none
 
 structure Distinct (v : ServiceV T) where
   run : List (Input v)
   skipped : Nat
 
-def Distinct.of (xs : List (Input v)) (had : List Refusal) : Distinct v :=
+def Distinct.of (xs : List (Input v)) (had : List (List BehaviorTarget)) : Distinct v :=
   match xs with
   | [] => ⟨[], 0⟩
   | x :: xs => match refusal v x with
@@ -57,8 +56,6 @@ inductive Fact where
   | faults (f : Fault)
   | breaks (deadline : Nat)
   | reaches (key : ErlangTerm)
-  | into (key : ErlangTerm) (kind : InputKind)
-  | out (key : ErlangTerm) (kind : InputKind)
 deriving DecidableEq, Hashable
 
 def Did.facts (d : Did v) : List Fact :=
@@ -68,21 +65,14 @@ def Did.facts (d : Did v) : List Fact :=
       | _ => []) ++
     d.broken.map .breaks ++
     (match d.next with
-      | some n => .reaches n.key :: match d.kind, d.result.outcome with
-        | some a, .accepted => if n.key == d.start.2.key then [] else [.into n.key a]
-        | _, _ => []
-      | none => []) ++
-    match d.kind with
-    | some b => if d.result.outcome.taken then [.out d.start.2.key b] else []
-    | none => []
+      | some n => [.reaches n.key]
+      | none => [])
 
 def BfsState.holds (st : BfsState v) : Fact → Bool
   | .shows c => st.classes.has c
   | .faults f => st.faults.has f
   | .breaks j => st.deadlines.has j
   | .reaches key => st.full || st.seen.contains key
-  | .into key a => (kindsAt st.pairIn key).any (·.kind == a) || st.full && !st.seen.contains key
-  | .out key b => (kindsAt st.pairOut key).contains b
 
 structure Dids (v : ServiceV T) where
   steps : Array (Did v)
@@ -149,30 +139,25 @@ theorem visitRun_eq (chk : Ir.Checked v) (hn : Settled p.2.node) (hk : st.seen.c
       | some n' => simp [keep, KeptNode.of, hkey n' hm, ← KeptNode.key_eq, hk]
     have hres : (move w p.2.node x).result = step v p.2.node.state x := rfl
     simp only [↓reduceIte, record, Did.of, Option.map_none, hkeep, hb, hres, hr]
-    cases inputKind v p.2.node.state x <;> rfl
 
-def HasRefusal (nk : ErlangTerm) (st : BfsState v) (r : Refusal) : Prop :=
-  (∀ c ∈ r.1, st.classes.has c = true) ∧ r.2 ∈ kindsAt st.pairOut nk
+def HasClasses (st : BfsState v) (cs : List BehaviorTarget) : Prop := ∀ c ∈ cs, st.classes.has c = true
 
-omit [Runnable v] in
-theorem HasRefusal.mono {nk : ErlangTerm} {st st' : BfsState v} {r : Refusal} (h : HasRefusal nk st r) (he : Extends st st') :
-    HasRefusal nk st' r := ⟨fun c hc => he.classes c (h.1 c hc), he.pairOut _ _ h.2⟩
-
-theorem step_refused {r : Refusal} (h : refusal v x = some r) : ∃ why, step v n.state x = ⟨n.state, .halted (.invalid why), [], []⟩ ∧
-    responseClasses v x (.halted (.invalid why)) = r.1 ∧ inputKind v n.state x = some r.2 := by
+theorem step_refused {cs : List BehaviorTarget} (h : refusal v x = some cs) :
+    ∃ why, step v n.state x = ⟨n.state, .halted (.invalid why), [], []⟩ ∧
+    responseClasses v x (.halted (.invalid why)) = cs := by
   cases x with
   | command i caller payload =>
     obtain ⟨why, ha, rfl⟩ := Option.map_eq_some_iff.1 h
-    exact ⟨why, step_done (h := .invalid why) (by simp only [begin, ha]), rfl, rfl⟩
+    exact ⟨why, step_done (h := .invalid why) (by simp only [begin, ha]), rfl⟩
   | query i caller payload =>
     obtain ⟨why, ha, rfl⟩ := Option.map_eq_some_iff.1 h
-    exact ⟨why, step_done (h := .invalid why) (by simp only [begin, execQuery, ha]), rfl, rfl⟩
+    exact ⟨why, step_done (h := .invalid why) (by simp only [begin, execQuery, ha]), rfl⟩
   | _ => cases h
 
 theorem visitRun_addSteps {m : Nat} :
     visitRun w cap k p (addSteps st m) x = addSteps (visitRun w cap k p st x) m := by
   simp only [visitRun, record, addSteps, BfsState.mk.injEq]
-  exact ⟨rfl, rfl, trivial, trivial, trivial, rfl, by omega, rfl, rfl⟩
+  exact ⟨rfl, rfl, trivial, trivial, trivial, rfl, by omega⟩
 
 theorem foldl_addSteps {m : Nat} : (xs : List (Input v)) → (st : BfsState v) →
     xs.foldl (visitRun w cap k p) (addSteps st m) = addSteps (xs.foldl (visitRun w cap k p) st) m
@@ -187,36 +172,30 @@ theorem foldl_addHit_had {κ : Type} [BEq κ] {hit : Hit v} : (l : List κ) → 
     rw [List.foldl_cons, addHit, ite_eq_left (h c List.mem_cons_self)]
     exact foldl_addHit_had l hs fun c hc => h c (List.mem_cons_of_mem _ hc)
 
-theorem visitRun_refused {r : Refusal} (h : refusal v x = some r) :
-    HasRefusal p.2.key (visitRun w cap k p st x) r ∧
-      (HasRefusal p.2.key st r → visitRun w cap k p st x = addSteps st 1) := by
-  obtain ⟨why, hs, hc, hk⟩ := step_refused (n := p.2.node) h
+theorem visitRun_refused {cs : List BehaviorTarget} (h : refusal v x = some cs) :
+    HasClasses (visitRun w cap k p st x) cs ∧ (HasClasses st cs → visitRun w cap k p st x = addSteps st 1) := by
+  obtain ⟨why, hs, hc⟩ := step_refused (n := p.2.node) h
   have hst : stays x (step v p.2.node.state x) = true := by
     rw [hs]; cases x <;> rfl
-  have hcl : classes v x (step v p.2.node.state x) = r.1 := by
+  have hcl : classes v x (step v p.2.node.state x) = cs := by
     rw [hs, ← hc]
     simp only [classes, List.map_nil, List.append_nil]
     cases x <;> exact List.append_nil _
   constructor
-  · refine ⟨fun c hc => (foldl_addHit _ _ st.classes).2 c ?_, ?_⟩
-    · simp only [did, Did.of, hst, ↓reduceIte]; exact hcl ▸ hc
-    · have ht : (step v p.2.node.state x).outcome.taken = true := by rw [hs]; rfl
-      simp only [visitRun, did, Did.of, record, hst, hk, ↓reduceIte, ht, Bool.not_true, Bool.false_or]
-      by_cases hin : (kindsAt st.pairOut p.2.key).contains r.2 = true
-      · rw [ite_eq_left hin]; exact List.contains_iff_mem.1 hin
-      · rw [ite_eq_right hin]; exact mem_kindsAt_append_self
+  · refine fun c hc => (foldl_addHit _ _ st.classes).2 c ?_
+    simp only [did, Did.of, hst, ↓reduceIte]; exact hcl ▸ hc
   · intro hh
-    have hkeep : (kindsAt st.pairOut p.2.key).contains r.2 = true := List.contains_iff_mem.2 hh.2
-    have hcs := foldl_addHit_had (hit := ⟨k + 1, p.2.path, x⟩) r.1 st.classes hh.1
-    simp only [visitRun, did, Did.of, record, hst, hk, ↓reduceIte, hcl, hcs, Option.map_none, keep, List.foldl_nil]
-    simp only [hs, Outcome.taken, hkeep, Bool.or_true, ↓reduceIte, addSteps]
+    have hcs := foldl_addHit_had (hit := ⟨k + 1, p.2.path, x⟩) cs st.classes hh
+    simp only [visitRun, did, Did.of, record, hst, ↓reduceIte, hcl, hcs, Option.map_none, keep, List.foldl_nil]
+    simp only [hs, addSteps]
 
-theorem Distinct.of_run : (xs : List (Input v)) → (had : List Refusal) → (st : BfsState v) → (∀ r ∈ had, HasRefusal p.2.key st r) →
+theorem Distinct.of_run : (xs : List (Input v)) → (had : List (List BehaviorTarget)) → (st : BfsState v) → (∀ cs ∈ had, HasClasses st cs) →
     xs.foldl (visitRun w cap k p) st =
       addSteps ((Distinct.of xs had).run.foldl (visitRun w cap k p) st) (Distinct.of xs had).skipped
   | [], _, _, _ => rfl
   | x :: xs, had, st, h => by
-    have hmono : ∀ r ∈ had, HasRefusal p.2.key (visitRun w cap k p st x) r := fun r hr => (h r hr).mono (record_extends _)
+    have hmono : ∀ cs ∈ had, HasClasses (visitRun w cap k p st x) cs := fun cs hr c hc =>
+      (record_extends _).classes c (h cs hr c hc)
     rw [Distinct.of, List.foldl_cons]
     cases hx : refusal v x with
     | none => exact of_run xs had _ hmono
@@ -226,7 +205,7 @@ theorem Distinct.of_run : (xs : List (Input v)) → (had : List Refusal) → (st
       split
       · rename_i hc
         rw [h2 (h r (List.contains_iff_mem.1 hc)), foldl_addSteps, of_run xs had st h]
-        simp only [addSteps, BfsState.mk.injEq, true_and, and_true]; omega
+        simp only [addSteps, BfsState.mk.injEq, true_and]; omega
       · exact of_run xs (r :: had) _ fun r' hr' => (List.mem_cons.1 hr').elim (fun e => e ▸ h1) (hmono r')
 
 theorem visits_eq (chk : Ir.Checked v) (hn : Settled p.2.node) (hk : st.seen.contains p.2.key = true)
@@ -257,15 +236,7 @@ theorem Extends.holds (he : Extends st st') {f : Fact} (h : st.holds f = true) :
   | breaks j => exact he.deadlines j h
   | reaches key =>
     simp only [BfsState.holds, Bool.or_eq_true] at h ⊢
-    exact h.imp (fun h => (he.full h).1) (he.seen key)
-  | into key a =>
-    simp only [BfsState.holds, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true] at h ⊢
-    rcases h with ⟨e, hm, hk⟩ | ⟨hf, hk⟩
-    · exact .inl ⟨e, he.pairIn _ _ hm, hk⟩
-    · exact .inr ⟨(he.full hf).1, (he.full hf).2 ▸ hk⟩
-  | out key b =>
-    simp only [BfsState.holds, List.contains_iff_mem] at h ⊢
-    exact he.pairOut _ _ h
+    exact h.imp he.full (he.seen key)
 
 theorem holds_facts : (∀ f ∈ d.facts, st.holds f = true) ↔ Added st d := by
   have hout : ∀ (o : Outcome T) (P : Fact → Prop), (∀ g ∈ (match o with
@@ -274,57 +245,23 @@ theorem holds_facts : (∀ f ∈ d.facts, st.holds f = true) ↔ Added st d := b
     split
     · simp
     · rename_i h; simp only [List.not_mem_nil, false_implies, implies_true, true_iff]; exact fun f e => absurd e (h f)
-  have hinto : ∀ (k : Option InputKind) (o : Outcome T) (n nk : ErlangTerm) (P : Fact → Prop), (∀ g ∈ (match k, o with
-      | some a, .accepted => if n == nk then [] else [Fact.into n a]
-      | _, _ => []), P g) ↔ ∀ a, k = some a → o = .accepted → n ≠ nk → P (.into n a) := fun k o n nk P => by
-    split
-    · by_cases h : n = nk <;> simp [h]
-    · rename_i h; simp only [List.not_mem_nil, false_implies, implies_true, true_iff]; exact fun a e e' => absurd e' (h a e)
   simp only [Did.facts, List.forall_mem_append, List.forall_mem_map, hout]
-  refine ⟨fun ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ => ⟨h1, h2, h3, fun n hn => ?_, fun a n hk ho hn hne => ?_, fun b hk ht => ?_⟩,
-    fun h => ⟨⟨⟨⟨h.classes, h.faults⟩, h.deadlines⟩, ?_⟩, ?_⟩⟩
+  refine ⟨fun ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ => ⟨h1, h2, h3, fun n hn => ?_⟩, fun h => ⟨⟨⟨h.classes, h.faults⟩, h.deadlines⟩, ?_⟩⟩
   · rw [hn] at h4
-    simpa [BfsState.holds] using h4 _ List.mem_cons_self
-  · rw [hn] at h4
-    simpa [BfsState.holds] using (hinto _ _ _ _ _).1 (List.forall_mem_cons.1 h4).2 a hk ho hne
-  · simpa [hk, ht, BfsState.holds] using h5
+    simpa [BfsState.holds] using h4
   · cases hn : d.next with
     | none => exact nofun
-    | some n =>
-      exact List.forall_mem_cons.2 ⟨by simpa [BfsState.holds] using h.next n hn, (hinto _ _ _ _ _).2 fun a hk ho hne => by
-        simpa [BfsState.holds] using h.pairIn a n hk ho hn hne⟩
-  · cases hk : d.kind with
-    | none => exact nofun
-    | some b =>
-      cases ht : d.result.outcome.taken with
-      | false => exact nofun
-      | true => simpa [BfsState.holds] using h.pairOut b hk ht
+    | some n => simpa [BfsState.holds] using h.next n hn
 
 theorem record_same (h : Added st d) : record cap k st d = addSteps st 1 := by
   have hkeep : keep cap st d.next = (st.nodes, st.seen, st.full) := by
     cases hn : d.next with
     | none => rfl
     | some n => simp only [keep, Bool.or_eq_true, h.next n hn, ↓reduceIte]
-  simp only [record, hkeep, foldl_addHit_had _ _ h.classes, foldl_addHit_had _ _ h.deadlines, addSteps, BfsState.mk.injEq, true_and]
-  refine ⟨?_, ?_, ?_⟩
-  · split
-    · rename_i f hf; rw [addHit, ite_eq_left (h.faults f hf)]
-    · rfl
-  · split
-    · rename_i a n hk ho hn
-      refine ite_eq_left ?_
-      simp only [Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true', List.any_eq_true]
-      by_cases hne : n.key = d.start.2.key
-      · exact .inl (.inr hne)
-      · exact (h.pairIn a n hk ho hn hne).imp .inl And.right
-    · rfl
-  · split
-    · rename_i b hk
-      refine ite_eq_left ?_
-      cases ht : d.result.outcome.taken with
-      | false => rfl
-      | true => simpa using h.pairOut b hk ht
-    · rfl
+  simp only [record, hkeep, foldl_addHit_had _ _ h.classes, foldl_addHit_had _ _ h.deadlines, addSteps, BfsState.mk.injEq, true_and, and_true]
+  split
+  · rename_i f hf; rw [addHit, ite_eq_left (h.faults f hf)]
+  · rfl
 
 end Facts
 
@@ -333,7 +270,7 @@ variable {cap k : Nat} {st st0 st1 : BfsState v} {ds : Dids v}
 
 theorem record_addSteps {m : Nat} {d : Did v} : record cap k (addSteps st m) d = addSteps (record cap k st d) m := by
   simp only [record, addSteps, BfsState.mk.injEq]
-  exact ⟨rfl, rfl, trivial, trivial, trivial, rfl, by omega, rfl, rfl⟩
+  exact ⟨rfl, rfl, trivial, trivial, trivial, rfl, by omega⟩
 
 theorem holds_addSteps {m : Nat} (f : Fact) : (addSteps st m).holds f = st.holds f := by cases f <;> rfl
 

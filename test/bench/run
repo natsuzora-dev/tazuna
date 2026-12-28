@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs a command on a bench spec's root module m and its model as a user runs it, in <run directory>, a new spec
+# package. The directory keeps the IR, the prove cache, the files the command wrote, and its lines in <command>.jsonl,
+# where test/bench/engine-instructions finds them. Exits with the command's code, and with 1 when it printed nothing.
+# Usage: test/bench/run <spec directory, e.g. shop> <engine> <run directory> <command> [<flag>...]
+# Needs the launcher built (gleam build) and z3 beside the engine (scripts/z3).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+spec=$here/$1
+engine=$2
+run=$3
+command=$4
+shift 4
+mkdir "$run"
+"$repo/test/spec-package" "$run"
+cp -R "$spec/src" "$run/"
+code=0
+(cd "$run" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
+  -extra "$command" m --model model "$@" >"$command.jsonl") || code=$?
+[ -s "$run/$command.jsonl" ] || { echo "bench/run: $command printed nothing (exit $code)"; exit 1; }
+exit "$code"

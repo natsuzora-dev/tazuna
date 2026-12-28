@@ -1,8 +1,8 @@
 #!/bin/sh
-# A line of prove, explore or search depends on the spec, the model, the engine and the Z3 version, and on nothing
-# else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, how the spec is written or split
-# into modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants
-# are built from the table in variants, each a base directory with checked-in patches applied.
+# A line of prove, explore, search or generate depends on the spec, the model, the engine and the Z3 version, and on
+# nothing else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, how the spec is written or split into
+# modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants are
+# built from the table in variants, each a base directory with checked-in patches applied.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -75,8 +75,8 @@ same() {
   cmp -s "$work/$1/out.jsonl" "$work/$2/out.jsonl" ||
     { diff "$work/$1/out.jsonl" "$work/$2/out.jsonl" || true; fail "$3 changed the lines ($1, $2)"; }
   cmp -s "$work/$1/exit" "$work/$2/exit" || fail "$3 changed the exit code ($1, $2)"
-  if [ -d "$work/$1/examples/generated" ] || [ -d "$work/$2/examples/generated" ]; then
-    diff -r "$work/$1/examples/generated" "$work/$2/examples/generated" >/dev/null || fail "$3 changed the files written ($1, $2)"
+  if [ -d "$work/$1/examples" ] || [ -d "$work/$2/examples" ]; then
+    diff -r "$work/$1/examples" "$work/$2/examples" >/dev/null || fail "$3 changed the files written ($1, $2)"
   fi
 }
 scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort); }
@@ -192,6 +192,19 @@ for v in joined plain; do scripts "$v" >"$work/$v/scripts"; done
 while IFS= read -r s; do
   grep -qxF "$s" "$work/joined/scripts" || fail "another service in the spec changed a script of the counter"
 done <"$work/plain/scripts"
+run plain-runs determinism/edits/src generate m --model model
+run joined-runs joined generate m --model model
+grep -v '"service":"ledger"' "$work/joined-runs/out.jsonl" >"$work/joined-runs/counter" || true
+mv "$work/joined-runs/counter" "$work/joined-runs/out.jsonl"
+rm -rf "$work/joined-runs/examples/generated_runs/ledger"
+same plain-runs joined-runs "another service in the spec"
+
+# verify passes every run generate wrote, and another seed gives other files.
+(cd "$work/plain-runs" && launch verify m examples/generated_runs --model model >verify.jsonl) ||
+  { cat "$work/plain-runs/verify.jsonl"; fail "verify did not pass the runs generate wrote"; }
+[ "$(grep -c '"kind":"Verify.passed"' "$work/plain-runs/verify.jsonl")" = 50 ] || fail "generate wrote other than 50 runs"
+run other-runs determinism/edits/src generate m --model model --seed 2
+! diff -r "$work/plain-runs/examples" "$work/other-runs/examples" >/dev/null || fail "seed 2 gave the runs of seed 1"
 
 # Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
 # only in what they return (tie), two topics of one name from two owners (sources), and two requests of one reaction

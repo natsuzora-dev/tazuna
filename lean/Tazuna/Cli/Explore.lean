@@ -33,13 +33,6 @@ def Reaches (v : ServiceV T) [Runnable v] (g : BehaviorTarget) (xs : List (Input
 def Violates (deadline : DeadlineV T Nat v.data v.event) (xs : List (Input v)) : Prop :=
   deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)
 
-/-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
-node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
-def TakesPair (v : ServiceV T) [Runnable v] (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
-  ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
-    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode w ys x ∧
-    inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
-
 /-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
 covers, and every input names only ids an earlier line wrote. -/
 structure Broken (v : ServiceV T) [Runnable v] (g : FaultTarget) where
@@ -88,11 +81,6 @@ structure BfsRun (v : ServiceV T) [Runnable v] where
   a timer line on is one a trace can name. -/
   facts : IdFacts v
 
-/-- The assumptions of the runs explore looked in where it found none, which its theorems take: each machine's timers
-fire as written, and for a pair the run's last step takes place, which `pairUncovered_sound` reads. -/
-def exploreAssumes (firing : List Assumed) (pair : Bool) : List Assumed :=
-  if pair then .run .lastStepTaken :: firing else firing
-
 namespace BfsRun
 
 section
@@ -103,7 +91,7 @@ def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.cove
 theorem unreached_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : BehaviorTarget}
     (h : ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
-      (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) (ys ++ [x])) →
+      (∀ a ∈ firing, a.Holds (State.init v) (ys ++ [x])) →
       ¬ Smt.Hits v g x (step v (run v (State.init v) ys).1 x) := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx hcov _ ⟨c, hc, hgc⟩
@@ -118,7 +106,7 @@ theorem unreached_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : BehaviorT
 theorem notBroken_sound (chk : Ir.Checked v) (hv : v.Equivariant) {g : FaultTarget}
     (h : ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
-      (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) (ys ++ [x])) →
+      (∀ a ∈ firing, a.Holds (State.init v) (ys ++ [x])) →
       ∀ f, (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) → g.covers f = false := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx hcov _ f hf
@@ -134,32 +122,12 @@ theorem deadlineNotViolated_sound (chk : Ir.Checked v) (hv : v.Equivariant) {j :
     {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
-      (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) xs) →
+      (∀ a ∈ firing, a.Holds (State.init v) xs) →
       ¬ deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment) := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro xs n ht hcov _ hviol
   obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
-
-theorem pairUncovered_sound (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind}
-    (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
-    ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
-      ∀ y ∈ inputsOf e.sc n', e.Covers (ys.length + 2) →
-      (∀ as ∈ exploreAssumes firing true, as.Holds (State.init v) (ys ++ [x, y])) →
-      inputKind v n.state x = some a → (step v n.state x).outcome = .accepted → ¬ Sim n n' →
-      inputKind v n'.state y ≠ some b := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
-  intro ys n ht x hx n' hn y hy hcov has ha hacc hch hb
-  dsimp only [Covers] at *
-  have hr := ht.reach (.init h0)
-  rw [Nat.zero_add] at hr
-  have hs : n.state = (run v (State.init v) ys).1 := ht.state
-  have htk' := has (.run .lastStepTaken) (by simp [exploreAssumes]) (ys ++ [x]) y (by simp)
-  rw [run_snoc] at htk'
-  rw [← hs, ← move_next_state hn] at htk'
-  have := explore_pairs_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx ha hacc hn hch hy hb htk'
-  rw [h] at this
-  cases this
 
 def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     Witness v (Reaches v g) where
@@ -203,11 +171,6 @@ def violated {j : Nat} {deadline : DeadlineV T Nat v.data v.event} (hr : v.deadl
     obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
-def pairCovered (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
-    (hm : e.found.pairs.get? (a, b) = some s) : Witness v (TakesPair v e.w a b) :=
-  let r := Found.pairRun e.facts e.w e.sc a b s.path s.input (bfs_pairs chk hv e.init (e.eq ▸ hm))
-  ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
-
 theorem reached_trace (chk : Ir.Checked v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
     (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
@@ -235,14 +198,6 @@ theorem violated_trace (chk : Ir.Checked v) (hv : v.Equivariant) {j : Nat}
   obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-theorem pairCovered_trace (chk : Ir.Checked v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
-    (hm : e.found.pairs.get? (a, b) = some s) :
-    (∃ n, Tried e.w e.sc (Node.init v) s.path.reverse n ∧ s.input ∈ inputsOf e.sc n) ∧
-      Reads v (State.init v) {}
-        ((e.pairCovered chk hv hm).trace chk).numbered ∧ TakesPair v e.w a b (e.pairCovered chk hv hm).run := by
-  obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
-  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairCovered chk hv hm)⟩
-
 end
 
 end BfsRun
@@ -258,15 +213,11 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
 def exploreCaps (name : String) (tries : Tries T) : LineOf.ExploreCaps :=
   let sc := tries.scope
-  { model := name, maxDepth := sc.maxDepth, maxStates := sc.maxStates,
-    advances := (sc.advances.mergeSort (· ≤ ·)).eraseDups }
+  { model := name, maxDepth := sc.maxDepth, maxStates := sc.maxStates, advances := advancesOf sc }
 
 def exploreCoverage {k : Kind} (v : ServiceV T) (tries : Tries T) (c : Coverage) (uses : List TimeUse) :
     FieldEl 4 4 k coverageShape :=
-  LineOf.coverage ((kindValues tries v).filterMap fun (i, fs, ids) =>
-      let fs := fs.filter (!·.empty)
-      if fs.isEmpty && ids == 0 then none else some (i, fs, ids))
-    c uses
+  LineOf.coverage (valuesTried tries v) c uses
 
 structure ExploreSpent where
   states : Nat
@@ -277,7 +228,7 @@ structure Explored (c : CheckedSpec T W) where
   spent : ExploreSpent
 
 def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
-  (Dir.generatedAt file).write (String.join (tr.wires.map (·.print ++ "\n")))
+  (Dir.generatedAt file).write tr.text
 
 def unwriteTrace (file : String) : IO Unit :=
   (Dir.generatedAt file).remove
@@ -328,8 +279,7 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     let v := sv.v
     -- No file of a target the run judges is left from an earlier run: one is written only with its line.
     for pr in runs do
-      unless pr.flow matches .omitted do unwriteTrace (traceFile v pr.target.exampleOf)
-    -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
+      unless pr.flow matches .omitted do unwriteTrace (pr.target.file v.name)
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push sr
       continue
@@ -347,25 +297,14 @@ def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explo
     stepsRun := stepsRun + cov.stepsRun
     let caps := exploreCaps name tries
     let firing := v.timerAssumptions
-    let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
-      match hm : e.found.pairs.get? (a, b) with
-      | some _ => let m := e.pairCovered chk sv.sound.equivariant hm; (a, b, some (m.trace chk, m.run.length))
-      | none => (a, b, none)
-    let pairPath (a b : InputKind) : String := tracePath (traceFile v (.pair a b))
-    for (a, b, met) in pairs do
-      match met with
-      | some (tr, _) => writeTrace (traceFile v (.pair a b)) tr
-      | none => unwriteTrace (traceFile v (.pair a b))
-    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.stepsRun
-      (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
-      (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
+    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.stepsRun)
     let mut judged : Array (JudgedTarget v) := #[]
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore p _, _⟩ := pr
         | do judged := judged.push pr; continue
-      let file := traceFile v t.exampleOf
+      let file := t.file v.name
       let path := tracePath file
-      let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
+      let looked : LineOf.Looked := .explored caps firing
       let (later, met) : Later t × Option TraceFile := match t, objects with
         | .behavior g, _ =>
           let l : ExploreFound (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=

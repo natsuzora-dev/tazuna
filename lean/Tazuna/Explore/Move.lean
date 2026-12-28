@@ -537,7 +537,7 @@ theorem inputsOf_rel (chk : Ir.Checked v) (ho : v.Equivariant)
   have hw : ∀ t ∈ v.wireTys, t.comparable T = true := fun t ht => Trace.wire_comparable chk ht
   have hcaller := hw _ Trace.caller_wire
   have hd := drawn_rel ho hmo sc h
-  unfold inputsOf asked arriving
+  unfold inputsOf asked commandInputs queryInputs arriving responseInputs eventInputs clockLines
   simp only
   refine forall2_append (forall2_append ?_ ?_) (forall2_append (forall2_append (forall2_append ?_ ?_)
     (forall2_map2 (fun _ _ ht => .clock (point_advance h.state ht)) (clockTimes_rel ho sc h))) (timerLines_rel ho h))
@@ -581,29 +581,6 @@ theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0 T} → Ty.rel0 P
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
   | .bool, _, _, h => by obtain rfl : _ = _ := Ty.relWith_bool.1 h; rfl
-
-theorem _root_.Tazuna.Ir.ExternalRequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : ExternalRequestV T e} (h : ExternalRequestV.Rel P r r') : r.name = r'.name := by
-  cases h; rfl
-
-theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :
-    inputKind v s x = inputKind v s' x' := by
-  cases hx with
-  | command i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
-  | query i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
-  | event i hx => simp only [inputKind, kindVariant, variantOf_rel hx]
-  | clock _ => rfl
-  | timer _ _ => rfl
-  | @response to to' w w' hto hw =>
-    have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.pending
-    cases hw with
-    | mk hxy =>
-      simp only [inputKind]
-      revert hf
-      cases s.pending.find? (·.id == to) <;> cases s'.pending.find? (·.id == to') <;> intro hf <;> cases hf
-      · rfl
-      · rename_i hpq
-        obtain ⟨-, -, hext, hreq⟩ := hpq
-        simp only [Option.map_some, hext, hreq.name_eq, kindVariant, variantOf_rel hxy]
 
 theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Stepped v} (hr : SteppedRen R r r') :
     classes v x r = classes v x' r' := by
@@ -714,14 +691,11 @@ theorem move_rel [Runnable v] (w : Written) (ho : v.Equivariant) (hmo : R.ctr.Mo
     (hx : Input.Renaming R a.state.now b.state.now x x') :
     classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
-      (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next ∧
-      ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
-      inputKind v a.state x = inputKind v b.state x' ∧
-      (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
+      (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
   have hro := hr.outcome
-  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx, ?_⟩
+  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_⟩
   · show (step v a.state x).outcome = .halted (.fault f) ↔ (step v b.state x').outcome = .halted (.fault f)
     revert hro
     rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
@@ -741,16 +715,6 @@ theorem move_rel [Runnable v] (w : Written) (ho : v.Equivariant) (hmo : R.ctr.Mo
       first | exact .none | exact .some h | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
       (dsimp only; rw [Written.state_rel w (ho.stepRel R.ctr).machines.rel hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hx hr, hw.2⟩)
-  · show (step v a.state x).outcome = .accepted ↔ (step v b.state x').outcome = .accepted
-    revert hro
-    rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
-      rcases (step v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
-      simp
-  · show (step v a.state x).outcome.taken = (step v b.state x').outcome.taken
-    revert hro
-    rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
-      rcases (step v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
-      rfl
 
 theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, r a b → s a b) :
     {x : Option α} → {y : Option β} → Option.Rel r x y → Option.Rel s x y
@@ -762,14 +726,11 @@ theorem link_move [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant)
     (sc : Tries T) {a b : Node v} (hl : Link a b) (ha : PendingInv a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
-      (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧
-      ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
-      inputKind v a.state x = inputKind v b.state x' ∧
-      (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
+      (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next := by
   obtain ⟨R, hmo, hwo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4, h5, h6, h8⟩ := move_rel w ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hwo, hn⟩) h4, h5, h6, h8⟩
+  obtain ⟨h1, h2, h3, h4⟩ := move_rel w ho hmo h hxx
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hwo, hn⟩) h4⟩
 
 end Moves
 

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Fails when the shop sample's spec no longer converts, its examples/generated/ have fallen behind (scripts/check-sample),
 # or a break of the spec its README shows no longer prints what the README quotes: the README's prove, run with each
-# patch in spec/ applied, must exit 2. Each command's lines are kept in <out directory>, where the README's quotes and
-# its implementation's breaks are checked later with the implementation's.
+# patch in spec/ applied, must exit 2. It also runs the README's generate, whose runs the implementation replays. Each
+# command's lines are kept in <out directory>, where the README's quotes and its implementation's breaks are checked
+# later with the implementation's.
 # Usage: scripts/check-shop-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3).
 set -eu
@@ -10,8 +11,13 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 readme=$root/samples/shop/README.md
 "$root/scripts/check-sample" "$readme" "$root/samples/shop/spec" "$1"
 out=$(cd "$1" && pwd)
-prove=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//' |
-  grep -x 'gleam run -m tazuna -- prove shop_spec .*' || true)
+commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//')
+prove=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- prove shop_spec .*' || true)
 [ "$(printf '%s\n' "$prove" | grep -c .)" = 1 ] || { echo "$readme runs no single prove"; exit 1; }
+generate=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- generate shop_spec .*' || true)
+[ "$(printf '%s\n' "$generate" | grep -c .)" = 1 ] || { echo "$readme runs no single generate"; exit 1; }
 cd "$root/samples/shop/spec"
+sh -ec "$generate" >"$out/generate.jsonl" || { cat "$out/generate.jsonl"; exit 1; }
+[ "$(grep -c '"kindsNotTaken":\[\]' "$out/generate.jsonl")" = "$(grep -c . "$out/generate.jsonl")" ] ||
+  { cat "$out/generate.jsonl"; echo "generate took no input of some kind"; exit 1; }
 "$root/scripts/check-breaks" "$readme" spec 2 "$out" sh -c "$prove"

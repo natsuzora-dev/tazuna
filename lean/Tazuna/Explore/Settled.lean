@@ -113,7 +113,7 @@ theorem NodeBelow.valid (chk : Ir.Checked v) {n : Node v} (hn : NodeBelow n) (hp
   have hc : ∀ {P : PartialBijection}, P.Fixes n.state.fresh → ∀ {kind owner name p t}, t.comparable T = true →
       ∀ y ∈ cands (domainOf v sc (n.drawn sc) kind owner name) p t, Ty.rel0 P t y y := fun hP _ _ _ p t ht y hy =>
     forall2_self (cands_rel ⟨rfl, rfl, rfl, forall2_refl_of (hids hP _), forall2_refl_of fun _ _ => PartialBijection.point_of_eq rfl, rfl⟩ p t ht) y hy
-  simp only [inputsOf, asked, arriving, List.mem_append, List.mem_flatMap, List.mem_map] at hx
+  simp only [inputsOf, asked, commandInputs, queryInputs, arriving, responseInputs, eventInputs, clockLines, List.mem_append, List.mem_flatMap, List.mem_map] at hx
   rcases hx with (⟨j, -, c, hcl, inp, hinp, rfl⟩ | ⟨j, -, c, -, inp, -, rfl⟩) | ((⟨p, hmem, y, hy, rfl⟩ |
     ⟨j, -, y, hy, rfl⟩) | ⟨t, -, rfl⟩) | hcl
   · exact fun P hP => ⟨hc hP (hw _ Trace.caller_wire) _ hcl, hc hP (hw _ (Trace.command_wire j)) _ hinp⟩

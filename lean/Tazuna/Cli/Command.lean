@@ -7,6 +7,7 @@ inductive Flag where
   | model
   | only
   | jobs
+  | seed
 deriving DecidableEq
 
 ctor_names Flag
@@ -14,14 +15,14 @@ ctor_names Flag
 def Flag.value : Flag → String
   | .model => "<name>"
   | .only => "<prefix>"
-  | .jobs => "<n>"
+  | .jobs | .seed => "<n>"
 
 def Flag.spelling (f : Flag) : String := "--" ++ f.ctorName
 
 /-- A command that takes `--model` needs it: tazuna never picks a model for the user. -/
 def Flag.required : Flag → Bool
   | .model => true
-  | .only | .jobs => false
+  | .only | .jobs | .seed => false
 
 def Flag.usage (f : Flag) : String :=
   let given := f.spelling ++ " " ++ f.value
@@ -34,13 +35,16 @@ structure Options where
 
 structure Given where
   model : Option String := none
+  seed : UInt64 := 1
   opts : Options := {}
 
-/-- The flags with `flag` given `value`; none for a `--jobs` that is no positive number. -/
+/-- The flags with `flag` given `value`; none for a `--jobs` that is no positive number, or
+a `--seed` past 64 bits, which would give the runs of a smaller one. -/
 def Given.set (g : Given) : (flag : Flag) → (value : String) → Option Given
   | .model, m => some { g with model := some m }
   | .only, p => some { g with opts.only := some p }
   | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { g with opts.jobs := ⟨j, h⟩ } else none
+  | .seed, n => n.toNat?.bind fun s => if s < UInt64.size then some { g with seed := s.toUInt64 } else none
 
 /-- The last stage a command runs: `prove`, `explore` and `search` each run the stages up to their own. explore and
 search write their traces in `examples/generated`, which no argument names. -/
@@ -56,6 +60,7 @@ inductive SpecCommand where
   | check
   | verify (dir model : String)
   | staged (route : Route) (model : String) (opts : Options)
+  | generate (model : String) (seed : UInt64)
 
 /-- What a command line asks for. A command that reads a spec takes the spec's root module first; the launcher converts
 that module to the IR before the engine runs the command. -/
@@ -80,7 +85,9 @@ def words : List Word :=
   [Route.prove, .explore, .search].map (fun r =>
     { name := r.ctorName, args := ["<root>"], flags := [.model, .only, .jobs],
       build := fun a _ g => (.onSpec a[0] <| .staged r · g.opts) <$> g.model }) ++
-  [{ name := "explain", args := [], optional := some "<kind>", build := fun _ kind _ => some (.explain kind) }]
+  [{ name := "generate", args := ["<root>"], flags := [.model, .seed],
+      build := fun a _ g => (.onSpec a[0] <| .generate · g.seed) <$> g.model },
+    { name := "explain", args := [], optional := some "<kind>", build := fun _ kind _ => some (.explain kind) }]
 
 def usage : String :=
   "usage: " ++ " | ".intercalate (words.map fun w =>

@@ -1,18 +1,21 @@
 #!/bin/sh
 # The end-to-end cases, each a directory named by the behaviour it shows. Each runs as a user would: the launcher, run
-# in a spec package (test/spec-package's) holding a copy of the case's src/ (and traces/, when the case has it) with the
-# arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of args is
-# one run in that copy, as a behaviour one root module cannot show alone needs: stdout holds the runs' lines in order,
-# and exit is the last run's code. A case with written/ must leave examples/generated/ equal to it, where explore and
-# search write their traces; a case with old/ starts with it as examples/generated/, the traces an earlier run left. A
-# case with outside/ gets it in the package and a symlink to it at the path its link file names, below a write target's
-# root, and the run must leave outside/ as it was: tazuna never follows a link below a root. Not on Windows, where ln -s
-# copies the directory instead of linking it, so there is no link to refuse. A behaviour no spec can reach (a converter
-# or launcher bug, or the version line the launcher's check reads) has a file direct, and each line of args runs the
-# engine directly in the case's directory, naming the case's IR files with --ir where it reads one. A case with bin/
-# runs a copy of the engine in a directory that holds what bin/ holds, as fakes of the programs the engine runs from
-# beside it, such as z3; not on Windows, which runs no shell script as a program. Each test/trace-format/<n> is a case
-# too: traces in format n, frozen once a release holds them, which the engine must verify while it reads format n.
+# in a spec package (test/spec-package's) holding a copy of the case's src/ (and traces/, when the case has it) with
+# the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of
+# args is one run in that copy, as a behaviour one root module cannot show alone needs: stdout holds the runs' lines
+# in order, and exit is the last run's code. A case with written/ must leave examples/generated/ equal to it, where
+# explore and search write their traces; a case with old/ starts with it as examples/generated/, the traces an earlier
+# run left. old_runs/ is the same for examples/generated_runs/, where generate writes. Its files are too many to keep,
+# so a case with runs.cksum must leave files whose names and contents have that checksum, and a case with runs/ must
+# leave its files among them, which a reader and a diff can see. A case with outside/ gets it in the package and a
+# symlink to it at the path its link file names, below a write target's root, and the run must leave outside/ as it
+# was: tazuna never follows a link below a root. Not on Windows, where ln -s copies the directory instead of linking
+# it, so there is no link to refuse. A behaviour no spec can reach (a converter or launcher bug, or the version line
+# the launcher's check reads) has a file direct, and each line of args runs the engine directly in the case's
+# directory, naming the case's IR files with --ir where it reads one. A case with bin/ runs a copy of the engine in a
+# directory that holds what bin/ holds, as fakes of the programs the engine runs from beside it, such as z3; not on
+# Windows, which runs no shell script as a program. Each test/trace-format/<n> is a case too: traces in format n,
+# frozen once a release holds them, which the engine must verify while it reads format n.
 # The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, no
 # target has two Target lines, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
@@ -79,6 +82,9 @@ for dir in */ ../trace-format/*/; do
     if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$name/"; fi
   done
   if [ -d "$case/old" ]; then mkdir -p "$work/$name/examples" && cp -R "$case/old" "$work/$name/examples/generated"; fi
+  if [ -d "$case/old_runs" ]; then
+    mkdir -p "$work/$name/examples" && cp -R "$case/old_runs" "$work/$name/examples/generated_runs"
+  fi
   if [ -d "$case/outside" ]; then
     cp -R "$case/outside" "$work/$name/"
     link=$(cat "$case/link")
@@ -96,6 +102,16 @@ for dir in */ ../trace-format/*/; do
   if [ -d "$case/written" ]; then
     diff -r "$case/written" "$work/$name/examples/generated" >/dev/null ||
       { echo "e2e: $case wrote other files than $case/written"; status=1; }
+  fi
+  runs=$work/$name/examples/generated_runs
+  if [ -d "$case/runs" ]; then
+    for file in $(cd "$case/runs" && find . -type f); do
+      cmp "$case/runs/$file" "$runs/$file" || { echo "e2e: $case wrote another $file"; status=1; }
+    done
+  fi
+  if [ -f "$case/runs.cksum" ]; then
+    sum=$(cd "$runs" && find . -type f | LC_ALL=C sort | xargs cksum | cksum)
+    [ "$sum" = "$(cat "$case/runs.cksum")" ] || { echo "e2e: $case wrote runs with the checksum $sum"; status=1; }
   fi
 done
 exit $status

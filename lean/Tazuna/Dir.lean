@@ -14,7 +14,7 @@ the same line:
   bytes. `fits` refuses a longer one before the file system sees it or a directory is created for it, as no other check
   does, and the launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants
   gen-dsl writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
-  `buildLongest` characters below the root; below `examples/generated` the spec names the files.
+  `buildLongest` characters below the root; the two directories below `examples` are named by the spec's names.
 - No name is created twice, by this process or another: on Windows a deleted file keeps its name while any process
   still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
   permission denied. Each file tazuna writes is first created under a fresh random name (`claim`). -/
@@ -26,11 +26,15 @@ inductive WriteTarget where
   /-- `examples/generated` in the Gleam project, which holds the traces explore and search write, the spec naming
   the files, and nothing else: tazuna owns all of it. -/
   | generated
+  /-- `examples/generated_runs` in the Gleam project, which holds the runs generate writes, a directory a service, and
+  nothing else: tazuna owns all of it. -/
+  | generatedRuns
   /-- `build/tazuna` in the Gleam project, which holds the answer cache and the scripts z3 reads. -/
   | build
 
 def WriteTarget.root : WriteTarget → System.FilePath
   | .generated => "examples/generated"
+  | .generatedRuns => "examples/generated_runs"
   | .build => "build/tazuna"
 
 /-- A file or directory under a write target: the target and the names from its root down. Made only here, so a place
@@ -43,6 +47,8 @@ structure Place where
 def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : String) => at_ / n) p.target.root
 
 def generated : Place := ⟨.generated, []⟩
+
+def generatedRuns (names : List String) : Place := ⟨.generatedRuns, names⟩
 
 def generatedFile (names : List String) : Place := ⟨.generated, names⟩
 
@@ -154,13 +160,17 @@ private def fits (root : System.FilePath) (paths : List (List String)) (shown : 
       units (cwd / names.foldl (fun at_ (n : String) => at_ / n) root).toString > pathLimit then
     throw (.userError (pathTooLong ("/".intercalate (root.toString :: shown))))
 
-/-- Refuses `p` where a name of it escapes the target, its path is too long, or a name below the root is a symbolic
-link. -/
-def Place.guard (p : Place) : IO Unit := do
+/-- Refuses `p` where a name of it escapes the target or its path is too long. -/
+private def Place.named (p : Place) : IO Unit := do
   if let some n := p.names.find? (!fileName? ·) then
     throw (.userError s!"{p.path} names {repr n} below {p.target.root}, which is no file name there, so tazuna writes \
       nothing at it")
   fits p.target.root [p.names] p.names
+
+/-- Refuses `p` where a name of it escapes the target, its path is too long, or a name below the root is a symbolic
+link. -/
+def Place.guard (p : Place) : IO Unit := do
+  p.named
   let mut at_ := p.target.root
   for n in p.names do
     at_ := at_ / n
@@ -182,20 +192,30 @@ private def claimFits (dir : Place) (suffix : String) (shown : List String) : IO
   fits dir.target.root [dir.names ++ [String.ofList (List.replicate claimLength '0') ++ suffix]] shown
 
 /-- Creates a file holding `text` in the directory `dir`, named by `claimed suffix`, by an exclusive create that never
-follows a link there. -/
+follows a link there. The text is flushed here, since closing a file reports no error: a disk with no room for it fails
+the call, and the file goes. -/
 private def claim (dir : Place) (suffix text : String) : IO System.FilePath := do
   let file := dir.path / (← claimed suffix)
-  IO.FS.withFile file .writeNew (·.putStr text)
+  let written ← IO.FS.withFile file .writeNew fun h => (do h.putStr text; h.flush).toBaseIO
+  if let .error e := written then
+    IO.FS.removeFile file
+    throw e
   return file
+
+private def Place.dir (p : Place) : Place := { p with names := p.names.dropLast }
+
+/-- Refuses, reading nothing at `p`, a file that `write` would refuse for its name or the length of a path. -/
+def Place.fitsWhole (p : Place) : IO Unit := do
+  p.named
+  claimFits p.dir ".part" p.names
 
 /-- Writes `text` to `p` whole: to a part file no other writer names, then renamed over `p`, so a killed or concurrent
 run never leaves part of a file for the next run to read. Both paths are checked before any directory is created. -/
 def Place.write (p : Place) (text : String) : IO Unit := do
   p.guard
-  let dir : Place := { p with names := p.names.dropLast }
-  claimFits dir ".part" p.names
-  IO.FS.createDirAll dir.path
-  let part ← claim dir ".part" text
+  p.fitsWhole
+  IO.FS.createDirAll p.dir.path
+  let part ← claim p.dir ".part" text
   try IO.FS.rename part p.path catch e =>
     IO.FS.removeFile part
     throw e

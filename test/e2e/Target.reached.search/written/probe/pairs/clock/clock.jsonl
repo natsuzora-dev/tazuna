@@ -1,6 +1,0 @@
-{"format":1,"service":"probe"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"mark","payload":1}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Marked":{"at":50}}}
-{"advance":1,"in":"clock"}
-{"advance":1,"in":"clock"}

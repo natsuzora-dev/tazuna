@@ -77,7 +77,6 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
   | .run .idsShownBeforeUse => obj% assumedShape "idsShownBeforeUse" { checkedBy := checkedBy a.checkedBy }
   | .run .stepsTaken => obj% assumedShape "stepsTaken" { checkedBy := checkedBy a.checkedBy }
   | .run .stepsBeforeLastTaken => obj% assumedShape "stepsBeforeLastTaken" { checkedBy := checkedBy a.checkedBy }
-  | .run .lastStepTaken => obj% assumedShape "lastStepTaken" { checkedBy := checkedBy a.checkedBy }
   | .timerLate m ms => obj% assumedShape "timerLate" { machine := m, lateBy := ms, checkedBy := checkedBy a.checkedBy }
   | .timerUnbounded m => obj% assumedShape "timerUnbounded" { machine := m, checkedBy := checkedBy a.checkedBy }
   | .invariantTaken m r =>
@@ -312,10 +311,14 @@ def fieldValues : Explore.FieldValues → FieldEl n 2 k (.obj (Shape.slotsAt inp
   | .strs path s => sources (.str ·.1) path "String" s
   | .dates path s => sources .num path "Date" s
 
+def triedValues (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) :
+    FieldEl n 3 k (LineField.spec .values).shape :=
+  values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
+    { inputKind := inputKind i, inputFields := fs.map fieldValues, outsideIds := (ids : Int) }
+
 def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (c : Explore.Coverage) (uses : List Ir.TimeUse) : FieldEl n 4 k coverageShape :=
   obj% coverageShape { depth := (c.depth : Int), stopped := stopped c.stopped,
-    values := values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
-      { inputKind := inputKind i, inputFields := fs.map fieldValues, outsideIds := (ids : Int) },
+    values := triedValues values,
     uncoveredTimes := uses.map timeUse }
 
 /-- The line that refuses a model leaving the input kind `kind` of `service` with the fields `fields`, each by its path
@@ -331,15 +334,32 @@ def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illeg
     service := service }
 
 def exploreCoverage {d : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV T Nat d)
-    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (stepsRun : Nat)
-    (covered : List (Ir.InputKind × Ir.InputKind × String × Nat)) (uncovered : List (Ir.InputKind × Ir.InputKind))
-    (as : List Assumed) : LineOf .exploreCoverage :=
+    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (stepsRun : Nat) :
+    LineOf .exploreCoverage :=
   line% .exploreCoverage { service := service, scope := exploreScope caps b, coverage := cov,
-    pairsCovered := covered.map fun (a, b, trace, steps) => obj% (LineField.spec .pairsCovered).shape
-      { firstInput := inputKind a, secondInput := inputKind b, trace := trace, steps := (steps : Int) },
-    pairsUncovered := uncovered.map fun (a, b) => obj% (LineField.spec .pairsUncovered).shape
-      { firstInput := inputKind a, secondInput := inputKind b }, assumes := assumes as,
     states := states.map fun (s : Nat) => (s : Int), stepsRun := (stepsRun : Int) }
+
+/-- A combination as a line groups it: the input kind, what its step shows, and each input kind before it, none at the
+start of a run, with how often, where the line counts it. -/
+structure Combinations where
+  kind : Ir.InputKind
+  shows : List Ir.BehaviorTarget
+  previous : List (Option Ir.InputKind × Option Nat)
+
+def combinations (cs : List Combinations) : FieldEl n 4 k combinationsShape :=
+  cs.map fun c => obj% (Shape.obj (Shape.slotsAt combinationsShape none)) { inputKind := inputKind c.kind,
+    shows := c.shows.map fun g => target (.behavior g) 0,
+    previous := c.previous.map fun (before, times) => obj% (LineField.spec .previous).shape
+      { inputKind := before.map inputKind, times := times.map fun (t : Nat) => (t : Int) } }
+
+def generateWritten {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
+    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (seed : UInt64) (runs inputs : Nat)
+    (directory : String) (taken left : List Combinations) (kindsNotTaken : List Ir.InputKind) :
+    LineOf .generateWritten :=
+  line% .generateWritten { service := service, scope := obj% scopeShape { model := model, bounds := bounds b,
+      advances := advances, values := triedValues values }, seed := (seed.toNat : Int), runs := (runs : Int), inputs := (inputs : Int),
+    directory := directory, taken := combinations taken, left := combinations left,
+    kindsNotTaken := kindsNotTaken.map inputKind }
 
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
 @[reducible] def _root_.Tazuna.Cli.Target.MetFault : Target → Type

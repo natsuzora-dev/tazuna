@@ -1,5 +1,6 @@
 import Tazuna.Cli.Verify
 import Tazuna.Cli.Final
+import Tazuna.Cli.Generate
 import Tazuna.Cli.Explain
 import Tazuna.Version
 
@@ -9,6 +10,7 @@ def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit := do
   let run ← match c with
     | .check => pure Tazuna.Cli.check
     | .verify dir model => pure (Tazuna.Cli.verify dir model)
+    | .generate model seed => pure (Tazuna.Cli.generate model seed)
     | .staged route model opts =>
       -- Found while the spec loads, as it hashes z3, a file of many megabytes.
       let solver ← IO.asTask (prio := .dedicated) Smt.Solver.find

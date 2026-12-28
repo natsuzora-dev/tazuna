@@ -3,6 +3,20 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md#versions) says what a version may break.
 
+## [Unreleased]
+
+### Added
+
+- `generate` writes 50 long runs of each service, 40 inputs each, to `examples/generated_runs/`, as inputs for your implementation's tests. Its `Generate.written` line lists which input followed which, with what outcome. The same spec, model and seed give the same files; `--seed` gives others.
+
+### Changed
+
+- `explore` writes no short run for each pair of input kinds any more. `Explore.coverage` lists no covered pairs and none that explore showed to be impossible within its coverage, and has no `assumes`. No verdict on a target changes.
+- `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
+- `explore` and `search` without `--only` delete the old `pairs/` directories in `examples/generated/`. With `--only` they leave them, so delete them yourself, or your tests go on reading them.
+- tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.
+- When the disk is full, `explore`, `search`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
+
 ## [0.8.0] - 2026-12-25
 
 Every command is faster. A verdict means what it meant in 0.7.2, and the DSL, the commands and the flags are the same.

@@ -5,3 +5,6 @@ prove m --model model --only zzz
 chek m
 prove m
 prove m --model nope
+generate m --model model --seed x
+generate m --model model --seed 18446744073709551616
+prove m --model model --seed 2

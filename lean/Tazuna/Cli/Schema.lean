@@ -62,7 +62,7 @@ ctor_names LineUnit
 def Prefix.unit : Prefix → LineUnit
   | .build | .budget | .usage | .system | .internal => .run
   | .restricted | .illegal => .specPlace
-  | .check | .explore => .service
+  | .check | .explore | .generate => .service
   | .verify => .traceFile
   | .target => .target
   | .explain => .kind
@@ -245,8 +245,9 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | t@.traceFaithful | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])]
   | .stepsWithinBounds => [(Cli.Assumed.Tag.stepsWithinBounds.name, [narrowed .cause Cli.BoundsGap.ctorNames, req .checkedBy])])
 
-def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage]),
-  onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage], onKinds .advances [.exploreCoverage]]
+def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage, .generateWritten]),
+  onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage], onKinds .advances [.exploreCoverage, .generateWritten],
+  onKinds .values [.generateWritten]]
 
 def limitsShape : Shape := .obj [req .model, req .tryLimit]
 
@@ -284,11 +285,14 @@ def openShape : Shape := .union [
   (Cli.OpenTag.unread.ctorName, [narrowed .stage askers, opt .inputKind "for prove's question at an input kind's step",
     opt .question "for prove's question at an input kind's steps", req .gap])]
 
+/-- Combinations of an input's kind, the output kinds its step shows and the kinds it came right after. -/
+def combinationsShape : Shape := .list (.obj [req .inputKind, req .shows, req .previous])
+
 def coverageShape : Shape := .obj [req .depth, req .stopped, req .values, req .uncoveredTimes]
 
 def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
-  opt .boundaries "on Explore.coverage, not on Illegal.valuesMissing",
-  opt .modelValues "on Explore.coverage, not on Illegal.valuesMissing"])
+  opt .boundaries "on Explore.coverage and Generate.written, not on Illegal.valuesMissing",
+  opt .modelValues "on Explore.coverage and Generate.written, not on Illegal.valuesMissing"])
 
 def kindNames : List String := Kind.all.map (·.name)
 
@@ -324,10 +328,6 @@ def LineField.spec : LineField → FieldSpec
   | .within => ⟨"a deadline's time limit, in milliseconds", .int⟩
   | .payload => ⟨"the literal parts of the payload the kind's request writes, or (_)", .str⟩
   | .digest => ⟨"the start of a digest of where the spec writes the kind's request, which tells apart two kinds its other fields do not", .str⟩
-  | .firstInput => ⟨"a pair's first input kind", inputKindShape⟩
-  | .secondInput => ⟨"a pair's second input kind", inputKindShape⟩
-  | .pairsCovered => ⟨"each pair of input kinds explore covered, in the input kinds' order, first by the first: the run's test input file and its number of inputs", .list (.obj [req .firstInput, req .secondInput, req .trace, req .steps])⟩
-  | .pairsUncovered => ⟨"each pair of input kinds no run explore tried covers, in the same order", .list (.obj [req .firstInput, req .secondInput])⟩
   | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
   | .rules => ⟨"every rule broken, each once and in byte order (the order the spec lists them in shows nowhere), each naming the rule and, for an invariant of a machine's instances, the machine", .list ruleShape⟩
   | .format => ⟨"the trace format number the trace's header names", .int⟩
@@ -340,7 +340,7 @@ def LineField.spec : LineField → FieldSpec
   | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, topic (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
   | .part => ⟨"the part of the trace line that does not read as its type: key (a timer line's machine key), caller or payload (a request line's), response (a response line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the handle the line names: a timer line's machine, a request line's command or query, an event line's topic as <declaredBy>.<name>, or, for a response line, the request it answers as <external>.<request>", .str⟩
-  | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run ends in fault or notEnabled), stepsBeforeLastTaken (no step before the last ends in fault or notEnabled), lastStepTaken (the run's last step ends in neither fault nor notEnabled), timerLate (machine fires each timer at most lateBy milliseconds after it is due), timerUnbounded (machine fires each timer once it is due, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), traceFaithful (the trace is true to what crossed the service's boundary: an in line for every input the implementation received, none dropped, in the order received, and each line stating in the spec's terms what was received or sent), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves only on clock lines, and a timer fires only on its timer line), stateDurable (the run starts in the spec's initial state, and the service holds its state unbroken to the end: no data from before the trace, no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show; cause says why: pastBounds, an input type holds more items than they allow or the solver found such a step, or noAnswer, the solver gave no answer within its resource limit). Sorted in that order, then by machine and rule", .list assumedShape⟩
+  | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run ends in fault or notEnabled), stepsBeforeLastTaken (no step before the last ends in fault or notEnabled), timerLate (machine fires each timer at most lateBy milliseconds after it is due), timerUnbounded (machine fires each timer once it is due, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), traceFaithful (the trace is true to what crossed the service's boundary: an in line for every input the implementation received, none dropped, in the order received, and each line stating in the spec's terms what was received or sent), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves only on clock lines, and a timer fires only on its timer line), stateDurable (the run starts in the spec's initial state, and the service holds its state unbroken to the end: no data from before the trace, no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show; cause says why: pastBounds, an input type holds more items than they allow or the solver found such a step, or noAnswer, the solver gave no answer within its resource limit). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after it is due", .int⟩
   | .«by» => ⟨"the stage that found the run", .enum [Cli.Stage.explore.ctorName, Cli.Stage.search.ctorName]⟩
@@ -350,7 +350,7 @@ def LineField.spec : LineField → FieldSpec
   | .limits => ⟨"the model the line rests on and the limits of it the line reads, as the model writes them", limitsShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
-  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .maxItems, req .except]⟩
+  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered; every state of a run generate writes is within them)", .obj [req .maxItems, req .except]⟩
   | .maxItems => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
   | .«except» => ⟨"each bound of the scope in its order, by the field of the data or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the data", opt .machine "for a bound on a machine's instances", req .maxItems])⟩
   | .field => ⟨"a field, as the names on its path from the data, or from an input's caller or payload", .list .str⟩
@@ -361,10 +361,10 @@ def LineField.spec : LineField → FieldSpec
   | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, maxStates, a level hit explore's `max_states` before its `max_depth`, or maxDepth, it reached explore's `max_depth` with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
   | .maxDepth => ⟨"the most inputs of a run explore tries, the model's explore `max_depth`", .int⟩
   | .maxStates => ⟨"the most states explore keeps, the model's explore `max_states`", .int⟩
-  | .advances => ⟨"the lengths of time explore's clock lines advance by, in milliseconds, the model's explore `advances`", .list .int⟩
-  | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name its Id fields try, 0 for a kind without one", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
+  | .advances => ⟨"the lengths of time the clock lines explore and generate try advance by, in milliseconds, the model's explore `advances`", .list .int⟩
+  | .values => ⟨"what the inputs of explore and generate try, per input kind: its fields that try a value and how many outside ids the spec does not name its Id fields try, 0 for a kind without one", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
-  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, on Explore.coverage, its boundaries and model values", inputFieldsShape⟩
+  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, but on Illegal.valuesMissing, its boundaries and model values", inputFieldsShape⟩
   | .type => ⟨"a field's type", .str⟩
   | .boundaries => ⟨"the values on both sides of each literal the kind's rules compare the field with", .list .wire⟩
   | .modelValues => ⟨"the values of the field's type the model's `values` list for the kind", .list .wire⟩
@@ -392,6 +392,16 @@ def LineField.spec : LineField → FieldSpec
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
+  | .seed => ⟨"the number the runs are chosen by: the same spec, model and seed give the same runs, another seed gives others", .int⟩
+  | .runs => ⟨"how many runs were written, a file each, numbered from 01", .int⟩
+  | .inputs => ⟨"how many inputs the runs hold together", .int⟩
+  | .directory => ⟨"the directory of the service's runs, as a path from the working directory", .str⟩
+  | .taken => ⟨"each combination of an input kind, what its step shows and the input kind right before it that a run holds, grouped by the input kind and by what is shown", combinationsShape⟩
+  | .left => ⟨"each such combination that an input generate tried would have given and no run holds, in the same order", combinationsShape⟩
+  | .kindsNotTaken => ⟨"the input kinds no run holds", .list inputKindShape⟩
+  | .shows => ⟨"the output kinds the input's step shows, each once and in the order shown; none for a clock line", .list targetShape⟩
+  | .previous => ⟨"the kinds of input it came right after", .list (.obj [opt .inputKind "but for the first input of a run", opt .times "in taken, not in left"])⟩
+  | .times => ⟨"how often the runs hold it", .int⟩
   | .nameScope => ⟨"what the name is one of within: spec (the spec's services and externals), service (all that one service declares, of any kind, and the topics it subscribes to), external (one external's declarations), ruleList (one list of rules) or command (the labels of the fresh calls one command or own command reaches)", .enum Ir.NameScope.ctorNames⟩
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩

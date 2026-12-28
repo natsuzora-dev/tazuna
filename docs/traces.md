@@ -1,13 +1,13 @@
 # Traces
 
 A trace is a log of one run of one service, as JSON lines.
-`explore` and `search` write traces as test inputs, an implementation's recorder writes traces of its runs, and a trace you write by hand is an example of what the service must do.
+`explore`, `search` and `generate` write traces as test inputs, an implementation's recorder writes traces of its runs, and a trace you write by hand is an example of what the service must do.
 `verify` compares each of them with the spec.
 This page is the reference for the format and for how `verify` compares a trace with the spec.
 
 ## A trace is a header, then in and `out` lines
 
-This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl`:
+This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/outputs/request.mailer.send.jsonl`:
 
 ```json
 {"format":1,"service":"todo"}
@@ -18,10 +18,6 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 {"in":"timer","key":{"fresh":"id1"},"machine":"reminder"}
 {"out":"event","value":{"Reminded":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"subject":"Buy milk"}}}
-{"caller":{"User":{}},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"}}
-{"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"Completed":{"task":{"fresh":"id1"}}}}
-{"in":"response","ok":null,"to":"r1"}
 ```
 
 The header names the service, and its `format` is the number of the format the trace is in, 1 for the format this page describes.
@@ -30,6 +26,7 @@ The number moves only when a trace in the format would read differently, so ever
 
 Each later line is an input of the service (`in`) or an output (`out`).
 The inputs are requests, responses to the service's requests, events of subscribed topics, clock lines and timer lines.
+A response names in `to` the request it answers, as in `{"in":"response","ok":null,"to":"r1"}` for the mail above.
 An event input names the service or external that lists its topic in `declaredBy`, the topic in `name`, and carries the event, as in `{"declaredBy":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}` from the shop sample.
 Every event input writes `declaredBy`, as every request to an external writes `external`, so an event input reads the same however many topics of one name the service subscribes to.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
@@ -105,27 +102,26 @@ The spec's model of a run asks four things of the implementation, which no trace
 An example is a trace that shows what the service must do: its `in` lines, and the `out` lines the spec must give for each.
 Both kinds of example are traces in this format, and `verify` takes the directory that holds them as `<traces-dir>`.
 
-You write an example by hand in a directory of `examples/` other than `examples/generated/`, such as `examples/handwritten/`.
+You write an example by hand in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, such as `examples/handwritten/`.
 Pass that directory to `verify`, not `examples/`, since `verify` reads every `.jsonl` file below the directory it is given.
 [The todo sample](../samples/todo/README.md#write-an-example-by-hand) shows one.
 
-`explore` and `search` write their examples in `examples/generated/` of the Gleam project, which no argument names:
+`explore` and `search` write their examples in `examples/generated/` of the Gleam project, and `generate` in `examples/generated_runs/`. No argument names either:
 
 | Example | Path | The line that names it |
 | --- | --- | --- |
 | A run that breaks a property or reaches an output kind | `examples/generated/<target id>.jsonl` | The `trace` of `Target.violated` or `Target.reached`. |
-| A run that takes a pair of input kinds in a row | `examples/generated/<service>/pairs/<first>/<second>.jsonl` | A `trace` in the `pairsCovered` of `Explore.coverage`. |
+| A long run of a service | `examples/generated_runs/<service>/<number>.jsonl`, from `01` to `50` | The `directory` of `Generate.written`. |
 
 A target id puts a target's kind under `outputs/` or `properties/`, as in `todo/outputs/command.add/accepted`.
 A path joins a kind and its names by `.` and puts an owner a level above what it owns.
 It holds each name as the spec writes it. A handle's name has only lower-case letters, digits, and `_`, and a variant's name keeps its case: `check` refuses two variants that differ only by case.
-In a pair's path, each input kind is written as `command.<command>`, `query.<query>`, `response.<external>.<name>`, `event.<declaredBy>.<topic>`, `clock`, or `timer.<machine>`, with `.<variant>` added for a kind split by variant.
-For example, `todo/pairs/command.add/response.mailer.send.Ok.jsonl` takes a request for `add` and then an `Ok` response from the mailer.
-No two targets or pairs share a file.
+No two targets share a file.
 
-tazuna owns the whole of `examples/generated/`, and [tazuna writes only its write targets](guarantees.md#tazuna-writes-only-its-write-targets) says what each run deletes there.
+tazuna owns the whole of both directories, and [tazuna writes only its write targets](guarantees.md#tazuna-writes-only-its-write-targets) says what each run deletes there.
 
-`verify` reads an example of a run that breaks a property as follows, and [Limits](guarantees.md#limits) lists what `verify` does not check:
+`verify` passes each run of `generate` that it reads within the model's `try_limit`.
+It reads an example of a run that breaks a property as follows, and [Limits](guarantees.md#limits) lists what `verify` does not check:
 
 | Example | Line |
 | --- | --- |

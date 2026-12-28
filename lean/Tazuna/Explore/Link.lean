@@ -24,14 +24,6 @@ def Link (a b : Node v) : Prop := ∃ R : Renaming, R.ctr.Mono ∧ R.wire.Mono �
 section Inverse
 variable {R : Renaming}
 
-theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
-  refine ⟨stateRen_inv h.state, h.shown.inv fun _ _ => IdV.rel_inv.1, ?_⟩
-  exact h.watch.inv fun _ _ hw => hw.inv fun _ _ hp => ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩
-
-theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
-  let ⟨R, hmo, hwo, hr⟩ := h
-  ⟨R.inv, mono_inv hmo, fun h1 h2 => (hwo h1 h2).symm, nodeRen_inv hr⟩
-
 end Inverse
 
 structure PendingKeyable {e : Ty} (p : Pending T e) : Prop where

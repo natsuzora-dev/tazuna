@@ -38,6 +38,7 @@ Run these commands from `spec/`:
 gleam run -m tazuna -- check shop_spec
 gleam run -m tazuna -- prove shop_spec --model model
 gleam run -m tazuna -- search shop_spec --model model
+gleam run -m tazuna -- generate shop_spec --model model
 ```
 
 `check` passes each service:
@@ -49,9 +50,10 @@ gleam run -m tazuna -- search shop_spec --model model
 ```
 
 `prove` shows that every property holds, each with `stepsWithinBounds` in its `assumes`.
-`search` reaches every output kind and writes one trace for each to `examples/generated/`, with a trace for each pair of input kinds it covers.
-Some pairs are listed under `pairsUncovered`, each for a reason in the spec.
-Inventory and payments hold no instant, so a clock line never changes their state, and a pair counts only where its first input changes the state.
+`search` reaches every output kind and writes one trace for each to `examples/generated/`.
+`generate` writes 50 long runs of each service to `examples/generated_runs/`.
+Its `kindsNotTaken` is empty for each service, so the runs take every kind of input.
+Git ignores that directory, so run `generate` before you verify the implementation.
 
 `web/` runs the three services, each with its own database, and [its README](web/README.md) describes the code that records each service's trace.
 Run these commands from `web/`:
@@ -65,7 +67,7 @@ npm run verify:e2e
 ```
 
 `npm ci` installs the app's packages, and `npx playwright install chromium` installs the browser that the end-to-end tests run in.
-`npm run verify` feeds the `in` lines of each trace in `spec/examples/generated/` to the service that the trace names, records what the service does, and runs `verify` on the recorded traces.
+`npm run verify` feeds the `in` lines of each trace in `spec/examples/generated/` and `spec/examples/generated_runs/` to the service that the trace names, records what the service does, and runs `verify` on the recorded traces.
 `npm run e2e` runs the Playwright tests in a browser and records one trace per service for each test, and `npm run verify:e2e` verifies those traces.
 Every trace passes:
 
@@ -189,22 +191,22 @@ return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: tr
 
 The edit replaces that line with `return;`, so the payment keeps the late charge.
 `examples/generated/payments/outputs/event.RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
-Three pair traces fail, among them the one that cancels the order while its charge is at the gateway:
+Two traces fail, both long runs that `generate` wrote. This is one of them:
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":1,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":1,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":1,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":1,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":13,"trace":"../web/traces/examples/generated_runs/payments/50.jsonl"}
 ```
 
 Read the line from `expected` and `actual`:
 
-- `line` 6 is the `in` line whose window differs, and `cause` `window` says that the `out` lines differ.
+- `line` 13 is the `in` line whose window differs, and `cause` `window` says that the `out` lines differ.
 - `expected` holds the `out` lines the spec gives: the captured charge, the start of a refund, and the refund request to the gateway.
 - `actual` holds only the captured charge.
 
 The spec refunds a charge taken after the cancellation, and the implementation does not, so the implementation is wrong.
 The fix restores the call to `refundIfCancelled`.
 The one trace per output kind did not find the bug, because its run took the money before the cancellation.
-The pair trace takes the two inputs in the other order.
+The long run withdraws the order while its charge is at the gateway, and only then takes the gateway's response.
 <!-- /break -->
 
 <!-- break web/last-units.patch -->
@@ -218,20 +220,20 @@ return have !== undefined && units <= have;
 ```
 
 The edit changes `units <= have` to `units < have`, so the last units on the shelf are never held.
-Only `examples/generated/inventory/pairs/command.restock_product/event.orders.order_events.OrderOpened.jsonl` fails.
-`verify` prints this line for it:
+`examples/generated/inventory/outputs/event.StockHeld.jsonl` still passes, since the shortest run that holds stock opens an order without lines.
+Some of the long runs fail, and `verify` prints this line for one of them:
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"StockHoldFailed\":{\"order\":\"0\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"StockHeld\":{\"lines\":[{\"Line\":{\"quantity\":1,\"sku\":\"MUG\"}}],\"order\":\"0\"}}}"],"kind":"Verify.differs","line":5,"trace":"../web/traces/examples/generated/inventory/pairs/command.restock_product/event.orders.order_events.OrderOpened.jsonl"}
+{"actual":["{\"out\":\"event\",\"value\":{\"StockHoldFailed\":{\"order\":\"0\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"StockHeld\":{\"lines\":[{\"Line\":{\"quantity\":1,\"sku\":\"MUG\"}}],\"order\":\"0\"}}}"],"kind":"Verify.differs","line":11,"trace":"../web/traces/examples/generated_runs/inventory/11.jsonl"}
 ```
 
 Read the line from `expected` and `actual`:
 
-- The trace restocks one mug and then opens an order for one mug.
+- The trace restocks one mug and, at `line` 11, opens an order for one mug.
 - `expected` holds `StockHeld` for the one mug, and `actual` holds `StockHoldFailed`.
 
 The implementation is wrong, and the fix restores `<=`.
-That trace finds the bug only because two values happen to meet.
+The runs find the bug only because two values happen to meet.
 A restock tries 1 unit, from the rule `units_are_positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So choose with care the values that no rule names, write end-to-end tests for the runs your users depend on, and verify their traces too.
 <!-- /break -->

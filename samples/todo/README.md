@@ -66,7 +66,7 @@ The example passes:
 {"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"examples/handwritten/reminder.jsonl"}
 ```
 
-Keep examples you write in a directory of `examples/` other than `examples/generated/`, which tazuna owns.
+Keep examples you write in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, which tazuna owns.
 
 ## Prove what holds
 
@@ -109,7 +109,7 @@ The search stops at the `max_depth` of `explore`, seven inputs.
 Its `Explore.coverage` line, with parts left out as `...`, shows where each value came from and where the search stopped:
 
 ```json
-{"assumes":[...],"coverage":{"depth":7,"stopped":"maxDepth","uncoveredTimes":["keptTimes"],"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"kind":"Explore.coverage","pairsCovered":[...,{"firstInput":{"name":"complete","tag":"command"},"secondInput":{"machine":"reminder","tag":"timer"},"steps":5,"trace":"examples/generated/todo/pairs/command.complete/timer.reminder.jsonl"},...],"pairsUncovered":[],...}
+{"coverage":{"depth":7,"stopped":"maxDepth","uncoveredTimes":["keptTimes"],"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"kind":"Explore.coverage",...}
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the data keeps each reminder's time for later steps to compare.
@@ -122,8 +122,31 @@ So `explore`'s `looked` entries speak only of the runs it tried.
 {"by":"explore","id":"todo/outputs/command.add/accepted","kind":"Target.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"examples/generated/todo/outputs/command.add/accepted.jsonl"}
 ```
 
-It also writes, for each pair of input kinds it covers, a run that takes the second right after the first, to `examples/generated/todo/pairs/`, such as `command.complete/timer.reminder.jsonl`, and lists the pair under the coverage line's `pairsCovered`.
 The command exits 0, so no target is violated or undecided.
+
+## Write long runs for an implementation
+
+```sh
+gleam run -m tazuna -- generate todo_spec --model model
+```
+
+A trace of `search` is the shortest run that shows one output kind.
+`generate` writes runs that go on: 50 runs of the service with 40 inputs each, to `examples/generated_runs/todo/`.
+Each input is one the spec takes in the state the run is in, and the runs bring as many input kinds as they can right after each other.
+
+Its line, with parts left out as `...`, says what the runs hold:
+
+```json
+{"directory":"examples/generated_runs/todo","inputs":2000,"kind":"Generate.written","kindsNotTaken":[],"left":[],"runs":50,...,"seed":1,"service":"todo","taken":[...]}
+```
+
+`taken` lists which input kind followed which, what the service gave for it, and how many times.
+`left` lists what was tried and not taken, and `kindsNotTaken` the input kinds that no run took. Both are empty here.
+That does not mean that every kind came right after every other.
+A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run.
+With seed 1, no run has the reminder's timer right after `complete`, and no list names that pair.
+The same spec, model and seed always give the same runs, and `--seed 2` gives others.
+Git ignores the directory in this sample, since a run of `generate` writes it anew.
 
 ## Verify an implementation's traces
 
@@ -134,6 +157,7 @@ The command exits 0, so no target is violated or undecided.
 
    ```sh
    node ../web/replay.mjs examples/generated/todo traces
+   node ../web/replay.mjs examples/generated_runs/todo traces/generated_runs
    ```
 
 2. Compare the traces with the spec:

@@ -6,7 +6,7 @@ tazuna checks a spec of a service against itself and against the service's imple
 You write the spec in Gleam: the commands and queries the service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
 Lean 4 defines what a spec means, and the Z3 solver proves what holds.
 The same spec is the test oracle for the implementation.
-tazuna writes a test input for each output kind that a run of the spec reaches, and `verify` compares the implementation's log of those runs with the spec.
+tazuna writes a test input for each output kind that a run of the spec reaches, and long runs that mix the inputs, and `verify` compares the implementation's log of those runs with the spec.
 
 ## Get started
 
@@ -165,11 +165,12 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 | 3. prove | `prove <root> --model <name>` | Whether each property holds, and which output kinds no run can show, at any run length, by induction over one step. |
 | 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, among the runs `explore` tries breadth first. |
 | 5. search | `search <root> --model <name>` | For each target `explore` found no run for, such a run up to the model's step count. |
-| 6. Run the implementation's tests | your test command | Nothing. The tests feed the inputs that `explore` and `search` wrote to the implementation, and a recorder writes its traces. |
-| 7. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
+| 6. Write long runs for the implementation | `generate <root> --model <name>` | Nothing. It writes 50 long runs of each service, 40 inputs each, to feed to the implementation. |
+| 7. Run the implementation's tests | your test command | Nothing. The tests feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation, and a recorder writes its traces. |
+| 8. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
 
 Each command starts with `gleam run -m tazuna --`.
-`explore` runs `prove` first, and `search` runs both.
+`explore` runs `prove` first, and `search` runs both. `generate` runs only `check`, so you can run it at any time.
 `gleam run -m tazuna -- explain <kind>` says what a kind of line means and what to do next.
 
 ## Learn more
@@ -179,7 +180,7 @@ Each command starts with `gleam run -m tazuna --`.
 3. [The shop's web implementation](samples/shop/web/README.md) shows how to write a recorder for `verify`.
 4. [Concepts](docs/concepts.md) explains the model a spec describes and why its rules are what they are.
 5. [Guarantees](docs/guarantees.md) states what each line claims, what it rests on, and what tazuna does not check.
-6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore` and `search` write.
+6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore`, `search` and `generate` write.
 
 The doc comments of `tazuna` and its modules, on [HexDocs](https://hexdocs.pm/tazuna/), are the reference for the DSL, and `explain` is the reference for every kind of line.
 The package also ships a skill for coding agents, which a spec project holds at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`: copy it into your agent's skills directory, and it tells the agent the order of work and what to do on each line.

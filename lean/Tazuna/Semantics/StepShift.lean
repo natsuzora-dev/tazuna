@@ -898,20 +898,6 @@ end Begin
 
 section Inverse
 
-theorem machines_ren_inv {d e : Ty} {P : ValRen} {ms : List (MachineV T d e)} {ms' : List (MachineV T' d e)} {l : Machines ms}
-    {l' : Machines ms'} (h : Machines.Renaming P l l') : Machines.Renaming P.inv l' l := by
-  induction h with
-  | nil => exact .nil
-  | cons h _ ih => exact .cons (h.inv fun _ _ hi => hi.inv) ih
-
-theorem stateRen_inv {s : State ⟨⟨τ, b⟩, ds⟩} {s' : State ⟨⟨τ, b'⟩, ds⟩} (h : StateRen R s s') : StateRen R.inv s' s := by
-  have hp := h.pending
-  obtain ⟨hdata, hm, -, hnow, hf, hn⟩ := h
-  exact .of ⟨Ty.rel0_inv.1 hdata, machines_ren_inv hm, hp.inv fun _ _ h => h.inv,
-    ValRen.point_inv.1 hnow, hf, hn⟩
-
-theorem mono_inv {P : ValRen} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
-
 end Inverse
 
 section One

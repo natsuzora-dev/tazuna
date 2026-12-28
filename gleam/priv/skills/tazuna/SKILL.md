@@ -19,7 +19,7 @@ For what a construct or a line means, read the docs and `explain` instead of gue
 
 1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection. Keep wording out of every value that a line carries, as [The spec writes every order](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md#the-spec-writes-every-order) says.
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
-3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/`, such as `examples/handwritten/`.
+3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, such as `examples/handwritten/`.
 4. The machines, reactions, and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
@@ -34,8 +34,9 @@ Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits
 3. `prove <root> --model <name>` once the examples pass.
 4. `explore <root> --model <name>` to look for runs for the targets that `prove` did not settle, and to write test inputs into `examples/generated/`.
 5. `search <root> --model <name>` when `explore` leaves a target undecided or not found.
-6. Run the implementation's tests, which feed the inputs in `examples/generated/` to the implementation and record its traces.
-7. `verify <root> <traces-dir> --model <name>` on the recorded traces.
+6. `generate <root> --model <name>` to write long runs into `examples/generated_runs/`, once the spec has settled.
+7. Run the implementation's tests, which feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation and record its traces.
+8. `verify <root> <traces-dir> --model <name>` on the recorded traces.
 
 `explore` runs `prove` first, and `search` runs both, so run only the last stage you need.
 `--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.
@@ -56,10 +57,11 @@ After each step, take the first row of that step that matches a line printed, an
 | 4 | Any other | Go to step 6. |
 | 5 | `Target.violated` | Fix the spec. |
 | 5 | Any other | Go to step 6. |
-| 7 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
-| 7 | `Verify.malformed` | Fix the recorder. |
-| 7 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
-| 7 | `Verify.passed` | Done. |
+| 6 | `Generate.written` | Go to step 7. |
+| 8 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
+| 8 | `Verify.malformed` | Fix the recorder. |
+| 8 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
+| 8 | `Verify.passed` | Done. |
 
 ## Act on each line
 
@@ -133,7 +135,8 @@ The table below says what to do on each kind of line.
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
 | `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names. |
-| `Explore.coverage` | `service` | Nothing, if no run is meant to take an uncovered pair; else give explore the `values` that cover it. |
+| `Explore.coverage` | `service` | Nothing; where a target's `looked` is too narrow, raise what stopped it or give explore more `values`. |
+| `Generate.written` | `service` | Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs. |
 | `Explain.kind` | `kind` | Nothing. |
 | `Budget.within` | `run` | Nothing. |
 | `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
@@ -144,7 +147,7 @@ The table below says what to do on each kind of line.
 A verdict holds only under its `assumes`.
 Act on each entry by its `checkedBy`:
 
-- `verify`: run `verify` on the traces of an implementation that ran the inputs in `examples/generated/`.
+- `verify`: run `verify` on the traces of an implementation that ran the inputs in `examples/generated/` and `examples/generated_runs/`.
 - `semantics`: nothing. Another line of the run judges it.
 - `recorder`: make sure the recorder keeps it. Nothing tazuna runs checks it.
 - `unchecked`: for `stepsWithinBounds`, raise the bounds in the model if they are smaller than the runs you care about.
@@ -156,4 +159,4 @@ Act on each entry by its `checkedBy`:
 - Never weaken an invariant, an `ensures` rule, a deadline, or an example's `out` lines to silence a line. If the rule is wrong, say why before you change it.
 - Never delete an example or a target to silence a line.
 - Never add an invariant that no run keeps. `verify` reports a broken invariant as a fault, so such an invariant fails there instead.
-- Never write your own files into `examples/generated/`. A run of `explore` or `search` without `--only` deletes everything there.
+- Never write your own files into `examples/generated/` or `examples/generated_runs/`. A run of `explore` or `search` without `--only` deletes everything in the first, and `generate` everything in the second.

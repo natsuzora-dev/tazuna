@@ -508,39 +508,8 @@ end Step
 
 section Inverse
 
-theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f : Fun T t} {g : Fun T' t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
-  obtain ⟨⟨Γ, s, env⟩, ht⟩ := f
-  obtain ⟨⟨Γ', s', env'⟩, ht'⟩ := g
-  cases h with
-  | mk hs he => exact .mk hs.symm (Ty.rel0_inv.1 he)
-
-theorem WireVal.Rel.inv {R : ValRen} {x : WireVal T} {y : WireVal T'} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
-  cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)
-
-theorem Requester.Rel.inv {R : ValRen} {x : Requester T} {y : Requester T'} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
-  cases h with
-  | machine _ h => exact .machine _ (WireVal.Rel.inv h)
-  | reaction _ => exact .reaction _
-
-theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x : ExternalRequestV T e} {y : ExternalRequestV T' e}
-    (h : ExternalRequestV.Rel R x y) : ExternalRequestV.Rel R.inv y x := by
-  cases h with
-  | mk _ _ _ _ hv hh ho =>
-    refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.Rel.inv ho)
-    cases hh with
-    | command => exact .command
-    | query h => exact .query (Fun.Rel.inv h)
-
 namespace Step
 variable {d e : Ty}
-
-theorem Instance.Rel.inv {R : ValRen} {μ : MachineTys} {m : MachineBody T d e μ} {m' : MachineBody T' d e μ} {i : Instance ⟨μ, m⟩}
-    {j : Instance ⟨μ, m'⟩} (h : Instance.Rel R i j) : Instance.Rel R.inv j i := by
-  obtain ⟨hk, hs⟩ := h
-  exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩
-
-theorem Pending.Rel.inv {R : Renaming} {p : Pending T e} {q : Pending T' e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
-  ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
 
 end Step
 

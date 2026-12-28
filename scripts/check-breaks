@@ -4,9 +4,9 @@
 # path relative to the doc. Only the breaks whose patch is in <patch directory> run, since a doc may break a spec and
 # an implementation, each judged by its own command. With the patch applied (-p1, in its own directory), <command> must
 # exit <exit code>, and each claim the section makes must hold of the lines it printed: every line its json blocks
-# quote is printed; a line `Only `<trace>` fails` means that trace alone fails; a line `<Number> traces fail` or
-# `<Number> pair traces fail` means that many fail, all of them pair traces for the latter; a line ``<trace>` still
-# passes` means verify printed Verify.passed for it, so a name no trace has cannot hold the claim.
+# quote is printed; a line `Only `<trace>` fails` means that trace alone fails; a line `<Number> traces fail` means that
+# many fail; a line ``<trace>` still passes` means verify printed Verify.passed for it, so a name no trace has cannot
+# hold the claim.
 # A section that makes no claim, or a doc with no break in <patch directory>, fails. Each break's lines are kept in
 # <out directory>/<patch name>.jsonl, and the patch is reverted on exit.
 # Usage: scripts/check-breaks <doc.md> <patch directory> <exit code> <out directory> <command>...
@@ -66,15 +66,12 @@ $passed
 $kept
 EOF
   fi
-  counted=$(sed -nE 's/^(One|Two|Three|Four|Five|Six|Seven|Eight|Nine) (pair )?traces? fails?[ ,.:].*/\1 \2/p' "$work/section.md")
+  counted=$(sed -nE 's/^(One|Two|Three|Four|Five|Six|Seven|Eight|Nine) traces? fails?[ ,.:].*/\1/p' "$work/section.md")
   if [ -n "$counted" ]; then
     claims=$((claims + 1))
     word=$failed
     [ "$failed" -lt 1 ] || [ "$failed" -gt 9 ] || word=$(echo One Two Three Four Five Six Seven Eight Nine | cut -d' ' -f"$failed")
-    [ "${counted%% *}" = "$word" ] || fail "it says ${counted%% *} traces fail, but $failed did"
-    case $counted in
-      *pair*) [ -z "$(printf '%s\n' "$traces" | grep -v /pairs/)" ] || fail "it says only pair traces fail, but these did: $traces" ;;
-    esac
+    [ "$counted" = "$word" ] || fail "it says $counted traces fail, but $failed did"
   fi
   [ "$claims" -gt 0 ] || fail "it makes no claim this check holds it to"
 done

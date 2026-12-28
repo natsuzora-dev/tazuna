@@ -77,12 +77,6 @@ def inputKinds : List InputKind :=
   (v.subscriptions.flatMap fun sb => (kindVariants T sb.event).map (.event sb.declaredBy sb.name)) ++
   .clock :: v.timed.map fun j => .timer (v.machines.get j).name
 
-/-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not
-a query, then any kind. -/
-def inputPairs : List (InputKind × InputKind) :=
-  let ks := inputKinds v
-  (ks.filter fun | .query .. => false | _ => true).flatMap fun a => ks.map (a, ·)
-
 end
 
 end Tazuna.Ir

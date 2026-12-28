@@ -75,8 +75,6 @@ structure Renaming where
   ctr : ValRen
   wire : PartialBijection
 
-def Renaming.inv (R : Renaming) : Renaming := ⟨R.ctr.inv, R.wire.inv⟩
-
 def IdV.Rel (R : ValRen) (a b : IdV) : Prop :=
   (∃ s, a = .named s ∧ b = .named s) ∨ ∃ c c' i, R.rel c c' ∧ a = .fresh c i ∧ b = .fresh c' i
 

@@ -1,5 +1,0 @@
-{"format":1,"service":"inventory"}
-{"caller":{"Staff":{}},"id":"1","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"MUG","units":1}}}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"ProductRestocked":{"sku":"MUG","units":1}}}
-{"advance":0,"in":"clock"}
