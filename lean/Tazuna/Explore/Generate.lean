@@ -9,7 +9,7 @@ variable {T : Ir.Program}
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- The most inputs of one kind tried for a step: fewer miss outcomes, and more take longer and find no more mistakes
+/-- The inputs of one kind drawn for a step: fewer miss outcomes, and more take longer and find no more mistakes
 of an implementation. -/
 def mostTried : Nat := 60
 

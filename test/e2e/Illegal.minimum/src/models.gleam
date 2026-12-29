@@ -1,5 +1,4 @@
 import tazuna
-import tazuna/duration
 
 pub type Data {
   Data(total: Int)
@@ -51,25 +50,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 0, try_limit: 0, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: -1, except: []),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(5), duration.milliseconds(0)],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: -1),
-        except: [
-          tazuna.values_for(
-            of: tazuna.command_input(add()),
-            values: tazuna.values(
-              ints: [1],
-              strings: [],
-              dates: [],
-              outside_ids: -2,
-            ),
-          ),
-        ],
-      ),
+      values: [tazuna.outside_ids(1), tazuna.outside_ids(-1)],
     ),
   ])
 }

@@ -26,12 +26,11 @@ inductive Mode where
   | present | optional | absent
 deriving DecidableEq
 
-def Slot.mode (kind : Kind) (env : Before) (s : Slot) : Mode :=
+def Slot.mode (env : Before) (s : Slot) : Mode :=
   match s.presence with
   | .optional _ => .optional
   | .always => .present
   | .when conds => bif conds.any fun (path, tags) => (env.tagAt path).any tags.contains then .present else .absent
-  | .forKinds ks => bif ks.any (·.name == kind.name) then .present else .absent
 
 /-- The room a slot of the mode leaves for a value of `α`. -/
 def Mode.El : Mode → Type → Type
@@ -46,18 +45,18 @@ def Mode.render {α : Type} (r : α → Wire) : (m : Mode) → m.El α → Optio
 
 /-- The values of the shapes whose fields nest at most so deep, and how each is written. -/
 structure Universe where
-  El : Kind → Option (List String) → Shape → Type
-  render : (kind : Kind) → (narrow : Option (List String)) → (s : Shape) → El kind narrow s → Wire
+  El : Option (List String) → Shape → Type
+  render : (narrow : Option (List String)) → (s : Shape) → El narrow s → Wire
 
 namespace Universe
 
-variable (U : Universe) (kind : Kind)
+variable (U : Universe)
 
 /-- The room for a value of the slot's field, in the mode. -/
-def SlotEl (s : Slot) (m : Mode) : Type := m.El (U.El kind s.narrow (LineField.spec s.field).shape)
+def SlotEl (s : Slot) (m : Mode) : Type := m.El (U.El s.narrow (LineField.spec s.field).shape)
 
-def renderSlot (s : Slot) (m : Mode) (v : U.SlotEl kind s m) : LineField × Option Wire :=
-  (s.field, Mode.render (U.render kind s.narrow _) m v)
+def renderSlot (s : Slot) (m : Mode) (v : U.SlotEl s m) : LineField × Option Wire :=
+  (s.field, Mode.render (U.render s.narrow _) m v)
 
 /-- The values of the slots on an object whose fields so far are `env`: each slot's mode, which the fields before it
 decide, and a value in that mode. The mode is a component of its own, which a value names and a proof checks, so the
@@ -65,12 +64,12 @@ fields after it see the mode named and not the computation that decided it. -/
 def SlotsEl : Before → List Slot → Type
   | _, [] => PUnit
   | env, s :: rest =>
-    (m : Mode) × (_ : s.mode kind env = m) ×' (v : U.SlotEl kind s m) × SlotsEl (U.renderSlot kind s m v :: env) rest
+    (m : Mode) × (_ : s.mode env = m) ×' (v : U.SlotEl s m) × SlotsEl (U.renderSlot s m v :: env) rest
 
 /-- The object's entries, the last first: one per slot, then those so far. -/
-def renderSlots : (env : Before) → (slots : List Slot) → U.SlotsEl kind env slots → Before
+def renderSlots : (env : Before) → (slots : List Slot) → U.SlotsEl env slots → Before
   | env, [], _ => env
-  | env, s :: rest, ⟨m, _, v, vs⟩ => renderSlots (U.renderSlot kind s m v :: env) rest vs
+  | env, s :: rest, ⟨m, _, v, vs⟩ => renderSlots (U.renderSlot s m v :: env) rest vs
 
 /-- The fields an object's entries give it, in slot order: those present. -/
 def present (env : Before) : List (String × Wire) := env.reverse.filterMap fun (f, v) => v.map (f.toKey, ·)
@@ -78,12 +77,12 @@ def present (env : Before) : List (String × Wire) := env.reverse.filterMap fun 
 /-- An arm of a union: its tag names its slots, and a tag of no arm leaves no value. -/
 def ArmEl (arms : List (String × List Slot)) (t : String) : Type :=
   match arms.lookup t with
-  | some slots => U.SlotsEl kind [(LineField.tag, some (.str t))] slots
+  | some slots => U.SlotsEl [(LineField.tag, some (.str t))] slots
   | none => Empty
 
-def renderArm (arms : List (String × List Slot)) (t : String) (v : U.ArmEl kind arms t) : Wire :=
+def renderArm (arms : List (String × List Slot)) (t : String) (v : U.ArmEl arms t) : Wire :=
   match h : arms.lookup t with
-  | some slots => .obj (present (U.renderSlots kind [(LineField.tag, some (.str t))] slots
+  | some slots => .obj (present (U.renderSlots [(LineField.tag, some (.str t))] slots
       (by unfold ArmEl at v; rw [h] at v; exact v)))
   | none => by unfold ArmEl at v; rw [h] at v; exact nomatch v
 
@@ -95,24 +94,24 @@ def StepEl (narrow : Option (List String)) : Shape → Type
   | .schema => Trace.CanonicalObj
   | .enum tags => {t : String // t ∈ Shape.narrowTo narrow tags}
   | .list s => List (StepEl none s)
-  | .obj slots => U.SlotsEl kind [] slots
-  | .union arms => (t : String) × U.ArmEl kind arms t
+  | .obj slots => U.SlotsEl [] slots
+  | .union arms => (t : String) × U.ArmEl arms t
 
-def stepRender (narrow : Option (List String)) : (s : Shape) → U.StepEl kind narrow s → Wire
+def stepRender (narrow : Option (List String)) : (s : Shape) → U.StepEl narrow s → Wire
   | .str, v => .str v
   | .int, v => .num v
   | .wire, v => v.1
   | .schema, v => .obj v.1
   | .enum _, v => .str v.1
   | .list s, vs => .arr (vs.map (stepRender none s))
-  | .obj slots, v => .obj (present (U.renderSlots kind [] slots v))
-  | .union arms, ⟨t, v⟩ => U.renderArm kind arms t v
+  | .obj slots, v => .obj (present (U.renderSlots [] slots v))
+  | .union arms, ⟨t, v⟩ => U.renderArm arms t v
 
 end Universe
 
 /-- The values whose fields nest at most `n` deep: none at depth 0. -/
 def Universe.upTo : Nat → Universe
-  | 0 => ⟨fun _ _ _ => Empty, fun _ _ _ e => nomatch e⟩
+  | 0 => ⟨fun _ _ => Empty, fun _ _ e => nomatch e⟩
   | n + 1 => ⟨(upTo n).StepEl, (upTo n).stepRender⟩
 
 /-- How deep a line's fields nest at most. -/
@@ -126,7 +125,7 @@ def Slot.readsBefore (s : Slot) (before : List LineField) : Bool :=
   | .when conds => conds.all fun (path, _) => match path with
     | f :: _ => before.contains f
     | [] => false
-  | .always | .forKinds _ | .optional _ => true
+  | .always | .optional _ => true
 
 /-- Whether each slot's field is none of `before` and no earlier slot's, and each condition reads a field of `before`
 or of an earlier slot: an object names each key once, and a line's type decides a slot's presence on the fields
@@ -170,14 +169,14 @@ where
   all : ∀ f ∈ LineField.all, (LineField.spec f).shape.wellFormed = true := by decide
 
 /-- A line of the kind: exactly the fields its slots give it, each of its shape, present as its kind's presence says. -/
-def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl kind [] kind.info.slots
+def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl [] kind.info.slots
 
 /-- The line's fields, keyed, in its slots' order. -/
 def LineOf.fields {kind : Kind} (v : LineOf kind) : List (String × Wire) :=
-  Universe.present ((Universe.upTo LineOf.depth).renderSlots kind [] kind.info.slots v)
+  Universe.present ((Universe.upTo LineOf.depth).renderSlots [] kind.info.slots v)
 
 /-- A field's value on an object nested `n + d` deep, for a renderer that serves every depth with room for its shape. -/
-abbrev FieldEl (n d : Nat) (kind : Kind) (s : Shape) : Type := (Universe.upTo (n + d)).El kind none s
+abbrev FieldEl (n d : Nat) (s : Shape) : Type := (Universe.upTo (n + d)).El none s
 
 /-! `line%` and `obj%` name a line's or an object's fields, so an emitter does not count positions. -/
 

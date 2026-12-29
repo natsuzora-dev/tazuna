@@ -443,25 +443,6 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(data: catalog.Data) { data.products }, max_items: 3),
       tazuna.bound(of: fn(data: catalog.Data) { data.sales }, max_items: 2),
     ]),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(
-        ints: [],
-        strings: ["MUG-01", "TEA-02"],
-        dates: [],
-        outside_ids: 0,
-      ),
-      except: [
-        tazuna.values_for(
-          of: tazuna.command_input(add_product()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["", "MUG-01", "TEA-02"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-      ],
-    ),
+    values: [],
   )
 }

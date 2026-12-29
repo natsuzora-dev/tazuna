@@ -4,9 +4,9 @@
      initial: Data(total: 0, last: option.None),
      apply: apply,
      declarations: [
--      tazuna.declare_command(add()),
-       tazuna.declare_own_command(audit()),
-+      tazuna.declare_command(add()),
++      tazuna.declare_own_command(audit()),
+       tazuna.declare_command(add()),
+-      tazuna.declare_own_command(audit()),
      ],
      subscriptions: [],
      machines: [],

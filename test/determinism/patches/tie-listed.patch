@@ -4,23 +4,27 @@
    })
  }
  
--fn ask_audited(got: Int) -> tazuna.Request(Event) {
 +fn ask_added(got: Int) -> tazuna.Request(Event) {
-   tazuna.request_external_command(
-     command: send(),
-     payload: got,
--    on_response: fn(_a) { [Audited(got)] },
++  tazuna.request_external_command(
++    command: send(),
++    payload: got,
 +    on_response: fn(_a) { [Added(got)] },
-   )
- }
- 
--fn ask_added(got: Int) -> tazuna.Request(Event) {
-+fn ask_audited(got: Int) -> tazuna.Request(Event) {
++  )
++}
++
+ fn ask_audited(got: Int) -> tazuna.Request(Event) {
    tazuna.request_external_command(
      command: send(),
      payload: got,
+     on_response: fn(_a) { [Audited(got)] },
+-  )
+-}
+-
+-fn ask_added(got: Int) -> tazuna.Request(Event) {
+-  tazuna.request_external_command(
+-    command: send(),
+-    payload: got,
 -    on_response: fn(_a) { [Added(got)] },
-+    on_response: fn(_a) { [Audited(got)] },
    )
  }
  

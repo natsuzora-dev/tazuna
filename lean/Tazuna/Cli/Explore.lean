@@ -136,8 +136,8 @@ def inputsAgain (chk : Ir.Checked v) : (run : Recording v) → PendingInv run.st
       else some [x]
 
 /-- The run in the target's file from an earlier run, where it still shows the target and every state before its last step
-is within the model's bounds, as in a run the walk finds. -/
-def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (t : Aimed sv.v) :
+is within the limits, as in a run the walk finds. -/
+def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (l : Limits) (t : Aimed sv.v) :
     IO (Option (Found (c.checked sv.v sv.mem) t)) := do
   let v := sv.v
   let chk := c.checked v sv.mem
@@ -146,15 +146,15 @@ def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (t : Aimed sv.v) :
     let (of, lines) ← (readTrace c.spec text).toOption
     guard (of.1.name == v.name)
     let run ← inputsAgain chk { state := State.init v } init_inv (lines.map (·.2))
-    guard (lastAttempt sv.L.written (Node.init v) run).isSome
+    guard (lastAttempt l (Node.init v) run).isSome
     (Found.of chk t run).toOption
 
 /-- The service's targets, each explore is to look for with its example where that still shows it. -/
 abbrev WithExamples {c : CheckedSpec T W} (sv : CheckedService c) :=
   List ((t : ProvedTarget sv.v) × Option (Found (c.checked sv.v sv.mem) t.toAimed))
 
-def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) : IO (WithExamples sr.sv) :=
-  sr.targets.mapM fun t => return ⟨t, ← if t.open then exampleOf sr.sv t.toAimed else pure none⟩
+def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) (l : Limits) : IO (WithExamples sr.sv) :=
+  sr.targets.mapM fun t => return ⟨t, ← if t.open then exampleOf sr.sv l t.toAimed else pure none⟩
 
 end
 
@@ -163,16 +163,15 @@ end
 /-- Walks the service for the open targets without an example, and gives the targets `--only` keeps with what explore makes
 of them, and its turns. -/
 def exploreService (r : Session) (ws : Workers r.checked) (sv : CheckedService r.spec.checked) (targets : WithExamples sv)
-    (tries : Tries r.program) : BaseIO (Except String (Nat × ExploredService r.spec.checked)) := do
+    (g : Ground sv.v) : BaseIO (Except String (Nat × ExploredService r.spec.checked)) := do
   let v := sv.v
-  let g := Ground.of v sv.L.written tries
   let go (p : Walk v) (s : Start v) :=
     ws.ask sv (In := fun v => Ground v × Walk v × Start v) (Out := Ran) (fun _ _ (g, p, s) => s.run g p) (g, p, s)
   let short (t : Target) (path : List (TakenAt v)) :=
     ws.ask sv (In := fun v => Ground v × List (TakenAt v)) (Out := fun v => List (Input v))
       (fun _ _ (g, path) => shortRun g t path) (g, path)
   let wanted := targets.filterMap fun ⟨t, example?⟩ => if t.open && example?.isNone then some t.target else none
-  let walk ← walk v wanted fun p starts => do (← starts.mapM (go p)).mapM IO.wait
+  let walk ← walk wanted fun p starts => do (← starts.mapM (go p)).mapM IO.wait
   let asked ← wanted.filterMapM fun t => walk.met[t]?.mapM fun path => return (t, ← short t path)
   let runs ← asked.mapM fun (t, run) => return (t, ← IO.wait run)
   let chk := r.spec.checked.checked v sv.mem
@@ -192,17 +191,17 @@ def exploreService (r : Session) (ws : Workers r.checked) (sv : CheckedService r
 def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (List (ExploredService r.spec.checked))) := do
   let ws ← Workers.start r.checked r.opts.jobs
   let walks ← (p.services.filter (·.targets.any (·.end?.isSome))).mapM fun sr => do
-    let targets ← withExamples sr
-    let tries := triesOf r.spec.load.rooted.root (r.cm.scope sr.sv.v sr.sv.mem).1 sr.sv.v
-    return (tries, ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr.sv targets tries))
+    let g := Ground.of sr.sv.v sr.sv.L.written (r.cm.scope sr.sv.v sr.sv.mem).1
+    let targets ← withExamples sr g.limits
+    return (g.values, ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr.sv targets g))
   for (_, task) in walks do let _ ← IO.wait task
   ws.close
   let mut services : Array (ExploredService r.spec.checked) := #[]
-  for (tries, task) in walks do
+  for (values, task) in walks do
     match task.get with
     | .error e => return ← stop e
     | .ok (turns, es) =>
-      emit (LineOf.exploreCoverage es.sv.v.name r.name (advancesOf tries.scope) es.sv.b (valuesTried tries es.sv.v) turns)
+      emit (LineOf.exploreTried r.name es.sv.b values es.sv.v turns)
       services := services.push es
   return some services.toList
 

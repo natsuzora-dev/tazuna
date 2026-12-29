@@ -19,18 +19,14 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: pairs(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: small_table, max_items: 1),
         tazuna.bound(of: big_table, max_items: 3),
       ]),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

@@ -93,8 +93,6 @@ inductive Presence where
   | always
   /-- Present exactly when, for one of the conditions, the tag at the path from the slot's object is one of the tags. -/
   | when (conds : List (List LineField × List String))
-  /-- Present exactly on lines of these kinds. -/
-  | forKinds (kinds : List Kind)
   /-- Present or not by a value, as the condition says in words. -/
   | optional (condition : String)
 
@@ -129,8 +127,6 @@ def opt (f : LineField) (condition : String) : Slot := ⟨f, .optional condition
 
 def onTag (f : LineField) (path : List LineField) (tags : List String) : Slot := ⟨f, .when [(path, tags)], none⟩
 
-def onKinds (f : LineField) (kinds : List Kind) : Slot := ⟨f, .forKinds kinds, none⟩
-
 def narrowed (f : LineField) (tags : List String) : Slot := ⟨f, .always, some tags⟩
 
 end Slot
@@ -155,9 +151,6 @@ def faultTags : List String := Ir.Fault.Tag.all.map (·.name)
 def causeTags : List String :=
   (inadmissibleTags ++ notEnabledTags ++ faultTags ++ differsTags ++ malformedTags ++
     Smt.Unknown.Tag.all.map (·.name) ++ Ir.ScopeCause.ctorNames ++ Cli.BoundsGap.ctorNames).eraseDups
-
-/-- The target kinds whose lines name the scope the verdict rests on: all but a run's. -/
-def targetScoped : List Kind := [.target .holds, .target .undecided, .target .unreachable, .target .notFound]
 
 /-- A fault on the object it ends: `cause` names the fault, and beside it are the fields that fault names, the rules
 it broke and the command or request they are of. -/
@@ -236,10 +229,7 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | t@.traceFaithful | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])]
   | .stepsWithinBounds => [(Cli.Assumed.Tag.stepsWithinBounds.name, [narrowed .cause Cli.BoundsGap.ctorNames, req .checkedBy])])
 
-def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage, .generateWritten]),
-  onKinds .advances [.exploreCoverage, .generateWritten], onKinds .values [.exploreCoverage, .generateWritten]]
-
-def limitsShape : Shape := .obj [req .model, req .tryLimit]
+def scopeShape : Shape := .obj [req .model, req .bounds]
 
 /-- Why a target has no verdict. -/
 inductive Cli.OpenTag where
@@ -262,18 +252,13 @@ def openShape : Shape := .union [
       ([.outcome, .cause], [Ir.Fault.Tag.invariant.name])], none⟩, req .out,
     opt .trigger "for a deadline, unless the only part the step breaks is opensLate",
     opt .breaks "for a deadline"]),
-  (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .question, narrowed .cause unknownTags,
-    req .resourceLimit]),
-  (Cli.OpenTag.noAnswer.ctorName, [narrowed .cause unknownTags, req .resourceLimit]),
+  (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .question, narrowed .cause unknownTags]),
+  (Cli.OpenTag.noAnswer.ctorName, [narrowed .cause unknownTags]),
   (Cli.OpenTag.unread.ctorName, [opt .inputKind "for prove's question at an input kind's step",
     opt .question "for prove's question at an input kind's steps", req .gap])]
 
 /-- Combinations of an input's kind, the output kinds its step shows and the kinds it came right after. -/
 def combinationsShape : Shape := .list (.obj [req .inputKind, req .shows, req .previous])
-
-def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
-  opt .boundaries "on Explore.coverage and Generate.written, not on Illegal.valuesMissing",
-  opt .modelValues "on Explore.coverage and Generate.written, not on Illegal.valuesMissing"])
 
 def kindNames : List String := Kind.all.map (·.name)
 
@@ -324,23 +309,19 @@ def LineField.spec : LineField → FieldSpec
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after it is due", .int⟩
   | .«open» => ⟨"why prove did not settle the target, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a deadline, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
-  | .scope => ⟨"the model the line rests on and the values of it the line reads, as the model writes them", scopeShape⟩
-  | .limits => ⟨"the model the line rests on and the limits of it the line reads, as the model writes them", limitsShape⟩
+  | .scope => ⟨"the model the line rests on, and the bounds of the service's scope in it", scopeShape⟩
   | .model => ⟨"the model's name", .str⟩
   | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but goes on from no such state; every state of a run generate writes is within them)", .obj [req .maxItems, req .except]⟩
   | .maxItems => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
   | .«except» => ⟨"each bound of the scope in its order, by the field of the data or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the data", opt .machine "for a bound on a machine's instances", req .maxItems])⟩
   | .field => ⟨"a field, as the names on its path from the data, or from an input's caller or payload", .list .str⟩
-  | .resourceLimit => ⟨"the model's resource limit per solver question", .int⟩
-  | .tryLimit => ⟨"the most tries verify makes on one trace, the model's `try_limit`", .int⟩
-  | .advances => ⟨"the lengths of time the clock lines explore and generate try advance by, in milliseconds, the model's explore `advances`", .list .int⟩
-  | .values => ⟨"what the inputs of explore and generate try, per input kind: its fields that try a value and how many outside ids the spec does not name its Id fields try, 0 for a kind without one", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
+  | .values => ⟨"the values the inputs of explore and generate took, by the type of the field; half of the time a field takes a value of its type that the state holds instead. A Date also takes the state's dates, and a Duration and a time the lengths of time the service writes, which no list here shows. A list is empty where no input of the service has a field of the type", .obj [req .ints, req .strings, req .stringLengths, req .dates, req .outsideIds]⟩
+  | .ints => ⟨"the values of every Int field", .list .int⟩
+  | .strings => ⟨"the values of every String field that the service or the model writes", .list .str⟩
+  | .stringLengths => ⟨"the lengths that texts were made for, in characters: every String field also took, for each, one of only `a` and one that ends in `b`", .list .int⟩
+  | .dates => ⟨"the values of every Date field, as days since 1970-01-01", .list .int⟩
+  | .outsideIds => ⟨"how many outside ids that the service does not name every Id field took, 0 where no input has one", .int⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
-  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, but on Illegal.valuesMissing, its boundaries and model values", inputFieldsShape⟩
-  | .type => ⟨"a field's type", .str⟩
-  | .boundaries => ⟨"the values on both sides of each literal the kind's rules compare the field with", .list .wire⟩
-  | .modelValues => ⟨"the values of the field's type the model's `values` list for the kind", .list .wire⟩
-  | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
   | .state => ⟨"the state, as wire values: its data, machines (each machine's instances), pending requests, now, and the counters fresh and nextId", .wire⟩
   | .input => ⟨"the in line of the step, as the step's trace writes it", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
@@ -380,10 +361,8 @@ def LineField.spec : LineField → FieldSpec
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
   | .role => ⟨"what the type, or the value past the bounds, is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
   | .position => ⟨"which of the callers the command or query lists, from 1", .int⟩
-  | .setting => ⟨"the scope's setting: a bound, a values_for or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩
-  | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as advances[2]", .str⟩
+  | .number => ⟨"the name the DSL gives the number", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
-  | .least => ⟨"the least value the number may take", .int⟩
   | .turns => ⟨"how many steps explore's runs of the service took, each from the state the one before left; it says nothing of the runs explore did not try", .int⟩
 
 namespace Shape
@@ -483,8 +462,7 @@ def slotProblems (slots : List Slot) : List String :=
       match tagsAt (slots ++ [Slot.req .tag]) path with
       | none => [s!"{s.field.toKey}'s condition {at_} reaches no tag"]
       | some ts => (tags.filter (!ts.contains ·)).map (s!"{s.field.toKey}'s condition names {·}, no tag of {at_}")
-    | .forKinds [] => [s!"{s.field.toKey} is present on no kind"]
-    | .always | .forKinds (_ :: _) | .optional _ => []
+    | .always | .optional _ => []
 
 def problemsUnder (n : Nat) : (s : Shape) → s.Under n → List String
   | .obj slots, h => slotProblems slots ++ slots.attach.flatMap fun ⟨s, hs⟩ =>
@@ -531,30 +509,29 @@ def tagAt (j : Wire) : List LineField → Option String
   | [f] => strAt j f.toKey
   | f :: rest => (Ir.Surface.field? j f.toKey).bind (tagAt · rest)
 
-def Presence.holds (kind : Kind) (j : Wire) : Presence → Option Bool
+def Presence.holds (j : Wire) : Presence → Option Bool
   | .always => some true
   | .when conds => some (conds.any fun (path, tags) => (tagAt j path).any tags.contains)
-  | .forKinds ks => some (ks.any (·.name == kind.name))
   | .optional _ => none
 
 mutual
 
-/-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/
-def Shape.checkUnder (kind : Kind) (at_ : String) (narrow : Option (List String)) (n : Nat) :
+/-- What is wrong with `j` as a value of `shape`, at `at_`. -/
+def Shape.checkUnder (at_ : String) (narrow : Option (List String)) (n : Nat) :
     (s : Shape) → s.Under n → Wire → List String
   | .str, _, .str _ | .wire, _, _ | .schema, _, .obj _ => []
   | .int, _, .num _ => []
   | .enum tags, _, .str t =>
     let ts := Shape.narrowTo narrow tags
     if ts.contains t then [] else [s!"{at_} holds {t}, none of {ts}"]
-  | .list s, h, .arr xs => xs.zipIdx.flatMap fun (x, i) => Shape.checkUnder kind s!"{at_}[{i}]" none n s h x
-  | .obj slots, h, j@(.obj _) => checkSlotsUnder kind s!"{at_}." [] n slots h j
+  | .list s, h, .arr xs => xs.zipIdx.flatMap fun (x, i) => Shape.checkUnder s!"{at_}[{i}]" none n s h x
+  | .obj slots, h, j@(.obj _) => checkSlotsUnder s!"{at_}." [] n slots h j
   | .union arms, h, j@(.obj _) => match strAt j LineField.tag.toKey with
     | some t => match hl : arms.lookup t with
       | some slots =>
         have ha := Shape.mem_of_lookup hl
         have : sizeOf slots < sizeOf arms := by have := List.sizeOf_lt_of_mem ha; simp at this; omega
-        checkSlotsUnder kind s!"{at_}." [LineField.tag.toKey] n slots (Shape.under_arm h ha) j
+        checkSlotsUnder s!"{at_}." [LineField.tag.toKey] n slots (Shape.under_arm h ha) j
       | none => [s!"{at_} has the tag {t}, none of {arms.map (·.1)}"]
     | none => [s!"{at_} has no tag"]
   | _, _, j => [s!"{at_} holds {j.print}, not of its shape"]
@@ -564,8 +541,8 @@ decreasing_by
     | (apply Prod.Lex.right; simp; omega)
     | (apply Prod.Lex.right; simp)
 
-/-- What is wrong with the object `j` on a line of `kind` as an object of `slots`, whose keys `known` need no slot. -/
-def checkSlotsUnder (kind : Kind) (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
+/-- What is wrong with the object `j` as an object of `slots`, whose keys `known` need no slot. -/
+def checkSlotsUnder (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
     (h : (Shape.obj slots).Under n) (j : Wire) : List String :=
   let keys := j.keys
   let unknown := (keys.filter fun k => !known.contains k && !slots.any (·.field.toKey == k)).map
@@ -573,9 +550,9 @@ def checkSlotsUnder (kind : Kind) (at_ : String) (known : List String) (n : Nat)
   unknown ++ slots.attach.flatMap fun ⟨s, hs⟩ =>
     have := Shape.under_obj h hs
     let key := s.field.toKey
-    let check (v : Wire) := Shape.checkUnder kind s!"{at_}{key}" s.narrow s.field.rank (LineField.spec s.field).shape
+    let check (v : Wire) := Shape.checkUnder s!"{at_}{key}" s.narrow s.field.rank (LineField.spec s.field).shape
       (Shape.under_spec s.field) v
-    match Ir.Surface.field? j key, s.presence.holds kind j with
+    match Ir.Surface.field? j key, s.presence.holds j with
     | some v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++ check v
     | some v, _ => check v
     | none, some true => [s!"{at_}{key} is missing"]
@@ -585,8 +562,8 @@ decreasing_by all_goals exact Prod.Lex.left _ _ this
 
 end
 
-def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Wire) : List String :=
+def checkSlots (at_ : String) (known : List String) (slots : List Slot) (j : Wire) : List String :=
   let b := (Shape.obj slots).bound
-  checkSlotsUnder kind at_ known b.1 slots b.2 j
+  checkSlotsUnder at_ known b.1 slots b.2 j
 
 end Tazuna

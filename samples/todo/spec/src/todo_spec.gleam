@@ -47,7 +47,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     scope(),
   ])
 }
@@ -272,16 +272,7 @@ fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: []),
-    explore: tazuna.explore(
-      advances: [time_to_remind()],
-      values: tazuna.values(
-        ints: [],
-        strings: ["Buy milk"],
-        dates: [],
-        outside_ids: 1,
-      ),
-      except: [],
-    ),
+    values: [],
   )
 }
 

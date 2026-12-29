@@ -6,7 +6,7 @@ namespace Tazuna.Cli
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 /-- The text is that of a trace of the service that `verify`'s comparison with the spec passes, unless it stops at the
-model's try limit first. -/
+comparison's try limit first. -/
 def PassesVerify {T : Program} (v : ServiceV T) [Runnable v] (text : String) : Prop :=
   ∃ tr : TraceFile, text = tr.text ∧ tr.service = v.name ∧
     ∀ tryLimit, (∀ k, replayAt v tryLimit tr.numbered ≠ .tryLimit k) → replayAt v tryLimit tr.numbered = .passed
@@ -42,9 +42,7 @@ def runFile (i : Nat) : String :=
 def writtenRuns {c : CheckedRoot} (cm : CheckedModel c.spec) (seed : UInt64) (sv : CheckedService c.spec.checked) :
     Except String WrittenRuns := do
   let v := sv.v
-  let sc := (cm.scope v sv.mem).1
-  let tries := triesOf c.spec.load.rooted.root sc v
-  let g := Ground.of v sv.L.written tries
+  let g := Ground.of v sv.L.written (cm.scope v sv.mem).1
   let (runs, shown) := runsOf g seed
   let texts ← runs.mapM (runText (c.spec.checked.checked v sv.mem))
   let taken := groups g.kinds shown (0 < ·)
@@ -52,7 +50,7 @@ def writtenRuns {c : CheckedRoot} (cm : CheckedModel c.spec) (seed : UInt64) (sv
   return {
     service := v.name
     files := texts.zipIdx.map fun (text, i) => (runFile i, text)
-    line := LineOf.generateWritten v.name cm.name (advancesOf sc) sv.b (valuesTried tries v) seed texts.length
+    line := LineOf.generateWritten cm.name sv.b g.values v seed texts.length
       (runs.map (·.length)).sum (linePath (Dir.generatedRuns [v.name]).path)
       (taken.map fun (kind, shows, before) => ⟨kind, shows, before.map fun (b, n) => (b, some n)⟩)
       (left.map fun (kind, shows, before) => ⟨kind, shows, before.map fun (b, _) => (b, none)⟩)

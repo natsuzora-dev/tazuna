@@ -1,5 +1,5 @@
 {"format":1,"service":"replies"}
-{"caller":{"Asker":{}},"id":"1","in":"request","name":"ask","payload":1}
+{"caller":{"Asker":{}},"id":"1","in":"request","name":"ask","payload":0}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Asked":{"key":1}}}
-{"advance":15,"in":"clock"}
+{"out":"event","value":{"Asked":{"key":0}}}
+{"advance":86400001,"in":"clock"}

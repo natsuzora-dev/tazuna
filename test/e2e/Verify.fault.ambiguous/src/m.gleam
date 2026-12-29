@@ -74,15 +74,11 @@ fn mark() -> tazuna.Command(Data, Event, Caller, tazuna.Id, tazuna.Never) {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: pool(),
       bounds: tazuna.bounds(max_items: 3, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

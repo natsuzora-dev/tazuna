@@ -18,7 +18,7 @@ pub type Tasks {
 }
 
 pub type TaskEvent {
-  Added(key: Int, title: String)
+  Added(a: Int, b: Int, c: Int)
 }
 
 pub fn spec() -> tazuna.Spec {
@@ -29,26 +29,18 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 1, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: cubes(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
     tazuna.scope(
       service: tasks(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: Tasks) { data.tasks }, max_items: 2),
       ]),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }
@@ -94,8 +86,9 @@ fn set() -> tazuna.Command(Data, Event, Caller, #(Int, Int, Int), tazuna.Never) 
   )
 }
 
-/// Its invariant needs no solver, but whether a step stays within the slots does, and the solver gives up on that
-/// bound question: the verdict is undecided, though the lines about the step say within the bounds.
+/// Its invariant needs no solver, but whether a step stays within the bounds does, and the solver gives up on that:
+/// only positive numbers whose cubes add up to a cube add a task, and there are none. So what the lines of its
+/// properties say holds within the bounds alone.
 fn tasks() -> tazuna.Service(Tasks) {
   tazuna.service(
     name: "tasks",
@@ -113,16 +106,30 @@ fn tasks() -> tazuna.Service(Tasks) {
 
 fn apply_task(ctx: tazuna.ApplyContext(Tasks), event: TaskEvent) -> Tasks {
   case event {
-    Added(k, t) -> Tasks(tasks: table.insert(ctx.data.tasks, k, t))
+    Added(a, b, c) ->
+      case a * a * a + b * b * b == c * c * c {
+        True -> Tasks(tasks: table.insert(ctx.data.tasks, a, "task"))
+        False -> ctx.data
+      }
   }
 }
 
-fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Tasks,
+  TaskEvent,
+  Caller,
+  #(Int, Int, Int),
+  tazuna.Never,
+) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(Tasks, Caller, Int)) {
-      Ok([Added(ctx.payload, "task")])
+    validates: [
+      tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
+        x.0 > 0 && x.1 > 0 && x.2 > 0
+      }),
+    ],
+    decide: fn(ctx: tazuna.CommandContext(Tasks, Caller, #(Int, Int, Int))) {
+      Ok([Added(ctx.payload.0, ctx.payload.1, ctx.payload.2)])
     },
     ensures: [],
   )

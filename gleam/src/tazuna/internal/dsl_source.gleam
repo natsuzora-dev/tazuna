@@ -84,14 +84,11 @@ pub type Subscription(event)
 /// The scope prove and explore check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// What prove and explore look at in one service: the bounds of its collections, and what the inputs of explore are made of.
+/// What prove and explore look at in one service: the bounds of its collections, and values its inputs take besides those tazuna always tries.
 pub type Scope
 
-/// The values `explore` tries for an input's fields besides their boundaries, by leaf type.
+/// Values of one type that `explore` and `generate` try besides those they always try: `ints`, `strings`, `dates` or `outside_ids` makes one.
 pub type Values
-
-/// The values `explore` tries for one input kind of a service, in place of the scope's.
-pub type ValuesFor(data)
 
 /// The most items each collection of a service's state and inputs holds in what prove considers.
 pub type Bounds(data)
@@ -110,12 +107,6 @@ pub type AnyService
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
 pub type Timers(data, key, state)
-
-/// A kind of input a service takes, as `values_for` names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.
-pub type InputKind(data)
-
-/// What the inputs `explore` and `generate` try in one service are made of: the advances of the clock and the values of the inputs' fields.
-pub type Explore(data)
 
 /// A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.
 pub type Rule(subject)
@@ -352,14 +343,14 @@ pub fn topic() -> Topic(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.
+/// The command, for the declarations of the service that owns it.
 pub fn declare_command(
   _command: Command(data, event, caller, payload, rejection),
 ) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The query, for the declarations of the service that owns it. A `values_for` names it with `query_input`.
+/// The query, for the declarations of the service that owns it.
 pub fn declare_query(
   _query: Query(data, caller, payload, result),
 ) -> Declared(data, event, caller) {
@@ -380,19 +371,19 @@ pub fn declare_own_query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The topic, for the declarations of the service or external that owns it. A `values_for` of a subscriber names it with `topic_input`.
+/// The topic, for the declarations of the service or external that owns it.
 pub fn declare_topic(_topic: Topic(topic)) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The command, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_command_input`.
+/// The command, for the declarations of the external that owns it.
 pub fn declare_external_command(
   _command: ExternalCommand(payload, result, rejection),
 ) -> Declared(External, External, External) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The query, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_query_input`.
+/// The query, for the declarations of the external that owns it.
 pub fn declare_external_query(
   _query: ExternalQuery(payload, result),
 ) -> Declared(External, External, External) {
@@ -443,20 +434,16 @@ pub fn subscribe(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model: the scope prove and explore check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's `rlimit`, which counts z3's work and not its time, so a slower machine gives up at the same point. A question z3 does not decide within it leaves its target `Target.undecided`, with an entry in `open`, unless `explore` finds a run of the target. A question that asks only whether a step stays within the bounds holds no verdict back: the line lists `stepsWithinBounds` under `assumes`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the `bounds`, and `Explore.coverage` names what else the inputs of `explore` were made of. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. verify reads the model for it alone.
-pub fn model(
-  resource_limit _resource_limit: Int,
-  try_limit _try_limit: Int,
-  scopes _scopes: List(Scope),
-) -> Model {
+/// A model: the scope prove and explore check each service of the root module's `spec()` in, one per service. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore and generate names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the `bounds`, and `Explore.tried` lists the values the inputs of `explore` took.
+pub fn model(_scopes: List(Scope)) -> Model {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// What prove and explore look at in `service`: the most items of each collection (`bounds`), and what the inputs of `explore` are made of (`explore`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.
+/// What prove and explore look at in `service`: the most items of each collection (`bounds`), and values that `explore` and `generate` try besides those they always try (`values`), usually none. Half of the time a field of an input takes a value of its type that the data or a machine of the service holds, and else one of these. An Int: 0, 1, 2, and each number the service writes, the one below it and the one above it, such as 9, 10 and 11 for `line.quantity <= 10`. A String: each text the service writes, and texts of 0 and 1 characters; where the service calls `string.length`, also texts as long as each of those numbers, up to 10,000 characters. A Date: 1970-01-01, and each date the service writes or its state holds, with the day before and after; where the service adds or counts days, those dates also moved by the numbers it writes. An Id: each outside id that the service writes or its state holds, and two others; the other half of the time, a fresh id that an out line showed and the state still holds. A Duration: 0, 1 and 2 milliseconds, and each length of time the service writes, with the millisecond before and after. A time, and where a clock line goes: the present and each instant the state holds, also moved forward and back by those lengths of time, with the millisecond before and after, and one day later. The service writes a value where an expression in its code, or in a function of your project that it calls, uses no variable, such as `days(90)` or `limits.max`. A value that only a computation from an input or the state gives, such as one more than the last number, is not found that way. List it where a target needs it: a listed value is tried at every field of its type in every input of this service, answers from outside included, and in no other service. Entries add up, so `ints` written twice lists the numbers of both. `Explore.tried` prints the values. A run goes on from no state with a number past 2^53 or a text of more than 10,000 characters, unless the service or the model writes one as large. generate takes its values from the same places and keeps every state of its runs within the same `bounds`.
 pub fn scope(
   service _service: Service(data),
   bounds _bounds: Bounds(data),
-  explore _explore: Explore(data),
+  values _values: List(Values),
 ) -> Scope {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -469,63 +456,23 @@ pub fn bounds(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// What the inputs `explore` and `generate` try in a scope's service are made of. How far explore looks is not set here: it goes on until it finds every target or has long found no new one, and `Explore.coverage` says how many turns that took. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).
-pub fn explore(
-  advances _advances: List(duration.Duration),
-  values _values: Values,
-  except _except: List(ValuesFor(data)),
-) -> Explore(data) {
+/// Ints that every Int field of an input takes too, in a scope's `values`.
+pub fn ints(_ints: List(Int)) -> Values {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The values `explore` and `generate` try for an input besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A comparison is `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern. Its literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. Its field side is the payload in `validates`, `ctx.payload` in `decide`, a field or tuple item of either, a variable that a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`; such a field takes the boundaries of every comparison of it, wherever its type sits in the input. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. These give no boundaries: a computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`; a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it; a comparison in a reaction, a machine or a subscription's `wrap`; and a Date or Duration comparison. List the values they need here. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: they are named `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values, by where each comes from, under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): no run would take an input of the kind.
-pub fn values(
-  ints _ints: List(Int),
-  strings _strings: List(String),
-  dates _dates: List(date.Date),
-  outside_ids _outside_ids: Int,
-) -> Values {
+/// Strings that every String field of an input takes too, in a scope's `values`.
+pub fn strings(_strings: List(String)) -> Values {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The values `explore` and `generate` try for an input of the kind `of`, in place of the `values` of the scope's `explore`: the kind takes `values` whole and nothing of the scope's.
-pub fn values_for(
-  of _of: InputKind(data),
-  values _values: Values,
-) -> ValuesFor(data) {
+/// Dates that every Date field of an input takes too, in a scope's `values`.
+pub fn dates(_dates: List(date.Date)) -> Values {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The input kind of the command, which the scope's service declares.
-pub fn command_input(
-  _command: Command(data, event, caller, payload, rejection),
-) -> InputKind(data) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The input kind of the query, which the scope's service declares.
-pub fn query_input(
-  _query: Query(data, caller, payload, result),
-) -> InputKind(data) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The input kind of the events of the topic, which the scope's service subscribes to; check requires it to.
-pub fn topic_input(_topic: Topic(event)) -> InputKind(data) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The input kind of the responses to the external's command, which the scope's service requests; check requires it to.
-pub fn external_command_input(
-  _command: ExternalCommand(payload, result, rejection),
-) -> InputKind(data) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The input kind of the responses to the external's query, which the scope's service requests; check requires it to.
-pub fn external_query_input(
-  _query: ExternalQuery(payload, result),
-) -> InputKind(data) {
+/// How many ids from outside every Id field of an input takes besides the two it always takes, in a scope's `values`: `outside_ids(1)` gives it three. A number below 0 is refused (`Illegal.minimum`).
+pub fn outside_ids(_more: Int) -> Values {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1150,14 +1097,10 @@ pub const builtins = [
   "tazuna.model",
   "tazuna.scope",
   "tazuna.bounds",
-  "tazuna.explore",
-  "tazuna.values",
-  "tazuna.values_for",
-  "tazuna.command_input",
-  "tazuna.query_input",
-  "tazuna.topic_input",
-  "tazuna.external_command_input",
-  "tazuna.external_query_input",
+  "tazuna.ints",
+  "tazuna.strings",
+  "tazuna.dates",
+  "tazuna.outside_ids",
   "tazuna.bound",
   "tazuna.instances_bound",
   "tazuna.deadline",

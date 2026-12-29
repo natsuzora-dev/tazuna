@@ -8,7 +8,7 @@ inductive Tazuna.VerifyKind : Type
   | differs
   | fault
   | malformed
-  /-- verify reached the model's try limit on the trace. -/
+  /-- verify reached its try limit on the trace. -/
   | undecided
 deriving DecidableEq
 
@@ -38,7 +38,7 @@ inductive Tazuna.Kind : Type
   | checkPassed
   | verify (k : Tazuna.VerifyKind)
   | target (k : Tazuna.TargetKind)
-  | exploreCoverage
+  | exploreTried
   | generateWritten
   | explainKind
 deriving DecidableEq
@@ -112,7 +112,7 @@ def «prefix» : Kind → Prefix
   | checkPassed => .check
   | verify _ => .verify
   | target _ => .target
-  | exploreCoverage => .explore
+  | exploreTried => .explore
   | generateWritten => .generate
   | explainKind => .explain
 
@@ -127,7 +127,7 @@ def suffix : Kind → String
   | checkPassed => "passed"
   | verify k => k.name
   | target k => k.name
-  | exploreCoverage => "coverage"
+  | exploreTried => "tried"
   | generateWritten => "written"
   | explainKind => "kind"
 
@@ -136,7 +136,7 @@ def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 def all : List Kind :=
   [internalError, usageArguments, systemError, buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
-    [exploreCoverage, generateWritten, explainKind]
+    [exploreTried, generateWritten, explainKind]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with

@@ -37,7 +37,7 @@ def mapIds (f : IdV → Option IdV) : (t : Ty) → t.den0 T → Option (t.den0 T
 termination_by t => t.size T
 
 section
-variable {v : ServiceV T} [Runnable v] (w : Written)
+variable {v : ServiceV T} [Runnable v] (l : Limits)
 
 /-- The input as a run takes it that goes from `lo` on without the steps up to `hi`; none where it needs one of them. -/
 def Input.without (lo hi : State v) (x : Input v) : Option (Input v) :=
@@ -55,23 +55,23 @@ def Input.without (lo hi : State v) (x : Input v) : Option (Input v) :=
 /-- The step of the input at the node, where a run may take it there: a response answers a request that waits, and a
 fresh id was shown. -/
 def attemptAt (n : Node v) (x : Input v) : Option (Attempt v) :=
-  if (inputKind v n.state x).isSome && (Input.ids x).all fun id => IdV.isNamed id || n.shown.contains id then some ⟨x, move w n x⟩
+  if (inputKind v n.state x).isSome && (Input.ids x).all fun id => IdV.isNamed id || n.shown.contains id then some ⟨x, move l n x⟩
   else none
 
 abbrev TakenAt (v : ServiceV T) := Node v × Input v
 
-/-- The last step of the inputs from the node, where every step before it takes place within the model's bounds. -/
+/-- The last step of the inputs from the node, where every step before it takes place within the limits. -/
 def lastAttempt (n : Node v) : List (Input v) → Option (Attempt v)
   | [] => none
-  | [x] => attemptAt w n x
+  | [x] => attemptAt l n x
   | x :: xs => do
-    let next ← (← attemptAt w n x).choice
+    let next ← (← attemptAt l n x).choice
     lastAttempt next.next xs
 
 /-- The inputs from the node with their nodes, last first. -/
 def nodesAlong (n : Node v) (before : List (TakenAt v)) : List (Input v) → List (TakenAt v)
   | [] => before
-  | x :: xs => match (move w n x).next with
+  | x :: xs => match (move l n x).next with
     | some next => nodesAlong next ((n, x) :: before) xs
     | none => (n, x) :: before
 
@@ -87,7 +87,7 @@ def dropParts (size : { n : Nat // 0 < n }) (before : List (TakenAt v)) (at_ : N
     let start := (part.getLast (List.cons_ne_nil _ _)).1
     let dropped := do
       let xs ← kept.mapM (Input.without start.state at_.state)
-      guard ((← lastAttempt w start xs) |> keeps)
+      guard ((← lastAttempt l start xs) |> keeps)
       return xs
     dropParts size (earlier.drop (size - 1)) start (match dropped with
       | some xs => xs
@@ -101,7 +101,7 @@ def shorten (start : Node v) (size : Nat) (path : List (TakenAt v)) : List (Take
   if h : 0 < size then
     shorten start (size / 2) <| match path with
       | [] => []
-      | (n, x) :: before => nodesAlong w start [] (dropParts w keeps ⟨size, h⟩ before n [x])
+      | (n, x) :: before => nodesAlong l start [] (dropParts l keeps ⟨size, h⟩ before n [x])
   else path
 termination_by size
 

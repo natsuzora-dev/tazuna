@@ -13,13 +13,13 @@ inductive LineField where
   | payload | digest
   | cause | format | reads | rules | key | jsonType | held | string | idName | what | part | handle
   | assumes | checkedBy | lateBy | «open»
-  | scope | limits | model | bounds | maxItems | «except» | field | resourceLimit | tryLimit
-  | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
+  | scope | model | bounds | maxItems | «except» | field
+  | values | ints | strings | stringLengths | dates | outsideIds | inputKind
   | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
-  | number | value | least | turns
+  | number | value | turns
   | seed | runs | inputs | directory | taken | left | kindsNotTaken | shows | previous | times
-  | nameScope | other | namedBy | call | declaredBy | role | position | setting
+  | nameScope | other | namedBy | call | declaredBy | role | position
 deriving DecidableEq
 
 enum_list LineField

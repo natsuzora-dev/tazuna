@@ -1,40 +1,14 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,5 +1,6 @@
- import gleam/option
- import tazuna
-+import tazuna/duration
- 
- pub type Data {
-   Data(total: Int, last: option.Option(Int))
-@@ -143,9 +144,28 @@
+@@ -142,7 +142,10 @@
+     tazuna.scope(
        service: counter(),
        bounds: tazuna.bounds(max_items: 1, except: []),
-       explore: tazuna.explore(
--        advances: [],
-+        advances: [duration.milliseconds(5), duration.milliseconds(7)],
-         values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
--        except: [],
-+        except: [
-+          tazuna.values_for(
-+            of: tazuna.command_input(add()),
-+            values: tazuna.values(
-+              ints: [1, 2, 3],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ),
-+          tazuna.values_for(
-+            of: tazuna.external_command_input(send()),
-+            values: tazuna.values(
-+              ints: [4],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ),
-+        ],
-       ),
+-      values: [],
++      values: [
++        tazuna.ints([1, 2, 3, 8]),
++        tazuna.outside_ids(1),
++      ],
      ),
    ])
+ }

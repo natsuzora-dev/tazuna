@@ -249,26 +249,17 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
     .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse (Prim.comparableOf h rfl))
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, ref := pl }
-  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, scopes, ()) => { scopes, resourceLimit, tryLimit, ref := pl }
-  | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, ()) =>
+  | .model, ⟨pl, _⟩, _, _ => fun (scopes, ()) => { scopes, ref := pl }
+  | .scope, ⟨pl, _⟩, args, _ => fun (v, b, values, ()) =>
     let v : { v : ServiceDecl T // v.data = (Ty.param 0).inst args } := v
     let b : Int × List (NodeRef ⊕ BoundV T Int ((Ty.param 0).inst args)) × NodeRef := b
-    let ex : ExploreV T Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
-      notCollections := b.2.1.filterMap Sum.getLeft?,
-      advances := ex.advances, values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref }
+      notCollections := b.2.1.filterMap Sum.getLeft?, values, ref := pl, boundsRef := b.2.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
-  | .explore, ⟨pl, _⟩, _, _ => fun (advances, vs, except, ()) =>
-    { advances, values := vs, valuesExcept := except, ref := pl }
-  | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
-  | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩
-  | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
-  | .queryInput, _, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
-  | .topicInput, ⟨pl, _⟩, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .topic name ((Ty.param 1).inst args) pl⟩
-  | .externalCommandInput, ⟨pl, _⟩, args, _ => fun (name, ()) =>
-    ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) pl⟩
-  | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
-    ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
+  | .ints, _, _, _ => fun (xs, ()) => .ints xs
+  | .strings, _, _, _ => fun (xs, ()) => .strings xs
+  | .dates, _, _, _ => fun (xs, ()) => .dates xs
+  | .outsideIds, ⟨pl, _⟩, _, _ => fun (n, ()) => .outsideIds n pl
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
     .inr { of := .instances m.name m.key m.state, maxItems := most, ref := pl }

@@ -50,15 +50,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }
@@ -143,12 +139,12 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 | Step | Command | What tazuna checks |
 | --- | --- | --- |
 | 1. check | `check <root>` | The spec and its models break no rule. |
-| 2. verify the examples | `verify <root> examples/<dir> --model <name>` | Each example that you wrote by hand matches the spec, step by step. You can run it before you prove anything. |
+| 2. verify the examples | `verify <root> examples/<dir>` | Each example that you wrote by hand matches the spec, step by step. You can run it before you prove anything. |
 | 3. prove | `prove <root> --model <name>` | Whether each property holds, and which output kinds no run can show, at any run length, by induction over one step. |
 | 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, where `explore` finds one among the runs it tries. |
 | 5. Write long runs for the implementation | `generate <root> --model <name>` | Nothing. It writes 50 long runs of each service, 40 inputs each, to feed to the implementation. |
 | 6. Run the implementation's tests | your test command | Nothing. The tests feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation, and a recorder writes its traces. |
-| 7. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
+| 7. verify the traces | `verify <root> <traces-dir>` | Each trace matches the spec, step by step. |
 
 Each command starts with `gleam run -m tazuna --`.
 `explore` runs `prove` first. `generate` runs only `check`, so you can run it at any time.

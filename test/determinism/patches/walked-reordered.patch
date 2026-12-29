@@ -1,18 +1,32 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,157 +1,157 @@
+@@ -1,87 +1,40 @@
  import gleam/option
  import tazuna
  
 -pub type Data {
 -  Data(total: Int, last: option.Option(Int))
--}
--
++pub fn model() -> tazuna.Model {
++  tazuna.model([
++    tazuna.scope(
++      service: counter(),
++      bounds: tazuna.bounds(max_items: 1, except: []),
++      values: [],
++    ),
++  ])
+ }
+ 
 -pub type Event {
 -  Added(amount: Int)
 -  Audited(amount: Int)
--}
--
++pub fn spec() -> tazuna.Spec {
++  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
++    tazuna.external(name: "mail", declarations: [
++      tazuna.declare_external_command(send()),
++    ]),
++  ])
+ }
+ 
 -pub type Caller {
 -  User
 -}
@@ -24,39 +38,16 @@
 -
 -fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 -  tazuna.external_command()
-+pub fn model() -> tazuna.Model {
-+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
-+    tazuna.scope(
-+      service: counter(),
-+      bounds: tazuna.bounds(max_items: 1, except: []),
-+      explore: tazuna.explore(
-+        advances: [],
-+        values: tazuna.values(
-+          ints: [1, 2],
-+          strings: [],
-+          dates: [],
-+          outside_ids: 0,
-+        ),
-+        except: [],
-+      ),
-+    ),
-+  ])
- }
- 
+-}
+-
 -fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
 -  let r = ctx.data
 -  case e {
 -    Added(amount:) -> Data(..r, total: r.total + amount)
 -    Audited(got) -> Data(..r, last: option.Some(got))
 -  }
-+pub fn spec() -> tazuna.Spec {
-+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-+    tazuna.external(name: "mail", declarations: [
-+      tazuna.declare_external_command(send()),
-+    ]),
-+  ])
- }
- 
+-}
+-
 -fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 -  tazuna.command(
 -    callers: tazuna.outside(User, []),
@@ -84,8 +75,8 @@
 +    deadlines: [],
 +    cascade_limit: 8,
    )
- }
- 
+-}
+-
 -fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
 -  tazuna.own_command(
 -    validates: [],
@@ -104,66 +95,28 @@
 -}
 -
 -fn notify() -> tazuna.Reaction(Data, Event) {
-+fn recheck() -> tazuna.Reaction(Data, Event) {
-   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-     case e {
-       Added(got) -> [
+-  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+-    case e {
+-      Added(got) -> [
 -        tazuna.request_external_command(
 -          command: send(),
-+        tazuna.request_command(
-+          command: audit(),
-           payload: got,
-           on_response: fn(_a) { [Audited(got)] },
-         ),
-         tazuna.request_command(
-           command: audit(),
-+          payload: got + 1,
-+          on_response: fn(_a) { [] },
-+        ),
-+        audit_noting(got, 0),
-+      ]
-+      Audited(got) -> [
-+        tazuna.request_external_command(
-+          command: send(),
-           payload: got,
-           on_response: fn(_a) { [] },
-         ),
--        audit_noting(got, Nil),
-       ]
--      Audited(_) -> []
-     }
-   })
- }
- 
--fn recheck() -> tazuna.Reaction(Data, Event) {
-+fn notify() -> tazuna.Reaction(Data, Event) {
-   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-     case e {
-       Added(got) -> [
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
+-        ),
 -        tazuna.request_command(
 -          command: audit(),
-+        tazuna.request_external_command(
-+          command: send(),
-           payload: got,
-           on_response: fn(_a) { [Audited(got)] },
-         ),
-         tazuna.request_command(
-           command: audit(),
--          payload: got + 1,
+-          payload: got,
 -          on_response: fn(_a) { [] },
 -        ),
--        audit_noting(got, 0),
+-        audit_noting(got, Nil),
 -      ]
--      Audited(got) -> [
--        tazuna.request_external_command(
--          command: send(),
-           payload: got,
-           on_response: fn(_a) { [] },
-         ),
-+        audit_noting(got, Nil),
-       ]
-+      Audited(_) -> []
-     }
+-      Audited(_) -> []
+-    }
+-  })
+ }
+ 
+ fn recheck() -> tazuna.Reaction(Data, Event) {
+@@ -111,38 +64,85 @@
    })
  }
  
@@ -175,6 +128,34 @@
 -    declarations: [
 -      tazuna.declare_command(add()),
 -      tazuna.declare_own_command(audit()),
+-    ],
+-    subscriptions: [],
+-    machines: [],
+-    reactions: [notify(), recheck()],
+-    invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
+-    deadlines: [],
+-    cascade_limit: 8,
++fn notify() -> tazuna.Reaction(Data, Event) {
++  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
++    case e {
++      Added(got) -> [
++        tazuna.request_external_command(
++          command: send(),
++          payload: got,
++          on_response: fn(_a) { [Audited(got)] },
++        ),
++        tazuna.request_command(
++          command: audit(),
++          payload: got,
++          on_response: fn(_a) { [] },
++        ),
++        audit_noting(got, Nil),
++      ]
++      Audited(_) -> []
++    }
++  })
++}
++
 +/// A generic helper written once and used at two types: each use is its own place.
 +fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {
 +  tazuna.request_command(command: audit(), payload: got, on_response: fn(_a) {
@@ -189,9 +170,15 @@
 +      Ok([Audited(c.payload)])
 +    },
 +    ensures: [],
-+  )
-+}
-+
+   )
+ }
+ 
+-pub fn spec() -> tazuna.Spec {
+-  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
+-    tazuna.external(name: "mail", declarations: [
+-      tazuna.declare_external_command(send()),
+-    ]),
+-  ])
 +fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 +  tazuna.command(
 +    callers: tazuna.outside(User, []),
@@ -203,21 +190,17 @@
 +      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
 +        after.data.total > after.ctx.data.total
 +      }),
-     ],
--    subscriptions: [],
--    machines: [],
--    reactions: [notify(), recheck()],
--    invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
--    deadlines: [],
--    cascade_limit: 8,
-   )
++    ],
++  )
  }
  
--pub fn spec() -> tazuna.Spec {
--  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
--    tazuna.external(name: "mail", declarations: [
--      tazuna.declare_external_command(send()),
--    ]),
+-pub fn model() -> tazuna.Model {
+-  tazuna.model([
+-    tazuna.scope(
+-      service: counter(),
+-      bounds: tazuna.bounds(max_items: 1, except: []),
+-      values: [],
+-    ),
 -  ])
 +fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
 +  let r = ctx.data
@@ -226,24 +209,7 @@
 +    Audited(got) -> Data(..r, last: option.Some(got))
 +  }
  }
- 
--pub fn model() -> tazuna.Model {
--  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
--    tazuna.scope(
--      service: counter(),
--      bounds: tazuna.bounds(max_items: 1, except: []),
--      explore: tazuna.explore(
--        advances: [],
--        values: tazuna.values(
--          ints: [1, 2],
--          strings: [],
--          dates: [],
--          outside_ids: 0,
--        ),
--        except: [],
--      ),
--    ),
--  ])
++
 +fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 +  tazuna.external_command()
 +}
@@ -264,4 +230,4 @@
 +
 +pub type Data {
 +  Data(total: Int, last: option.Option(Int))
- }
++}

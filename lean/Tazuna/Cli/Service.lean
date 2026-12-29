@@ -17,19 +17,6 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
-/-- What explore tries of the service in the scope `sc`. -/
-def triesOf (root : T.Global (.fn [] Ty.spec)) (sc : ScopeV T Nat) (v : ServiceV T) : Explore.Tries T :=
-  { scope := sc, named := T.namedIds root, spans := T.spans root, limits := Explore.kindLimits v }
-
-/-- The scope's `advances` as a line prints them. -/
-def advancesOf (sc : ScopeV T Nat) : List Int := (sc.advances.mergeSort (· ≤ ·)).eraseDups
-
-/-- What the inputs of explore and generate try, per input kind that tries a value or an outside id. -/
-def valuesTried (tries : Explore.Tries T) (v : ServiceV T) : List (InputKind × List Explore.FieldValues × Nat) :=
-  (Explore.kindValues tries v).filterMap fun (i, fs, ids) =>
-    let fs := fs.filter (!·.empty)
-    if fs.isEmpty && ids == 0 then none else some (i, fs, ids)
-
 structure CheckedService (c : CheckedSpec T W) where
   v : ServiceV T
   pos : Nat

@@ -57,24 +57,20 @@ fn scope(slots: Int) -> tazuna.Scope {
     bounds: tazuna.bounds(max_items: 1, except: [
       tazuna.bound(of: fn(r: Data) { r.tasks }, max_items: slots),
     ]),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-      except: [],
-    ),
+    values: [],
   )
 }
 
 /// Two slots: no step within them breaks the invariant.
 pub fn two() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     scope(2),
   ])
 }
 
-/// Three slots and the same resource limit: a step from two tasks breaks it.
+/// Three slots: a step from two tasks breaks it.
 pub fn three() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     scope(3),
   ])
 }

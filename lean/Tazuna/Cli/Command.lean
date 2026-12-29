@@ -48,7 +48,7 @@ def Given.set (g : Given) : (flag : Flag) → (value : String) → Option Given
 
 inductive SpecCommand where
   | check
-  | verify (dir model : String)
+  | verify (dir : String)
   | prove (model : String) (opts : Options)
   | explore (model : String) (opts : Options)
   | generate (model : String) (seed : UInt64)
@@ -71,8 +71,8 @@ structure Word where
 
 def words : List Word :=
   [{ name := "check", args := ["<root>"], build := fun a _ _ => some (.onSpec a[0] .check) },
-    { name := "verify", args := ["<root>", "<traces-dir>"], flags := [.model],
-      build := fun a _ g => (.onSpec a[0] <| .verify a[1] ·) <$> g.model }] ++
+    { name := "verify", args := ["<root>", "<traces-dir>"],
+      build := fun a _ _ => some (.onSpec a[0] <| .verify a[1]) }] ++
   [("prove", SpecCommand.prove), ("explore", .explore)].map (fun (name, command) =>
     { name, args := ["<root>"], flags := [.model, .only, .jobs],
       build := fun a _ g => (.onSpec a[0] <| command · g.opts) <$> g.model }) ++

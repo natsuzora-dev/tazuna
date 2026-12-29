@@ -11,13 +11,13 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 
 ```json
 {"format":1,"service":"todo"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"b"}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
-{"advance":3660000,"in":"clock"}
+{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"b"}}}
+{"advance":3600001,"in":"clock"}
 {"in":"timer","key":{"fresh":"id1"},"machine":"reminder"}
-{"out":"event","value":{"Reminded":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
-{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"subject":"Buy milk"}}}
+{"out":"event","value":{"Reminded":{"task":{"fresh":"id1"},"title":"b"}}}
+{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"subject":"b"}}}
 ```
 
 The header names the service, and its `format` is the number of the format the trace is in, 1 for the format this page describes.
@@ -120,7 +120,7 @@ No two targets share a file.
 
 tazuna owns the whole of both directories, and [tazuna writes only its write targets](guarantees.md#tazuna-writes-only-its-write-targets) says what each run deletes there.
 
-`verify` passes each run of `generate` that it reads within the model's `try_limit`.
+`verify` passes each run of `generate` that it reads within its limit of tries.
 It reads an example of a run that breaks a property as follows, and [Limits](guarantees.md#limits) lists what `verify` does not check:
 
 | Example | Line |

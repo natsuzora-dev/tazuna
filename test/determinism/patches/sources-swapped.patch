@@ -4,9 +4,9 @@
        tazuna.declare_own_command(audit()),
      ],
      subscriptions: [
--      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
-       tazuna.subscribe(to: west.ping(), wrap: fn(_t: String) { Audited(0) }),
-+      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
++      tazuna.subscribe(to: west.ping(), wrap: fn(_t: String) { Audited(0) }),
+       tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
+-      tazuna.subscribe(to: west.ping(), wrap: fn(_t: String) { Audited(0) }),
      ],
      machines: [],
      reactions: [notify(), recheck()],

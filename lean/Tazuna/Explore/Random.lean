@@ -1,4 +1,5 @@
-import Tazuna.Explore.Inputs
+import Std
+import Tazuna.Linter
 
 namespace Tazuna.Explore
 
@@ -13,13 +14,6 @@ def draw : Random Nat := modifyGet fun (s : UInt64) =>
   ((s >>> 32).toNat, s)
 
 #guard (((List.replicate 5 ()).mapM (fun _ => draw)).run' 1).run == [1817669548, 2187888307, 2784682393, 1644385741, 3416422068]
-
-/-- Draws a number from a range that holds each below `size`: as many draws as `size` has digits of 32 bits. -/
-def drawOver (size : Nat) : Random Nat := do
-  if size < 2 ^ 32 then draw
-  else return (← drawOver (size / 2 ^ 32)) * 2 ^ 32 + (← draw)
-termination_by size
-decreasing_by omega
 
 /-- The entries from the one used least; those used equally often in a drawn order. -/
 def leastUsedFirst {α : Type} (used : α → Nat) (xs : List α) : Random (List α) := do
@@ -41,25 +35,31 @@ def leastUsed {α : Type} (used : α → Nat) (xs : List α) : Random (Option α
 #guard [1, 2, 3, 4].all fun seed => [0, 1, 5, 9].all fun n => [1, 2, 3].all fun k =>
   ((leastUsed (· % k) (List.range n)).run seed).run == ((List.head? <$> leastUsedFirst (· % k) (List.range n)).run seed).run
 
-/-- At most `most` of the choices, each once and evenly spread over all of them, from a drawn one on. -/
-def spreadOut {α : Type} (most : Nat) (xs : Choices α) : Random (List α) := do
-  if h : 0 < xs.size then
-    let start ← drawOver xs.size
-    let n := min most xs.size
-    return (List.range n).map fun j => xs.get ⟨(start + j * xs.size / n) % xs.size, Nat.mod_lt _ h⟩
-  else return []
+/-- Draws a value; none where there is no value to draw. -/
+abbrev Gen (α : Type) := Option (Random α)
 
--- As many as may be tried, from anywhere in the list, none twice, and no part of the list left out.
-#guard [0, 3, 60, 61, 1000].all fun n => [1, 2, 3].all fun seed =>
-  let xs := ((spreadOut 60 (.ofList (List.range n))).run' seed).run
-  let sorted := xs.mergeSort (· ≤ ·)
-  -- The first again past the end, so that the gap over both ends counts too.
-  let next := sorted.drop 1 ++ (sorted.take 1).map (· + n)
-  xs.length == min 60 n && (sorted.zip next).all fun (a, b) => a < b && b ≤ a + n / 60 + 1
+section
+variable {α β γ : Type}
 
--- No part of a long list is left out.
-#guard [2 ^ 40, 2 ^ 70].all fun n =>
-  let firsts := (((List.replicate 200 ()).mapM fun _ => spreadOut 1 (⟨n, (·.val)⟩ : Choices Nat)).run' 1).run.flatten
-  (List.range 10).all fun k => firsts.any fun x => k * (n / 10) ≤ x && x < (k + 1) * (n / 10)
+/-- One of the values, each as likely. -/
+def Gen.oneOf (xs : Array α) : Gen α :=
+  if h : 0 < xs.size then some do return xs[(← draw) % xs.size]'(Nat.mod_lt _ h) else none
+
+def Gen.map (f : α → β) (g : Gen α) : Gen β := Option.map (f <$> ·) g
+
+/-- A value of one of the `gens` that has any, each as likely, however many values it has. -/
+def Gen.among (gens : List (Gen α)) : Gen α := Option.map (·.bind id) (Gen.oneOf (gens.filterMap id).toArray)
+
+def Gen.pair (f : α → β → γ) (a : Gen α) (b : Gen β) : Gen γ :=
+  match a, b with
+  | some a, some b => some do return f (← a) (← b)
+  | _, _ => none
+
+/-- A list of at most `most` values, each length as likely; the empty one where there is no value. -/
+def Gen.list (most : Nat) : Gen α → Gen (List α)
+  | some g => some do (List.replicate ((← draw) % (most + 1)) ()).mapM fun _ => g
+  | none => some (return [])
+
+end
 
 end Tazuna.Explore

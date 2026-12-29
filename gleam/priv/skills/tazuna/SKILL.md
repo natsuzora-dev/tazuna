@@ -21,7 +21,7 @@ For what a construct or a line means, read the docs and `explain` instead of gue
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
 3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, such as `examples/handwritten/`.
 4. The machines, reactions, and deadlines that the examples need.
-5. The model: a scope per service with its bounds, and `explore` with its `values`.
+5. The model: a scope per service with its bounds. Leave `values` empty until `explore` finds no run for a target that you expect one for, because it needs a value that the spec does not write.
 
 Finish each step before you start the next.
 
@@ -30,12 +30,12 @@ Finish each step before you start the next.
 Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits with the code of its worst line.
 
 1. `check <root>` after every edit of the spec or the model.
-2. `verify <root> examples/<dir> --model <name>` after an example or the spec changes.
+2. `verify <root> examples/<dir>` after an example or the spec changes.
 3. `prove <root> --model <name>` once the examples pass.
 4. `explore <root> --model <name>` to look for runs for the targets that `prove` did not settle, and to write test inputs into `examples/generated/`.
 5. `generate <root> --model <name>` to write long runs into `examples/generated_runs/`, once the spec has settled.
 6. Run the implementation's tests, which feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation and record its traces.
-7. `verify <root> <traces-dir> --model <name>` on the recorded traces.
+7. `verify <root> <traces-dir>` on the recorded traces.
 
 `explore` runs `prove` first, so step 4 alone gives every answer of step 3.
 Where step 3 prints `Target.notFound` or `Target.undecided`, step 4 prints `Target.reached` or `Target.violated` when it finds a run, or else the same line with `turns`, the work it spent.
@@ -58,7 +58,7 @@ After each step, take the first row of that step that matches a line printed, an
 | 5 | `Generate.written` | Go to step 6. |
 | 7 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
 | 7 | `Verify.malformed` | Fix the recorder. |
-| 7 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
+| 7 | `Verify.undecided` | Record a shorter trace, or fewer ids that a line can hold in any order. |
 | 7 | `Verify.passed` | Done. |
 
 ## Act on each line
@@ -115,25 +115,24 @@ The table below says what to do on each kind of line.
 | `Illegal.initialInstances` | `specPlace` | Make the initial data give the machine no key; an instance starts when an event is applied. |
 | `Illegal.initialInvariant` | `specPlace` | Decide whether the initial data or the invariant is wrong, and fix that one. |
 | `Illegal.pastBounds` | `specPlace` | Write fewer items, or raise the bound in `model`: the `bound` of `field` if it has one, else `max_items`, which also bounds collections in a field's items. |
-| `Illegal.minimum` | `specPlace` | Set `number` at the line's place to `least` or more. |
+| `Illegal.minimum` | `specPlace` | Set `number` at the line's place to 0 or more. |
 | `Illegal.scopePerService` | `specPlace` | Give each service of the spec exactly one scope in the model's scopes. |
-| `Illegal.notInService` | `specPlace` | Name an input kind, collection or machine of the scope's service. |
-| `Illegal.duplicateSetting` | `specPlace` | Merge the two settings into one. |
+| `Illegal.notInService` | `specPlace` | Name a machine of the scope's service. |
+| `Illegal.duplicateBound` | `specPlace` | Keep one of the two. |
 | `Illegal.boundField` | `specPlace` | Write the function as `fn(d) { d.field }` for a table, bag or list field of the data. |
-| `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` or in a `values_for` of the kind, or give `outside_ids` for an Id field. |
 | `Check.passed` | `service` | Run `prove` on the spec. |
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `cause` names is wrong, and fix that one. |
 | `Verify.malformed` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
-| `Verify.undecided` | `traceFile` | Raise the model's `try_limit`, or record a shorter trace. |
+| `Verify.undecided` | `traceFile` | Record a shorter trace, or fewer ids that a line can hold in any order. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |
-| `Target.undecided` | `target` | Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds or raise `resource_limit`. |
+| `Target.undecided` | `target` | Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds. |
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
 | `Target.notFound` | `target` | Run `explore`, if `turns` is absent. Else nothing, if no run is meant to show it; or fix the behavior, or give explore more `values`. |
-| `Explore.coverage` | `service` | Nothing; where explore missed a run you expect, give it more `values`. |
+| `Explore.tried` | `service` | Nothing; where explore missed a run that needs another value, list the value in the scope's `values`. |
 | `Generate.written` | `service` | Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs. |
 | `Explain.kind` | `kind` | Nothing. |
 <!-- gen-dsl: end -->

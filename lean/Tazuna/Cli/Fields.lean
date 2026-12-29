@@ -41,24 +41,24 @@ theorem restricted_slots (k : Restricted) : (Kind.restricted k).info.slots = res
   cases k <;> rfl
 
 def restricted (k : Restricted) (place : Ir.SpecPlace) (message : String) : LineOf (.restricted k) :=
-  cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots k).symm)
+  cast (congrArg (Universe.SlotsEl _ []) (restricted_slots k).symm)
     (obj% (.obj restrictedSlots) { file := place.file, line := (place.line : Int), col := (place.col : Int),
       message := message })
 
 open Cli
 
-variable {n : Nat} {k : Kind}
+variable {n : Nat}
 
 /-- Rules by name, each once and in byte order, as objects as an invariant's are. -/
-def rulesOf (ns : List String) : FieldEl n 2 k (.list ruleShape) :=
+def rulesOf (ns : List String) : FieldEl n 2 (.list ruleShape) :=
   (nameSet ns).map fun r => obj% ruleShape { rule := r }
 
-def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 k (.list ruleShape) :=
+def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 (.list ruleShape) :=
   (Ir.InvariantRule.set bs).map fun b => obj% ruleShape { rule := b.rule, machine := b.machine }
 
 def checkedBy (c : CheckedBy) : {t // t ∈ CheckedBy.ctorNames} := ⟨c.ctorName, by cases c <;> decide⟩
 
-def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
+def assumed (a : Assumed) : FieldEl n 2 assumedShape :=
   match a with
   | .run .idsShownBeforeUse => obj% assumedShape "idsShownBeforeUse" { checkedBy := checkedBy a.checkedBy }
   | .run .stepsTaken => obj% assumedShape "stepsTaken" { checkedBy := checkedBy a.checkedBy }
@@ -74,7 +74,7 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
     { cause := ⟨why.ctorName, by cases why <;> decide⟩, checkedBy := checkedBy a.checkedBy }
 
 /-- What a verdict assumes, each once, sorted by `Assumed.key`. -/
-def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
+def assumes (as : List Assumed) : FieldEl n 2 (.list assumedShape) :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
   ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
 
@@ -95,8 +95,8 @@ def verifyDiffersNotEnabled (file : String) (line : Int) : Ir.NotEnabled → Lin
     | .timerLate => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
         assumes := assumes verifyAssumes }
 
-def verifyUndecided (file : String) (line : Int) (model : String) (tryLimit : Int) : LineOf (.verify .undecided) :=
-  line% (.verify .undecided) { trace := file, line := line, limits := obj% limitsShape { model := model, tryLimit := tryLimit } }
+def verifyUndecided (file : String) (line : Int) : LineOf (.verify .undecided) :=
+  line% (.verify .undecided) { trace := file, line := line }
 
 def verifyMalformed (file : String) (line : Int) : Trace.Malformed → LineOf (.verify .malformed)
   | .unlisted what name => line% (.verify .malformed) { trace := file, line := line,
@@ -136,7 +136,7 @@ def verifyMalformedFile (file : String) (line : Int) : MalformedFile → LineOf 
   | .headerOnly => line% (.verify .malformed) { trace := file, line := line,
       cause := ⟨MalformedFile.Tag.headerOnly.name, by decide⟩ }
 
-def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
+def inputKind (i : Ir.InputKind) : FieldEl n 2 inputKindShape :=
   match i with
   | .command nm v => obj% inputKindShape "command" { name := nm, variant := v }
   | .query nm v => obj% inputKindShape "query" { name := nm, variant := v }
@@ -145,7 +145,7 @@ def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   | .clock => obj% inputKindShape "clock" {}
   | .timer m => obj% inputKindShape "timer" { machine := m }
 
-def question (s : InputStep) : FieldEl n 2 k questionShape :=
+def question (s : InputStep) : FieldEl n 2 questionShape :=
   match s with
   | .command nm => obj% questionShape "command" { name := nm }
   | .response x nm r p d => obj% questionShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
@@ -154,7 +154,7 @@ def question (s : InputStep) : FieldEl n 2 k questionShape :=
   | .timer m => obj% questionShape "timer" { machine := m }
 
 /-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
-def target (t : Ir.Target) (within : Int) : FieldEl n 3 k targetShape :=
+def target (t : Ir.Target) (within : Int) : FieldEl n 3 targetShape :=
   match t with
   | .fault (.invariant m r) => obj% targetShape "invariant" { machine := m, rule := r }
   | .fault (.ensures c r) => obj% targetShape "ensures" { command := c, rule := r }
@@ -170,7 +170,7 @@ def target (t : Ir.Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
 
 /-- A fault as an outcome. -/
-def faultOutcome : Ir.Fault → FieldEl n 4 k outcomeShape
+def faultOutcome : Ir.Fault → FieldEl n 4 outcomeShape
   | .invariant bs => obj% outcomeShape "fault"
       { cause := ⟨Ir.Fault.Tag.invariant.name, by decide⟩, rules := invariantRules bs }
   | .ensures c rs => obj% outcomeShape "fault"
@@ -202,7 +202,7 @@ def Ending.settles : Ending → Bool
 theorem Ending.settles_of (o : Ir.Outcome T) : (Ending.of o).settles = o.settles := by
   rcases o with _ | (_ | _ | _ | _ | (_ | _ | _ | _)) <;> rfl
 
-def outcome (o : Ending) : FieldEl n 4 k outcomeShape :=
+def outcome (o : Ending) : FieldEl n 4 outcomeShape :=
   match o with
   | .accepted => obj% outcomeShape "accepted" {}
   | .resolved => obj% outcomeShape "resolved" {}
@@ -223,14 +223,14 @@ def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fau
   | .invalidOwnRequest r rs => line% (.verify .fault) { trace := file, line := line,
       cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
-def bounds {d : Ir.Ty} (b : Ir.BoundsV T Nat d) : FieldEl n 3 k (LineField.spec .bounds).shape :=
+def bounds {d : Ir.Ty} (b : Ir.BoundsV T Nat d) : FieldEl n 3 (LineField.spec .bounds).shape :=
   obj% (LineField.spec .bounds).shape { maxItems := (b.maxItems : Int), «except» := b.except.map fun c =>
     match c.of with
     | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.maxItems : Int) }
     | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, maxItems := (c.maxItems : Int) } }
 
-theorem outcome_after (k : Kind) (o : Ending) (rest : Before) :
-    Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)
+theorem outcome_after (o : Ending) (rest : Before) :
+    Slot.mode ((LineField.outcome, some ((Universe.upTo (n + 4)).render none outcomeShape (outcome o))) :: rest)
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .cause], [Ir.Fault.Tag.invariant.name])], none⟩ =
       bif o.settles then .present else .absent := by
@@ -249,55 +249,17 @@ structure Aim where
   within : Int
   id : String
 
-/-- The target kinds whose lines name the scope. -/
-inductive Scoped where
-  | holds | undecided | unreachable | notFound
+def scope {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) : FieldEl n 4 scopeShape :=
+  obj% scopeShape { model := model, bounds := bounds b }
 
-def Scoped.kind : Scoped → Kind
-  | .holds => .target .holds
-  | .undecided => .target .undecided
-  | .unreachable => .target .unreachable
-  | .notFound => .target .notFound
-
-def targetScope {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) (e : Scoped) : FieldEl n 4 e.kind scopeShape :=
-  obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b }
-
-def fieldPath (path : String) : List String := path.splitOn "."
-
-def sources {α : Type} (wire : α → Trace.CanonicalWire) (path ty : String) (s : Explore.ValuePool α) :
-    FieldEl n 2 k (.obj (Shape.slotsAt inputFieldsShape none)) :=
-  obj% inputFieldsShape { field := fieldPath path, type := ty, boundaries := some (s.boundaries.map wire),
-    modelValues := some (s.model.map wire) }
-
-def fieldValues : Explore.FieldValues → FieldEl n 2 k (.obj (Shape.slotsAt inputFieldsShape none))
-  | .ints path s => sources .num path "Int" s
-  | .strs path s => sources (.str ·.1) path "String" s
-  | .dates path s => sources .num path "Date" s
-
-def triedValues (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) :
-    FieldEl n 3 k (LineField.spec .values).shape :=
-  values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
-    { inputKind := inputKind i, inputFields := fs.map fieldValues, outsideIds := (ids : Int) }
-
-/-- The kinds whose lines name the inputs their runs were made of. -/
-inductive OfInputs where
-  | explore | generate
-
-def OfInputs.kind : OfInputs → Kind
-  | .explore => .exploreCoverage
-  | .generate => .generateWritten
-
-def inputScope {d : Ir.Ty} (e : OfInputs) (model : String) (b : Ir.BoundsV T Nat d) (advances : List Int)
-    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) : FieldEl n 4 e.kind scopeShape :=
-  obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b, advances := advances, values := triedValues values }
-
-/-- The line that refuses a model leaving the input kind `kind` of `service` with the fields `fields`, each by its path
-and type, that take no value. -/
-def valuesMissing (at_ : Ir.SpecPlace) (model service : String) (kind : Ir.InputKind) (fields : List (String × String)) :
-    LineOf (.illegal .valuesMissing) :=
-  line% (.illegal .valuesMissing) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
-    service := service, inputKind := inputKind kind,
-    inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
+/-- What the inputs of explore and generate took at any state: of each type that a field of an input of `v` has. -/
+def values (tried : Explore.InputValues) (v : Ir.ServiceV T) : FieldEl n 3 (LineField.spec .values).shape :=
+  let types := (Explore.inputTypes v).flatMap (Explore.tysIn T.toTypeTable)
+  let of {α : Type} (t : Ir.Ty) (xs : List α) : List α := if types.contains t then xs else []
+  obj% (LineField.spec .values).shape {
+    ints := of .int tried.ints, strings := of .str (tried.strs.map (·.1)),
+    stringLengths := of .str (tried.lengths.map fun (n : Nat) => (n : Int)), dates := of (.point .day) tried.dates,
+    outsideIds := if types.contains .id then (tried.otherIds : Int) else (0 : Int) }
 
 def pastBounds (at_ : Ir.SpecPlace) (model service : String) (maxItems : Nat) :
     Ir.PastValue → LineOf (.illegal .pastBounds)
@@ -310,11 +272,9 @@ def pastBounds (at_ : Ir.SpecPlace) (model service : String) (maxItems : Nat) :
       service := service, role := ⟨Ir.TypeRole.caller.ctorName, by decide⟩, name := request, position := (k : Int),
       maxItems := (maxItems : Int) }
 
-def exploreCoverage {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
-    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (turns : Nat) :
-    LineOf .exploreCoverage :=
-  line% .exploreCoverage { service := service, scope := inputScope .explore model b advances values,
-    turns := (turns : Int) }
+def exploreTried {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) (tried : Explore.InputValues) (v : Ir.ServiceV T) (turns : Nat) :
+    LineOf .exploreTried :=
+  line% .exploreTried { service := v.name, scope := scope model b, values := values tried v, turns := (turns : Int) }
 
 /-- A combination as a line groups it: the input kind, what its step shows, and each input kind before it, none at the
 start of a run, with how often, where the line counts it. -/
@@ -323,17 +283,17 @@ structure Combinations where
   shows : List Ir.BehaviorTarget
   previous : List (Option Ir.InputKind × Option Nat)
 
-def combinations (cs : List Combinations) : FieldEl n 4 k combinationsShape :=
+def combinations (cs : List Combinations) : FieldEl n 4 combinationsShape :=
   cs.map fun c => obj% (Shape.obj (Shape.slotsAt combinationsShape none)) { inputKind := inputKind c.kind,
     shows := c.shows.map fun g => target (.behavior g) 0,
     previous := c.previous.map fun (before, times) => obj% (LineField.spec .previous).shape
       { inputKind := before.map inputKind, times := times.map fun (t : Nat) => (t : Int) } }
 
-def generateWritten {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
-    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (seed : UInt64) (runs inputs : Nat)
+def generateWritten {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) (tried : Explore.InputValues) (v : Ir.ServiceV T)
+    (seed : UInt64) (runs inputs : Nat)
     (directory : String) (taken left : List Combinations) (kindsNotTaken : List Ir.InputKind) :
     LineOf .generateWritten :=
-  line% .generateWritten { service := service, scope := inputScope .generate model b advances values, seed := (seed.toNat : Int), runs := (runs : Int), inputs := (inputs : Int),
+  line% .generateWritten { service := v.name, scope := scope model b, values := values tried v, seed := (seed.toNat : Int), runs := (runs : Int), inputs := (inputs : Int),
     directory := directory, taken := combinations taken, left := combinations left,
     kindsNotTaken := kindsNotTaken.map inputKind }
 
@@ -380,41 +340,41 @@ def Undecided.whole : Undecided → Open
   | .unknown c => .noAnswer c
   | .unreadModel g => .unread none g
 
-def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
+def openEntry (o : Open) : FieldEl n 5 openShape :=
   match o with
   | .notInductive kind st c trigger breaks =>
     match ho : c.outcome.settles with
-    | true => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+    | true => obj% openShape "notInductive" by (refine (outcome_after _ _).trans ?_; simp [ho])
       { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
         after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
-    | false => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+    | false => obj% openShape "notInductive" by (refine (outcome_after _ _).trans ?_; simp [ho])
       { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
         out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
   | .noAnswerAtStep kind st c => obj% openShape "noAnswerAtStep"
-      { inputKind := inputKind kind, question := question st, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+      { inputKind := inputKind kind, question := question st, cause := ⟨c.name, by cases c <;> decide⟩ }
   | .noAnswer c => obj% openShape "noAnswer"
-      { cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+      { cause := ⟨c.name, by cases c <;> decide⟩ }
   | .unread at_ g => obj% openShape "unread"
       { inputKind := at_.map (inputKind ·.1), question := at_.map (question ·.2), gap := g }
 
 def holds {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) : LineOf (.target .holds) :=
   line% (.target .holds) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .holds, assumes := assumes as }
+    scope := scope model b, assumes := assumes as }
 
 def unreachable {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) :
     LineOf (.target .unreachable) :=
   line% (.target .unreachable) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .unreachable, assumes := assumes as }
+    scope := scope model b, assumes := assumes as }
 
 def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (turns : Option Nat) :
     LineOf (.target .notFound) :=
   line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .notFound, turns := turns.map fun (n : Nat) => (n : Int) }
+    scope := scope model b, turns := turns.map fun (n : Nat) => (n : Int) }
 
-def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (limit : Int) (os : List (Open))
+def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (os : List (Open))
     (turns : Option Nat) : LineOf (.target .undecided) :=
   line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .undecided, «open» := os.map (openEntry limit), turns := turns.map fun (n : Nat) => (n : Int) }
+    scope := scope model b, «open» := os.map openEntry, turns := turns.map fun (n : Nat) => (n : Int) }
 
 /-- The line of a run explore found of the target: for a property, which it breaks, with the fault its last step
 ends in for a target a fault breaks; for an output kind, which it reaches. -/
@@ -470,21 +430,19 @@ def brokenLine (p : Ir.SpecPlace) : Ir.Broken → AnyLine
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
   | .initialInvariant service rules => ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, rules := LineOf.rulesOf rules }⟩
-  | .minimum number value least => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), number := number, value := value, least := least.int }⟩
+  | .minimum number value => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), number := number, value := value }⟩
 
 def modelBrokenLine (model : String) (p : Ir.SpecPlace) : Ir.ModelBroken → AnyLine
-  | .minimum number value least => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), model := some model, number := number, value := value, least := least.int }⟩
+  | .minimum number value => ⟨.illegal .minimum, line% (.illegal .minimum) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := some model, number := number, value := value }⟩
   | .scopePerService service cause => ⟨.illegal .scopePerService, line% (.illegal .scopePerService) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service,
       cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
-  | .notInService service setting => ⟨.illegal .notInService, line% (.illegal .notInService) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), model := model, service := service,
-      setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
-  | .duplicateSetting service setting => ⟨.illegal .duplicateSetting, line% (.illegal .duplicateSetting) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), model := model, service := service,
-      setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
+  | .notInService service machine => ⟨.illegal .notInService, line% (.illegal .notInService) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service, machine := machine }⟩
+  | .duplicateBound service => ⟨.illegal .duplicateBound, line% (.illegal .duplicateBound) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service }⟩
   | .boundField service => ⟨.illegal .boundField, line% (.illegal .boundField) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), model := model, service := service }⟩
 

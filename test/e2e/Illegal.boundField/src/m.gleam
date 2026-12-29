@@ -50,7 +50,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: tasks("tasks"),
       bounds: tazuna.bounds(max_items: 3, except: [
@@ -59,36 +59,18 @@ pub fn model() -> tazuna.Model {
         tazuna.bound(of: task_count, max_items: 1),
         tazuna.bound(of: fn(r: Data) { r.log }, max_items: 2),
       ]),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(
-          ints: [],
-          strings: ["a"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }
 
 /// A model check passes, beside one it refuses: no subcommand runs the spec, even one that names this model.
 pub fn fine() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: tasks("tasks"),
       bounds: tazuna.bounds(max_items: 2, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(
-          ints: [],
-          strings: ["a"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

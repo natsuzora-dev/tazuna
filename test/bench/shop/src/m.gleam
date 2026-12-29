@@ -30,7 +30,7 @@ pub fn spec() -> tazuna.Spec {
 /// The model a commit is checked in. explore tries the values on both sides of
 /// each bound a rule writes, and `values` adds the values no rule names.
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     catalog_service.scope(),
     orders_service.scope(),
     inventory_service.scope(),

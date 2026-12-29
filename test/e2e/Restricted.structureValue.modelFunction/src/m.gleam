@@ -21,17 +21,13 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: watcher(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: Data) { data.seen }, max_items: 2),
       ]),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }
@@ -78,5 +74,5 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 }
 
 fn values() -> tazuna.Values {
-  tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0)
+  tazuna.ints([])
 }

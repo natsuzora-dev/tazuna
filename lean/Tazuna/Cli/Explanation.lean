@@ -30,13 +30,12 @@ def validate (j : Wire) : List String :=
   | none => ["no kind"]
   | some name => match all.find? (·.name == name) with
     | none => [s!"no kind is named {name}"]
-    | some k => checkSlots k "" ["kind"] k.info.slots j
+    | some k => checkSlots "" ["kind"] k.info.slots j
 
 def _root_.Tazuna.Presence.json : Presence → Trace.CanonicalWire
   | .always => .str "always"
   | .when [(path, tags)] => cond path tags
   | .when conds => .arr (conds.map fun (path, tags) => cond path tags)
-  | .forKinds ks => .obj [("kinds", .arr (ks.map (.str ·.name)))] (by simp)
   | .optional c => .obj [("optional", .str c)] (by simp)
 where
   cond (path : List LineField) (tags : List String) : Trace.CanonicalWire :=
@@ -106,7 +105,7 @@ variable {n : Nat} {k : Kind}
 
 def backedBy (ns : List Name) : List String := ns.map (·.toString)
 
-def basis (b : Basis) : FieldEl n 2 k basisShape :=
+def basis (b : Basis) : FieldEl n 2 basisShape :=
   match b with
   | .theorems ns => obj% basisShape "theorems" { backedBy := backedBy ns }
   | .definitional why ns => obj% basisShape "definitional"

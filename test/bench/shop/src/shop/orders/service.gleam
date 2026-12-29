@@ -487,57 +487,7 @@ pub fn scope() -> tazuna.Scope {
       tazuna.bound(of: fn(data: orders.Data) { data.orders }, max_items: 3),
       tazuna.bound(of: fn(data: orders.Data) { data.prices }, max_items: 3),
     ]),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
-      except: [
-        tazuna.values_for(
-          of: tazuna.command_input(place_order()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["", "MUG-01"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.query_input(open_orders()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(catalog.price_changed_events()),
-          values: tazuna.values(
-            ints: [0, 1],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(inventory.reservation_events()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(payments.payment_outcome_events()),
-          values: tazuna.values(
-            ints: [1],
-            strings: ["declined"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-      ],
-    ),
+    values: [],
   )
 }
 

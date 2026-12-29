@@ -23,8 +23,7 @@ def readTrace (spec : SpecV T) (text : String) :
     | .error e => throw (k, .notJson e)
   pure (v, lines)
 
-def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
-  let some cm ← checked.model name | return
+def verify (dir : String) (checked : CheckedRoot) : CliM Unit := do
   let c := checked.spec.checked
   unless ← System.FilePath.isDir dir do
     return ← emit (LineOf.usageArguments s!"there is no directory {dir}, so verify has no trace to compare")
@@ -39,12 +38,12 @@ def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
     | .error (n, e) => emit (LineOf.verifyMalformedFile at_ n e)
     | .ok (⟨v, hv⟩, lines) =>
       have : Runnable v := (c.sound v hv).runnable
-      match replayAt v cm.model.tryLimit lines with
+      match replayAt v tryLimit lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.verifyDiffers at_ n expected actual)
       | .notEnabled n w => emit (LineOf.verifyDiffersNotEnabled at_ n w)
       | .malformed n w => emit (LineOf.verifyMalformed at_ n w)
       | .fault n f => emit (LineOf.verifyFault at_ n f)
-      | .tryLimit n => emit (LineOf.verifyUndecided at_ n name cm.model.tryLimit)
+      | .tryLimit n => emit (LineOf.verifyUndecided at_ n)
 
 end Tazuna.Cli

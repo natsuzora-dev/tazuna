@@ -81,26 +81,18 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: replies(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: ReplyRecords) { data.asked }, max_items: 1),
       ]),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(5)],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(5)],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
     tazuna.scope(
       service: alarms(),
@@ -108,20 +100,12 @@ pub fn model() -> tazuna.Model {
         tazuna.bound(of: fn(data: AlarmRecords) { data.opened }, max_items: 1),
         tazuna.bound(of: fn(data: AlarmRecords) { data.armed }, max_items: 1),
       ]),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(60)],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
     tazuna.scope(
       service: ledger(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

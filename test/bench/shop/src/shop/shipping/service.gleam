@@ -547,65 +547,6 @@ pub fn scope() -> tazuna.Scope {
     bounds: tazuna.bounds(max_items: 2, except: [
       tazuna.bound(of: fn(data: shipping.Data) { data.shipments }, max_items: 3),
     ]),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
-      except: [
-        tazuna.values_for(
-          of: tazuna.topic_input(orders.order_placed_events()),
-          values: tazuna.values(
-            ints: [0, 1],
-            strings: ["", "1 Chome"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(payments.payment_outcome_events()),
-          values: tazuna.values(
-            ints: [1],
-            strings: ["declined"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(orders.order_cancelled_events()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["cancelled by customer"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(carrier.scan_events()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["TRK-1", "TRK-2"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.external_command_input(carrier.book()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["TRK-1"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.command_input(change_address()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["2 Chome"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-      ],
-    ),
+    values: [],
   )
 }

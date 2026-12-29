@@ -12,18 +12,14 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(cubes())], externals: [])
 }
 
-/// The largest limit z3 takes, so its question about `no_cube_sum`, Fermat's
-/// last theorem for cubes, runs until something ends it.
+/// z3 works for seconds on `no_cube_sum`, Fermat's last theorem for cubes, so
+/// the check finds it running.
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 4_294_967_295, try_limit: 1, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: cubes(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

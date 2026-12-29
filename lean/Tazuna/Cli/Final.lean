@@ -69,15 +69,14 @@ def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.ro
 
 /-- The line of the target that prove left with the end `p` and no run shows, after so many turns where explore looked:
 its type says the line is of the kind `TargetKind.of` gives, the spec's table of verdicts. -/
-def ProveEnd.line {rt : Ty} {t : Target} (a : LineOf.Aim) (model : String) (b : BoundsV T Nat rt) (limit : Int)
-    (turns : Option Nat) (p : ProveEnd T t) : LineOf (.target (TargetKind.of t.breakable p.verdict.settled)) :=
+def ProveEnd.line {rt : Ty} {t : Target} (a : LineOf.Aim) (model : String) (b : BoundsV T Nat rt) (turns : Option Nat) (p : ProveEnd T t) : LineOf (.target (TargetKind.of t.breakable p.verdict.settled)) :=
   let proof (as : List Assumed) : LineOf (.target (TargetKind.of t.breakable .proof)) :=
     match t.breakable with
     | true => LineOf.holds a model b as
     | false => LineOf.unreachable a model b as
   let undecided (os : List LineOf.Open) : LineOf (.target (TargetKind.of t.breakable (.neither true))) :=
     match t.breakable with
-    | true | false => LineOf.undecided a model b limit os turns
+    | true | false => LineOf.undecided a model b os turns
   match p with
   | ⟨.proved .., as⟩ | ⟨.unreachable .., as⟩ => proof as
   | ⟨.withinBounds _ _ _ gap, as⟩ | ⟨.unreachableWithinBounds _ _ _ gap, as⟩ => proof (as ++ [.stepsWithinBounds gap])
@@ -87,20 +86,17 @@ def ProveEnd.line {rt : Ty} {t : Target} (a : LineOf.Aim) (model : String) (b : 
 
 /-- The line of a target after explore, of the kind `TargetKind.of` gives. -/
 def Explored.line {rt : Ty} {v : ServiceV T} [Runnable v] {chk : Ir.Checked v} {t : Aimed v} {p : ProveEnd T t.target}
-    (id model : String) (b : BoundsV T Nat rt) (limit : Int) :
+    (id model : String) (b : BoundsV T Nat rt) :
     (e : Explored chk t p) → LineOf (.target (TargetKind.of t.target.breakable e.settled))
-  | .byProve _ => p.line (t.aim id) model b limit none
-  | .missed _ turns => p.line (t.aim id) model b limit (some turns)
+  | .byProve _ => p.line (t.aim id) model b none
+  | .missed _ turns => p.line (t.aim id) model b (some turns)
   | .found _ run =>
     have h := t.aim_target id
     h ▸ LineOf.found (t.aim id) (tracePath (t.target.file v.name)) run.run.length (h ▸ run.fault)
 
 def startSession (solver : Task (Except IO.Error Solver)) (name : String) (opts : Options) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
-  let solver ← IO.ofExcept (← IO.wait solver)
-  return some {
-    checked := c, cm, opts
-    solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
+  return some { checked := c, cm, opts, solver := ← IO.ofExcept (← IO.wait solver) }
 
 def prove (solver : Task (Except IO.Error Solver)) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startSession solver model opts c | return
@@ -108,7 +104,7 @@ def prove (solver : Task (Except IO.Error Solver)) (model : String) (opts : Opti
   for sr in p.services do
     for t in sr.targets do
       if let some p := t.end? then
-        emit (p.line (t.aim (targetId sr.sv.v t.target)) r.name sr.sv.b r.cm.model.resourceLimit none)
+        emit (p.line (t.aim (targetId sr.sv.v t.target)) r.name sr.sv.b none)
 
 /-- Writes the runs and prints the line of each target. Without `--only`, the runs take the place of all that an earlier
 explore wrote, at once; with it, each target it keeps gets its run or loses its file, and every other file stays. An
@@ -127,7 +123,7 @@ def printExplored (r : Session) (services : List (ExploredService r.spec.checked
       | none => p.remove
   for es in services do
     for t in es.targets do
-      emit (t.explored.line (targetId es.sv.v t.target) r.name es.sv.b r.cm.model.resourceLimit)
+      emit (t.explored.line (targetId es.sv.v t.target) r.name es.sv.b)
 
 def explore (solver : Task (Except IO.Error Solver)) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startSession solver model opts c | return

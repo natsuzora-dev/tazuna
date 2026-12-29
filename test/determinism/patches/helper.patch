@@ -10,15 +10,15 @@
      },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
-@@ -52,6 +51,11 @@
+@@ -50,6 +49,11 @@
+       }),
+     ],
    )
- }
- 
++}
++
 +fn add_within(amount: Int) -> Result(List(Event), Refusal) {
 +  use <- tazuna.require(amount < 1000, or: TooLarge)
 +  Ok([Added(amount)])
-+}
-+
+ }
+ 
  fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
-   tazuna.own_command(
-     validates: [],

@@ -1,5 +1,5 @@
 check m
 explore m --model model
 generate m --model model
-verify m examples/generated --model model
-verify m traces --model model
+verify m examples/generated
+verify m traces

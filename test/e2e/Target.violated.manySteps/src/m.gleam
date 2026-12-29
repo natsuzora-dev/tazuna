@@ -56,7 +56,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     scope(beta()),
   ])
 }
@@ -65,11 +65,7 @@ fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
   tazuna.scope(
     service: service,
     bounds: tazuna.bounds(max_items: 20, except: []),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-      except: [],
-    ),
+    values: [],
   )
 }
 

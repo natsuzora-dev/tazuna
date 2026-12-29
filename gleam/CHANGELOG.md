@@ -11,9 +11,9 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Changed
 
-- `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. On `test/bench/large-shop` it finds a run for 401 targets, where 0.8.0 found 320, in a fifth of the time. On none of the 35 specs we compared does it lose a target that 0.8.0 found. It does not try every run, so it can miss one on yours.
+- `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. On `test/bench/large-shop` it finds a run for 398 targets, where 0.8.0 found 320, in a fifth of the time. It does not try every run, so it can miss one that 0.8.0 found.
 - `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target stays the target's example, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
-- **Breaking:** a model holds fewer settings. How deep to look, how many states to keep, how many steps to search and how much work a run may spend are no settings any more. A model that still passes them does not compile, and tazuna prints `Build.failed`. Delete `budgets` from the model, and `max_depth`, `max_states` and `search` from each scope. If Gleam then warns that `import gleam/option` is unused, delete that line too. Before:
+- **Breaking:** a model holds what only you can say: the bounds of each service and, seldom, a value to try. A model that still passes anything else does not compile, and tazuna prints `Build.failed`. `tazuna.explore`, `tazuna.values`, `tazuna.values_for`, `tazuna.search`, `tazuna.budgets` and the functions that name an input, such as `tazuna.command_input`, are gone. Write each model as after, delete the imports that Gleam then says are unused, and see the entries below on what each deleted setting did. Before:
 
   ```gleam
   tazuna.model(
@@ -31,8 +31,8 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
         explore: tazuna.explore(
           max_depth: 6,
           max_states: 1000,
-          advances: [],
-          values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+          advances: [duration.minutes(5)],
+          values: tazuna.values(ints: [1, 21], strings: [], dates: [], outside_ids: 1),
           except: [],
         ),
         search: tazuna.search(max_steps: 3),
@@ -44,20 +44,27 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
   After:
 
   ```gleam
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [tazuna.ints([21])],
     ),
   ])
   ```
 
-- **Breaking:** the command `search` is gone. Run `explore` instead. `explore` can miss a run that `search` found, such as one that needs the input 21 because a rule says `n * 2 != 42`. Add such a value to the model's `values`. No command says any more that a target has no run of up to some number of steps.
+- **Breaking:** `values` is a list of `tazuna.ints`, `tazuna.strings`, `tazuna.dates` and `tazuna.outside_ids`, and `[]` is right for most services. Without any, `explore` and `generate` try the numbers, texts, dates, outside ids and lengths of time that the service's code writes, a number also with the one below and above it, the values that its data and machines hold, and a few more such as 0, 1 and `""`. The doc comment of `scope` lists them all. A value that only a computation from an input gives is not found, so list that one. A value you list is tried in every field of its type in every input of that service, answers from outside included. Entries add up, so writing `ints` twice lists the numbers of both, and `outside_ids(1)` gives three ids and not one. Keep a value only if a target stays without a run once you delete it.
+- **Breaking:** `advances` is gone. The clock goes to the instants that the state holds, each moved by the lengths of time the service writes, and always to one day later.
+- **Breaking:** `resource_limit` and `try_limit` are gone. They are the same for everyone now: 50,000,000 for each question to z3, and 100,000 tries for each trace, as the samples and the docs wrote them. So `limits` is gone from `Verify.undecided`, and `resourceLimit` from the entries of `open` in `Target.undecided`. Where the ten-minute safety net on a question ends a run, use fewer `--jobs` or smaller bounds.
+- **Breaking:** `verify` takes no `--model`, as it reads nothing of the model. Delete the flag from your scripts:
+
+  ```text
+  gleam run -m tazuna -- verify my_spec traces --model model
+  gleam run -m tazuna -- verify my_spec traces
+  ```
+
+- **Breaking:** `Illegal.valuesMissing` is gone, as every field has values. `Illegal.duplicateSetting` is now `Illegal.duplicateBound` and has no `setting`. `Illegal.notInService` has `machine`, the name of the machine that an `instances_bound` names, and no `setting`. `Illegal.minimum` has no `least`: each number it speaks of may be 0 or more.
+- **Breaking:** the command `search` is gone. Run `explore` instead. `explore` can miss a run that `search` found, such as one that needs the input 21 because a rule says `n * 2 != 42`. List such a value in the scope's `values`: `[tazuna.ints([21])]`. No command says any more that a target has no run of up to some number of steps.
 - **Breaking:** a line that found no run says how long `explore` looked as `turns`. It replaces `looked`, and the line of `prove`, which does not look, has neither. Before and after, with parts left out as `...`:
 
   ```text
@@ -67,7 +74,12 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 - **Breaking:** `Target.violated` and `Target.reached` have no `by`, as only `explore` finds a run. An entry of `open` has no `stage`. No `assumes` lists `stepsBeforeLastTaken` or `lastStepTaken`.
 - **Breaking:** the lines `Budget.within` and `Budget.over` are gone.
-- **Breaking:** `Explore.coverage` holds `scope`, `service` and `turns`, which counts how long explore looked. Its `values` are under `scope`. The depth, the reason it stopped, the uncovered times, the pairs of input kinds, `states`, `stepsRun` and `assumes` are gone.
+- **Breaking:** `Explore.coverage` is now `Explore.tried`. It says which values the inputs of a service took, by the type of the field, and for how many turns. `stringLengths` lists the lengths for which it made texts, such as `"aaa"` and `"aab"` for 3. A list is empty where no input has a field of the type. The depth, the reason it stopped, the uncovered times, the pairs of input kinds, `states`, `stepsRun`, `assumes` and the values of each input kind apart are gone. `Generate.written` lists the same `values`:
+
+  ```text
+  {"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","turns":160,"values":{"dates":[],"ints":[-1,0,1,2,21],"outsideIds":0,"stringLengths":[],"strings":[]}}
+  ```
+
 - An example that `explore` writes is short, but need not be the shortest. Some examples change with this version. Run `explore` once and commit what it writes.
 - `explore` writes no short run for each pair of input kinds any more.
 - `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
@@ -92,6 +104,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Fixed
 
+- `explore` ended in `Internal.error` for lack of memory where a model asks for very many `outside_ids`, such as a billion.
 - Three things that Gleam accepts ended in `Internal.error`, and `check` now reads them:
   - `label:` where the name is a function or a constant of the module, as in `tazuna.service(..., apply:, ...)`. Only a variable worked.
   - alternatives such as `Ok(n) | Error(n)` on a value whose type Gleam infers from that very pattern.

@@ -1,4 +1,4 @@
-{"kind":"Explore.coverage","scope":{"advances":[],"bounds":{"except":[],"maxItems":1},"model":"model","values":[{"inputFields":[{"boundaries":[0,1],"field":["payload"],"modelValues":[],"type":"Int"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0}]},"service":"counter","turns":0}
+{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","turns":0,"values":{"dates":[],"ints":[-1,0,1,2],"outsideIds":0,"stringLengths":[],"strings":[]}}
 {"id":"counter/outputs/command.add/accepted","kind":"Target.reached","service":"counter","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"examples/generated/counter/outputs/command.add/accepted.jsonl"}
 {"id":"counter/outputs/command.add/invalidRules.positive","kind":"Target.reached","service":"counter","steps":1,"target":{"request":"add","rule":"positive","tag":"invalidRules"},"trace":"examples/generated/counter/outputs/command.add/invalidRules.positive.jsonl"}
 {"id":"counter/outputs/event.Added","kind":"Target.reached","service":"counter","steps":1,"target":{"tag":"event","variant":"Added"},"trace":"examples/generated/counter/outputs/event.Added.jsonl"}

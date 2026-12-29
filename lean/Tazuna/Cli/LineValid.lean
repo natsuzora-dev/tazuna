@@ -301,16 +301,16 @@ theorem tagAt_of_holds {j : Wire} {fin env : Before} (hj : Holds j fin)
 
 namespace Universe
 
-variable (U : Universe) (kind : Kind)
+variable (U : Universe)
 
-theorem renderSlots_keys : (env : Before) → (slots : List Slot) → (v : U.SlotsEl kind env slots) →
-    (U.renderSlots kind env slots v).map (·.1) = (slots.map (·.field)).reverse ++ env.map (·.1)
+theorem renderSlots_keys : (env : Before) → (slots : List Slot) → (v : U.SlotsEl env slots) →
+    (U.renderSlots env slots v).map (·.1) = (slots.map (·.field)).reverse ++ env.map (·.1)
   | _, [], _ => by simp [renderSlots]
   | env, s :: rest, ⟨m, _, x, vs⟩ => by
     rw [renderSlots, renderSlots_keys _ rest vs]; simp [renderSlot]
 
-theorem renderSlots_lookup : (env : Before) → (slots : List Slot) → (v : U.SlotsEl kind env slots) →
-    ∀ f, f ∉ slots.map (·.field) → (U.renderSlots kind env slots v).lookup f = env.lookup f
+theorem renderSlots_lookup : (env : Before) → (slots : List Slot) → (v : U.SlotsEl env slots) →
+    ∀ f, f ∉ slots.map (·.field) → (U.renderSlots env slots v).lookup f = env.lookup f
   | _, [], _, _, _ => rfl
   | env, s :: rest, ⟨m, _, x, vs⟩, f, hf => by
     simp only [List.map_cons, List.mem_cons, not_or] at hf
@@ -320,9 +320,9 @@ theorem renderSlots_lookup : (env : Before) → (slots : List Slot) → (v : U.S
     rw [this]
 
 theorem renderSlots_entries (P : LineField × Option Wire → Prop)
-    (hs : ∀ s m (x : U.SlotEl kind s m), P (U.renderSlot kind s m x)) :
-    (env : Before) → (slots : List Slot) → (v : U.SlotsEl kind env slots) → (∀ e ∈ env, P e) →
-      ∀ e ∈ U.renderSlots kind env slots v, P e
+    (hs : ∀ s m (x : U.SlotEl s m), P (U.renderSlot s m x)) :
+    (env : Before) → (slots : List Slot) → (v : U.SlotsEl env slots) → (∀ e ∈ env, P e) →
+      ∀ e ∈ U.renderSlots env slots v, P e
   | _, [], _, h => h
   | env, s :: rest, ⟨m, _, x, vs⟩, h => by
     rw [renderSlots]
@@ -335,14 +335,14 @@ end Universe
 
 /-- What `checkSlotsUnder` asks of one slot on the object `j`: its value checks as its shape, and it is there exactly
 where its presence holds. -/
-def SlotOk (kind : Kind) (j : Wire) (s : Slot) : Prop :=
+def SlotOk (j : Wire) (s : Slot) : Prop :=
   (∀ c, Ir.Surface.field? j s.field.toKey = some c → ∀ at_,
-    Shape.checkUnder kind at_ s.narrow s.field.rank (LineField.spec s.field).shape (Shape.under_spec s.field) c = []) ∧
-  ∀ b, s.presence.holds kind j = some b → (Ir.Surface.field? j s.field.toKey).isSome = b
+    Shape.checkUnder at_ s.narrow s.field.rank (LineField.spec s.field).shape (Shape.under_spec s.field) c = []) ∧
+  ∀ b, s.presence.holds j = some b → (Ir.Surface.field? j s.field.toKey).isSome = b
 
-theorem checkSlotsUnder_nil (kind : Kind) (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
+theorem checkSlotsUnder_nil (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
     (h : (Shape.obj slots).Under n) (j : Wire) (hkeys : ∀ k ∈ j.keys, k ∈ known ∨ ∃ s ∈ slots, s.field.toKey = k)
-    (hs : ∀ s ∈ slots, SlotOk kind j s) : checkSlotsUnder kind at_ known n slots h j = [] := by
+    (hs : ∀ s ∈ slots, SlotOk j s) : checkSlotsUnder at_ known n slots h j = [] := by
   rw [checkSlotsUnder]
   simp only [List.append_eq_nil_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff, List.flatMap_eq_nil_iff]
   refine ⟨fun k hk h' => ?_, fun ⟨s, hm⟩ _ => ?_⟩
@@ -354,14 +354,14 @@ theorem checkSlotsUnder_nil (kind : Kind) (at_ : String) (known : List String) (
     dsimp only
     cases hf : Ir.Surface.field? j s.field.toKey with
     | none =>
-      cases hb : s.presence.holds kind j with
+      cases hb : s.presence.holds j with
       | none => rfl
       | some b =>
         cases b with
         | false => rfl
         | true => have := hp true hb; rw [hf] at this; cases this
     | some v =>
-      cases hb : s.presence.holds kind j with
+      cases hb : s.presence.holds j with
       | none => exact hc v hf _
       | some b =>
         cases b with
@@ -373,28 +373,28 @@ theorem any_congr_of_mem {α : Type} {l : List α} {p q : α → Bool} (h : ∀ 
   | nil => rfl
   | cons a l ih => simp only [List.any_cons, h a List.mem_cons_self, ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
 
-theorem slots_ok (U : Universe) (kind : Kind)
-    (hU : ∀ (s : Slot) (x : U.El kind s.narrow (LineField.spec s.field).shape) c,
-      (U.render kind s.narrow _ x).canon = .ok c → ∀ at_,
-        Shape.checkUnder kind at_ s.narrow s.field.rank (LineField.spec s.field).shape (Shape.under_spec s.field) c = [])
+theorem slots_ok (U : Universe)
+    (hU : ∀ (s : Slot) (x : U.El s.narrow (LineField.spec s.field).shape) c,
+      (U.render s.narrow _ x).canon = .ok c → ∀ at_,
+        Shape.checkUnder at_ s.narrow s.field.rank (LineField.spec s.field).shape (Shape.under_spec s.field) c = [])
     (j : Wire) (fin : Before) (hj : Holds j fin) :
-    (env : Before) → (slots : List Slot) → (v : U.SlotsEl kind env slots) → U.renderSlots kind env slots v = fin →
-      Slot.wellFormedAfter (env.map (·.1)) slots = true → ∀ s ∈ slots, SlotOk kind j s
+    (env : Before) → (slots : List Slot) → (v : U.SlotsEl env slots) → U.renderSlots env slots v = fin →
+      Slot.wellFormedAfter (env.map (·.1)) slots = true → ∀ s ∈ slots, SlotOk j s
   | _, [], _, _, _, _, hs => nomatch hs
   | env, s :: rest, ⟨m, hm, x, vs⟩, hr, hw, s', hs' => by
     rw [Universe.renderSlots] at hr
     simp only [Slot.wellFormedAfter, Bool.and_eq_true, Bool.not_eq_true'] at hw
     obtain ⟨⟨hc, hreads⟩, hrest⟩ := hw
-    have hrest' : Slot.wellFormedAfter ((U.renderSlot kind s m x :: env).map (·.1)) rest = true := hrest
+    have hrest' : Slot.wellFormedAfter ((U.renderSlot s m x :: env).map (·.1)) rest = true := hrest
     rcases List.mem_cons.1 hs' with rfl | hs'
     · have hnot : ∀ f ∈ s'.field :: env.map (·.1), f ∉ rest.map (·.field) := fun f hf hm' => by
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm'
         exact (Slot.nodup_of_wellFormedAfter hrest).2 y hy hf
-      have hlook : fin.lookup s'.field = some (Mode.render (U.render kind s'.narrow _) m x) := by
-        rw [← hr, Universe.renderSlots_lookup U kind _ rest vs _ (hnot _ List.mem_cons_self)]
+      have hlook : fin.lookup s'.field = some (Mode.render (U.render s'.narrow _) m x) := by
+        rw [← hr, Universe.renderSlots_lookup U _ rest vs _ (hnot _ List.mem_cons_self)]
         simp [Universe.renderSlot]
       have hsub : ∀ f ∈ env.map (·.1), fin.lookup f = env.lookup f := fun f hf => by
-        rw [← hr, Universe.renderSlots_lookup U kind _ rest vs _ (hnot _ (List.mem_cons_of_mem _ hf))]
+        rw [← hr, Universe.renderSlots_lookup U _ rest vs _ (hnot _ (List.mem_cons_of_mem _ hf))]
         have : f ≠ s'.field := fun he => by
           subst he; rw [List.contains_iff_mem.2 hf] at hc; cases hc
         have : (f == s'.field) = false := by simpa using this
@@ -435,40 +435,34 @@ theorem slots_ok (U : Universe) (kind : Kind)
             simp only [hB, Bool.cond_true, Bool.cond_false] at hm
           · exact habsent hm.symm
           · exact hpresent hm.symm
-        · rename_i ks
-          simp only [Option.some.injEq] at hb
-          rw [← hb]
-          cases hB : ks.any (·.name == kind.name) <;> simp only [hB, Bool.cond_true, Bool.cond_false] at hm
-          · exact habsent hm.symm
-          · exact hpresent hm.symm
-    · exact slots_ok U kind hU j fin hj _ rest vs hr hrest' s' hs'
+    · exact slots_ok U hU j fin hj _ rest vs hr hrest' s' hs'
 
 /-- The value canonicalises, and its canonical value checks as a value of the shape for every rank bound. -/
-def Good (kind : Kind) (narrow : Option (List String)) (s : Shape) (w : Wire) : Prop :=
-  (∃ c, w.canon = .ok c) ∧ ∀ c, w.canon = .ok c → ∀ n (h : s.Under n) at_, Shape.checkUnder kind at_ narrow n s h c = []
+def Good (narrow : Option (List String)) (s : Shape) (w : Wire) : Prop :=
+  (∃ c, w.canon = .ok c) ∧ ∀ c, w.canon = .ok c → ∀ n (h : s.Under n) at_, Shape.checkUnder at_ narrow n s h c = []
 
-theorem obj_ok (U : Universe) (kind : Kind)
-    (hU : ∀ (s : Slot) (x : U.El kind s.narrow (LineField.spec s.field).shape),
-      Good kind s.narrow (LineField.spec s.field).shape (U.render kind s.narrow _ x))
+theorem obj_ok (U : Universe)
+    (hU : ∀ (s : Slot) (x : U.El s.narrow (LineField.spec s.field).shape),
+      Good s.narrow (LineField.spec s.field).shape (U.render s.narrow _ x))
     (pre : List (String × Wire)) (hpre : ∀ kv ∈ pre, ∀ f : LineField, kv.1 ≠ f.toKey)
     (hpreN : (pre.map (·.1)).Nodup) (hpreOk : ∀ kv ∈ pre, ∃ c, kv.2.canon = .ok c)
     (env : Before) (henvN : (env.map (·.1)).Nodup) (henv : EntriesOk env) (slots : List Slot)
-    (hwf : Slot.wellFormedAfter (env.map (·.1)) slots = true) (v : U.SlotsEl kind env slots) :
-    ∃ c, (Wire.obj (pre ++ Universe.present (U.renderSlots kind env slots v))).canon = .ok c ∧
-      Holds c (U.renderSlots kind env slots v) ∧
+    (hwf : Slot.wellFormedAfter (env.map (·.1)) slots = true) (v : U.SlotsEl env slots) :
+    ∃ c, (Wire.obj (pre ++ Universe.present (U.renderSlots env slots v))).canon = .ok c ∧
+      Holds c (U.renderSlots env slots v) ∧
       (∀ k, (∀ f : LineField, k ≠ f.toKey) → CanonRel (pre.lookup k) (Ir.Surface.field? c k)) ∧
       ∀ at_ known n (h : (Shape.obj slots).Under n), (∀ k ∈ pre.map (·.1), k ∈ known) →
-        (∀ f ∈ env.map (·.1), f.toKey ∈ known) → checkSlotsUnder kind at_ known n slots h c = [] := by
+        (∀ f ∈ env.map (·.1), f.toKey ∈ known) → checkSlotsUnder at_ known n slots h c = [] := by
   have hwf' := Slot.nodup_of_wellFormedAfter hwf
-  have hfinN : ((U.renderSlots kind env slots v).map (·.1)).Nodup := by
+  have hfinN : ((U.renderSlots env slots v).map (·.1)).Nodup := by
     rw [Universe.renderSlots_keys, List.nodup_append]
     refine ⟨?_, henvN, fun a ha b hb he => ?_⟩
     · rw [List.Nodup, List.pairwise_reverse]; exact hwf'.1.imp fun h e => h e.symm
     · subst he
       obtain ⟨s, hs, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 ha)
       exact hwf'.2 s hs hb
-  have hfinOk : EntriesOk (U.renderSlots kind env slots v) :=
-    Universe.renderSlots_entries U kind _ (fun s m x w hw => by
+  have hfinOk : EntriesOk (U.renderSlots env slots v) :=
+    Universe.renderSlots_entries U _ (fun s m x w hw => by
       cases m with
       | present =>
         simp only [Universe.renderSlot, Mode.render, Option.mem_def, Option.some.injEq] at hw
@@ -481,11 +475,11 @@ theorem obj_ok (U : Universe) (kind : Kind)
           subst hw; exact (hU s x).1
       | absent => simp [Universe.renderSlot, Mode.render] at hw) env slots v henv
   obtain ⟨c, hc, hj, hpreL, hkeys⟩ := obj_canon pre _ hpre hpreN hpreOk hfinN hfinOk
-  refine ⟨c, hc, hj, hpreL, fun at_ known n h hk1 hk2 => checkSlotsUnder_nil kind at_ known n slots h c
-    (fun k hk => ?_) (slots_ok U kind (fun s x c' hc' at_ => (hU s x).2 c' hc' _ _ at_) c _ hj env slots v rfl hwf)⟩
+  refine ⟨c, hc, hj, hpreL, fun at_ known n h hk1 hk2 => checkSlotsUnder_nil at_ known n slots h c
+    (fun k hk => ?_) (slots_ok U (fun s x c' hc' at_ => (hU s x).2 c' hc' _ _ at_) c _ hj env slots v rfl hwf)⟩
   rcases hkeys k hk with hk | ⟨f, w, he, rfl⟩
   · exact .inl (hk1 k hk)
-  · have : f ∈ (U.renderSlots kind env slots v).map (·.1) := List.mem_map_of_mem (f := (·.1)) he
+  · have : f ∈ (U.renderSlots env slots v).map (·.1) := List.mem_map_of_mem (f := (·.1)) he
     rw [Universe.renderSlots_keys, List.mem_append, List.mem_reverse] at this
     rcases this with hf | hf
     · obtain ⟨s, hs, rfl⟩ := List.mem_map.1 hf; exact .inr ⟨s, hs, rfl⟩
@@ -494,13 +488,13 @@ theorem obj_ok (U : Universe) (kind : Kind)
 theorem canon_eq {w c c' : Wire} (h : w.canon = .ok c) (h' : w.canon = .ok c') : c' = c := by
   rw [h] at h'; cases h'; rfl
 
-theorem goodStep (kind : Kind) (d : Nat)
-    (ih : ∀ s, s.wellFormed = true → ∀ narrow (x : (Universe.upTo d).El kind narrow s),
-      Good kind narrow s ((Universe.upTo d).render kind narrow s x)) :
-    ∀ (s : Shape), s.wellFormed = true → ∀ narrow (x : (Universe.upTo d).StepEl kind narrow s),
-      Good kind narrow s ((Universe.upTo d).stepRender kind narrow s x) := by
-  have hU : ∀ (s : Slot) (x : (Universe.upTo d).El kind s.narrow (LineField.spec s.field).shape),
-      Good kind s.narrow (LineField.spec s.field).shape ((Universe.upTo d).render kind s.narrow _ x) :=
+theorem goodStep (d : Nat)
+    (ih : ∀ s, s.wellFormed = true → ∀ narrow (x : (Universe.upTo d).El narrow s),
+      Good narrow s ((Universe.upTo d).render narrow s x)) :
+    ∀ (s : Shape), s.wellFormed = true → ∀ narrow (x : (Universe.upTo d).StepEl narrow s),
+      Good narrow s ((Universe.upTo d).stepRender narrow s x) := by
+  have hU : ∀ (s : Slot) (x : (Universe.upTo d).El s.narrow (LineField.spec s.field).shape),
+      Good s.narrow (LineField.spec s.field).shape ((Universe.upTo d).render s.narrow _ x) :=
     fun s x => ih _ (LineField.shape_wellFormed _) _ x
   intro s
   induction s with
@@ -508,12 +502,12 @@ theorem goodStep (kind : Kind) (d : Nat)
     intro _ narrow x
     refine ⟨⟨.str x, rfl⟩, fun c hc n h at_ => ?_⟩
     cases canon_eq rfl hc
-    exact Shape.checkUnder.eq_1 _ _ _ _ _ _
+    exact Shape.checkUnder.eq_1 _ _ _ _ _
   | int =>
     intro _ narrow x
     refine ⟨⟨.num x, rfl⟩, fun c hc n h at_ => ?_⟩
     cases canon_eq rfl hc
-    exact Shape.checkUnder.eq_4 _ _ _ _ _ _
+    exact Shape.checkUnder.eq_4 _ _ _ _ _
   | wire =>
     intro _ narrow x
     refine ⟨⟨x.1, canon_of_canonical _ x.2⟩, fun c hc n h at_ => ?_⟩
@@ -532,11 +526,11 @@ theorem goodStep (kind : Kind) (d : Nat)
     exact x.2
   | list s ihs =>
     intro hw narrow xs
-    change List ((Universe.upTo d).StepEl kind none s) at xs
-    have hg : ∀ y ∈ xs, Good kind none s ((Universe.upTo d).stepRender kind none s y) := fun y _ => ihs hw none y
-    obtain ⟨cs, hcs, hm⟩ := canons_ok (xs.map ((Universe.upTo d).stepRender kind none s)) fun w hw => by
+    change List ((Universe.upTo d).StepEl none s) at xs
+    have hg : ∀ y ∈ xs, Good none s ((Universe.upTo d).stepRender none s y) := fun y _ => ihs hw none y
+    obtain ⟨cs, hcs, hm⟩ := canons_ok (xs.map ((Universe.upTo d).stepRender none s)) fun w hw => by
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hw; exact (hg y hy).1
-    have hc : ((Universe.upTo d).stepRender kind narrow (.list s) xs).canon = .ok (.arr cs) := by
+    have hc : ((Universe.upTo d).stepRender narrow (.list s) xs).canon = .ok (.arr cs) := by
       simp [Universe.stepRender, Wire.canon, hcs, Except.map]
     refine ⟨⟨_, hc⟩, fun c hc' n h at_ => ?_⟩
     cases canon_eq hc hc'
@@ -547,7 +541,7 @@ theorem goodStep (kind : Kind) (d : Nat)
     exact (hg y hy).2 _ hwc n h _
   | obj slots =>
     intro hw narrow x
-    obtain ⟨c, hc, -, -, hchk⟩ := obj_ok (Universe.upTo d) kind hU [] (by simp) (by simp) (by simp) [] (by simp)
+    obtain ⟨c, hc, -, -, hchk⟩ := obj_ok (Universe.upTo d) hU [] (by simp) (by simp) (by simp) [] (by simp)
       (by simp [EntriesOk]) slots hw x
     simp only [List.nil_append] at hc
     refine ⟨⟨c, hc⟩, fun c' hc' n h at_ => ?_⟩
@@ -564,13 +558,13 @@ theorem goodStep (kind : Kind) (d : Nat)
     unfold Universe.renderArm
     split
     · rename_i slots hl
-      suffices ∀ a' : (Universe.upTo d).SlotsEl kind [(LineField.tag, some (.str t))] slots,
-          Good kind narrow (.union arms)
-            (.obj (Universe.present ((Universe.upTo d).renderSlots kind [(LineField.tag, some (.str t))] slots a')))
+      suffices ∀ a' : (Universe.upTo d).SlotsEl [(LineField.tag, some (.str t))] slots,
+          Good narrow (.union arms)
+            (.obj (Universe.present ((Universe.upTo d).renderSlots [(LineField.tag, some (.str t))] slots a')))
         from this _
       intro a'
       have hwf := hw'.2 _ (Shape.mem_of_lookup hl)
-      obtain ⟨c, hc, hj, -, hchk⟩ := obj_ok (Universe.upTo d) kind hU [] (by simp) (by simp) (by simp)
+      obtain ⟨c, hc, hj, -, hchk⟩ := obj_ok (Universe.upTo d) hU [] (by simp) (by simp) (by simp)
         [(LineField.tag, some (.str t))] (by simp) (by simp [EntriesOk]; exact ⟨_, rfl⟩) slots hwf a'
       simp only [List.nil_append] at hc
       refine ⟨⟨c, hc⟩, fun c' hc' n h at_ => ?_⟩
@@ -580,7 +574,7 @@ theorem goodStep (kind : Kind) (d : Nat)
         have hnot : LineField.tag ∉ slots.map (·.field) := fun hm => by
           obtain ⟨s, hs, he⟩ := List.mem_map.1 hm
           exact (Slot.nodup_of_wellFormedAfter hwf).2 s hs (by simp [he])
-        rw [Universe.renderSlots_lookup _ _ _ slots a' _ hnot] at this
+        rw [Universe.renderSlots_lookup _ _ slots a' _ hnot] at this
         simp only [List.lookup_cons, beq_self_eq_true, Option.join_some] at this
         simp only [strAt]
         revert this
@@ -598,10 +592,10 @@ theorem goodStep (kind : Kind) (d : Nat)
       have : Empty := by unfold Universe.ArmEl at a; rw [hl] at a; exact a
       exact this.elim
 
-theorem good (kind : Kind) : ∀ (d : Nat) (s : Shape), s.wellFormed = true →
-    ∀ narrow (x : (Universe.upTo d).El kind narrow s), Good kind narrow s ((Universe.upTo d).render kind narrow s x)
+theorem good : ∀ (d : Nat) (s : Shape), s.wellFormed = true →
+    ∀ narrow (x : (Universe.upTo d).El narrow s), Good narrow s ((Universe.upTo d).render narrow s x)
   | 0, _, _, _, x => nomatch (x : Empty)
-  | d + 1, s, hw, narrow, x => goodStep kind d (good kind d) s hw narrow x
+  | d + 1, s, hw, narrow, x => goodStep d (good d) s hw narrow x
 
 set_option maxRecDepth 100000 in
 theorem kind_ne_toKey (f : LineField) : "kind" ≠ f.toKey :=
@@ -617,8 +611,8 @@ where
 
 theorem LineOf.canon_valid {kind : Kind} (v : LineOf kind) :
     ∃ c, (Wire.obj (("kind", .str kind.name) :: v.fields)).canon = .ok c ∧ Kind.validate c = [] := by
-  obtain ⟨c, hc, -, hpre, hchk⟩ := obj_ok (Universe.upTo LineOf.depth) kind
-    (fun s x => good _ _ _ (LineField.shape_wellFormed _) _ x) [("kind", .str kind.name)]
+  obtain ⟨c, hc, -, hpre, hchk⟩ := obj_ok (Universe.upTo LineOf.depth)
+    (fun s x => good _ _ (LineField.shape_wellFormed _) _ x) [("kind", .str kind.name)]
     (by simpa using kind_ne_toKey) (by simp) (by simp; exact ⟨_, rfl⟩) [] (by simp) (by simp [EntriesOk])
     kind.info.slots (Kind.slots_wellFormed kind) v
   refine ⟨c, hc, ?_⟩

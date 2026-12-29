@@ -77,14 +77,12 @@ theorem UnresolvedService.Placed.declaredNames {v : UnresolvedService T} (h : v.
     Option.map_eq_some_iff] at hx
   grind
 
-theorem FlooredNumber.mem_of_below {rows : List FlooredNumber} {r : FlooredNumber} (h : r ∈ FlooredNumber.below rows) : r ∈ rows := by
-  obtain ⟨x, hx, h⟩ := List.mem_filterMap.1 h
-  split at h <;> cases h
-  exact hx
+theorem CountNumber.mem_of_negative {rows : List CountNumber} {r : CountNumber} (h : r ∈ CountNumber.negative rows) : r ∈ rows :=
+  (List.mem_filter.1 h).1
 
-theorem UnresolvedService.leasts_placed {v : UnresolvedService T} (h : v.Placed W) : ∀ r ∈ v.leasts, W r.ref := by
+theorem UnresolvedService.counts_placed {v : UnresolvedService T} (h : v.Placed W) : ∀ r ∈ v.counts, W r.ref := by
   intro r hr
-  simp only [UnresolvedService.leasts, List.cons_append, List.mem_cons, List.mem_append, List.mem_filterMap, List.mem_map] at hr
+  simp only [UnresolvedService.counts, List.cons_append, List.mem_cons, List.mem_append, List.mem_filterMap, List.mem_map] at hr
   rcases hr with rfl | ⟨m, hm, hr⟩ | ⟨x, hx, rfl⟩
   · exact h.ref
   · split at hr <;> cases hr
@@ -103,7 +101,7 @@ theorem UnresolvedService.findings_placed {v : UnresolvedService T} (h : v.Place
   have ht := UnresolvedService.Placed.topicsAt h
   have hst := UnresolvedService.Placed.stateTypesAt h
   have hn := UnresolvedService.Placed.declaredNames h
-  have hle := UnresolvedService.leasts_placed h
+  have hle := UnresolvedService.counts_placed h
   intro f hf
   simp only [ServiceFindings.all, ServiceFindings.rules, UnresolvedService.findings, List.flatMap_cons, List.flatMap_nil,
     List.append_nil, List.mem_append, List.mem_map, List.mem_filterMap] at hf
@@ -119,7 +117,7 @@ theorem UnresolvedService.findings_placed {v : UnresolvedService T} (h : v.Place
   · split at hf <;> cases hf; exact hc x hx
   · split at hf <;> cases hf; exact hoc x hx
   · split at hf <;> cases hf; exact hm x hx
-  · exact hle x (FlooredNumber.mem_of_below hx)
+  · exact hle x (CountNumber.mem_of_negative hx)
   · split at hf <;> cases hf
     rcases hx with ((hx | hx) | hx) | ⟨m, hx, rfl⟩
     · exact hl x hx
@@ -164,20 +162,17 @@ theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Placed W) (h
   · split at hf <;> cases hf
     exact (hP.2 _).1
 
-theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Placed W) : ∀ r ∈ m.leasts, W r.ref := by
+theorem ModelV.counts_placed {m : ModelV T Int} (h : m.Placed W) : ∀ r ∈ m.counts, W r.ref := by
   intro r hr
-  simp only [ModelV.leasts, List.cons_append, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
+  simp only [ModelV.counts, List.cons_append, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
     List.nil_append] at hr
-  rcases hr with rfl | rfl | ⟨sc, hsc, hr⟩
-  · exact h.ref
-  · exact h.ref
-  · have hs := h.scopes sc hsc
-    have := hs.boundsRef
-    have := hs.exploreRef
-    have := hs.values
-    have := fun x hx => hs.except x hx
-    have := fun x hx => (hs.valuesExcept x hx).values
-    grind
+  obtain ⟨sc, hsc, rfl | ⟨c, hc, rfl⟩ | ⟨x, hx, hr⟩⟩ := hr
+  · exact (h.scopes sc hsc).boundsRef
+  · exact (h.scopes sc hsc).except c hc
+  · have := (h.scopes sc hsc).values x hx
+    cases x <;> simp only [List.mem_singleton, List.not_mem_nil] at hr
+    subst hr
+    exact this
 
 theorem ModelV.scopeFor_placed {m : ModelV T Int} (h : m.Placed W) {service : String} {data : Ty} {f : ModelFinding}
     (hf : m.scopeFor service data = .error f) : W f.ref := by
@@ -194,7 +189,7 @@ theorem ModelV.scopeFor_placed {m : ModelV T Int} (h : m.Placed W) {service : St
 theorem ScopeV.boundsAt_placed {N : Type} {sc : ScopeV T N} {d : Ty} (hd : sc.data = d)
     (h : ∀ x ∈ sc.except, W x.ref) :
     ∀ x ∈ (sc.boundsAt hd).except, W x.ref := by
-  obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _⟩ := sc
+  obtain ⟨_, data, _, except, _, _, _, _⟩ := sc
   subst hd
   exact h
 
@@ -203,7 +198,7 @@ theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : 
   intro f hf
   simp only [ModelV.illegal, List.mem_append, List.mem_map, List.mem_filter, List.mem_flatMap] at hf
   rcases hf with (⟨r, hr, rfl⟩ | ⟨sc, hsc, rfl⟩) | ⟨v, -, hf⟩
-  · exact ModelV.leasts_placed h r (FlooredNumber.mem_of_below hr)
+  · exact ModelV.counts_placed h r (CountNumber.mem_of_negative hr)
   · exact (h.scopes sc hsc.1).ref
   · split at hf
     · rename_i hs
@@ -212,10 +207,8 @@ theorem ModelV.illegal_placed {spec : UnresolvedSpec T} {m : ModelV T Int} (h : 
     · rename_i sc hd hs
       have hs := h.scopes sc (ModelV.scopeFor_mem hs)
       have hb := ScopeV.boundsAt_placed hd fun x hx => hs.except x hx
-      simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_filterMap] at hf
-      rcases hf with (⟨vs, hvs, rfl⟩ | ⟨vs, hvs, rfl⟩) | (⟨⟨n, pl⟩, hx, rfl⟩ | ⟨⟨c, n⟩, hx, hf⟩) | ⟨pl, hx, rfl⟩
-      · exact (hs.valuesExcept vs hvs.1).ref
-      · exact (hs.valuesExcept vs (mem_of_laterDups hvs)).ref
+      simp only [List.mem_append, List.mem_map, List.mem_filterMap] at hf
+      rcases hf with (⟨⟨n, pl⟩, hx, rfl⟩ | ⟨⟨c, n⟩, hx, hf⟩) | ⟨pl, hx, rfl⟩
       · obtain ⟨⟨c, n⟩, hc, hn⟩ := List.mem_filterMap.1 (mem_of_laterDups hx)
         obtain ⟨_, -, hn⟩ := Option.map_eq_some_iff.1 hn
         obtain ⟨-, rfl⟩ := Prod.mk.inj hn

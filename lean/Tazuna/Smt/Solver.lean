@@ -32,7 +32,8 @@ def Z3.verified (path : String) : IO Z3 := do
 
 structure Solver where
   z3 : Z3
-  /-- z3's `rlimit` per question; 0 would mean none, so it is positive. -/
+  /-- z3's `rlimit` per question, which counts z3's work and not its time, so a slower machine gives up at the same
+  point; 0 would mean none, so it is positive. -/
   resourceLimit : { n : Nat // 0 < n } := ⟨50000000, by decide⟩
   /-- z3's random seeds, fixed so the same script gets the same answer, model included, on every run (Boogie sets
   the same two options). -/
@@ -60,7 +61,7 @@ def Solver.drain (s : Solver) : IO Unit := do
     IO.sleep 5
 
 def overranMessage : String :=
-  "a solver question ran past the ten-minute safety net on this machine; lower the model's resource_limit"
+  "a solver question ran past the ten-minute safety net on this machine; run fewer at once with --jobs, or shrink the model's bounds"
 
 /-- Kills every running question and starts no other, and returns once their z3s and scripts are gone. -/
 def Solver.stop (s : Solver) : IO Unit := do

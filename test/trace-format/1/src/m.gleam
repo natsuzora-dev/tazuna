@@ -225,39 +225,11 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(
-          ints: [1],
-          strings: ["a"],
-          dates: [date.from_epoch_day(1)],
-          outside_ids: 0,
-        ),
-        except: [
-          tazuna.values_for(
-            of: tazuna.query_input(is_first()),
-            values: tazuna.values(
-              ints: [],
-              strings: [],
-              dates: [],
-              outside_ids: 1,
-            ),
-          ),
-          tazuna.values_for(
-            of: tazuna.topic_input(tick()),
-            values: tazuna.values(
-              ints: [1],
-              strings: [],
-              dates: [],
-              outside_ids: 0,
-            ),
-          ),
-        ],
-      ),
+      values: [],
     ),
   ])
 }

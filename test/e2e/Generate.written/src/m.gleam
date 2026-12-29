@@ -22,7 +22,7 @@ pub type Rejection {
   TooBig
 }
 
-/// 64 of the first with the model's numbers, more than generate tries for one step.
+/// More of the first than generate tries for one step.
 pub type Mark {
   At(row: Int, column: Int)
   Nowhere
@@ -220,25 +220,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(7)],
-        values: tazuna.values(ints: [2], strings: [], dates: [], outside_ids: 0),
-        except: [
-          tazuna.values_for(
-            of: tazuna.command_input(mark()),
-            values: tazuna.values(
-              ints: [2, 3, 4, 5, 6, 7, 8, 9],
-              strings: [],
-              dates: [],
-              outside_ids: 0,
-            ),
-          ),
-        ],
-      ),
+      values: [],
     ),
   ])
 }

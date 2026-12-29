@@ -226,8 +226,6 @@ structure ModelParts (s : SpecParts) where
   model : Ir.ModelV s.load.program Nat
   /-- Each service's one scope, of its data type. -/
   scope : ∀ v ∈ s.checked.spec.services, { sc : Ir.ScopeV s.load.program Nat // sc.data = v.data }
-  /-- The solver's limit is positive: check found the model's `resource_limit` at least its floor, 1. -/
-  resourceLimitPos : 0 < model.resourceLimit
   /-- Each service of the spec at its scope's bounds, in the spec's order, as check built it. -/
   services : List (CheckedService s.checked)
 
@@ -251,18 +249,11 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
       exact Ir.ModelV.scopeFor_ok hm hu hs)
   let scope : ∀ v ∈ c.spec.services, { sc : ScopeV s.load.program Nat // sc.data = v.data } := fun v hv =>
     ⟨(found v hv).1.1.toNat, (found v hv).1.2⟩
-  have hsc : ∀ v hv, (found v hv).1.1.Placed places.Writes := fun v hv =>
-    hmr.scopes _ (Ir.ModelV.scopeFor_mem (found v hv).2)
   let bounds : ∀ v ∈ c.spec.services, BoundsV s.load.program Nat v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
   let services ← Refusal.all (c.spec.services.zipIdx.attach.map fun ⟨(v, _), hi⟩ =>
     let at_pos := List.mk_mem_zipIdx_iff_getElem?.1 hi
     checkService c places.at name U at_pos (bounds v (List.mem_of_getElem? at_pos)))
-  let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-    (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
-      ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
-        (fs.map fun (path, l) => (path, l.name))⟩
-  unless missing.isEmpty do throw missing
-  return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm), services⟩
+  return ⟨m.toNat, scope, services⟩
 
 def checkSpec (j : Trace.Wire) (root : String) : Except Refusal SpecParts := do
   let s ← specLoadOf j root

@@ -1,0 +1,4 @@
+{"format":1,"service":"shop"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"record_field","payload":60}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Done":{}}}

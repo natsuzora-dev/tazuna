@@ -5,8 +5,8 @@ namespace Tazuna.Ir
 inductive Dsl where
   | spec | service | command | query | ownCommand | ownQuery | callers | machine | lateness | reaction | external
   | externalCommand | externalQuery | topic | declared | request | subscription
-  | model | scope | values | valuesFor | bounds | bound | deadline | fresh | closure | requestClosure
-  | anyService | timers | inputKind | explore | rule
+  | model | scope | values | bounds | bound | deadline | fresh | closure | requestClosure
+  | anyService | timers | rule
 deriving Repr, DecidableEq, Inhabited
 
 enum_list Dsl
@@ -42,9 +42,8 @@ def decl : Dsl → String × List String × String
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove and explore check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "What prove and explore look at in one service: the bounds of its collections, and what the inputs of explore are made of.")
-  | .values => ("Values", [], "The values `explore` tries for an input's fields besides their boundaries, by leaf type.")
-  | .valuesFor => ("ValuesFor", ["data"], "The values `explore` tries for one input kind of a service, in place of the scope's.")
+  | .scope => ("Scope", [], "What prove and explore look at in one service: the bounds of its collections, and values its inputs take besides those tazuna always tries.")
+  | .values => ("Values", [], "Values of one type that `explore` and `generate` try besides those they always try: `ints`, `strings`, `dates` or `outside_ids` makes one.")
   | .bounds => ("Bounds", ["data"], "The most items each collection of a service's state and inputs holds in what prove considers.")
   | .bound => ("Bound", ["data"], "At most how many items one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`) or a machine's table of instances (`instances_bound`).")
   | .deadline => ("Deadline", ["data", "event"], "After one event, another within a time, by a due time the data keeps.")
@@ -57,11 +56,8 @@ def decl : Dsl → String × List String × String
       "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
   | .timers => ("Timers", ["data", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
-  | .explore => ("Explore", ["data"], "What the inputs `explore` and `generate` try in one service are made of: the advances of the clock and the values of the inputs' fields.")
   | .rule => ("Rule", ["subject"],
       "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")
-  | .inputKind => ("InputKind", ["data"],
-      "A kind of input a service takes, as `values_for` names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.")
 
 def name (k : Dsl) : String := (decl k).1
 

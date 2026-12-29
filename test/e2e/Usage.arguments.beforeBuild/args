@@ -1,5 +1,6 @@
 check m --bogus
-verify m traces --model a --model a
+verify m traces --model a
+prove m --model a --model a
 prove m --model
 explore m
 prove --jobs 2

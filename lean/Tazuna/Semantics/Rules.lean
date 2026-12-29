@@ -63,55 +63,33 @@ inductive Illegal where
   and inputs within the bounds: of no run that starts from such data, of no step that starts such an instance, and of no
   request such a caller makes. -/
   | pastBounds
-  /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
-  `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, and in a scope `bounds`'
-  `max_items`, a `bound`'s `max_items`, and the `outside_ids` of a `values` below 0, and
-  each of explore's `advances` below 1. A bound of no slots, a due time before its trigger or an
-  advance back in time means nothing, and an advance of no time or a limit of no work
-  would read as a verdict. -/
+  /-- A number the spec or a model writes that counts something is below 0: in the spec, the service's `cascade_limit`, a machine's
+  `late_by_at_most` and a deadline's `within`; in a model, a `max_items` of `bounds`, `bound` or `instances_bound`, and
+  `outside_ids`. A bound of fewer than no items or a due time before its trigger means nothing. -/
   | minimum
   /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
   have: none of that name, or one of that name with another data type. -/
   | scopePerService
-  /-- A setting of a scope names what its service does not have: a `values_for` names no input kind of the service, or
-  an `instances_bound` names no machine of it. -/
+  /-- An `instances_bound` names a machine that the scope's service does not have. -/
   | notInService
-  /-- One scope holds two `values_for` of one input kind or two bounds of one collection. -/
-  | duplicateSetting
+  /-- One scope holds two bounds of one collection. -/
+  | duplicateBound
   /-- A `bound`'s function is not `fn(d) { d.field }` for a field of the data, or the field is no table, bag or list. -/
   | boundField
-  /-- A model leaves an input kind of a service with a field that explore puts no value in. -/
-  | valuesMissing
 deriving Repr, DecidableEq
 
 namespace Illegal
 
 enum_table Illegal
 
-/-- Whether the rule is a model's: its line names the model. -/
-def ofModel : Illegal → Bool
-  | .pastBounds | .scopePerService | .notInService | .duplicateSetting | .boundField | .valuesMissing => true
-  | _ => false
-
 end Illegal
 
-/-- The least value a number the spec or a model writes may take. -/
-inductive Floor where
-  | zero
-  | one
-
-def Floor.int : Floor → Int
-  | .zero => 0
-  | .one => 1
-
-/-- A number the spec or a model writes, with the construct that writes it and the name the DSL gives it. -/
-structure FlooredNumber where
+/-- A number the spec or a model writes that counts something, so it is not below 0, with the construct that writes it
+and the name the DSL gives it. -/
+structure CountNumber where
   ref : NodeRef
   name : String
   value : Int
-  floor : Floor
-
-def FlooredNumber.least (r : FlooredNumber) : Int := r.floor.int
 
 /-- What a name is one of within, for `Illegal.duplicateName`. -/
 inductive NameScope where
@@ -148,13 +126,6 @@ inductive TypeRole where
 deriving DecidableEq, Repr
 
 ctor_names TypeRole
-
-/-- A scope's setting, for `Illegal.notInService` and `Illegal.duplicateSetting`. -/
-inductive ScopeSetting where
-  | bound | valuesFor | instancesBound
-deriving DecidableEq, Repr
-
-ctor_names ScopeSetting
 
 /-- Why `Illegal.scopePerService` refuses a model. -/
 inductive ScopeCause where
@@ -205,13 +176,13 @@ inductive Broken where
   | rejectionType (of : DeclKind) (name : String)
   | initialInstances (service machine : String)
   | initialInvariant (service : String) (rules : List String)
-  | minimum (number : String) (value : Int) (least : Floor)
+  | minimum (number : String) (value : Int)
 
 inductive ModelBroken where
-  | minimum (number : String) (value : Int) (least : Floor)
+  | minimum (number : String) (value : Int)
   | scopePerService (service : String) (cause : ScopeCause)
-  | notInService (service : String) (setting : ScopeSetting)
-  | duplicateSetting (service : String) (setting : ScopeSetting)
+  | notInService (service machine : String)
+  | duplicateBound (service : String)
   | boundField (service : String)
 
 structure Finding where
@@ -633,14 +604,14 @@ end
 end
 
 /-- A definition names only earlier ones, so one pass from the last to the first marks them all. -/
-def Program.reachedFrom (T : Program) {s : Signature} (root : T.At T.size s) : Vector Bool T.size :=
+def Program.reachedFrom (T : Program) (roots : List (Fin T.size)) : Vector Bool T.size :=
   (List.finRange T.size).foldr (fun k marks =>
       if marks[k.1]'k.2 then
         let e := T.code.body k k.2
         let marks := e.globals.foldl (fun m g => m.set g.2.found.place true (Nat.lt_trans g.2.found.place_lt k.2)) marks
         e.sites.foldl (fun m r => m.set r.site.found.place true (Nat.lt_trans r.site.found.place_lt k.2)) marks
       else marks)
-    ((Vector.replicate T.size false).set root.place true root.place_lt)
+    (roots.foldl (fun marks (k : Fin T.size) => marks.set k.1 true k.2) (Vector.replicate T.size false))
 
 def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size → Bool) : List PrimUse :=
   let consts := T.code.consts
@@ -649,7 +620,7 @@ def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size �
 
 /-- The built-ins only a model function reaches are not the spec's. -/
 def Program.specPrimUses (T : Program) (spec : T.Global (.fn [] Ty.spec)) (want : Prim → Bool) : List PrimUse :=
-  let reached := T.reachedFrom spec.2
+  let reached := T.reachedFrom [⟨spec.2.place, spec.2.place_lt⟩]
   T.primUses want (reached[·])
 
 def Program.outsideNames (T : Program) (spec : T.Global (.fn [] Ty.spec)) : List (Option Str) :=
@@ -691,21 +662,14 @@ def ServiceIn.lists {O N : Type} (v : ServiceIn T O N) (h : HandleSite) : Bool :
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
   | .command .. | .query .. | .external _ => true
 
-def FlooredNumber.below (rows : List FlooredNumber) : List FlooredNumber :=
-  rows.filterMap fun r => if r.value < r.least then some r else none
+def CountNumber.negative (rows : List CountNumber) : List CountNumber := rows.filter (·.value < 0)
 
-theorem FlooredNumber.floors_of_below {rows : List FlooredNumber} (h : FlooredNumber.below rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
-  intro r hr
-  have := List.filterMap_eq_nil_iff.1 h r hr
-  simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
-  omega
-
-def UnresolvedService.leasts (v : UnresolvedService T) : List FlooredNumber :=
-  ⟨v.ref, "cascade_limit", v.cascadeLimit, .zero⟩ ::
+def UnresolvedService.counts (v : UnresolvedService T) : List CountNumber :=
+  ⟨v.ref, "cascade_limit", v.cascadeLimit⟩ ::
     (v.machines.filterMap fun m => match m.timers with
-      | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
+      | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b⟩
       | _ => none) ++
-    v.deadlines.map fun r => ⟨r.ref, "within", r.within, .zero⟩
+    v.deadlines.map fun r => ⟨r.ref, "within", r.within⟩
 
 structure ServiceFindings where
   inits : List Finding
@@ -799,7 +763,7 @@ def UnresolvedService.findings {T : Program} (v : UnresolvedService T) : Service
     some ⟨c.ref, .rejectionType .ownCommand c.name⟩
   let keys := v.machines.filterMap fun m => if m.key.orderable T then none else
     some ⟨m.ref, .machineKey v.name m.name⟩
-  let minimums := (FlooredNumber.below v.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
+  let minimums := (CountNumber.negative v.counts).map fun r => ⟨r.ref, .minimum r.name r.value⟩
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.ref, .key, m.name⟩ : TypeAt)).filterMap
     fun x => if x.ty.keysKeyable T then none else some ⟨x.ref, .tableKey x.role x.name⟩
   { inits, initialInvariants, names, subscriptionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, tableKeys }
@@ -875,35 +839,12 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
     (hr : r ∈ rules) : r f = [] :=
   List.flatMap_eq_nil_iff.1 h r hr
 
-def UnresolvedService.inputKind {d e c : Ty} (v : UnresolvedService T) : DeclaredV T d e c → Bool
-  | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
-  | decl@(.command _) | decl@(.query _) => v.declarations.any (·.key.same decl.key)
-  | decl => decl.externalHandle?.any fun x => v.declared.any (·.2 == x)
-
-def DeclKind.named (k : DeclKind) : Option String → String → String
-  | some o, n => s!"{k.text} {o}.{n}"
-  | none, n => s!"{k.text} {n}"
-
-/-- The owner of the input kind a `values_for` names, read from the service's subscriptions (each owner by `own`) or
-what it may request of the externals; none for a command or query of the service's own, or a kind it does not
-take. -/
-def ValuesForV.ownerBy {O M N : Type} (v : ServiceIn T O M) (own : O → Option String) (vs : ValuesForV T N) : Option String :=
-  match vs.input with
-  | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (own ·.declaredBy)
-  | d => d.externalHandle?.bind fun x => (v.declared.find? (·.2 == x)).map (·.1)
-
-def ValuesForV.owner {N : Type} (v : ServiceV T) (vs : ValuesForV T N) : Option String := vs.ownerBy v some
-
-def ValuesForV.text {N : Type} (v : UnresolvedService T) (vs : ValuesForV T N) : String :=
-  vs.input.kind.named (vs.ownerBy v id) vs.input.name
-
-def ModelV.leasts (m : ModelV T Int) : List FlooredNumber :=
-  ⟨m.ref, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.ref, "try_limit", m.tryLimit, .one⟩ ::
-    m.scopes.flatMap fun sc =>
-    [⟨sc.boundsRef, "max_items", sc.maxItems, .zero⟩] ++
-      sc.except.map (fun c => ⟨c.ref, "max_items", c.maxItems, .zero⟩) ++
-      sc.advances.zipIdx.map (fun (w, k) => ⟨sc.exploreRef, s!"advances[{k + 1}]", w, .one⟩) ++
-      (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.ref, "outside_ids", vs.outsideIds, .zero⟩)
+def ModelV.counts (m : ModelV T Int) : List CountNumber :=
+  m.scopes.flatMap fun sc =>
+    [⟨sc.boundsRef, "max_items", sc.maxItems⟩] ++ sc.except.map (fun c => ⟨c.ref, "max_items", c.maxItems⟩) ++
+      sc.values.flatMap fun
+        | .outsideIds n ref => [⟨ref, "outside_ids", n⟩]
+        | .ints _ | .strings _ | .dates _ => []
 
 /-- The one scope the model gives the service named `service`, of its data type `data`, or why there is none. -/
 def ModelV.scopeFor (m : ModelV T Int) (service : String) (data : Ty) : Except ModelFinding { sc : ScopeV T Int // sc.data = data } :=
@@ -931,43 +872,27 @@ variable {T : Program}
 
 def ModelV.illegal (spec : UnresolvedSpec T) (m : ModelV T Int) : List ModelFinding :=
   let services := spec.services.map (·.name)
-  let limit := (FlooredNumber.below m.leasts).map fun r => ⟨r.ref, .minimum r.name r.value r.floor⟩
+  let limit := (CountNumber.negative m.counts).map fun r => ⟨r.ref, .minimum r.name r.value⟩
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     ⟨sc.ref, .scopePerService sc.service .unknown⟩
   let perService := spec.services.flatMap fun (v : UnresolvedService T) =>
     match m.scopeFor v.name v.data with
     | .error f => [f]
     | .ok ⟨sc, hd⟩ =>
-      let values := (sc.valuesExcept.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          ⟨vs.ref, .notInService v.name .valuesFor⟩) ++
-        (laterDups (·.text v) sc.valuesExcept).map fun vs => ⟨vs.ref, .duplicateSetting v.name .valuesFor⟩
       let b := sc.boundsAt hd
       let fields := collectionFields T v.data
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
-      let boundFindings := (laterDups (·.1) ((b.except.zip named).filterMap fun (c, n) => n.map (·, c.ref))).map
-          (fun (_, pl) => ⟨pl, .duplicateSetting v.name .bound⟩) ++
+      (laterDups (·.1) ((b.except.zip named).filterMap fun (c, n) => n.map (·, c.ref))).map
+          (fun (_, pl) => ⟨pl, .duplicateBound v.name⟩) ++
         ((b.except.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
-          | .instances .. => ⟨c.ref, .notInService v.name .instancesBound⟩
+          | .instances m _ _ => ⟨c.ref, .notInService v.name m⟩
           | _ => ⟨c.ref, .boundField v.name⟩)) ++
         sc.notCollections.map fun pl => ⟨pl, .boundField v.name⟩
-      values ++ boundFindings
   limit ++ unknown ++ perService
 
-theorem ModelV.floors_of_illegal {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.illegal spec = []) :
-    ∀ r ∈ m.leasts, r.least ≤ r.value := by
-  simp only [ModelV.illegal] at h
-  exact FlooredNumber.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
-
 end
-
-theorem ModelV.resourceLimit_pos {m : ModelV T Int} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) :
-    0 < m.toNat.resourceLimit := by
-  have := hf _ List.mem_cons_self
-  simp only [FlooredNumber.least, Floor.int] at this
-  simp only [ModelV.toNat]
-  omega
 
 theorem ModelV.scopeFor_ok {T : Program} {spec : UnresolvedSpec T} {m : ModelV T Int} (h : m.illegal spec = []) {v : UnresolvedService T}
     (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v.name v.data = .error f) : False := by

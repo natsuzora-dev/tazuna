@@ -16,8 +16,8 @@ open Tazuna.Ir Tazuna.Ir.Step
 /-- The steps a run goes on from a kept state: enough to set up a new row, few enough to come back to other states. -/
 def runSteps : Nat := 20
 
-/-- The most inputs of one kind tried for a step. -/
-def inputsTried : Nat := 16
+/-- The inputs of one kind drawn for a step. -/
+def inputsTried : Nat := 8
 
 /-- A service's walk ends after so many turns that met no target first: half of them loses targets that need long runs. -/
 def quietTurns : Nat := 8000
@@ -92,7 +92,7 @@ def Walk.keep (p : Walk v) (s : Kept v) (rows : List Row) : Walk v :=
 
 def Walk.start (v : ServiceV T) : Walk v :=
   let n := Node.init v
-  Walk.keep {} ⟨n, []⟩ n.rows
+  Walk.keep {} ⟨n, []⟩ (n.rows)
 
 def Walk.pick : StateT (Walk v) Random (Option (Start v)) := do
   let p ← get
@@ -120,9 +120,9 @@ def trimmed (since : List (TakenAt v)) (new : List Row) : Option (Kept v) := do
   let keeps (a : Attempt v) : Bool := a.choice.any fun c =>
     let rows := c.next.rows
     new.all rows.contains
-  let path := shorten g.written keeps start.node 1 since
+  let path := shorten g.limits keeps start.node 1 since
   let (n, x) ← path.head?
-  return ⟨(← (← attemptAt g.written n x).choice).next, path ++ start.path⟩
+  return ⟨(← (← attemptAt g.limits n x).choice).next, path ++ start.path⟩
 
 def Ran.meet (r : Ran v) (n : Node v) (since : List (TakenAt v)) (a : Attempt v) : Ran v :=
   { r with met := a.targets.foldl (init := r.met) fun met t =>
@@ -132,7 +132,7 @@ def Ran.meet (r : Ran v) (n : Node v) (since : List (TakenAt v)) (a : Attempt v)
 def Ran.keep (r : Ran v) (n : Node v) (since : List (TakenAt v)) (a : Attempt v) : Ran v :=
   match a.move.result.outcome, a.move.next with
   | .accepted, some next =>
-    let new := next.rows.filter (!p.holds ·)
+    let new := (next.rows).filter (!p.holds ·)
     if new.all fun row => r.kept.any (·.2.contains row) then r else
     match trimmed g start ((n, a.input) :: since) new with
     | some s => { r with kept := (s, s.node.rows) :: r.kept }
@@ -160,13 +160,13 @@ def Start.run (s : Start v) : Ran v :=
 
 /-- The run, first input first, without what its last step does not need to show the target. -/
 def shortRun (t : Target) (path : List (TakenAt v)) : List (Input v) :=
-  (shorten g.written (·.targets.contains t) (Node.init v) (path.length / 2) path).reverse.map (·.2)
+  (shorten g.limits (·.targets.contains t) (Node.init v) (path.length / 2) path).reverse.map (·.2)
 
 end
 
 /-- Walks the service until each of the `wanted` is met or `quietTurns` turns met no target first. `go` runs a round's
 runs, at the same time or not: what they bring back is joined in the order they were picked. -/
-def walk (v : ServiceV T) (wanted : List Target) (go : Walk v → List (Start v) → BaseIO (List (Ran v))) : BaseIO (Walk v) := do
+def walk {v : ServiceV T} (wanted : List Target) (go : Walk v → List (Start v) → BaseIO (List (Ran v))) : BaseIO (Walk v) := do
   let mut p := Walk.start v
   let mut seed : UInt64 := 1
   while wanted.any (!p.met.contains ·) && p.turns < p.lastFound + quietTurns do

@@ -33,24 +33,3 @@
    ])
  }
  
-@@ -144,8 +155,18 @@
-       bounds: tazuna.bounds(max_items: 1, except: []),
-       explore: tazuna.explore(
-         advances: [],
--        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
--        except: [],
-+        values: tazuna.values(ints: [7], strings: [], dates: [], outside_ids: 0),
-+        except: [
-+          tazuna.values_for(
-+            of: tazuna.topic_input(west.ping()),
-+            values: tazuna.values(
-+              ints: [],
-+              strings: ["x"],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ),
-+        ],
-       ),
-     ),
-   ])

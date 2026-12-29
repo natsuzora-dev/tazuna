@@ -280,7 +280,10 @@ def unresponded (lines : List (Nat × Line)) : Option Nat :=
   | some (n, .request ..) => some n
   | _ => none
 
-/-- The trace's verdict, with at most `tryLimit` tries to bind its names (the model's `try_limit`). The first binding that
+/-- The most tries `verify` makes on one trace, a try deciding one id where a line needs it. -/
+def tryLimit : Nat := 100000
+
+/-- The trace's verdict, with at most `tryLimit` tries to bind its names. The first binding that
 faults at an unresponded last request ends the search, as no binding passes. -/
 def replayAt [Runnable v] (tryLimit : Nat) (lines : List (Nat × Line)) : Verdict :=
   (readFrom v (unresponded lines) tryLimit (State.init v) {} lines).1

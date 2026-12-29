@@ -36,7 +36,7 @@ The command `prove` runs the first stage. The command `explore` runs both, the s
 
 `explore` looks for a run for each target that is past the bounds or unsettled.
 
-A command prints one `Target` line per target, after its `Explore.coverage` lines.
+A command prints one `Target` line per target, after its `Explore.tried` lines.
 The line's kind is the answer, with the exit code in brackets:
 
 | Target | no run exists, as `prove` showed | `explore` found a run | neither |
@@ -95,9 +95,9 @@ It shortens each run it finds.
 Before a line names a run, the run is run again from the initial state: that the last step of this run breaks or reaches the target is proved.
 
 What `explore` did not find, it says nothing about: it does not try every run of any length, so it can miss a run, a short one too.
-The `turns` of the target's line and of the `Explore.coverage` line count the turns it took.
-The doc comments of `explore` and `values` say which values each input takes, and the `Explore.coverage` line lists each field's values, by where each comes from, under the scope's `values`.
-`explore` goes on from no state past the bounds, as no verdict speaks of such a state.
+The `turns` of the target's line and of the `Explore.tried` line count the turns it took.
+The doc comment of `scope` says which values each input takes, and the `Explore.tried` line lists them under `values`, by the type of the field. Half of the time a field takes a value of its type that the data or a machine holds instead, which no line lists. Nor does one list the lengths of time that the service writes, or a date or an instant moved by what it writes.
+`explore` goes on from no state past the bounds, as no verdict speaks of such a state. Nor does it go on from one that holds a number past 2^53 or a text of more than 10,000 characters, unless the service or the model writes one as large: a service that squares a number of its data would else make numbers without end.
 It never stops by wall time, and its choices follow from the spec and the model alone.
 
 Before it looks for a target, `explore` runs the inputs of each target's file in `examples/generated/` that an earlier run left.
@@ -117,7 +117,7 @@ The `taken` of the `Generate.written` line counts what the files hold.
 Its `left` lists what an input tried would have given and no run took, and its `kindsNotTaken` the input kinds that no run took.
 `left` holds only what was tried and not taken. A pair of kinds in neither `taken` nor `left` never came up, and no line names it.
 None of this says that no run can show what is missing. Another `--seed` gives other runs, and [Limits](#limits) says where else to look.
-It is proved that each file is the text of a trace that `verify`'s comparison with the spec passes, unless the comparison reaches the model's `try_limit`. What the line counts and lists is not proved.
+It is proved that each file is the text of a trace that `verify`'s comparison with the spec passes, unless the comparison uses up its limit of tries. What the line counts and lists is not proved.
 
 ## The assumptions a line prints
 
@@ -161,8 +161,8 @@ A run exits with the code of its worst line, in the order `internal`, `cannotRun
 | `unit` | A line is about | Kinds |
 | --- | --- | --- |
 | `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `System.error`, `Build.failed` |
-| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Restricted.typeAlias`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.nameNotLiteral`, `Illegal.notFunctionBody`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notPlain`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.pastBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
-| `service` | one service, `service` | `Check.passed`, `Explore.coverage`, `Generate.written` |
+| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Restricted.typeAlias`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.nameNotLiteral`, `Illegal.notFunctionBody`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notPlain`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.pastBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateBound`, `Illegal.boundField` |
+| `service` | one service, `service` | `Check.passed`, `Explore.tried`, `Generate.written` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
 | `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.malformed`, `Verify.undecided` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
@@ -174,7 +174,7 @@ What a line of `prove` or `explore` says depends on the spec, the model, the eng
 A line of `explore` also depends on the files in `examples/generated/`: a run they hold can settle a target that `explore` would miss without it.
 Delete the directory first for lines that depend on nothing an earlier run left.
 The Z3 version counts because the values that Z3 gives decide which further scripts the engine sends.
-`--only` chooses which targets a run judges and changes none of their lines, but the `turns` of an `Explore.coverage` line count only the turns taken for those targets.
+`--only` chooses which targets a run judges and changes none of their lines, but the `turns` of an `Explore.tried` line count only the turns taken for those targets.
 No line depends on `--jobs`, on the machine's speed, or on the cache.
 What `generate` writes, its line and its files, depends on the spec, the model, `--seed` and the engine, and starts no Z3.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
@@ -182,7 +182,7 @@ It names a declared type with its module, so moving a type to another module can
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
 A solver still running after ten minutes on one question ends the run in a `System.error` line, so no run hangs and no verdict rests on wall time.
-A lower `resource_limit` in the model keeps questions within it.
+Fewer questions at once (`--jobs`) or smaller bounds keep questions within it.
 
 ## Each run checks the engine and z3
 
@@ -275,11 +275,11 @@ Everything between them is proved or checked.
 
 This section lists everything tazuna does not check or does not prove.
 
-- `explore` reads a field's boundaries off the spec's source, from the comparisons that the doc comment of `values` describes. A computed value, such as `bag.size(input.lines) >= 1`, gets no boundaries, so list the values it needs in `tazuna.values`.
+- `explore` takes the values of its inputs from what the service's code writes and what its state holds, as the doc comment of `scope` describes. A value that only a computation from an input or the state gives is none of them, such as 21 where a rule says `n * 2 != 42`, or one more than the last number. List it in the scope's `values`: `[tazuna.ints([21])]`. Nor does it read what a waiting request carries, so it can miss a run where an answer must repeat an amount that only the request holds.
 - Each service is checked alone, and a subscribed event may hold [any value of its type](concepts.md#what-comes-from-outside-is-any-value). No line checks that what one service publishes matches what another expects, nor any property that spans services.
 - `explore` tries a choice of runs, never all of them. A target it found no run for may still have one. An edit of the spec changes what it picks, so without the files of `examples/generated/` it can miss a run it found before. For an output kind that it finds no run for, write the run by hand as an example.
 - `explore` sees that one value is new, not that a combination of values is. A rule that breaks only where certain values stand together can be missed in a small service too: four numbers that are 3, 6, 5 and 4 at the same time, or a session that began three hours ago and was renewed a moment ago.
-- The times `explore` tries come from the instants the state holds and the lengths of time the spec and the model write. A run that needs another time, such as one between two stored due times, needs a length in `advances`.
+- The times `explore` tries come from the instants the state holds and the lengths of time the service writes, and from the present and one day later. `explore` can miss a run that needs another time, such as one between two stored due times, and no setting adds a time.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.error`, a tazuna bug.
 - No stage judges a run with a step past the model's bounds.
 - No command says that a target has no run of up to some length. Only `prove` shows that no run exists, at any length.

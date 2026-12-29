@@ -30,16 +30,21 @@ is a new row. -/
 def counted (place : UInt64) (shapes : List UInt64) : List Row :=
   (sortOnce (· ≤ ·) shapes).map fun s => ⟨place, mix s [(shapes.count s).toUInt64]⟩
 
+/-- What tells apart two distances of a time from now: whether it is before or after it, and how far, in doublings. By the
+millisecond, the clock alone would make each state new. -/
+def distance (d : Int) : UInt64 := mix (if d < 0 then 1 else 2) [if d == 0 then 64 else d.natAbs.log2.toUInt64]
+
+#guard [2, 3, 1000, 1023, -2, 0].map (distance · == distance 2) == [true, true, false, false, false, false]
+
 /-- The shape and the rows of a value that stands at the place in a state of the time `now`. Its shape is its
 constructors, booleans and buckets of numbers, all together. Every other leaf is a row by itself, a number too, so that
-one more is a new row; an instant is its distance from `now`, as the clock would make each one new at every step. The
-items of a collection share one place. -/
+one more is a new row; an instant is its `distance` from `now`. The items of a collection share one place. -/
 def rowsIn (T : TypeTable) (now : Int) : (t : Ty) → t.den0 T → (place : UInt64) → UInt64 × List Row
   | .bool, b, _ => (if (show Bool from b) then 1 else 2, [])
   | .int, n, place => (mix 3 [bucket (show Int from n)], [⟨place, hash (show Int from n)⟩])
   | .str, s, place => (0, [⟨place, hash (show Str from s).1⟩])
   | .span, d, place | .point .day, d, place => (0, [⟨place, hash (show Int from d)⟩])
-  | .point .ms, at_, place => (0, [⟨place, hash ((show Int from at_) - now)⟩])
+  | .point .ms, at_, place => (0, [⟨place, distance ((show Int from at_) - now)⟩])
   | .id, i, place => (0, [⟨place, hash (show IdV from i)⟩])
   | .bag t, xs, place | .list t, xs, place => items place ((show List (t.den0 T) from xs).map (rowsIn T now t))
   | .table k w, z, place => items place (z.1.map fun e => (parts 0 · [rowsIn T now k e.1, rowsIn T now w e.2]))

@@ -90,7 +90,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
     ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
-    ``Tazuna.Explore.Cmp.flip_holds, ``Tazuna.Explore.Limit.ints_sides,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b

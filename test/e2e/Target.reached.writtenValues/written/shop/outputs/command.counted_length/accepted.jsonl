@@ -1,0 +1,4 @@
+{"format":1,"service":"shop"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"counted_length","payload":"aaaaaaaaaaaaaaaaaaaa"}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Done":{}}}

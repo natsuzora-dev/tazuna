@@ -20,24 +20,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  limited(50_000_000)
-}
-
-/// z3 answers no question within this limit.
-pub fn no_answer() -> tazuna.Model {
-  limited(1)
-}
-
-fn limited(resource_limit: Int) -> tazuna.Model {
-  tazuna.model(resource_limit:, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(5)],
-        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

@@ -1,8 +1,7 @@
-import Tazuna.Explore.Leaves
-import Tazuna.Semantics.Bounded
-import Tazuna.Explore.Boundary
-import Tazuna.Explore.Times
+import Tazuna.Explore.CodeValues
+import Tazuna.Explore.Draws
 import Tazuna.Ir.Literal
+import Tazuna.Semantics.Bounded
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Deadline
 import Tazuna.Trace.Run
@@ -36,38 +35,112 @@ def sortOnce {α : Type} [BEq α] (le : α → α → Bool) (xs : List α) : Lis
 
 def sortIds (xs : List IdV) : List IdV := sortOnce IdV.le xs
 
-structure Tries (T : Signatures) where
-  scope : ScopeV T Nat
-  named : List Str
-  spans : List Int
-  limits : List (DeclKind × String × List (Place × Limit))
+def around (points : List Int) : List Int := sortOnce (· ≤ ·) (points.flatMap fun t => [t - 1, t, t + 1])
 
-def valuesOf (v : ServiceV T) (sc : ScopeV T Nat) (kind : DeclKind) (owner : Option String) (name : String) : ValuesV Nat :=
-  match sc.valuesExcept.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name with
-  | some vs => vs.values
-  | none => sc.values
+/-- Each of the points, and each moved on and back by each of the lengths. -/
+def moved (lengths points : List Int) : List Int := points ++ points.flatMap fun p => lengths.flatMap fun d => [p + d, p - d]
+
+def strLe (a b : Str) : Bool := decide (a.1 ≤ b.1)
+
+/-- The most characters of a text made for its length, and of one a run goes on from (`Limits.of`). -/
+def longestText : Nat := 10000
+
+/-- Texts of `n` characters, two of them unless there is only one. -/
+def textsOf (n : Nat) : List Str :=
+  let a (n : Nat) : String := "".pushn 'a' n
+  (match n with
+    | 0 => [""]
+    | n + 1 => [a (n + 1), a n ++ "b"]).filterMap Str.of?
+
+#guard [0, 1, 3].flatMap textsOf |>.map (·.1) |> (· == ["", "a", "b", "aaa", "aab"])
+
+/-- What the inputs of a service take besides what a state holds. Each list is in order and without repeats, so that how a
+spec or a model lists the values changes no run. -/
+structure InputValues where
+  ints : List Int
+  strs : List Str
+  /-- The lengths for which texts are made (`textsOf`). -/
+  lengths : List Nat
+  dates : List Int
+  durations : List Int
+  outsideNames : List Str
+  /-- How many outside ids are tried that the code does not name. -/
+  otherIds : Nat
+  /-- The lengths of time and the days that a time and a date of the state are moved by. -/
+  spans : List Int
+  days : List Int
+  /-- The most items of a collection. -/
+  items : Nat
+  texts : Thunk (List Str) := .mk fun _ => sortOnce strLe (strs ++ lengths.flatMap textsOf)
+
+/-- The values of the code, those the model lists and a few small ones. A rule that a number, a length or a date limits is
+told both ways by the numbers around the one written. -/
+def InputValues.of (v : ServiceV T) (sc : ScopeV T Nat) : InputValues :=
+  let code := v.codeValues
+  let ints := code.filterMap fun | .int n => some n | _ => none
+  let spans := sortOnce (· ≤ ·) (code.filterMap fun | .duration ms => some ms | _ => none)
+  let days := if v.usesPrim [.dateAddDays, .dateDaysBetween] then sortOnce (· ≤ ·) ints else []
+  let counts := if v.usesPrim [.length] then ((around ints).filterMap (·.toNat?)).filter (· ≤ longestText) else []
+  { ints := sortOnce (· ≤ ·) ([0, 1, 2] ++ around ints ++ sc.values.flatMap fun | .ints xs => xs | _ => [])
+    strs := sortOnce strLe (code.filterMap (fun | .text s => some s | _ => none) ++
+      sc.values.flatMap fun | .strings xs => xs | _ => [])
+    lengths := sortOnce (· ≤ ·) ([0, 1] ++ counts)
+    dates := sortOnce (· ≤ ·) ([0, 1] ++ around (moved days (code.filterMap fun | .date d => some d | _ => none)) ++
+      sc.values.flatMap fun | .dates xs => xs | _ => [])
+    durations := sortOnce (· ≤ ·) ([0, 1, 2] ++ (around spans).filter (0 ≤ ·))
+    outsideNames := sortOnce strLe (code.filterMap fun | .id (.named s) => some s | _ => none)
+    otherIds := 2 + (sc.values.map fun | .outsideIds n _ => n | _ => 0).sum
+    spans, days, items := sc.maxItems }
+
+/-- The `k`-th of the `otherIds` names, or one that many on where the code names it. -/
+def InputValues.otherName (values : InputValues) (k : Nat) : Str :=
+  let rec go : Nat → Nat → Str
+    | 0, k => Ir.nameStr k
+    | fuel + 1, k => if values.outsideNames.contains (Ir.nameStr k) then go fuel (k + values.otherIds) else Ir.nameStr k
+  go values.outsideNames.length k
+
+/-- One of the outside ids: those the state holds, those the code writes and the others. Draws which one and makes only
+that, since a model may ask for any number of them. -/
+def InputValues.outsideId (values : InputValues) (held : List Str) : Random IdV := do
+  let names := sortOnce strLe (held ++ values.outsideNames)
+  let k := (← draw) % (names.length + values.otherIds)
+  return .named (match names[k]? with
+    | some name => name
+    | none => values.otherName (k - names.length))
+
+/-- What a state may hold for a run to go on from it. -/
+structure Limits where
+  written : Written
+  number : Nat
+  text : Nat
+
+/-- The model's bounds, and 2^53 for a number and `longestText` for a text unless the code or the model writes a larger
+one. A service that multiplies a number of its data by itself, or puts a text after itself, would else make states that
+grow without end. JavaScript, where many an implementation runs, holds no larger whole number exactly. -/
+def Limits.of (written : Written) (values : InputValues) : Limits where
+  written := written
+  number := (values.ints ++ values.dates ++ values.durations).foldl (max · ·.natAbs) (2 ^ 53)
+  text := values.strs.foldl (max · ·.1.length) longestText
+
+def Limits.state (l : Limits) (s : State v) : Bool :=
+  l.written.state s && (stateParts tooLarge s).isEmpty
+where
+  tooLarge : (t : Ty) → t.den0 T → List Unit
+    | .int, n | .point _, n | .span, n => if (show Int from n).natAbs ≤ l.number then [] else [()]
+    | .str, s => if (show Str from s).1.length ≤ l.text then [] else [()]
+    | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .bag _, _ | .table .., _ | .id, _
+    | .dsl .., _ => []
+
+def inputTypes (v : ServiceV T) : List Ty :=
+  v.commands.flatMap (fun c => [v.caller, c.payload]) ++ v.queries.flatMap (fun q => [v.caller, q.payload]) ++
+    (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event)
 
 def IdV.isNamed : IdV → Bool
   | .named _ => true
   | .fresh .. => false
 
-def anonNames (named : List Str) (count : Nat) : List Str :=
-  let rec go : Nat → Nat → Nat → List Str
-    | 0, _, _ | _, 0, _ => []
-    | fuel + 1, n + 1, k =>
-      if named.contains (Ir.nameStr k) then go fuel (n + 1) (k + 1) else Ir.nameStr k :: go fuel n (k + 1)
-  go (count + named.length) count 0
-
-structure Drawn where
-  shown : List IdV
-  named : List IdV
-  /-- Made once, where an input that carries a time is tried. -/
-  instants : Thunk (List Int)
-
-def Drawn.ids (sc : Tries T) (d : Drawn) (count : Nat) : List IdV :=
-  d.shown ++ sortIds (d.named ++ (sc.named ++ anonNames sc.named count).map .named)
-
-def Node.held (n : Node v) : List Int :=
+/-- The instants the state holds, and those at which a timer or a deadline of it is due. -/
+def Node.instants (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i =>
     (timerOf s.data i).map (·.1)
@@ -75,178 +148,75 @@ def Node.held (n : Node v) : List Int :=
     | some b => insts.1.filterMap fun i => (timerOf s.data i).map (·.1 + b)
     | none => []
   let dues := (v.deadlines.zip n.watch).flatMap fun (deadline, trs) => trs.map fun (_, t) => t + (deadline.within : Int)
-  stateLeaves instantLeaf s ++ timers ++ bounds ++ dues
+  stateParts instantLeaf s ++ timers ++ bounds ++ dues
 
-def spread (spans refs : List Int) : List Int := refs ++ refs.flatMap fun r => spans.flatMap fun d => [r + d, r - d]
+def dayMilliseconds : Int := 86400000
 
-def around (points : List Int) : List Int := sortOnce (· ≤ ·) (points.flatMap fun t => [t - 1, t, t + 1])
-
-def Tries.lengths (sc : Tries T) : List Int := sc.spans ++ sc.scope.advances
-
-def Node.times (sc : Tries T) (n : Node v) : List Int := around (spread sc.lengths (n.state.now :: n.held))
-
-def Node.clockTimes (sc : Tries T) (n : Node v) : List Int :=
+/-- What the inputs take at the node. An id that the state holds is one that an out line showed, as an input may name no
+other. The waiting requests are read for ids alone. -/
+def Node.values (values : InputValues) (n : Node v) : ValuesAt T :=
+  let part (t : Ty) (x : t.den0 T) : List (Part T) := [⟨t, x⟩]
+  let parts := (partsIn v.data n.state.data ++ machineParts part n.state.machines).filter fun p =>
+    p.1 != .id && (readIn idLeaf p.1 p.2).all fun id => IdV.isNamed id || n.shown.contains id
+  let held := n.shown.map (⟨.id, ·⟩) ++ parts
+  let outside := (stateParts idLeaf n.state).filterMap fun | .named s => some s | .fresh .. => none
   let now := n.state.now
-  sortOnce (· ≤ ·) ((around (now :: sc.scope.advances.map (now + ·) ++ spread sc.lengths n.held)).map (max now))
-
-def Node.drawn (sc : Tries T) (n : Node v) : Drawn :=
-  ⟨n.shown, sortIds ((stateLeaves idLeaf n.state).filter IdV.isNamed), .mk fun _ => n.times sc⟩
-
-structure ValuePool (α : Type) where
-  boundaries : List α
-  model : List α
-
-def ValuePool.all {α : Type} [BEq α] (le : α → α → Bool) (s : ValuePool α) : List α :=
-  sortOnce le (s.boundaries ++ s.model)
-
-def ValuePool.of {α : Type} [BEq α] (le : α → α → Bool) (b m : List α) : ValuePool α :=
-  ⟨sortOnce le b, sortOnce le m⟩
-
-def strLe (a b : Str) : Bool := decide (a.1 ≤ b.1)
-
-def Tries.limitsOf (sc : Tries T) (kind : DeclKind) (name : String) : List (Place × Limit) :=
-  match sc.limits.find? fun (k, n, _) => k == kind && n == name with
-  | some (_, _, ls) => ls
-  | none => []
-
-def intPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValuePool Int :=
-  ValuePool.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) vs.ints
-
-def strPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValuePool Str :=
-  ValuePool.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) vs.strings
-
-def datePool (vs : ValuesV Nat) : ValuePool Int := ValuePool.of (· ≤ ·) [] vs.dates
-
-def domainOf (v : ServiceV T) (sc : Tries T) (d : Drawn) (kind : DeclKind) (owner : Option String) (name : String) :
-    Domain :=
-  let vs := valuesOf v sc.scope kind owner name
-  let ls := sc.limitsOf kind name
-  { ints := fun p => (intPool vs ls p).all (· ≤ ·), strs := fun p => (strPool vs ls p).all strLe,
-    dates := fun _ => (datePool vs).all (· ≤ ·),
-    ids := d.ids sc vs.outsideIds, instants := d.instants, items := sc.scope.maxItems }
-
-def requestKindOf : Option Ty → DeclKind
-  | some _ => .externalCommand
-  | none => .externalQuery
-
-def Place.root : Place → String
-  | .caller => "caller"
-  | .payload | .field .. => "payload"
-
-/-- The leaf paths of the types `ts` in turn, the `k`-th (counting from `k`) under `path` extended by the head of
-`names` (each later type takes the rest), at the place `p.item decl k`, each type's paths by `f`. -/
-def leafPathsIn (path : List String) (p : Place) (decl : Option TypeName) : (names : List String) → (k : Nat) →
-    (ts : List Ty) → ((t : Ty) → t ∈ ts → List String → Place → List (List String × Place × Leaf)) →
-    List (List String × Place × Leaf)
-  | _, _, [], _ => []
-  | names, k, t :: ts, f => f t List.mem_cons_self (path ++ names.take 1) (p.item decl k) ++
-    leafPathsIn path p decl names.tail (k + 1) ts fun t' h => f t' (List.mem_cons_of_mem _ h)
-
-def leafPaths (T : TypeTable) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
-  | .int | .span => [(path, p, .int)]
-  | .str => [(path, p, .string)]
-  | .point .day => [(path, p, .date)]
-  | .id => [(path, p, .id)]
-  | .list t | .bag t => leafPaths T path p t
-  | .table k w => leafPaths T path p k ++ leafPaths T path p w
-  | .tuple ts => leafPathsIn path p none [] 0 ts fun t _ path q => leafPaths T path q t
-  | .adt i args => (TypeDecl.altsAt T i args).attach.flatMap fun ⟨a, _⟩ =>
-    let names := match i with
-      | .prelude _ => []
-      | .declared _ => (wireKeys a.labels).map fun key =>
-        if (TypeDecl.altsAt T i args).length > 1 then a.name ++ "." ++ key else key
-    leafPathsIn path p (some i) names 0 a.tys fun t _ path q => leafPaths T path q t
-  | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
-termination_by t => t.size T
-
-def fieldsOf (T : TypeTable) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
-  (roots.flatMap fun (p, t) =>
-    (leafPaths T [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
-
-def inputTys (v : ServiceV T) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
-  v.commands.map (fun x =>
-      (.command, none, x.name, .command x.name none, [(.caller, v.caller), (.payload, x.payload)])) ++
-    v.queries.map (fun q =>
-      (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.payload, q.payload)])) ++
-    dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
-      (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
-        [(.payload, responseTy sh.result sh.rejection)])) ++
-    v.subscriptions.map fun sb =>
-      (.topic, some sb.declaredBy, sb.name, .event sb.declaredBy sb.name none, [(.payload, sb.event)])
-
-inductive FieldValues where
-  | ints (path : String) (s : ValuePool Int)
-  | strs (path : String) (s : ValuePool Str)
-  | dates (path : String) (s : ValuePool Int)
-
-def fieldValues (vs : ValuesV Nat) (ls : List (Place × Limit)) : String × Place × Leaf →
-    Option FieldValues
-  | (path, p, .int) => some (.ints path (intPool vs ls p))
-  | (path, p, .string) => some (.strs path (strPool vs ls p))
-  | (path, _, .date) => some (.dates path (datePool vs))
-  | (_, _, .id) => none
-
-def FieldValues.empty : FieldValues → Bool
-  | .ints _ s | .dates _ s => (s.all (· ≤ ·)).isEmpty
-  | .strs _ s => (s.all strLe).isEmpty
-
-def kindValues (sc : Tries T) (v : ServiceV T) : List (InputKind × List FieldValues × Nat) :=
-  let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
-    let vs := valuesOf v sc.scope kind owner name
-    let fields := fieldsOf T roots
-    let ids := if fields.any (fun f => match f.2.2 with | .id => true | _ => false) then vs.outsideIds else 0
-    (kind.named owner name, k, fields.filterMap (fieldValues vs (sc.limitsOf kind name)), ids)
-  (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
-
-def untried (sc : Tries T) (v : ServiceV T) : List (InputKind × List (String × Leaf)) :=
-  (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
-    let vs := valuesOf v sc.scope kind owner name
-    let ls := sc.limitsOf kind name
-    let anon := vs.outsideIds > 0
-    match (fieldsOf T roots).filterMap fun f => match f, fieldValues vs ls f with
-      | (path, _, l), some fv => if fv.empty then some (path, l) else none
-      | (path, _, l), none => if anon then none else some (path, l) with
-    | [] => none
-    | ms => some (k, ms)
+  { held
+    ints := .oneOf values.ints.toArray
+    strs := .oneOf values.texts.get.toArray
+    dates := .oneOf (sortOnce (· ≤ ·) (values.dates ++ around (moved values.days (heldOf held (.point .day))))).toArray
+    durations := .oneOf values.durations.toArray
+    ids := some (values.outsideId outside)
+    times := .mk fun _ => around (moved values.spans (now :: n.instants) ++ [now + dayMilliseconds])
+    items := values.items }
 
 /-- Whether a value of the type with this outermost constructor is of the kind that `variant` names (`kindVariant`). -/
 def ofVariant (T : TypeTable) (t : Ty) (variant : Option String) (constructor : Option String) : Bool :=
   (if (variantsOf T t).length ≥ 2 then constructor else none) == variant
 
-/-- The inputs of the kind that a run may take at the node, where `d` is drawn at the node. -/
-def inputsOfKind (sc : Tries T) (n : Node v) (d : Drawn) : InputKind → Choices (Input v)
+/-- An input of the kind that a run may take at the node, where inputs take the values `d`. -/
+def inputOfKind (n : Node v) (d : ValuesAt T) : InputKind → Gen (Input v)
   | .command name variant =>
     let commands := v.commands
-    .all <| (List.finRange commands.length).map fun i =>
+    .among <| (List.finRange commands.length).map fun i =>
       let c := commands.get i
-      if c.name != name then .empty else
-        let dom := domainOf v sc d .command none name
-        (cands dom .caller v.caller).times (.command i) (cands dom .payload c.payload (ofVariant T c.payload variant))
+      if c.name != name then none else
+        (gen d v.caller).pair (.command i) (gen d c.payload (ofVariant T c.payload variant))
   | .query name variant =>
     let queries := v.queries
-    .all <| (List.finRange queries.length).map fun i =>
+    .among <| (List.finRange queries.length).map fun i =>
       let q := queries.get i
-      if q.name != name then .empty else
-        let dom := domainOf v sc d .query none name
-        (cands dom .caller v.caller).times (.query i) (cands dom .payload q.payload (ofVariant T q.payload variant))
-  | .response external name variant => .all <| n.state.pending.map fun p =>
-    if p.external != external || p.request.name != name then .empty else
+      if q.name != name then none else
+        (gen d v.caller).pair (.query i) (gen d q.payload (ofVariant T q.payload variant))
+  | .response external name variant => .among <| n.state.pending.map fun p =>
+    if p.external != external || p.request.name != name then none else
       let t := responseTy p.request.result p.request.rejection
-      let dom := domainOf v sc d (requestKindOf p.request.rejection) (some external) name
-      (cands dom .payload t (ofVariant T t variant)).map fun x => .response p.id ⟨t, x⟩
+      (gen d t (ofVariant T t variant)).map fun x => .response p.id ⟨t, x⟩
   | .event owner name variant =>
     let subscriptions := v.subscriptions
-    .all <| (List.finRange subscriptions.length).map fun i =>
+    .among <| (List.finRange subscriptions.length).map fun i =>
       let sb := subscriptions.get i
-      if sb.declaredBy != owner || sb.name != name then .empty else
-        (cands (domainOf v sc d .topic (some owner) name) .payload sb.event (ofVariant T sb.event variant)).map (.event i)
-  | .clock => .ofList ((n.clockTimes sc).map fun t => .clock (t - n.state.now).toNat)
-  | .timer name => .ofList <| (List.finRange v.machines.length).flatMap fun j =>
+      if sb.declaredBy != owner || sb.name != name then none else
+        (gen d sb.event (ofVariant T sb.event variant)).map (.event i)
+  | .clock => (Gen.oneOf (d.times.get.filter (n.state.now ≤ ·)).toArray).map fun t => .clock (t - n.state.now).toNat
+  | .timer name => .oneOf <| List.toArray <| (List.finRange v.machines.length).flatMap fun j =>
     if (v.machines.get j).name != name then [] else
       ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
+def sameValue (t : Ty) : t.den0 T → t.den0 T → Bool := Ty.eqWith Dsl.base T t
+
+/-- Whether two inputs are the same; never of two whose response or key types differ. -/
+def sameInput : Input v → Input v → Bool
+  | .command i c x, .command j c' x' => if h : i = j then sameValue v.caller c c' && sameValue _ x (h ▸ x') else false
+  | .query i c x, .query j c' x' => if h : i = j then sameValue v.caller c c' && sameValue _ x (h ▸ x') else false
+  | .response n ⟨t, x⟩, .response n' ⟨t', x'⟩ => n == n' && if h : t = t' then sameValue t x (h ▸ x') else false
+  | .event i x, .event j x' => if h : i = j then sameValue _ x (h ▸ x') else false
+  | .clock n, .clock n' => n == n'
+  | .timer ⟨j, k⟩, .timer ⟨j', k'⟩ => if h : j = j' then sameValue _ k (h ▸ k') else false
+  | _, _ => false
+
 section
-variable (w : Written)
+variable (l : Limits)
 
 def watchStep (deadline : DeadlineV T Nat v.data v.event) (m : Moment T v.event) (trs : List (v.event.den0 T × Int)) :
     Bool × List (v.event.den0 T × Int) :=
@@ -266,7 +236,7 @@ def watchNext (n : Node v) (r : Stepped v) : List String × List (List (v.event.
   ((steps.filter (·.2.1)).map (·.1), steps.map (·.2.2))
 
 def shownNext (n : Node v) (x : Input v) (r : Stepped v) : List IdV :=
-  sortIds ((n.shown ++ (r.shownIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
+  sortIds ((n.shown ++ (r.shownIds x).filter (!IdV.isNamed ·)).filter (stateParts idLeaf r.state).contains)
 
 def moveOf (n : Node v) (x : Input v) (r : Stepped v) : Move v :=
   let wn := watchNext n r
@@ -277,9 +247,9 @@ def moveOf (n : Node v) (x : Input v) (r : Stepped v) : Move v :=
     | .halted _ =>
       let known := (r.shownIds x).all fun id => IdV.isNamed id || n.shown.contains id
       some { n with state := r.state, shown := if known then n.shown else shownNext n x r }
-    | .accepted => if w.state r.state then some ⟨r.state, shownNext n x r, wn.2⟩ else none⟩
+    | .accepted => if l.state r.state then some ⟨r.state, shownNext n x r, wn.2⟩ else none⟩
 
-def move [Runnable v] (n : Node v) (x : Input v) : Move v := moveOf w n x (step v n.state x)
+def move [Runnable v] (n : Node v) (x : Input v) : Move v := moveOf l n x (step v n.state x)
 
 end
 

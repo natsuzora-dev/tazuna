@@ -106,7 +106,7 @@ So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The `out` lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, services, or externals, and the order in which a model lists advances, `values_for` entries, or values, mean nothing.
+- The order in which a spec lists declarations, services, or externals, and the order in which a model lists values, mean nothing.
 - A timer line fires one timer, the one it names, so timers due at one instant fire on separate lines in the order the trace writes, as TLA+ makes each timer's firing its own action.
 
 The order of `machines` and of `reactions` is the one order a spec writes, and reordering either can change an outcome.
@@ -139,7 +139,7 @@ Lean runs the core, and the solver encodes exactly each step that can change the
 
 Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type.
-`prove` ranges over every value, and `explore` over the values that its `Explore.coverage` lines print.
+`prove` ranges over every value, and `explore` over the values that the doc comment of `scope` lists: those that the service's code writes, those that its state holds, and a few more.
 A success then holds of every outside a real system can have, with no model of the outside that the spec did not write.
 A violation may rest on a value no real outside sends.
 Such a violation is a decision about the spec. Handle the value, or narrow the type that carries it.
@@ -168,20 +168,20 @@ The knowledge a spec needs comes in three kinds, and each has one place:
 
 Types and structure come first, then proof, then tests.
 Gleam's types say what they can.
-A `Machine` carries its data and event types and a `Service` its data type, so a scope whose bounds or `values_for` entries name another service's data or commands does not compile.
+A `Machine` carries its data and event types and a `Service` its data type, so a scope whose bounds name another service's data does not compile.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
 
 ## Meaning and scope live apart
 
 `spec()` holds only what the spec means.
-A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove` and `explore` check the spec in, the most that one question to z3 may spend, and the most that `verify` may spend on one trace.
-A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, `generate`, and `verify` names one with `--model <name>`, even when there is only one.
-No other flag changes the scope. `--only` leaves targets out.
+A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove` and `explore` check the spec in.
+A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, and `generate` names one with `--model <name>`, even when there is only one.
+`check` and `verify` need none. No other flag changes the scope. `--only` leaves targets out.
 
 A model never repeats what the spec says.
-`explore` takes the values on both sides of each limit that a rule writes, such as 10 and 11 for `quantity <= 10`, from the rule itself.
+`explore` takes the numbers, texts, dates, ids and lengths of time that the service's code writes from the spec itself, and a number also with its neighbors, such as 9, 10 and 11 for `quantity <= 10`.
 So changing the limit changes what `explore` tries, with no second copy to forget.
-A model's `values` list only what no rule says, such as a SKU, and each `Explore.coverage` line prints every field's values with where they came from.
+A model's `values` are usually empty. They list only what the spec does not write, such as a number that only a computation from an input gives, and each `Explore.tried` line prints the values the inputs of a service took.
 
 ## A counterexample to induction is a decision about the spec
 

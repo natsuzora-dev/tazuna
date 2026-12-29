@@ -31,20 +31,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(max_items: 1, except: []),
-      explore: tazuna.explore(
-        advances: [duration.milliseconds(5)],
-        values: tazuna.values(
-          ints: [1],
-          strings: [],
-          dates: [date.from_epoch_day(2)],
-          outside_ids: 1,
-        ),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

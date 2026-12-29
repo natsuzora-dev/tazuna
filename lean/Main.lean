@@ -19,7 +19,7 @@ def watchLauncher (solver : IO (Option Smt.Solver)) : IO Unit := do
 def SpecCommand.run (root ir : String) (watched : Bool) (c : SpecCommand) : CliM Unit := do
   let run ← match c with
     | .check => start Tazuna.Cli.check
-    | .verify dir model => start (Tazuna.Cli.verify dir model)
+    | .verify dir => start (Tazuna.Cli.verify dir)
     | .generate model seed => start (Tazuna.Cli.generate model seed)
     | .prove model opts => solving (Tazuna.Cli.prove · model opts)
     | .explore model opts => solving (Tazuna.Cli.explore · model opts)

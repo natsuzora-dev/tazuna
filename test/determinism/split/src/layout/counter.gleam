@@ -23,10 +23,6 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 1, except: []),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
-      except: [],
-    ),
+    values: [],
   )
 }

@@ -181,14 +181,11 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → DslCode L k 
   | .external, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .external a x (X.den M s.id)
   | .topic, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .topic a x (X.den M s.id)
   | .declared, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .declared a x (X.den M s.id)
-  | .inputKind, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .inputKind a x (X.den M s.id)
-  | .explore, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .explore a x (X.den M s.id)
   | .request, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .request a x (X.den M s.id)
   | .subscription, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .subscription a x (X.den M s.id)
   | .model, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .model a x (X.den M s.id)
   | .scope, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .scope a x (X.den M s.id)
   | .values, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .values a x (X.den M s.id)
-  | .valuesFor, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .valuesFor a x (X.den M s.id)
   | .bound, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .bound a x (X.den M s.id)
   | .deadline, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .deadline a x (X.den M s.id)
   | .fresh, a, x, s => Tm.Valid X s ∧ RelDsl.val (T := T) L .fresh a x (X.den M s.id)
@@ -319,8 +316,8 @@ theorem relV_up_iff : (t : Ty) → (h : t.isStructureFree T = true) → (y : t.d
   | .dsl .spec _, _, _, _ | .dsl .service _, _, _, _ | .dsl .command _, _, _, _
   | .dsl .query _, _, _, _ | .dsl .ownCommand _, _, _, _ | .dsl .ownQuery _, _, _, _ | .dsl .machine _, _, _, _ | .dsl .reaction _, _, _, _
   | .dsl .external _, _, _, _ | .dsl .externalCommand _, _, _, _ | .dsl .externalQuery _, _, _, _
-  | .dsl .topic _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _ | .dsl .subscription _, _, _, _
-  | .dsl .model _, _, _, _ | .dsl .scope _, _, _, _ | .dsl .values _, _, _, _ | .dsl .valuesFor _, _, _, _ | .dsl .bound _, _, _, _ | .dsl .deadline _, _, _, _
+  | .dsl .topic _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .subscription _, _, _, _
+  | .dsl .model _, _, _, _ | .dsl .scope _, _, _, _ | .dsl .values _, _, _, _ | .dsl .bound _, _, _, _ | .dsl .deadline _, _, _, _
   | .dsl .closure _, _, _, _ | .dsl .requestClosure _, _, _, _ => by
     constructor <;> intro hv <;> simp [RelV, RelStructureFree, RelWith, RelDsl.val, RelDsl.base] at hv
 termination_by t => t.size T

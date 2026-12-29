@@ -1,13 +1,16 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,9 @@
  import gleam/option
  import tazuna
++import tazuna/duration
++import tazuna/instant
++import tazuna/string
 +import tazuna/table
  
  pub type Data {
    Data(total: Int, last: option.Option(Int))
-@@ -130,15 +131,29 @@
+@@ -130,19 +134,112 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,27 +30,24 @@
  }
  
  pub fn model() -> tazuna.Model {
-   tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
-+    tazuna.scope(
+   tazuna.model([
+     tazuna.scope(
 +      service: ledger(),
 +      bounds: tazuna.bounds(max_items: 2, except: [
 +        tazuna.bound(of: fn(b: Books) { b.entries }, max_items: 2),
 +      ]),
-+      explore: tazuna.explore(
-+        advances: [],
-+        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
-+        except: [],
-+      ),
++      values: [],
 +    ),
-     tazuna.scope(
++    tazuna.scope(
        service: counter(),
        bounds: tazuna.bounds(max_items: 1, except: []),
-@@ -150,3 +165,69 @@
+       values: [],
      ),
    ])
  }
 +
-+/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.
++/// A second service with types, literals, lengths of time, an outside id and a request of its own, none of which may
++/// reach the counter's lines.
 +pub type Books {
 +  Books(entries: table.Table(Int, String), notes: List(String))
 +}
@@ -87,12 +87,28 @@
 +  )
 +}
 +
-+fn book() -> tazuna.Command(Books, Booking, Caller, Int, tazuna.Never) {
++pub type Clerk {
++  Clerk(id: tazuna.Id)
++}
++
++pub type Order {
++  Order(key: Int, title: String, due: instant.Instant)
++}
++
++fn book() -> tazuna.Command(Books, Booking, Clerk, Order, tazuna.Never) {
 +  tazuna.command(
-+    callers: tazuna.outside(User, []),
-+    validates: [],
-+    decide: fn(c: tazuna.CommandContext(Books, Caller, Int)) {
-+      Ok([Booked(c.payload, "x")])
++    callers: tazuna.outside(Clerk(tazuna.outside_id("head")), []),
++    validates: [
++      tazuna.rule("titled", fn(o: Order) { string.length(o.title) <= 17 }),
++      tazuna.rule("keyed", fn(o: Order) { o.key != 23 }),
++    ],
++    decide: fn(c: tazuna.CommandContext(Books, Clerk, Order)) {
++      case
++        instant.is_after(c.payload.due, instant.add(c.now, duration.minutes(7)))
++      {
++        True -> Ok([Booked(c.payload.key, "x")])
++        False -> Ok([])
++      }
 +    },
 +    ensures: [],
 +  )

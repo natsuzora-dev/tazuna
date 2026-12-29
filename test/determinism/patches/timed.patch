@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -205,6 +205,10 @@
+@@ -189,6 +189,10 @@
    )
  }
  
@@ -11,7 +11,7 @@
  fn alarm_apply(
    ctx: tazuna.ApplyContext(AlarmRecords),
    event: AlarmEvent,
-@@ -219,7 +223,7 @@
+@@ -203,7 +207,7 @@
          armed: table.insert(
            data.armed,
            k,

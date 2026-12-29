@@ -1,10 +1,10 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,19 +1,7 @@
+@@ -1,18 +1,6 @@
  import gleam/option
 +import kinds
  import tazuna
- 
+-
 -pub type Data {
 -  Data(total: Int, last: option.Option(Int))
 -}
@@ -17,10 +17,9 @@
 -pub type Caller {
 -  User
 -}
--
+ 
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
-   Pair(left: a, right: a)
 @@ -23,98 +11,111 @@
    tazuna.external_command()
  }

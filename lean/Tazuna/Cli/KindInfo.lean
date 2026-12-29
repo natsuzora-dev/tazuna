@@ -1,5 +1,7 @@
 import Tazuna.Cli.Schema
+import Tazuna.Explore.Walk
 import Tazuna.Semantics.Rules
+import Tazuna.Trace.Verify
 
 namespace Tazuna
 
@@ -53,7 +55,7 @@ def systemErrorInfo : KindInfo := {
     run (gleam, the engine, z3), or the engine and z3 the launcher fetches on first run from the release of its \
     version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
     the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
-    ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
+    ten minutes, which depends on the machine and `--jobs`: run fewer questions at once with `--jobs`, or shrink the model's bounds."
   exit := .cannotRun
   basis := .notAVerdict
   slots := [req .message]
@@ -180,21 +182,18 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
         `maxItems` items, the bound on it.",
       "Write fewer items, or raise the bound in `model`: the `bound` of `field` if it has one, else `max_items`, \
         which also bounds collections in a field's items.", docOf% Ir.Illegal.pastBounds)
-    | .minimum => ("A number the spec or the model writes is below its least value.",
-      "Set `number` at the line's place to `least` or more.", docOf% Ir.Illegal.minimum)
+    | .minimum => ("A number the spec or the model writes that counts something is below 0.",
+      "Set `number` at the line's place to 0 or more.", docOf% Ir.Illegal.minimum)
     | .scopePerService => ("A model gives a service no scope or several, or a scope to a service the spec does not \
         have or of another data type.", "Give each service of the spec exactly one scope in the model's scopes.",
       docOf% Ir.Illegal.scopePerService)
-    | .notInService => ("A setting of a scope names something its service does not have.",
-      "Name an input kind, collection or machine of the scope's service.", docOf% Ir.Illegal.notInService)
-    | .duplicateSetting => ("A scope holds two `values_for` of one input kind or two bounds of one collection.",
-      "Merge the two settings into one.", docOf% Ir.Illegal.duplicateSetting)
+    | .notInService => ("An `instances_bound` names a machine the scope's service does not have.",
+      "Name a machine of the scope's service.", docOf% Ir.Illegal.notInService)
+    | .duplicateBound => ("A scope holds two bounds of one collection.",
+      "Keep one of the two.", docOf% Ir.Illegal.duplicateBound)
     | .boundField => ("A bound's function does not read one table, bag or list field of the data as `fn(d) { d.field }`.",
       "Write the function as `fn(d) { d.field }` for a table, bag or list field of the data.",
       docOf% Ir.Illegal.boundField)
-    | .valuesMissing => ("The model gives the fields `inputFields` of an input kind no value to try.",
-      "List values of the fields' types in the scope's `values` or in a `values_for` of the kind, or give `outside_ids` for an Id field.",
-      docOf% Ir.Illegal.valuesMissing)
   { means, next, contract
     exit := .failure
     basis := if k = .notPlain then .theorems [`Tazuna.Ir.Checked.wireTys_isPlain]
@@ -216,11 +215,10 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
         narrowed .role [Ir.TypeRole.data.ctorName, Ir.TypeRole.state.ctorName, Ir.TypeRole.caller.ctorName], req .name,
         opt .field "when `role` is data and the data is of a custom type",
         onTag .position [.role] [Ir.TypeRole.caller.ctorName], req .maxItems]
-      | .minimum => [req .file, req .line, req .col, opt .model "when the model writes the number", req .number, req .value, req .least]
+      | .minimum => [req .file, req .line, req .col, opt .model "when the model writes the number", req .number, req .value]
       | .scopePerService => [req .file, req .line, req .col, req .model, req .service, narrowed .cause ScopeCause.ctorNames]
-      | .notInService | .duplicateSetting => [req .file, req .line, req .col, req .model, req .service, req .setting]
-      | .boundField => [req .file, req .line, req .col, req .model, req .service]
-      | .valuesMissing => [req .file, req .line, req .col, req .model, req .service, req .inputKind, req .inputFields] }
+      | .notInService => [req .file, req .line, req .col, req .model, req .service, req .machine]
+      | .duplicateBound | .boundField => [req .file, req .line, req .col, req .model, req .service] }
 
 /-- What a fault line claims: the step ends in its fault, one of these. -/
 def faultContract : String :=
@@ -265,14 +263,13 @@ def TargetKind.info : TargetKind → KindInfo
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
       means := "Neither a proof nor a run settles the target."
-      next := "Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds or \
-        raise `resource_limit`."
+      next := "Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds."
       contract := "Neither a proof that no run breaks the property or reaches the output kind, nor a run that does. \
         For a property, prove's entries in `open` are one per input kind whose steps it did not show keep the \
         property, in the input kinds' order, and prove showed that the steps of every other input kind keep it. \
         `notInductive` gives a state where every invariant holds and an input whose step breaks the property; a run \
         may never reach the state, so it is no counterexample. `noAnswerAtStep` and `noAnswer` name a question the \
-        solver did not answer within the resource limit, and `unread` a solver model Lean did not take. `turns` \
+        solver did not answer within its resource limit, which is the same for every question and every machine, and `unread` a solver model Lean did not take. `turns` \
         says what it says on `Target.notFound`. Change the spec only where it is wrong, never only to \
         settle the line."
       exit := .undecided
@@ -405,37 +402,38 @@ def ownInfo : Kind → KindInfo
         onTag .jsonType [.cause] [Trace.MalformedLine.Tag.keyType.name],
         onTag .held [.cause] [Trace.MalformedLine.Tag.unknownTag.name]] }
   | verify .undecided => {
-      means := "verify used up the model's `try_limit` before it bound the trace's names to the spec's ids."
-      next := "Raise the model's `try_limit`, or record a shorter trace."
-      contract := "verify made as many tries as the model's `try_limit` allows on the trace to bind its names to the \
-        spec's ids, and no binding read every window, or, where the last line is a request, faulted there."
+      means := s!"verify used up its {Trace.tryLimit} tries before it bound the trace's names to the spec's ids."
+      next := "Record a shorter trace, or fewer ids that a line can hold in any order."
+      contract := s!"verify made {Trace.tryLimit} tries on the trace to bind its names to the spec's ids, a try deciding one id \
+        where a line needs it, and no binding read every window, or, where the last line is a request, faulted there."
       exit := .undecided
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
-      slots := [req .trace, req .line, req .limits] }
+      slots := [req .trace, req .line] }
   | target k => k.info
-  | exploreCoverage => {
-      means := "How far explore looked in the service, and the values its inputs took."
-      next := "Nothing; where explore missed a run you expect, give it more `values`."
-      contract := "What explore did in the service, counted and not proved: the turns its runs took and the values its \
-        inputs tried. explore tries a choice of runs and not \
-        all of any length, so it can miss a run, a short one too. The same spec, model, `--only`, engine and files in \
-        `examples/generated/` give the same runs: explore looks for no target that a file there still shows."
+  | exploreTried => {
+      means := "The values explore's inputs took in the service, and for how many turns."
+      next := "Nothing; where explore missed a run that needs another value, list the value in the scope's `values`."
+      contract := s!"What explore did in the service, counted and not proved: the values its inputs took and the turns its \
+        runs took. It stopped once every target it looked for was found, or after {Explore.quietTurns} turns that found none. It tries \
+        a choice of runs and not all of any length, so it can miss a run, a short one too. The same spec, model, \
+        `--only`, engine and files in `examples/generated/` give the same runs: explore looks for no target that a file \
+        there still shows."
       exit := .ok
       basis := .definitional "explore counts what it did" []
-      slots := [req .service, req .scope, req .turns] }
+      slots := [req .service, req .scope, req .values, req .turns] }
   | generateWritten => {
       means := "Long runs of the service are written to `directory`, a file each."
       next := "Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs."
-      contract := "Each file of `directory` holds a run of the spec in the trace format: inputs with the out lines \
+      contract := s!"Each file of `directory` holds a run of the spec in the trace format: inputs with the out lines \
         the spec answers them with. This is proved: each file is the text of a trace that `verify`'s comparison with \
-        the spec passes, unless the comparison reaches the model's `try_limit`. The rest is counted and not proved. \
+        the spec passes, unless the comparison uses up its {Trace.tryLimit} tries. The rest is counted and not proved. \
         `taken`, `runs` and `inputs` count what the files hold, `kindsNotTaken` lists the input kinds none holds, and \
         every state of a run is within the bounds. `left` lists what an input tried would have given and no run took. \
         A combination in neither `taken` nor `left` never came up among the inputs tried, which is no claim that it \
         cannot. The line answers no question about the spec."
       exit := .ok
       basis := .theorems [`Tazuna.Cli.writtenRuns_pass]
-      slots := [req .service, req .scope, req .seed, req .runs, req .inputs, req .directory, req .taken, req .left,
+      slots := [req .service, req .scope, req .values, req .seed, req .runs, req .inputs, req .directory, req .taken, req .left,
         req .kindsNotTaken] }
   | explainKind => {
       means := "What one kind of line means, and what to do on one."

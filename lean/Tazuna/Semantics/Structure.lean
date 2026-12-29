@@ -347,7 +347,7 @@ def CollectionV.ty {d : Ty} : CollectionV T d → Ty
   | .instances _ k s => .table k s
 
 /-- A model's settings hold their counts as `N`: `Int` as the model function evaluates them, `Nat` once check has
-found each at least its floor (`ModelV.toNat`). -/
+found none below 0 (`ModelV.toNat`). -/
 structure BoundV (T : Signatures) (N : Type) (d : Ty) where
   of : CollectionV T d
   maxItems : N
@@ -369,7 +369,7 @@ def BoundV.ofField {d : Ty} (most : Int) (ref : NodeRef) : (c : Ty) → Fun T (T
   | .dsl .., _ => .inl ref
 
 
-/-- A deadline with its `within` as `N`: `Int` as evaluated, `Nat` once check has found it at least its floor, 0. -/
+/-- A deadline with its `within` as `N`: `Int` as evaluated, `Nat` once check has found it not below 0. -/
 structure DeadlineV (T : Signatures) (N : Type) (d e : Ty) where
   name : String
   after : Fun T (Ty.fn [e] Ty.bool)
@@ -378,42 +378,19 @@ structure DeadlineV (T : Signatures) (N : Type) (d e : Ty) where
   at_ : Fun T (Ty.fn [d, e] (Ty.option (.point .ms)))
   ref : NodeRef
 
-inductive Leaf where
-  | int | string | date | id
-deriving DecidableEq
+/-- Values of one type that explore tries besides those it always tries, as a scope's `values` lists them. -/
+inductive ValuesV (N : Type) where
+  | ints (xs : List Int)
+  | strings (xs : List Str)
+  | dates (xs : List Int)
+  /-- `n` outside ids more. -/
+  | outsideIds (n : N) (ref : NodeRef)
 
-def Leaf.name : Leaf → String
-  | .int => "Int"
-  | .string => "String"
-  | .date => "Date"
-  | .id => "Id"
-
-structure ValuesV (N : Type) where
-  ints : List Int
-  strings : List Str
-  dates : List Int
-  outsideIds : N
-  ref : NodeRef
-
-def ValuesV.toNat (vs : ValuesV Int) : ValuesV Nat := { vs with outsideIds := vs.outsideIds.toNat }
-
-/-- The values one input kind takes in place of its scope's. -/
-structure ValuesForV (T : Signatures) (N : Type) where
-  data : Ty
-  event : Ty
-  caller : Ty
-  input : DeclaredV T data event caller
-  values : ValuesV N
-  ref : NodeRef
-
-def ValuesForV.toNat (vs : ValuesForV T Int) : ValuesForV T Nat := { vs with values := vs.values.toNat }
-
-/-- `advances` are lengths of time, added to instants, so they stay `Int`. -/
-structure ExploreV (T : Signatures) (N : Type) where
-  advances : List Int
-  values : ValuesV N
-  valuesExcept : List (ValuesForV T N)
-  ref : NodeRef
+def ValuesV.toNat : ValuesV Int → ValuesV Nat
+  | .ints xs => .ints xs
+  | .strings xs => .strings xs
+  | .dates xs => .dates xs
+  | .outsideIds n ref => .outsideIds n.toNat ref
 
 structure ScopeV (T : Signatures) (N : Type) where
   service : String
@@ -422,13 +399,10 @@ structure ScopeV (T : Signatures) (N : Type) where
   except : List (BoundV T N data)
   /-- Where a `bound` reads what is no table, bag or list. -/
   notCollections : List NodeRef
-  advances : List Int
-  values : ValuesV N
-  valuesExcept : List (ValuesForV T N)
-  /-- Where the model writes the scope, its `bounds` and its `explore`. -/
+  values : List (ValuesV N)
+  /-- Where the model writes the scope and its `bounds`. -/
   ref : NodeRef
   boundsRef : NodeRef
-  exploreRef : NodeRef
 
 structure ServiceTys where
   data : Ty
@@ -498,7 +472,7 @@ counts are as the spec writes them. check refuses such a spec, and `UnresolvedSe
 passes. -/
 abbrev UnresolvedService (T : Signatures) := ServiceIn T (Option String) Int
 
-/-- A service check passed: each subscription's owner found, and each count at least its floor. Every stage after check
+/-- A service check passed: each subscription's owner found, and no count below 0. Every stage after check
 reads this form. -/
 abbrev ServiceV (T : Signatures) := ServiceIn T String Nat
 
@@ -513,8 +487,8 @@ theorem ServiceDecl.decls_resolve (ds : List (ServiceDecl T)) (declared : List (
     (ownerOf : HandleName → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map UnresolvedService.decl = ds := by
   simp [UnresolvedService.decl, ServiceDecl.resolve, Function.comp_def]
 
-/-- The service check passes, with each subscription's owner it found and its counts, which check found at least their
-floors, as `Nat`. -/
+/-- The service check passes, with each subscription's owner it found and its counts, which check found not below 0,
+as `Nat`. -/
 def UnresolvedService.resolve (v : UnresolvedService T) (h : ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true) :
     (ServiceV T) :=
   { v with subscriptions := v.subscriptions.pmap (fun sub hs => { sub with declaredBy := sub.declaredBy.get hs }) h,
@@ -617,15 +591,13 @@ theorem UnresolvedSpec.mem_resolve {s : UnresolvedSpec T} {h : ∀ v ∈ s.servi
 
 structure ModelV (T : Signatures) (N : Type) where
   scopes : List (ScopeV T N)
-  resourceLimit : N
-  tryLimit : N
   ref : NodeRef
 
 def ScopeV.toNat (sc : ScopeV T Int) : ScopeV T Nat :=
-  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat }
+  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, values := sc.values.map ValuesV.toNat }
 
 def ModelV.toNat (m : ModelV T Int) : ModelV T Nat :=
-  { m with scopes := m.scopes.map ScopeV.toNat, resourceLimit := m.resourceLimit.toNat, tryLimit := m.tryLimit.toNat }
+  { m with scopes := m.scopes.map ScopeV.toNat }
 
 /-- The scope's bounds, of a data type its own is. -/
 def ScopeV.boundsAt {N : Type} (sc : ScopeV T N) {d : Ty} (h : sc.data = d) : BoundsV T N d :=
@@ -654,14 +626,11 @@ def Dsl.val (T : Signatures) : Dsl → List Ty → Carrier
       | .rule, [t] => RuleV T t
       | .topic, [_] => HandleName
       | .declared, [r, e, c] => DeclaredV T r e c
-      | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV T r e c
       | .request, [e] => RequestV T e
       | .subscription, [e] => SubscriptionDecl T e
       | .model, _ => ModelV T Int
       | .scope, _ => ScopeV T Int
-      | .explore, _ => ExploreV T Int
       | .values, _ => ValuesV Int
-      | .valuesFor, _ => ValuesForV T Int
       | .bounds, [r] => Int × List (NodeRef ⊕ BoundV T Int r) × NodeRef
       | .bound, [r] => NodeRef ⊕ BoundV T Int r
       | .deadline, [r, e] => DeadlineV T Int r e

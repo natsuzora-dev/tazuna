@@ -104,23 +104,16 @@ theorem BoundV.ofField_placed {d : Ty} {most : Int} {ref : NodeRef} (hp : W ref)
     BoundV.PlacedAt W (BoundV.ofField most ref c f) := by
   cases c <;> exact hp
 
-structure ValuesForV.Placed {N : Type} (x : ValuesForV T N) : Prop where
-  values : W x.values.ref
-  ref : W x.ref
-
-structure ExploreV.Placed {N : Type} (x : ExploreV T N) : Prop where
-  values : W x.values.ref
-  valuesExcept : ∀ y ∈ x.valuesExcept, y.Placed W
-  ref : W x.ref
+def ValuesV.Placed {N : Type} : ValuesV N → Prop
+  | .outsideIds _ ref => W ref
+  | .ints _ | .strings _ | .dates _ => True
 
 structure ScopeV.Placed {N : Type} (sc : ScopeV T N) : Prop where
   except : ∀ x ∈ sc.except, W x.ref
   notCollections : ∀ pl ∈ sc.notCollections, W pl
-  values : W sc.values.ref
-  valuesExcept : ∀ y ∈ sc.valuesExcept, y.Placed W
+  values : ∀ x ∈ sc.values, x.Placed W
   ref : W sc.ref
   boundsRef : W sc.boundsRef
-  exploreRef : W sc.exploreRef
 
 structure ModelV.Placed {N : Type} (m : ModelV T N) : Prop where
   scopes : ∀ sc ∈ m.scopes, sc.Placed W
@@ -147,9 +140,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den T → Prop
   | .bound, [_], x => BoundV.PlacedAt W x
   | .bounds, [_], x =>
     (∀ c ∈ (x : Int × List (NodeRef ⊕ BoundV T Int _) × NodeRef).2.1, BoundV.PlacedAt W c) ∧ W x.2.2
-  | .explore, _, x => (x : ExploreV T Int).Placed W
-  | .values, _, x => W (x : ValuesV Int).ref
-  | .valuesFor, _, x => (x : ValuesForV T Int).Placed W
+  | .values, _, x => (x : ValuesV Int).Placed W
   | .scope, _, sc => (sc : ScopeV T Int).Placed W
   | .model, _, m => (m : ModelV T Int).Placed W
   | .machine, [_, _], m => MachineV.Placed W m
@@ -452,16 +443,10 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
   case bound =>
     rintro ⟨f, maxItems, ⟨⟩⟩ -
     exact Reach_dsl.2 (BoundV.ofField_placed W hpl)
-  case valuesFor => rintro ⟨input, vs, ⟨⟩⟩ ⟨-, hv, -⟩; exact Reach_dsl.2 ⟨Reach_dsl.1 hv, hpl⟩
-  case explore =>
-    rintro ⟨advances, vs, except, ⟨⟩⟩ ⟨-, hv, he, -⟩
-    exact Reach_dsl.2 ⟨Reach_dsl.1 hv, reach_dsls P W he, hpl⟩
   case scope =>
-    rintro ⟨v, b, ex, ⟨⟩⟩ ⟨-, hb, he, -⟩
+    rintro ⟨v, b, values, ⟨⟩⟩ ⟨-, hb, hv, -⟩
     have hb := Reach_dsl.1 hb
-    have he : ExploreV.Placed W ex := Reach_dsl.1 he
-    refine Reach_dsl.2 (show ScopeV.Placed W _ from ⟨fun x hx => ?_, fun x hx => ?_, he.values, he.valuesExcept, hpl, hb.2,
-      he.ref⟩)
+    refine Reach_dsl.2 (show ScopeV.Placed W _ from ⟨fun x hx => ?_, fun x hx => ?_, reach_dsls P W hv, hpl, hb.2⟩)
     all_goals
       obtain ⟨c, hc, hx⟩ := List.mem_filterMap.1 hx
       cases c <;> cases hx
@@ -470,7 +455,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (hpl : W pl.ref) (args : List Ty) 
     rintro ⟨maxItems, except, ⟨⟩⟩ ⟨-, hc, -⟩
     exact Reach_dsl.2 ⟨reach_dsls P W hc, hpl⟩
   case model =>
-    rintro ⟨resourceLimit, tryLimit, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
+    rintro ⟨scopes, ⟨⟩⟩ ⟨hc, -⟩
     exact Reach_dsl.2 ⟨reach_dsls P W hc, hpl⟩
   case command =>
     rintro ⟨callers, validates, decide, ensures, ⟨⟩⟩ ⟨-, ha, -, he, -⟩

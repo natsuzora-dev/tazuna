@@ -36,7 +36,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | topic
   | declareCommand | declareQuery | declareOwnCommand | declareOwnQuery | declareTopic | declareExternalCommand | declareExternalQuery
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
-  | model | scope | bounds | explore | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
+  | model | scope | bounds | ints | strings | dates | outsideIds
   | bound | instancesBound | deadline
   | fresh | outsideId
 deriving Repr, DecidableEq
@@ -254,12 +254,12 @@ def sig : Prim → PrimSig :=
       tvars := ["event"], structureFreeArgs := true,
       params := [], ret := .dsl .topic [a] }
   | .declareCommand =>
-    { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.",
+    { name := "declare_command", doc := "The command, for the declarations of the service that owns it.",
       tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true,
       params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareQuery =>
-    { name := "declare_query", doc := "The query, for the declarations of the service that owns it. A `values_for` names it with `query_input`.",
+    { name := "declare_query", doc := "The query, for the declarations of the service that owns it.",
       tvars := ["data", "event", "caller", "payload", "result"], structureFreeArgs := true,
       params := [p "query" (.dsl .query [a, param 2, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
@@ -274,17 +274,17 @@ def sig : Prim → PrimSig :=
       params := [p "query" (.dsl .ownQuery [a, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareTopic =>
-    { name := "declare_topic", doc := "The topic, for the declarations of the service or external that owns it. A `values_for` of a subscriber names it with `topic_input`.",
+    { name := "declare_topic", doc := "The topic, for the declarations of the service or external that owns it.",
       tvars := ["data", "event", "caller", "topic"],
       params := [p "topic" (.dsl .topic [param 3])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareExternalCommand =>
-    { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_command_input`.",
+    { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it.",
       tvars := ["payload", "result", "rejection"], structureFreeArgs := true,
       params := [p "command" (.dsl .externalCommand [a, b, param 2])],
       ret := .dsl .declared [outside, outside, outside] }
   | .declareExternalQuery =>
-    { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_query_input`.",
+    { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it.",
       tvars := ["payload", "result"], structureFreeArgs := true,
       params := [p "query" (.dsl .externalQuery [a, b])],
       ret := .dsl .declared [outside, outside, outside] }
@@ -321,15 +321,15 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .topic [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove and explore check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's `rlimit`, which counts z3's work and not its time, so a slower machine gives up at the same point. A question z3 does not decide within it leaves its target `Target.undecided`, with an entry in `open`, unless `explore` finds a run of the target. A question that asks only whether a step stays within the bounds holds no verdict back: the line lists `stepsWithinBounds` under `assumes`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the `bounds`, and `Explore.coverage` names what else the inputs of `explore` were made of. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. verify reads the model for it alone.",
+      doc := "A model: the scope prove and explore check each service of the root module's `spec()` in, one per service. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore and generate names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the `bounds`, and `Explore.tried` lists the values the inputs of `explore` took.",
       tvars := [],
-      params := [l "resource_limit" .int, l "try_limit" .int, l "scopes" (.list (.dsl .scope []))],
+      params := [p "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "What prove and explore look at in `service`: the most items of each collection (`bounds`), and what the inputs of `explore` are made of (`explore`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.",
+      doc := "What prove and explore look at in `service`: the most items of each collection (`bounds`), and values that `explore` and `generate` try besides those they always try (`values`), usually none. Half of the time a field of an input takes a value of its type that the data or a machine of the service holds, and else one of these. An Int: 0, 1, 2, and each number the service writes, the one below it and the one above it, such as 9, 10 and 11 for `line.quantity <= 10`. A String: each text the service writes, and texts of 0 and 1 characters; where the service calls `string.length`, also texts as long as each of those numbers, up to 10,000 characters. A Date: 1970-01-01, and each date the service writes or its state holds, with the day before and after; where the service adds or counts days, those dates also moved by the numbers it writes. An Id: each outside id that the service writes or its state holds, and two others; the other half of the time, a fresh id that an out line showed and the state still holds. A Duration: 0, 1 and 2 milliseconds, and each length of time the service writes, with the millisecond before and after. A time, and where a clock line goes: the present and each instant the state holds, also moved forward and back by those lengths of time, with the millisecond before and after, and one day later. The service writes a value where an expression in its code, or in a function of your project that it calls, uses no variable, such as `days(90)` or `limits.max`. A value that only a computation from an input or the state gives, such as one more than the last number, is not found that way. List it where a target needs it: a listed value is tried at every field of its type in every input of this service, answers from outside included, and in no other service. Entries add up, so `ints` written twice lists the numbers of both. `Explore.tried` prints the values. A run goes on from no state with a number past 2^53 or a text of more than 10,000 characters, unless the service or the model writes one as large. generate takes its values from the same places and keeps every state of its runs within the same `bounds`.",
       tvars := ["data"], structureFreeArgs := true,
-      params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "explore" (.dsl .explore [a])],
+      params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "values" (.list (.dsl .values []))],
       ret := .dsl .scope [] }
   | .bounds =>
     { name := "bounds",
@@ -337,45 +337,18 @@ def sig : Prim → PrimSig :=
       tvars := ["data"], structureFreeArgs := true,
       params := [l "max_items" .int, l "except" (.list (.dsl .bound [a]))],
       ret := .dsl .bounds [a] }
-  | .explore =>
-    { name := "explore",
-      doc := "What the inputs `explore` and `generate` try in a scope's service are made of. How far explore looks is not set here: it goes on until it finds every target or has long found no new one, and `Explore.coverage` says how many turns that took. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).",
-      tvars := ["data"], structureFreeArgs := true,
-      params := [l "advances" (.list .span),
-        l "values" (.dsl .values []), l "except" (.list (.dsl .valuesFor [a]))],
-      ret := .dsl .explore [a] }
-  | .values =>
-    { name := "values",
-      doc := "The values `explore` and `generate` try for an input besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A comparison is `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern. Its literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. Its field side is the payload in `validates`, `ctx.payload` in `decide`, a field or tuple item of either, a variable that a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`; such a field takes the boundaries of every comparison of it, wherever its type sits in the input. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. These give no boundaries: a computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`; a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it; a comparison in a reaction, a machine or a subscription's `wrap`; and a Date or Duration comparison. List the values they need here. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: they are named `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values, by where each comes from, under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): no run would take an input of the kind.",
-      tvars := [],
-      params := [l "ints" (.list .int), l "strings" (.list .str), l "dates" (.list (.point .day)), l "outside_ids" .int],
-      ret := .dsl .values [] }
-  | .valuesFor =>
-    { name := "values_for",
-      doc := "The values `explore` and `generate` try for an input of the kind `of`, in place of the `values` of the scope's `explore`: the kind takes `values` whole and nothing of the scope's.",
-      tvars := ["data"], structureFreeArgs := true,
-      params := [l "of" (.dsl .inputKind [a]), l "values" (.dsl .values [])],
-      ret := .dsl .valuesFor [a] }
-  | .commandInput =>
-    { name := "command_input", doc := "The input kind of the command, which the scope's service declares.",
-      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true,
-      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
-  | .queryInput =>
-    { name := "query_input", doc := "The input kind of the query, which the scope's service declares.",
-      tvars := ["data", "caller", "payload", "result"], structureFreeArgs := true,
-      params := [p "query" (.dsl .query [a, b, param 2, param 3])], ret := .dsl .inputKind [a] }
-  | .topicInput =>
-    { name := "topic_input", doc := "The input kind of the events of the topic, which the scope's service subscribes to; check requires it to.",
-      tvars := ["data", "event"], structureFreeArgs := true,
-      params := [p "topic" (.dsl .topic [b])], ret := .dsl .inputKind [a] }
-  | .externalCommandInput =>
-    { name := "external_command_input", doc := "The input kind of the responses to the external's command, which the scope's service requests; check requires it to.",
-      tvars := ["data", "payload", "result", "rejection"], structureFreeArgs := true,
-      params := [p "command" (.dsl .externalCommand [b, param 2, param 3])], ret := .dsl .inputKind [a] }
-  | .externalQueryInput =>
-    { name := "external_query_input", doc := "The input kind of the responses to the external's query, which the scope's service requests; check requires it to.",
-      tvars := ["data", "payload", "result"], structureFreeArgs := true,
-      params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
+  | .ints =>
+    { name := "ints", doc := "Ints that every Int field of an input takes too, in a scope's `values`.",
+      tvars := [], params := [p "ints" (.list .int)], ret := .dsl .values [] }
+  | .strings =>
+    { name := "strings", doc := "Strings that every String field of an input takes too, in a scope's `values`.",
+      tvars := [], params := [p "strings" (.list .str)], ret := .dsl .values [] }
+  | .dates =>
+    { name := "dates", doc := "Dates that every Date field of an input takes too, in a scope's `values`.",
+      tvars := [], params := [p "dates" (.list (.point .day))], ret := .dsl .values [] }
+  | .outsideIds =>
+    { name := "outside_ids", doc := "How many ids from outside every Id field of an input takes besides the two it always takes, in a scope's `values`: `outside_ids(1)` gives it three. A number below 0 is refused (`Illegal.minimum`).",
+      tvars := [], params := [p "more" .int], ret := .dsl .values [] }
   | .bound =>
     { name := "bound",
       doc := "At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove considers, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).",
@@ -484,8 +457,7 @@ def module : Prim → DslModule
   | .lateByAtMost | .unbounded | .reaction
   | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareOwnCommand | .declareOwnQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
-  | .subscribe | .model | .scope | .bounds | .explore | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
-  | .externalQueryInput | .bound | .instancesBound | .deadline
+  | .subscribe | .model | .scope | .bounds | .ints | .strings | .dates | .outsideIds | .bound | .instancesBound | .deadline
   | .fresh | .outsideId => .tazuna
 
 

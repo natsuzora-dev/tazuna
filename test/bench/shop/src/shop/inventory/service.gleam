@@ -420,52 +420,6 @@ pub fn scope() -> tazuna.Scope {
         max_items: 3,
       ),
     ]),
-    explore: tazuna.explore(
-      advances: [],
-      values: tazuna.values(
-        ints: [4, 5],
-        strings: ["", "MUG-01"],
-        dates: [],
-        outside_ids: 0,
-      ),
-      except: [
-        tazuna.values_for(
-          of: tazuna.query_input(stock_level()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(orders.order_placed_events()),
-          values: tazuna.values(
-            ints: [-1, 0, 1],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.topic_input(orders.order_cancelled_events()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["cancelled by customer"],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-        tazuna.values_for(
-          of: tazuna.command_input(pick()),
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: 1,
-          ),
-        ),
-      ],
-    ),
+    values: [],
   )
 }

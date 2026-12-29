@@ -64,13 +64,15 @@ tag_format=$(git show "$tag:lean/Tazuna/Trace/Run.lean" 2>/dev/null | format_of 
 if [ "$format" = "$tag_format" ]; then
   # Only the table is the format; the prose around it may change. The cases' stdout is verify's lines, whose shape the
   # line surface already holds; the cases' exit keeps every one passing. Of their spec the service is frozen, as it says
-  # what a trace may hold.
+  # what a trace may hold. An args of a tag that still names verify's model is the same without it.
   table() { sed -n '/^<!-- gen-dsl: line kinds -->$/,/^<!-- gen-dsl: end -->$/p'; }
   service() { sed '/^pub fn model() /,$d'; }
+  args() { sed 's/ --model [^ ]*//'; }
   cases=test/trace-format/$format
   [ "$(git show "$tag:docs/traces.md" | table)" = "$(table <docs/traces.md)" ] &&
     { ! git cat-file -e "$tag:$cases" 2>/dev/null ||
-      { git diff --quiet "$tag" -- "$cases" ":!$cases/stdout" ":!$cases/src/m.gleam" &&
+      { git diff --quiet "$tag" -- "$cases" ":!$cases/stdout" ":!$cases/args" ":!$cases/src/m.gleam" &&
+        [ "$(git show "$tag:$cases/args" | args)" = "$(args <"$cases/args")" ] &&
         [ "$(git show "$tag:$cases/src/m.gleam" | service)" = "$(service <"$cases/src/m.gleam")" ]; }; } ||
     fail "the trace table or test/trace-format/$format changed since $tag, so formatVersion must be more than $format."
 fi

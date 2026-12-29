@@ -1,1 +1,1 @@
-verify m traces --model model
+verify m traces

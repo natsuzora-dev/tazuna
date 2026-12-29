@@ -1,0 +1,8 @@
+{"format":1,"service":"shop"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"started","payload":null}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Began":{}}}
+{"advance":7776000001,"in":"clock"}
+{"caller":{"User":{}},"id":"2","in":"request","name":"waited","payload":null}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"Done":{}}}

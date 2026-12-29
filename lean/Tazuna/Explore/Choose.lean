@@ -39,18 +39,20 @@ def OutcomesAfter.count (outcomes : OutcomesAfter) (before : Option InputKind) (
 
 /-- What a run's steps read of its service. -/
 structure Ground (v : ServiceV T) where
-  written : Written
-  tries : Tries T
+  limits : Limits
+  values : InputValues
   kinds : List InputKind
 
-def Ground.of (v : ServiceV T) (written : Written) (tries : Tries T) : Ground v := ⟨written, tries, inputKinds v⟩
+def Ground.of (v : ServiceV T) (written : Written) (sc : ScopeV T Nat) : Ground v :=
+  let values := InputValues.of v sc
+  ⟨Limits.of written values, values, inputKinds v⟩
 
 /-- An input tried at a state, with what its step does. -/
 structure Attempt (v : ServiceV T) where
   input : Input v
   move : Move v
 
-/-- A step that takes place and leaves a state within the model's bounds. -/
+/-- A step that takes place and leaves a state within the limits. -/
 structure Choice (v : ServiceV T) where
   input : Input v
   shows : List BehaviorTarget
@@ -70,13 +72,16 @@ def Attempt.shows (a : Attempt v) : List BehaviorTarget := dedupBy (· == ·) (c
 def Attempt.choice (a : Attempt v) : Option (Choice v) :=
   if a.move.result.outcome.taken then a.move.next.map fun next => ⟨a.input, a.shows, next⟩ else none
 
-variable [Runnable v] (g : Ground v) (most : Nat) (outcomes : InputKind → Outcomes) (n : Node v) (d : Drawn)
+variable [Runnable v] (g : Ground v) (most : Nat) (outcomes : InputKind → Outcomes) (n : Node v) (d : ValuesAt T)
 
-/-- The step of the first of the kinds that has one, of at most `most` inputs tried a kind, and all that was tried. -/
+/-- The step of the first of the kinds that has one, of `most` inputs drawn a kind, and all that was tried. -/
 def firstStep : List InputKind → Random (List (Attempt v) × Option (Chosen v))
   | [] => return ([], none)
   | kind :: kinds => do
-    let tried := (← spreadOut most (inputsOfKind g.tries n d kind)).map fun x => ⟨x, move g.written n x⟩
+    let drawn ← match inputOfKind n d kind with
+      | some input => (List.replicate most ()).mapM fun _ => input
+      | none => pure []
+    let tried := (dedupBy sameInput drawn).map fun x => ⟨x, move g.limits n x⟩
     let options := tried.filterMap Attempt.choice
     match ← leastUsed (fun o => (outcomes kind).of o.shows) options with
     | none =>
@@ -85,7 +90,7 @@ def firstStep : List InputKind → Random (List (Attempt v) × Option (Chosen v)
     | some taken => return (tried, some ⟨kind, options, taken⟩)
 
 def chooseStep : Random (List (Attempt v) × Option (Chosen v)) := do
-  firstStep g most outcomes n (n.drawn g.tries) (← leastUsedFirst (fun kind => (outcomes kind).taken) g.kinds)
+  firstStep g most outcomes n (n.values g.values) (← leastUsedFirst (fun kind => (outcomes kind).taken) g.kinds)
 
 end
 

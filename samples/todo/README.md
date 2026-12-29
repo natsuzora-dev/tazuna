@@ -57,7 +57,7 @@ We name the new task `milk` and the mail request `mail`. `verify` binds our name
 Verify the example:
 
 ```sh
-gleam run -m tazuna -- verify todo_spec examples/handwritten --model model
+gleam run -m tazuna -- verify todo_spec examples/handwritten
 ```
 
 The example passes:
@@ -104,11 +104,11 @@ gleam run -m tazuna -- explore todo_spec --model model
 
 `explore` runs `prove` first.
 Then it runs the spec from its initial state on inputs it picks, within the bounds the model writes, and goes on from the states that show something new.
-`add` takes the title `""`, from the rule `title_is_not_empty`, and `"Buy milk"`, which the model's `values` lists.
-Its `Explore.coverage` line, with parts left out as `...`, shows where each value came from and how many turns `explore` took:
+The model lists no values: `explore` has texts of its own, such as `""`, which the rule `title_is_not_empty` refuses.
+Its `Explore.tried` line lists the values it tried in the inputs, by type, and how many turns it took:
 
 ```json
-{"kind":"Explore.coverage","scope":{...,"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"service":"todo","turns":8160}
+{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"todo","turns":8160,"values":{"dates":[],"ints":[],"outsideIds":2,"stringLengths":[0,1],"strings":["","task"]}}
 ```
 
 `explore` does not try every run, so a target it finds no run for may still have one.
@@ -135,7 +135,7 @@ Each input is one the spec takes in the state the run is in, and the runs bring 
 Its line, with parts left out as `...`, says what the runs hold:
 
 ```json
-{"directory":"examples/generated_runs/todo","inputs":2000,"kind":"Generate.written","kindsNotTaken":[],"left":[],"runs":50,...,"seed":1,"service":"todo","taken":[...]}
+{"directory":"examples/generated_runs/todo","inputs":2000,"kind":"Generate.written","kindsNotTaken":[],"left":[],"runs":50,...,"seed":1,"service":"todo","taken":[...],"values":{...}}
 ```
 
 `taken` lists which input kind followed which, what the service gave for it, and how many times.
@@ -161,7 +161,7 @@ Git ignores the directory in this sample, since a run of `generate` writes it an
 2. Compare the traces with the spec:
 
    ```sh
-   gleam run -m tazuna -- verify todo_spec traces --model model
+   gleam run -m tazuna -- verify todo_spec traces
    ```
 
    Every trace passes:
@@ -177,7 +177,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 In this line, the spec gives `Reminded` and a mail request for the timer line, and the implementation wrote nothing:
 
 ```json
-{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":7,"trace":"traces/generated_runs/50.jsonl"}
+{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"task\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"task\"}}}"],"kind":"Verify.differs","line":18,"trace":"traces/generated_runs/48.jsonl"}
 ```
 <!-- /break -->
 

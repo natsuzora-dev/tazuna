@@ -1,4 +1,4 @@
-{"kind":"Explore.coverage","scope":{"advances":[],"bounds":{"except":[],"maxItems":20},"model":"model","values":[]},"service":"beta","turns":0}
+{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":20},"model":"model"},"service":"beta","turns":0,"values":{"dates":[],"ints":[],"outsideIds":0,"stringLengths":[],"strings":[]}}
 {"id":"beta/outputs/command.add/accepted","kind":"Target.reached","service":"beta","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"examples/generated/beta/outputs/command.add/accepted.jsonl"}
 {"id":"beta/outputs/command.advance/accepted","kind":"Target.reached","service":"beta","steps":1,"target":{"command":"advance","tag":"accepted"},"trace":"examples/generated/beta/outputs/command.advance/accepted.jsonl"}
 {"id":"beta/outputs/command.mail/accepted","kind":"Target.reached","service":"beta","steps":1,"target":{"command":"mail","tag":"accepted"},"trace":"examples/generated/beta/outputs/command.mail/accepted.jsonl"}
@@ -16,7 +16,7 @@
 {"id":"beta/outputs/event.Advanced","kind":"Target.reached","service":"beta","steps":1,"target":{"tag":"event","variant":"Advanced"},"trace":"examples/generated/beta/outputs/event.Advanced.jsonl"}
 {"id":"beta/outputs/event.Mailed","kind":"Target.reached","service":"beta","steps":1,"target":{"tag":"event","variant":"Mailed"},"trace":"examples/generated/beta/outputs/event.Mailed.jsonl"}
 {"id":"beta/outputs/event.MailFailed","kind":"Target.reached","service":"beta","steps":2,"target":{"tag":"event","variant":"MailFailed"},"trace":"examples/generated/beta/outputs/event.MailFailed.jsonl"}
-{"id":"beta/outputs/event.MailSent","kind":"Target.reached","service":"beta","steps":3,"target":{"tag":"event","variant":"MailSent"},"trace":"examples/generated/beta/outputs/event.MailSent.jsonl"}
+{"id":"beta/outputs/event.MailSent","kind":"Target.reached","service":"beta","steps":2,"target":{"tag":"event","variant":"MailSent"},"trace":"examples/generated/beta/outputs/event.MailSent.jsonl"}
 {"id":"beta/outputs/event.SetPaused","kind":"Target.reached","service":"beta","steps":1,"target":{"tag":"event","variant":"SetPaused"},"trace":"examples/generated/beta/outputs/event.SetPaused.jsonl"}
 {"id":"beta/outputs/event.SetNoted","kind":"Target.reached","service":"beta","steps":1,"target":{"tag":"event","variant":"SetNoted"},"trace":"examples/generated/beta/outputs/event.SetNoted.jsonl"}
 {"id":"beta/outputs/event.SetFlagged","kind":"Target.reached","service":"beta","steps":1,"target":{"tag":"event","variant":"SetFlagged"},"trace":"examples/generated/beta/outputs/event.SetFlagged.jsonl"}

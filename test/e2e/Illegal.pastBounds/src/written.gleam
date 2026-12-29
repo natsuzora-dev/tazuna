@@ -22,22 +22,13 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+  tazuna.model([
     tazuna.scope(
       service: seeded(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: Data) { data.others }, max_items: 3),
       ]),
-      explore: tazuna.explore(
-        advances: [],
-        values: tazuna.values(
-          ints: [],
-          strings: ["a"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        except: [],
-      ),
+      values: [],
     ),
   ])
 }

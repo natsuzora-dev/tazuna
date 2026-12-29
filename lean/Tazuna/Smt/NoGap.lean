@@ -1071,8 +1071,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
   | .external, _, _ | .topic, _, _ | .declareCommand, _, _ | .declareQuery, _, _
   | .declareOwnCommand, _, _ | .declareOwnQuery, _, _ | .declareTopic, _, _ | .declareExternalCommand, _, _
   | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .bounds, _, _
-  | .values, _, _ | .valuesFor, _, _ | .explore, _, _ | .commandInput, _, _
-  | .queryInput, _, _ | .topicInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _
+  | .ints, _, _ | .strings, _, _ | .dates, _, _ | .outsideIds, _, _
   | .bound, _, _ | .instancesBound, _, _ | .deadline, _, _ => exact reportable_one nofun
   | .outside, _, _ => exact fun _ _ _ _ _ => soundG_ofG trivial
 
