@@ -136,6 +136,7 @@ const bindings = [
   #("tazuna_dir_ffi", "random_hex", dir_module),
   #("tazuna_dir_ffi", "digest", dir_module),
   #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "exit_on_sigterm", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "gleam_build", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "spawn", "src/tazuna/internal/launch.gleam"),
@@ -152,21 +153,24 @@ const bindings = [
 
 /// What the launcher's FFI calls in other modules, as `dir_test_ffi:calls`
 /// reads them. None changes files: `file:write` takes a device, and only
-/// `file:open` makes one of a file. `tazuna_dir_ffi.erl` may also call any of
-/// `file`, and the launch FFI `open_port` and `port_close`, which start and
-/// end `gleam build` and the engine, whose own writes guarantees.md lists,
-/// and `httpc:request/4` with exactly the HTTP options and options it passes,
-/// since an option can make httpc write a file: `{stream, Path}` writes the
-/// body to one.
+/// `file:open` makes one of a file, and `erl_signal_handler` is where Erlang
+/// sends a signal anyway. `tazuna_dir_ffi.erl` may also call any of `file`,
+/// and the launch FFI `open_port` and `port_close`, which start and end
+/// `gleam build` and the engine, whose own writes guarantees.md lists, and a
+/// shell that kills what a dead engine left, and `httpc:request/4` with
+/// exactly the HTTP options and options it passes, since an option can make
+/// httpc write a file: `{stream, Path}` writes the body to one.
 const erlang_calls = [
   "application:ensure_all_started/1", "application:get_key/2",
   "application:load/1", "binary:encode_hex/2", "binary:part/3", "crypto:hash/2",
-  "crypto:strong_rand_bytes/1", "erlang:atom_to_binary/1", "erlang:error/1",
-  "erlang:get_module_info/1", "erlang:get_module_info/2", "erlang:halt/1",
-  "erlang:integer_to_binary/1", "erlang:iolist_size/1", "erlang:system_info/1",
-  "file:read_file/1", "file:write/2", "init:get_plain_arguments/0",
-  "io:put_chars/1", "io:setopts/2", "io_lib:format/2", "os:find_executable/1",
-  "os:getenv/1", "os:getenv/2", "os:type/0", "public_key:cacerts_get/0",
+  "crypto:strong_rand_bytes/1", "erl_signal_handler:handle_event/2",
+  "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
+  "erlang:get_module_info/2", "erlang:halt/1", "erlang:integer_to_binary/1",
+  "erlang:iolist_size/1", "erlang:iolist_to_binary/1", "erlang:port_info/2",
+  "erlang:system_info/1", "file:read_file/1", "file:write/2",
+  "gen_event:swap_handler/3", "init:get_plain_arguments/0", "io:put_chars/1",
+  "io:setopts/2", "io_lib:format/2", "os:find_executable/1", "os:getenv/1",
+  "os:getenv/2", "os:type/0", "public_key:cacerts_get/0",
   "public_key:pkix_verify_hostname_match_fun/1", "string:split/2",
   "unicode:characters_to_binary/1", "unicode:characters_to_list/1",
   "zlib:gunzip/1",

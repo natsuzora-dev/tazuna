@@ -27,7 +27,8 @@ abbrev Parent (W : NodeRef → Prop) := Surface.Node (RefIn W) ⊕ List (Surface
 /-- What fills one parameter of a call; `P` is what a piped value is. -/
 inductive Slot (parent : Parent W) (P : Type) where
   | written (e : Surface.Expr (RefIn W)) (h : sizeOf e < sizeOf parent)
-  | shorthand (pos : RefIn W) (label : String)
+  /-- The variable a capture's `_` stands for. -/
+  | hole (pos : RefIn W)
   | piped (v : P)
   | callback (pos : RefIn W) (pats : List (Surface.Pat (RefIn W) × Option SurfaceTy)) (rest : List (Surface.Stmt (RefIn W)))
       (h : sizeOf rest + 3 < sizeOf parent)
@@ -45,9 +46,8 @@ inductive Callee (cx : Cx W k) (sc : Locals) (s : St cx.P) where
 def argSlots {parent : Parent W} {P : Type} (args : List (Surface.Arg (RefIn W))) (h : sizeOf args < sizeOf parent) :
     List (Argument W (Slot parent P)) :=
   args.attach.map fun ⟨a, ha⟩ => match a with
-    | .value label v => { pos := v.pos, label, value := .written v (by
+    | .mk label v => { pos := v.pos, label, value := .written v (by
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
-    | .shorthand pos label => { pos, label := some label, value := .shorthand pos label }
 
 abbrev Arg (cx : Cx W k) (sc : Locals) (s : St cx.P) (want : ITy) :=
   {x : TE W k // x.AllTys (ITy.Wf cx.P) ∧ Holds s.sub fun σ => Typing cx σ sc x want}
@@ -307,6 +307,20 @@ theorem altsTy_all {T : TypeTable} {ts : List SurfaceTy} : {alts : List (List (T
     · exact ⟨Δ, h.1⟩
     · exact h.2 alt ha
 
+/-- Gives each variable one type where two alternatives bind it. A name that only one of them binds is left to the
+elaborator, which refuses it. -/
+def unifyBound (cx : Cx W k) (pos : RefIn W) (bs : Locals) (hbs : ScWf cx bs) : (as : Locals) → ScWf cx as → (s : St cx.P) →
+    IM W s fun _ => Unit
+  | [], _, s => pure ⟨s, Unify.Ext.refl _, ()⟩
+  | (n, t) :: as, has, s => do
+    let ⟨s1, e1, _⟩ ← (match h : bs.lookup n with
+      | some u => do
+        let ⟨s1, e1, _⟩ ← unifyAt pos t u (has _ List.mem_cons_self) (hbs.lookup h) s
+        pure ⟨s1, e1, ()⟩
+      | none => pure ⟨s, Unify.Ext.refl _, ()⟩ : IM W s fun _ => Unit)
+    let ⟨s2, e2, _⟩ ← unifyBound cx pos bs hbs as (fun p hp => has p (List.mem_cons_of_mem _ hp)) s1
+    pure ⟨s2, e1.trans e2, ()⟩
+
 def inferAlts (cx : Cx W k) (pos : RefIn W) (subjects : List ITy) (hsub : ∀ t ∈ subjects, t.Wf cx.P) (s : St cx.P) :
     List (List (Surface.Pat (RefIn W))) → IM W s (AltsRes cx subjects)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩
@@ -314,9 +328,11 @@ def inferAlts (cx : Cx W k) (pos : RefIn W) (subjects : List ITy) (hsub : ∀ t 
     if alt.length == subjects.length then
       let ⟨s1, e1, r⟩ ← inferPats cx pos s subjects hsub alt
       let ⟨s2, e2, rs⟩ ← inferAlts cx pos subjects hsub s1 alts
+      let ⟨s3, e3, _⟩ ← unifyBound cx pos r.bs r.bswf rs.bound rs.boundwf s2
       have hrest : Holds s2.sub fun σ => ∀ alt' ∈ rs.alts, ∃ Δ', Typed.PatsTy cx.T (subjects.map (Sg σ)) alt' Δ' :=
         fun s' e => altsTy_all (rs.typed s' e)
-      pure ⟨s2, e1.trans e2, ⟨r.ps :: rs.alts, r.bs, fun s' e => ⟨r.typed s' (e2.trans e), hrest s' e⟩, r.bswf⟩⟩
+      pure ⟨s3, e1.trans (e2.trans e3), ⟨r.ps :: rs.alts, r.bs, fun s' e =>
+        ⟨r.typed s' (e2.trans (e3.trans e)), hrest s' (e3.trans e)⟩, r.bswf⟩⟩
     else fail pos "a clause alternative has a pattern per subject"
 
 theorem hasTys_vars {cx : Cx W k} {σ : List (Nat × ITy)} (pos : RefIn W) (sc : Sc) : (pre : Sc) →
@@ -553,7 +569,7 @@ def inferExpr (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy)
         | f => inferCallee cx sc' hsc' h.st f : IM W h.st (Callee cx sc'))
       let parent : Parent W := .inl (.capture label f before after)
       let slots := argSlots before (by simp [parent]; omega) ++
-        [{ pos, label, value := .shorthand pos "$" }] ++ argSlots after (by simp [parent]; omega)
+        [{ pos, label, value := .hole pos }] ++ argSlots after (by simp [parent]; omega)
       let ⟨s2, e2, call⟩ ← inferApply cx sc' hsc' pos parent s1 c slots none
       pure ⟨s2, h.ext.trans (e1.trans e2), ⟨.mk pos (.lam [("$", h.val)] call.x), fnT [h.val] call.t,
         fun s' e => ⟨Sg s'.pairs call.t, by simp, call.typed s' e⟩, ⟨trivial, call.twf, wf_fresh _, trivial⟩,
@@ -751,11 +767,11 @@ def checkSlot (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (pa
     let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc (some want) (fun _ h => by cases h; exact hw) s e
     let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt e.pos want r.t hw r.twf s1
     pure ⟨s2, e1.trans e2, ⟨r.x, r.xwf, fun s' e => typing_of_eq (r.typed s' (e2.trans e)) (hu s' e).symm⟩⟩
-  | .shorthand p l, want, hw => do
-    let ⟨t, ht⟩ ← lookupScope sc p l
+  | .hole p, want, hw => do
+    let ⟨t, ht⟩ ← lookupScope sc p "$"
     let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt p want t hw (hsc.lookup ht) s
-    pure ⟨s1, e1, ⟨.mk p (.var l), trivial, fun s' e => by
-      show (scS s'.pairs sc).lookup l = some (Sg s'.pairs want)
+    pure ⟨s1, e1, ⟨.mk p (.var "$"), trivial, fun s' e => by
+      show (scS s'.pairs sc).lookup "$" = some (Sg s'.pairs want)
       rw [lookup_scS, ht, hu s' e]; rfl⟩⟩
   | .piped x, want, hw => do
     let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt pos want x.t hw x.twf s
@@ -881,24 +897,15 @@ def inferUpdate (cx : Cx W k) (sc : Locals) (hsc : ScWf cx sc) (pos : RefIn W) (
     (fieldTys : List (Option String × ITy)) (hf : ∀ f ∈ fieldTys, f.2.Wf cx.P) (s : St cx.P) :
     List (Surface.FieldUpdate (RefIn W)) → IM W s fun s' => List (Given cx sc fieldTys s')
   | [] => pure ⟨s, Unify.Ext.refl _, []⟩
-  | .mk l value :: fs => do
-    let ⟨s1, e1, x⟩ ← (match value with
-      | some v => do
-        let some j := fieldTys.findFinIdx? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
-        have hj : (fieldTys.get j).2.Wf cx.P := hf _ (List.get_mem _ _)
-        let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc (some (fieldTys.get j).2) (fun _ h => by cases h; exact hj) s v
-        let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt v.pos (fieldTys.get j).2 r.t hj r.twf s1
-        pure ⟨s2, e1.trans e2, ⟨l, j, r.x, r.xwf, fun s' e => typing_of_eq (r.typed s' (e2.trans e)) (hu s' e).symm⟩⟩
-      | none => do
-        let some j := fieldTys.findFinIdx? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
-        let ⟨t, ht⟩ ← lookupScope sc pos l
-        let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt pos (fieldTys.get j).2 t (hf _ (List.get_mem _ _)) (hsc.lookup ht) s
-        pure ⟨s1, e1, ⟨l, j, .mk pos (.var l), trivial, fun s' e => by
-          show (scS s'.pairs sc).lookup l = some (Sg s'.pairs (fieldTys.get j).2)
-          rw [lookup_scS, ht, hu s' e]; rfl⟩⟩ :
-      IM W s fun s' => Given cx sc fieldTys s')
-    let ⟨s2, e2, rest⟩ ← inferUpdate cx sc hsc pos variant fieldTys hf s1 fs
-    pure ⟨s2, e1.trans e2, x.lift e2 :: rest⟩
+  | .mk l v :: fs => do
+    let some j := fieldTys.findFinIdx? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
+    have hj : (fieldTys.get j).2.Wf cx.P := hf _ (List.get_mem _ _)
+    let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc (some (fieldTys.get j).2) (fun _ h => by cases h; exact hj) s v
+    let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt v.pos (fieldTys.get j).2 r.t hj r.twf s1
+    let x : Given cx sc fieldTys s2 :=
+      ⟨l, j, r.x, r.xwf, fun s' e => typing_of_eq (r.typed s' (e2.trans e)) (hu s' e).symm⟩
+    let ⟨s3, e3, rest⟩ ← inferUpdate cx sc hsc pos variant fieldTys hf s2 fs
+    pure ⟨s3, e1.trans (e2.trans e3), x.lift e3 :: rest⟩
 termination_by as => (sizeOf as, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 

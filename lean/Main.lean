@@ -6,17 +6,32 @@ import Tazuna.Version
 
 namespace Tazuna.Cli
 
-def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit := do
+/-- Ends the process once the launcher is gone, such as by Ctrl-C or a closed terminal, with every z3 it runs: nobody
+would read the rest of the run. Erlang starts the engine in a session of its own, so no signal of the terminal reaches
+it, and the end of its standard input is what tells it. -/
+def watchLauncher (solver : IO (Option Smt.Solver)) : IO Unit := do
+  let stdin ← IO.getStdin
+  let _ ← IO.asTask (prio := .dedicated) do
+    repeat if (← stdin.read 1).isEmpty then break
+    if let some s := ← solver then s.stop
+    IO.Process.forceExit (α := Unit) Kind.systemError.info.exit.code.toUInt8
+
+def SpecCommand.run (root ir : String) (watched : Bool) (c : SpecCommand) : CliM Unit := do
   let run ← match c with
-    | .check => pure Tazuna.Cli.check
-    | .verify dir model => pure (Tazuna.Cli.verify dir model)
-    | .generate model seed => pure (Tazuna.Cli.generate model seed)
-    | .prove model opts => pure (Tazuna.Cli.prove (← findSolver) model opts)
-    | .explore model opts => pure (Tazuna.Cli.explore (← findSolver) model opts)
+    | .check => start Tazuna.Cli.check
+    | .verify dir model => start (Tazuna.Cli.verify dir model)
+    | .generate model seed => start (Tazuna.Cli.generate model seed)
+    | .prove model opts => solving (Tazuna.Cli.prove · model opts)
+    | .explore model opts => solving (Tazuna.Cli.explore · model opts)
   CheckedRoot.run root ir run
 where
+  start {α : Type} (run : α) (solver : IO (Option Smt.Solver) := pure none) : IO α := do
+    if watched then watchLauncher solver
+    return run
   /-- Finds the solver while the spec loads, as that hashes z3, a file of many megabytes. -/
-  findSolver := IO.asTask (prio := .dedicated) Smt.Solver.find
+  solving {α : Type} (run : Task (Except IO.Error Smt.Solver) → α) : IO α := do
+    let solver ← IO.asTask (prio := .dedicated) Smt.Solver.find
+    start (run solver) (return (← IO.wait solver).toOption)
 
 def badLine (args : List String) : CliM Unit :=
   emit (LineOf.usageArguments (match args with
@@ -37,8 +52,10 @@ def engine (args : List String) : CliM Unit :=
         | .explain _ => IO.println ""
       else if flag == irFlag then
         match rest with
-        | ir :: line => parsed line fun
-          | .onSpec root c => c.run root ir
+        | ir :: line =>
+          let watched := line.head? == some watchFlag
+          parsed (if watched then line.tail else line) fun
+          | .onSpec root c => c.run root ir watched
           | .explain _ => internal s!"the launcher passed {irFlag} <path> to explain, which reads no spec"
         | [] => badLine args
       else parsed args fun

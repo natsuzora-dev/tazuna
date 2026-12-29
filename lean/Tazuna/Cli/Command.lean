@@ -129,4 +129,8 @@ def parseFlag : String := "--parse"
 /-- The flag before a command line that reads a spec, with the path of the IR the launcher converted it to. -/
 def irFlag : String := "--ir"
 
+/-- The flag after the IR's path that says the engine's standard input is a pipe the launcher holds open and writes
+nothing to, so that its end means that the launcher is gone. -/
+def watchFlag : String := "--watch-stdin"
+
 end Tazuna.Cli

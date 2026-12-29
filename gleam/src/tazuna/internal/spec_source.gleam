@@ -59,7 +59,8 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
         |> list.prepend(0),
     )
   case g.module(s.text) {
-    Ok(ast) ->
+    Ok(ast) -> {
+      let ast = on_erlang(ast)
       Ok(ModuleInfo(
         s.module,
         s.path,
@@ -67,6 +68,7 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
         names.imports(s.module, ast.imports),
         lines,
       ))
+    }
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
         Refused(
@@ -83,6 +85,30 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
         unread_syntax <> "glance does not expect this token here",
       ))
   }
+}
+
+/// The module as Gleam builds it for Erlang, whose meaning a spec has: without
+/// each definition that `@target` gives to another target, which may define a
+/// name that the module defines for Erlang too.
+fn on_erlang(m: g.Module) -> g.Module {
+  g.Module(
+    imports: built(m.imports),
+    custom_types: built(m.custom_types),
+    type_aliases: built(m.type_aliases),
+    constants: built(m.constants),
+    functions: built(m.functions),
+  )
+}
+
+fn built(definitions: List(g.Definition(a))) -> List(g.Definition(a)) {
+  list.filter(definitions, fn(d) {
+    list.all(d.attributes, fn(a) {
+      case a.name, a.arguments {
+        "target", [g.Variable(_, target)] -> target == "erlang"
+        _, _ -> True
+      }
+    })
+  })
 }
 
 /// The root module, the modules it imports transitively that `read` finds,

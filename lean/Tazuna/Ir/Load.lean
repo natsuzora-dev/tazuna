@@ -30,12 +30,10 @@ def refsList : List (Surface.Expr (RefIn W)) → List (Ref W)
   | e :: es => refs e ++ refsList es
 def refsArgs : List (Surface.Arg (RefIn W)) → List (Ref W)
   | [] => []
-  | .value _ v :: as => refs v ++ refsArgs as
-  | .shorthand .. :: as => refsArgs as
+  | .mk _ v :: as => refs v ++ refsArgs as
 def refsFieldUpdates : List (Surface.FieldUpdate (RefIn W)) → List (Ref W)
   | [] => []
-  | .mk _ (some v) :: fs => refs v ++ refsFieldUpdates fs
-  | .mk _ none :: fs => refsFieldUpdates fs
+  | .mk _ v :: fs => refs v ++ refsFieldUpdates fs
 def refsStmts : List (Surface.Stmt (RefIn W)) → List (Ref W)
   | [] => []
   | .let_ _ _ _ v :: ss | .expr v :: ss => refs v ++ refsStmts ss

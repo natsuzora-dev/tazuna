@@ -15,14 +15,12 @@ def Datatype.code (d : Datatype) : Datatype := ⟨d.ctors.map (·.map SmtSort.co
 def fieldsOf (dts : List Datatype) (d k : Nat) : Option (List SmtSort) := dts[d]?.bind (·.ctors[k]?)
 
 section
-variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
+variable (dts : List Datatype)
 
 /-- The variant of a node whose children are given with their sorts, over the same children; none where the node has
-none, whatever its children's are. -/
-def NodeF.scode {κ : Type} (pars : List SmtSort) : NodeF (κ × SmtSort) → Option (NodeF κ)
-  | .var s n => if vars[n]? = some s then some (.var s.code n) else none
-  | .param s i => if pars[i]? = some s then some (.param s.code i) else none
-  | .lit (.str x) => (lit x).map fun i => .var .int i
+none, whatever its children's are, as where it reads a variable or a string: those are variables of the script. -/
+def NodeF.scode {κ : Type} : NodeF (κ × SmtSort) → Option (NodeF κ)
+  | .var .. | .param .. | .lit (.str _) | .app .. => none
   | .lit (.int n) => some (.lit (.int n))
   | .lit (.bool b) => some (.lit (.bool b))
   | .not a => some (.not a.1)
@@ -43,28 +41,27 @@ def NodeF.scode {κ : Type} (pars : List SmtSort) : NodeF (κ × SmtSort) → Op
   | .ctor d k as => if fieldsOf dts d k = some (as.toList.map (·.2)) then some (.ctor d k (as.map (·.1))) else none
   | .is d k a => some (.is d k a.1)
   | .sel s d k j a => if fieldSort? dts d k j = some s then some (.sel s.code d k j a.1) else none
-  | .app .. => none
   | .call s b as => some (.call s.code b.1 (as.map (·.1)))
 
-variable {dts vars lit}
+variable {dts}
 
-theorem NodeF.scode_kids {κ : Type} {pars : List SmtSort} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
-    (h : NodeF.scode dts vars lit pars n = some c) : c.kids = n.kids.map (·.1) := by
+theorem NodeF.scode_kids {κ : Type} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
+    (h : NodeF.scode dts n = some c) : c.kids = n.kids.map (·.1) := by
   cases n
-  case lit l => cases l <;> simp [scode] at h <;> (try obtain ⟨_, -, rfl⟩ := h) <;> (try subst h) <;> rfl
+  case lit l => cases l <;> simp [scode] at h <;> subst h <;> rfl
   all_goals simp only [scode] at h
   all_goals (try split at h) <;> simp at h <;> subst h <;> simp [kids, Vector.toList]
 
-theorem NodeF.scode_kidSorts {κ : Type} {pars : List SmtSort} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
-    (h : NodeF.scode dts vars lit pars n = some c) : c.kidSorts = n.kidSorts.map (Option.map SmtSort.code) := by
+theorem NodeF.scode_kidSorts {κ : Type} {n : NodeF (κ × SmtSort)} {c : NodeF κ}
+    (h : NodeF.scode dts n = some c) : c.kidSorts = n.kidSorts.map (Option.map SmtSort.code) := by
   cases n
-  case lit l => cases l <;> simp [scode] at h <;> (try obtain ⟨_, -, rfl⟩ := h) <;> (try subst h) <;> rfl
+  case lit l => cases l <;> simp [scode] at h <;> subst h <;> rfl
   all_goals simp only [scode] at h
   all_goals (try split at h) <;> simp at h <;> subst h <;> simp [kidSorts, Vector.toList, Function.comp_def]
 
 /-- The variant of a node of `E` over its children's in `Q` fits at the end of `Q`. -/
-theorem NodeF.scode_fits {E Q : TermTable} {i : Nat} {n : Node} (hn : E.get? i = some n) {pars : List SmtSort} {c : Node}
-    (hc : NodeF.scode dts vars lit pars (n.map fun j => (j, E.sortAt j)) = some c) {cs : List Nat} (hl : cs.length = c.kids.length)
+theorem NodeF.scode_fits {E Q : TermTable} {i : Nat} {n : Node} (hn : E.get? i = some n) {c : Node}
+    (hc : NodeF.scode dts (n.map fun j => (j, E.sortAt j)) = some c) {cs : List Nat} (hl : cs.length = c.kids.length)
     (hcs : ∀ j ∈ cs, j < Q.size) (hs : cs.map Q.sortAt = n.kids.map fun j => (E.sortAt j).code) :
     Seg.Fits Q.get? Q.size (c.setKids cs hl) := by
   refine TermTable.fits_of fun p hp => ?_
@@ -216,14 +213,9 @@ theorem beq_scodeV (hc : ∀ s t, c s = c t → s = t) (s : SmtSort) (a b : Val)
 
 end
 
-section
-variable (dts : List Datatype) (vars : List SmtSort) (litAt : Nat → Option String) (S : List String)
-  (pars : List SmtSort)
-
-noncomputable def scodedModel (M : SolverModel) : SolverModel where
-  vars n := match vars[n]? with
-    | some s => scodeV dts (codeOf S) s (M.vars n)
-    | none => .int ((litAt n).elim 0 (codeOf S))
+/-- `M` with its strings coded in the order of `S`, and the variables `w`. -/
+noncomputable def codedModel (dts : List Datatype) (S : List String) (M : SolverModel) (w : Nat → Val) : SolverModel where
+  vars := w
   divZero := M.divZero
   modZero := M.modZero
   -- M's choice, coded at the field's sort. A field no datatype declares has no sort to code at, so it keeps M's value.
@@ -235,24 +227,17 @@ noncomputable def scodedModel (M : SolverModel) : SolverModel where
     | 0, [x, y] => codeOf S (decOf S x ++ decOf S y)
     | 1, [x] => (decOf S x).length
     | _, _ => 0
-  -- M's parameter, coded at the sort the body reads it at. One past the body's parameters keeps M's value.
-  params i := match pars[i]? with
-    | some f => scodeV dts (codeOf S) f (M.params i)
-    | none => M.params i
+  params := M.params
   calls _ _ := .int 0
   lets _ := .int 0
 
-end
-
 section
-variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String} {pars : List SmtSort}
-  {M : SolverModel}
+variable {dts : List Datatype} {S : List String} {M : SolverModel} {w : Nat → Val}
 
-@[simp] theorem scodedModel_divZero : (scodedModel dts vars litAt S pars M).divZero = M.divZero := rfl
-@[simp] theorem scodedModel_modZero : (scodedModel dts vars litAt S pars M).modZero = M.modZero := rfl
-theorem scodedModel_cat (x y : Int) :
-    (scodedModel dts vars litAt S pars M).funs 0 [x, y] = codeOf S (decOf S x ++ decOf S y) := rfl
-theorem scodedModel_len (x : Int) : (scodedModel dts vars litAt S pars M).funs 1 [x] = (decOf S x).length := rfl
+@[simp] theorem codedModel_divZero : (codedModel dts S M w).divZero = M.divZero := rfl
+@[simp] theorem codedModel_modZero : (codedModel dts S M w).modZero = M.modZero := rfl
+theorem codedModel_cat (x y : Int) : (codedModel dts S M w).funs 0 [x, y] = codeOf S (decOf S x ++ decOf S y) := rfl
+theorem codedModel_len (x : Int) : (codedModel dts S M w).funs 1 [x] = (decOf S x).length := rfl
 
 theorem scodeV_str_toInt (h0 : "" ∈ S) (v : Val) : (scodeV dts (codeOf S) .str v).toInt = codeOf S v.toStr.1 := by
   cases v <;> simp [scodeV, wrapS, Val.toInt, Val.toStr, codeOf_empty h0]
@@ -267,10 +252,10 @@ theorem scodeVs_getElem? : (fs : List SmtSort) → (vs : List Val) → (j : Nat)
   | _ :: _, [], _, _, _ => rfl
 
 theorem sel_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
-    (scodedModel dts vars litAt S pars M).sel e k j (scodeV dts (codeOf S) (.dt e) v) =
+    (codedModel dts S M w).sel e k j (scodeV dts (codeOf S) (.dt e) v) =
       scodeV dts (codeOf S) f (M.sel e k j v) := by
-  have other : (scodedModel dts vars litAt S pars M).selOther e k j = scodeV dts (codeOf S) f (M.selOther e k j) := by
-    simp only [scodedModel, hf]
+  have other : (codedModel dts S M w).selOther e k j = scodeV dts (codeOf S) f (M.selOther e k j) := by
+    simp only [codedModel, hf]
   cases v with
   | ctor e' k' vs =>
     obtain ⟨ws, hw⟩ := scodeV_ctor_tags (dts := dts) (c := codeOf S) e e' k' vs
@@ -373,17 +358,17 @@ end
 end
 
 section
-variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String}
+variable {dts : List Datatype} {S : List String}
 
-theorem selectorSorted_scoded {M : SolverModel} (hM : SelectorSorted dts M) :
-    SelectorSorted (dts.map Datatype.code) (scodedModel dts vars litAt S [] M) := by
+theorem selectorSorted_coded {M : SolverModel} {w : Nat → Val} (hM : SelectorSorted dts M) :
+    SelectorSorted (dts.map Datatype.code) (codedModel dts S M w) := by
   intro e k j s hf hinh
   rw [fieldSort_code] at hf
   obtain ⟨f, hf', rfl⟩ := Option.map_eq_some_iff.1 hf
-  obtain ⟨w, hw⟩ := hinh
-  obtain ⟨w', hw'⟩ := inSort_uncode f w hw
-  simp only [scodedModel, hf']
-  exact scodeV_inSort f _ (hM e k j f hf' ⟨w', hw'⟩)
+  obtain ⟨v, hv⟩ := hinh
+  obtain ⟨v', hv'⟩ := inSort_uncode f v hv
+  simp only [codedModel, hf']
+  exact scodeV_inSort f _ (hM e k j f hf' ⟨v', hv'⟩)
 
 end
 

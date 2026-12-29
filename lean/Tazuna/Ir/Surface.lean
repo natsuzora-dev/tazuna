@@ -34,22 +34,16 @@ inductive PatNode (α : Type) where
   | ctor (type variant : String) (args : List (PatArg α)) (spread : Bool)
   | as (pattern : Pat α) (name : String)
 inductive PatArg (α : Type) where
-  | pattern (label : Option String) (pattern : Pat α)
-  /-- `label:`, which binds the field to a variable of the label's name. -/
-  | shorthand (pos : α) (label : String)
+  | mk (label : Option String) (pattern : Pat α)
 end
 
 instance {α : Type} [Inhabited α] : Inhabited (Pat α) := ⟨.mk default (.discard "_")⟩
 
 def Pat.pos {α : Type} : Pat α → α | .mk a _ => a
 
-def PatArg.pos {α : Type} : PatArg α → α
-  | .pattern _ p => p.pos
-  | .shorthand pos _ => pos
+def PatArg.pattern {α : Type} : PatArg α → Pat α | .mk _ p => p
 
-def PatArg.label {α : Type} : PatArg α → Option String
-  | .pattern l _ => l
-  | .shorthand _ l => some l
+def PatArg.label {α : Type} : PatArg α → Option String | .mk l _ => l
 
 inductive Op2 where
   | add | sub | mul | div | mod | lt | le | gt | ge | and | or | concat | eq | ne
@@ -107,11 +101,9 @@ inductive Node (α : Type) where
   | bin (op : Op2) (left right : Expr α)
   | un (op : Op1) (arg : Expr α)
 inductive Arg (α : Type) where
-  | value (label : Option String) (value : Expr α)
-  | shorthand (pos : α) (label : String)
-/-- `label: value`, or `label:`, whose value is the variable of the label's name. -/
+  | mk (label : Option String) (value : Expr α)
 inductive FieldUpdate (α : Type) where
-  | mk (label : String) (value : Option (Expr α))
+  | mk (label : String) (value : Expr α)
 inductive Stmt (α : Type) where
   | let_ (pos : α) (pattern : Pat α) (annotation : Option SurfaceTy) (value : Expr α)
   | use (pos : α) (patterns : List (Pat α × Option SurfaceTy)) (call : Expr α)
@@ -123,10 +115,6 @@ end
 instance {α : Type} [Inhabited α] : Inhabited (Expr α) := ⟨.mk default (.int "0")⟩
 
 def Expr.pos {α : Type} : Expr α → α | .mk a _ => a
-
-def Arg.pos {α : Type} : Arg α → α
-  | .value _ v => v.pos
-  | .shorthand pos _ => pos
 
 structure TypeDef (α : Type) where
   name : String
@@ -198,8 +186,7 @@ def Pat.toWires : List (Pat At) → List Wire
   | p :: ps => p.toWire :: Pat.toWires ps
 def PatArg.toWires : List (PatArg At) → List Wire
   | [] => []
-  | .pattern l p :: as => .obj (optKv "label" .str l ++ [("pattern", p.toWire)]) :: PatArg.toWires as
-  | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: PatArg.toWires as
+  | .mk l p :: as => .obj (optKv "label" .str l ++ [("pattern", p.toWire)]) :: PatArg.toWires as
 end
 
 def usePatToWire : Pat At × Option SurfaceTy → Wire
@@ -240,12 +227,10 @@ def Expr.toWires : List (Expr At) → List Wire
   | e :: es => e.toWire :: Expr.toWires es
 def Arg.toWires : List (Arg At) → List Wire
   | [] => []
-  | .value l v :: as => .obj (optKv "label" .str l ++ [("value", v.toWire)]) :: Arg.toWires as
-  | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: Arg.toWires as
+  | .mk l v :: as => .obj (optKv "label" .str l ++ [("value", v.toWire)]) :: Arg.toWires as
 def FieldUpdate.toWires : List (FieldUpdate At) → List Wire
   | [] => []
-  | .mk l v :: fs => .obj (("label", .str l) :: (match v with | some v => [("value", v.toWire)] | none => [])) ::
-      FieldUpdate.toWires fs
+  | .mk l v :: fs => .obj [("label", .str l), ("value", v.toWire)] :: FieldUpdate.toWires fs
 def Param.toWires : List Param → List Wire
   | [] => []
   | .mk n ann :: ps => .obj (SurfaceTy.optKv "annotation" ann ++ [("name", .str n)]) :: Param.toWires ps
@@ -435,9 +420,7 @@ termination_by (sizeOf j, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
 def readPatArg (j : Wire) : ReadM (PatArg At) := do
-  match opt j "pattern" with
-  | some p => pure (.pattern (← optStr j "label") (← readPat p.1))
-  | none => pure (.shorthand (← readAt j) (← str j "label"))
+  return .mk (← optStr j "label") (← readPat (← get j "pattern").1)
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 end
@@ -454,15 +437,12 @@ def readAlternative : Wire → ReadM (List (Pat At))
 
 mutual
 def readArg (j : Wire) : ReadM (Arg At) := do
-  match opt j "value" with
-  | some v => pure (.value (← optStr j "label") (← readExpr v.1))
-  | none => pure (.shorthand (← readAt j) (← str j "label"))
+  return .mk (← optStr j "label") (← readExpr (← get j "value").1)
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
 def readFieldUpdate (j : Wire) : ReadM (FieldUpdate At) := do
-  let value ← match opt j "value" with | none => pure none | some v => some <$> readExpr v.1
-  return .mk (← str j "label") value
+  return .mk (← str j "label") (← readExpr (← get j "value").1)
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 

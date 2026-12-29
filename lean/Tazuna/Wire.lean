@@ -168,8 +168,77 @@ def Wire.memberChars : List (String × Wire) → List (String × List Char)
   | (k, w) :: kvs => (k, w.chars) :: Wire.memberChars kvs
 end
 
+def commaWrite : List (String → String) → String → String
+  | [], acc => acc
+  | [f], acc => f acc
+  | f :: fs, acc => commaWrite fs ((f acc).push ',')
+
+mutual
+/-- `acc` with the value's text after it. `Wire.chars` copies a part once per level it is nested, and an IR nests one level
+per step of a pipe. -/
+def Wire.write : Wire → String → String
+  | .arr ws, acc => (commaWrite (Wire.itemWrites ws) (acc.push '[')).push ']'
+  | .obj kvs, acc => (commaWrite ((sortKeys (Wire.memberWrites kvs)).map fun (k, f) acc =>
+      f ((acc ++ String.ofList (strChars k)).push ':')) (acc.push '{')).push '}'
+  | .null, acc => acc ++ "null"
+  | .bool true, acc => acc ++ "true"
+  | .bool false, acc => acc ++ "false"
+  | .num n, acc => acc ++ String.ofList (intChars n)
+  | .str s, acc => acc ++ String.ofList (strChars s)
+def Wire.itemWrites : List Wire → List (String → String)
+  | [] => []
+  | w :: ws => w.write :: Wire.itemWrites ws
+def Wire.memberWrites : List (String × Wire) → List (String × (String → String))
+  | [] => []
+  | (k, w) :: kvs => (k, w.write) :: Wire.memberWrites kvs
+end
+
 /-- The value's text without spaces, keys in ascending order: what Lean's `Json.compress` prints. -/
-def Wire.print (w : Wire) : String := String.ofList w.chars
+def Wire.print (w : Wire) : String := w.write ""
+
+def textAfter (t : List Char) (acc : String) : String := acc ++ String.ofList t
+
+theorem commaWrite_after : (ts : List (List Char)) → (acc : String) → commaWrite (ts.map textAfter) acc = acc ++ String.ofList (commaJoin ts)
+  | [], acc => by simp [commaWrite, commaJoin]
+  | [t], acc => rfl
+  | t :: u :: ts, acc => by
+    rw [List.map_cons, List.map_cons, commaWrite, ← List.map_cons, commaWrite_after (u :: ts) _]
+    · simp [textAfter, commaJoin, String.push_eq_append, String.ofList_append, String.ofList_cons, String.append_assoc]
+    · simp
+
+theorem sortKeys_map {α β : Type} (f : α → β) (kvs : List (String × α)) :
+    sortKeys (kvs.map fun (k, x) => (k, f x)) = (sortKeys kvs).map fun (k, x) => (k, f x) :=
+  (List.map_mergeSort (f := fun kx : String × α => (kx.1, f kx.2)) fun _ _ _ _ => rfl).symm
+
+mutual
+theorem Wire.write_eq (w : Wire) : w.write = textAfter w.chars := by
+  funext acc
+  match w with
+  | .null | .bool true | .bool false => rfl
+  | .num _ | .str _ => simp [Wire.write, Wire.chars, textAfter]
+  | .arr ws =>
+    rw [Wire.write, Wire.itemWrites_eq ws, commaWrite_after]
+    simp [Wire.chars, textAfter, String.push_eq_append, String.ofList_append, String.ofList_cons, String.append_assoc]
+  | .obj kvs =>
+    have h : ((sortKeys (Wire.memberWrites kvs)).map fun (k, f) acc => f ((acc ++ String.ofList (strChars k)).push ':')) =
+        ((sortKeys (Wire.memberChars kvs)).map fun (k, t) => strChars k ++ ':' :: t).map textAfter := by
+      rw [Wire.memberWrites_eq kvs, sortKeys_map, List.map_map, List.map_map]
+      refine List.map_congr_left fun kt _ => ?_
+      funext acc
+      simp [textAfter, String.push_eq_append, String.ofList_append, String.ofList_cons, String.append_assoc]
+    rw [Wire.write, h, commaWrite_after]
+    simp [Wire.chars, textAfter, String.push_eq_append, String.ofList_append, String.ofList_cons, String.append_assoc]
+theorem Wire.itemWrites_eq : (ws : List Wire) → Wire.itemWrites ws = (Wire.itemChars ws).map textAfter
+  | [] => rfl
+  | w :: ws => by rw [Wire.itemWrites, Wire.itemChars, List.map_cons, Wire.write_eq w, Wire.itemWrites_eq ws]
+theorem Wire.memberWrites_eq : (kvs : List (String × Wire)) →
+    Wire.memberWrites kvs = (Wire.memberChars kvs).map fun (k, t) => (k, textAfter t)
+  | [] => rfl
+  | (k, w) :: kvs => by rw [Wire.memberWrites, Wire.memberChars, List.map_cons, Wire.write_eq w, Wire.memberWrites_eq kvs]
+end
+
+theorem Wire.print_chars (w : Wire) : w.print = String.ofList w.chars := by
+  simp [Wire.print, Wire.write_eq, textAfter]
 
 mutual
 /-- The value with every object's keys sorted, so the text `Wire.print` writes reads back as it

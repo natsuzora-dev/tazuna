@@ -29,7 +29,7 @@ inductive WriteTarget where
   /-- `examples/generated_runs` in the Gleam project, which holds the runs generate writes, a directory a service, and
   nothing else: tazuna owns all of it. -/
   | generatedRuns
-  /-- `build/tazuna` in the Gleam project, which holds the answer cache and the scripts z3 reads. -/
+  /-- `build/tazuna` in the Gleam project, which holds the answer cache, the scripts z3 reads and what `replace` makes. -/
   | build
 
 def WriteTarget.root : WriteTarget → System.FilePath
@@ -45,8 +45,6 @@ structure Place where
   names : List String
 
 def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : String) => at_ / n) p.target.root
-
-def generated : Place := ⟨.generated, []⟩
 
 def generatedRuns (names : List String) : Place := ⟨.generatedRuns, names⟩
 
@@ -253,6 +251,43 @@ def Place.clear (p : Place) : IO Unit := do
         else IO.FS.removeFile e.path
   for d in found do
     if d != root then IO.FS.removeDir d
+
+/-- Removes the directory `p` with all it holds. -/
+private def Place.removeTree (p : Place) : IO Unit := do
+  p.clear
+  if ← p.path.isDir then IO.FS.removeDir p.path
+
+/-- Makes `t` hold `files` and nothing else, each file by its names below the root and its text. A run that is killed or
+fails on the way leaves the directory as it was, or gone, or whole, never some of the files: they are written to a new
+directory below `build/tazuna`, which then takes the root's place.
+Where the system refuses that move, the files are written in place, and only there can a killed run leave some of them:
+where the root is a symbolic link or a mount, or `build` is on another file system, or, on Windows, another program
+holds a file or the directory open, or the new directory's paths would be too long.
+The old files are deleted only once the new ones are there, and what cannot be deleted stays below `build/tazuna`. -/
+def WriteTarget.replace (t : WriteTarget) (files : List (List String × String)) : IO Unit := do
+  let there := (← t.root.symlinkMetadata.toBaseIO).toOption.map (·.type)
+  if files.isEmpty && there.isNone then return
+  for (names, _) in files do Place.fitsWhole ⟨t, names⟩
+  let made : Place := ⟨.build, ["staged", ← claimed ".new"]⟩
+  let gone : Place := ⟨.build, ["staged", ← claimed ".old"]⟩
+  let madeFiles := files.map fun (names, text) => ((⟨.build, made.names ++ names⟩ : Place), text)
+  let short := (← (madeFiles.forM (·.1.fitsWhole)).toBaseIO) matches .ok _
+  unless short && (there matches none | some .dir) do return ← inPlace
+  try
+    made.guard
+    IO.FS.createDirAll made.path
+    for (p, text) in madeFiles do p.write text
+    if (← (move there.isSome made gone).toBaseIO) matches .error _ then inPlace
+  finally discard made.removeTree.toBaseIO
+  discard gone.removeTree.toBaseIO
+where
+  move (there : Bool) (made gone : Place) : IO Unit := do
+    if there then IO.FS.rename t.root gone.path
+    if let some above := t.root.parent then IO.FS.createDirAll above
+    IO.FS.rename made.path t.root
+  inPlace : IO Unit := do
+    Place.clear ⟨t, []⟩
+    for (names, text) in files do Place.write ⟨t, names⟩ text
 
 /-- Starts `cmd` with no input, its standard output piped to the engine and its standard error dropped, so the engine
 hands it no file to write. The engine starts only z3, on a script that names no output file. -/

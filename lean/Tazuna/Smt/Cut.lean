@@ -7,29 +7,21 @@ code. -/
 
 namespace Tazuna.Smt
 
-theorem NodeF.scode_sort {κ : Type} {dts : List Datatype} {vars pars : List SmtSort} {lit : String → Option Nat}
-    {n : NodeF (κ × SmtSort)} {c : NodeF κ} (h : n.scode dts vars lit pars = some c) : c.sort = n.sort.code := by
+theorem NodeF.scode_sort {κ : Type} {dts : List Datatype}
+    {n : NodeF (κ × SmtSort)} {c : NodeF κ} (h : n.scode dts = some c) : c.sort = n.sort.code := by
   cases n
-  case lit l => cases l <;> simp [scode] at h <;> (try obtain ⟨_, -, rfl⟩ := h) <;> (try subst h) <;> rfl
+  case lit l => cases l <;> simp [scode] at h <;> subst h <;> rfl
   all_goals simp only [scode] at h
   all_goals (try split at h) <;> simp at h <;> subst h <;> rfl
 
-/-- `N` with its strings coded in the order of `S`, and the variables `w`. -/
-noncomputable def codedModel (dts : List Datatype) (S : List String) (N : SolverModel) (w : Nat → Val) : SolverModel :=
-  { scodedModel dts [] (fun _ => none) S [] N with vars := w }
-
 /-- A node's variant over the coded values of its children has the node's coded value. -/
 theorem NodeF.scode_eval {κ : Type} {dts : List Datatype} {S : List String} (h0 : "" ∈ S) {n : NodeF (κ × SmtSort)} {c : NodeF κ}
-    (h : n.scode dts [] (fun _ => none) [] = some c) (hcall : n.call? = none) (hw : ∀ p ∈ n.wants, ∀ s, p.2 = some s → p.1.2 = s) {M : SolverModel} {w : Nat → Val} {f g : κ → Val}
+    (h : n.scode dts = some c) (hcall : n.call? = none) (hw : ∀ p ∈ n.wants, ∀ s, p.2 = some s → p.1.2 = s) {M : SolverModel} {w : Nat → Val} {f g : κ → Val}
     (hk : ∀ p ∈ n.kids, g p.1 = scodeV dts (codeOf S) p.2 (f p.1) ∧ (f p.1).toStr.1 ∈ S) :
     (c.map fun k _ => g k).eval (codedModel dts S M w) =
       scodeV dts (codeOf S) n.sort ((n.map fun p _ => f p.1).eval M) := by
   cases n with
-  | var s n =>
-    simp only [scode] at h
-    simp at h
-  | param s i => simp [scode] at h
-  | app f as => simp [scode] at h
+  | var | param | app => cases h
   | call s b as => cases hcall
   | lit l =>
     cases l with
@@ -57,7 +49,7 @@ theorem NodeF.scode_eval {κ : Type} {dts : List Datatype} {S : List String} (h0
       cases h
       have ha := hw (a, some (.dt d)) (by simp [wants, kids, kidSorts]) _ rfl
       simp only [map, eval, (hk a (.head _)).1, show a.2 = _ from ha, NodeF.sort]
-      exact sel_scodeV (vars := []) (litAt := fun _ => none) (pars := []) hf _
+      exact sel_scodeV hf _
     · cases h
   | is d k a =>
     cases h
@@ -71,7 +63,7 @@ theorem NodeF.scode_eval {κ : Type} {dts : List Datatype} {S : List String} (h0
   | len a =>
     cases h
     have ha := hw (a, some .str) (by simp [wants, kids, kidSorts]) _ rfl
-    simp [map, eval, (hk a (.head _)).1, show a.2 = _ from ha, NodeF.sort, scodeV_int, UFn.num, codedModel, scodedModel_len, scodeV_str_toInt h0,
+    simp [map, eval, (hk a (.head _)).1, show a.2 = _ from ha, NodeF.sort, scodeV_int, UFn.num, codedModel_len, scodeV_str_toInt h0,
       decOf_codeOf]
   | ite s x a b =>
     cases h
@@ -101,7 +93,7 @@ theorem NodeF.scode_eval {κ : Type} {dts : List Datatype} {S : List String} (h0
     have ha := hw (a, some .str) (by simp [wants, kids, kidSorts]) _ rfl
     have hb := hw (b, some .str) (by simp [wants, kids, kidSorts]) _ rfl
     simp [map, eval, (hk a (by simp [kids])).1, (hk b (by simp [kids])).1, show a.2 = _ from ha, show b.2 = _ from hb,
-      NodeF.sort, UFn.num, codedModel, scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
+      NodeF.sort, UFn.num, codedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
   | and a b | or a b =>
     cases h
     have ha := hw (a, some .bool) (by simp [wants, kids, kidSorts]) _ rfl
@@ -113,7 +105,7 @@ theorem NodeF.scode_eval {κ : Type} {dts : List Datatype} {S : List String} (h0
     have ha := hw (a, some .int) (by simp [wants, kids, kidSorts]) _ rfl
     have hb := hw (b, some .int) (by simp [wants, kids, kidSorts]) _ rfl
     simp only [map, eval, (hk a (by simp [kids])).1, (hk b (by simp [kids])).1, show a.2 = _ from ha, show b.2 = _ from hb,
-      NodeF.sort, scodeV_bool, scodeV_int, codedModel, scodedModel_divZero, scodedModel_modZero]
+      NodeF.sort, scodeV_bool, scodeV_int, codedModel_divZero, codedModel_modZero]
 
 /-- What z3 is asked of the table `F`: the terms that are a variable each, by where they come from. -/
 structure Cut (F : TermTable) where
@@ -187,7 +179,7 @@ def Copying.keep (C : Copying dts K) (n : Node) (h : Seg.Fits C.tab.get? C.tab.s
 
 /-- A term built from its children's copies as its node's variant is its copy. -/
 theorem copies_node {i : Nat} (hi : i < F.size) (hcall : (F.node i hi).call? = none) {c : NodeF Nat}
-    (hc : NodeF.scode dts [] (fun _ => none) [] ((F.node i hi).map fun j => (j, F.sortAt j)) = some c) {Q₀ Q : TermTable} {cs : List Nat}
+    (hc : NodeF.scode dts ((F.node i hi).map fun j => (j, F.sortAt j)) = some c) {Q₀ Q : TermTable} {cs : List Nat}
     (hcs : K.CopiesAll dts Q₀ (F.node i hi).kids cs) (hck : c.kids = (F.node i hi).kids) (hle : Q₀.Le Q) {r : Nat}
     (hr : Q.get? r = some (c.setKids cs (by rw [hck]; exact hcs.length))) : K.Copies dts Q i r where
   orig := hi
@@ -199,7 +191,7 @@ theorem copies_node {i : Nat} (hi : i < F.size) (hcall : (F.node i hi).call? = n
     have hcc : c.call? = none := by
       revert hc hcall
       cases F.node i hi <;> simp only [NodeF.map, NodeF.scode, NodeF.call?] <;> intro hcall hc
-      case lit l => cases l <;> simp at hc <;> (try obtain ⟨_, -, rfl⟩ := hc) <;> (try subst hc) <;> rfl
+      case lit l => cases l <;> simp at hc <;> subst hc <;> rfl
       all_goals (try split at hc) <;> simp at hc hcall <;> subst hc <;> rfl
     rw [TermTable.den_get hr, TermTable.den_get hg, NodeF.eval_vals (NodeF.call?_setKids hcc _ _), NodeF.eval_vals hcall,
       TermTable.sortAt_get hg]
@@ -235,7 +227,7 @@ def copy (vars : IdMemo Nat Nat fun i n => K.term? n = some i) (C : Copying dts 
           rw [TermTable.den_get hr]; exact hS.vars _ _ n.2⟩)
     | none =>
       let n := F.node i hi
-      match hcall : n.call?, hc : NodeF.scode dts [] (fun _ => none) [] (n.map fun j => (j, F.sortAt j)) with
+      match hcall : n.call?, hc : NodeF.scode dts (n.map fun j => (j, F.sortAt j)) with
       | none, some c => match copyAll vars C i hi (n.kids.attachWith _ fun _ => F.node_below hi) with
         | none => none
         | some ⟨(C', cs), hle, hcs⟩ =>
@@ -342,7 +334,7 @@ def Draft.implied {P : SolverModel → Prop} (D : Draft dts K P)
     let w (n : Nat) : Val := (K.term? n).elim (.int 0) fun i => scodeV dts (codeOf S) (F.sortAt i) (F.den N i)
     have hS : K.Codes dts S N w := ⟨by simp [S], fun i hi => List.mem_cons_of_mem _ (List.mem_map.2 ⟨i, List.mem_range.2 hi, rfl⟩),
       fun n i h => by simp [w, h]⟩
-    refine ⟨codedModel dts S N w, ⟨fun n s hn => ?_, selectorSorted_scoded (vars := []) (litAt := fun _ => none) (S := S) (hP N hN).1⟩,
+    refine ⟨codedModel dts S N w, ⟨fun n s hn => ?_, selectorSorted_coded (hP N hN).1⟩,
       fun x hx => (D.said.2 x (Array.mem_toList_iff.1 hx)).holds N S w hS hN⟩
     simp only [Draft.script, sorts, List.getElem?_map, Array.getElem?_toList, Option.map_eq_some_iff] at hn
     obtain ⟨x, hx, rfl⟩ := hn

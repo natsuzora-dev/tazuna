@@ -249,6 +249,10 @@ def protocolModule : String :=
   "/// The flag before a command line that reads a spec, with the path of the\n" ++
   "/// IR the launcher converted its root module to.\n" ++
   s!"pub const ir_flag = {Tazuna.Ir.Literal.printStr Cli.irFlag}\n\n" ++
+  "/// The flag after the IR's path that says the engine's standard input is\n" ++
+  "/// a pipe the launcher holds open, so that its end means that the launcher\n" ++
+  "/// is gone, and the engine ends with its z3s.\n" ++
+  s!"pub const watch_flag = {Tazuna.Ir.Literal.printStr Cli.watchFlag}\n\n" ++
   "/// The codes the engine exits with: each kind's.\n" ++
   s!"pub const exit_codes = [{", ".intercalate (exitsByCode.map (toString ·.code))}]\n\n" ++
   "/// The longest path each platform opens, counted with the working\n" ++

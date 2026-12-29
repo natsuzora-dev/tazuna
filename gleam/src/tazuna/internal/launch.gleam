@@ -15,6 +15,7 @@ import tazuna/internal/protocol
 import tazuna/internal/spec_source.{type Finding, type Source, Source}
 
 pub fn main() -> Nil {
+  exit_on_sigterm()
   unicode_stdout()
   exit(run(argv()))
 }
@@ -78,6 +79,7 @@ fn convert_and_run(engine: String, args: List(String), root: String) -> Int {
           run_engine(engine, [
             protocol.ir_flag,
             dir.path(dir.Build, names),
+            protocol.watch_flag,
             ..args
           ])
         Error(message) -> system(message)
@@ -185,6 +187,9 @@ fn placed_message(file: String, at: Option(ir.At), message: String) -> String {
     None -> file <> ":" <> message
   }
 }
+
+@external(erlang, "tazuna_launch_ffi", "exit_on_sigterm")
+fn exit_on_sigterm() -> Nil
 
 @external(erlang, "tazuna_launch_ffi", "unicode_stdout")
 fn unicode_stdout() -> Nil

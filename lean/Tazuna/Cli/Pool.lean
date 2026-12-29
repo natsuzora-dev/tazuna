@@ -9,19 +9,19 @@ open Tazuna.Smt
 def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
-/-- The solver pool: its workers' permits, which jobs take in the order they start, and the solver whose overrun stops
-it. -/
+/-- The solver pool: its workers' permits, which jobs take in the order they start, and the solver, which stops
+the pool once it is stopped. -/
 structure Pool where
   permits : Std.Semaphore
   solver : Solver
 
 /-- Starts a job on the pool. Its task holds the job's result once a permit was free and the job ran; it holds the
-overrun's error where the solver overran before the job began. -/
+overrun's error where the solver was stopped before the job began. -/
 def Pool.start {α : Type} (p : Pool) (run : IO α) : BaseIO (Task (Except IO.Error α)) := do
   let permit ← p.permits.acquire
   BaseIO.mapTask (prio := .dedicated) (fun _ => EIO.toBaseIO do
     try
-      if ← p.solver.overran.get then throw (.userError overranMessage)
+      if ← p.solver.stopped.get then throw (.userError overranMessage)
       run
     finally p.permits.release) permit.result!
 
@@ -93,9 +93,9 @@ def Batch.first {α : Type} (qs : List Asked) (read : Smt.Answer → Except Stri
 safety net, which starts no further job and prints the `System.error` line that says so, or an answer does not read. -/
 def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Batch α) : CliM (Option α) := do
   let t ← b.start ⟨← Std.Semaphore.new jobs.1, solver⟩
-  while !(← IO.hasFinished t) && !(← solver.overran.get) do
+  while !(← IO.hasFinished t) && !(← solver.stopped.get) do
     IO.sleep 20
-  if ← solver.overran.get then
+  if ← solver.stopped.get then
     solver.drain
     emit (LineOf.systemError overranMessage)
     return none

@@ -38,12 +38,9 @@ theorem readPats_toWires : (ps : List (Pat At)) → (Pat.toWires ps).mapM readPa
   | p :: ps => by simp [Pat.toWires, List.mapM_cons, readPat_toWire p, readPats_toWires ps]
 theorem readPatArgs_toWires : (as : List (PatArg At)) → (PatArg.toWires as).mapM readPatArg = .ok as
   | [] => rfl
-  | .pattern l p :: as => by
+  | .mk l p :: as => by
     rw [PatArg.toWires, List.mapM_cons, readPatArg]
     cases l <;> simp [readPat_toWire p, readPatArgs_toWires as]
-  | .shorthand pos l :: as => by
-    rw [PatArg.toWires, List.mapM_cons, readPatArg]
-    simp [readPatArgs_toWires as]
 end
 
 theorem readUsePats_toWire : (ps : List (Pat At × Option SurfaceTy)) → ps.mapM (readUsePat ∘ usePatToWire) = .ok ps
@@ -84,17 +81,14 @@ theorem readExprs_toWires : (es : List (Expr At)) → (Expr.toWires es).mapM rea
   | e :: es => by simp [Expr.toWires, List.mapM_cons, readExpr_toWire e, readExprs_toWires es]
 theorem readArgs_toWires : (as : List (Arg At)) → (Arg.toWires as).mapM readArg = .ok as
   | [] => rfl
-  | .value l v :: as => by
+  | .mk l v :: as => by
     rw [Arg.toWires, List.mapM_cons, readArg]
     cases l <;> simp [readExpr_toWire v, readArgs_toWires as]
-  | .shorthand pos l :: as => by
-    rw [Arg.toWires, List.mapM_cons, readArg]
-    simp [readArgs_toWires as]
 theorem readFieldUpdates_toWires : (fs : List (FieldUpdate At)) → (FieldUpdate.toWires fs).mapM readFieldUpdate = .ok fs
   | [] => rfl
   | .mk l v :: fs => by
-    cases v <;> simp only [FieldUpdate.toWires, List.mapM_cons] <;> rw [readFieldUpdate] <;>
-      simp [readExpr_toWire, readFieldUpdates_toWires fs]
+    rw [FieldUpdate.toWires, List.mapM_cons, readFieldUpdate]
+    simp [readExpr_toWire v, readFieldUpdates_toWires fs]
 theorem readParams_toWires : (ps : List Param) → (Param.toWires ps).mapM readParam = .ok ps
   | [] => rfl
   | .mk n ann :: ps => by
@@ -207,9 +201,8 @@ theorem Pat.toWires_canonical : (ps : List (Pat At)) → Wire.CanonicalAll (Pat.
   | p :: ps => ⟨Pat.toWire_canonical p, Pat.toWires_canonical ps⟩
 theorem PatArg.toWires_canonical : (as : List (PatArg At)) → Wire.CanonicalAll (PatArg.toWires as)
   | [] => trivial
-  | .pattern l p :: as => by
+  | .mk l p :: as => by
     cases l <;> simp [PatArg.toWires, Pat.toWire_canonical p, PatArg.toWires_canonical as]
-  | .shorthand pos l :: as => by simp [PatArg.toWires, PatArg.toWires_canonical as]
 end
 
 mutual
@@ -240,13 +233,11 @@ theorem Expr.toWires_canonical : (es : List (Expr At)) → Wire.CanonicalAll (Ex
   | e :: es => ⟨Expr.toWire_canonical e, Expr.toWires_canonical es⟩
 theorem Arg.toWires_canonical : (as : List (Arg At)) → Wire.CanonicalAll (Arg.toWires as)
   | [] => trivial
-  | .value l v :: as => by
+  | .mk l v :: as => by
     cases l <;> simp [Arg.toWires, Expr.toWire_canonical v, Arg.toWires_canonical as]
-  | .shorthand pos l :: as => by simp [Arg.toWires, Arg.toWires_canonical as]
 theorem FieldUpdate.toWires_canonical : (fs : List (FieldUpdate At)) → Wire.CanonicalAll (FieldUpdate.toWires fs)
   | [] => trivial
-  | .mk l v :: fs => by
-    cases v <;> simp [FieldUpdate.toWires, Expr.toWire_canonical, FieldUpdate.toWires_canonical fs]
+  | .mk l v :: fs => by simp [FieldUpdate.toWires, Expr.toWire_canonical v, FieldUpdate.toWires_canonical fs]
 theorem Param.toWires_canonical : (ps : List Param) → Wire.CanonicalAll (Param.toWires ps)
   | [] => trivial
   | .mk n ann :: ps => by

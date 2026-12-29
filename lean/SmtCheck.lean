@@ -564,6 +564,37 @@ def writeCheck : IO Bool := inTempDir fun _ => do
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 
+/-- `WriteTarget.replace` leaves what it is given and nothing else, also where the root is a symbolic link, which stays;
+where a file cannot be made, here one below another, it leaves the directory as it was. -/
+def replaceCheck : IO Bool := inTempDir fun _ => do
+  let root := Dir.WriteTarget.generated.root
+  let holds (want : List (String × String)) : IO Bool := do
+    let files ← (← root.walkDir).filterM fun p => return !(← p.isDir)
+    let found ← files.mapM fun p => return ("/".intercalate (p.components.drop 2), ← IO.FS.readFile p)
+    return (found.qsort (·.1 < ·.1)).toList == want
+  let mut ok := true
+  for linked in [false, true] do
+    IO.FS.createDirAll (if linked then "elsewhere/old" else root / "old")
+    if linked then
+      IO.FS.removeDirAll root
+      let _ ← IO.Process.run { cmd := "ln", args := #["-s", "../elsewhere", root.toString] }
+    IO.FS.writeFile (root / "old" / "x") "x"
+    let failed := (← (Dir.WriteTarget.generated.replace [(["a"], "1"), (["a", "b"], "2")]).toBaseIO) matches .error _
+    unless linked || (failed && (← holds [("old/x", "x")])) do
+      IO.println "smt-check: replace: a failed write changed the directory"; ok := false
+    Dir.WriteTarget.generated.replace [(["s", "a"], "1"), (["s", "b"], "2")]
+    unless ← holds [("s/a", "1"), ("s/b", "2")] do IO.println "smt-check: replace left other files"; ok := false
+    unless ((← root.symlinkMetadata).type == .symlink) == linked do
+      IO.println "smt-check: replace changed a root that is a link"; ok := false
+  IO.FS.removeFile root
+  IO.FS.writeFile root "mine"
+  let refused := (← (Dir.WriteTarget.generated.replace [(["a"], "1")]).toBaseIO) matches .error _
+  unless refused && (← IO.FS.readFile root) == "mine" do
+    IO.println "smt-check: replace moved a root that is a file"; ok := false
+  unless (← ("build/tazuna/staged" : System.FilePath).readDir).isEmpty do
+    IO.println "smt-check: replace left files in build"; ok := false
+  return ok
+
 /-- The questions of an event step of `name`'s service at 3 slots. -/
 def eventQuestions (s : Steps) (name : String) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) := do
   let f ← s.service name
@@ -642,7 +673,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks (s : Steps) : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck s,
-   fun _ => ownKindsCheck s, recallCheck, keepCheck, fun _ => scratchCheck, fun _ => writeCheck]
+   fun _ => ownKindsCheck s, recallCheck, keepCheck, fun _ => scratchCheck, fun _ => writeCheck, fun _ => replaceCheck]
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
 prints that release's version. -/
@@ -660,7 +691,7 @@ def otherBuildCheck : IO Bool := IO.FS.withTempDir fun dir => do
 /-- A z3 that hangs on a question ends the run at the safety net; the net is shortened here, since a test cannot wait
 ten minutes. A solver of its own, since the net stops every later question of the solver it trips. -/
 def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
-  let hung ← standIn { solver with overran := ← IO.mkRef false, running := ← IO.mkRef 0 } dir "z3"
+  let hung ← standIn { solver with stopped := ← IO.mkRef false, running := ← IO.mkRef 0 } dir "z3"
     "#!/bin/sh\nexec sleep 600\n"
   match ← ({ hung with timeoutMs := 200 } : Solver).runText "(check-sat)" |>.toBaseIO with
   | .ok _ => IO.println "smt-check: a z3 that hangs on a question answered"; return false

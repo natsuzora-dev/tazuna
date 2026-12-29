@@ -1,11 +1,28 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/2, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, sha256_hex/1, gunzip/1]).
+-behaviour(gen_event).
+-export([init/1, handle_event/2, handle_call/2]).
+-export([exit_on_sigterm/0, unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/2, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, sha256_hex/1, gunzip/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
 unicode_stdout() ->
     ok = io:setopts(standard_io, [{encoding, unicode}]),
     nil.
+
+%% Makes SIGTERM end the launcher with exit code 143, as it ends a program that does not handle it. Erlang's own handler
+%% exits 0, which a script would read as a pass, and prints a report on standard output.
+exit_on_sigterm() ->
+    _ = gen_event:swap_handler(erl_signal_server, {erl_signal_handler, []}, {?MODULE, []}),
+    nil.
+
+init(_) -> {ok, none}.
+
+handle_event(sigterm, _) -> erlang:halt(143);
+handle_event(Signal, State) ->
+    {ok, _} = erl_signal_handler:handle_event(Signal, State),
+    {ok, State}.
+
+handle_call(_, State) -> {ok, ok, State}.
 
 argv() ->
     [unicode:characters_to_binary(A) || A <- init:get_plain_arguments()].
@@ -54,12 +71,22 @@ run(Path, Args, Options, Handle, Acc) ->
     try open_port(Spawn, [{args, [unicode:characters_to_list(A) || A <- Args]},
                           exit_status, eof, binary, use_stdio | Options]) of
         Port ->
-            Ended = drain(Port, Handle, Acc, none, false),
+            Info = erlang:port_info(Port, os_pid),
+            {Status, _} = Ended = drain(Port, Handle, Acc, none, false),
             port_close(Port),
+            end_group(os:type(), Info, Status),
             {ok, Ended}
     catch
         error:Reason -> {error, describe(Reason)}
     end.
+
+%% Ends what a program that a signal ended left running, such as the engine's z3s. Erlang starts each program in a session
+%% of its own on every system but Windows, so its process group holds the program and what it started, and nothing else.
+end_group({unix, _}, {os_pid, Pid}, Status) when Status > 128 ->
+    Kill = ["kill -9 -", integer_to_binary(Pid), " 2>/dev/null"],
+    _ = run(<<"/bin/sh">>, [<<"-c">>, iolist_to_binary(Kill)], [], fun(_, Acc) -> Acc end, ok),
+    ok;
+end_group(_, _, _) -> ok.
 
 drain(_, _, Acc, Status, true) when is_integer(Status) -> {Status, Acc};
 drain(Port, Handle, Acc, Status, Eof) ->

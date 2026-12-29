@@ -48,6 +48,12 @@ pub fn ints() -> List(#(String, Int)) {
     #("apply(sub(from: _, minus: 4), 10)", apply(sub(from: _, minus: 4), 10)),
     #("apply(sub(minus: _, from: 4), 10)", apply(sub(minus: _, from: 4), 10)),
     #("shorthand()", shorthand()),
+    #("shorthand_definitions()", shorthand_definitions()),
+    #("shorthand_update(7)", shorthand_update(7)),
+    #(
+      "shorthand_pattern(Rect(3, 8), Point(20, 1))",
+      shorthand_pattern(Rect(3, 8), Point(20, 1)),
+    ),
     #("closure()", closure()),
     #("adder(1)(10)", adder(1)(10)),
     #("shadowed()", shadowed()),
@@ -85,6 +91,8 @@ pub fn ints() -> List(#(String, Int)) {
     #("optional(None)", optional(option.None)),
     #("result(Ok(3))", result(Ok(3))),
     #("result(Error(4))", result(Error(4))),
+    #("either_result(6)", either_result(6)),
+    #("for_target", for_target),
     #("text(\"a\")", text("a")),
     #("text(\"\\t\")", text("\t")),
     #("text(\"b\")", text("b")),
@@ -161,6 +169,32 @@ fn apply(f: fn(Int) -> Int, x: Int) -> Int {
 fn shorthand() -> Int {
   let minus = 2
   sub(from: 9, minus:)
+}
+
+const minus: Int = 4
+
+fn f(x: Int) -> Int {
+  x - 30
+}
+
+fn shorthand_definitions() -> Int {
+  let from = 9
+  let boxed = Boxed(f:, n: sub(minus:, from:))
+  boxed.f(boxed.n)
+}
+
+fn shorthand_update(x: Int) -> Int {
+  let p = Point(1, 5)
+  let q = Point(..p, x:)
+  let b = Boxed(..Boxed(x, negate), f:)
+  q.x * 10 - q.y + b.f(b.n)
+}
+
+fn shorthand_pattern(s: Shape, p: Point) -> Int {
+  case s, p {
+    Rect(h:, w:), Point(x:, ..) -> h * x - w
+    _, _ -> 0
+  }
 }
 
 fn closure() -> Int {
@@ -281,6 +315,22 @@ fn result(r: Result(Int, Int)) -> Int {
     Error(e) -> -e
   }
 }
+
+fn either_result(n: Int) -> Int {
+  let r = case n > 100 {
+    True -> Error(n)
+    False -> Error(n - 1)
+  }
+  case r {
+    Ok(m) | Error(m) -> m
+  }
+}
+
+@target(erlang)
+const for_target: Int = 1
+
+@target(javascript)
+const for_target: Int = 2
 
 fn text(s: String) -> Int {
   case s {

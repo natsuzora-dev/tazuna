@@ -111,8 +111,8 @@ structure TreeScript where
   asserts : List (Term .bool) := []
   shows : List Nat := []
 
-/-- A script over the table `t`: its datatypes and variables, whether it is an abstract variant, the variables a sat
-answer shows, and its assertions, nodes of `t`. -/
+/-- A script over the table `t`: its datatypes and variables, whether it holds each string as an integer and so has
+`str.++` and `str.len` as functions (`UFn`), the variables a sat answer shows, and its assertions, nodes of `t`. -/
 structure Script (t : TermTable) where
   datatypes : List Datatype := []
   vars : List SmtSort := []

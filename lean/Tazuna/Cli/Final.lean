@@ -110,17 +110,23 @@ def prove (solver : Task (Except IO.Error Solver)) (model : String) (opts : Opti
       if let some p := t.end? then
         emit (p.line (t.aim (targetId sr.sv.v t.target)) r.name sr.sv.b r.cm.model.resourceLimit none)
 
-/-- Prints the line of each target, and writes the run it names in place of the ones an earlier explore wrote: of every
-target without `--only`, else of the targets it keeps. An earlier explore's runs are examples this one reads, so they go
-only once it has looked. -/
+/-- Writes the runs and prints the line of each target. Without `--only`, the runs take the place of all that an earlier
+explore wrote, at once; with it, each target it keeps gets its run or loses its file, and every other file stays. An
+earlier explore's runs are examples this one reads, so they go only once it has looked. -/
 def printExplored (r : Session) (services : List (ExploredService r.spec.checked)) : CliM Unit := do
-  let file (sv : CheckedService r.spec.checked) (t : Target) := Dir.generatedAt (t.file sv.v.name)
-  if r.opts.only.isNone then Dir.generated.clear
-  for es in services do
-    for t in es.targets do (file es.sv t.target).remove
+  let runs := services.flatMap fun es => es.targets.map fun t =>
+    (Dir.generatedAt (t.target.file es.sv.v.name), t.explored.run?.map (·.trace.text))
+  -- Every target's file, so a name too long for one is refused from the start and not once an edit gives its target a run.
+  for (p, _) in runs do p.fitsWhole
+  if r.opts.only.isNone then
+    Dir.WriteTarget.generated.replace (runs.filterMap fun (p, text?) => text?.map (p.names, ·))
+  else
+    for (p, text?) in runs do
+      match text? with
+      | some text => p.write text
+      | none => p.remove
   for es in services do
     for t in es.targets do
-      if let some run := t.explored.run? then (file es.sv t.target).write run.trace.text
       emit (t.explored.line (targetId es.sv.v t.target) r.name es.sv.b r.cm.model.resourceLimit)
 
 def explore (solver : Task (Except IO.Error Solver)) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do

@@ -32,8 +32,6 @@ structure WrittenRuns where
   files : List (String × String)
   line : LineOf .generateWritten
 
-def WrittenRuns.place (s : WrittenRuns) (name : String) : Dir.Place := Dir.generatedRuns [s.service, name]
-
 /-- The name of the `i`-th run's file, from 0: every number as long as the last one, so the names sort as the runs. -/
 def runFile (i : Nat) : String :=
   let digits (n : Nat) : String := toString n
@@ -76,19 +74,15 @@ theorem writtenRuns_pass {c : CheckedRoot} {cm : CheckedModel c.spec} {seed : UI
     obtain ⟨_, he⟩ := List.mapM_except_getElem _ ht k (List.mapM_except_length _ ht ▸ hk)
     exact runText_passes sv.sound.equivariant he
 
-/-- Writes the runs of every service, a task each. The runs of an earlier call go only once all of these are made and the
-path of each is known to fit. -/
+/-- Writes the runs of every service, each service's made in a task of its own, in the place of an earlier call's. -/
 def generate (model : String) (seed : UInt64) (c : CheckedRoot) : CliM Unit := do
   let some cm ← c.model model | return
   let tasks := cm.services.map fun sv => Task.spawn fun _ => writtenRuns cm seed sv
   match tasks.mapM (·.get) with
   | .error e => internal e
   | .ok services =>
-    for s in services do
-      for (name, _) in s.files do (s.place name).fitsWhole
-    (Dir.generatedRuns []).clear
-    for s in services do
-      for (name, text) in s.files do (s.place name).write text
-      emit s.line
+    Dir.WriteTarget.generatedRuns.replace
+      (services.flatMap fun s => s.files.map fun (name, text) => ([s.service, name], text))
+    for s in services do emit s.line
 
 end Tazuna.Cli

@@ -204,10 +204,33 @@ The launcher and the engine are one release: the engine reads only the IR that t
 
 tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
-- `examples/generated/` in the Gleam project, where `explore` writes traces. Before it writes, a run without `--only` deletes everything there, files tazuna did not write included, and removes a symbolic link itself rather than follow it. With `--only`, it deletes the file of each target it judges, and keeps every other file. Each file is written right before the line that names it, so a run that stops early leaves no file of a line it did not print.
-- `examples/generated_runs/` in the Gleam project, where `generate` writes its runs. Once it has made every run and knows that the path of each file fits, it deletes everything there, files tazuna did not write included, and then writes each service's files right before the service's line.
-- `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
+- `examples/generated/` in the Gleam project, where `explore` writes traces. A run without `--only` replaces everything there, files tazuna did not write included, and removes a symbolic link itself rather than follow it. With `--only`, it writes or deletes the file of each target it judges, and keeps every other file.
+- `examples/generated_runs/` in the Gleam project, where `generate` writes its runs. It replaces everything there, files tazuna did not write included.
+- `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/`, each script it sends z3 in `scripts/`, deleted once z3 answers, and new files for `examples/` in `staged/` until they are complete.
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset or empty. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
+
+### What a stopped run leaves
+
+`explore` and `generate` change the two directories in `examples/` only once every run is made.
+`generate`, and `explore` without `--only`, write all their files to `build/tazuna/staged/` first and then rename that directory into place.
+So a run that is stopped, even killed, leaves the directory as it was or complete.
+In the moment between two renames it can leave no directory there, and the old files are then in `build/tazuna/staged/`.
+What a stopped run leaves in `staged/` stays until you delete it or run `gleam clean`.
+`explore --only` writes each file whole and changes one target's file at a time, as if you had run it for fewer targets.
+
+There are exceptions, where the files are written in place and a run killed in that moment can leave some of them:
+
+- The directory is a symbolic link or a mount.
+- `build/` is on another file system than `examples/`.
+- On Windows, another program has the directory or one of its files open, or the path in `staged/` is too long.
+
+Two Ctrl-C, a closed terminal or a SIGTERM to Erlang end the launcher, and with it the engine and every z3 it runs.
+`gleam run` itself ignores a SIGTERM sent to it alone.
+After two Ctrl-C its exit code is 0, as Erlang and Gleam set it, so read a run without its lines as no result.
+When only the engine is killed, the launcher ends what it left and prints an `Internal.error` line.
+On Windows, or when the launcher is killed too, a z3 can go on for up to eleven minutes, its own time limit.
+
+### Links and paths
 
 tazuna follows a root that is a symbolic link, as `gleam build` follows a linked `build/` and cargo a linked `target/`: you made the link, so its writes go where you chose.
 Below a root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `System.error` line.

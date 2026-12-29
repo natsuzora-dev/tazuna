@@ -1,0 +1,43 @@
+#!/bin/sh
+# A run that is stopped leaves no process: with the launcher gone, by SIGTERM or killed, the engine ends itself and its
+# z3, and with the engine killed, the launcher ends the z3. The spec's question keeps z3 at work until something stops
+# it. A SIGTERM exits with 143 and not 0, which a script would read as a pass. Not on Windows, where Erlang has no
+# signals and no process groups.
+# Usage: test/stopped/check <engine> <the Gleam package's build/dev directory>
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+engine=$1
+dev=$2
+# Its real path, as the engine starts z3 by that.
+work=$(cd "$(mktemp -d)" && pwd -P)
+cleanup() {
+  for pid in $(running); do kill -KILL "$pid" 2>/dev/null || :; done
+  rm -rf "$work"
+}
+# The pids of this check's engines and z3s, or of the one <name> says: both run from its own directory.
+running() { ps -axww -o pid= -o args= | awk -v path="$work/bin/${1:-}" '$2 != "awk" && index($2, path) == 1 { print $1 }'; }
+trap cleanup EXIT
+mkdir "$work/bin"
+cp "$engine" "$work/bin/tazuna-engine"
+cp "$(dirname "$engine")/z3" "$work/bin/z3"
+"$here/../spec-package" "$work/spec"
+cp -R "$here/src" "$work/spec/"
+# Waits up to 30 s for <condition>.
+await() { i=0; until eval "$1"; do i=$((i + 1)); [ $i -lt 300 ] || return 1; sleep 0.1; done; }
+
+# stopped <who gets the signal> <signal> <the launcher's exit code>
+stopped() {
+  (cd "$work/spec" && TAZUNA_ENGINE="$work/bin/tazuna-engine" exec erl -noshell -pa "$dev"/erlang/*/ebin \
+    -eval 'tazuna:main()' -extra prove m --model model </dev/null >"$work/out" 2>&1) &
+  launcher=$!
+  await '[ -n "$(running z3)" ]' || { echo "stopped: z3 did not start:"; cat "$work/out"; exit 1; }
+  case $1 in launcher) pid=$launcher ;; engine) pid=$(running tazuna-engine) ;; esac
+  kill "-$2" "$pid"
+  code=0
+  wait "$launcher" 2>/dev/null || code=$?
+  [ "$code" = "$3" ] || { echo "stopped: the launcher exited $code after SIG$2 to the $1:"; cat "$work/out"; exit 1; }
+  await '[ -z "$(running)" ]' || { echo "stopped: SIG$2 to the $1 left running: $(running)"; exit 1; }
+}
+stopped launcher TERM 143
+stopped launcher KILL 137
+stopped engine KILL 4

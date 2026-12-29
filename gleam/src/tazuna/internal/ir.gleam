@@ -109,16 +109,17 @@ pub fn un_symbol(op: UnOp) -> String {
   }
 }
 
+/// `Shorthand` is `label:`, whose value is what the label's name stands for
+/// there: a variable, or a constant or function of the module. The engine
+/// gets it as `Labelled`, and only printing it back tells the two apart.
 pub type Arg {
   Positional(value: Expr)
   Labelled(label: String, value: Expr)
-  Shorthand(at: At, label: String)
+  Shorthand(label: String, value: Expr)
 }
 
-/// `label: value`, or `label:`, whose value is the variable of the label's
-/// name.
 pub type FieldUpdate {
-  FieldUpdate(label: String, value: Option(Expr))
+  FieldUpdate(label: String, value: Expr, shorthand: Bool)
 }
 
 pub type Param {
@@ -152,6 +153,8 @@ pub type PatNode {
 pub type PatArg {
   PPositional(pattern: Pat)
   PLabelled(label: String, pattern: Pat)
+  /// `label:`, which binds the field to a variable of the label's name. The
+  /// engine gets it as `PLabelled`.
   PShorthand(at: At, label: String)
 }
 
@@ -195,8 +198,7 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
   let subs = list.flat_map(_, references)
   let args = list.flat_map(_, fn(a) {
     case a {
-      Positional(v) | Labelled(_, v) -> references(v)
-      Shorthand(..) -> []
+      Positional(v) | Labelled(_, v) | Shorthand(_, v) -> references(v)
     }
   })
   case e.node {
@@ -205,10 +207,7 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
     Ctor(_, _, xs) -> args(xs)
     Field(x, _) | Index(x, _) | Un(_, x) | Lam(_, _, x) -> references(x)
     Update(_, _, record, xs) ->
-      list.append(
-        references(record),
-        subs(list.filter_map(xs, fn(x) { option.to_result(x.value, Nil) })),
-      )
+      list.append(references(record), subs(list.map(xs, fn(x) { x.value })))
     Call(f, xs) -> list.append(references(f), args(xs))
     Capture(_, f, before, after) ->
       list.flatten([references(f), args(before), args(after)])
@@ -476,13 +475,13 @@ fn expr_json(e: Expr) -> Json {
 fn arg_json(a: Arg) -> Json {
   case a {
     Positional(v) -> Object([#("value", expr_json(v))])
-    Labelled(l, v) -> Object([#("label", Str(l)), #("value", expr_json(v))])
-    Shorthand(at, l) -> Object([#("label", Str(l)), #("at", at_json(at))])
+    Labelled(l, v) | Shorthand(l, v) ->
+      Object([#("label", Str(l)), #("value", expr_json(v))])
   }
 }
 
 fn field_update_json(f: FieldUpdate) -> Json {
-  Object([#("label", Str(f.label)), ..optional("value", f.value, expr_json)])
+  Object([#("label", Str(f.label)), #("value", expr_json(f.value))])
 }
 
 fn stmt_json(s: Stmt) -> Json {
@@ -540,7 +539,7 @@ fn pat_json(p: Pat) -> Json {
               PLabelled(l, q) ->
                 Object([#("label", Str(l)), #("pattern", sub(q))])
               PShorthand(at, l) ->
-                Object([#("label", Str(l)), #("at", at_json(at))])
+                Object([#("label", Str(l)), #("pattern", sub(Pat(at, PVar(l))))])
             }
           }),
         ),

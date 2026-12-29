@@ -455,14 +455,7 @@ fn expr(cx: Context, e: g.Expression) -> Result(ir.Expr, Finding) {
     g.BitString(span, _) -> restrict(BitArray, span, bit_array_message)
     g.FnCapture(span, label, f, before, after) ->
       capture(cx, span, label, f, before, after)
-    g.Variable(span, name) ->
-      case set.contains(cx.scope, name) {
-        True -> made(span, ir.Local(name))
-        False -> {
-          use #(global, gl) <- result.map(value_global(cx, span, None, name))
-          global_value(cx, span, global, gl)
-        }
-      }
+    g.Variable(span, name) -> variable(cx, span, name)
     g.NegateInt(span, x) -> {
       use x <- result.map(expr(cx, x))
       node(cx, span, ir.Un(ir.Negate, x))
@@ -510,6 +503,20 @@ fn expr(cx: Context, e: g.Expression) -> Result(ir.Expr, Finding) {
     g.Case(span, subjects, clauses) -> case_(cx, span, subjects, clauses)
     g.BinaryOperator(span, g.Pipe, l, r) -> pipe(cx, span, l, r)
     g.BinaryOperator(span, op, l, r) -> binary(cx, span, op, l, r)
+  }
+}
+
+fn variable(
+  cx: Context,
+  span: g.Span,
+  name: String,
+) -> Result(ir.Expr, Finding) {
+  case set.contains(cx.scope, name) {
+    True -> Ok(node(cx, span, ir.Local(name)))
+    False -> {
+      use #(global, gl) <- result.map(value_global(cx, span, None, name))
+      global_value(cx, span, global, gl)
+    }
   }
 }
 
@@ -643,19 +650,32 @@ fn update(
   case gl {
     GCtor(type_, variant) -> {
       use r <- result.try(expr(cx, record))
-      use args <- result.map(
-        list.try_map(fields, fn(f) {
-          case f.item {
-            Some(v) ->
-              expr(cx, v)
-              |> result.map(fn(v) { ir.FieldUpdate(f.label, Some(v)) })
-            None -> Ok(ir.FieldUpdate(f.label, None))
-          }
-        }),
-      )
+      use args <- result.map(updates(cx, record.location.end, fields))
       node(cx, span, ir.Update(type_, variant, r, args))
     }
     _ -> Error(disagrees(cx.m, span))
+  }
+}
+
+/// Glance gives `label:` no place, so it gets the end of what is written
+/// before it: the engine refuses places out of the source's order.
+fn updates(
+  cx: Context,
+  before: Int,
+  fields: List(g.RecordUpdateField(g.Expression)),
+) -> Result(List(ir.FieldUpdate), Finding) {
+  case fields {
+    [] -> Ok([])
+    [g.RecordUpdateField(label, item), ..rest] -> {
+      use #(value, before) <- result.try(case item {
+        Some(v) -> expr(cx, v) |> result.map(fn(x) { #(x, v.location.end) })
+        None ->
+          variable(cx, g.Span(before, before), label)
+          |> result.map(fn(x) { #(x, before) })
+      })
+      use rest <- result.map(updates(cx, before, rest))
+      [ir.FieldUpdate(label, value, option.is_none(item)), ..rest]
+    }
   }
 }
 
@@ -753,7 +773,8 @@ fn args(
     case a {
       g.UnlabelledField(v) -> expr(cx, v) |> result.map(ir.Positional)
       g.LabelledField(l, _, v) -> expr(cx, v) |> result.map(ir.Labelled(l, _))
-      g.ShorthandField(l, lspan) -> Ok(ir.Shorthand(at(cx, lspan), l))
+      g.ShorthandField(l, lspan) ->
+        variable(cx, lspan, l) |> result.map(ir.Shorthand(l, _))
     }
   })
 }

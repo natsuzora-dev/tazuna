@@ -24,8 +24,7 @@ def Pat.mapAll : List (Pat α) → List (Pat β)
   | p :: ps => p.map :: Pat.mapAll ps
 def PatArg.mapAll : List (PatArg α) → List (PatArg β)
   | [] => []
-  | .pattern label p :: as => .pattern label p.map :: PatArg.mapAll as
-  | .shorthand pos label :: as => .shorthand (f pos) label :: PatArg.mapAll as
+  | .mk label p :: as => .mk label p.map :: PatArg.mapAll as
 end
 
 mutual
@@ -55,12 +54,10 @@ def Expr.mapAll : List (Expr α) → List (Expr β)
   | e :: es => e.map :: Expr.mapAll es
 def Arg.mapAll : List (Arg α) → List (Arg β)
   | [] => []
-  | .value label v :: as => .value label v.map :: Arg.mapAll as
-  | .shorthand pos label :: as => .shorthand (f pos) label :: Arg.mapAll as
+  | .mk label v :: as => .mk label v.map :: Arg.mapAll as
 def FieldUpdate.mapAll : List (FieldUpdate α) → List (FieldUpdate β)
   | [] => []
-  | .mk label none :: fs => .mk label none :: FieldUpdate.mapAll fs
-  | .mk label (some v) :: fs => .mk label (some v.map) :: FieldUpdate.mapAll fs
+  | .mk label v :: fs => .mk label v.map :: FieldUpdate.mapAll fs
 def Stmt.mapAll : List (Stmt α) → List (Stmt β)
   | [] => []
   | .let_ pos p annotation v :: ss => .let_ (f pos) (p.map f) annotation v.map :: Stmt.mapAll ss
@@ -161,8 +158,7 @@ def Pat.numberAll : (ps : List (Pat At)) → NumberM definition (F := fun α => 
   | p :: ps => (p.number ⊗ Pat.numberAll ps).as fun x => x.1 :: x.2
 def PatArg.numberAll : (as : List (PatArg At)) → NumberM definition (F := fun α => List (PatArg α)) PatArg.mapAll as
   | [] => .pure fun _ => []
-  | .pattern label p :: as => (p.number ⊗ PatArg.numberAll as).as fun x => PatArg.pattern label x.1 :: x.2
-  | .shorthand pos label :: as => (Surface.number pos ⊗ PatArg.numberAll as).as fun x => PatArg.shorthand x.1 label :: x.2
+  | .mk label p :: as => (p.number ⊗ PatArg.numberAll as).as fun x => PatArg.mk label x.1 :: x.2
 end
 
 mutual
@@ -194,13 +190,11 @@ def Expr.numberAll : (es : List (Expr At)) → NumberM definition (F := fun α =
   | e :: es => (e.number ⊗ Expr.numberAll es).as fun x => x.1 :: x.2
 def Arg.numberAll : (as : List (Arg At)) → NumberM definition (F := fun α => List (Arg α)) Arg.mapAll as
   | [] => .pure fun _ => []
-  | .value label v :: as => (v.number ⊗ Arg.numberAll as).as fun x => Arg.value label x.1 :: x.2
-  | .shorthand pos label :: as => (Surface.number pos ⊗ Arg.numberAll as).as fun x => Arg.shorthand x.1 label :: x.2
+  | .mk label v :: as => (v.number ⊗ Arg.numberAll as).as fun x => Arg.mk label x.1 :: x.2
 def FieldUpdate.numberAll :
     (fs : List (FieldUpdate At)) → NumberM definition (F := fun α => List (FieldUpdate α)) FieldUpdate.mapAll fs
   | [] => .pure fun _ => []
-  | .mk label none :: fs => (FieldUpdate.numberAll fs).as fun x => FieldUpdate.mk label none :: x
-  | .mk label (some v) :: fs => (v.number ⊗ FieldUpdate.numberAll fs).as fun x => FieldUpdate.mk label (some x.1) :: x.2
+  | .mk label v :: fs => (v.number ⊗ FieldUpdate.numberAll fs).as fun x => FieldUpdate.mk label x.1 :: x.2
 def Stmt.numberAll : (ss : List (Stmt At)) → NumberM definition (F := fun α => List (Stmt α)) Stmt.mapAll ss
   | [] => .pure fun _ => []
   | .let_ pos p annotation v :: ss => (Surface.number pos ⊗ p.number ⊗ v.number ⊗ Stmt.numberAll ss).as fun x =>

@@ -85,7 +85,17 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 - `check` always refuses a machine's `initial`, or a caller that a `command` or a `query` lists, with more items than the model's bounds give. Before, a longer list written in a function of the service, or a higher `bound` on a field of the same type, could let it pass. With `max_items: 1`, `initial: Box(["a", "b"])` passed where some handler wrote a list of two. If `check` refuses such a value now, raise `max_items`, or write a shorter value.
 - A list written in a `query` no longer changes what `prove` says of the rest of the service. Before, a list of two in a query could give a step room for two items, so a verdict did not have to assume that the step stays within the bounds. That verdict now lists `stepsWithinBounds` under `assumes`. The verdict was right before too. Raise `max_items` if you want it without the assumption. After a change inside a query alone, `prove` answers from its cache.
 - tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.
+- A run you stop leaves nothing running. Before, Ctrl-C twice, a closed terminal or a killed launcher left the engine at work to the end of the run, and a killed engine left a z3 that could go on for hours. Now the engine and its z3s end at once with the launcher, and the z3s with the engine. Where nothing can do that, such as when the launcher and the engine are both killed, z3 ends itself after eleven minutes. A SIGTERM to Erlang exits with 143, where it was 0. After Ctrl-C twice the exit code of `gleam run` is still 0.
+- `generate`, and `explore` without `--only`, change `examples/generated_runs/` and `examples/generated/` in one go. Before, a run that was killed or met a full disk while it wrote left some files of the new run, and the earlier files were gone. Now the directory stays as it was until the new files are complete, but for a few cases that the guarantees page lists under "What a stopped run leaves". `explore` prints its target lines once all files are written.
+- Every command reads a spec with a long chain of calls faster. A table written as 1,600 `|> table.insert(...)` steps took 6.4 s to read, and now takes 0.9 s. `table.from_list` is still the fastest way to write a large table: 0.2 s for the same one.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
+
+### Fixed
+
+- Three things that Gleam accepts ended in `Internal.error`, and `check` now reads them:
+  - `label:` where the name is a function or a constant of the module, as in `tazuna.service(..., apply:, ...)`. Only a variable worked.
+  - alternatives such as `Ok(n) | Error(n)` on a value whose type Gleam infers from that very pattern.
+  - a definition written once with `@target(erlang)` and once with `@target(javascript)`. tazuna reads what Gleam builds for Erlang.
 
 ## [0.8.0] - 2026-12-25
 

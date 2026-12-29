@@ -16,6 +16,11 @@ pub const parse_flag = "--parse"
 /// IR the launcher converted its root module to.
 pub const ir_flag = "--ir"
 
+/// The flag after the IR's path that says the engine's standard input is
+/// a pipe the launcher holds open, so that its end means that the launcher
+/// is gone, and the engine ends with its z3s.
+pub const watch_flag = "--watch-stdin"
+
 /// The codes the engine exits with: each kind's.
 pub const exit_codes = [0, 1, 2, 3, 4]
 

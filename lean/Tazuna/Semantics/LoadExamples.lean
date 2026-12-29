@@ -27,7 +27,6 @@ def var (l c : Nat) (n : String) : Json := node "var" l c [("name", n)]
 def ref (l c : Nat) (n : String) : Json := node "ref" l c [("name", n)]
 def arg (v : Json) : Json := Json.mkObj [("value", v)]
 def larg (label : String) (v : Json) : Json := Json.mkObj [("label", label), ("value", v)]
-def short (label : String) (l c : Nat) : Json := Json.mkObj [("label", label), ("at", pos l c)]
 def call (l c : Nat) (f : Json) (args : List Json) : Json := node "call" l c [("fn", f), ("args", arr args)]
 def pipe (l c : Nat) (a f : Json) : Json := node "pipe" l c [("left", a), ("right", f)]
 def bin (l c : Nat) (op : String) (a b : Json) : Json :=
@@ -98,7 +97,7 @@ def wellTypedFns : List Json := [sub, twice, id,
   function "m.t1" [] I (pipe 10 3 (int 10 3 "10") (call 10 9 (subRef 10 9) [larg "label" (str 10 20 "\"x\"")])) 10,
   function "m.t2" [] I (pipe 11 3 (str 11 3 "\"x\"") (call 11 10 (subRef 11 10) [larg "from" (int 11 20 "10")])) 11,
   function "m.t3" [] I (call 12 3 (subRef 12 3) [larg "label" (str 12 15 "\"x\""), larg "from" (int 12 25 "1")]) 12,
-  function "m.t4" [param none "label" S] I (call 13 3 (subRef 13 3) [short "label" 13 7, larg "from" (int 13 20 "1")]) 13,
+  function "m.t4" [param none "label" S] I (call 13 3 (subRef 13 3) [larg "label" (var 13 7 "label"), larg "from" (int 13 20 "1")]) 13,
   function "m.t5" [] I (block 14 3 [
     sUse 14 3 [pVar 14 7 "y"] (call 14 12 (ref 14 12 "m.twice") [larg "n" (int 14 20 "1")]),
     sExpr (bin 15 3 "+" (var 15 3 "y") (int 15 7 "3"))]) 14,
@@ -106,8 +105,8 @@ def wellTypedFns : List Json := [sub, twice, id,
     clause [[pCtor 17 5 "m.Shape" "Circle" [pLabel "name" (pDiscard 17 18), pLabel "r" (pVar 17 24 "x")]],
             [pCtor 17 30 "m.Shape" "Square" [pLabel "r" (pVar 17 40 "x")] true]]
       (var 17 60 "x") (some (bin 17 50 ">" (var 17 50 "x") (int 17 54 "0"))),
-    clause [[pCtor 18 5 "m.Shape" "Circle" [Json.mkObj [("label", "r"), ("at", pos 18 12)]] true]] (var 18 20 "r"),
-    clause [[pCtor 19 5 "m.Shape" "Square" [Json.mkObj [("label", "side"), ("at", pos 19 12)]] true]]
+    clause [[pCtor 18 5 "m.Shape" "Circle" [pLabel "r" (pVar 18 12 "r")] true]] (var 18 20 "r"),
+    clause [[pCtor 19 5 "m.Shape" "Square" [pLabel "side" (pVar 19 12 "side")] true]]
       (var 19 20 "side")]) 16,
   function "m.t8" [param none "b" boxT] boxT
     (update 20 3 "m.Box" "Box" (var 20 9 "b") [larg "right" (str 20 19 "\"y\"")]) 20,

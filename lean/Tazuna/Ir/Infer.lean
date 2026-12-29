@@ -443,7 +443,7 @@ def inferPat (cx : Cx W k) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) : Surface.Pa
     | .ctor type variant args spread => do
       let ⟨s1, e1, r⟩ ← variantType cx pos type variant s
       let ⟨s2, e2, ⟨h⟩⟩ ← unifyAt pos r.ty t r.tywf ht s1
-      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Argument W _)
+      let placed := args.attach.map fun x => ({ pos := x.1.pattern.pos, label := x.1.label, value := x } : Argument W _)
       let ⟨slots, hsl⟩ ← Elab.arrange pos s!"pattern {variant}" (r.fields.map (·.1)) [] placed [] spread
       let ⟨s3, e3, fr⟩ ← inferFields cx pos args s2 (slots.zip r.fields) (fun x hx => r.fieldswf _ (List.of_mem_zip hx).2)
       have hzip : (slots.zip r.fields).map (·.2.2) = r.fields.map (·.2) := by
@@ -480,11 +480,9 @@ def inferFields (cx : Cx W k) (pos : RefIn W) (args : List (Surface.PatArg (RefI
   | (slot, (l, ft)) :: rest, hrest => do
     have hft : ft.Wf cx.P := hrest (slot, (l, ft)) List.mem_cons_self
     let ⟨s1, e1, r⟩ ← (match slot with
-      | some ⟨.pattern _ p, hp⟩ =>
+      | some ⟨.mk _ p, hp⟩ =>
         have := List.sizeOf_lt_of_mem hp
         inferPat cx ft hft s p
-      | some ⟨.shorthand p l, _⟩ => pure ⟨s, Unify.Ext.refl _, ⟨.mk p (.var l), [(l, ft)], Holds.all _ fun _ => rfl,
-          ScWf.cons hft fun _ h => nomatch h⟩⟩
       | none => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl, fun _ h => nomatch h⟩⟩ :
       IM W s (PatRes cx ft))
     let ⟨s2, e2, rs⟩ ← inferFields cx pos args s1 rest fun x hx => hrest x (List.mem_cons_of_mem _ hx)

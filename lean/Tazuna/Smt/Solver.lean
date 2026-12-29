@@ -40,8 +40,9 @@ structure Solver where
   /-- A safety net against a solver that hangs: a question running longer is killed, and the run ends in an internal
   line, since wall time depends on the machine and no line may. -/
   timeoutMs : Nat := 600000
-  /-- Set once a question ran past `timeoutMs`: every running question is then killed, and no other starts. -/
-  overran : IO.Ref Bool
+  /-- Set once a question ran past `timeoutMs`, or once the launcher is gone: every running question is then killed, and
+  no other starts. -/
+  stopped : IO.Ref Bool
   running : IO.Ref Nat
   /-- Held while a z3 starts. On Windows, Lean's runtime starts a process with every inheritable handle of the engine,
   and the write end of a z3's output pipe stays inheritable until its own start returns; a z3 started in between
@@ -52,7 +53,7 @@ structure Solver where
   starting : Std.Mutex Unit
 
 def Solver.new (z3 : Z3) : IO Solver :=
-  return { z3, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
+  return { z3, stopped := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
 
 def Solver.drain (s : Solver) : IO Unit := do
   while (← s.running.get) > 0 do
@@ -60,6 +61,11 @@ def Solver.drain (s : Solver) : IO Unit := do
 
 def overranMessage : String :=
   "a solver question ran past the ten-minute safety net on this machine; lower the model's resource_limit"
+
+/-- Kills every running question and starts no other, and returns once their z3s and scripts are gone. -/
+def Solver.stop (s : Solver) : IO Unit := do
+  s.stopped.set true
+  s.drain
 
 /-- z3 runs from beside the engine, where the launcher puts the build it fetched, and from nowhere else, so no PATH
 decides which z3 answers and no message names a directory of the machine. The path is made absolute once, so the file
@@ -70,13 +76,16 @@ def Solver.find : IO Solver := do
     throw (.userError s!"there is no z3 beside the engine: put the official Z3 {z3Version} build there")
   Solver.new (← Z3.verified (← IO.FS.realPath beside).toString)
 
-/-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
-killed; else its exit code and what it printed. -/
+/-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or the solver was stopped, and was
+killed; else its exit code and what it printed.
+z3 also gets a time limit of its own, a minute past the net. Where the engine is killed, nothing else ends its z3, which
+reads nothing and prints nothing while it works on a question. While the engine lives, the net ends the question
+first, and the text z3 prints at its limit does not read as an answer. -/
 def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × Except IO.Error String)) := do
-  let child ← s.starting.atomically (Dir.spawn s.z3.path args)
+  let child ← s.starting.atomically (Dir.spawn s.z3.path (#[s!"-T:{s.timeoutMs / 1000 + 60}"] ++ args))
   let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let deadline := (← IO.monoMsNow) + s.timeoutMs
-  while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
+  while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.stopped.get) do
     IO.sleep 5
   if !(← IO.hasFinished out) then
     child.kill
@@ -96,21 +105,21 @@ def Solver.header (s : Solver) : List String :=
 
 /-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a file of its own in
 `build/tazuna/scripts`, a write target, deleted once z3 answers. -/
-def Solver.runText (s : Solver) (text : String) : IO (Except Answer String) :=
-  Dir.BuildFile.scripts.place.scratch ".smt2" text runFile
+def Solver.runText (s : Solver) (text : String) : IO (Except Answer String) := do
+  s.running.modify (· + 1)
+  try
+    if ← s.stopped.get then throw (.userError overranMessage)
+    Dir.BuildFile.scripts.place.scratch ".smt2" text runFile
+  finally
+    s.running.modify (· - 1)
 where
   runFile (path : System.FilePath) : IO (Except Answer String) := do
-    s.running.modify (· + 1)
-    try
-      if ← s.overran.get then throw (.userError overranMessage)
-      match ← s.runNetted #["-smt2", path.toString] with
-      | none =>
-        s.overran.set true
-        throw (.userError overranMessage)
-      | some (_, .ok text) => return .ok text
-      | some (_, .error e) => return .error (.failed s!"the solver's output did not read: {e}")
-    finally
-      s.running.modify (· - 1)
+    match ← s.runNetted #["-smt2", path.toString] with
+    | none =>
+      s.stopped.set true
+      throw (.userError overranMessage)
+    | some (_, .ok text) => return .ok text
+    | some (_, .error e) => return .error (.failed s!"the solver's output did not read: {e}")
 
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.

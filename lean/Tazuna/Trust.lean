@@ -93,10 +93,10 @@ def harmless : List Name :=
   [``IO.FS.Handle.read, ``IO.Process.Child.wait, ``IO.Process.Child.kill, ``IO.Promise.new, ``IO.Promise.resolve,
     ``Std.BaseMutex.new, ``Std.BaseMutex.lock, ``Std.BaseMutex.unlock,
     ``IO.FS.readFile, ``IO.FS.readBinFile, ``IO.FS.lines, ``IO.FS.realPath, ``System.FilePath.metadata,
-    ``System.FilePath.readDir, ``IO.appPath, ``IO.getEnv, ``IO.getStdout, ``IO.getStderr, ``IO.setStdout,
+    ``System.FilePath.readDir, ``IO.appPath, ``IO.getEnv, ``IO.getStdin, ``IO.getStdout, ``IO.getStderr, ``IO.setStdout,
     ``IO.setStderr, ``IO.setStdin, ``IO.getNumHeartbeats, ``IO.setNumHeartbeats, ``IO.getTID, ``IO.getTaskState,
-    ``IO.initializing, ``IO.monoMsNow, ``IO.monoNanosNow, ``IO.wait, ``IO.Process.exit, ``BaseIO.asTask,
-    ``BaseIO.mapTask, ``Runtime.markPersistent]
+    ``IO.initializing, ``IO.monoMsNow, ``IO.monoNanosNow, ``IO.wait, ``IO.Process.exit, ``IO.Process.forceExit,
+    ``BaseIO.asTask, ``BaseIO.mapTask, ``Runtime.markPersistent]
 
 /-- The toolchain declaration whose Lean `@[export]` gives each C name, so that an `@[extern]` binding that name runs it. -/
 def exporters (env : Environment) (toolchain : NameSet) : Std.HashMap String Name := Id.run do

@@ -319,14 +319,14 @@ fn arg(p: Printer, a: Arg) -> String {
   case a {
     ir.Positional(v) -> expr(p, v)
     ir.Labelled(l, v) -> l <> ": " <> expr(p, v)
-    ir.Shorthand(_, l) -> l <> ":"
+    ir.Shorthand(l, _) -> l <> ":"
   }
 }
 
 fn field_update(p: Printer, f: ir.FieldUpdate) -> String {
-  case f.value {
-    Some(v) -> f.label <> ": " <> expr(p, v)
-    None -> f.label <> ":"
+  case f.shorthand {
+    True -> f.label <> ":"
+    False -> f.label <> ": " <> expr(p, f.value)
   }
 }
 

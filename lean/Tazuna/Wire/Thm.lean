@@ -468,7 +468,7 @@ theorem Wire.parse_print (w : Wire) (hc : w.Canonical) : Wire.parse w.print = .o
   have hv := value_chars w (2 * w.chars.length + 2) (by have := cost_le w hc; omega) hc [] stop_nil
   have hs := skipWs_chars w []
   simp only [List.append_nil] at hv hs
-  simp [Wire.parse, Wire.print, Wire.read, hs, hv]
+  simp [Wire.parse, Wire.print_chars, Wire.read, hs, hv]
 
 theorem read_canonical (fuel : Nat) :
     (∀ cs w r, value fuel cs = .ok (w, r) → w.Canonical) ∧
