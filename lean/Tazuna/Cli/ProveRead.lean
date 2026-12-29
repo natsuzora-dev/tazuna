@@ -50,13 +50,8 @@ def targetAssumes (firing : List Assumed) (unproved : List Target) : Target → 
   | g@(.fault _) | g@(.behavior _) =>
     Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
-/-- The assumptions a line about runs whose every step takes place prints and its theorem takes: prove's unreachable
-and search's unreached. -/
+/-- The assumptions a line about runs whose every step takes place prints and its theorem takes. -/
 def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns.map .run ++ firing
-
-/-- The assumptions a line about runs that fault at their last step prints and its theorem takes: search's
-notViolated. -/
-def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
 theorem targetAssumes_shown {v : ServiceV T} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :

@@ -220,40 +220,25 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [duration.milliseconds(7)],
-          values: tazuna.values(
-            ints: [2],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [
-            tazuna.values_for(
-              of: tazuna.command_input(mark()),
-              values: tazuna.values(
-                ints: [2, 3, 4, 5, 6, 7, 8, 9],
-                strings: [],
-                dates: [],
-                outside_ids: 0,
-              ),
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [duration.milliseconds(7)],
+        values: tazuna.values(ints: [2], strings: [], dates: [], outside_ids: 0),
+        except: [
+          tazuna.values_for(
+            of: tazuna.command_input(mark()),
+            values: tazuna.values(
+              ints: [2, 3, 4, 5, 6, 7, 8, 9],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
             ),
-          ],
-        ),
-        search: tazuna.search(max_steps: 1),
+          ),
+        ],
       ),
-    ],
-  )
+    ),
+  ])
 }

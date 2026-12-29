@@ -1,6 +1,7 @@
 import Tazuna.Smt.Printer
 import Tazuna.Smt.Walk
 import Tazuna.Smt.Syntax
+import Tazuna.Sha256
 
 namespace Tazuna.Smt
 
@@ -139,14 +140,6 @@ structure Implied (P : SolverModel → Prop) where
 def Implied.of {P P' : SolverModel → Prop} (h : ∀ M, P' M → ∃ N, P N) (w : Implied P) : Implied P' :=
   ⟨w.tab, w.script, fun M hM => (h M hM).elim w.model⟩
 
-/-- The script over a table that keeps its own. -/
-def Script.rebase {t t' : TermTable} (s : Script t) (h : t.Le t') : Script t' :=
-  { s with valid := fun x hx => (s.valid x hx).le h }
-
-/-- The script with the assertions `gs`, nodes of its table, added. -/
-def Script.append {t : TermTable} (s : Script t) (gs : List (Tm .bool)) (h : ∀ g ∈ gs, g.Valid t) : Script t :=
-  { s with asserts := s.asserts ++ gs, valid := fun x hx => (List.mem_append.1 hx).elim (s.valid x) (h x) }
-
 def defineLines (dts : List Datatype) : DatatypeNames → Nat → List (SmtSort × STerm) → List String × DatatypeNames
   | nm, _, [] => ([], nm)
   | nm, i, (srt, b) :: ds =>
@@ -178,70 +171,86 @@ def funLines (dts : List Datatype) : DatatypeNames → Nat → List FunText → 
     let (rest, nm'') := funLines dts nm' (k + 1) fs
     (nm'.linesFrom dts nm.back.size ++ (f.sexp nm' k).print :: rest, nm'')
 
-structure TextParts where
-  head : String
-  body : String
-  tail : String
-
-def TextParts.text (p : TextParts) : String := p.head ++ p.body ++ p.tail
-
 def linesText (ls : List String) : String := String.join (ls.map (· ++ "\n"))
 
-structure ScriptPrefix (t : TermTable) where
-  script : Script t
+/-- A script's text up to its last assertion so far: what the assertions read, then the assertions. -/
+structure Lines (t : TermTable) where
   names : DatatypeNames
   printed : Printed t
-  parts : TextParts
+  head : String
+  asserts : String
 
-def Script.start {t : TermTable} (s : Script t) (header : List String) : ScriptPrefix t :=
+def Script.start {t : TermTable} (s : Script t) (header : List String) : Lines t :=
   let nm := DatatypeNames.of s.datatypes s.vars
-  let parts : TextParts :=
-    { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
-        nm.linesFrom s.datatypes 0 ++
-        (if s.abstract then UFn.all else []).map (fun ⟨n, f⟩ => (SExp.list [.sym "declare-fun",
-          .sym (Name.fn f.num).text, .list (List.replicate n SmtSort.int.sexp), SmtSort.int.sexp]).print) ++
-        s.vars.zipIdx.map (fun (srt, n) => (SExp.list [.sym "declare-const", .sym (Name.var n).text,
-          (srt.rename nm.name).sexp]).print))
-      body := ""
-      tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
-        [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
-  ⟨{ s with asserts := [], valid := by simp }, nm, .empty t, parts⟩
+  ⟨nm, .empty t, linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
+    nm.linesFrom s.datatypes 0 ++
+    (if s.abstract then UFn.all else []).map (fun ⟨n, f⟩ => (SExp.list [.sym "declare-fun",
+      .sym (Name.fn f.num).text, .list (List.replicate n SmtSort.int.sexp), SmtSort.int.sexp]).print) ++
+    s.vars.zipIdx.map (fun (srt, n) => (SExp.list [.sym "declare-const", .sym (Name.var n).text,
+      (srt.rename nm.name).sexp]).print)), ""⟩
 
-/-- The prefix with assertion `goal` added: the definitions and functions its text adds, then the assertion. -/
-def ScriptPrefix.add {t : TermTable} : ScriptPrefix t → (goal : Tm .bool) → goal.Valid t → ScriptPrefix t
-  | ⟨script, names, printed, parts⟩, goal, hg =>
+/-- The lines with an assertion added: the definitions and functions its text adds, then the assertion. -/
+def Lines.add {t : TermTable} (dts : List Datatype) : Lines t → { g : Tm .bool // g.Valid t } → Lines t
+  | ⟨names, printed, head, asserts⟩, ⟨goal, hg⟩ =>
     let nf := printed.funs.texts.size
     let nd := printed.scope.defs.size
     let (g, P) := printed.addRoot goal.id hg.1
-    let dts := script.datatypes
     let (flines, nm) := funLines dts names nf (P.funs.texts.extract nf P.funs.texts.size).toList
     let (lines, nm) := defineLines dts nm nd (P.scope.defs.extract nd P.scope.defs.size).toList
     let nm' := nm.reach dts g
     let defs := linesText (flines ++ lines ++ nm'.linesFrom dts nm.back.size)
-    let asserts := s!"(assert {(g.rename nm'.name).print})\n"
-    ⟨script.append [goal] fun _ hx => (List.mem_singleton.1 hx) ▸ hg, nm', P,
-      ⟨parts.head ++ defs, parts.body ++ asserts, parts.tail⟩⟩
+    ⟨nm', P, head ++ defs, asserts ++ s!"(assert {(g.rename nm'.name).print})\n"⟩
 
-def ScriptPrefix.extend {t : TermTable} : ScriptPrefix t → (goals : List (Tm .bool)) → (∀ g ∈ goals, g.Valid t) →
-    ScriptPrefix t
-  | p, [], _ => p
-  | p, g :: gs, h => (p.add g (h g List.mem_cons_self)).extend gs fun x hx => h x (List.mem_cons_of_mem _ hx)
+def Script.written {t : TermTable} (s : Script t) (header : List String) : Lines t :=
+  (s.asserts.attachWith _ s.valid).foldl (.add s.datatypes) (s.start header)
 
-/-- The prefix over a table that keeps every node of its own, so assertions built in it can be added. -/
-def ScriptPrefix.rebase {t t' : TermTable} : ScriptPrefix t → t.Le t' → ScriptPrefix t'
-  | ⟨script, names, printed, parts⟩, h => ⟨script.rebase h, names, printed.rebase h, parts⟩
+/-- The script's last lines: its question, and the values it asks for. -/
+def Script.ask {t : TermTable} (s : Script t) : String :=
+  linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
+    [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"]))
 
-def Script.written {t : TermTable} (s : Script t) (header : List String) : ScriptPrefix t :=
-  (s.start header).extend s.asserts s.valid
+/-- A script as it is sent, with the key its answer is cached under. -/
+structure Keyed where
+  private mk ::
+  key : String
+  text : Unit → String
+  names : DatatypeNames
+  shows : List Nat
 
-def Script.text {t : TermTable} (s : Script t) (header : List String) : String := (s.written header).parts.text
+def Script.keyed {t : TermTable} (s : Script t) (header : List String) : Keyed :=
+  let lines := s.written header
+  let text := lines.head ++ lines.asserts ++ s.ask
+  ⟨Sha256.hex text.toUTF8, fun _ => text, lines.names, s.shows⟩
+
+def Script.text {t : TermTable} (s : Script t) (header : List String) : String := (s.keyed header).text ()
 
 /-- The texts of the script's assertions and the printer's state after them. -/
 def Script.roots {t : TermTable} (s : Script t) : List STerm × Printed t :=
   (Printed.empty t).addRoots (s.asserts.map (·.id)) (Tm.ids_lt s.valid)
 
-/-- What the script's text defines (`Script.written_plan`). -/
+/-- What the script's text defines. -/
 def Script.plan {t : TermTable} (s : Script t) : Plan := s.roots.2.plan
+
+theorem Lines.foldl_plan {t : TermTable} (dts : List Datatype) : (l : Lines t) → (gs : List (Tm .bool)) →
+    (h : ∀ g ∈ gs, g.Valid t) → ((gs.attachWith _ h).foldl (.add dts) l).printed.plan =
+      (l.printed.addRoots (gs.map (·.id)) (Tm.ids_lt h)).2.plan
+  | _, [], _ => rfl
+  | l, g :: gs, h => Lines.foldl_plan dts (l.add dts ⟨g, h g List.mem_cons_self⟩) gs fun x hx => h x (List.mem_cons_of_mem _ hx)
+
+/-- The definitions the script's text gives are its plan's. -/
+theorem Script.written_plan {t : TermTable} (s : Script t) (header : List String) : (s.written header).printed.plan = s.plan :=
+  Lines.foldl_plan s.datatypes (s.start header) s.asserts s.valid
+
+/-- Wherever a model satisfies the script's plan, each assertion's text reads as its node. -/
+theorem Script.plan_agrees {t : TermTable} (s : Script t) (M : SolverModel) (hs : s.plan.Sat M) :
+    s.roots.1.map (·.denote M) = s.asserts.map (t.den M ·.id) := by
+  have := Printed.addRoots_den (Printed.empty t) (s.asserts.map (Tm.id)) _ M hs
+  simpa [Script.roots, Function.comp_def] using this
+
+/-- Every model extends, in its definitions, functions and `let`s alone, to one that satisfies the script's plan. -/
+theorem Script.plan_conservative {t : TermTable} (s : Script t) (M : SolverModel) :
+    ∃ f g l, s.plan.Sat { M with defs := f, calls := g, lets := l } :=
+  s.roots.2.conservative M
 
 /-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
 script's resource limit ran out (`resourceLimit`, z3's `max. resource limit exceeded` or its general `canceled`, as

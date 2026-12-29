@@ -76,19 +76,15 @@ theorem ShownRun.valid [Runnable v] : {seen : List IdV} → {s : State v} → {x
 inductive Assumption where
   | idsShownBeforeUse
   | stepsTaken
-  | stepsBeforeLastTaken
 deriving DecidableEq
 
 def Assumption.Holds [Runnable v] : Assumption → State v → List (Input v) → Prop
   | .idsShownBeforeUse => ShownRun []
   | .stepsTaken => TakenRun
-  | .stepsBeforeLastTaken => fun s xs => TakenRun s xs.dropLast
 
 def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 
 def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
-
-def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
 end Step
 

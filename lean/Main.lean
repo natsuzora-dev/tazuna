@@ -11,11 +11,12 @@ def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit := do
     | .check => pure Tazuna.Cli.check
     | .verify dir model => pure (Tazuna.Cli.verify dir model)
     | .generate model seed => pure (Tazuna.Cli.generate model seed)
-    | .staged route model opts =>
-      -- Found while the spec loads, as it hashes z3, a file of many megabytes.
-      let solver ← IO.asTask (prio := .dedicated) Smt.Solver.find
-      pure (Tazuna.Cli.staged solver route model opts)
+    | .prove model opts => pure (Tazuna.Cli.prove (← findSolver) model opts)
+    | .explore model opts => pure (Tazuna.Cli.explore (← findSolver) model opts)
   CheckedRoot.run root ir run
+where
+  /-- Finds the solver while the spec loads, as that hashes z3, a file of many megabytes. -/
+  findSolver := IO.asTask (prio := .dedicated) Smt.Solver.find
 
 def badLine (args : List String) : CliM Unit :=
   emit (LineOf.usageArguments (match args with

@@ -44,7 +44,7 @@ deriving DecidableEq
 
 def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
-  | .run .stepsTaken | .run .stepsBeforeLastTaken | .invariantTaken .. => .semantics
+  | .run .stepsTaken | .invariantTaken .. => .semantics
   | .traceFaithful | .inputsOneAtATime | .timeOnClockLines | .stateDurable => .recorder
   | .stepsWithinBounds _ => .unchecked
 

@@ -25,8 +25,6 @@ import Tazuna.Semantics.StepSame
 import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.DecodeTotal
-import Tazuna.Smt.UnrollSorts
-import Tazuna.Smt.SearchGoal
 import Tazuna.Semantics.Fire
 import Tazuna.Smt.Step
 import Tazuna.Smt.ServiceLayout
@@ -68,7 +66,7 @@ elab "#check_tazuna_reach" : command => do
   let tops := [
     ``Tazuna.Cli.engine,
     ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all,
-    ``Tazuna.Ir.Measure.mem_all, ``Tazuna.Smt.StateField.mem_all, ``Tazuna.LineUnit.mem_all,
+    ``Tazuna.Smt.StateField.mem_all, ``Tazuna.LineUnit.mem_all,
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
     ``Tazuna.Ir.Ty.deq_bag_perm, ``Tazuna.Ir.Literal.parseStr_printStr,
@@ -89,9 +87,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.faults_targeted,
     ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff, ``Tazuna.Smt.questions_script,
-    ``Tazuna.Cli.DepthBase.cube_exact_text, ``Tazuna.Cli.DepthBase.cube_abs_text,
     ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
-    ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
+    ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
     ``Tazuna.Explore.Cmp.flip_holds, ``Tazuna.Explore.Limit.ints_sides,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]

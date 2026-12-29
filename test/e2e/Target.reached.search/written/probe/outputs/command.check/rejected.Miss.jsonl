@@ -1,3 +1,0 @@
-{"format":1,"service":"probe"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"check","payload":1}
-{"out":"response","outcome":"rejected","rejection":{"Miss":{}},"to":"1"}

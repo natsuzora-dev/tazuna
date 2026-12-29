@@ -14,7 +14,7 @@ The build of tazuna fails in each of these cases:
 - The kernel, run again on every declaration of tazuna, rejects a declaration or finds one that rests on an axiom beyond Lean's standard three.
 - The engine links a declaration that is `unsafe`, `implemented_by`, `extern`, opaque (a `partial def`), or an initializer.
 
-## Three stages answer one question per target
+## Two stages answer one question per target
 
 Every target asks whether a run from the initial state reaches it.
 A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run meets late.
@@ -22,43 +22,36 @@ An output kind, a class of `out` line such as the `accepted` response of one com
 An own command or own query has no output kind: an implementation has no route to it from outside, so a trace that sent it from outside would judge only the adapter that writes the response.
 Nor has an event variant that no `decide` or `on_response` builds, where none of them takes or captures an event: only a subscription's `wrap` can make it, and a step applies that event but writes no `out` line of it.
 
-Three stages answer the question:
+Two stages answer the question:
 
 - `prove` by induction from one step, as TLAPS and Ivy do.
 - `explore` by running the spec on inputs it picks, going on from states it reached before, as a coverage-guided fuzzer does. It finds runs and proves nothing.
-- `search` by the solver's bounded search over runs within the bounds, as Apalache does.
 
-Each stage takes only the targets that the stages before it did not settle, and each command runs the stages up to its own, as a build tool's phases do.
+The command `prove` runs the first stage. The command `explore` runs both, the second only on the targets that the first did not settle.
 `prove` leaves each target in one of three states:
 
 - settled: the target holds, or no step shows the output kind, at any depth.
 - past the bounds: it holds, or no step shows it, only for runs whose steps stay within the bounds. Whether a step stays within them is a question of its own, which only lifts the target to settled. Where that question has a model or no answer, the target stays past the bounds.
 - unsettled: a step's question about the target has a counterexample to induction or no answer, or, for an output kind, a step's question has a model or `prove` asks nothing about it.
 
-The target's kind and that state decide which stage ends it:
+`explore` looks for a run for each target that is past the bounds or unsettled.
 
-| Target | settled | past the bounds | unsettled |
-| --- | --- | --- | --- |
-| a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
-| a deadline | `prove` | `explore` | `explore` |
-| an output kind | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
+A command prints one `Target` line per target, after its `Explore.coverage` lines.
+The line's kind is the answer, with the exit code in brackets:
 
-A command prints one `Target` line per target a stage judged, after every stage it runs, its `Explore.coverage` lines and its budget lines.
-The line's kind is the answer the stages gave, with the exit code in brackets:
-
-| Target | no run exists, as `prove` showed | a stage found a run | neither |
+| Target | no run exists, as `prove` showed | `explore` found a run | neither |
 | --- | --- | --- | --- |
 | a property: a target a fault breaks, or a deadline | `Target.holds` (0) | `Target.violated` (1) | `Target.undecided` (2) |
 | an output kind | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
 
-A run a later stage found is never hidden.
-A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `cause`.
+A run that `explore` found is never hidden.
+A target past the bounds for which `explore` finds no run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `cause`.
 The exit code stays 0.
-`open` says why a target is undecided, and `looked` gives how far `explore` and `search` looked for a run and found none.
+`open` says why a target is undecided. Where such a target or one that is not found has `turns`, `explore` looked for a run that long and found none.
 
 ## Verdicts are scoped to the model
 
-`prove`, `explore` and `search` check the root module's `spec()` in the model that `--model <name>` names, which each of them requires.
+`prove` and `explore` check the root module's `spec()` in the model that `--model <name>` names, which both require.
 The model holds no spec of its own, so every command judges the same `spec()`.
 
 A verdict speaks only of states and inputs within the bounds that the scope writes as `bounds(max_items:, except:)`.
@@ -73,7 +66,7 @@ A step whose computed value has more items than its type's slots also goes past 
 
 ## What each stage adds
 
-Each stage adds its own evidence to a verdict: `prove` an induction over one step, `explore` the runs it found, and `search` a certificate that its cubes cover each length of run.
+Each stage adds its own evidence to a verdict: `prove` an induction over one step, and `explore` the runs it found.
 Before them, every command but `explain` runs `check`, which loads the IR and evaluates `spec()`, and stops at a finding.
 
 `prove` asks, for each target, one question per group of steps: the steps of a command, of a response shape (one requester's request with one payload), of an event topic, of a clock line, and of a machine's timer, not per variant.
@@ -98,7 +91,7 @@ It shortens each run it finds.
 Before a line names a run, the run is run again from the initial state: that the last step of this run breaks or reaches the target is proved.
 
 What `explore` did not find, it says nothing about: it does not try every run of any length, so it can miss a run, a short one too.
-Its `looked` entry and the `Explore.coverage` line count the turns it took.
+The `turns` of the target's line and of the `Explore.coverage` line count the turns it took.
 The doc comments of `explore` and `values` say which values each input takes, and the `Explore.coverage` line lists each field's values, by where each comes from, under the scope's `values`.
 `explore` goes on from no state past the bounds, as no verdict speaks of such a state.
 It never stops by wall time, and its choices follow from the spec and the model alone.
@@ -107,11 +100,6 @@ Before it looks for a target, `explore` runs the inputs of each target's file in
 Where they still break or reach the target in today's spec, with no state before the last step past the bounds, that run counts as found and stays the target's example as it is, not shortened.
 So an edit elsewhere in the spec does not lose it.
 A file that does not read, or whose run shows its target no more or goes past the bounds before, counts as none.
-
-`search` unrolls runs one input longer each time, up to `max_steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
-A `search` entry of a target's `looked` does not rest on how the search picks and splits its cubes.
-The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
-That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
 
 ## generate judges nothing
 
@@ -137,7 +125,6 @@ The entries are sorted in the order of the table below, timer entries by `machin
 | --- | --- | --- | --- |
 | `idsShownBeforeUse` | | `verify` | Ids the service made are used only after an `out` line showed them, and ids from outside are unrestricted. `verify` refuses a fresh id that no earlier `out` line showed. |
 | `stepsTaken` | | `semantics` | No step of the run ends in fault or notEnabled. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
-| `stepsBeforeLastTaken` | | `semantics` | No step before the last ends in fault or notEnabled, for the same reason. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after it is due. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer once it is due, however late. `verify` reports a timer line that names a timer not yet due. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
@@ -169,7 +156,7 @@ A run exits with the code of its worst line, in the order `internal`, `cannotRun
 <!-- gen-dsl: line units -->
 | `unit` | A line is about | Kinds |
 | --- | --- | --- |
-| `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `System.error`, `Build.failed`, `Budget.within`, `Budget.over` |
+| `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `System.error`, `Build.failed` |
 | `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Restricted.typeAlias`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.nameNotLiteral`, `Illegal.notFunctionBody`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notPlain`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
 | `service` | one service, `service` | `Check.passed`, `Explore.coverage`, `Generate.written` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
@@ -179,13 +166,12 @@ A run exits with the code of its worst line, in the order `internal`, `cannotRun
 
 ## Lines do not depend on the schedule
 
-What a line of `prove`, `explore` or `search` says depends on the spec, the model, the engine and the Z3 version.
-A line of `explore` or `search` also depends on the files in `examples/generated/`: a run they hold can settle a target that `explore` would miss without it.
+What a line of `prove` or `explore` says depends on the spec, the model, the engine and the Z3 version.
+A line of `explore` also depends on the files in `examples/generated/`: a run they hold can settle a target that `explore` would miss without it.
 Delete the directory first for lines that depend on nothing an earlier run left.
 The Z3 version counts because the values that Z3 gives decide which further scripts the engine sends.
-`--only` chooses which targets a run judges and changes none of their lines, but a budget line and the counts of an `Explore.coverage` line speak only of the work for those targets.
-No line depends on `--jobs`, on the machine's speed, or on the cache. The doc comment of `budgets` says why the cache changes no measure.
-So with the Z3 version that the release pins, a run over a budget fails the same way on every machine that has the same files in `examples/generated/`.
+`--only` chooses which targets a run judges and changes none of their lines, but the `turns` of an `Explore.coverage` line count only the turns taken for those targets.
+No line depends on `--jobs`, on the machine's speed, or on the cache.
 What `generate` writes, its line and its files, depends on the spec, the model, `--seed` and the engine, and starts no Z3.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
 It names a declared type with its module, so moving a type to another module can change a line.
@@ -204,7 +190,7 @@ Each run makes these checks:
 | --- | --- | --- | --- |
 | The engine's SHA-256 | The launcher | Every run | The value the package pins. |
 | The version the engine prints | The launcher | Every run | The package's version. |
-| z3's SHA-256 | The engine | Every run of `prove`, `explore`, or `search` | The official builds of the Z3 release that the engine was checked with, one per platform. |
+| z3's SHA-256 | The engine | Every run of `prove` or `explore` | The official builds of the Z3 release that the engine was checked with, one per platform. |
 
 A fetch that fails, a check that fails, or a missing z3 beside the engine ends the run in a `System.error` line, and nothing is judged.
 With `TAZUNA_ENGINE` set to the path of an engine, the launcher runs that engine instead and skips the first check.
@@ -214,7 +200,7 @@ The launcher and the engine are one release: the engine reads only the IR that t
 
 tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
-- `examples/generated/` in the Gleam project, where `explore` and `search` write traces. Before it writes, a run of either without `--only` deletes everything there, files tazuna did not write included, and removes a symbolic link itself rather than follow it. With `--only`, it deletes the file of each target it judges, and keeps every other file. Each file is written right before the line that names it, so a run that stops early leaves no file of a line it did not print.
+- `examples/generated/` in the Gleam project, where `explore` writes traces. Before it writes, a run without `--only` deletes everything there, files tazuna did not write included, and removes a symbolic link itself rather than follow it. With `--only`, it deletes the file of each target it judges, and keeps every other file. Each file is written right before the line that names it, so a run that stops early leaves no file of a line it did not print.
 - `examples/generated_runs/` in the Gleam project, where `generate` writes its runs. Once it has made every run and knows that the path of each file fits, it deletes everything there, files tazuna did not write included, and then writes each service's files right before the service's line.
 - `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset or empty. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
@@ -251,7 +237,7 @@ Everything between them is proved or checked.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. A cached answer is trusted the same way, since the answer cache finds it by its script and Z3 build, as [tazuna writes only its write targets](#tazuna-writes-only-its-write-targets) describes.
-- The five official Z3 builds of the version the release pins, one per platform, giving the same answer to the same script. Each push samples this: every e2e golden runs on all five platforms, and the shop bench's search must match linux-x64's byte for byte.
+- The five official Z3 builds of the version the release pins, one per platform, giving the same answer to the same script. Each push samples this: every e2e golden runs on all five platforms, and the shop bench's explore must match linux-x64's byte for byte.
 - The answer cache directory, `build/tazuna/prove-cache` in the Gleam project. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and [Limits](#limits) says how a spec's strings keep to it.
 - SHA-256, which the engine computes itself, to give no two texts it hashes one value. The first 128 bits of a script's name its answer file, and the values also name the z3 build that answered and tell a type's declarations apart.
@@ -264,12 +250,13 @@ This section lists everything tazuna does not check or does not prove.
 
 - `explore` reads a field's boundaries off the spec's source, from the comparisons that the doc comment of `values` describes. A computed value, such as `bag.size(input.lines) >= 1`, gets no boundaries, so list the values it needs in `tazuna.values`.
 - Each service is checked alone, and a subscribed event may hold [any value of its type](concepts.md#what-comes-from-outside-is-any-value). No line checks that what one service publishes matches what another expects, nor any property that spans services.
-- `explore` tries a choice of runs, never all of them. A target it found no run for may still have one. An edit of the spec changes what it picks, so without the files of `examples/generated/` it can miss a run it found before. For an output kind that `search` finds no run for either, write the run by hand as an example.
+- `explore` tries a choice of runs, never all of them. A target it found no run for may still have one. An edit of the spec changes what it picks, so without the files of `examples/generated/` it can miss a run it found before. For an output kind that it finds no run for, write the run by hand as an example.
 - `explore` sees that one value is new, not that a combination of values is. A rule that breaks only where certain values stand together can be missed in a small service too: four numbers that are 3, 6, 5 and 4 at the same time, or a session that began three hours ago and was renewed a moment ago.
 - The times `explore` tries come from the instants the state holds and the lengths of time the spec and the model write. A run that needs another time, such as one between two stored due times, needs a length in `advances`.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.error`, a tazuna bug.
-- No stage judges a run with a step past the model's bounds, and `search` judges no run longer than the scope's `max_steps`.
-- `verify` does not check deadlines, and `search` does not look for a run that meets a deadline late. `explore` alone looks for one.
+- No stage judges a run with a step past the model's bounds.
+- No command says that a target has no run of up to some length. Only `prove` shows that no run exists, at any length.
+- `verify` does not check deadlines.
 - `verify` does not check the four assumptions with `checkedBy` `recorder`. No trace can show them.
 - For an example of a run that breaks a property other than a deadline and ends in an input other than a request, `verify` promises no line.
 - `generate` has no time limit, and no setting of the model gives it one. A spec whose numbers grow very large with each input can keep it busy for a long time.

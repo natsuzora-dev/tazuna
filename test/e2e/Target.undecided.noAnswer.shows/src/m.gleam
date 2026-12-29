@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 
 pub type Data {
@@ -18,32 +17,17 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 20_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: cubes(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 5),
+  tazuna.model(resource_limit: 20_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: cubes(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 /// Only a sum of two positive cubes that is a cube passes set's rules, and none is: the solver gives up on whether a

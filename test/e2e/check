@@ -3,19 +3,20 @@
 # in a spec package (test/spec-package's) holding a copy of the case's src/ (and traces/, when the case has it) with
 # the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of
 # args is one run in that copy, as a behaviour one root module cannot show alone needs: stdout holds the runs' lines
-# in order, and exit is the last run's code. A case with written/ must leave examples/generated/ equal to it, where
-# explore and search write their traces; a case with old/ starts with it as examples/generated/, the traces an earlier
-# run left. old_runs/ is the same for examples/generated_runs/, where generate writes. Its files are too many to keep,
-# so a case with runs.cksum must leave files whose names and contents have that checksum, and a case with runs/ must
-# leave its files among them, which a reader and a diff can see. A case with outside/ gets it in the package and a
-# symlink to it at the path its link file names, below a write target's root, and the run must leave outside/ as it
-# was: tazuna never follows a link below a root. Not on Windows, where ln -s copies the directory instead of linking
-# it, so there is no link to refuse. A behaviour no spec can reach (a converter or launcher bug, or the version line
-# the launcher's check reads) has a file direct, and each line of args runs the engine directly in the case's
-# directory, naming the case's IR files with --ir where it reads one. A case with bin/ runs a copy of the engine in a
-# directory that holds what bin/ holds, as fakes of the programs the engine runs from beside it, such as z3; not on
-# Windows, which runs no shell script as a program. Each test/trace-format/<n> is a case too: traces in format n,
-# frozen once a release holds them, which the engine must verify while it reads format n.
+# in order, and exit is the last run's code. How many turns explore takes is no behaviour, so stdout holds 0 for it. A
+# case with written/ must leave examples/generated/ equal to it, where explore writes its traces; a case with old/
+# starts with it as examples/generated/, the traces an earlier run left. old_runs/ is the same for
+# examples/generated_runs/, where generate writes. Its files are too many to keep, so a case with runs.cksum must leave
+# files whose names and contents have that checksum, and a case with runs/ must leave its files among them, which a
+# reader and a diff can see. A case with outside/ gets it in the package and a symlink to it at the path its link file
+# names, below a write target's root, and the run must leave outside/ as it was: tazuna never follows a link below a
+# root. Not on Windows, where ln -s copies the directory instead of linking it, so there is no link to refuse. A
+# behaviour no spec can reach (a converter or launcher bug, or the version line the launcher's check reads) has a file
+# direct, and each line of args runs the engine directly in the case's directory, naming the case's IR files with --ir
+# where it reads one. A case with bin/ runs a copy of the engine in a directory that holds what bin/ holds, as fakes of
+# the programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program. Each
+# test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
+# verify while it reads format n.
 # The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, no
 # target has two Target lines, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
@@ -43,6 +44,7 @@ run_case() {
     out=${out:+$out
 }$lines
   done <"$case/args"
+  out=$(printf '%s\n' "$out" | sed 's/"turns":[0-9]*/"turns":0/g')
   [ "$out" = "$(cat "$case/stdout")" ] || {
     printf 'e2e: %s printed\n%s\n' "$case" "$out"
     [ ! -s "$work/$name/stderr" ] || cat "$work/$name/stderr"

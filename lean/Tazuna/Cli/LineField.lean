@@ -8,16 +8,16 @@ open Trace (Wire)
 /-- A field of an output line, top-level or nested in one of its objects. The constructor's name is the key, so no two
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
-  | message | file | line | col | service | stage | «by» | question | trace
+  | message | file | line | col | service | question | trace
   | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | deadline | within
   | payload | digest
   | cause | format | reads | rules | key | jsonType | held | string | idName | what | part | handle
-  | assumes | checkedBy | lateBy | «open» | looked
-  | scope | limits | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit
+  | assumes | checkedBy | lateBy | «open»
+  | scope | limits | model | bounds | maxItems | «except» | field | resourceLimit | tryLimit
   | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
-  | number | value | least | measure | spent | budget | turns | states | stepsRun
+  | number | value | least | turns
   | seed | runs | inputs | directory | taken | left | kindsNotTaken | shows | previous | times
   | nameScope | other | namedBy | call | declaredBy | role | setting
 deriving DecidableEq

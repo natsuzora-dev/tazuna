@@ -1,4 +1,4 @@
-//// The payments service, and the scope prove, explore and search check it in.
+//// The payments service, and the scope prove and explore check it in.
 
 import shop/orders
 import shop/payment_gateway
@@ -67,6 +67,5 @@ pub fn scope() -> tazuna.Scope {
       ),
       except: [],
     ),
-    search: tazuna.search(max_steps: 4),
   )
 }

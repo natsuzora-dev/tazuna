@@ -12,7 +12,6 @@ def EncodeGap.Placed (W : NodeRef → Prop) : EncodeGap → Prop
   | .unencodable _ pl => ∀ ref ∈ pl, W ref
   | .layout _ => False
 
-
 def EncodeGaps.Reportable (W : NodeRef → Prop) (g : EncodeGaps) : Prop := ∀ r ∈ g.toList, r.Placed W
 
 theorem reportable_one {r : EncodeGap} (h : r.Placed W) : (r : EncodeGaps).Reportable W := by
@@ -517,18 +516,6 @@ theorem defaultsS_isSome (hL : SortedLayout L T) : {item : List Ty} → (∀ t �
     obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL (item := ts) fun u hu => h u (by simp [hu]))
     simp [G.defaultsS, hb, hbs]
 
-/-- Structure-free types hold no request, so their defaults need no `SortedLayout`. -/
-theorem defaultsS_isSome_isStructureFree {D : Dsl → List Ty → Prop} : {item : List Ty} →
-    (∀ t ∈ item, L.HasWith D T t ∧ t.sorted T = true ∧ t.isStructureFree T = true) → (G.defaultsS L T item).isSome
-  | [], _ => rfl
-  | t :: ts, h => by
-    obtain ⟨hh, hs, hf⟩ := h t (by simp)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (show (G.defaultT L T t).isSome from
-      defaultWith_isSome (fx := false) (fun k a _ hx _ => by obtain rfl := sorted_dsl_isStructureFree (hx rfl); rfl)
-        t hh hs fun _ => hf)
-    obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome_isStructureFree (item := ts) fun u hu => h u (by simp [hu]))
-    simp [G.defaultsS, hb, hbs]
-
 theorem gapsOk_foundDefault (hL : SortedLayout L T) {a : Ty} (h : L.Has T a) (hs : a.sorted T = true) {t : TermTable} :
     GapsOk W (orGap (lacks T a) (G.defaultT L T a) : BuildE t (TmIn · (L.sort a))) := soundG_orGap (defaultT_isSome hL h hs)
 
@@ -945,7 +932,6 @@ end
 section
 variable {L : Layout T} {P : List (AnySite T)} {ds : List (String × ExternalHandle)} {H : List HandleSite} {t : TermTable}
 
-
 theorem ok_length {p : Prim} {args : List Ty} (h : p.ok T args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
@@ -1085,9 +1071,9 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (lit : p.Lit) (args : Lis
   | .external, _, _ | .topic, _, _ | .declareCommand, _, _ | .declareQuery, _, _
   | .declareOwnCommand, _, _ | .declareOwnQuery, _, _ | .declareTopic, _, _ | .declareExternalCommand, _, _
   | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .bounds, _, _
-  | .values, _, _ | .valuesFor, _, _ | .explore, _, _ | .search, _, _ | .commandInput, _, _
+  | .values, _, _ | .valuesFor, _, _ | .explore, _, _ | .commandInput, _, _
   | .queryInput, _, _ | .topicInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _
-  | .budgets, _, _ | .bound, _, _ | .instancesBound, _, _ | .deadline, _, _ => exact reportable_one nofun
+  | .bound, _, _ | .instancesBound, _, _ | .deadline, _, _ => exact reportable_one nofun
   | .outside, _, _ => exact fun _ _ _ _ _ => soundG_ofG trivial
 
 end

@@ -246,7 +246,6 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L T n t = true 
   | .fn .., hf, _, _, _ | .param _, hf, _, _, _ => by rw [fitsAll] at hf; cases hf
 termination_by t => t.size T
 
-
 end
 
 def inputsFit (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
@@ -319,32 +318,6 @@ theorem inputVals_of_fits [Runnable v] (chk : Checked v) (coded : StateCoded L l
     exact .inl (by simp only [inputVals, hw, Option.map_some, Option.isSome_some])
   | query => exact .inl rfl
   | clock => exact .inl rfl
-
-theorem fits_of_inputVals [Runnable v] (chk : Checked v) (coded : StateCoded L lf) {s : State v} (hk : Step.Kept s) {x : Input v}
-    (hx : (inputVals L chk.callerStructureFree x).isSome) : x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
-  have hfit : ∀ t ∈ inputTys lf, ∀ (h : t.isStructureFree T = true) (y : t.den0 T) w, embedV (T := T) L t (Ty.up t h y) = some w → FitsV L.count t y :=
-    fun t ht h y w hw => (inputTy_fits chk coded ht h y).1 (Option.isSome_iff_exists.2 ⟨w, hw⟩)
-  obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 hx
-  cases x with
-  | command i caller payload =>
-    simp only [inputVals, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
-    obtain ⟨_, hc, _, hw, -⟩ := hx
-    exact .inl ⟨hfit v.caller (by simp [inputTys]) _ _ _ hc, hfit _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩)))))) _ _ _ hw⟩
-  | response to a =>
-    refine (response_inputTy (lf := lf) hk to a).imp_left fun ht => ?_
-    have hs := isStructureFree_of_embeddable _ (inputTys_embeddable chk a.1 ht)
-    simp only [inputVals, hs, ↓reduceDIte, Option.map_eq_some_iff] at hx
-    obtain ⟨_, hw, -⟩ := hx
-    exact hfit a.1 ht hs a.2 _ hw
-  | event i value =>
-    obtain ⟨_, hw, -⟩ := Option.map_eq_some_iff.1 hx
-    exact .inl (hfit _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩)))) _ _ _ hw)
-  | timer t =>
-    obtain ⟨_, hw, -⟩ := Option.map_eq_some_iff.1 hx
-    exact .inl (hfit _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩))) _ _ _ hw)
-  | query => exact .inl trivial
-  | clock => exact .inl trivial
 
 theorem inputs_fit [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (hin : inputsFit L lf = true) {s : State v}
     (hk : Step.Kept s) (x : Input v) (hxb : L.written.input x = true) :

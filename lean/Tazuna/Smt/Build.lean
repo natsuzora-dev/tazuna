@@ -33,22 +33,9 @@ theorem tree_denote {t : TermTable} {s : SmtSort} {x : Tm s} (hx : x.Valid t) (M
   cases hs
   simp
 
-theorem tree_le {t t' : TermTable} (hle : t.Le t') {s : SmtSort} {x : Tm s} (hx : x.id < t.size) :
-    t'.tree x = t.tree x := by
-  simp only [tree, unfold_le hle hx]
-
 theorem holds_tree {t : TermTable} {x : Tm .bool} (hx : x.Valid t) (M : SolverModel) :
     ((t.tree x).denote M).toBool = true ↔ t.Holds M x := by
   rw [tree_denote hx]; rfl
-
-theorem unfold_tree {t : TermTable} {x : Tm .bool} (hx : x.Valid t) : t.unfold x.id = ⟨.bool, t.tree x⟩ := by
-  have hs : (t.unfold x.id).1 = .bool := by rw [← sortAt_eq]; exact hx.2
-  simp only [tree]
-  generalize t.unfold x.id = u at hs
-  obtain ⟨s', u⟩ := u
-  dsimp only at hs
-  subst hs
-  simp
 
 theorem accepts_of {t : TermTable} {n : Node}
     (h : ∀ p ∈ n.wants, p.1 < t.size ∧ ∀ s, p.2 = some s → t.sortAt p.1 = s) : t.accepts n = true := by
@@ -78,13 +65,9 @@ theorem accepts_setKids {t u : TermTable} {n : Node} (hn : ∀ p ∈ n.wants, �
   have hi3 : i < n.wants.length := by simp [NodeF.wants, n.kidSorts_length]; omega
   exact hn (n.kids[i], n.kidSorts[i]) (List.mem_iff_getElem.2 ⟨i, hi3, by simp [NodeF.wants]⟩) s hs'
 
-theorem node_lit? {t : TermTable} {i : Nat} (hi : i < t.size) : (t.node i hi).lit? = t.litAt? i := by
-  rw [litAt?, get?_node hi, Option.bind_some]
-
 end TermTable
 
 @[simp] theorem toBool_bool (b : Bool) : (Val.bool b).toBool = b := rfl
-
 
 namespace Tm
 
@@ -584,17 +567,6 @@ def anyMap {α : Type} {t : TermTable} (ks : List α)
 def allMap {α : Type} {t : TermTable} (ks : List α)
     (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool)) : Build t (TmIn · .bool) :=
   (mapT TmIn.plain ks f).bind fun _ r => allT r.val r.valid
-
-theorem anyMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
-    (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))
-    (hf : ∀ k (hk : k ∈ ks) {u : TermTable} (hle : t.Le u),
-      (f hle k hk).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ Q k X M)) :
-    (anyMap ks f).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ ∃ k ∈ ks, Q k X M) := by
-  unfold anyMap
-  refine Build.Keeps.bind (mapT_keeps (R := fun k X c => ∀ M, (X.Holds M c ↔ Q k X M)) ks f hf) fun _ r hr => ?_
-  refine (anyT_holds _ _).mono fun X hX hc M => ?_
-  rw [hc M]
-  exact Ir.forall2_exists_iff (fun _ _ h => h M) (hr X ((anyT _ _).le.trans hX))
 
 theorem allMap_iff {α : Type} (Q : α → TermTable → SolverModel → Prop) {t : TermTable} (ks : List α)
     (f : {u : TermTable} → t.Le u → (k : α) → k ∈ ks → Build u (TmIn · .bool))

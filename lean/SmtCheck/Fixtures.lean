@@ -5,10 +5,8 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.Bounds
 import Tazuna.Smt.Solver
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.Unroll
 import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove
-import Tazuna.Cli.Search
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
@@ -69,7 +67,7 @@ abbrev E (t : Ty) := Expr T 0 [] t
 
 def svcLayout {T : Program} {v : ServiceV T} (lf : LayoutFacts v) (slots : Nat) (tys : List Ty := [])
     (lits : List (Ty × Nat) := []) : Layout T :=
-  let b : BoundsV T Nat v.data := ⟨slots, [], 1⟩
+  let b : BoundsV T Nat v.data := ⟨slots, []⟩
   let K := requestKinds lf
   let types := LayoutTypes.addTys K.fields lf.table
     { count := stepSlots v b (heldColls lf) (reachLits lf.uses v ++ lits) (reachCaps v) } ((stepTys v ++ reachTys lf.uses v ++ tys ++ useTys lf K).filter (Ty.sortable lf.table))

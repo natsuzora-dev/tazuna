@@ -42,6 +42,5 @@ pub fn scope() -> tazuna.Scope {
       values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
       except: [],
     ),
-    search: tazuna.search(max_steps: 1),
   )
 }

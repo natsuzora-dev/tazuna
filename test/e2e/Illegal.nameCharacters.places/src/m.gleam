@@ -1,6 +1,5 @@
 //// Bad names at a generic function used at two types, in a pipe and in a `use`: check prints the place each is written.
 
-import gleam/option
 import tazuna
 
 pub type Data {
@@ -73,30 +72,15 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 5),
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }

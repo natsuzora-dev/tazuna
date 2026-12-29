@@ -11,70 +11,7 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-section
-variable {T : Signatures} {L : Layout T}
-
-theorem emptyTable_isSome {k w : Ty} {x : (Ty.table k w).den T} {hx : x.1 = []} (hc : (L.find? (.table k w)).isSome = true)
-    (ht : (L.find? (.tuple (Ty.bool :: [k, w]))).isSome = true) (hi : (G.defaultsS L T [k, w]).isSome = true) :
-    (emptyTable L k w hx).isSome := by
-  obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hc
-  obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hi
-  have hc := LayoutTypes.coll?_of hd hdt
-  unfold emptyTable
-  split
-  · rfl
-  · rename_i hn
-    exact absurd hb (hn _ _ _ _ hc)
-
-end
-
-section
-variable {T : Program} {L : Layout T} (hL : SortedLayout L T)
-include hL
-
-theorem noInstances_isSome {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    (∀ m ∈ ms, L.Has T m.table ∧ m.table.sorted T = true) → (noInstances L ms).isSome
-  | [], _ => rfl
-  | m :: ms, h => by
-    obtain ⟨hh, hs⟩ := h m (by simp)
-    obtain ⟨hk, hw, ht, hf⟩ := LayoutTypes.HasWith_table.1 hh
-    have hst : m.key.sorted T = true ∧ m.state.sorted T = true := by
-      simpa [MachineV.table] using hs
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (emptyTable_isSome (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
-      (hx := List.eq_nil_of_length_eq_zero (Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩))
-      hf ht (defaultsS_isSome hL (by simp [hk, hw, hst])))
-    obtain ⟨cs, hcs⟩ := Option.isSome_iff_exists.1 (noInstances_isSome ms fun m' hm' => h m' (by simp [hm']))
-    simp [noInstances, hc, hcs]
-
-end
-
 variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
-
-theorem initState_ofService {v : ServiceV T} (lf : LayoutFacts v) {sl : Slots v}
-    (hv : v.Sound)
-    (he : (embedV (T := T) (Layout.ofService lf sl) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
-    (initState (Layout.ofService lf sl) lf).isSome := by
-  have hk := hv.checked
-  have hs := stepTys_has (sl := sl) hk lf
-  have hL := sorted_ofService (sl := sl) hv lf
-  obtain ⟨-, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨-, hw1, ht1, hf1⟩ := LayoutTypes.HasWith_table.1 (hs pendingTable (by simp [stepTys]))
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
-  have hi : ∀ u ∈ [Ty.dsl .fresh [], pendingEntry], (Layout.ofService lf sl).Has lf.table u ∧
-      u.sorted lf.table = true ∧ u.isStructureFree lf.table = true := by
-    intro u hu
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
-    rcases hu with rfl | rfl
-    · exact ⟨LayoutTypes.HasWith_dsl.2 trivial, by simp, by simp⟩
-    · exact ⟨hw1, sorted_of_embeddable _ (lf.entry_embeddable fun t ht => (hep t ht).1),
-        lf.entry_isStructureFree⟩
-  obtain ⟨pb, hpb⟩ := Option.isSome_iff_exists.1
-    (emptyTable_isSome (L := (Layout.ofService lf sl).toLayoutTypes.bare (T := lf.table)) (x := ⟨[], List.Pairwise.nil⟩) (hx := rfl)
-      hf1 ht1 (defaultsS_isSome_isStructureFree hi))
-  obtain ⟨tb', htb⟩ := Option.isSome_iff_exists.1 (noInstances_isSome (lf.sortedLayout_pull hL) v.machines fun m hm =>
-    ⟨lf.has_pull (hs _ (table_mem_stepTys hm)), sorted_of_embeddable _ (hms m hm).1⟩)
-  simp [initState, hy, hpb, htb]
 
 theorem valueTys_keysKeyable {v : ServiceV T} {lf : LayoutFacts v} (hK : ∀ t ∈ v.wireTys, t.keysKeyable T = true)
     (k : StepKind v) : ∀ t ∈ k.valueTys lf, t.keysKeyable T = true := by
@@ -243,22 +180,17 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
   · obtain ⟨-, -, -, ⟨-, hep⟩, -⟩ := stateTysOk_iff.1 hv.checked.stateTysOk
     exact ⟨avail_of_got hg.event, hep⟩
 
-/-- The errors of the service's input types and initial state at its own layout are gaps check reports. -/
+/-- The errors of the service's input types at its own layout are gaps check reports. -/
 theorem inputs_ofService :
-    ∀ t, AllReported W ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf sl) lf)).both fun _ =>
-      .one (BuildE.orGap (initGap (Layout.ofService lf sl) v) (initState (Layout.ofService lf sl) lf))) := fun _ => by
-  refine allReported_both (allReported_check fun r hr => ?_) fun _ => allReported_one (p := fun _ => True) ?_
-  · unfold InputsCoded.check at hr
+    ∀ t, AllReported W (Report.check (t := t) (InputsCoded.check (Layout.ofService lf sl) lf)) := fun _ =>
+  allReported_check fun r hr => by
+    unfold InputsCoded.check at hr
     split at hr
     · cases hr
     · simp only [errorsOf, List.mem_map, List.mem_filter] at hr
       obtain ⟨t, ⟨ht, hn⟩, rfl⟩ := hr
       obtain ⟨ha, hk⟩ := kindTys_avail hT hv lf ht
       exact reportable_one (lacksType_named ha hk (by simpa using hn))
-  · unfold initGap
-    split
-    · rename_i he; exact soundG_orGap (initState_ofService lf hv he)
-    · exact soundG_orGap_of fun _ => nofun
 
 end
 

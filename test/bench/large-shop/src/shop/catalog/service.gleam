@@ -1,4 +1,4 @@
-//// The catalog service, and the scope prove, explore and search check it in.
+//// The catalog service, and the scope prove and explore check it in.
 
 import shop/catalog
 import shop/catalog/commands
@@ -59,6 +59,5 @@ pub fn scope() -> tazuna.Scope {
       ),
       except: [],
     ),
-    search: tazuna.search(max_steps: 4),
   )
 }

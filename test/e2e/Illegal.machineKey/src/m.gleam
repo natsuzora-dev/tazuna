@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 import tazuna/bag
 

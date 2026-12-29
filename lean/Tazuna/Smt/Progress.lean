@@ -357,12 +357,6 @@ def StepOut.answer? : {k : StepKind v} → StepOut L v lf k → Option ((t : Ty)
 section
 variable {k : StepKind v} {o : StepOut L v lf k} {t : Ty} {a : Tm (L.sort t)} {halt : WireVal T → Halt T}
 
-theorem StepOut.answer?_valid (ho : o.Valid X) (h : o.answer? = some ⟨t, a, halt⟩) : a.Valid X := by
-  cases o with
-  | command o => cases h; exact ho.decided.rejection
-  | query o => cases h; exact ho.result
-  | _ => cases h
-
 theorem StepOut.answer?_halt (h : o.answer? = some ⟨t, a, halt⟩) :
     halt = if o.finish?.isSome then .rejected else .resolved := by
   cases o <;> cases h <;> rfl
@@ -375,11 +369,6 @@ noncomputable def StepOut.invalid? (X : TermTable) (M : SolverModel) {k : StepKi
   | .command c => c.toAdmitOut.invalid X M
   | .query q => q.toAdmitOut.invalid X M
   | .response _ | .event _ | .clock _ | .timer _ => none
-
-theorem StepOut.not_decided {k : StepKind v} {o : StepOut L v lf k} (h : o.finish? = none) : ¬ o.Decided X M := by
-  cases o with
-  | query o => exact fun hd => hd.2
-  | _ => cases h
 
 /-- Where the step `r` of `x` from `s` with terms `out` ends, by how far it gets. -/
 inductive StepOut.Ends (X : TermTable) (M : SolverModel) (s : State v) (x : Input v) {k : StepKind v}

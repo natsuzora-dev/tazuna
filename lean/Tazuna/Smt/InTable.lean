@@ -57,11 +57,6 @@ theorem AllIn.cons_iff {β : Type} {V : TermTable → β → Prop} {t : TermTabl
 theorem AllIn.append_iff {β : Type} {V : TermTable → β → Prop} {t : TermTable} {xs ys : List β} :
     AllIn V t (xs ++ ys) ↔ AllIn V t xs ∧ AllIn V t ys := List.forall_mem_append
 
-@[inline] def In.append {β : Type} {V : TermTable → β → Prop} {t : TermTable} (a b : In (AllIn V) t) : In (AllIn V) t :=
-  ⟨a.val ++ b.val, fun x hx => (List.mem_append.1 hx).elim (a.valid x) (b.valid x)⟩
-
-instance {β : Type} {V : TermTable → β → Prop} {t : TermTable} : Append (In (AllIn V) t) := ⟨In.append⟩
-
 /-- A node of sort `s` in `t`. Its table is in its type, so it is read only in tables that keep `t`; at run time it is
 its id. -/
 structure TmIn (t : TermTable) (s : SmtSort) where

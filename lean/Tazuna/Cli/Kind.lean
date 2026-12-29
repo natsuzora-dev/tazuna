@@ -12,7 +12,7 @@ inductive Tazuna.VerifyKind : Type
   | undecided
 deriving DecidableEq
 
-/-- A target's verdict, which the target's one line names: the answer the stages gave to whether a run breaks the
+/-- A target's verdict, which the target's one line names: the answer to whether a run breaks the
 property or reaches the output kind. -/
 inductive Tazuna.TargetKind : Type
   | holds
@@ -41,15 +41,13 @@ inductive Tazuna.Kind : Type
   | exploreCoverage
   | generateWritten
   | explainKind
-  | budgetWithin
-  | budgetOver
 deriving DecidableEq
 
 namespace Tazuna
 
 /-- What a line is about, the first part of its kind's name. -/
 inductive Prefix : Type
-  | build | restricted | illegal | check | explore | generate | verify | target | budget | usage | system | internal | explain
+  | build | restricted | illegal | check | explore | generate | verify | target | usage | system | internal | explain
 deriving DecidableEq
 
 def Prefix.name : Prefix → String
@@ -61,7 +59,6 @@ def Prefix.name : Prefix → String
   | .generate => "Generate"
   | .verify => "Verify"
   | .target => "Target"
-  | .budget => "Budget"
   | .usage => "Usage"
   | .system => "System"
   | .internal => "Internal"
@@ -118,7 +115,6 @@ def «prefix» : Kind → Prefix
   | exploreCoverage => .explore
   | generateWritten => .generate
   | explainKind => .explain
-  | budgetWithin | budgetOver => .budget
 
 /-- What the line says of the thing its prefix names. -/
 def suffix : Kind → String
@@ -134,15 +130,13 @@ def suffix : Kind → String
   | exploreCoverage => "coverage"
   | generateWritten => "written"
   | explainKind => "kind"
-  | budgetWithin => "within"
-  | budgetOver => "over"
 
 def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 
 def all : List Kind :=
   [internalError, usageArguments, systemError, buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
-    [exploreCoverage, generateWritten, explainKind, budgetWithin, budgetOver]
+    [exploreCoverage, generateWritten, explainKind]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with

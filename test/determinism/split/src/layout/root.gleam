@@ -1,0 +1,12 @@
+import layout/counter
+import tazuna
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.any_service(counter.service())], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    counter.scope(),
+  ])
+}

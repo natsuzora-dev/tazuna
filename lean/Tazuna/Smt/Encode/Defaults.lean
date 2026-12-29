@@ -19,11 +19,6 @@ def freeSlotsTerm {ss : List SmtSort} {t : TermTable} (d dt n : Nat) (xs : Items
   (lit false).bind fun h ff => slotsTerm d dt ⟨List.replicate n (ff.tm, xs.val), fun sl hsl => by
     rw [(List.mem_replicate.1 hsl).2]; exact ⟨ff.valid, xs.valid.le h⟩⟩
 
-theorem freeSlotsTerm_keeps {ss : List SmtSort} {t : TermTable} {d dt n : Nat} (xs : ItemsIn t ss) : (freeSlotsTerm d dt n xs).Keeps
-    fun X r => ∀ M, X.den M r.id = slotsVal d dt (List.replicate n (false, xs.val.dens X M)) :=
-  .bind (lit_keeps false) fun _ ff hff => (slotsTerm_keeps _).mono fun X hX hr M =>
-    hr M _ (empty_den (ff := ff.tm) (fun M => hff X ((Build.le _).trans hX) M) xs.val n)
-
 variable (L : LayoutTypes)
 
 section

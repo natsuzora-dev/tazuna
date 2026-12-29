@@ -279,41 +279,9 @@ def tree : (n : NodeF (Σ s, Term s)) → n.Typed → Term n.sort
 
 end NodeF
 
-/-- A tree's top node: what `NodeF.tree` builds back. -/
-def Term.node : {s : SmtSort} → Term s → NodeF (Σ s, Term s)
-  | s, .var i => .var s i
-  | s, .param i => .param s i
-  | _, .int n => .lit (.int n)
-  | _, .str x => .lit (.str x)
-  | _, .bool b => .lit (.bool b)
-  | _, .not a => .not ⟨_, a⟩
-  | _, .and a b => .and ⟨_, a⟩ ⟨_, b⟩
-  | _, .or a b => .or ⟨_, a⟩ ⟨_, b⟩
-  | s, .ite c a b => .ite s ⟨_, c⟩ ⟨_, a⟩ ⟨_, b⟩
-  | _, @Term.eq s a b => .eq s ⟨_, a⟩ ⟨_, b⟩
-  | _, .lt a b => .lt ⟨_, a⟩ ⟨_, b⟩
-  | _, .le a b => .le ⟨_, a⟩ ⟨_, b⟩
-  | _, .add a b => .add ⟨_, a⟩ ⟨_, b⟩
-  | _, .sub a b => .sub ⟨_, a⟩ ⟨_, b⟩
-  | _, .mul a b => .mul ⟨_, a⟩ ⟨_, b⟩
-  | _, .div a b => .div ⟨_, a⟩ ⟨_, b⟩
-  | _, .mod a b => .mod ⟨_, a⟩ ⟨_, b⟩
-  | _, .len a => .len ⟨_, a⟩
-  | _, .cat a b => .cat ⟨_, a⟩ ⟨_, b⟩
-  | _, .slt a b => .slt ⟨_, a⟩ ⟨_, b⟩
-  | _, .ctor d k as => .ctor d k as.toArray
-  | _, .is d k a => .is d k ⟨_, a⟩
-  | s, .sel d k j a => .sel s d k j ⟨_, a⟩
-  | _, .app .cat (.cons a (.cons b .nil)) => .app .cat #v[⟨_, a⟩, ⟨_, b⟩]
-  | _, .app .len (.cons a .nil) => .app .len #v[⟨_, a⟩]
-  | s, .call b as => .call s ⟨_, b⟩ as.toArray
-
 namespace NodeF
 
 variable {κ κ' κ'' : Type}
-
-theorem sigma_cast {s : SmtSort} (t : Σ s, Term s) (e : t.1 = s) : (⟨s, t.2.cast e⟩ : Σ s, Term s) = t := by
-  obtain ⟨_, _⟩ := t; subst e; rfl
 
 @[simp] theorem denote_cast {s s' : SmtSort} (M : SolverModel) (t : Term s) (e : s = s') :
     (t.cast e).denote M = t.denote M := by subst e; rfl
@@ -325,19 +293,6 @@ theorem vector_two {α : Type} (as : Vector α 2) : as.toList = [as[0], as[1]] :
 theorem vector_one {α : Type} (as : Vector α 1) : as.toList = [as[0]] := by
   apply List.ext_getElem <;> simp
   intro n h1; match n, h1 with | 0, _ => rfl
-
-theorem node_tree (n : NodeF (Σ s, Term s)) (h : n.Typed) : (n.tree h).node = n := by
-  cases n
-  case app f as =>
-    cases f
-    · simp only [tree, sort, Term.node, sigma_cast]
-      congr 1; apply Vector.ext; intro i hi; match i, hi with | 0, _ | 1, _ => rfl
-    · simp only [tree, sort, Term.node, sigma_cast]
-      congr 1; apply Vector.ext; intro i hi; match i, hi with | 0, _ => rfl
-  case lit l => cases l <;> rfl
-  case ite => simp only [tree, sort, Term.node]; congr 1 <;> exact sigma_cast _ _
-  case call => simp only [tree, sort, Term.node]; congr 1; exact sigma_cast _ _
-  all_goals simp [tree, sort, Term.node, sigma_cast]
 
 theorem tree_denote (M : SolverModel) (n : NodeF (Σ s, Term s)) (h : n.Typed) :
     (n.tree h).denote M = (n.map fun p M' => p.2.denote M').eval M := by
@@ -388,10 +343,6 @@ theorem kidSorts_length (n : NodeF κ) : n.kidSorts.length = n.kids.length := by
     (n.setKids ks h).sort = n.sort := by
   cases n <;> rfl
 
-theorem setKids_map (g : κ → κ'') (n : NodeF κ) (ks : List κ') (h : ks.length = (n.map g).kids.length) :
-    (n.map g).setKids ks h = n.setKids ks (by simpa using h) := by
-  cases n <;> rfl
-
 theorem map_setKids (f : κ' → κ'') (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
     (n.setKids ks h).map f = n.setKids (ks.map f) (by simpa using h) := by
   kids_cases n ks h <;> simp [setKids, map]
@@ -402,13 +353,6 @@ theorem setKids_kids (n : NodeF κ) : n.setKids n.kids rfl = n := by
 theorem setKids_congr {n m : NodeF κ} {ks ks' : List κ'} (hn : n = m) (hk : ks = ks') (h : ks.length = n.kids.length)
     (h' : ks'.length = m.kids.length) : n.setKids ks h = m.setKids ks' h' := by
   subst hn hk; rfl
-
-theorem ext {n m : NodeF κ} (hs : n.map (fun _ => ()) = m.map (fun _ => ())) (hk : n.kids = m.kids) : n = m := by
-  have e1 := setKids_map (fun _ => ()) n n.kids (by simp)
-  have e2 := setKids_map (fun _ => ()) m m.kids (by simp)
-  rw [setKids_kids] at e1 e2
-  rw [← e1, ← e2]
-  exact setKids_congr hs hk _ _
 
 theorem pmap_eq_map (f : κ → κ') (n : NodeF κ) : n.pmap (fun k _ => f k) = n.map f := by
   cases n <;> simp [pmap, map]
@@ -427,11 +371,6 @@ theorem map_eq_setKids (f : κ → κ') (n : NodeF κ) : n.map f = n.setKids (n.
   have := map_setKids f n n.kids rfl
   rw [setKids_kids] at this
   exact this
-
-@[simp] theorem setKids_shape (n : NodeF κ) (ks : List κ') (h : ks.length = n.kids.length) :
-    (n.setKids ks h).map (fun _ => ()) = n.map (fun _ => ()) := by
-  rw [map_setKids, map_eq_setKids (fun _ => ()) n]
-  exact setKids_congr rfl (by simp [List.map_const', h]) _ _
 
 theorem mem_wants_of_mem {n : NodeF κ} {k : κ} (h : k ∈ n.kids) : ∃ o, (k, o) ∈ n.wants := by
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
@@ -638,11 +577,6 @@ theorem Fits.congr {get get' : Nat → Option Node} {i : Nat} {n : Node} (he : �
   refine ⟨h.below, fun p hp s hs => ?_⟩
   rw [he p.1 (h.below p.1 (NodeF.mem_wants hp))]
   exact h.typed p hp s hs
-
-theorem Wf.unique {gs : List Seg} (hw : Wf gs) {i j : Nat} {n : Node} (hi : getIn gs i = some n)
-    (hj : getIn gs j = some n) : i = j := by
-  have := ((hw.index n i).2 hi).symm.trans ((hw.index n j).2 hj)
-  simpa using this
 
 theorem den_some {get : Nat → Option Node} {M : SolverModel} {i : Nat} {n : Node} (h : get i = some n)
     (hk : ∀ j ∈ n.kids, j < i) : den get M i = (n.map fun j M' => den get M' j).eval M := by
@@ -941,34 +875,6 @@ theorem unfold_le {t t' : TermTable} (hle : t.Le t') {i : Nat} (hi : i < t.size)
     rw [unfold_get (hle i n h), unfold_get h]
     exact sigma_tree (NodeF.map_congr fun j hj => ih j (below h hj) (by have := below h hj; omega)) _ _
 
-theorem map_inj {α β : Type} {f : α → β} : {l₁ l₂ : List α} → (∀ a ∈ l₁, ∀ b ∈ l₂, f a = f b → a = b) →
-    l₁.map f = l₂.map f → l₁ = l₂
-  | [], [], _, _ => rfl
-  | a :: l₁, b :: l₂, hi, h => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    rw [hi a List.mem_cons_self b List.mem_cons_self h.1,
-      map_inj (fun x hx y hy => hi x (List.mem_cons_of_mem _ hx) y (List.mem_cons_of_mem _ hy)) h.2]
-  | [], _ :: _, _, h | _ :: _, [], _, h => by simp at h
-
-/-- Equal trees have one id: what lets the printer name a repeated tree once, and the text depend on the trees
-alone. -/
-theorem unfold_inj {t : TermTable} {i j : Nat} (hi : i < t.size) (hj : j < t.size) (h : t.unfold i = t.unfold j) :
-    i = j := by
-  induction i using Nat.strongRecOn generalizing j with
-  | _ i ih =>
-    obtain ⟨n, hn⟩ := get?_of_lt hi
-    obtain ⟨m, hm⟩ := get?_of_lt hj
-    rw [unfold_get hn, unfold_get hm] at h
-    have hp := congrArg (fun x : Σ s, Term s => x.2.node) h
-    simp only [NodeF.node_tree] at hp
-    have hnm : n = m := NodeF.ext (by simpa using congrArg (NodeF.map fun _ => ()) hp) (by
-      have := congrArg NodeF.kids hp
-      simp only [NodeF.kids_map] at this
-      exact map_inj (fun a ha b hb e => ih a (below hn ha) (by have := below hn ha; omega)
-        (by have := below hm hb; omega) e) this)
-    subst hnm
-    exact t.wf.unique hn hm
-
 /-- The value at an id is its tree's SMT-LIB meaning. -/
 theorem den_eq (t : TermTable) (M : SolverModel) (i : Nat) : t.den M i = (t.unfold i).2.denote M := by
   induction i using Nat.strongRecOn generalizing M with
@@ -989,9 +895,6 @@ def node (t : TermTable) (i : Nat) (hi : i < t.size) : Node :=
 theorem get?_node {t : TermTable} {i : Nat} (hi : i < t.size) : t.get? i = some (t.node i hi) := by
   simp [node]
 
-theorem node_eq {t : TermTable} {i : Nat} {n : Node} (h : t.get? i = some n) (hi : i < t.size) : t.node i hi = n := by
-  simpa [get?_node hi] using h
-
 theorem node_below {t : TermTable} {i : Nat} (hi : i < t.size) {j : Nat} (hj : j ∈ (t.node i hi).kids) : j < i :=
   below (get?_node hi) hj
 
@@ -999,13 +902,6 @@ theorem wants_sorts {t T : TermTable} {i : Nat} {n : Node} (h : t.get? i = some 
     ∀ p ∈ n.wants, ∀ s, p.2 = some s → T.sortAt p.1 = s := fun p hp s hs => by
   obtain ⟨m, hm, e⟩ := (t.wf.fits i n h).typed p hp s hs
   rw [sortAt_get (hle _ _ hm), e]
-
-theorem typed_node {t : TermTable} {i : Nat} (hi : i < t.size) : ((t.node i hi).map t.unfold).Typed :=
-  typed_unfold (get?_node hi)
-
-theorem unfold_node {t : TermTable} {i : Nat} (hi : i < t.size) :
-    t.unfold i = ⟨((t.node i hi).map t.unfold).sort, ((t.node i hi).map t.unfold).tree (typed_node hi)⟩ :=
-  unfold_get (get?_node hi)
 
 theorem den_node {t : TermTable} {i : Nat} (hi : i < t.size) (M : SolverModel) :
     t.den M i = ((t.node i hi).map fun j M' => t.den M' j).eval M :=

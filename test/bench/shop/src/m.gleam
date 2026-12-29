@@ -1,6 +1,5 @@
 //// An online shop of five services and the three externals they call.
 
-import gleam/option
 import shop/carrier
 import shop/catalog/service as catalog_service
 import shop/inventory/service as inventory_service
@@ -28,37 +27,14 @@ pub fn spec() -> tazuna.Spec {
   )
 }
 
-/// The model a commit is checked in. explore looks 6 inputs deep, one past the
-/// longest life of a record here (a parcel: ordered, paid, labelled, scanned,
-/// then late). explore tries the values on both sides of each bound a rule
-/// writes, `values` adds the values no rule names, and each service's
-/// state cap is about 1.2 million steps over the inputs a state tries with
-/// those values, so explore's share of the run is about 6 million steps.
+/// The model a commit is checked in. explore tries the values on both sides of
+/// each bound a rule writes, and `values` adds the values no rule names.
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    // Each budget was fixed before its first measurement from the reference wall
-    // times in ../wall-times.
-    budgets: tazuna.budgets(
-      // 120 s of prove at --jobs 4 is 480 solver-seconds, and questions were
-      // measured at 0.12 s of wall time each at --jobs 4, so about 1500
-      // questions fit. explore and search count prove's questions too.
-      questions: option.Some(1500),
-      // A state stays in memory: a one-table service's state was measured at
-      // 1.6 KB, and a shop state holds several tables of data, so take 4
-      // times that; 150,000 states then keep about 1 GB.
-      states: option.Some(150_000),
-      // One core runs 70,000 to 72,000 steps a second, so 90 s of explore is
-      // at least 6.3 million steps.
-      steps_run: option.Some(6_300_000),
-    ),
-    scopes: [
-      catalog_service.scope(),
-      orders_service.scope(),
-      inventory_service.scope(),
-      payments_service.scope(),
-      shipping_service.scope(),
-    ],
-  )
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    catalog_service.scope(),
+    orders_service.scope(),
+    inventory_service.scope(),
+    payments_service.scope(),
+    shipping_service.scope(),
+  ])
 }

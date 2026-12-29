@@ -86,10 +86,10 @@ theorem surfOf_ofTy (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
   | .dsl .external as, hp | .dsl .externalCommand as, hp | .dsl .externalQuery as, hp
   | .dsl .topic as, hp | .dsl .declared as, hp | .dsl .request as, hp | .dsl .subscription as, hp
   | .dsl .model as, hp | .dsl .scope as, hp | .dsl .values as, hp | .dsl .valuesFor as, hp
-  | .dsl .budgets as, hp | .dsl .bounds as, hp | .dsl .bound as, hp
+  | .dsl .bounds as, hp | .dsl .bound as, hp
   | .dsl .deadline as, hp
   | .dsl .fresh as, hp | .dsl .anyService as, hp | .dsl .timers as, hp
-  | .dsl .inputKind as, hp | .dsl .explore as, hp | .dsl .search as, hp | .dsl .rule as, hp => by
+  | .dsl .inputKind as, hp | .dsl .explore as, hp | .dsl .rule as, hp => by
     have h := surfOfs_ofTys args σ as (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
   | .tuple ts, hp => by
@@ -164,10 +164,10 @@ theorem wf_ofTy {T : TypeTable} {rg : List String} {args : List ITy}
   | .dsl .external as, hp, hd, hs | .dsl .externalCommand as, hp, hd, hs | .dsl .externalQuery as, hp, hd, hs
   | .dsl .topic as, hp, hd, hs | .dsl .declared as, hp, hd, hs | .dsl .request as, hp, hd, hs | .dsl .subscription as, hp, hd, hs
   | .dsl .model as, hp, hd, hs | .dsl .scope as, hp, hd, hs | .dsl .values as, hp, hd, hs | .dsl .valuesFor as, hp, hd, hs
-  | .dsl .budgets as, hp, hd, hs | .dsl .bounds as, hp, hd, hs | .dsl .bound as, hp, hd, hs
+  | .dsl .bounds as, hp, hd, hs | .dsl .bound as, hp, hd, hs
   | .dsl .deadline as, hp, hd, hs
   | .dsl .fresh as, hp, hd, hs | .dsl .anyService as, hp, hd, hs | .dsl .timers as, hp, hd, hs
-  | .dsl .inputKind as, hp, hd, hs | .dsl .explore as, hp, hd, hs | .dsl .search as, hp, hd, hs | .dsl .rule as, hp, hd, hs => by
+  | .dsl .inputKind as, hp, hd, hs | .dsl .explore as, hp, hd, hs | .dsl .rule as, hp, hd, hs => by
     simp only [Ty.surfOk, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Ty.surfOks_iff] at hs
     simp only [Ty.declOk, Ty.declOks_iff] at hd
     simp only [ofTy]

@@ -435,7 +435,7 @@ fn a_sale_ends_within_a_day() -> tazuna.Deadline(catalog.Data, Event) {
   )
 }
 
-/// How far prove, explore and search look in this service.
+/// How far prove and explore look in this service.
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
@@ -463,6 +463,5 @@ pub fn scope() -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(max_steps: 4),
   )
 }

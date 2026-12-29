@@ -2,7 +2,6 @@
 //// module: a request line names the external it goes to.
 
 import east
-import gleam/option
 import tazuna
 import west
 
@@ -34,32 +33,17 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 2, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [1],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 1),
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 2, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn counter() -> tazuna.Service(Data) {

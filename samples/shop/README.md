@@ -37,7 +37,7 @@ Run these commands from `spec/`:
 ```sh
 gleam run -m tazuna -- check shop_spec
 gleam run -m tazuna -- prove shop_spec --model model
-gleam run -m tazuna -- search shop_spec --model model
+gleam run -m tazuna -- explore shop_spec --model model
 gleam run -m tazuna -- generate shop_spec --model model
 ```
 
@@ -50,7 +50,7 @@ gleam run -m tazuna -- generate shop_spec --model model
 ```
 
 `prove` shows that every property holds, each with `stepsWithinBounds` in its `assumes`.
-`search` reaches every output kind and writes one trace for each to `examples/generated/`.
+`explore` reaches every output kind and writes one trace for each to `examples/generated/`.
 `generate` writes 50 long runs of each service to `examples/generated_runs/`.
 Its `kindsNotTaken` is empty for each service, so the runs take every kind of input.
 Git ignores that directory, so run `generate` before you verify the implementation.
@@ -104,7 +104,7 @@ With the patch, `prove` leaves the invariant `every_held_quantity_is_positive` u
 The line, with parts left out as `...`, shows the first of its four `open` entries in full:
 
 ```json
-{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","looked":[],"open":[{"after":{"data":{"Data":{"holds":[["zzzzzz",[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}]]],"stock":[["zz",21656]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}],"order":"zzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zz",1]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
+{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","open":[{"after":{"data":{"Data":{"holds":[["zzzzzz",[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}]]],"stock":[["zz",21656]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}],"order":"zzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zz",1]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
 ```
 
 Read the line from `open`:
@@ -150,7 +150,7 @@ With the patch, `prove` leaves the deadline undecided.
 The line, with the state after the step left out as `...`:
 
 ```json
-{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","looked":[],"open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[[{"fresh":"id1"},{"Order":{"email":"","lines":[],"pay_by":-60000,"status":{"AwaitingStock":{}},"total":1}}]],"prices":[]}},"fresh":1,"machines":{"payment_window":[{"key":{"fresh":"id1"},"state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzz","lines":[],"order":{"fresh":"id1"},"total":17}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
+{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[[{"fresh":"id1"},{"Order":{"email":"","lines":[],"pay_by":-60000,"status":{"AwaitingStock":{}},"total":1}}]],"prices":[]}},"fresh":1,"machines":{"payment_window":[{"key":{"fresh":"id1"},"state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzz","lines":[],"order":{"fresh":"id1"},"total":17}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
 ```
 
 Read the line from `open`:
@@ -191,7 +191,7 @@ return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: tr
 
 The edit replaces that line with `return;`, so the payment keeps the late charge.
 `examples/generated/payments/outputs/event.RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
-Two traces fail, both long runs that `generate` wrote. This is one of them:
+Three traces fail, two of them long runs that `generate` wrote. This is one of those:
 
 ```json
 {"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":1,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":1,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":13,"trace":"../web/traces/examples/generated_runs/payments/50.jsonl"}
@@ -205,8 +205,8 @@ Read the line from `expected` and `actual`:
 
 The spec refunds a charge taken after the cancellation, and the implementation does not, so the implementation is wrong.
 The fix restores the call to `refundIfCancelled`.
-The one trace per output kind did not find the bug, because its run took the money before the cancellation.
-The long run withdraws the order while its charge is at the gateway, and only then takes the gateway's response.
+In all three traces the order is withdrawn while its charge is at the gateway, and only then does the gateway's response arrive.
+The third one is `examples/generated/payments/outputs/event.RefundRefused.jsonl`, where the gateway then refuses the refund.
 <!-- /break -->
 
 <!-- break web/last-units.patch -->

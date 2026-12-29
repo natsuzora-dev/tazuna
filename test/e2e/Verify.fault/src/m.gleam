@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 import tazuna/table
 
@@ -85,30 +84,15 @@ fn mark() -> tazuna.Command(Data, Event, Caller, tazuna.Id, tazuna.Never) {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: pool(),
-        bounds: tazuna.bounds(max_items: 10, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: 1,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 7),
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100, scopes: [
+    tazuna.scope(
+      service: pool(),
+      bounds: tazuna.bounds(max_items: 10, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }

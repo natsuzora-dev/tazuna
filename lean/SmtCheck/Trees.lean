@@ -60,4 +60,4 @@ def Tazuna.Smt.TreeScript.toScript (s : TreeScript) : Except String AnyScript :=
   Script.ofNodes s.datatypes s.vars s.abstract s.shows tab asserts
 
 def Tazuna.Smt.TreeScript.keyed (s : TreeScript) (header : List String) : Except String Keyed := do
-  pure ((← s.toScript).2.written header).keyed
+  pure ((← s.toScript).2.keyed header)

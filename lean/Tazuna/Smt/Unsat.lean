@@ -1,7 +1,5 @@
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
-import Tazuna.Smt.StrCodeThm
-import Tazuna.Smt.Sent
 
 namespace Tazuna.Smt
 
@@ -35,11 +33,6 @@ def SortsInhabited {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (tys : L
 def VarsSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
   ∀ n (h : n < q.tys.length), VarSorted L T q.tys[n] (M.vars n)
 
-def AbstractSorted {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) (M : SolverModel) : Prop :=
-  ∃ M₀ c, VarsSorted L T q M₀ ∧
-    (∀ n σ, q.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.datatypes c σ (M₀.vars n)) ∧
-    ∀ n, q.vars.length ≤ n → ∃ i, M.vars n = .int i
-
 /-- No model where `P` holds and the sorts are kept satisfies the script's definitions and all its assertions: what
 an unsat answer for the script's text says. -/
 def NoModel {t : TermTable} (s : Script t) (P : SolverModel → Prop) : Prop :=
@@ -52,12 +45,11 @@ theorem NoModel.none {t : TermTable} {s : Script t} {P : SolverModel → Prop} (
   obtain ⟨a, ha, hna⟩ := h _ (hP f g l) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_fields M f g l a] using hh)⟩
 
-/-- Z3's unsat answer to a question: no model of the question's script, or of a script that means an abstract variant
-of it, or of what a model of the question gives a model of. -/
+/-- Z3's unsat answer to a question: no model of the question's script, or of what a model of the question gives a model
+of. -/
 structure Unsat {Sg : Ir.Signatures} (L : Layout Sg) (T : TypeTable) (q : TypedScript) : Prop where
   sorts : SortsInhabited L T q.tys
   answered : NoModel q.script (VarsSorted L T q) ∨
-    (∃ lits u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ NoModel V (AbstractSorted L T q)) ∨
     ∃ w : Implied q.Held, NoModel w.script fun _ => True
 
 /-- A script's assertions hold in `M`, read over its trees or in its table alike. -/
@@ -77,31 +69,6 @@ theorem refuted_iff (q : TypedScript) (M : SolverModel) : q.Refuted M ↔ ∃ a 
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ha
     exact ⟨x, hx, fun h => hn ((TermTable.holds_tree (q.asked.val.valid x hx) M).2 h)⟩
 
-/-- A question's goals asked after a prefix that means its context print the question's text. -/
-theorem exact_text (q : TypedScript) {t : TermTable} {S : Script t} (hS : S.tree = q.contextScript.tree)
-    (header lits : List String) (g : Goals t)
-    (hg : g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree) :
-    ((S.sentPrefix header lits).exactAsk g).text () = q.script.text header := by
-  rw [Script.exact_text]
-  refine Script.text_of_trees ?_ header
-  rw [Script.tree_append (S.rebase g.le) g.val.val g.val.valid, Script.tree_rebase, hS]
-  dsimp only [Script.rebase]
-  rw [hg]
-  simp only [Script.tree, contextScript, script, List.map_append]
-
-/-- A question's goals asked after the abstract variant of a prefix that means its context print the text of a script
-that means the question's abstract variant. -/
-theorem abs_text {q : TypedScript} {t : TermTable} {S : Script t} (hS : S.tree = q.contextScript.tree)
-    {header lits : List String} {g : Goals t} (hg : g.val.val.map g.tab.tree = q.asked.val.asserts.map q.asked.tab.tree)
-    {a : AbstractPrefix (S.sentPrefix header lits).exact.get} {k : Keyed}
-    (h : (S.sentPrefix header lits).absAsk g = some (a, k)) :
-    ∃ u, ∃ V : Script u, q.script.tree.absWith lits = some V.tree ∧ k.text () = V.text header := by
-  have e : ({ S.tree with asserts := S.tree.asserts ++ g.val.val.map g.tab.tree } : TreeScript) = q.script.tree := by
-    rw [hS, hg]
-    simp only [Script.tree, contextScript, script, List.map_append]
-  rw [← e]
-  exact Script.abs_text h
-
 end TypedScript
 
 theorem Request.text_text (r : Request) : r.text.text () = r.posed.script.text r.header := rfl
@@ -114,12 +81,9 @@ theorem Unsat.refutes {Sg : Ir.Signatures} {L : Layout Sg} {q : TypedScript} (h 
   refine (q.refuted_iff M).2 (Classical.byContradiction fun hno => ?_)
   have hall : ∀ a ∈ q.script.tree.asserts, Holds M a := fun a ha =>
     Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
-  rcases h.answered with hn | ⟨_, _, V, hs, hn⟩ | ⟨w, hn⟩
+  rcases h.answered with hn | ⟨w, hn⟩
   · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ _ _ => hM) hS
     exact hna (hall a ha)
-  · obtain ⟨M₂, c, hv, hi, hS₂, hall₂⟩ := abs_model hs M hall hS
-    obtain ⟨a, ha, hna⟩ := hn.none M₂ (fun _ _ _ => ⟨M, c, hM, fun n σ hn _ => hv n σ hn, hi⟩) hS₂
-    exact hna (hall₂ a ha)
   · obtain ⟨M', hS', hall'⟩ := w.model M ⟨hS, fun x hx => Classical.byContradiction fun hx' =>
       hno ((q.refuted_iff M).1 ⟨x, hx, hx'⟩)⟩
     obtain ⟨a, ha, hna⟩ := hn.none M' (fun _ _ _ => trivial) hS'

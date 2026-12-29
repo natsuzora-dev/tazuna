@@ -36,8 +36,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | topic
   | declareCommand | declareQuery | declareOwnCommand | declareOwnQuery | declareTopic | declareExternalCommand | declareExternalQuery
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
-  | model | scope | bounds | explore | search | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
-  | budgets
+  | model | scope | bounds | explore | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
   | bound | instancesBound | deadline
   | fresh | outsideId
 deriving Repr, DecidableEq
@@ -225,7 +224,7 @@ def sig : Prim → PrimSig :=
       params := [], ret := .dsl .timers [param 2, a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
-      doc := "A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep this limit, the runs generate writes keep it, and verify reads a log that breaks it as differing from the spec.",
+      doc := "A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove and explore speaks only of runs that keep this limit, the runs generate writes keep it, and verify reads a log that breaks it as differing from the spec.",
       tvars := [], params := [p "duration" .span], ret := .dsl .lateness [] }
   | .unbounded =>
     { name := "unbounded",
@@ -322,20 +321,19 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .topic [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) whose budget is `Some`, none for a `None` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
+      doc := "A model: the scope prove and explore check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. verify reads the model for it alone.",
       tvars := [],
-      params := [l "resource_limit" .int, l "try_limit" .int, l "budgets" (.dsl .budgets []), l "scopes" (.list (.dsl .scope []))],
+      params := [l "resource_limit" .int, l "try_limit" .int, l "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what the inputs of `explore` are made of (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.",
+      doc := "What prove and explore look at in `service`: the most items of each collection (`bounds`), and what the inputs of `explore` are made of (`explore`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.",
       tvars := ["data"], structureFreeArgs := true,
-      params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "explore" (.dsl .explore [a]),
-        l "search" (.dsl .search [])],
+      params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "explore" (.dsl .explore [a])],
       ret := .dsl .scope [] }
   | .bounds =>
     { name := "bounds",
-      doc := "The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.",
+      doc := "The most items of each collection in a scope's service that prove considers: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.",
       tvars := ["data"], structureFreeArgs := true,
       params := [l "max_items" .int, l "except" (.list (.dsl .bound [a]))],
       ret := .dsl .bounds [a] }
@@ -346,9 +344,6 @@ def sig : Prim → PrimSig :=
       params := [l "advances" (.list .span),
         l "values" (.dsl .values []), l "except" (.list (.dsl .valuesFor [a]))],
       ret := .dsl .explore [a] }
-  | .search =>
-    { name := "search", doc := "What `search` covers in a scope's service: it unrolls runs of up to `max_steps` inputs, at least 1.",
-      tvars := [], params := [l "max_steps" .int], ret := .dsl .search [] }
   | .values =>
     { name := "values",
       doc := "The values `explore` and `generate` try for an input besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A comparison is `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern. Its literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. Its field side is the payload in `validates`, `ctx.payload` in `decide`, a field or tuple item of either, a variable that a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`; such a field takes the boundaries of every comparison of it, wherever its type sits in the input. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. These give no boundaries: a computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`; a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it; a comparison in a reaction, a machine or a subscription's `wrap`; and a Date or Duration comparison. List the values they need here. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: they are named `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values, by where each comes from, under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): no run would take an input of the kind.",
@@ -381,14 +376,9 @@ def sig : Prim → PrimSig :=
     { name := "external_query_input", doc := "The input kind of the responses to the external's query, which the scope's service requests; check requires it to.",
       tvars := ["data", "payload", "result"], structureFreeArgs := true,
       params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
-  | .budgets =>
-    { name := "budgets",
-      doc := "A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps to go on from, over every service together; and `steps_run`, the steps `explore` runs and checks over every service together, one for each input it tries at a state.",
-      tvars := [], params := [l "questions" (Ty.option .int), l "states" (Ty.option .int), l "steps_run" (Ty.option .int)],
-      ret := .dsl .budgets [] }
   | .bound =>
     { name := "bound",
-      doc := "At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).",
+      doc := "At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove considers, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).",
       tvars := ["data", "collection"], structureFreeArgs := true,
       params := [l "of" (kept (.fn [a] b)), l "max_items" .int], ret := .dsl .bound [a] }
   | .instancesBound =>
@@ -494,8 +484,8 @@ def module : Prim → DslModule
   | .lateByAtMost | .unbounded | .reaction
   | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareOwnCommand | .declareOwnQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
-  | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
-  | .externalQueryInput | .budgets | .bound | .instancesBound | .deadline
+  | .subscribe | .model | .scope | .bounds | .explore | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
+  | .externalQueryInput | .bound | .instancesBound | .deadline
   | .fresh | .outsideId => .tazuna
 
 

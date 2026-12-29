@@ -73,10 +73,10 @@ pub type Request(event)
 /// Another service's event, received as one of this service's.
 pub type Subscription(event)
 
-/// The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
+/// The scope prove and explore check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// How far prove, explore and search look in one service: the bounds of its collections, what the inputs of explore are made of, and how far search runs.
+/// What prove and explore look at in one service: the bounds of its collections, and what the inputs of explore are made of.
 pub type Scope
 
 /// The values `explore` tries for an input's fields besides their boundaries, by leaf type.
@@ -85,10 +85,7 @@ pub type Values
 /// The values `explore` tries for one input kind of a service, in place of the scope's.
 pub type ValuesFor(data)
 
-/// A model's limit on each measure a run spends.
-pub type Budgets
-
-/// The most items each collection of a service's state and inputs holds in what prove and search consider.
+/// The most items each collection of a service's state and inputs holds in what prove considers.
 pub type Bounds(data)
 
 /// At most how many items one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`) or a machine's table of instances (`instances_bound`).
@@ -111,9 +108,6 @@ pub type InputKind(data)
 
 /// What the inputs `explore` and `generate` try in one service are made of: the advances of the clock and the values of the inputs' fields.
 pub type Explore(data)
-
-/// What `search` covers in one service: the most inputs of a run it unrolls.
-pub type Search
 
 /// A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.
 pub type Rule(subject)
@@ -308,7 +302,7 @@ pub fn no_timers() -> Timers(data, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep this limit, the runs generate writes keep it, and verify reads a log that breaks it as differing from the spec.
+/// A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove and explore speaks only of runs that keep this limit, the runs generate writes keep it, and verify reads a log that breaks it as differing from the spec.
 pub fn late_by_at_most(_duration: duration.Duration) -> Lateness {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -441,27 +435,25 @@ pub fn subscribe(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) whose budget is `Some`, none for a `None` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
+/// A model: the scope prove and explore check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, generate and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
   try_limit _try_limit: Int,
-  budgets _budgets: Budgets,
   scopes _scopes: List(Scope),
 ) -> Model {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what the inputs of `explore` are made of (`explore`), and how far `search` runs (`search`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.
+/// What prove and explore look at in `service`: the most items of each collection (`bounds`), and what the inputs of `explore` are made of (`explore`). generate keeps every state of its runs within the same `bounds`, and its inputs' values and times from the same `explore`.
 pub fn scope(
   service _service: Service(data),
   bounds _bounds: Bounds(data),
   explore _explore: Explore(data),
-  search _search: Search,
 ) -> Scope {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.
+/// The most items of each collection in a scope's service that prove considers: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` and `generate` try hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but goes on from no such state, and every state of a run of generate is within them.
 pub fn bounds(
   max_items _max_items: Int,
   except _except: List(Bound(data)),
@@ -475,11 +467,6 @@ pub fn explore(
   values _values: Values,
   except _except: List(ValuesFor(data)),
 ) -> Explore(data) {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// What `search` covers in a scope's service: it unrolls runs of up to `max_steps` inputs, at least 1.
-pub fn search(max_steps _max_steps: Int) -> Search {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -534,16 +521,7 @@ pub fn external_query_input(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps to go on from, over every service together; and `steps_run`, the steps `explore` runs and checks over every service together, one for each input it tries at a state.
-pub fn budgets(
-  questions _questions: option.Option(Int),
-  states _states: option.Option(Int),
-  steps_run _steps_run: option.Option(Int),
-) -> Budgets {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).
+/// At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove considers, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).
 pub fn bound(
   of _of: fn(data) -> collection,
   max_items _max_items: Int,

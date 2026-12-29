@@ -256,7 +256,6 @@ theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv
 
 end
 
-
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
@@ -302,9 +301,6 @@ theorem _root_.Tazuna.Ir.PendingShape.eq_of_pending {ds : List (String × Extern
   cases ExternalKind.eq_of_request hk
   cases RequesterShape.eq_of_requester hr
   rfl
-
-theorem _root_.Tazuna.Ir.StepKind.Of.pick {s : State v} {x : Input v} {k : StepKind v} (h : k.Of s x) : k.pick = x.pick := by
-  cases k <;> simp only [StepKind.Of] at h <;> grind [StepKind.pick, Input.pick]
 
 theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : StepKind v} (h : k.Of s x) (h' : k'.Of s x) :
     k = k' := by
@@ -633,17 +629,6 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
           simp [SymInput.decode, decodeResponse, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx
-
-theorem covered [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
-    (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val}
-    (hx : inputVals L chk.callerStructureFree x = some ivs) :
-    (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), Covered L v chk senv coded inp s x) ∨
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
-        (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
-  rcases covered_with chk senv hk hs x hx [] [] trivial trivial (by simp) (by simp) with ⟨inp, hmem, -, -, hcov⟩ | h
-  · exact .inl ⟨inp, hmem, hcov⟩
-  · exact .inr h
 
 theorem stepFits_front [Runnable v] {s : State v} {x : Input v} : StepFits L v (s.front x) x ↔ StepFits L v s x := by
   obtain ⟨hr, hm, hn, -, -⟩ := Step.front_fields s x

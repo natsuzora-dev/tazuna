@@ -8,6 +8,7 @@ pub type Data {
 
 pub type Event {
   Added(amount: Int)
+  Overshot
 }
 
 pub type Caller {
@@ -19,32 +20,26 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [duration.milliseconds(5)],
-          values: tazuna.values(
-            ints: [1],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 3),
+  limited(50_000_000)
+}
+
+/// z3 answers no question within this limit.
+pub fn no_answer() -> tazuna.Model {
+  limited(1)
+}
+
+fn limited(resource_limit: Int) -> tazuna.Model {
+  tazuna.model(resource_limit:, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [duration.milliseconds(5)],
+        values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn counter() -> tazuna.Service(Data) {
@@ -57,7 +52,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: invariants(),
-    deadlines: [acknowledged()],
+    deadlines: [acknowledged(), overshoot_undone()],
     cascade_limit: 1,
   )
 }
@@ -65,6 +60,7 @@ fn counter() -> tazuna.Service(Data) {
 fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
     Added(n) -> Data(total: ctx.data.total + 2 * n)
+    Overshot -> ctx.data
   }
 }
 
@@ -73,7 +69,10 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
-      Ok([Added(ctx.payload)])
+      Ok(case ctx.data.total == 9 {
+        True -> [Added(ctx.payload), Overshot]
+        False -> [Added(ctx.payload)]
+      })
     },
     ensures: [
       tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
@@ -90,6 +89,16 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 fn acknowledged() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
     after: fn(_event: Event) { True },
+    then: fn(_t: Event, _event: Event) { False },
+    within: duration.milliseconds(1),
+    at: fn(_data: Data, _event: Event) { option.None },
+  )
+}
+
+/// No total is odd, so no run opens it.
+fn overshoot_undone() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(event: Event) { event == Overshot },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),
     at: fn(_data: Data, _event: Event) { option.None },

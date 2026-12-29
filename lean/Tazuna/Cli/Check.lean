@@ -95,7 +95,7 @@ structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.se
   L : Layout T
   L_eq : L = Layout.ofService lf (.ofBounds lf b)
   /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
-  each input type or initial state the layout does not code. -/
+  each input type the layout does not code. -/
   built : Except (List EncodeGaps) (ServiceEnv L v lf)
   errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
 
@@ -105,16 +105,21 @@ def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.servi
   let L := Layout.ofService lf (.ofBounds lf b)
   ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService (c.sound v hv) c.program (inputs_ofService c.program (c.sound v hv) lf)⟩
 
-/-- Whether check passes the service: its environment is built, so every handler is defined. -/
+/-- Whether check passes the service: its environment is built, so every handler is defined, and its initial state is
+within the bounds. -/
 def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
     (s : ServiceAt c hv b) : Bool :=
-  s.built matches .ok _
+  s.built matches .ok _ && initFits s.L s.lf
 
 def ServiceAt.passed {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
     (s : ServiceAt c hv b) (h : s.passes = true) : ServiceEnv s.L v s.lf :=
   match hb : s.built with
   | .ok senv => senv
   | .error _ => False.elim (by simp [ServiceAt.passes, hb] at h)
+
+theorem ServiceAt.init_of_passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services}
+    {b : BoundsV T Nat v.data} {s : ServiceAt c hv b} (h : s.passes = true) : initFits s.L s.lf = true :=
+  (Bool.and_eq_true _ _ ▸ h).2
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
 named in `message`, at `place`, or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure
@@ -140,17 +145,18 @@ def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : 
       | none => ⟨v.ref, c.placedServices v hv⟩
     gap.lacks.line v model (placeOf boundsAt) (placeOf ref) gap.lacks.text) hgs
 
-/-- check's lines for the gaps of each service at its scope's bounds: each handler whose body has no terms, and each
-input type or initial state the layout does not code. -/
+/-- check's lines for what keeps each service from passing at its scope's bounds: each handler whose body has no terms,
+each input type the layout does not code, then an initial state past the bounds. -/
 def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String)
     {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data} (built : List (BuiltService c bounds))
     (boundsAt : ∀ v ∈ c.spec.services, RefIn W) : List AnyLine :=
   built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
-    match h : s.built with
+    (match h : s.built with
     | .error es => gapLinesOf c placeOf model hv (boundsAt v hv) (es.flatMap EncodeGaps.toList) fun r hr => by
       obtain ⟨g, hg, hr⟩ := List.mem_flatMap.1 hr
       exact s.errors_reported g (by rw [h]; exact hg) r hr
-    | .ok _ => []
+    | .ok _ => []) ++
+    if initFits s.L s.lf then [] else [⟨_, LineOf.initialBounds (placeOf (boundsAt v hv)) model v.name⟩]
 
 abbrev Refusal := List AnyLine
 
@@ -276,23 +282,18 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
   let built : List (BuiltService c bounds) :=
     c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U⟩
   if hg : built.all (·.2.passes) = true then
-    if hinit : built.all (fun x => initFits x.2.L x.2.lf) = true then
-      let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-        (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
-          ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
-            (fs.map fun (path, l) => (path, l.name))⟩
-      unless missing.isEmpty do throw missing
-      have hv : built.map (·.1.1) = c.spec.services := by simp [built, Function.comp_def]
-      return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
-        built.zipIdx.attach.map fun ⟨(⟨⟨v, hmem⟩, s⟩, i), hi⟩ =>
-          have hb := List.mk_mem_zipIdx_iff_getElem?.1 hi
-          have hx := List.mem_of_getElem? hb
-          ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
-            List.all_eq_true.1 hinit _ hx, inputsFit s.L s.lf, rfl⟩⟩
-    else
-      throw (built.filterMap fun ⟨⟨v, hv⟩, x⟩ =>
-        if initFits x.L x.lf then none
-        else some ⟨_, LineOf.initialBounds (places.at (boundsAt v hv)) name v.name⟩)
+    let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
+      (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
+        ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
+          (fs.map fun (path, l) => (path, l.name))⟩
+    unless missing.isEmpty do throw missing
+    have hv : built.map (·.1.1) = c.spec.services := by simp [built, Function.comp_def]
+    return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
+      built.zipIdx.attach.map fun ⟨(⟨⟨v, hmem⟩, s⟩, i), hi⟩ =>
+        have hb := List.mk_mem_zipIdx_iff_getElem?.1 hi
+        have hx := List.mem_of_getElem? hb
+        ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
+          ServiceAt.init_of_passes (List.all_eq_true.1 hg _ hx), inputsFit s.L s.lf, rfl⟩⟩
   else
     throw (gapLines c places.at name built boundsAt)
 

@@ -1,7 +1,7 @@
 # Traces
 
 A trace is a log of one run of one service, as JSON lines.
-`explore`, `search` and `generate` write traces as test inputs, an implementation's recorder writes traces of its runs, and a trace you write by hand is an example of what the service must do.
+`explore` and `generate` write traces as test inputs, an implementation's recorder writes traces of its runs, and a trace you write by hand is an example of what the service must do.
 `verify` compares each of them with the spec.
 This page is the reference for the format and for how `verify` compares a trace with the spec.
 
@@ -83,7 +83,7 @@ The `out` lines after an `in` line, up to the next `in` line, form its window.
 One binding, one to one, names the spec's fresh ids and request ids by the trace's names, each from its first appearance on an `out` line.
 An outside id compares as its string and needs no binding.
 Where the names bind more than one way, `verify` passes the trace if one binding reads every window, and otherwise reports the furthest line a binding reaches, a fault there over a difference.
-A trace whose last line is a request with no response after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
+A trace whose last line is a request with no response after it, as `explore` writes for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
 `Verify.malformed` is for a line the trace alone shows wrong, such as a name the service does not list, a fresh id no `out` line showed yet, or a response to a request id no `out` line showed, and for a trace with no line after its header, which compares nothing.
 `Verify.differs` is for what only the spec's state shows wrong: a window unlike the spec's `out` lines, or an `in` line the state does not enable, such as a response to a request that is no longer pending or a timer line whose timer is not due, since the implementation did what the spec refuses.
@@ -106,7 +106,7 @@ You write an example by hand in a directory of `examples/` other than `examples/
 Pass that directory to `verify`, not `examples/`, since `verify` reads every `.jsonl` file below the directory it is given.
 [The todo sample](../samples/todo/README.md#write-an-example-by-hand) shows one.
 
-`explore` and `search` write their examples in `examples/generated/` of the Gleam project, and `generate` in `examples/generated_runs/`. No argument names either:
+`explore` writes its examples in `examples/generated/` of the Gleam project, and `generate` in `examples/generated_runs/`. No argument names either:
 
 | Example | Path | The line that names it |
 | --- | --- | --- |

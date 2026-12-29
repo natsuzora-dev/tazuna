@@ -23,7 +23,7 @@ namespace Tazuna.Dir
 
 /-- Where the engine may create, overwrite and delete files. The working directory is the Gleam project's. -/
 inductive WriteTarget where
-  /-- `examples/generated` in the Gleam project, which holds the traces explore and search write, the spec naming
+  /-- `examples/generated` in the Gleam project, which holds the traces explore writes, the spec naming
   the files, and nothing else: tazuna owns all of it. -/
   | generated
   /-- `examples/generated_runs` in the Gleam project, which holds the runs generate writes, a directory a service, and

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its examples/generated/ or a line its docs
-# quote has fallen behind: check and search (scripts/check-sample), the prove, the verify of the hand-written
+# quote has fallen behind: check and explore (scripts/check-sample), the prove, the verify of the hand-written
 # examples, the generate, the replay and the verify of its traces, the README's break, which verify must fail as the
 # README says, and its explain. Each command but the break's must exit 0. Each command it runs is a line of the
 # README's sh blocks, and its lines are kept in <out directory>.
@@ -21,12 +21,12 @@ examples=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- verify to
 [ "$(printf '%s\n' "$examples" | grep -c .)" = 1 ] ||
   { echo "samples/todo/README.md holds no single verify of hand-written examples"; exit 1; }
 sh -ec "$examples" >"$out/examples.jsonl" || { cat "$out/examples.jsonl"; exit 1; }
-# The runs show every output kind that search reaches, so verify judges an implementation of the todo on each.
+# The runs show every output kind that explore reaches, so verify judges an implementation of the todo on each.
 generate=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- generate todo_spec .*' || true)
 [ "$(printf '%s\n' "$generate" | grep -c .)" = 1 ] || { echo "samples/todo/README.md holds no single generate"; exit 1; }
 sh -ec "$generate" >"$out/generate.jsonl" || { cat "$out/generate.jsonl"; exit 1; }
-sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/search.jsonl" >"$out/reached"
-[ -s "$out/reached" ] || { echo "search reached no output kind"; exit 1; }
+sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/explore.jsonl" >"$out/reached"
+[ -s "$out/reached" ] || { echo "explore reached no output kind"; exit 1; }
 while IFS= read -r output; do
   grep -F "$output" "$out/generate.jsonl" >/dev/null || { echo "The runs of generate do not show $output"; exit 1; }
 done <"$out/reached"

@@ -74,9 +74,6 @@ def embedT (L : Layout T) (t : Ty) (x : t.den T) : Option (Make fun u => { y : T
 theorem embedT_eq_none {L : Layout T} {t : Ty} {x : t.den T} : embedT L t x = none ↔ embedV L t x = none := by
   unfold embedT; split <;> simp_all
 
-theorem embedT_isSome {L : Layout T} {t : Ty} {x : t.den T} : (embedT L t x).isSome = (embedV L t x).isSome := by
-  unfold embedT; split <;> simp_all
-
 section
 variable (L : LayoutTypes)
 
@@ -441,7 +438,6 @@ theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den T) → decodeV L t
 termination_by t => t.size T
 
 end
-
 
 section
 open TermTable

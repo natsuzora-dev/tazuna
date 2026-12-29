@@ -1,5 +1,4 @@
 import Tazuna.Smt.Example
-import Tazuna.Smt.Sent
 
 /-! A question asked as facts about places. Most answers need few of them, and z3 takes longer the more it is told, so it is told
 first those whose places the goal reads, and all of them where that leaves some out and does not settle it. -/
@@ -138,7 +137,7 @@ structure Told (P : SolverModel → Prop) where
   values : List (Nat × Val) → Option (List (Nat × Val))
 
 /-- What z3 is sent. -/
-def Told.keyed {P : SolverModel → Prop} (q : Told P) (header : List String) : Keyed := (q.means.script.written header).keyed
+def Told.keyed {P : SolverModel → Prop} (q : Told P) (header : List String) : Keyed := q.means.script.keyed header
 
 theorem Told.keyed_text {P : SolverModel → Prop} (q : Told P) (header : List String) :
     (q.keyed header).text () = q.means.script.text header := rfl

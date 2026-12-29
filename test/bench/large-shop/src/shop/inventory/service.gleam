@@ -1,4 +1,4 @@
-//// The inventory service, and the scope prove, explore and search check it in.
+//// The inventory service, and the scope prove and explore check it in.
 
 import shop/catalog
 import shop/inventory
@@ -73,6 +73,5 @@ pub fn scope() -> tazuna.Scope {
       ),
       except: [],
     ),
-    search: tazuna.search(max_steps: 4),
   )
 }

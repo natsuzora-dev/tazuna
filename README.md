@@ -31,7 +31,6 @@ A user adds a positive amount to the counter, so its count is never negative:
 ```gleam
 //// A counter that users raise by a positive amount.
 
-import gleam/option
 import tazuna
 
 pub type Data {
@@ -51,32 +50,17 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
-        ),
-        search: tazuna.search(max_steps: 3),
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn counter() -> tazuna.Service(Data) {
@@ -117,7 +101,7 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 ```
 
 `spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the_count_is_never_negative`.
-`model()` says how far `prove`, `explore` and `search` look, and how many tries `verify` makes.
+`model()` says how far `prove` and `explore` look, and how many tries `verify` makes.
 
 Check the structure of the spec:
 
@@ -148,7 +132,7 @@ The run prints one line per target. This is the invariant's line:
 ```
 
 `Target.holds` says that no run of the counter within the model's bounds breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.
-The output kinds, such as `counter/outputs/command.add/accepted`, read `Target.notFound`: `prove` alone looks for no run, and `explore` and `search` write runs that reach them.
+The output kinds, such as `counter/outputs/command.add/accepted`, read `Target.notFound`: `prove` looks for no run, and `explore` writes runs that reach them.
 <!-- /get-started -->
 
 ## The workflow
@@ -162,13 +146,12 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 | 2. verify the examples | `verify <root> examples/<dir> --model <name>` | Each example that you wrote by hand matches the spec, step by step. You can run it before you prove anything. |
 | 3. prove | `prove <root> --model <name>` | Whether each property holds, and which output kinds no run can show, at any run length, by induction over one step. |
 | 4. explore | `explore <root> --model <name>` | For each target that `prove` did not settle, a run that breaks it or reaches it, where `explore` finds one among the runs it tries. |
-| 5. search | `search <root> --model <name>` | For each target `explore` found no run for, such a run up to the model's step count. |
-| 6. Write long runs for the implementation | `generate <root> --model <name>` | Nothing. It writes 50 long runs of each service, 40 inputs each, to feed to the implementation. |
-| 7. Run the implementation's tests | your test command | Nothing. The tests feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation, and a recorder writes its traces. |
-| 8. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
+| 5. Write long runs for the implementation | `generate <root> --model <name>` | Nothing. It writes 50 long runs of each service, 40 inputs each, to feed to the implementation. |
+| 6. Run the implementation's tests | your test command | Nothing. The tests feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation, and a recorder writes its traces. |
+| 7. verify the traces | `verify <root> <traces-dir> --model <name>` | Each trace matches the spec, step by step. |
 
 Each command starts with `gleam run -m tazuna --`.
-`explore` runs `prove` first, and `search` runs both. `generate` runs only `check`, so you can run it at any time.
+`explore` runs `prove` first. `generate` runs only `check`, so you can run it at any time.
 `gleam run -m tazuna -- explain <kind>` says what a kind of line means and what to do next.
 
 ## Learn more
@@ -178,7 +161,7 @@ Each command starts with `gleam run -m tazuna --`.
 3. [The shop's web implementation](samples/shop/web/README.md) shows how to write a recorder for `verify`.
 4. [Concepts](docs/concepts.md) explains the model a spec describes and why its rules are what they are.
 5. [Guarantees](docs/guarantees.md) states what each line claims, what it rests on, and what tazuna does not check.
-6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore`, `search` and `generate` write.
+6. [Traces](docs/traces.md) is the reference for the log format that `verify` reads and that `explore` and `generate` write.
 
 The doc comments of `tazuna` and its modules, on [HexDocs](https://hexdocs.pm/tazuna/), are the reference for the DSL, and `explain` is the reference for every kind of line.
 The package also ships a skill for coding agents, which a spec project holds at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`: copy it into your agent's skills directory, and it tells the agent the order of work and what to do on each line.

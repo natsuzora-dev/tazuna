@@ -198,9 +198,6 @@ theorem Target.file_inj {s s' : String} {t t' : Target} (hs : SeparatorFree s.to
 /-- A target's id, by which a line names it. -/
 def targetId (v : ServiceV T) (t : Target) : String := String.ofList (t.id v.name)
 
-/-- A target's id below its service, which names the target among the service's. -/
-def _root_.Tazuna.Ir.Target.idInService (t : Target) : String := String.ofList (idChars t.levels)
-
 def _root_.Tazuna.Ir.Target.breakable : Target → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ => false

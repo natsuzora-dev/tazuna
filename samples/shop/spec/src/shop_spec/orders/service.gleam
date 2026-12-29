@@ -1,4 +1,4 @@
-//// The orders service, and the scope prove, explore and search check it in.
+//// The orders service, and the scope prove and explore check it in.
 
 import shop_spec/inventory
 import shop_spec/orders
@@ -57,6 +57,5 @@ pub fn scope() -> tazuna.Scope {
       ),
       except: [],
     ),
-    search: tazuna.search(max_steps: 3),
   )
 }

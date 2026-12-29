@@ -11,21 +11,9 @@ def reshared (depth : Nat) : Except String AnyScript :=
     (G.eq (x.lift h) a).bind fun _ base => (levels depth base base).bind fun _ r => .pure r.tm
   Script.ofNodes [⟨[[.int, .int], [.str]]⟩] [.str] false [] built.tab [built.val]
 
-def unroll (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (d : Nat) : Except String AnyScript :=
-  have : Runnable f.v := (f.c.sound f.v f.hv).runnable
-  let p := depthChain L f.v senv d
-  let U := p.val.val
-  let goal := G.lit true (t := p.tab.fork)
-  Script.ofNodes U.datatypes U.vars false (List.range U.tys.length) goal.tab (U.asserts ++ [goal.val.tm])
-
 def nodes (s : AnyScript) : Except String Nat := do
   let p := s.2.written []
-  pure <| (p.parts.head ++ p.parts.body).foldl (fun n c => if c == '(' then n + 1 else n) 0
-
-def unrolledSum (s : Steps) (d : Nat) : Except String AnyScript := do
-  let f ← s.service "sum"
-  let L := svcLayout f.lf 3
-  unroll f L (← f.senv L) d
+  pure <| (p.head ++ p.asserts).foldl (fun n c => if c == '(' then n + 1 else n) 0
 
 def sizeRows (s : Steps) : List (String × (Nat → Except String AnyScript)) :=
   let queue := ["put_dispatch", "next"]
@@ -41,8 +29,7 @@ def sizeRows (s : Steps) : List (String × (Nat → Except String AnyScript)) :=
    ("event with a cascade of 1", cascEventTermsOf s 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf s k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTerms s),
-   ("re-shared chain (levels, not slots)", reshared),
-   ("unrolled run of sum (depth, not slots)", unrolledSum s)]
+   ("re-shared chain (levels, not slots)", reshared)]
 
 def sizes (s : Steps) (budget : Option System.FilePath) : IO UInt32 := do
   let budgets ← match budget with

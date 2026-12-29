@@ -182,9 +182,9 @@ theorem HasDsl_pull {F : Ty → List (List Ty)} {L : LayoutTypes} {T : TypeTable
   | .spec, _, _ | .service, _, _ | .command, _, _ | .query, _, _ | .ownCommand, _, _ | .ownQuery, _, _
   | .callers, _, _ | .machine, _, _ | .lateness, _, _ | .reaction, _, _ | .external, _, _ | .externalCommand, _, _
   | .externalQuery, _, _ | .topic, _, _ | .declared, _, _ | .subscription, _, _ | .model, _, _ | .scope, _, _
-  | .values, _, _ | .valuesFor, _, _ | .budgets, _, _ | .bounds, _, _ | .bound, _, _ | .deadline, _, _ | .fresh, _, _
+  | .values, _, _ | .valuesFor, _, _ | .bounds, _, _ | .bound, _, _ | .deadline, _, _ | .fresh, _, _
   | .closure, _, _ | .requestClosure, _, _ | .anyService, _, _ | .timers, _, _ | .inputKind, _, _ | .explore, _, _
-  | .search, _, _ | .rule, _, _ => trivial
+  | .rule, _, _ => trivial
 
 theorem isSome_le {L L' : LayoutTypes} (h : Le L L') {t : Ty} (hf : (L.find? t).isSome = true) : (L'.find? t).isSome = true := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf; simp [find?_le h hx]

@@ -21,7 +21,7 @@ For what a construct or a line means, read the docs and `explain` instead of gue
 2. The commands and queries, each with `validates`, `decide`, and `ensures`, then `apply` and the invariants.
 3. Examples that show what the service does, one behavior each, in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, such as `examples/handwritten/`.
 4. The machines, reactions, and deadlines that the examples need.
-5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
+5. The model: a scope per service with its bounds, and `explore` with its `values`.
 
 Finish each step before you start the next.
 
@@ -33,12 +33,12 @@ Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits
 2. `verify <root> examples/<dir> --model <name>` after an example or the spec changes.
 3. `prove <root> --model <name>` once the examples pass.
 4. `explore <root> --model <name>` to look for runs for the targets that `prove` did not settle, and to write test inputs into `examples/generated/`.
-5. `search <root> --model <name>` when `explore` leaves a target undecided or not found.
-6. `generate <root> --model <name>` to write long runs into `examples/generated_runs/`, once the spec has settled.
-7. Run the implementation's tests, which feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation and record its traces.
-8. `verify <root> <traces-dir> --model <name>` on the recorded traces.
+5. `generate <root> --model <name>` to write long runs into `examples/generated_runs/`, once the spec has settled.
+6. Run the implementation's tests, which feed the inputs in `examples/generated/` and `examples/generated_runs/` to the implementation and record its traces.
+7. `verify <root> <traces-dir> --model <name>` on the recorded traces.
 
-`explore` runs `prove` first, and `search` runs both, so run only the last stage you need.
+`explore` runs `prove` first, so step 4 alone gives every answer of step 3.
+Where step 3 prints `Target.notFound` or `Target.undecided`, step 4 prints `Target.reached` or `Target.violated` when it finds a run, or else the same line with `turns`, the work it spent.
 `--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.
 
 After each step, take the first row of that step that matches a line printed, and do what it says:
@@ -53,15 +53,13 @@ After each step, take the first row of that step that matches a line printed, an
 | 2 | `Verify.passed` | Go to step 3. |
 | 3 | `Target.*` | Go to step 4. |
 | 4 | `Target.violated` | Fix the spec. |
-| 4 | `Target.undecided` or `Target.notFound` | Go to step 5. |
-| 4 | Any other | Go to step 6. |
-| 5 | `Target.violated` | Fix the spec. |
-| 5 | Any other | Go to step 6. |
-| 6 | `Generate.written` | Go to step 7. |
-| 8 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
-| 8 | `Verify.malformed` | Fix the recorder. |
-| 8 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
-| 8 | `Verify.passed` | Done. |
+| 4 | `Target.undecided` or `Target.notFound` | Do what [Act on each line](#act-on-each-line) says, then go to step 5. |
+| 4 | Any other | Go to step 5. |
+| 5 | `Generate.written` | Go to step 6. |
+| 7 | `Verify.differs` or `Verify.fault` | Fix the implementation or the spec. |
+| 7 | `Verify.malformed` | Fix the recorder. |
+| 7 | `Verify.undecided` | Raise the model's `try_limit`, or record a shorter trace. |
+| 7 | `Verify.passed` | Done. |
 
 ## Act on each line
 
@@ -131,15 +129,13 @@ The table below says what to do on each kind of line.
 | `Verify.undecided` | `traceFile` | Raise the model's `try_limit`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |
-| `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |
+| `Target.undecided` | `target` | Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds or raise `resource_limit`. |
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
-| `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or give explore more `values` and search a larger `max_steps`. |
+| `Target.notFound` | `target` | Run `explore`, if `turns` is absent. Else nothing, if no run is meant to show it; or fix the behavior, or give explore more `values`. |
 | `Explore.coverage` | `service` | Nothing; where explore missed a run you expect, give it more `values`. |
 | `Generate.written` | `service` | Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs. |
 | `Explain.kind` | `kind` | Nothing. |
-| `Budget.within` | `run` | Nothing. |
-| `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
 <!-- gen-dsl: end -->
 
 ## Act on what a verdict assumes
@@ -159,4 +155,4 @@ Act on each entry by its `checkedBy`:
 - Never weaken an invariant, an `ensures` rule, a deadline, or an example's `out` lines to silence a line. If the rule is wrong, say why before you change it.
 - Never delete an example or a target to silence a line.
 - Never add an invariant that no run keeps. `verify` reports a broken invariant as a fault, so such an invariant fails there instead.
-- Never write your own files into `examples/generated/` or `examples/generated_runs/`. A run of `explore` or `search` without `--only` deletes everything in the first, and `generate` everything in the second.
+- Never write your own files into `examples/generated/` or `examples/generated_runs/`. A run of `explore` without `--only` deletes everything in the first, and `generate` everything in the second.

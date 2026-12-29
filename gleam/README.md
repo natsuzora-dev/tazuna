@@ -25,4 +25,4 @@ The other documentation lives in the repository:
 - [The shop's web implementation](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/web/README.md): how to write a recorder for `verify`.
 - [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md): the model a spec describes and why its rules are what they are.
 - [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md): what each line claims, what it rests on, and what tazuna does not check.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md): the log format that `verify` reads and that `explore` and `search` write.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md): the log format that `verify` reads and that `explore` and `generate` write.

@@ -259,8 +259,8 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalCommand | .command | .query | .ownCommand | .ownQuery | .callers => .name
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .topic | .declared | .request | .subscription | .lateness
-  | .anyService | .timers | .model | .scope | .values | .valuesFor | .budgets | .bounds | .bound | .deadline
-  | .fresh | .requestClosure | .inputKind | .explore | .search | .rule => .term
+  | .anyService | .timers | .model | .scope | .values | .valuesFor | .bounds | .bound | .deadline
+  | .fresh | .requestClosure | .inputKind | .explore | .rule => .term
 
 abbrev DslCode (L : Layout T) (k : Dsl) (a : List Ty) : Type := k.coding.Code T a (L.sort (.dsl k a))
 

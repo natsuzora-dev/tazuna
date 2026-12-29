@@ -146,15 +146,13 @@ theorem UnresolvedSpec.illegal_placed {s : UnresolvedSpec T} (h : s.Placed W) (h
 theorem ModelV.leasts_placed {m : ModelV T Int} (h : m.Placed W) : ∀ r ∈ m.leasts, W r.ref := by
   intro r hr
   simp only [ModelV.leasts, List.cons_append, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
-    List.nil_append, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | ⟨b, hb, rfl⟩ | ⟨sc, hsc, hr⟩
+    List.nil_append] at hr
+  rcases hr with rfl | rfl | ⟨sc, hsc, hr⟩
   · exact h.ref
   · exact h.ref
-  · exact h.budgets b hb
   · have hs := h.scopes sc hsc
     have := hs.boundsRef
     have := hs.exploreRef
-    have := hs.searchRef
     have := hs.values
     have := fun x hx => hs.except x hx
     have := fun x hx => (hs.valuesExcept x hx).values
@@ -175,7 +173,7 @@ theorem ModelV.scopeFor_placed {m : ModelV T Int} (h : m.Placed W) {service : St
 theorem ScopeV.boundsAt_placed {N : Type} {sc : ScopeV T N} {d : Ty} (hd : sc.data = d)
     (h : ∀ x ∈ sc.except, W x.ref) :
     ∀ x ∈ (sc.boundsAt hd).except, W x.ref := by
-  obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _, _, _⟩ := sc
+  obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _⟩ := sc
   subst hd
   exact h
 

@@ -139,7 +139,7 @@ Lean runs the core and the solver encodes it exactly, so a verdict about it is n
 
 Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type.
-`prove` and `search` range over every value, and `explore` over the values that its `Explore.coverage` lines print.
+`prove` ranges over every value, and `explore` over the values that its `Explore.coverage` lines print.
 A success then holds of every outside a real system can have, with no model of the outside that the spec did not write.
 A violation may rest on a value no real outside sends.
 Such a violation is a decision about the spec. Handle the value, or narrow the type that carries it.
@@ -148,7 +148,7 @@ Such a violation is a decision about the spec. Handle the value, or narrow the t
 
 A spec is written in Gleam, but only Lean defines what it means.
 The launcher, the Gleam program that `gleam run -m tazuna` starts, converts the spec's modules to an IR, and the engine, a program written and proved in Lean, gives the IR its meaning.
-The engine runs the IR for every command that judges a spec, and encodes it as SMT-LIB for `prove` and `search`.
+The engine runs the IR for every command that judges a spec, and encodes it as SMT-LIB for `prove`.
 Gleam never runs a spec, so no second interpreter can disagree with the definitions that the theorems are about.
 Where Gleam's targets differ, Lean follows the Erlang target, so an `Int` has no bound, division truncates, and `x / 0` is 0.
 
@@ -173,8 +173,8 @@ A `Machine` carries its data and event types and a `Service` its data type, so a
 ## Meaning and scope live apart
 
 `spec()` holds only what the spec means.
-A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove`, `explore`, and `search` check the spec in, and the most a run may spend.
-A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, `search`, and `verify` names one with `--model <name>`, even when there is only one.
+A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove` and `explore` check the spec in, the most that one question to z3 may spend, and the most that `verify` may spend on one trace.
+A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, `generate`, and `verify` names one with `--model <name>`, even when there is only one.
 No other flag changes the scope. `--only` leaves targets out.
 
 A model never repeats what the spec says.

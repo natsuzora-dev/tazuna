@@ -427,7 +427,7 @@ theorem Prim.den_rel (p : Prim) {pl pl' : PrimAt p} (hl : pl.lit = pl'.lit) (arg
     exact Ty.relWith_dsl.2 .externalQuery
   | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput =>
     intro _ _ _; exact Ty.relWith_dsl.2 trivial
-  | model | explore | search | valuesFor => intro _ _ _; exact Ty.relWith_dsl.2 trivial
+  | model | explore | valuesFor => intro _ _ _; exact Ty.relWith_dsl.2 trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩
     refine Ty.relWith_dsl.2 ?_
@@ -476,7 +476,7 @@ theorem Prim.den_rel (p : Prim) {pl pl' : PrimAt p} (hl : pl.lit = pl'.lit) (arg
   | deadline =>
     rintro ⟨aft, thn, w, dl, ⟨⟩⟩ ⟨aft', thn', w', dl', ⟨⟩⟩ ⟨haft, hthn, hw, hdl, -⟩
     exact Ty.relWith_dsl.2 ⟨rfl, Ty.relWith_dsl.1 haft, Ty.relWith_dsl.1 hthn, Ty.relWith_span.1 hw, Ty.relWith_dsl.1 hdl⟩
-  | external | scope | values | budgets | bounds | bound | instancesBound => intro _ _ _; exact Ty.relWith_dsl.2 trivial
+  | external | scope | values | bounds | bound | instancesBound => intro _ _ _; exact Ty.relWith_dsl.2 trivial
 
 section Access
 

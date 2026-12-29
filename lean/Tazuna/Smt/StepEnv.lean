@@ -414,24 +414,6 @@ end
 section
 variable {L : Layout T}
 
-/-- The term of a table with no rows; none where the layout lacks the table or a default of its columns. -/
-def emptyTable {S : Signatures} (L : Layout S) (k w : Ty) {x : (Ty.table k w).den S} (hx : x.1 = []) :
-    Option (Make (In (TermOf L (.table k w) x))) :=
-  match hc : L.coll? (.table k w) [k, w], G.defaultsS L S [k, w] with
-  | some (d, n, dt), some b => some fun _ => (b _).bind fun _ xs =>
-    ((G.freeSlotsTerm (L.dtOf (.table k w)) dt n xs).sure (P := fun r => ∀ M, RelV L (.table k w) x (r.den M)) fun M => by
-      have e := G.freeSlotsTerm_keeps (d := L.dtOf (.table k w)) (dt := dt) (n := n) xs _ (.refl _) M
-      refine (RelWith_table L).2 ⟨d, n, dt, _, hc, List.length_replicate, e.trans (by rw [LayoutTypes.dtOf_eq (LayoutTypes.coll?_eq.1 hc).1]), fun p hp => ?_, [], hx ▸ .refl _, ?_⟩
-      · rw [(List.mem_replicate.1 hp).2, SlotItems.length_dens]; rfl
-      · simp [Holds2, occupied, Forall2]).bind fun _ r => .pure ⟨r.1.tm, r.1.valid, r.2⟩
-  | _, _ => none
-
-theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree T = true) (x : (Ty.table k w).den0 T) :
-    (Ty.up (T := T) (.table k w) h x).1.length = x.1.length := by
-  have hk : k.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).1
-  have hw : w.isStructureFree T = true := (Bool.and_eq_true _ _ ▸ h).2
-  rw [Ty.up_table k w h hk hw, List.length_map]
-
 theorem MachinesRel.le {v : ServiceV T} {X X' : TermTable} {M : SolverModel} (hle : X.Le X') :
     (ms : List (MachineV T v.data v.event)) → (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) →
     (sms : Step.Machines ms) → (∀ p ∈ xs.toSigma, p.2.Valid X) → MachinesRel X M L ms xs sms → MachinesRel X' M L ms xs sms
@@ -451,43 +433,7 @@ theorem StateRel.le {v : ServiceV T} {lf : LayoutFacts v} {X X' : TermTable} {M 
   pending := by rw [TermTable.den_le hle M hv.pending.1]; exact h.pending
   machines := MachinesRel.le hle _ _ _ hv.machines h.machines
 
-/-- What a state's terms built in `X` mean: the state `s`. -/
-def SymState.Of {v : ServiceV T} (lf : LayoutFacts v) (s : State v) (X : TermTable) (S : SymState L v) : Prop := S.Valid X ∧ ∀ M, StateRel X M L lf S s
-
-instance {v : ServiceV T} {lf : LayoutFacts v} {s : State v} : Stays (SymState.Of (L := L) lf s) :=
-  ⟨fun h hle => ⟨h.1.le hle, fun M => (h.2 M).le hle h.1⟩⟩
-
-/-- The tables of machines with no instance. -/
-def noInstances (L : Layout T) {v : ServiceV T} : (ms : List (MachineV T v.data v.event)) →
-    Option (Make (In fun X (ts : PerMachine (fun m => Tm (L.sort m.table)) ms) => (∀ p ∈ ts.toSigma, p.2.Valid X) ∧
-      ∀ M, MachinesRel X M L ms ts (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)))
-  | [] => some fun _ => .pure ⟨.nil, fun _ h => (nomatch h), fun _ => trivial⟩
-  | m :: ms => do
-    let b ← emptyTable L m.key m.state (x := Ty.up (T := T) m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩)
-      (List.eq_nil_of_length_eq_zero (Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩))
-    let bs ← noInstances L ms
-    pure fun _ => (b _).bind fun _ x => (bs _).bind fun h xs => .pure ⟨.cons x.val xs.val, by
-        simp only [PerMachine.toSigma, List.mem_cons, forall_eq_or_imp]; exact ⟨x.valid.1.le h, xs.valid.1⟩,
-      fun M => ⟨⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le x.valid h).2 M, by simp [instancesIn, instancesOf]⟩, xs.valid.2 M⟩⟩
-
-/-- The initial state's terms; none where its data exceeds its slots or the layout lacks a type of it. -/
-def initState (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Option (Make (In (SymState.Of (L := L) lf (Step.State.init v)))) := do
-  let r ← embedT (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)
-  let p ← emptyTable (L.toLayoutTypes.bare (T := lf.table)) (.dsl .fresh []) pendingEntry (x := ⟨[], List.Pairwise.nil⟩) rfl
-  let tables ← noInstances L v.machines
-  pure fun _ => (r _).bind fun _ r => (p _).bind fun h1 p => (tables _).bind fun h2 ts => ((G.int 0).sure (P := fun z => ∀ M, z.den M = .int 0) (G.int_keeps 0 _ (.refl _))).bind fun h3 z =>
-    .pure ⟨⟨r.1.tm, z.1.tm, z.1.tm, z.1.tm, p.val, ts.val⟩,
-      ⟨r.1.valid.le (by le_chain), z.1.valid, z.1.valid, z.1.valid, p.valid.1.le (by le_chain), fun q hq => (ts.valid.1 q hq).le h3⟩,
-      fun M => ⟨by
-        show RelV L _ _ (TermTable.den _ M r.1.id); rw [r.1.den_at (by le_chain) M]; exact r.2 M, z.2 M, z.2 M, z.2 M,
-        ⟨⟨[], List.Pairwise.nil⟩, (TermOf.stays.le p.valid (by le_chain)).2 M, .nil⟩, .le h3 _ _ _ ts.valid.1 (ts.valid.2 M)⟩⟩
-
 end
-
-/-- The gap of an initial state with no terms: its data's slots exceed the bounds, or the layout lacks its type. -/
-def initGap (L : Layout T) (v : ServiceV T) : EncodeGap :=
-  if (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome then .layout (.type v.data)
-  else .unencodable (.slots v.data)
 
 /-- What a service's reactions read of the layout: their context's datatype, the request list each returns, and the
 empty tuple a request slot's tail is. -/
@@ -512,7 +458,7 @@ def callerEqOf (L : Layout T) (v : ServiceV T) {t : TermTable} :
   else (Report.one (eqOf L v.caller)).map (fun e _ => e) fun h _ => h
 
 /-- What a service's questions read, each built once: its layout's parts, its handlers' definitions, its input types'
-coding and its initial state. -/
+coding. -/
 structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) extends StepEnv L lf where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -531,7 +477,6 @@ structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exte
   responses : PerItem (ResponseDefs L) lf.shapes
   code : HandlerCodes L v
   inputs : InputsCoded L lf
-  init : SymState L v
   applyContext : Found L (Ty.applyContext v.data)
   reactions : v.reactions ≠ [] → ReactionsEnv L v.data v.event
   callerEq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)
@@ -539,7 +484,7 @@ structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exte
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
 
-/-- What the service's parts built in `X` mean: the defaults' and the initial state's terms are built there, and each
+/-- What the service's parts built in `X` mean: the defaults' terms are built there, and each
 definition means its function there. -/
 structure ServiceParts.Ok (X : TermTable) (p : ServiceParts L v lf) : Prop where
   dflt : p.dflt.Valid X
@@ -548,13 +493,12 @@ structure ServiceParts.Ok (X : TermTable) (p : ServiceParts L v lf) : Prop where
   machines : MachineEnvsOk X p.machines
   ownEntries : AllItems (fun X k (e : OwnEntry L v k.2) => e.Ok X) X p.ownEntries
   responses : AllItems (fun X _ (rd : ResponseDefs L _) => rd.Ok X) X p.responses
-  init : p.init.Of lf (Step.State.init v) X
   callerEq : ∀ h, (p.callerEq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (p.callerEq h)
 
 end
 
 /-- The service's parts. Its errors are the layout's first gap, or every handler's gap in the order the
-service lists them, then each input type's and the initial state's, then the apply and reaction contexts' and the caller
+service lists them, then each input type's, then the apply and reaction contexts' and the caller
 equality's: check prints them. -/
 def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : LayoutFacts v) {t : TermTable} :
     Report t (In fun X (p : ServiceParts L v lf) => p.Ok X) :=
@@ -576,13 +520,13 @@ def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : Layo
       fun h1 => .ofMemAll (P := fun X (k : Nat × OwnKind T v.event) (e : OwnEntry L v k.2) => e.Ok X) fun h k _ => OwnEntry.of (gs.lift (h1.trans h)) v tys k.2).both
       fun h1 => .ofMemAll (P := fun X sh (rd : ResponseDefs L sh) => rd.Ok X)
         fun h sh hsh => ResponseDefs.of (gs.lift (h1.trans h)) sh (tys.shapes sh (lf.mem_shapes hsh))).both
-      fun _ => (Report.check (InputsCoded.check L lf)).both fun _ => .one (orGap (initGap L v) (initState L lf))).both
+      fun _ => Report.check (InputsCoded.check L lf)).both
       (fun _ => (Report.check (both (single (Found.of L T (Ty.applyContext v.data))) (ReactionsEnv.of L v.data v.event v.reactions))).both
         fun _ => callerEqOf L v)
     |>.andThen fun h r => .pure (match r with
-      | ⟨(((((hc, ms), oes), rds), ic, s0), (ac, rx), ce), hr⟩ =>
-        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, dts, hd, oes, rds, hc, ic.down, s0, ac, rx, ce⟩,
-          s.valid.1.le (h0.trans h), s.valid.2.le (h0.trans h), hr.1.1.1.1.1, hr.1.1.1.1.2, hr.1.1.1.2, hr.1.1.2, hr.1.2.2, hr.2.2⟩)
+      | ⟨(((((hc, ms), oes), rds), ic), (ac, rx), ce), hr⟩ =>
+        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, dts, hd, oes, rds, hc, ic.down, ac, rx, ce⟩,
+          s.valid.1.le (h0.trans h), s.valid.2.le (h0.trans h), hr.1.1.1.1.1, hr.1.1.1.1.2, hr.1.1.1.2, hr.1.1.2, hr.2.2⟩)
   | none => .pure (.error [(EncodeGap.layout (.type v.data) : EncodeGaps)])
 
 /-- A service's environment: its parts, built once from the empty table, and the table they are built in. -/

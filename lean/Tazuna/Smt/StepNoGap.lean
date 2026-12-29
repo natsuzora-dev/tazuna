@@ -749,10 +749,9 @@ theorem serviceGot_ofService (hT : T.SoundAt W) (lf : LayoutFacts v) :
       Fun.body_ofService hT hv _ (root_subscribe (List.get_mem _ i))⟩
 
 /-- Every error of the service's environment at its own layout is a gap that check reports, given that the errors of
-its input types and initial state are (`inputs_ofService`): the layout's parts all have their values there. -/
+its input types are (`inputs_ofService`): the layout's parts all have their values there. -/
 theorem serviceEnv_ofService (hT : T.SoundAt W) {lf : LayoutFacts v}
-    (hin : ∀ t, AllReported W ((Report.check (t := t) (InputsCoded.check (Layout.ofService lf sl) lf)).both fun _ =>
-      .one (BuildE.orGap (initGap (Layout.ofService lf sl) v) (initState (Layout.ofService lf sl) lf)))) :
+    (hin : ∀ t, AllReported W (Report.check (t := t) (InputsCoded.check (Layout.ofService lf sl) lf))) :
     ∀ r ∈ errorsOf (ServiceEnv.of (Layout.ofService lf sl) v hv.checked.termTys lf),
       r.Reportable W := by
   have hL : SortedLayout (Layout.ofService lf sl) lf.table := sorted_ofService hv lf

@@ -1,5 +1,4 @@
 import Tazuna.Smt.Progress
-import Tazuna.Smt.Sent
 import Tazuna.Smt.Asks
 import Tazuna.Smt.Solver
 import Tazuna.Smt.Names
@@ -24,23 +23,6 @@ theorem not_holds_of_folds {t : TermTable} {g : Tm .bool} (h : t.foldsFalse g = 
   simp [Holds, litAt?_den (.refl t) h M, Lit.val, Val.toBool]
 
 end TermTable
-
-def TmIn.unlessFalse {t : TermTable} (q : TmIn t .bool) : Option (TmIn t .bool) :=
-  if t.foldsFalse q.tm then none else some q
-
-theorem TmIn.unlessFalse_none {t : TermTable} {q : TmIn t .bool} (h : q.unlessFalse = none) (M : SolverModel) :
-    ¬ (q.den M).toBool = true := by
-  unfold TmIn.unlessFalse at h
-  split at h
-  · rename_i hf
-    exact TermTable.not_holds_of_folds hf M
-  · cases h
-
-theorem TmIn.unlessFalse_some {t : TermTable} {q q' : TmIn t .bool} (h : q.unlessFalse = some q') : q' = q := by
-  unfold TmIn.unlessFalse at h
-  split at h
-  · cases h
-  · exact (Option.some.inj h).symm
 
 def ruleNames (rules : List (String × Tm .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
@@ -124,8 +106,7 @@ theorem StepCase.mem_cases {c : StepCase v n} {k : StepKind v} : c ∈ k.cases n
   · rintro rfl
     cases kd <;> simp [StepKind.cases]
 
-/-- The steps prove and the search's last step ask about, their values from the variable `b` on: every case of every kind
-that can change the state. -/
+/-- Every case of every kind that can change the state, its values from the variable `b` on. -/
 def stepInputs (v : ServiceV T) (lf : LayoutFacts v) (n b : Nat) : List (SymInput lf n) :=
   ((StepKind.all lf).filter (·.writes)).flatMap fun k => (k.cases n).map (⟨·, b⟩)
 
@@ -990,7 +971,7 @@ structure Request where
   asks : Unit → Option (Asks posed.Held)
 
 /-- The question as it stands, with strings as z3's own. -/
-def Request.text (r : Request) : Keyed := (r.posed.script.written r.header).keyed
+def Request.text (r : Request) : Keyed := r.posed.script.keyed r.header
 
 /-- The question `s`, which asks `goals` where `context` holds and reads the variables `more` too, as it is asked. -/
 def Request.of {dts : List Datatype} {vars : List SmtSort} {σ : {σ : Sorts // σ = .of dts vars}} {t : TermTable} {context : List (Tm .bool)}
@@ -1028,10 +1009,9 @@ def askStages (r : Request) : m Answer := do
 
 end
 
-/-- How a question asked in stages comes out from the cache alone, with how many scripts that counts; none where the
-cache lacks the answer of one. -/
-def Solver.recallStages (s : Solver) (r : Request) : IO (Option (Answer × Nat)) :=
-  ((askStages (m := StateT Nat (OptionT IO)) (fun k => do modify (· + 1); OptionT.mk (s.recall k)) r).run 0).run
+/-- How a question asked in stages comes out from the cache alone; none where the cache lacks the answer of one script. -/
+def Solver.recallStages (s : Solver) (r : Request) : IO (Option Answer) :=
+  (askStages (fun k => OptionT.mk (s.recall k)) r).run
 
 namespace QuestionEnv
 variable (q : QuestionEnv)

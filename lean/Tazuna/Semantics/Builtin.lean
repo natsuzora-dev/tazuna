@@ -68,7 +68,6 @@ def Ty.ofPick {a : Ty} : Except PickFailure (a.den T) → (Ty.result a .pickErro
   | .error .empty => Ty.error (e := .pickError) (.inl ())
   | .error .tie => Ty.error (e := .pickError) (.inr (.inl ()))
 
-
 theorem Prim.structureFreeOf {p : Prim} {args : List Ty} (h : p.ok T args = true) (hp : p.sig.structureFreeArgs = true) :
     ∀ t ∈ args, t.isStructureFree T = true := by
   exact (Prim.ok_iff.1 h).2.2 hp
@@ -87,10 +86,6 @@ abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree T = true)
 abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree T = true) (k : Nat) (x : ((Ty.param k).inst args).den0 T) :
     ((Ty.param k).inst args).den T :=
   Ty.up _ ((Ty.isStructureFree_inst h (.param k)).trans rfl) x
-
-def Ty.toOption {t : Ty} : (Ty.option t).den T → Option (t.den T)
-  | .inl (x, ()) => Option.some x
-  | .inr _ => Option.none
 
 def topicOwner (topics : List (String × HandleName × Ty)) (name : HandleName) (t : Ty) : Option String :=
   (topics.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
@@ -254,18 +249,17 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
     .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse (Prim.comparableOf h rfl))
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, ref := pl }
-  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, ref := pl }
-  | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
+  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, scopes, ()) => { scopes, resourceLimit, tryLimit, ref := pl }
+  | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, ()) =>
     let v : { v : ServiceDecl T // v.data = (Ty.param 0).inst args } := v
     let b : Int × List (NodeRef ⊕ BoundV T Int ((Ty.param 0).inst args)) × NodeRef := b
     let ex : ExploreV T Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
-      notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
-      advances := ex.advances, values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref, searchRef := sr.2 }
+      notCollections := b.2.1.filterMap Sum.getLeft?,
+      advances := ex.advances, values := ex.values, valuesExcept := ex.valuesExcept, ref := pl, boundsRef := b.2.2, exploreRef := ex.ref }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
   | .explore, ⟨pl, _⟩, _, _ => fun (advances, vs, except, ()) =>
     { advances, values := vs, valuesExcept := except, ref := pl }
-  | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
   | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩
   | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
@@ -275,9 +269,6 @@ def Prim.den (T : Signatures) : (p : Prim) → PrimAt p → (args : List Ty) →
     ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) pl⟩
   | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
-  | .budgets, ⟨pl, _⟩, _, _ => fun (questions, states, stepsRun, ()) =>
-    let limit (m : Measure) (n : (Ty.option .int).den T) : List (BudgetV Int) := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
-    limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
     .inr { of := .instances m.name m.key m.state, maxItems := most, ref := pl }

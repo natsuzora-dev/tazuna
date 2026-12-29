@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 import tazuna/duration
 
@@ -52,40 +51,25 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 0,
-    try_limit: 0,
-    budgets: tazuna.budgets(
-      questions: option.Some(-1),
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: -1, except: []),
-        explore: tazuna.explore(
-          advances: [duration.milliseconds(5), duration.milliseconds(0)],
-          values: tazuna.values(
-            ints: [],
-            strings: [],
-            dates: [],
-            outside_ids: -1,
-          ),
-          except: [
-            tazuna.values_for(
-              of: tazuna.command_input(add()),
-              values: tazuna.values(
-                ints: [1],
-                strings: [],
-                dates: [],
-                outside_ids: -2,
-              ),
+  tazuna.model(resource_limit: 0, try_limit: 0, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: -1, except: []),
+      explore: tazuna.explore(
+        advances: [duration.milliseconds(5), duration.milliseconds(0)],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: -1),
+        except: [
+          tazuna.values_for(
+            of: tazuna.command_input(add()),
+            values: tazuna.values(
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: -2,
             ),
-          ],
-        ),
-        search: tazuna.search(max_steps: 0),
+          ),
+        ],
       ),
-    ],
-  )
+    ),
+  ])
 }

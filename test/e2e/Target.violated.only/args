@@ -1,0 +1,2 @@
+explore m --model model --only alpha/properties
+explore m --model model --only beta/properties

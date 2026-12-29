@@ -1,5 +1,6 @@
 import Tazuna.Smt.Facts
-import Tazuna.Smt.StrCodeThm
+import Tazuna.Smt.StrCode
+import Tazuna.Smt.Script
 
 /-! The question z3 is sent: some terms of a table, where each place they read is a variable of its own, and so is each string's
 code. -/

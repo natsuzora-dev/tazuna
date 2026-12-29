@@ -11,4 +11,3 @@ event with a cascade of 1: 1952/4355/12029/38849
 event with a cascade at 3 slots (bound, not slots): 4704/8180/15708/33068
 clock whose timers queue own commands (bound 2): 2338/5621/16315/54263
 re-shared chain (levels, not slots): 14/20/32/56
-unrolled run of sum (depth, not slots): 4714/11163/24071/49887

@@ -1,0 +1,91 @@
+import gleam/option
+import tazuna
+import tazuna/duration
+
+pub type Data {
+  Data(total: Int)
+}
+
+pub type Event {
+  Added(amount: Int)
+}
+
+pub type Caller {
+  User
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+        except: [],
+      ),
+    ),
+  ])
+}
+
+fn counter() -> tazuna.Service(Data) {
+  tazuna.service(
+    name: "counter",
+    initial: Data(total: 0),
+    apply: apply,
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
+    machines: [],
+    reactions: [],
+    invariants: invariants(),
+    deadlines: [a_big_add_is_followed_by_a_one()],
+    cascade_limit: 1,
+  )
+}
+
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
+  case event {
+    Added(n) -> Data(total: data.total + n)
+  }
+}
+
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
+  tazuna.command(
+    callers: tazuna.outside(User, []),
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
+    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
+      }),
+    ],
+  )
+}
+
+fn invariants() -> List(tazuna.Rule(Data)) {
+  [tazuna.rule("under_a_million", fn(data: Data) { data.total < 1_000_000 })]
+}
+
+fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(event: Event) {
+      case event {
+        Added(n) -> n > 10
+      }
+    },
+    then: fn(_trigger: Event, event: Event) {
+      case event {
+        Added(n) -> n == 1
+      }
+    },
+    within: duration.milliseconds(5),
+    at: fn(_data: Data, _trigger: Event) { option.None },
+  )
+}

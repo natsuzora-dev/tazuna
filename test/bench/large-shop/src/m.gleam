@@ -5,7 +5,6 @@
 //// is a bench: nothing here is a tutorial, and it shares no code with the
 //// sample.
 
-import gleam/option
 import shop/carrier
 import shop/catalog/service as catalog_service
 import shop/inventory/service as inventory_service
@@ -36,20 +35,11 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      orders_service.scope(),
-      inventory_service.scope(),
-      payments_service.scope(),
-      shipping_service.scope(),
-      catalog_service.scope(),
-    ],
-  )
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    orders_service.scope(),
+    inventory_service.scope(),
+    payments_service.scope(),
+    shipping_service.scope(),
+    catalog_service.scope(),
+  ])
 }

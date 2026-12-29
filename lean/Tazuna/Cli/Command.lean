@@ -46,20 +46,11 @@ def Given.set (g : Given) : (flag : Flag) → (value : String) → Option Given
   | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { g with opts.jobs := ⟨j, h⟩ } else none
   | .seed, n => n.toNat?.bind fun s => if s < UInt64.size then some { g with seed := s.toUInt64 } else none
 
-/-- The last stage a command runs: `prove`, `explore` and `search` each run the stages up to their own. explore and
-search write their traces in `examples/generated`, which no argument names. -/
-inductive Route where
-  | prove
-  | explore
-  | search
-deriving DecidableEq
-
-ctor_names Route
-
 inductive SpecCommand where
   | check
   | verify (dir model : String)
-  | staged (route : Route) (model : String) (opts : Options)
+  | prove (model : String) (opts : Options)
+  | explore (model : String) (opts : Options)
   | generate (model : String) (seed : UInt64)
 
 /-- What a command line asks for. A command that reads a spec takes the spec's root module first; the launcher converts
@@ -82,9 +73,9 @@ def words : List Word :=
   [{ name := "check", args := ["<root>"], build := fun a _ _ => some (.onSpec a[0] .check) },
     { name := "verify", args := ["<root>", "<traces-dir>"], flags := [.model],
       build := fun a _ g => (.onSpec a[0] <| .verify a[1] ·) <$> g.model }] ++
-  [Route.prove, .explore, .search].map (fun r =>
-    { name := r.ctorName, args := ["<root>"], flags := [.model, .only, .jobs],
-      build := fun a _ g => (.onSpec a[0] <| .staged r · g.opts) <$> g.model }) ++
+  [("prove", SpecCommand.prove), ("explore", .explore)].map (fun (name, command) =>
+    { name, args := ["<root>"], flags := [.model, .only, .jobs],
+      build := fun a _ g => (.onSpec a[0] <| command · g.opts) <$> g.model }) ++
   [{ name := "generate", args := ["<root>"], flags := [.model, .seed],
       build := fun a _ g => (.onSpec a[0] <| .generate · g.seed) <$> g.model },
     { name := "explain", args := [], optional := some "<kind>", build := fun _ kind _ => some (.explain kind) }]

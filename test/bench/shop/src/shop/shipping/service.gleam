@@ -540,7 +540,7 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Deadline
   )
 }
 
-/// How far prove, explore and search look in this service.
+/// How far prove and explore look in this service.
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
@@ -607,6 +607,5 @@ pub fn scope() -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(max_steps: 4),
   )
 }

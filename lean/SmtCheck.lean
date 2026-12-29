@@ -9,9 +9,9 @@ def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withT
   try f dir finally IO.Process.setCurrentDir cwd
 
 def Tazuna.Smt.Solver.runScript (s : Solver) (script : AnyScript) : IO Answer := do
-  let p := script.2.written s.header
-  match ← s.runText p.parts.text with
-  | .ok out => return (Answer.parse out p.script.shows).named p.names.back
+  let q := script.2.keyed s.header
+  match ← s.runText (q.text ()) with
+  | .ok out => return (Answer.parse out q.shows).named q.names.back
   | .error a => return a
 
 def Tazuna.Smt.Solver.run (s : Solver) (script : TreeScript) : IO Answer := do s.runScript (← IO.ofExcept script.toScript)
@@ -392,18 +392,15 @@ def ownKindsCheck (s : Steps) : IO Bool := do
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ => (reshared depth).map fun ⟨t, s⟩ =>
     ((s.written []).printed.scope.defs.size,
-      ((s.written []).absPrefix [] (t.litsAdd .empty s.asserts s.valid).sorted).isSome,
       s.asserts.map t.foldsFalse, s.asserts.map (t.denOf rowModel ·.id) == [.bool true])
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
     IO.println "smt-check: re-shared chain: did not finish in 30 s (a node read once per use?)"
     return none
-  let (defs, abs, constant, valued) ← IO.ofExcept task.get
+  let (defs, constant, valued) ← IO.ofExcept task.get
   if defs != depth + 1 then
     IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth + 1}"; return some false
-  if !abs then
-    IO.println "smt-check: re-shared chain: no abstract variant"; return some false
   if constant != [false] then
     IO.println "smt-check: re-shared chain: the constant check calls an assertion over a variable false"; return some false
   if !valued then
@@ -458,70 +455,69 @@ def standIn (solver : Solver) (dir : System.FilePath) (name script : String) : I
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
   return { solver with z3 }
 
-/-- A stand-in that prints `reply` for a script holding `not` and a sat model otherwise. -/
-def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) : IO Solver :=
-  standIn solver dir name s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
-    else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
-
-def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
-  let header := solver.header
-  let abs ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0], shows := [0] } : TreeScript).keyed header)
-  let conf ← IO.ofExcept (({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : TreeScript).keyed header)
-  let mut ok := true
-  let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
-  let asked (s : Solver) (abs : Keyed) : IO (Option Answer) := overApprox s.runKeyed [] [.bool] [] abs (fun _ => conf)
-  match ← asked crashed conf with
-  | some (.failed _) => pure ()
-  | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
-  match ← asked crashed abs with
-  | some (.failed _) => pure ()
-  | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
-  let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
-  match ← memout.runKeyed conf with
-  | .solverUnknown .other =>
-    if ← (Dir.BuildFile.answer memout.z3.digest (.of conf.key)).place.path.pathExists then
-      IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
-  | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
-  return ok
-
 /-- The question whether `g` can hold of a string. -/
 def ofString (header : List String) {t : TermTable} (g : TmIn t .bool) : Request :=
   let σ : {σ : Sorts // σ = .of [] [.str]} := ⟨_, rfl⟩
   .of (σ := σ) header (Thunk.mk fun _ => Context.of (.start _ t) [] [] nofun nofun)
     ⟨[], [.str], [.str], .of t ⟨[], [g.tm], fun _ h => List.mem_singleton.1 h ▸ g.valid⟩⟩ [] _ (.refl t) ⟨rfl, rfl, rfl⟩
 
-/-- `Solver.recallStages` gives a question's answer and count of scripts as asking it did, of a question whose first answer
-has values that do not hold too. Where an answer file is damaged or missing it gives none, and asking again writes a damaged file anew. -/
-def recallCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
+/-- Asks in stages, and counts the scripts. -/
+def askCounting (solver : Solver) (r : Request) : IO (Answer × Nat) :=
+  (askStages (m := StateT Nat IO) (fun k => do modify (· + 1); solver.runKeyed k) r).run 0
+
+/-- z3 first chooses the lengths itself, so it says that the empty string may be as long as three. -/
+def emptyAndLong (header : List String) : Request :=
   let s := G.var (t := .empty) .str 0
   let empty := G.str (t := s.tab) default
   let isEmpty := G.eq (s.val.lift empty.le) empty.val
   let len := G.len (s.val.lift (empty.le.trans isEmpty.le))
   let three := G.int (t := len.tab) 3
   let long := G.eq (len.val.lift three.le) three.val
-  let both := G.and (isEmpty.val.lift (len.le.trans (three.le.trans long.le))) long.val
+  ofString header (G.and (isEmpty.val.lift (len.le.trans (three.le.trans long.le))) long.val).val
+
+/-- Output that does not read as an answer ends the question at its first script, and an unknown whose reason depends on the
+machine is not kept. -/
+def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
+  let printing (name reply : String) := standIn solver dir name s!"#!/bin/sh\nprintf '{reply}'\n"
+  let mut ok := true
+  match ← askCounting (← printing "crashed" "Segmentation fault\\n") (emptyAndLong solver.header) with
+  | (.failed _, 1) => pure ()
+  | (a, n) => IO.println s!"smt-check: fail closed: a crash came to {repr a} after {n} scripts"; ok := false
+  let memout ← printing "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
+  let q ← IO.ofExcept (({ vars := [.bool], asserts := [.var 0], shows := [0] } : TreeScript).keyed solver.header)
+  match ← memout.runKeyed q with
+  | .solverUnknown .other =>
+    if ← (Dir.BuildFile.answer memout.z3.digest (.of q.key)).place.path.pathExists then
+      IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
+  | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
+  return ok
+
+/-- `Solver.recallStages` gives a question's answer as asking it did, of a question whose first answer has values that do
+not hold too. Where an answer file is damaged or missing it gives none, and asking again writes a damaged file anew. -/
+def recallCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
+  let s := G.var (t := .empty) .str 0
+  let empty := G.str (t := s.tab) default
+  let isEmpty := G.eq (s.val.lift empty.le) empty.val
+  let three := G.int (t := isEmpty.tab) 3
   let no := G.lt three.val three.val
   let ask {t : TermTable} (g : TmIn t .bool) := ofString solver.header g
-  -- z3 first chooses the lengths itself, so it says that the empty string may be as long as three.
-  let questions := [(ask isEmpty.val, "sat", 1), (ask no.val, "unsat", 1), (ask both.val, "unsat", 2)]
+  let questions := [(ask isEmpty.val, "sat", 1), (ask no.val, "unsat", 1), (emptyAndLong solver.header, "unsat", 2)]
   let cache := Dir.BuildFile.scripts.place.path.withFileName "prove-cache"
   let readBack := solver.recallStages
-  let askAsIs := askStages solver.runKeyed
+  let askAsIs := askCounting solver
   let mut ok := true
   for (q, want, scripts) in questions do
     unless (← readBack q).isNone do IO.println s!"smt-check: recall: {want} before it was asked"; ok := false
-    let before ← solver.scripts.get
-    let a ← askAsIs q
-    let asked := (← solver.scripts.get) - before
+    let (a, asked) ← askAsIs q
     unless asked == scripts do IO.println s!"smt-check: recall: {want} asked {asked} scripts"; ok := false
     unless (match a with | .sat _ => "sat" | .unsat => "unsat" | _ => "") == want do IO.println s!"smt-check: recall: {want} answered {repr a}"; ok := false
-    unless reprStr (← readBack q) == reprStr (some (a, asked)) do
+    unless reprStr (← readBack q) == reprStr (some a) do
       IO.println s!"smt-check: recall: {want} read back otherwise"; ok := false
     for (damage, bytes) in [("cut short", "sat".toUTF8), ("not UTF-8", ⟨#[0xFF]⟩)] do
       for file in ← cache.walkDir do
         unless ← file.isDir do IO.FS.writeBinFile file bytes
       unless (← readBack q).isNone do IO.println s!"smt-check: recall: {want} from a file {damage}"; ok := false
-      let again ← askAsIs q
+      let (again, _) ← askAsIs q
       unless reprStr again == reprStr a && (← readBack q).isSome do
         IO.println s!"smt-check: recall: {want} asked over a file {damage} came to {repr again}"; ok := false
     IO.FS.removeDirAll cache

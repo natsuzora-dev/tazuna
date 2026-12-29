@@ -358,7 +358,6 @@ def BoundV.toNat {d : Ty} (c : BoundV T Int d) : BoundV T Nat d := { c with maxI
 structure BoundsV (T : Signatures) (N : Type) (d : Ty) where
   maxItems : N
   except : List (BoundV T N d)
-  maxSteps : N
 
 /-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
 otherwise only the call, for `Illegal.boundField`. -/
@@ -426,12 +425,10 @@ structure ScopeV (T : Signatures) (N : Type) where
   advances : List Int
   values : ValuesV N
   valuesExcept : List (ValuesForV T N)
-  maxSteps : N
-  /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
+  /-- Where the model writes the scope, its `bounds` and its `explore`. -/
   ref : NodeRef
   boundsRef : NodeRef
   exploreRef : NodeRef
-  searchRef : NodeRef
 
 structure ServiceTys where
   data : Ty
@@ -618,40 +615,21 @@ theorem UnresolvedSpec.mem_resolve {s : UnresolvedSpec T} {h : ∀ v ∈ s.servi
   obtain ⟨u, hu, rfl⟩ := List.mem_pmap.1 hv
   exact ⟨u, hu, rfl⟩
 
-inductive Measure where
-  | questions | states | stepsRun
-deriving DecidableEq
-
-enum_table Measure
-
-def Measure.dslName : Measure → String
-  | .questions => "questions"
-  | .states => "states"
-  | .stepsRun => "steps_run"
-
-structure BudgetV (N : Type) where
-  measure : Measure
-  limit : N
-  ref : NodeRef
-
 structure ModelV (T : Signatures) (N : Type) where
   scopes : List (ScopeV T N)
   resourceLimit : N
   tryLimit : N
-  budgets : List (BudgetV N)
   ref : NodeRef
 
 def ScopeV.toNat (sc : ScopeV T Int) : ScopeV T Nat :=
-  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat,
-            maxSteps := sc.maxSteps.toNat }
+  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat }
 
 def ModelV.toNat (m : ModelV T Int) : ModelV T Nat :=
-  { m with scopes := m.scopes.map ScopeV.toNat, resourceLimit := m.resourceLimit.toNat, tryLimit := m.tryLimit.toNat,
-           budgets := m.budgets.map fun b => { b with limit := b.limit.toNat } }
+  { m with scopes := m.scopes.map ScopeV.toNat, resourceLimit := m.resourceLimit.toNat, tryLimit := m.tryLimit.toNat }
 
 /-- The scope's bounds, of a data type its own is. -/
 def ScopeV.boundsAt {N : Type} (sc : ScopeV T N) {d : Ty} (h : sc.data = d) : BoundsV T N d :=
-  { maxItems := sc.maxItems, except := h ▸ sc.except, maxSteps := sc.maxSteps }
+  { maxItems := sc.maxItems, except := h ▸ sc.except }
 
 
 def Dsl.val (T : Signatures) : Dsl → List Ty → Carrier
@@ -682,10 +660,8 @@ def Dsl.val (T : Signatures) : Dsl → List Ty → Carrier
       | .model, _ => ModelV T Int
       | .scope, _ => ScopeV T Int
       | .explore, _ => ExploreV T Int
-      | .search, _ => Int × NodeRef
       | .values, _ => ValuesV Int
       | .valuesFor, _ => ValuesForV T Int
-      | .budgets, _ => List (BudgetV Int)
       | .bounds, [r] => Int × List (NodeRef ⊕ BoundV T Int r) × NodeRef
       | .bound, [r] => NodeRef ⊕ BoundV T Int r
       | .deadline, [r, e] => DeadlineV T Int r e

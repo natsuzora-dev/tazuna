@@ -254,12 +254,12 @@ def InputAsked.of (solver : Solver) (sv : CheckedService c) (o : Only sv.v) (inp
   return {
     step
     faults := ← (questionsOf sv.L sv.v sv.senv inp a).2.mapM fun q => return ⟨q.target, ← Kept.make _ fun _ =>
-      if q.goalFalse then pure (.known 0 .unsat) else Asked.of solver (a.toQuestionEnv.request solver.header shared q.request)⟩
+      if q.goalFalse then pure (.known .unsat) else Asked.of solver (a.toQuestionEnv.request solver.header shared q.request)⟩
     deadlines := ← PerItem.makeA _ fun j _ => Kept.make _ fun _ => do
       let qs := sv.deadlineQuestions inp j a rfl
       return (← Asked.of solver (qs.bound.request solver.header shared), ← Asked.of solver (qs.target.request solver.header shared))
     shows := ← (PerItem.ofList _ _ (showsGoals_length o.shown.1 inp a)).mapA fun
-      | _, none => pure (.known 0 .unsat)
+      | _, none => pure (.known .unsat)
       | _, some r => Asked.of solver (a.toQuestionEnv.goalRequest solver.header shared r) }
 
 def InputAsked.read {inp : SymInput sv.lf sv.senv.nT} (x : InputAsked sv o inp) : Batch (InputRead sv o inp) :=
@@ -562,44 +562,11 @@ inductive ProveVerdict (T : Ir.Program) (t : Target) where
   /-- prove did not show the behavior target `t` unreachable. -/
   | notUnreachable (h : (t matches .behavior _) = true)
 
-/-- The stage that judges the target after prove. A target prove judges by input kinds' proofs goes on only with a
-verdict that leaves it open (`Target.route_open`). -/
-def _root_.Tazuna.Ir.Target.route : (t : Target) → Option (ProveVerdict T t) → Route
-  | _, some (.proved ..) | _, some (.unreachable ..) => .prove
-  | _, some (.withinBounds ..) | _, some (.unreachableWithinBounds ..) => .explore
-  | t, some (.unproved ..) | t, some (.undecided ..) => searched t
-  | _, some (.notUnreachable _) => .search
-  | .fault _, none | .deadline _, none => .prove
-  | .behavior _, none => .search
-where
-  /-- Where a target prove leaves open goes on: a run that breaks a fault or reaches a behavior is searched for, and a
-  deadline's verdict is explore's. -/
-  searched : Target → Route
-    | .fault _ | .behavior _ => .search
-    | .deadline _ => .explore
-
-/-- Whether prove's verdict leaves the target open: all but a verdict at any depth, within the bounds included, whose
-later lines speak within them too. -/
+/-- Whether prove's verdict leaves the target to explore: all but a verdict at any depth. A verdict within the bounds
+does too, whose steps past them prove says nothing of. -/
 def ProveVerdict.open {t : Target} : ProveVerdict T t → Bool
   | .proved .. | .unreachable .. => false
   | _ => true
-
-theorem Target.route_open {t : Target} {v : Option (ProveVerdict T t)} (hs : t.stepped = true) (h : t.route v ≠ .prove) :
-    ∃ p, v = some p ∧ p.open = true := by
-  cases t <;> simp [Target.stepped] at hs <;> rcases v with _ | p <;> simp [Target.route] at h ⊢ <;>
-    cases p <;> simp_all [ProveVerdict.open]
-
-theorem Target.route_search {t : Target} {v : Option (ProveVerdict T t)} (h : t.route v = .search) :
-    ∀ n, t ≠ .deadline n := by
-  cases t with
-  | fault _ | behavior _ => simp
-  | deadline _ =>
-    exfalso
-    rcases v with _ | p
-    · simp [Target.route] at h
-    · cases p with
-      | notUnreachable hb | unreachable hb _ _ | unreachableWithinBounds hb _ _ _ => cases hb
-      | _ => simp [Target.route, Target.route.searched] at h
 
 /-- prove's verdict on `t` with the assumptions its verdict at any depth or within the bounds rests on: a property's
 the invariants it took and the timers' firing, an output kind's the runs that fault nowhere. -/
@@ -610,56 +577,21 @@ structure ProveEnd (T : Ir.Program) (t : Target) where
 def ProveEnd.of {t : Target} (firing : List Assumed) (unproved : List Target) (v : ProveVerdict T t) : ProveEnd T t :=
   ⟨v, if t.stepped then targetAssumes firing unproved t else deadAssumes firing⟩
 
-/-- What explore or search gave a target: a run it found, with the fault its last step ends in for a target a fault
-breaks; how far it looked and found none; or, for search, a question with no answer. -/
-inductive Later (t : Target) where
-  | met (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
-  | looked (l : LineOf.Looked)
-  | opened (o : (LineOf.Open))
+/-- What explore came to on a target: a run that shows it, with the fault its last step ends in for a target a fault
+breaks; or none in so many turns. -/
+inductive ExploreEnd (t : Target) where
+  | met (trace : TraceFile) (steps : Nat) (fault : t.MetFault)
+  | missed (turns : Nat)
 
-def Later.looked? {t : Target} : Later t → Option LineOf.Looked
-  | .looked l => some l
-  | _ => none
-
-def Later.opened? {t : Target} : Later t → Option (LineOf.Open)
-  | .opened o => some o
-  | _ => none
-
-/-- Where a target is in the stage flow of docs/guarantees.md ("Three stages answer one question per target"): the
-stage that ended it or the one that judges it next, with what the stages before gave it. -/
-inductive Flow (T : Ir.Program) (t : Target) where
-  /-- `--only` leaves the target out, so no stage judges it. -/
-  | omitted
-  /-- prove's verdict settles the target. -/
-  | settled (p : ProveEnd T t) (h : t.route (some p.verdict) = .prove)
-  /-- explore judges the target next, as prove's verdict does not settle it. -/
-  | toExplore (p : ProveEnd T t) (h : t.route (some p.verdict) ≠ .prove)
-  /-- What explore gave ends the target. -/
-  | explored (p : ProveEnd T t) (e : Later t)
-  /-- explore met no run of the target, which search judges next. -/
-  | toSearch (p : ProveEnd T t) (h : t.route (some p.verdict) = .search) (e : Later t)
-  /-- What search gave ends the target. -/
-  | searched (p : ProveEnd T t) (e s : Later t)
-
-def Flow.prove? {t : Target} : Flow T t → Option (ProveEnd T t)
-  | .omitted => none
-  | .settled p _ | .toExplore p _ | .explored p _ | .toSearch p .. | .searched p .. => some p
-
-/-- What explore and search gave the target, in their order. -/
-def Flow.later {t : Target} : Flow T t → List (Later t)
-  | .omitted | .settled .. | .toExplore .. => []
-  | .explored _ e | .toSearch _ _ e => [e]
-  | .searched _ e s => [e, s]
-
-/-- Where prove's verdict on a target `--only` keeps puts it: settled, or on to explore. -/
-def Flow.ofEnd {t : Target} (p : ProveEnd T t) : Flow T t :=
-  if h : t.route (some p.verdict) = .prove then .settled p h else .toExplore p h
+/-- What the command came to on a target: prove's verdict, and what explore came to where it looked, which it does only
+where that verdict leaves the target open. -/
+inductive Judgment (T : Ir.Program) (t : Target) where
+  | proved (p : ProveEnd T t)
+  | explored (p : ProveEnd T t) (h : p.verdict.open = true) (e : ExploreEnd t)
 
 structure JudgedTarget (v : ServiceV T) extends Aimed v where
-  flow : Flow T target
-  /-- The test input file the target's line names, under examples/generated, with the trace it holds: written as the
-  line is printed, so a run that stops before the line leaves no file of it. -/
-  testInput : Option (String × TraceFile) := none
+  /-- None where `--only` leaves the target out. -/
+  judgment? : Option (Judgment T target)
 
 structure ServiceTargets (c : CheckedSpec T W) where
   sv : CheckedService c
@@ -672,16 +604,12 @@ structure Session where
   cm : CheckedModel checked.spec
   opts : Options
   solver : Solver
-  /-- The last stage the command runs: prove's own, explore's, or search's. -/
-  stages : Route
 
 abbrev Session.spec (r : Session) : SpecParts := r.checked.spec
 
 abbrev Session.name (r : Session) : String := r.cm.name
 
 abbrev Session.program (r : Session) : Ir.Program := r.spec.load.program
-
-def Session.rm (r : Session) : SessionModel r.program := ⟨r.name, r.cm.model⟩
 
 structure Proven (c : CheckedSpec T W) where
   services : List (ServiceTargets c)
@@ -944,19 +872,19 @@ def Answered.unproved : List Target :=
 def Answered.safetyRun (unproved : List Target) : SafetyTarget r.sv.v → JudgedTarget r.sv.v
   | .fault g =>
     { toAimed := ⟨.fault g, ()⟩,
-      flow := if hw : r.o.keeps (.fault g) then
-        Flow.ofEnd (T := T) <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.faultEnd g hw
-      else .omitted }
+      judgment? := if hw : r.o.keeps (.fault g) then
+        some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.faultEnd g hw
+      else none }
   | .deadline j =>
     { toAimed := .ofDeadline j,
-      flow := if hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) then
-        Flow.ofEnd (T := T) <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.deadlineEnd j hw
-      else .omitted }
+      judgment? := if hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) then
+        some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.deadlineEnd j hw
+      else none }
 
 def Answered.behaviorEnd (g : BehaviorTarget) (hg : g ∈ r.o.shown.1) : ProveVerdict T (.behavior g) :=
   match h : r.read.behaviors.find g hg with
   | .model _ => .notUnreachable rfl
-  | .undecided u => .undecided ⟨[u.whole .prove], by simp⟩
+  | .undecided u => .undecided ⟨[u.whole], by simp⟩
   | .unsat =>
     have hq := r.o.not_byQuery hg
     have safe (t : r.Trusted) {F : Prop} (hF : F → r.read.boundsUnsat = true) :
@@ -970,10 +898,10 @@ def Answered.behaviorEnd (g : BehaviorTarget) (hg : g ∈ r.o.shown.1) : ProveVe
 
 def Answered.behaviorRun (unproved : List Target) (g : BehaviorTarget) : JudgedTarget r.sv.v :=
   { toAimed := ⟨.behavior g, ()⟩,
-    flow := if r.o.keeps (.behavior g) then
-      Flow.ofEnd <| ProveEnd.of r.sv.v.timerAssumptions unproved <|
+    judgment? := if r.o.keeps (.behavior g) then
+      some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <|
         if hg : g ∈ r.o.shown.1 then r.behaviorEnd g hg else .notUnreachable rfl
-      else .omitted }
+      else none }
 
 end
 

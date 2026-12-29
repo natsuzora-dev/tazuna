@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs a sample's README as a user does, in its spec directory, and fails when the spec or its examples/generated/ have
-# fallen behind: the README's check, then its search, which must write examples/generated/ byte for byte and exit 0, as
+# fallen behind: the README's check, then its explore, which must write examples/generated/ byte for byte and exit 0, as
 # each sample's README says: every target settled or not found. The directory is restored on exit, so a local run leaves
-# the tree as it was. Each command's lines are kept in <out directory>, as check.jsonl and search.jsonl.
+# the tree as it was. Each command's lines are kept in <out directory>, as check.jsonl and explore.jsonl.
 # Usage: scripts/check-sample <README> <spec directory> <out directory>
 # Needs a tazuna the spec's gleam.toml resolves, with TAZUNA_ENGINE set to a built engine unless it fetches one.
 set -eu
@@ -17,7 +17,7 @@ readme_command() {
   echo "$line"
 }
 check=$(readme_command 'check [a-z_]*')
-search=$(readme_command 'search [a-z_]*\( .*\)\{0,1\}')
+explore=$(readme_command 'explore [a-z_]*\( .*\)\{0,1\}')
 examples=examples/generated
 kept=$(mktemp -d)
 restore() {
@@ -27,6 +27,6 @@ restore() {
 trap restore EXIT
 sh -c "$check" >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
 mv "$examples" "$kept/examples"
-sh -c "$search" >"$out/search.jsonl" || { cat "$out/search.jsonl"; echo "search exited non-zero, not 0 as the README says"; exit 1; }
+sh -c "$explore" >"$out/explore.jsonl" || { cat "$out/explore.jsonl"; echo "explore exited non-zero, not 0 as the README says"; exit 1; }
 diff -r "$kept/examples" "$examples" ||
-  { echo "$PWD/$examples is stale. Run: rm -r $examples && $search"; exit 1; }
+  { echo "$PWD/$examples is stale. Run: rm -r $examples && $explore"; exit 1; }

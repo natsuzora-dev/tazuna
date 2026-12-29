@@ -144,9 +144,7 @@ section
 variable (v : ServiceV T) (g : BehaviorTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
-run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
-`(div a 0)`, `(mod a 0)`, a declared function and a selector on a value of another constructor as fixed defaults,
-where z3 picks its own values. -/
+run in Lean. A written trace rests on this replay (`reach_trace`). -/
 def lastHits [Runnable v] (xs : List (Input v)) : Bool :=
   match xs.getLast? with
   | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g

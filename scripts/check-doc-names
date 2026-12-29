@@ -1,32 +1,34 @@
 #!/bin/sh
-# Fails when a Markdown file names something tazuna does not have, so a rename cannot leave the docs behind: a command
-# or flag the engine's usage does not list, a kind of output line `explain` does not list, a function of a tazuna module
-# that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, an exit code `explain` does not
-# give the kind the same line names, any other identifier in backticks that no file but Markdown holds, or a link to a
-# file or heading the repository does not have. A link into this repository on GitHub must name the tag of the package's
-# version, which the release cuts from this tree, so it is checked against the working tree. The changelog's first
-# versioned entry, below any [Unreleased], is the package's version, and any other x.y.z in Markdown is that version,
-# the Gleam floor, or one the docs name on purpose: the last TypeScript release.
+# Fails when a Markdown file but the changelog, which names what a version took away, names something tazuna does not
+# have, so a rename cannot leave the docs behind: a command or flag the engine's usage does not list, a kind of output
+# line `explain` does not list, a function of a tazuna module that module does not define, a group of kinds (`Prove.*`)
+# `explain` has no kind of, an exit code `explain` does not give the kind the same line names, any other identifier in
+# backticks that no file but Markdown holds, or a link to a file or heading the repository does not have. A link into
+# this repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
+# checked against the working tree. The changelog's first versioned entry, below any [Unreleased], is the package's
+# version, and any other x.y.z in Markdown is that version, the Gleam floor, or one the docs name on purpose: the last
+# TypeScript release.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
 kinds=$("$1" explain | sed 's/.*"explained":"\([^"]*\)".*/\1/')
 usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
 docs=$(git ls-files '*.md')
-[ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$docs" ] ||
+current=$(git ls-files '*.md' ':!gleam/CHANGELOG.md')
+[ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$current" ] ||
   { echo "check-doc-names: $1 printed no kinds or no usage, or git lists no Markdown file"; exit 1; }
 bad=""
 
-for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $docs | sed 's/.* //' | sort -u); do
+for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $current | sed 's/.* //' | sort -u); do
   printf '%s\n' "$usage" | tr '|' '\n' | grep -q "^ *$command " || bad="$bad
 command $command"
 done
-for flag in $(grep -h 'tazuna -- ' $docs | grep -o -- ' --[a-z][a-z-]*' | sort -u) $(grep -ho '`--[a-z][a-z-]*' $docs | tr -d '`' | sort -u); do
+for flag in $(grep -h 'tazuna -- ' $current | grep -o -- ' --[a-z][a-z-]*' | sort -u) $(grep -ho '`--[a-z][a-z-]*' $current | tr -d '`' | sort -u); do
   case "$usage" in *"[$flag "* | *" $flag "*) ;; *) bad="$bad
 flag $flag" ;; esac
 done
 
-names=$(grep -ho '`[A-Za-z_][A-Za-z0-9_.]*\(()\)\{0,1\}`' $docs | tr -d '`' | sed 's/()$//' | sort -u)
+names=$(grep -ho '`[A-Za-z_][A-Za-z0-9_.]*\(()\)\{0,1\}`' $current | tr -d '`' | sed 's/()$//' | sort -u)
 groups=$(printf '%s\n' "$kinds" | sed 's/\..*//' | sort -u)
 modules=$(git ls-files 'gleam/src/tazuna/*.gleam' | sed 's|.*/||; s|\.gleam$||')
 for name in $names; do
@@ -46,7 +48,7 @@ name $name"
   fi
 done
 
-for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $docs | tr -d '`' | sed 's/\.\*$//' | sort -u); do
+for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $current | tr -d '`' | sed 's/\.\*$//' | sort -u); do
   printf '%s\n' "$groups" | grep -qx "$group" || bad="$bad
 group $group.*"
 done
@@ -54,7 +56,7 @@ done
 # A line that states one exit code, as in "`Target.undecided`, which exits 2", states the exit of
 # each kind it names.
 codes=$("$1" explain | sed -n 's/.*"exit":\([0-9]*\),"explained":"\([^"]*\)".*/\2 \1/p')
-claims=$(grep -hE 'exits? [0-9]' $docs | grep '`[A-Z][A-Za-z]*\.[A-Za-z]*`' || true)
+claims=$(grep -hE 'exits? [0-9]' $current | grep '`[A-Z][A-Za-z]*\.[A-Za-z]*`' || true)
 while IFS= read -r line; do
   stated=$(printf '%s\n' "$line" | grep -oE 'exits? [0-9]+' | sed 's/.* //' | sort -u)
   [ -n "$line" ] && [ "$(printf '%s\n' "$stated" | wc -l)" -eq 1 ] || continue

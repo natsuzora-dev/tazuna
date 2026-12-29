@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 
 pub type Data {
@@ -18,16 +17,9 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [scope(beta())],
-  )
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    scope(beta()),
+  ])
 }
 
 fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
@@ -39,7 +31,6 @@ fn scope(service: tazuna.Service(Data)) -> tazuna.Scope {
       values: tazuna.values(ints: [1], strings: [], dates: [], outside_ids: 0),
       except: [],
     ),
-    search: tazuna.search(max_steps: 5),
   )
 }
 

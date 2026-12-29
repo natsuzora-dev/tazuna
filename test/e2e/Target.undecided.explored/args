@@ -1,1 +1,3 @@
 explore m --model model --only counter/properties/invariant
+explore m --model model --only counter/properties/deadline.overshoot_undone
+explore m --model no_answer --only counter/properties/command.add

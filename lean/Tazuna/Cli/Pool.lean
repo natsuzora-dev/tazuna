@@ -10,7 +10,7 @@ def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
 /-- The solver pool: its workers' permits, which jobs take in the order they start, and the solver whose overrun stops
-it. A job that waits on another job's run waits only on one started before it, which took its permit first. -/
+it. -/
 structure Pool where
   permits : Std.Semaphore
   solver : Solver
@@ -24,17 +24,6 @@ def Pool.start {α : Type} (p : Pool) (run : IO α) : BaseIO (Task (Except IO.Er
       if ← p.solver.overran.get then throw (.userError overranMessage)
       run
     finally p.permits.release) permit.result!
-
-/-- Waits until `done` holds, and says whether it did. Where a question ran past the solver's safety net it is false:
-then no job starts after it, and the `System.error` line that says so is printed. -/
-def awaitPool (solver : Solver) (done : IO Bool) : CliM Bool := do
-  while !(← done) && !(← solver.overran.get) do
-    IO.sleep 20
-  if ← solver.overran.get then
-    solver.drain
-    emit (LineOf.systemError overranMessage)
-    return false
-  return true
 
 /-- Questions asked in order, as they stand: decided by the first that has a model or does not read, with no question
 after it asked; else open, with the first that has no answer (unknown, or a model Lean cannot read). -/
@@ -54,28 +43,26 @@ def Firsts.answer : Firsts → Smt.Answer
   | .decided a | .open (some a) => a
   | .open none => .unsat
 
-/-- A question with its answer and how many scripts that took, or as it is to be sent. -/
+/-- A question with its answer, or as it is to be sent. -/
 inductive Asked where
-  | known (scripts : Nat) (a : Smt.Answer)
+  | known (a : Smt.Answer)
   | send (r : Request)
 
 def Asked.of (solver : Solver) (r : Request) : IO Asked :=
-  return match ← solver.recallStages r with
-  | some (a, scripts) => .known scripts a
-  | none => .send r
+  return (← solver.recallStages r).elim (.send r) .known
 
 def askFirsts (solver : Solver) : List Asked → Firsts → IO Smt.Answer
   | [], f => pure f.answer
   | _, .decided a => pure a
   | q :: rest, f => do
     let a ← match q with
-      | .known scripts a => do solver.count scripts; pure a
+      | .known a => pure a
       | .send r => askStages solver.runKeyed r
     askFirsts solver rest (f.add a)
 
 def sends : List Asked → Firsts → Bool
   | [], _ | _, .decided _ => false
-  | .known _ a :: rest, f => sends rest (f.add a)
+  | .known a :: rest, f => sends rest (f.add a)
   | .send .. :: _, _ => true
 
 /-- Jobs of the solver pool with what their results make together: starting the batch starts its jobs in order, and
@@ -102,31 +89,18 @@ def Batch.first {α : Type} (qs : List Asked) (read : Smt.Answer → Except Stri
   let job := read <$> askFirsts p.solver qs (.open none)
   if sends qs (.open none) then p.start job else return .pure (← job.toBaseIO)⟩
 
-/-- The jobs, whose results make an array in their order. Each result joins the list of the results after it, which no
-other value holds: pushed onto the array of the results before it, which the batch's earlier task holds, it would copy
-that array. -/
-def Batch.all {α : Type} (js : Array (IO (Except String α))) : Batch (Array α) :=
-  List.toArray <$> js.foldr (fun j b => List.cons <$> Batch.one j <*> b) (pure [])
-
 /-- Runs the batch's jobs on `jobs` workers, and gives what they came to; none where a question ran past the solver's
-safety net (`awaitPool`) or an answer does not read. -/
+safety net, which starts no further job and prints the `System.error` line that says so, or an answer does not read. -/
 def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Batch α) : CliM (Option α) := do
   let t ← b.start ⟨← Std.Semaphore.new jobs.1, solver⟩
-  unless ← awaitPool solver (IO.hasFinished t) do return none
+  while !(← IO.hasFinished t) && !(← solver.overran.get) do
+    IO.sleep 20
+  if ← solver.overran.get then
+    solver.drain
+    emit (LineOf.systemError overranMessage)
+    return none
   match ← IO.ofExcept (← IO.wait t) with
   | .ok a => return some a
   | .error m => stop m
-
-def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
-  let rs ← ts.mapM fun t => (IO.wait t : IO _)
-  rs.mapM IO.ofExcept
-
-/-- `f ()` within one of the semaphore's permits. `f` is a function, so the work it does starts once the permit is
-taken: a value would be computed before the call. -/
-def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := do
-  IO.wait (← pool.acquire).result!
-  let a := f ()
-  pool.release
-  return a
 
 end Tazuna.Cli

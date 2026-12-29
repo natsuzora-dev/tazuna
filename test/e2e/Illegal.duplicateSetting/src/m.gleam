@@ -1,4 +1,3 @@
-import gleam/option
 import tazuna
 import tazuna/bag
 import tazuna/table
@@ -51,85 +50,65 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: tasks("tasks"),
-        bounds: tazuna.bounds(max_items: 3, except: [
-          tazuna.bound(of: task_table, max_items: 2),
-          tazuna.bound(of: fn(r: Data) { r.tasks }, max_items: 1),
-          tazuna.bound(of: fn(r: Data) { r.log }, max_items: 2),
-        ]),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: ["a"],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [
-            tazuna.values_for(
-              of: tazuna.command_input(add()),
-              values: tazuna.values(
-                ints: [],
-                strings: ["b"],
-                dates: [],
-                outside_ids: 0,
-              ),
-            ),
-            tazuna.values_for(
-              of: tazuna.command_input(add()),
-              values: tazuna.values(
-                ints: [],
-                strings: ["b"],
-                dates: [],
-                outside_ids: 0,
-              ),
-            ),
-          ],
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: tasks("tasks"),
+      bounds: tazuna.bounds(max_items: 3, except: [
+        tazuna.bound(of: task_table, max_items: 2),
+        tazuna.bound(of: fn(r: Data) { r.tasks }, max_items: 1),
+        tazuna.bound(of: fn(r: Data) { r.log }, max_items: 2),
+      ]),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(
+          ints: [],
+          strings: ["a"],
+          dates: [],
+          outside_ids: 0,
         ),
-        search: tazuna.search(max_steps: 5),
+        except: [
+          tazuna.values_for(
+            of: tazuna.command_input(add()),
+            values: tazuna.values(
+              ints: [],
+              strings: ["b"],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ),
+          tazuna.values_for(
+            of: tazuna.command_input(add()),
+            values: tazuna.values(
+              ints: [],
+              strings: ["b"],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ),
+        ],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 /// A model check passes, beside one it refuses: no subcommand runs the spec, even one that names this model.
 pub fn fine() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: tasks("tasks"),
-        bounds: tazuna.bounds(max_items: 2, except: []),
-        explore: tazuna.explore(
-          advances: [],
-          values: tazuna.values(
-            ints: [],
-            strings: ["a"],
-            dates: [],
-            outside_ids: 0,
-          ),
-          except: [],
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: tasks("tasks"),
+      bounds: tazuna.bounds(max_items: 2, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(
+          ints: [],
+          strings: ["a"],
+          dates: [],
+          outside_ids: 0,
         ),
-        search: tazuna.search(max_steps: 1),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn task_table(data: Data) -> table.Table(Int, String) {

@@ -97,11 +97,6 @@ def sterm : (n : NodeF STerm) → n.call? = none → STerm
   | app f as, _ => .app f.num as.toList
   | call .., h => absurd h (by simp [call?])
 
-@[simp] theorem leafTerm_map {κ κ' : Type} (f : κ → κ') (n : NodeF κ) : (n.map f).leafTerm = n.leafTerm := by
-  cases n
-  case lit l => cases l <;> rfl
-  all_goals rfl
-
 end NodeF
 
 /-- The names one scope gives, the script's (`s<k>`) or a function's (`let`): node `i` is name `names[i]`, and name
@@ -224,35 +219,6 @@ decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.right _ (by simp))
 
 end
-
-theorem emitRest_call {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size}
-    {n : Node} {hk : ∀ j ∈ n.kids, j < i} {sc : Scope} {fs : Funs} {s : SmtSort} {b : Nat} {as : Array Nat}
-    (hc : n.call? = some (s, b, as)) :
-    t.emitRest u loc i hi n hk sc fs =
-      match t.emitKids u loc i hi (as.toList.attachWith _ fun _ h => hk _ (NodeF.call?_arg hc h)) sc fs with
-      | ⟨(ts, sc, fs), _⟩ =>
-        match fs.index[(b, as.toList.map t.sortAt)]? with
-        | some k => (.call k ts, sc, fs)
-        | none =>
-          match t.emit (t.uses {} b (Nat.lt_trans (hk b (NodeF.call?_body hc)) hi) {}) true b
-              (Nat.lt_trans (hk b (NodeF.call?_body hc)) hi) {} fs with
-          | (e, lsc, fs') =>
-            (.call fs'.texts.size ts, sc, fs'.add (b, as.toList.map t.sortAt)
-              ⟨as.toList.map t.sortAt, t.sortAt b, lsc.defs.map (·.2), e⟩) := by
-  rw [emitRest]
-  split
-  · rename_i h; rw [hc] at h; cases h; rfl
-  · rename_i h; rw [hc] at h; cases h
-
-theorem emitRest_none {t : TermTable} {u : Std.HashMap Nat Nat} {loc : Bool} {i : Nat} {hi : i < t.size}
-    {n : Node} {hk : ∀ j ∈ n.kids, j < i} {sc : Scope} {fs : Funs} (hc : n.call? = none) :
-    t.emitRest u loc i hi n hk sc fs =
-      match t.emitKids u loc i hi (n.kids.attachWith _ hk) sc fs with
-      | ⟨(ts, sc, fs), hl⟩ => ((n.setKids ts (by simpa using hl)).sterm (NodeF.call?_setKids hc ts _), sc, fs) := by
-  rw [emitRest]
-  split
-  · rename_i h; rw [hc] at h; cases h
-  · rfl
 
 end TermTable
 
@@ -531,7 +497,6 @@ structure Printed (t : TermTable) where
   funs : Funs
   ok : scope.Ok t false funs ∧ funs.Ok t
 
-
 theorem TermTable.emit_ok (t : TermTable) (u : Std.HashMap Nat Nat) (loc : Bool) (i : Nat) (hi : i < t.size)
     (sc : Scope) (fs : Funs) (hs : sc.Ok t loc fs) (hf : fs.Ok t) : EmitOk t loc i sc fs (t.emit u loc i hi sc fs) := by
   induction i using Nat.strongRecOn generalizing u loc sc fs with
@@ -650,32 +615,6 @@ theorem FunText.Wf.text_eq {t : TermTable} {fs : Funs} {k b : Nat} {f : FunText}
       exact hw'.1 l i _ hi hc' fun l' i' hl' hi' => ih l' hl' i' hi'
   rw [hw'.2 hag, t.den_lets]
 
-theorem Scope.Ok.le {t t' : TermTable} {loc : Bool} {sc : Scope} {fs : Funs} (h : sc.Ok t loc fs) (hf : fs.Ok t)
-    (hle : t.Le t') : sc.Ok t' loc fs where
-  names := h.names
-  size := h.size
-  valid k i hk := hle.lt (h.valid k i hk)
-  defs k i hk := by
-    obtain ⟨s, b, hd, hb⟩ := h.defs k i hk
-    refine ⟨s, b, hd, fun M hp ha => ?_⟩
-    rw [t.den_le hle M (h.valid k i hk)]
-    exact hb M (fun k' i' hk' hi' => by rw [hp k' i' hk' hi', t.den_le hle M (h.valid k' i' hi')])
-      fun j b' hj vs => by rw [ha j b' hj vs, t.den_le hle _ (hf.valid j b' hj)]
-
-theorem Funs.Ok.le {t t' : TermTable} {fs : Funs} (h : fs.Ok t) (hle : t.Le t') : fs.Ok t' where
-  index := h.index
-  size := h.size
-  valid k b hk := hle.lt (h.valid k b hk)
-  texts k b hk := by
-    obtain ⟨f, hf, lids, hsz, hv, hw⟩ := h.texts k b hk
-    refine ⟨f, hf, lids, hsz, fun l i hl => hle.lt (hv l i hl), fun M hc => ?_⟩
-    have hw' := hw M fun j b' hj hb vs => by rw [hc j b' hj hb vs, t.den_le hle _ (h.valid j b' hb)]
-    refine ⟨fun l i c hl hc' hp => ?_, fun hl => ?_⟩
-    · rw [t.den_le hle M (hv l i hl)]
-      exact hw'.1 l i c hl hc' fun l' i' hl' hi' => by rw [hp l' i' hl' hi', t.den_le hle M (hv l' i' hi')]
-    · rw [t.den_le hle M (h.valid k b hk)]
-      exact hw'.2 fun l i hi => by rw [hl l i hi, t.den_le hle M (hv l i hi)]
-
 namespace Printed
 
 def empty (t : TermTable) : Printed t := ⟨{}, {}, Scope.ok_empty _ _ _, Funs.ok_empty _⟩
@@ -792,10 +731,6 @@ theorem addRoots_den {t : TermTable} (p : Printed t) : (is : List Nat) → (h : 
     have ha := agrees _ hs
     simp only [addRoots, List.map_cons]
     rw [ih, h1.den M (Scope.Agree.of_ext hx.1 ha.1) (Funs.Agree.of_ext hx.2 ha.2)]
-
-/-- The state over a table that keeps every node of `t`. -/
-def rebase {t t' : TermTable} : Printed t → t.Le t' → Printed t'
-  | ⟨sc, fs, hsc, hfs⟩, h => ⟨sc, fs, hsc.le hfs h, hfs.le h⟩
 
 end Printed
 

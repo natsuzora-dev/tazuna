@@ -223,6 +223,9 @@ def faultContract : String :=
     docOf% Ir.Fault.ensures ++ " cascadeLimit: " ++ docOf% Ir.Fault.cascadeLimit ++ " invalidOwnRequest: " ++
     docOf% Ir.Fault.invalidOwnRequest
 
+/-- The turns explore took, on a line of a target it looked for and did not find. -/
+def lookedIn : Slot := opt .turns "where explore looked"
+
 def TargetKind.info : TargetKind → KindInfo
   | .holds => {
       means := "The property holds in every run on inputs within the model's bounds, at any length, as `assumes` limits."
@@ -239,10 +242,10 @@ def TargetKind.info : TargetKind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_deadline,
         `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_deadline, `Tazuna.Smt.inputKinds_covered,
-        `Tazuna.Cli.Flow.result_proof]
+        `Tazuna.Cli.Judgment.result_proof]
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .violated => {
-      means := "A run from the initial state breaks the property, and the stage `by` names wrote it to `trace`."
+      means := "A run from the initial state breaks the property, and explore wrote it to `trace`."
       next := "Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one."
       contract := "A run from the initial state on valid inputs whose steps before the last take place (none ends \
         in fault or notEnabled) and whose last step faults by a fault the property covers, which `outcome` gives; or, for a \
@@ -252,28 +255,27 @@ def TargetKind.info : TargetKind → KindInfo
         runs out of tries. Whatever chose the run, it was run again from the start before this line was printed."
       exit := .failure
       basis := .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.late_trace,
-        `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met]
-      slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps,
+        `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Judgment.result_run]
+      slots := [req .service, req .target, req .id, req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
-      means := "No stage settled the target, as `open` says."
-      next := "For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise \
-        `resource_limit`."
+      means := "Neither a proof nor a run settles the target."
+      next := "Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds or \
+        raise `resource_limit`."
       contract := "Neither a proof that no run breaks the property or reaches the output kind, nor a run that does. \
         For a property, prove's entries in `open` are one per input kind whose steps it did not show keep the \
         property, in the input kinds' order, and prove showed that the steps of every other input kind keep it. \
         `notInductive` gives a state where every invariant holds and an input whose step breaks the property; a run \
         may never reach the state, so it is no counterexample. `noAnswerAtStep` and `noAnswer` name a question the \
-        solver did not answer within the resource limit, and `unread` a solver model Lean did not take. Each entry \
-        of `looked` claims what `Target.notFound` says of it. Change the spec only where it is wrong, never only to \
+        solver did not answer within the resource limit, and `unread` a solver model Lean did not take. `turns` \
+        says what it says on `Target.notFound`. Change the spec only where it is wrong, never only to \
         settle the line."
       exit := .undecided
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.deadline_cti,
         `Tazuna.Cli.Answered.faultProof_proved, `Tazuna.Cli.Answered.faultProof_within,
         `Tazuna.Cli.Answered.deadlineProof_proved, `Tazuna.Cli.Answered.deadlineProof_within,
-        `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.NoModel.reach_sound,
-        `Tazuna.Cli.Target.route_open]
-      slots := [req .service, req .target, req .id, req .scope, req .«open», req .looked] }
+        `Tazuna.Cli.Judgment.result_neither]
+      slots := [req .service, req .target, req .id, req .scope, req .«open», lookedIn] }
   | .unreachable => {
       means := "No run that faults nowhere shows the output kind, within the model's bounds, at any length."
       next := "Nothing, if the branch is meant never to run; else fix the behavior that should show it."
@@ -284,27 +286,26 @@ def TargetKind.info : TargetKind → KindInfo
         step stays within the bounds, so raising a bound can make the output kind reachable."
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.dead_sound, `Tazuna.Cli.Answered.dead_within,
-        `Tazuna.Cli.Flow.result_proof]
+        `Tazuna.Cli.Judgment.result_proof]
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .reached => {
-      means := "The stage `by` names found a run that shows the output kind, and wrote it to `trace`."
+      means := "explore found a run that shows the output kind, and wrote it to `trace`."
       next := "Nothing; `trace` is a test input for an implementation."
       contract := "A run from the initial state whose last step shows the output kind, its steps before the last \
         taking place: its trace is written at `trace`."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Flow.result_met]
-      slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps] }
+      basis := .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Judgment.result_run]
+      slots := [req .service, req .target, req .id, req .trace, req .steps] }
   | .notFound => {
-      means := "No stage found a run that shows the output kind; `looked` says how far they looked."
-      next := "Nothing, if no run is meant to show it; else fix the behavior, or give explore more `values` and search a larger `max_steps`."
-      contract := "prove did not show the output kind unreachable, every question about it has an answer, and no \
-        stage found a run that shows it. An `explore` entry says only how many turns explore took without meeting \
-        one, and claims nothing of the runs it did not try, short ones included. A `search` entry claims that no run of at most `maxSteps` inputs within the bounds, on \
-        which its `assumes` hold, shows it. Not unreachable: other inputs, a longer run or larger bounds may show \
-        it. With `looked` empty, prove alone ran."
+      means := "No run that shows the output kind was found, and prove did not show that there is none."
+      next := "Run `explore`, if `turns` is absent. Else nothing, if no run is meant to show it; or fix the behavior, or give explore more `values`."
+      contract := "prove did not show the output kind unreachable, and every question about it has an answer. \
+        `turns` says how many turns explore took without meeting a run that shows it, and claims nothing of the runs \
+        it did not try, short ones included; without `turns`, prove alone ran. Not unreachable: other inputs, a \
+        longer run or larger bounds may show it."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.NoModel.reach_sound, `Tazuna.Cli.Target.route_open]
-      slots := [req .service, req .target, req .id, req .scope, req .looked] }
+      basis := .theorems [`Tazuna.Cli.Judgment.result_neither]
+      slots := [req .service, req .target, req .id, req .scope, lookedIn] }
 
 def readingSpec : List Name := [`Tazuna.Ir.Surface.readProgram_print, `Tazuna.Ir.Surface.readProgram_unique]
 
@@ -410,13 +411,13 @@ def ownInfo : Kind → KindInfo
   | exploreCoverage => {
       means := "How far explore looked in the service, and the values its inputs took."
       next := "Nothing; where explore missed a run you expect, give it more `values`."
-      contract := "What explore did in the service, counted and not proved: the turns its runs took, the states it \
-        kept to go on from, the steps it ran, and the values its inputs tried. explore tries a choice of runs and not \
+      contract := "What explore did in the service, counted and not proved: the turns its runs took and the values its \
+        inputs tried. explore tries a choice of runs and not \
         all of any length, so it can miss a run, a short one too. The same spec, model, `--only`, engine and files in \
         `examples/generated/` give the same runs: explore looks for no target that a file there still shows."
       exit := .ok
       basis := .definitional "explore counts what it did" []
-      slots := [req .service, req .scope, req .turns, req .states, req .stepsRun] }
+      slots := [req .service, req .scope, req .turns] }
   | generateWritten => {
       means := "Long runs of the service are written to `directory`, a file each."
       next := "Run them on your implementation and `verify` the traces it records. Another `--seed` gives other runs."
@@ -438,24 +439,6 @@ def ownInfo : Kind → KindInfo
       exit := .ok
       basis := .notAVerdict
       slots := [req .explained, req .unit, req .means, req .next, req .contract, req .exit, req .basis, req .fields] }
-  | budgetWithin => {
-      means := "A measure of the run is within the model's budget for it."
-      next := "Nothing."
-      contract := "A measure of the run is within the model's budget for it. A measure depends on the spec, the \
-        model, `--only`, the engine, the Z3 version and, for explore and search, the files in `examples/generated/`, \
-        never on the machine, the schedule or the cache. A run \
-        prints one Budget line per budget it measures, before its `Target` lines."
-      exit := .ok
-      basis := .definitional "the line compares the run's measure with the model's budget" []
-      slots := [req .model, req .measure, req .spent, req .budget] }
-  | budgetOver => {
-      means := "A measure of the run is over the model's budget for it, so the run fails."
-      next := "Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you \
-        chose."
-      contract := "A measure of the run is over the model's budget for it, so the run fails."
-      exit := .failure
-      basis := .definitional "the line compares the run's measure with the model's budget" []
-      slots := [req .model, req .measure, req .spent, req .budget] }
 
 /-- A kind's row. A line the engine prints rests on its reading of the spec's IR too; one only the launcher prints
 does not. -/

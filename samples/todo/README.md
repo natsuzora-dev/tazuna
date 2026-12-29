@@ -75,7 +75,7 @@ gleam run -m tazuna -- prove todo_spec --model model
 ```
 
 `prove` checks the spec in the model that `model()` returns.
-`spec()` says what the service means, and the model says how far `prove`, `explore` and `search` look, such as at most two open tasks.
+`spec()` says what the service means, and the model says how far `prove` and `explore` look, such as at most two open tasks.
 
 The command exits 0, so every property reads `Target.holds`.
 The run prints one `Target` line per target, with the `scope` and `assumes` that its verdict rests on.
@@ -90,25 +90,25 @@ So the line's `assumes` lists `stepsWithinBounds` with the `cause` `pastBounds`,
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `lateness: tazuna.late_by_at_most(lateness_bound())`, and `assumes` lists it as `timerLate`.
 The deadline's target carries the time it was checked against, `within`, in milliseconds: 61 minutes, not an hour.
 
-The output kinds read `Target.notFound` with an empty `looked`, as `prove` alone looks for no run:
+The output kinds read `Target.notFound`, as `prove` looks for no run:
 
 ```json
-{"id":"todo/outputs/command.add/accepted","kind":"Target.notFound","looked":[],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"todo","target":{"command":"add","tag":"accepted"}}
+{"id":"todo/outputs/command.add/accepted","kind":"Target.notFound","scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"todo","target":{"command":"add","tag":"accepted"}}
 ```
 
 ## Write inputs for an implementation
 
 ```sh
-gleam run -m tazuna -- search todo_spec --model model
+gleam run -m tazuna -- explore todo_spec --model model
 ```
 
-`search` runs `prove`, then `explore`, then its own stage.
-`explore` runs the spec from its initial state on inputs it picks, within the bounds the model writes, and goes on from the states that show something new.
+`explore` runs `prove` first.
+Then it runs the spec from its initial state on inputs it picks, within the bounds the model writes, and goes on from the states that show something new.
 `add` takes the title `""`, from the rule `title_is_not_empty`, and `"Buy milk"`, which the model's `values` lists.
 Its `Explore.coverage` line, with parts left out as `...`, shows where each value came from and how many turns `explore` took:
 
 ```json
-{"kind":"Explore.coverage","scope":{...,"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"service":"todo",...,"turns":8160}
+{"kind":"Explore.coverage","scope":{...,"values":[{"inputFields":[{"boundaries":[""],"field":["payload"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},...]},"service":"todo","turns":8160}
 ```
 
 `explore` does not try every run, so a target it finds no run for may still have one.
@@ -117,7 +117,7 @@ Its `Explore.coverage` line, with parts left out as `...`, shows where each valu
 `explore` writes one trace for each output kind it reaches to `examples/generated/todo/`:
 
 ```json
-{"by":"explore","id":"todo/outputs/command.add/accepted","kind":"Target.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"examples/generated/todo/outputs/command.add/accepted.jsonl"}
+{"id":"todo/outputs/command.add/accepted","kind":"Target.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"examples/generated/todo/outputs/command.add/accepted.jsonl"}
 ```
 
 The command exits 0, so no target is violated or undecided.
@@ -128,7 +128,7 @@ The command exits 0, so no target is violated or undecided.
 gleam run -m tazuna -- generate todo_spec --model model
 ```
 
-A trace of `search` is a short run that shows one output kind.
+A trace of `explore` is a short run that shows one output kind.
 `generate` writes runs that go on: 50 runs of the service with 40 inputs each, to `examples/generated_runs/todo/`.
 Each input is one the spec takes in the state the run is in, and the runs bring as many input kinds as they can right after each other.
 

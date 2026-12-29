@@ -56,7 +56,6 @@ structure Walk (v : ServiceV T) where
   met : Std.HashMap Target (List (TakenAt v)) := {}
   turns : Nat := 0
   lastFound : Nat := 0
-  stepsRun : Nat := 0
 
 /-- Where a run starts, and the seed of its draws. -/
 structure Start (v : ServiceV T) where
@@ -68,7 +67,6 @@ structure Ran (v : ServiceV T) where
   kept : List (Kept v × List Row) := []
   taken : List (Option InputKind × InputKind × List BehaviorTarget) := []
   turns : Nat := 0
-  stepsRun : Nat := 0
 
 instance {v : ServiceV T} : Nonempty (Ran v) := ⟨{}⟩
 
@@ -113,7 +111,6 @@ def Walk.join (p : Walk v) (r : Ran v) : Walk v :=
     met := p.met.insertMany new
     lastFound := if new.isEmpty then p.lastFound else turns
     turns
-    stepsRun := p.stepsRun + r.stepsRun
     outcomes := r.taken.foldl (fun outcomes (before, kind, shows) => outcomes.count before kind shows 1) p.outcomes }
 
 variable [Runnable v] (g : Ground v) (p : Walk v) (start : Kept v)
@@ -149,7 +146,7 @@ def runFrom : (steps : Nat) → Node v → (since : List (TakenAt v)) → (befor
   | 0, _, _, _, _, r => return r
   | steps + 1, n, since, before, outcomes, r => do
     let (tried, chosen) ← chooseStep g inputsTried (outcomes.at before) n
-    let r := tried.foldl (Ran.meet p start · n since) { r with turns := r.turns + 1, stepsRun := r.stepsRun + tried.length }
+    let r := tried.foldl (Ran.meet p start · n since) { r with turns := r.turns + 1 }
     match chosen with
     | none => return r
     | some c =>

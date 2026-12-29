@@ -13,20 +13,67 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 - `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. On `test/bench/large-shop` it finds a run for 401 targets, where 0.8.0 found 320, in a fifth of the time. On none of the 35 specs we compared does it lose a target that 0.8.0 found. It does not try every run, so it can miss one on yours.
 - `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target stays the target's example, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
-- **Breaking:** `tazuna.explore` takes only `advances`, `values` and `except`. How deep to look and how many states to keep are no settings any more. A model that still passes them does not compile: `gleam build` says `Incorrect arity` at the call, and tazuna prints `Build.failed`. Delete these two lines from each scope:
+- **Breaking:** a model holds fewer settings. How deep to look, how many states to keep, how many steps to search and how much work a run may spend are no settings any more. A model that still passes them does not compile, and tazuna prints `Build.failed`. Delete `budgets` from the model, and `max_depth`, `max_states` and `search` from each scope. If Gleam then warns that `import gleam/option` is unused, delete that line too. Before:
 
   ```gleam
-  max_depth: 6,
-  max_states: 1000,
+  tazuna.model(
+    resource_limit: 50_000_000,
+    try_limit: 100_000,
+    budgets: tazuna.budgets(
+      questions: option.None,
+      states: option.None,
+      steps_run: option.None,
+    ),
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(max_items: 1, except: []),
+        explore: tazuna.explore(
+          max_depth: 6,
+          max_states: 1000,
+          advances: [],
+          values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+          except: [],
+        ),
+        search: tazuna.search(max_steps: 3),
+      ),
+    ],
+  )
   ```
 
-- **Breaking:** `Explore.coverage` has no `coverage` object and no `assumes`. Its `values` are under `scope`, and `turns` counts how far explore looked. The depth, the reason it stopped, the uncovered times and the pairs of input kinds are gone. In `looked`, explore's entry holds only `turns`.
-- An example that `explore` writes is short, but need not be the shortest. Some examples change with this version. Run `explore` or `search` once and commit what it writes.
+  After:
+
+  ```gleam
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [],
+        values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
+        except: [],
+      ),
+    ),
+  ])
+  ```
+
+- **Breaking:** the command `search` is gone. Run `explore` instead. `explore` can miss a run that `search` found, such as one that needs the input 21 because a rule says `n * 2 != 42`. Add such a value to the model's `values`. No command says any more that a target has no run of up to some number of steps.
+- **Breaking:** a line that found no run says how long `explore` looked as `turns`. It replaces `looked`, and the line of `prove`, which does not look, has neither. Before and after, with parts left out as `...`:
+
+  ```text
+  {"id":"counter/outputs/event.Added","kind":"Target.notFound","looked":[{"advances":[],"assumes":[],"maxDepth":6,"maxStates":1000,"tag":"explore"}],...}
+  {"id":"counter/outputs/event.Added","kind":"Target.notFound",...,"turns":8160}
+  ```
+
+- **Breaking:** `Target.violated` and `Target.reached` have no `by`, as only `explore` finds a run. An entry of `open` has no `stage`. No `assumes` lists `stepsBeforeLastTaken` or `lastStepTaken`.
+- **Breaking:** the lines `Budget.within` and `Budget.over` are gone.
+- **Breaking:** `Explore.coverage` holds `scope`, `service` and `turns`, which counts how long explore looked. Its `values` are under `scope`. The depth, the reason it stopped, the uncovered times, the pairs of input kinds, `states`, `stepsRun` and `assumes` are gone.
+- An example that `explore` writes is short, but need not be the shortest. Some examples change with this version. Run `explore` once and commit what it writes.
 - `explore` writes no short run for each pair of input kinds any more.
 - `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
-- `explore` and `search` without `--only` delete the old `pairs/` directories in `examples/generated/`. With `--only` they leave them, so delete them yourself, or your tests go on reading them.
+- `explore` without `--only` deletes the old `pairs/` directories in `examples/generated/`. With `--only` it leaves them, so delete them yourself, or your tests go on reading them.
 - tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.
-- When the disk is full, `explore`, `search`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
+- When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
 
 ## [0.8.0] - 2026-12-25
 

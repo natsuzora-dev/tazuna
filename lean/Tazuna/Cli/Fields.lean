@@ -18,19 +18,6 @@ def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
 
 end Tazuna
 
-namespace Tazuna.Cli
-
-variable {T : Ir.Signatures}
-
-open Trace (Wire)
-open Tazuna.Ir Tazuna.Trace Tazuna.Explore
-
-structure SessionModel (T : Ir.Signatures) where
-  name : String
-  model : ModelV T Nat
-
-end Tazuna.Cli
-
 namespace Tazuna.LineOf
 
 variable {T : Ir.Program}
@@ -69,14 +56,12 @@ def rulesOf (ns : List String) : FieldEl n 2 k (.list ruleShape) :=
 def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 k (.list ruleShape) :=
   (Ir.InvariantRule.set bs).map fun b => obj% ruleShape { rule := b.rule, machine := b.machine }
 
-
 def checkedBy (c : CheckedBy) : {t // t ∈ CheckedBy.ctorNames} := ⟨c.ctorName, by cases c <;> decide⟩
 
 def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
   match a with
   | .run .idsShownBeforeUse => obj% assumedShape "idsShownBeforeUse" { checkedBy := checkedBy a.checkedBy }
   | .run .stepsTaken => obj% assumedShape "stepsTaken" { checkedBy := checkedBy a.checkedBy }
-  | .run .stepsBeforeLastTaken => obj% assumedShape "stepsBeforeLastTaken" { checkedBy := checkedBy a.checkedBy }
   | .timerLate m ms => obj% assumedShape "timerLate" { machine := m, lateBy := ms, checkedBy := checkedBy a.checkedBy }
   | .timerUnbounded m => obj% assumedShape "timerUnbounded" { machine := m, checkedBy := checkedBy a.checkedBy }
   | .invariantTaken m r =>
@@ -92,12 +77,6 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
 def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
   ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
-
-def budgetWithin (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetWithin :=
-  line% .budgetWithin { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
-
-def budgetOver (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetOver :=
-  line% .budgetOver { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
 
 def verifyPassed (file : String) : LineOf (.verify .passed) :=
   line% (.verify .passed) { trace := file, assumes := assumes verifyAssumes }
@@ -325,10 +304,10 @@ def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illeg
     service := service }
 
 def exploreCoverage {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
-    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (turns states stepsRun : Nat) :
+    (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (turns : Nat) :
     LineOf .exploreCoverage :=
   line% .exploreCoverage { service := service, scope := inputScope .explore model b advances values,
-    turns := (turns : Int), states := (states : Int), stepsRun := (stepsRun : Int) }
+    turns := (turns : Int) }
 
 /-- A combination as a line groups it: the input kind, what its step shows, and each input kind before it, none at the
 start of a run, with how often, where the line counts it. -/
@@ -374,42 +353,25 @@ structure Cex where
 def breakPart (p : Ir.DeadlineV.Part) : {t // t ∈ Ir.DeadlineV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
-/-- A stage that looked for a run of a target and found none, with how far it looked. -/
-inductive Looked where
-  | explored (turns : Nat)
-  | searched (maxSteps : Nat) (assumes : List Assumed)
-
-def looked (l : Looked) : FieldEl n 3 k lookedShape :=
-  match l with
-  | .explored n => obj% lookedShape "explore" { turns := (n : Int) }
-  | .searched m as => obj% lookedShape "search" { maxSteps := (m : Int), assumes := assumes as }
-
-inductive Asker where
-  | prove | search
-
-def Asker.name : Asker → {t // t ∈ askers}
-  | .prove => ⟨"prove", by decide⟩
-  | .search => ⟨"search", by decide⟩
-
-/-- Why the stages settled nothing of a target. -/
+/-- Why prove did not settle a target. -/
 inductive Open where
   /-- A counterexample to induction at the question `step` of the input kind, and for a deadline the trigger whose
   due time the step lets go, where it is waiting, and the parts it breaks. -/
   | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
     (breaks : Option (List Ir.DeadlineV.Part))
   | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
-  | noAnswer (by_ : Asker) (cause : Smt.Unknown)
-  | unread (by_ : Asker) (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
+  | noAnswer (cause : Smt.Unknown)
+  | unread (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
 
 /-- Why the question `step` of the input kind has no answer, as an `open` entry. -/
 def Undecided.atStep (kind : Ir.InputKind) (step : InputStep) : Undecided → Open
   | .unknown c => .noAnswerAtStep kind step c
-  | .unreadModel g => .unread .prove (some (kind, step)) g
+  | .unreadModel g => .unread (some (kind, step)) g
 
-/-- Why the stage's question about the whole target has no answer, as an `open` entry. -/
-def Undecided.whole (by_ : Asker) : Undecided → Open
-  | .unknown c => .noAnswer by_ c
-  | .unreadModel g => .unread by_ none g
+/-- Why the question about the whole target has no answer, as an `open` entry. -/
+def Undecided.whole : Undecided → Open
+  | .unknown c => .noAnswer c
+  | .unreadModel g => .unread none g
 
 def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
   match o with
@@ -423,17 +385,10 @@ def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
         out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
   | .noAnswerAtStep kind st c => obj% openShape "noAnswerAtStep"
       { inputKind := inputKind kind, question := question st, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
-  | .noAnswer by_ c => obj% openShape "noAnswer"
-      { stage := by_.name, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
-  | .unread by_ at_ g => obj% openShape "unread"
-      { stage := by_.name, inputKind := at_.map (inputKind ·.1), question := at_.map (question ·.2), gap := g }
-
-inductive Finder where
-  | explore | search
-
-def Finder.name : Finder → {t // t ∈ [Cli.Stage.explore.ctorName, Cli.Stage.search.ctorName]}
-  | .explore => ⟨"explore", by decide⟩
-  | .search => ⟨"search", by decide⟩
+  | .noAnswer c => obj% openShape "noAnswer"
+      { cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+  | .unread at_ g => obj% openShape "unread"
+      { inputKind := at_.map (inputKind ·.1), question := at_.map (question ·.2), gap := g }
 
 def holds {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) : LineOf (.target .holds) :=
   line% (.target .holds) { service := a.service, target := target a.target a.within, id := a.id,
@@ -444,28 +399,28 @@ def unreachable {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) 
   line% (.target .unreachable) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .unreachable, assumes := assumes as }
 
-def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (ls : List Looked) :
+def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (turns : Option Nat) :
     LineOf (.target .notFound) :=
   line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .notFound, looked := ls.map looked }
+    scope := targetScope model b .notFound, turns := turns.map fun (n : Nat) => (n : Int) }
 
 def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (limit : Int) (os : List (Open))
-    (ls : List Looked) : LineOf (.target .undecided) :=
+    (turns : Option Nat) : LineOf (.target .undecided) :=
   line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
-    scope := targetScope model b .undecided, «open» := os.map (openEntry limit), looked := ls.map looked }
+    scope := targetScope model b .undecided, «open» := os.map (openEntry limit), turns := turns.map fun (n : Nat) => (n : Int) }
 
-/-- The line of a run a stage found of the target: for a property, which it breaks, with the fault its last step
+/-- The line of a run explore found of the target: for a property, which it breaks, with the fault its last step
 ends in for a target a fault breaks; for an output kind, which it reaches. -/
-def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
+def found (a : Aim) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
     LineOf (.target (if a.target.breakable then .violated else .reached)) :=
   match a, fault with
   | ⟨service, .behavior g, within, id⟩, () => line% (.target .reached) { service := service,
-      target := target (.behavior g) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }
+      target := target (.behavior g) within, id := id, trace := trace, steps := (steps : Int) }
   | ⟨service, .fault g, within, id⟩, f => line% (.target .violated) by cases g <;> rfl
-      { service := service, target := target (.fault g) within, id := id, «by» := by_.name, trace := trace,
+      { service := service, target := target (.fault g) within, id := id, trace := trace,
         steps := (steps : Int), outcome := faultOutcome f }
   | ⟨service, .deadline n, within, id⟩, () => line% (.target .violated) { service := service,
-      target := target (.deadline n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }
+      target := target (.deadline n) within, id := id, trace := trace, steps := (steps : Int) }
 
 end Tazuna.LineOf
 

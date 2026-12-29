@@ -8,17 +8,6 @@ variable {T : Ir.Program} {W : Ir.NodeRef → Prop}
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
-/-- A trace builder's answer on the run a stage found, with the equation its theorem reads. -/
-structure Built {β α : Type} (build : β → Except String α) where
-  run : β
-  out : α
-  eq : build run = .ok out
-
-def Built.of {β α : Type} (build : β → Except String α) (b : β) : Except String (Built build) :=
-  match h : build b with
-  | .ok a => .ok ⟨b, a, h⟩
-  | .error m => .error m
-
 /-! ## Workers
 
 A run of the walk reads the spec's code all the time, and tasks that read one copy of it count the references to it on the
@@ -97,15 +86,27 @@ structure Found (chk : Ir.Checked v) (t : Aimed v) where
 
 def Found.of (chk : Ir.Checked v) (t : Aimed v) (xs : List (Input v)) : Except String (Found chk t) :=
   match t with
-  | ⟨.behavior g, _⟩ => (Built.of (reachTrace v g chk) xs).map fun b => ⟨b.run, b.out, (), b.eq⟩
-  | ⟨.fault g, _⟩ => (Built.of (breakTrace chk g) xs).map fun b => ⟨b.run, b.out.1, b.out.2, b.eq⟩
-  | ⟨.deadline _, ⟨j, _⟩⟩ => (Built.of (lateTrace chk v.deadlines[j]) xs).map fun b => ⟨b.run, b.out, (), b.eq⟩
+  | ⟨.behavior g, _⟩ => match h : reachTrace v g chk xs with
+    | .ok tr => .ok ⟨xs, tr, (), h⟩
+    | .error e => .error e
+  | ⟨.fault g, _⟩ => match h : breakTrace chk g xs with
+    | .ok (tr, f) => .ok ⟨xs, tr, f, h⟩
+    | .error e => .error e
+  | ⟨.deadline _, ⟨j, _⟩⟩ => match h : lateTrace chk v.deadlines[j] xs with
+    | .ok tr => .ok ⟨xs, tr, (), h⟩
+    | .error e => .error e
 
-def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.root / file)
+def Found.end {chk : Ir.Checked v} {t : Aimed v} (f : Found chk t) : ExploreEnd t.target := .met f.trace f.run.length f.fault
 
-def Found.judged {chk : Ir.Checked v} {t : Aimed v} (f : Found chk t) (p : ProveEnd T t.target) : JudgedTarget v :=
-  let file := t.target.file v.name
-  { toAimed := t, flow := .explored p (.met .explore (tracePath file) f.run.length f.fault), testInput := some (file, f.trace) }
+/-- prove's verdict on a target explore is to look for. -/
+def JudgedTarget.open? (t : JudgedTarget v) : Option {p : ProveEnd T t.target // p.verdict.open = true} :=
+  match t.judgment? with
+  | some (.proved p) => if h : p.verdict.open then some ⟨p, h⟩ else none
+  | some (.explored ..) | none => none
+
+def JudgedTarget.explored (t : JudgedTarget v) (p : {p : ProveEnd T t.target // p.verdict.open = true})
+    (e : ExploreEnd t.target) : JudgedTarget v :=
+  { t with judgment? := some (.explored p.1 p.2 e) }
 
 /-- Every fault a step ends in is of a target of the service, so no fault a walk meets goes without a line. -/
 theorem faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services) (s : State sr.sv.v)
@@ -141,35 +142,21 @@ def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (t : Aimed sv.v) :
     guard (lastAttempt sv.L.written (Node.init v) run).isSome
     (Found.of chk t run).toOption
 
-/-- The targets explore is to judge whose examples still show them end with those; the walk looks for the others. -/
+/-- The targets explore is to look for whose examples still show them end with those; the walk looks for the others. -/
 def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) : IO (ServiceTargets c) := do
   let targets ← sr.targets.mapM fun t => do
-    let .toExplore p _ := t.flow | return t
+    let some p := t.open? | return t
     let some f ← exampleOf sr.sv t.toAimed | return t
-    return f.judged p
+    return t.explored p f.end
   return { sr with targets }
 
 end
 
 /-! ## The stage -/
 
-structure ExploreSpent where
-  states : Nat
-  stepsRun : Nat
-
-structure Explored (c : CheckedSpec T W) where
-  services : List (ServiceTargets c)
-  spent : ExploreSpent
-
-def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
-  (Dir.generatedAt file).write tr.text
-
-def unwriteTrace (file : String) : IO Unit :=
-  (Dir.generatedAt file).remove
-
-/-- Walks the service for the targets no stage ended yet, and gives them with what the walk found. -/
+/-- Walks the service for the targets still open, and gives its targets with what the walk found, and its turns. -/
 def exploreService (r : Session) (ws : Workers r.checked) (sr : ServiceTargets r.spec.checked) (tries : Tries r.program) :
-    BaseIO (Except String (Walk sr.sv.v × List (JudgedTarget sr.sv.v))) := do
+    BaseIO (Except String (Nat × List (JudgedTarget sr.sv.v))) := do
   let sv := sr.sv
   let v := sv.v
   let g := Ground.of v sv.L.written tries
@@ -178,48 +165,38 @@ def exploreService (r : Session) (ws : Workers r.checked) (sr : ServiceTargets r
   let short (t : Target) (path : List (TakenAt v)) :=
     ws.ask sv (In := fun v => Ground v × List (TakenAt v)) (Out := fun v => List (Input v))
       (fun _ _ (g, path) => shortRun g t path) (g, path)
-  let wanted := sr.targets.filterMap fun t => if t.flow matches .toExplore .. then some t.target else none
+  let wanted := sr.targets.filterMap fun t => t.open?.map fun _ => t.target
   let walk ← walk v wanted fun p starts => do (← starts.mapM (go p)).mapM IO.wait
   let asked ← wanted.filterMapM fun t => walk.met[t]?.mapM fun path => return (t, ← short t path)
   let runs ← asked.mapM fun (t, run) => return (t, ← IO.wait run)
-  let judged (t : JudgedTarget v) : Except String (JudgedTarget v) :=
-    match t.flow with
-    | .toExplore p _ => match runs.lookup t.target with
-      | some run => do
-        let f ← (Found.of (r.spec.checked.checked v sv.mem) t.toAimed run).mapError fun e =>
-          s!"a run explore found for {targetId v t.target} {e}, so no run is written"
-        return f.judged p
-      | none =>
-        let later : Later t.target := .looked (.explored walk.turns)
-        let flow : Flow r.program t.target := match r.stages with
-          | .search => if h : t.target.route (some p.verdict) = .search then .toSearch p h later else .explored p later
-          | _ => .explored p later
-        .ok { toAimed := t.toAimed, flow }
-    | _ => .ok t
-  return do return (walk, ← sr.targets.mapM judged)
+  let judged (t : JudgedTarget v) : Except String (JudgedTarget v) := do
+    let some p := t.open? | return t
+    let some run := runs.lookup t.target | return t.explored p (.missed walk.turns)
+    let f ← (Found.of (r.spec.checked.checked v sv.mem) t.toAimed run).mapError fun e =>
+      s!"a run explore found for {targetId v t.target} {e}, so no run is written"
+    return t.explored p f.end
+  return do return (walk.turns, ← sr.targets.mapM judged)
 
-def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (Explored r.spec.checked)) := do
+def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (List (ServiceTargets r.spec.checked))) := do
   let ws ← Workers.start r.checked r.opts.jobs
   let walks ← p.services.mapM fun sr => do
-    if sr.targets.all (·.flow matches .omitted) then return ⟨sr, none⟩
+    if sr.targets.all (·.judgment?.isNone) then return ⟨sr, none⟩
     let sr ← withExamples sr
     let tries := triesOf r.spec.load.rooted.root (r.cm.scope sr.sv.v sr.sv.mem).1 sr.sv.v
     let task ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr tries)
     return (⟨sr, some (tries, task)⟩ : (sr : ServiceTargets r.spec.checked) ×
-      Option (Tries r.program × Task (Except String (Walk sr.sv.v × List (JudgedTarget sr.sv.v)))))
+      Option (Tries r.program × Task (Except String (Nat × List (JudgedTarget sr.sv.v)))))
   for ⟨_, walk⟩ in walks do
     if let some (_, task) := walk then let _ ← IO.wait task
   ws.close
   let mut services : Array (ServiceTargets r.spec.checked) := #[]
-  let mut spent : ExploreSpent := ⟨0, 0⟩
   for ⟨sr, walk⟩ in walks do
     let some (tries, task) := walk | services := services.push sr; continue
     match task.get with
     | .error e => return ← stop e
-    | .ok (w, targets) =>
-      emit (LineOf.exploreCoverage sr.sv.v.name r.name (advancesOf tries.scope) sr.sv.b (valuesTried tries sr.sv.v) w.turns w.states.size w.stepsRun)
-      spent := ⟨spent.states + w.states.size, spent.stepsRun + w.stepsRun⟩
+    | .ok (turns, targets) =>
+      emit (LineOf.exploreCoverage sr.sv.v.name r.name (advancesOf tries.scope) sr.sv.b (valuesTried tries sr.sv.v) turns)
       services := services.push { sr with targets }
-  return some ⟨services.toList, spent⟩
+  return some services.toList
 
 end Tazuna.Cli

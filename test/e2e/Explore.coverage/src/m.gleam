@@ -30,32 +30,22 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [duration.milliseconds(5)],
-          values: tazuna.values(
-            ints: [1],
-            strings: [],
-            dates: [date.from_epoch_day(1)],
-            outside_ids: 1,
-          ),
-          except: [],
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [duration.milliseconds(5)],
+        values: tazuna.values(
+          ints: [1],
+          strings: [],
+          dates: [date.from_epoch_day(1)],
+          outside_ids: 1,
         ),
-        search: tazuna.search(max_steps: 3),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn counter() -> tazuna.Service(Data) {
@@ -132,32 +122,22 @@ fn acknowledged() -> tazuna.Deadline(Data, Event) {
 
 // A second model, whose helper `pause` must add nothing to what a run of `model` tries.
 pub fn patient() -> tazuna.Model {
-  tazuna.model(
-    resource_limit: 50_000_000,
-    try_limit: 100_000,
-    budgets: tazuna.budgets(
-      questions: option.None,
-      states: option.None,
-      steps_run: option.None,
-    ),
-    scopes: [
-      tazuna.scope(
-        service: counter(),
-        bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(
-          advances: [pause()],
-          values: tazuna.values(
-            ints: [1],
-            strings: [],
-            dates: [date.from_epoch_day(1)],
-            outside_ids: 1,
-          ),
-          except: [],
+  tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(max_items: 1, except: []),
+      explore: tazuna.explore(
+        advances: [pause()],
+        values: tazuna.values(
+          ints: [1],
+          strings: [],
+          dates: [date.from_epoch_day(1)],
+          outside_ids: 1,
         ),
-        search: tazuna.search(max_steps: 3),
+        except: [],
       ),
-    ],
-  )
+    ),
+  ])
 }
 
 fn pause() -> duration.Duration {

@@ -1,0 +1,5 @@
+# The shop bench's reference wall times in seconds, for an Apple M2 laptop, the official z3 build and --jobs 4.
+check 5
+prove.cold 120
+prove.cached 10
+explore 100
