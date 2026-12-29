@@ -22,9 +22,9 @@ def TargetKind.of (property : Bool) : Settled → TargetKind
   | .neither unanswered => if property || unanswered then .undecided else .notFound
 
 def ProveVerdict.settled {t : Target} : ProveVerdict T t → Settled
-  | .proved .. | .withinBounds .. | .unreachable .. | .unreachableWithinBounds .. => .proof
-  | .unproved .. | .undecided .. => .neither true
-  | .notUnreachable .. => .neither false
+  | .shown .. | .shownWithin .. => .proof
+  | .opened _ => .neither true
+  | .notShown _ => .neither false
 
 def ProveVerdict.isProof {t : Target} (p : ProveVerdict T t) : Bool :=
   match p.settled with
@@ -80,10 +80,10 @@ def ProveEnd.line {rt : Ty} {v : ServiceV T} (t : Aimed v) (model : String) (b :
     match t.target.breakable with
     | true | false => LineOf.undecided t model b os turns
   match p with
-  | ⟨.proved .., as⟩ | ⟨.unreachable .., as⟩ => proof as
-  | ⟨.withinBounds _ _ _ gap, as⟩ | ⟨.unreachableWithinBounds _ _ _ gap, as⟩ => proof (as ++ [.stepsWithinBounds gap])
-  | ⟨.unproved _ os, _⟩ | ⟨.undecided os, _⟩ => undecided os.1
-  | ⟨.notUnreachable h, _⟩ => match t, h with
+  | ⟨.shown .., as⟩ => proof as
+  | ⟨.shownWithin _ _ gap, as⟩ => proof (as ++ [.stepsWithinBounds gap])
+  | ⟨.opened os, _⟩ => undecided os.1
+  | ⟨.notShown h, _⟩ => match t, h with
     | ⟨.behavior g, o⟩, _ => LineOf.notFound ⟨.behavior g, o⟩ model b turns
 
 /-- The line of a target after explore, of the kind `TargetKind.of` gives. -/

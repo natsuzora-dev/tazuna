@@ -22,7 +22,6 @@ import Tazuna.Semantics.Settle
 import Tazuna.Semantics.TargetsCover
 import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.StepSame
-import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.DecodeTotal
 import Tazuna.Semantics.Fire

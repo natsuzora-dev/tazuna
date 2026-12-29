@@ -1,11 +1,10 @@
 import Tazuna.Cli.Service
-import Tazuna.Smt.FaultVerdict
+import Tazuna.Smt.Reached
 import Tazuna.Smt.Cover
 import Tazuna.Smt.Cti
 import Tazuna.Smt.InternalDispatch
 import Tazuna.Smt.Names
 import Tazuna.Semantics.Settle
-import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Dead
 import Tazuna.Smt.Safe
 import Tazuna.Smt.DeadlineStepThm
@@ -27,10 +26,8 @@ def _root_.Tazuna.Ir.Target.invariantTaken? : Target → Option Assumed
 /-- The assumptions a prove line on the target prints, and that its theorem takes as hypotheses: ids are shown
 before use, each machine's timers fire as written, and every invariant the run did not prove holds before the step,
 as a target of its own. -/
-def targetAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
-  | .deadline _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
-  | g@(.fault _) | g@(.behavior _) =>
-    Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
+def targetAssumes (firing : List Assumed) (unproved : List Target) (t : Target) : List Assumed :=
+  Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != t)).filterMap (·.invariantTaken?)
 
 /-- The assumptions a line about runs whose every step takes place prints and its theorem takes. -/
 def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns.map .run ++ firing
@@ -39,7 +36,7 @@ theorem targetAssumes_shown {v : ServiceV T} [Runnable v] {firing : List Assumed
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :
     Step.ShownRun [] s xs := by
   have hm : Assumed.run .idsShownBeforeUse ∈ targetAssumes firing unproved g := by
-    unfold targetAssumes; split <;> simp [Step.Assumption.ofSteps]
+    simp [targetAssumes, Step.Assumption.ofSteps]
   exact h _ hm
 
 theorem targetAssumes_valid {v : ServiceV T} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
@@ -79,10 +76,13 @@ inductive QuestionAnswer (α : Type) where
   | model (shown : α)
   | undecided (u : LineOf.Undecided)
 
-def QuestionAnswer.status {α : Type} : QuestionAnswer α → Status
-  | .unsat => .unsat
-  | .model _ => .sat
-  | .undecided .. => .undecided
+def QuestionAnswer.isUnsat {α : Type} : QuestionAnswer α → Bool
+  | .unsat => true
+  | .model _ | .undecided _ => false
+
+def QuestionAnswer.hasModel {α : Type} : QuestionAnswer α → Bool
+  | .model _ => true
+  | .unsat | .undecided _ => false
 
 /-- What prove holds of a question it asks where `b` holds: its answer, else nothing. -/
 abbrev Kept : Bool → Type → Type
@@ -108,17 +108,8 @@ def Kept.get? {α : Type} : {b : Bool} → Kept b α → Option α
 theorem Kept.get?_of_true {α : Type} : {b : Bool} → (h : b = true) → (k : Kept b α) → Kept.get? k = some (Kept.get h k)
   | true, _, _ => rfl
 
-/-- What a question came to: skipped where prove did not ask it. -/
-def QuestionAnswer.status? {α : Type} : Option (QuestionAnswer α) → Status
-  | some a => a.status
-  | none => .skipped
-
-/-- What a question prove asks where `b` holds came to: skipped where it does not. -/
-def Kept.status {α : Type} {b : Bool} (k : Kept b (QuestionAnswer α)) : Status := QuestionAnswer.status? (Kept.get? k)
-
-theorem Kept.status_skipped {α : Type} : {b : Bool} → {k : Kept b (QuestionAnswer α)} → k.status = .skipped → b = false
-  | true, k, h => by cases k <;> simp [Kept.status, Kept.get?, QuestionAnswer.status?, QuestionAnswer.status] at h
-  | false, _, _ => rfl
+/-- Whether prove asked the question and its answer is unsat. -/
+def Kept.isUnsat {α : Type} {b : Bool} (k : Kept b (QuestionAnswer α)) : Bool := (Kept.get? k).any (·.isUnsat)
 
 /-- What a model of a deadline's target question shows. -/
 abbrev DeadlineShown : Type := LineOf.Cex × LineOf.DeadlineBroken
@@ -157,30 +148,30 @@ def _root_.Tazuna.Cli.CheckedService.deadlineQuestions (inp : SymInput sv.lf sv.
 
 variable {sv}
 
-def DeadlineRead.status {o : Only sv.v} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : DeadlineStatus :=
-  match Kept.get? r with
-  | some (b, t) => ⟨b.status, t.status⟩
-  | none => ⟨.skipped, .skipped⟩
+/-- Whether the step, tracking the deadline's waiting trigger, stays within the bounds. -/
+def DeadlineRead.boundUnsat {o : Only sv.v} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : Bool :=
+  (Kept.get? r).any (·.1.isUnsat)
+
+def DeadlineRead.targetUnsat {o : Only sv.v} {j : Fin sv.v.deadlines.length} (r : DeadlineRead sv o j) : Bool :=
+  (Kept.get? r).any (·.2.isUnsat)
 
 section
 variable {o : Only sv.v} {inp : SymInput sv.lf sv.senv.nT} (kr : InputRead sv o inp)
 
 def InputRead.deadline (j : Fin sv.v.deadlines.length) : DeadlineRead sv o j := kr.deadlines.find j (List.mem_finRange j)
 
-def InputRead.kindStatus : KindStatus := ⟨kr.bound.status, kr.faults.map fun p => (p.1, Kept.status p.2)⟩
-
 /-- The target's questions at the kind are unsat. -/
-def InputRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != g || Kept.status p.2 == .unsat
+def InputRead.targetUnsat (g : FaultTarget) : Bool := kr.faults.all fun p => p.1 != g || Kept.isUnsat p.2
 
 /-- The answers at the input are Z3's to the questions of the service there: each unsat one says that its question has no model. -/
 structure InputRead.BackedBy (behaviors : PerItem (fun _ => QuestionAnswer Unit) o.shown.1) : Prop where
-  bound : kr.bound.status = .unsat → Unsat sv.L sv.lf.table (stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp).bound
+  bound : kr.bound.isUnsat = true → Unsat sv.L sv.lf.table (stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp).bound
   faults : Forall2 (fun (p : (g : FaultTarget) × FaultRead o g) (q : Question) =>
-      p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true))
+      p.1 = q.target ∧ (Kept.isUnsat p.2 = true → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true))
     kr.faults (questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp)
-  deadlines : ∀ j, ((kr.deadline j).status.bound = .unsat → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).bound.script) ∧
-    ((kr.deadline j).status.target = .unsat → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).target.script)
-  behaviors : ∀ i, (behaviors.get i).status = .unsat → ∀ q,
+  deadlines : ∀ j, ((kr.deadline j).boundUnsat = true → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).bound.script) ∧
+    ((kr.deadline j).targetUnsat = true → Unsat sv.L sv.lf.table (sv.deadlineQuestions inp j _ rfl).target.script)
+  behaviors : ∀ i, (behaviors.get i).isUnsat = true → ∀ q,
     (showsAsks sv.L o.shown.1 inp (stepAsk sv.L sv.v sv.senv sv.sound.checked sv.coded inp))[i.1]? = some (some q) →
       Unsat sv.L sv.lf.table q
 
@@ -197,36 +188,29 @@ variable {inp : SymInput sv.lf sv.senv.nT} {kr : InputRead sv o inp} {bs : PerIt
 
 theorem BackedBy.fault (h : kr.BackedBy bs) {q : Question}
     (hq : q ∈ questions sv.L sv.v sv.senv sv.sound.checked sv.coded inp) :
-    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.status p.2 = .unsat → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true) :=
+    ∃ p ∈ kr.faults, p.1 = q.target ∧ (Kept.isUnsat p.2 = true → Unsat sv.L sv.lf.table q.ask ∨ q.goalFalse = true) :=
   forall2_mem_right h.faults q hq
 
-theorem targetUnsat_of {g : FaultTarget} (h : ∀ p ∈ kr.kindStatus.about, p.1 = g → p.2 = .unsat) : kr.targetUnsat g = true := by
-  refine List.all_eq_true.2 fun p hp => ?_
-  by_cases hg : p.1 = g
-  · have := h (p.1, Kept.status p.2) (List.mem_map_of_mem hp) hg
-    exact Bool.or_eq_true_iff.2 (.inr (beq_iff_eq.2 this))
-  · simp [hg]
-
 theorem BackedBy.noFault (h : kr.BackedBy bs) {g : FaultTarget} (hg : kr.targetUnsat g = true) :
-    inp.kind.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ kr.bound.status = .unsat) (NoFault g) := by
+    inp.kind.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ kr.bound.isUnsat = true) (NoFault g) := by
   refine noFault_of_questions fun s x hA => ⟨fun q hq hm => ?_, hA.elim .inr fun hb => .inl (h.bound hb)⟩
   obtain ⟨p, hp, ht, hu⟩ := h.fault hq
   have := List.all_eq_true.1 hg p hp
-  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
+  simp only [Bool.or_eq_true, bne_iff_ne, ne_eq] at this
   exact hu (this.resolve_left fun hn => hn (ht.trans hm))
 
-theorem BackedBy.stays (h : kr.BackedBy bs) (hb : kr.bound.status = .unsat) :
+theorem BackedBy.stays (h : kr.BackedBy bs) (hb : kr.bound.isUnsat = true) :
     inp.kind.Safe sv.L.count sv.L.written (fun _ _ => True) (StaysWithin sv.L.count sv.L.written) := stays_of_bound (.inl (h.bound hb))
 
 theorem BackedBy.keepsDeadline (h : kr.BackedBy bs) {j : Fin sv.v.deadlines.length}
-    (hu : (kr.deadline j).status.target = .unsat) {b d : Prop} (hb : b → kr.bound.status = .unsat) (hd : d → (kr.deadline j).status.bound = .unsat) :
+    (hu : (kr.deadline j).targetUnsat = true) {b d : Prop} (hb : b → kr.bound.isUnsat = true) (hd : d → (kr.deadline j).boundUnsat = true) :
     inp.kind.Safe sv.L.count sv.L.written
       (fun s x => (StepFits sv.L sv.v s x ∨ b) ∧ (DeadlineStepFits sv.L.count sv.v.deadlines[j] s x ∨ d)) (KeepsDeadline sv.L.count sv.v.deadlines[j]) :=
   keeps_of_questions ⟨_, _, (h.deadlines j).2 hu⟩ fun _ _ hA =>
     ⟨hA.1.imp_right fun hb' => .inl (h.bound (hb hb')), hA.2.imp_right fun hd' => ⟨_, _, (h.deadlines j).1 (hd hd')⟩⟩
 
 theorem BackedBy.unshown (h : kr.BackedBy bs) {b : (_ : BehaviorTarget) × QuestionAnswer Unit} (hb : b ∈ bs.toSigma)
-    (hu : b.2.status = .unsat) (hq : b.1.byQuery = false) {F : Prop} (hF : F → kr.bound.status = .unsat) :
+    (hu : b.2.isUnsat = true) (hq : b.1.byQuery = false) {F : Prop} (hF : F → kr.bound.isUnsat = true) :
     inp.kind.Safe sv.L.count sv.L.written (fun s x => StepFits sv.L sv.v s x ∨ F) (Unshown b.1) := by
   obtain ⟨i, rfl⟩ := PerItem.mem_get hb
   exact unshown_of_questions i.2 hq fun s x hA =>
@@ -234,15 +218,11 @@ theorem BackedBy.unshown (h : kr.BackedBy bs) {b : (_ : BehaviorTarget) × Quest
 
 end InputRead
 
-def ServiceRead.statuses (sr : ServiceRead sv o) : List KindStatus := sr.kinds.toSigma.map (·.2.kindStatus)
-
 /-- Every input kind's bound question is unsat. -/
-def ServiceRead.boundsUnsat (sr : ServiceRead sv o) : Bool := sr.kinds.toSigma.all (·.2.bound.status == .unsat)
+def ServiceRead.boundsUnsat (sr : ServiceRead sv o) : Bool := sr.kinds.toSigma.all (·.2.bound.isUnsat)
 
-def ServiceRead.deadline (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) : List DeadlineStatus :=
-  sr.kinds.toSigma.map fun p => (p.2.deadline j).status
-
-def ServiceRead.deadlineBoundsUnsat (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) : Bool := (sr.deadline j).all (·.bound == .unsat)
+def ServiceRead.deadlineBoundsUnsat (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) : Bool :=
+  sr.kinds.toSigma.all fun p => (p.2.deadline j).boundUnsat
 
 end
 
@@ -282,12 +262,12 @@ theorem safe_of {K : StepKind r.sv.v → Prop} {A C : State r.sv.v → Input r.s
 theorem bounded_of (t : r.Trusted) (hb : r.read.boundsUnsat = true ∧ r.fits = true) : r.Bounded :=
   ⟨r.sv.fits_eq ▸ hb.2, safe_of fun p hp _ => (t p hp).stays (by simpa using List.all_eq_true.1 hb.1 p hp)⟩
 
-/-- What prove's proved verdict on the target rests on. -/
+/-- What prove's verdict on the target at any depth rests on. -/
 def Proves : Target → Prop
   | .fault g => r.Bounded ∧ r.AllSafe (fun _ _ => True) (NoFault g)
   | .deadline n => ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ r.Bounded ∧
     r.AllSafe (fun _ _ => True) (KeepsDeadline r.sv.L.count deadline)
-  | .behavior _ => False
+  | .behavior g => g.byQuery = false ∧ r.Bounded ∧ r.AllSafe (fun _ _ => True) (Unshown g)
 
 /-- What prove's verdict on the target within the bounds rests on. -/
 def ProvesWithin : Target → Prop
@@ -295,17 +275,7 @@ def ProvesWithin : Target → Prop
   | .deadline n => ∃ j : Fin r.sv.v.deadlines.length, r.sv.v.deadlines[j].name = n ∧
     r.AllSafe (fun s x => (StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) ∧
       (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ r.read.deadlineBoundsUnsat j = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j])
-  | .behavior _ => False
-
-/-- What prove's unreachable verdict on the target rests on. -/
-def ShowsDead : Target → Prop
-  | .behavior g => g.byQuery = false ∧ r.Bounded ∧ r.AllSafe (fun _ _ => True) (Unshown g)
-  | .fault _ | .deadline _ => False
-
-/-- What prove's unreachable verdict on the target within the bounds rests on. -/
-def ShowsDeadWithin : Target → Prop
   | .behavior g => g.byQuery = false ∧ r.AllSafe (StepFits r.sv.L r.sv.v) (Unshown g)
-  | .fault _ | .deadline _ => False
 
 variable {r}
 
@@ -352,7 +322,7 @@ theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List
       (scope_of_bounds chk he r.sv.coded hb.1 (fun k => hb.2 k trivial) trivial trivial xs _ (.init chk he r.sv.initHolds)
         r.sv.withinInit (targetAssumes_valid has) hib)⟩
 
-theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
+theorem dead_sound {g : BehaviorTarget} (h : r.Proves (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (hxb : r.sv.L.written.input x = true) :
@@ -387,7 +357,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
     deadline_scoped r.sv.sound.checked r.sv.sound.equivariant (fun k => hl k trivial) r.sv.initHolds xs
       (targetAssumes_valid has) hscope⟩
 
-theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
+theorem dead_within {g : BehaviorTarget} (h : r.ProvesWithin (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hfit : StepFits r.sv.L r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
