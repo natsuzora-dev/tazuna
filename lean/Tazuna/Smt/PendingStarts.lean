@@ -26,20 +26,20 @@ theorem gatePending_keeps {L : Layout T} {t : TermTable} (f : TmIn t .bool)
     (gatePending f S).Keeps fun X r => Gated X f.tm (S.val.map PendingSlot.slot) (r.val.map PendingSlot.slot) :=
   G.gate_keeps _ _ _ f S
 
-/-- The slot `i` of the pending table `w`: its flag, its request's id and its entry. -/
-def pendingSlotV (M : SolverModel) (d dt i : Nat) (w : Val) : Val × Val × Val :=
-  (M.sel dt 0 0 (M.sel d 0 i w), M.sel dt 0 1 (M.sel d 0 i w), M.sel dt 0 2 (M.sel d 0 i w))
+/-- The first slot of the pending table `w`: its flag, its request's id and its entry. -/
+def pendingFrontV (M : SolverModel) (d dt : Nat) (w : Val) : Val × Val × Val :=
+  (M.sel dt 0 0 (M.sel d 0 0 w), M.sel dt 0 1 (M.sel d 0 0 w), M.sel dt 0 2 (M.sel d 0 0 w))
 
-def pendingSlotAt (L : LayoutTypes) (T : TypeTable) (d dt i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
+def pendingFront (L : LayoutTypes) (T : TypeTable) (d dt : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
     Build t (In (SlotOf (PendingSlot.slot (L := L) (T := T)))) :=
-  (G.slotAt (dt := dt) .always d [L.sort (.dsl .fresh []), L.sort pendingEntry] s i).bind fun _ r =>
+  (G.slotAt (dt := dt) .always d [L.sort (.dsl .fresh []), L.sort pendingEntry] s 0).bind fun _ r =>
   .pure ⟨⟨r.flag.tm, r.items.val.1, r.items.val.2.1⟩, r.flag.valid, r.items.valid⟩
 
-theorem pendingSlotAt_keeps (L : LayoutTypes) (T : TypeTable) {d dt : Nat} (i : Nat) {t : TermTable} (s : TmIn t (.dt d)) :
-    (pendingSlotAt L T d dt i s).Keeps fun X p => ∀ M,
-      (X.den M p.val.flag.id, X.den M p.val.id.id, X.den M p.val.entry.id) = pendingSlotV M d dt i (X.den M s.id) := by
-  unfold pendingSlotAt
-  refine .bind (G.slotAt_keeps (dt := dt) s i) fun _ r hr => fun X hX M => ?_
+theorem pendingFront_keeps (L : LayoutTypes) (T : TypeTable) {d dt : Nat} {t : TermTable} (s : TmIn t (.dt d)) :
+    (pendingFront L T d dt s).Keeps fun X p => ∀ M,
+      (X.den M p.val.flag.id, X.den M p.val.id.id, X.den M p.val.entry.id) = pendingFrontV M d dt (X.den M s.id) := by
+  unfold pendingFront
+  refine .bind (G.slotAt_keeps (dt := dt) s 0) fun _ r hr => fun X hX M => ?_
   obtain ⟨hf, hi⟩ := hr X hX M
   replace hi := hi Need.asks_always
   simp only [SlotItems.dens, List.length_cons, List.length_nil, List.range'_succ, List.range'_zero, List.map_cons,

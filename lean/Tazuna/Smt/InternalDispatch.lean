@@ -519,7 +519,7 @@ theorem encodeOwnKind_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
     unfold ownFits
     dsimp only [OwnKind.request, Step.runOwn]
     rw [Option.get_of_eq_some hxok hf]
-    have hd := QueryEntry.structureFree x
+    have hd := OwnQueryV.structureFree x
     obtain ⟨vi, _, rfl, hvi, va, _, rfl, hva, rfl⟩ := hy
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := (RelWith_tuple L).1 hva
     have htup3 : t3.den M tup.id = .ctor d' 0 ([] ++ vals') := by

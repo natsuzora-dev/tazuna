@@ -63,10 +63,10 @@ theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructure
 
 end
 
-/-- Whether the slot `i` of the pending table `w` holds the request `to` names, of the shape `k` (`dP` the entries'
+/-- Whether the first slot of the pending table `w` holds the request `to` names, of the shape `k` (`dP` the entries'
 datatype): the case a response's step asks about. -/
-def pendingHit (M : SolverModel) (d dt dP k i : Nat) (w to : Val) : Bool :=
-  (pendingSlotV M d dt i w).1.toBool && ((pendingSlotV M d dt i w).2.1 == to && (pendingSlotV M d dt i w).2.2.is dP k)
+def pendingHit (M : SolverModel) (d dt dP k : Nat) (w to : Val) : Bool :=
+  (pendingFrontV M d dt w).1.toBool && ((pendingFrontV M d dt w).2.1 == to && (pendingFrontV M d dt w).2.2.is dP k)
 
 section
 variable (L : Layout T) {v : ServiceV T}
@@ -190,10 +190,10 @@ abbrev ResponseIn (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) := In (α
 section
 variable (L : Layout T) 
 
-/-- A response step from `S`, answering with `answer` the request `request` names, read from the pending slot `j` as one of
-shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
+/-- A response step from `S`, answering with `answer` the request `request` names, read from the first pending slot as one
+of shape `k`: whether the slot holds that request, whether its ensures holds, the second half, and its condition. -/
 def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    (k : Fin (shapes v).length) (j : Fin senv.nT) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
+    (k : Fin (shapes v).length) (live : Option (List SiteName)) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
     Build t (fun u => ResponseIn L v lf u × TmIn u .bool) :=
@@ -210,7 +210,7 @@ def encodeResponse {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Se
   let PE := senv.pending
   (G.slotsOf (L.dtOf pendingTable) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort pendingEntry]
     S.pending).bind fun {t1} h1 PS =>
-  (pendingSlotAt L T (L.dtOf pendingTable) senv.dtT j (S.pending.lift h1)).bind fun {t2} h2 sl =>
+  (pendingFront L T (L.dtOf pendingTable) senv.dtT (S.pending.lift h1)).bind fun {t2} h2 sl =>
   have hev : (PE.view sl.val.entry).Valid t2 := found_view_valid _ sl.2.2.2.1
   have hid : sl.val.id.Valid t2 := sl.2.2.1
   (G.eq ⟨sl.val.id.id, hid⟩ (request.lift (by le_chain))).bind fun {t3} h3 eqT =>
@@ -284,12 +284,12 @@ theorem holds_guarded {X : TermTable} {M : SolverModel} {c h a : Tm .bool} {B C 
   ⟨hc.trans ⟨fun g hh => (H hh).1.1 (g hh), fun g hh => (H hh).1.2 (g hh)⟩, fun g hh => (H hh).2 (hc.1 g hh)⟩
 
 theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    (k : Fin (shapes v).length) (j : Fin senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
+    (k : Fin (shapes v).length) (hn : 0 < senv.nT) {live : Option (List SiteName)} {J : Step.Acc v → Prop}
         (hJc : CascadeInv live J) {t : TermTable} (h0 : senv.tab.Le t)
     (S : StateIn L v t) (request : TmIn t .int)
     (answer : TmIn t (L.sort (responseTy (lf.shape k).result (lf.shape k).rejection))) :
-    (encodeResponse L senv k j live h0 S request answer).Keeps fun X r =>
-      (∀ M, X.Holds M r.1.val.hit ↔ (pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j
+    (encodeResponse L senv k live h0 S request answer).Keeps fun X r =>
+      (∀ M, X.Holds M r.1.val.hit ↔ (pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k
         (X.den M S.val.pending.id) (X.den M request.id)) = true) ∧
       ∀ M, (v.apply.toClosure.fits L.count).1 → RuleV.fits L.count v.invariants → SitesFit L v →
       ∀ (s : State v), StateRel X M L lf S.val s → ∀ (to : Nat)
@@ -322,7 +322,7 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree T = true := by rw [Ty.isStructureFree_tuple]; exact hd3
   unfold encodeResponse
   refine Build.Keeps.bind (G.slotsOf_keeps _) fun {t1} h1 PS hPS => ?_
-  refine Build.Keeps.bind (pendingSlotAt_keeps L T _ _) fun {t2} h2 sl hslb => ?_
+  refine Build.Keeps.bind (pendingFront_keeps L T _) fun {t2} h2 sl hslb => ?_
   refine Build.Keeps.bind (G.eq_keeps _ _) fun {t3} h3 eqT heq => ?_
   refine Build.Keeps.bind (G.is_keeps _) fun {t4} h4 isT his => ?_
   refine Build.Keeps.bind (G.and_holds _ _) fun {t5} h5 a1 ha1 => ?_
@@ -379,11 +379,11 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   have x0 : t.Le X := by le_chain
   refine ⟨fun M => ?_, fun M hfA hfI hcfx s hR to value hto hval hJ => ?_⟩
   · have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
-        pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
-    simp only [pendingSlotV, Prod.mk.injEq] at hD
+        pendingFrontV M (L.dtOf pendingTable) senv.dtT (X.den M S.val.pending.id) := hslb X x2 M
+    simp only [pendingFrontV, Prod.mk.injEq] at hD
     obtain ⟨hd1, hd2, hd3⟩ := hD
     refine ((hhit X x6 M).trans (and_congr .rfl (ha1 X x5 M))).trans ?_
-    simp only [Holds, TmIn.tm, TmIn.lift_id, heq X x3 M, his X x4 M, pendingHit, pendingSlotV, ← hd1, ← hd2, ← hd3,
+    simp only [Holds, TmIn.tm, TmIn.lift_id, heq X x3 M, his X x4 M, pendingHit, pendingFrontV, ← hd1, ← hd2, ← hd3,
       toBool_bool, Bool.and_eq_true]
     rfl
   have ha1H := ha1' X x22 M
@@ -398,21 +398,21 @@ theorem encodeResponse_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
   obtain ⟨hhf, hheq, hhis⟩ := hhb
   obtain ⟨tbl, htbl, hlist⟩ := hR.pending
   obtain ⟨sv, ys, hv, hl, hw, hperm, hh⟩ := table_val htbl senv.hT
-  have hjl : (j : Nat) < sv.length := by rw [hl]; exact j.2
+  have hjl : 0 < sv.length := by rw [hl]; exact hn
   have hD : (X.den M sl.flag.id, X.den M sl.id.id, X.den M sl.entry.id) =
-      pendingSlotV M (L.dtOf pendingTable) senv.dtT j (X.den M S.val.pending.id) := hslb X x2 M
-  have hsel : M.sel (L.dtOf pendingTable) 0 j (X.den M S.val.pending.id) =
-      .ctor senv.dtT 0 (.bool (sv[(j : Nat)]'hjl).1 :: (sv[(j : Nat)]'hjl).2) := by
+      pendingFrontV M (L.dtOf pendingTable) senv.dtT (X.den M S.val.pending.id) := hslb X x2 M
+  have hsel : M.sel (L.dtOf pendingTable) 0 0 (X.den M S.val.pending.id) =
+      .ctor senv.dtT 0 (.bool (sv[0]'hjl).1 :: (sv[0]'hjl).2) := by
     rw [hv]; exact sel_slotsVal _ _ hjl
-  obtain ⟨hflag, hdens⟩ : X.den M sl.slot.1.id = .bool (sv[(j : Nat)]'hjl).1 ∧
-      sl.slot.2.dens X M = (sv[(j : Nat)]'hjl).2 := by
+  obtain ⟨hflag, hdens⟩ : X.den M sl.slot.1.id = .bool (sv[0]'hjl).1 ∧
+      sl.slot.2.dens X M = (sv[0]'hjl).2 := by
     have hl2 := hw _ (List.getElem_mem hjl)
-    generalize sv[(j : Nat)]'hjl = p at hsel hl2 ⊢
+    generalize sv[0]'hjl = p at hsel hl2 ⊢
     obtain ⟨b, vs⟩ := p
     match vs, hl2 with
-    | [y, z], _ => rw [pendingSlotV, hsel] at hD; simpa [PendingSlot.slot, SlotItems.dens] using hD
-  have hmem : sv[(j : Nat)]'hjl ∈ sv := List.getElem_mem hjl
-  generalize sv[(j : Nat)]'hjl = pj at hflag hdens hmem
+    | [y, z], _ => rw [pendingFrontV, hsel] at hD; simpa [PendingSlot.slot, SlotItems.dens] using hD
+  have hmem : sv[0]'hjl ∈ sv := List.getElem_mem hjl
+  generalize sv[0]'hjl = pj at hflag hdens hmem
   obtain ⟨b, vs⟩ := pj
   simp only [PendingSlot.slot] at hflag
   rw [hflag, toBool_bool] at hhf

@@ -72,6 +72,8 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 - `explore` writes no short run for each pair of input kinds any more.
 - `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
 - `explore` without `--only` deletes the old `pairs/` directories in `examples/generated/`. With `--only` it leaves them, so delete them yourself, or your tests go on reading them.
+- `check` accepts more in the `validates` and `resolve` of a `query`: a function that a `case` or an `if` picks or that is read out of a value, such as a record's field, and a structure value such as `tazuna.bounds(...)`. prove asks nothing of a query. `check` still refuses them everywhere else in a service: in `apply`, commands, own commands, own queries, subscriptions, `on_response` functions, machines, reactions, invariants and deadlines.
+- `check` always refuses a `command` or a `query` that lists a caller with more items than `max_items`. Before, a longer list written in a function of the service, or a higher `bound` on a field of the same type, could let it pass.
 - tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
 

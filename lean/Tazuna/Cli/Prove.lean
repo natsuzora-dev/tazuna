@@ -199,7 +199,7 @@ variable (sv : CheckedService c) (inp : SymInput sv.lf sv.senv.nT) (here : Input
 def cexOf (g : FaultTarget) (vs : List (Nat × Val)) : Except String (QuestionAnswer LineOf.Cex) :=
   let v := sv.v
   let M := modelOf vs
-  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty) 0
+  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty)
   match hS : S.val.val.decode S.tab M sv.L sv.lf, inp.decode M sv.L sv.callerStructureFree with
   | some s, some i => match hr : ctiRejected v g s i with
     | some why => .ok (rejectedModel why)
@@ -211,7 +211,7 @@ def deadlineCexOf (j : Fin sv.v.deadlines.length) (vs : List (Nat × Val)) : Exc
   let v := sv.v
   let deadline := v.deadlines[j]
   let M := modelOf vs
-  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty) 0
+  let S := StateIn.vars (L := sv.L) (v := v) (t := .empty)
   match hS : S.val.val.decode S.tab M sv.L sv.lf, inp.decode M sv.L sv.callerStructureFree,
       decodeV (T := T) sv.L v.event (M.vars (trigVar inp)) with
   | some s, some i, some tr =>
@@ -315,7 +315,7 @@ theorem Answered.faultProof_proved {K : InputKind} {g : FaultTarget} (h : r.Kind
         (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) := by
   refine ⟨h.1.within is (targetAssumes_valid has) hib, fun x hxb hk => ?_⟩
   rcases h.1.inScope_or is (targetAssumes_valid has) hib hxb with hs | hu
-  · exact noFault_of_kinds (fun k hw hof => h.2 k hw (Answered.takes_of hk hof)) hs trivial f hf
+  · exact noFault_of_kinds (fun k hof => h.2 k (Answered.takes_of hk hof)) hs trivial f hf
   · rw [hu]; exact nofun
 
 theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .withinBounds)
@@ -327,7 +327,7 @@ theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.Kind
     (hx : x.Fits r.sv.L.count)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
-  noFault_of_kinds (fun k hw hof => h k hw (Answered.takes_of hk hof))
+  noFault_of_kinds (fun k hof => h k (Answered.takes_of hk hof))
     ⟨Answered.kept is (targetAssumes_valid has), hs, hxb, hx⟩ hfit f hf
 
 theorem Answered.deadlineProof_proved {K : InputKind} {j : Fin r.sv.v.deadlines.length}
@@ -341,7 +341,7 @@ theorem Answered.deadlineProof_proved {K : InputKind} {j : Fin r.sv.v.deadlines.
           KeepsDeadline r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
   intro is has hib
   refine ⟨h.1.within is (targetAssumes_valid has) hib, fun x hxb hk => ?_⟩
-  exact keeps_of_kinds (fun k hw hof => h.2 k hw (Answered.takes_of hk hof))
+  exact keeps_of_kinds (fun k hof => h.2 k (Answered.takes_of hk hof))
     (h.1.inScope_or is (targetAssumes_valid has) hib hxb) trivial
 
 theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.length}
@@ -358,7 +358,7 @@ theorem Answered.deadlineProof_within {K : InputKind} {j : Fin r.sv.v.deadlines.
       (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨ r.DeadlineBounded K j) →
       KeepsDeadline r.sv.L.count r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
   fun is has _ hk hW hxb hx hfit hrf =>
-    keeps_of_kinds (fun k hw hof => h k hw (Answered.takes_of hk hof))
+    keeps_of_kinds (fun k hof => h k (Answered.takes_of hk hof))
       (hx.imp_left fun hx => ⟨Answered.kept is (targetAssumes_valid has), hW, hxb, hx⟩) ⟨hfit, hrf⟩
 
 end
@@ -465,7 +465,7 @@ def faultProof (r : Answered T) (K : InputKind) (g : FaultTarget)
   have safe (t : r.Trusted) {A : State r.sv.v → Input r.sv.v → Prop}
       (hA : ∀ s x, A s x → StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) : r.Safe (r.Takes K) A (NoFault g) :=
     Answered.safe_of fun p hp hK =>
-      ((t p hp).noFault (r.read.asked hp) (Answered.targetUnsat_of hk hu hp hK)).only fun s x ha =>
+      ((t p hp).noFault (Answered.targetUnsat_of hk hu hp hK)).only fun s x ha =>
         (hA s x ha).imp_right fun hb => by simpa using List.all_eq_true.1 hb p hp
   if hb : r.read.boundsUnsat = true ∧ r.fits = true then
     .proved fun t => ⟨r.bounded_of t hb, safe t fun _ _ _ => .inr hb.1⟩
@@ -492,7 +492,7 @@ def deadlineProof (r : Answered T) (K : InputKind) (j : Fin r.sv.v.deadlines.len
       r.Safe (r.Takes K) (fun s x => (StepFits r.sv.L r.sv.v s x ∨ b) ∧ (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ d))
         (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) :=
     Answered.safe_of fun p hp hK =>
-      (t p hp).keepsDeadline (r.read.asked hp) (target hp hK) (hb p hp hK) (hd p hp hK)
+      (t p hp).keepsDeadline (target hp hK) (hb p hp hK) (hd p hp hK)
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ deadlineLeft (r.read.deadline j) = false ∧
       r.read.kinds.toSigma.all fun p => p.1.kind.inputKind r.sv.lf != K.unsplit || (p.2.deadline j).status.bound == .unsat then
     .proved fun t => ⟨r.bounded_of t ⟨hb.1, hb.2.1⟩,
@@ -577,27 +577,15 @@ structure ProveEnd (T : Ir.Program) (t : Target) where
 def ProveEnd.of {t : Target} (firing : List Assumed) (unproved : List Target) (v : ProveVerdict T t) : ProveEnd T t :=
   ⟨v, if t.stepped then targetAssumes firing unproved t else deadAssumes firing⟩
 
-/-- What explore came to on a target: a run that shows it, with the fault its last step ends in for a target a fault
-breaks; or none in so many turns. -/
-inductive ExploreEnd (t : Target) where
-  | met (trace : TraceFile) (steps : Nat) (fault : t.MetFault)
-  | missed (turns : Nat)
-
-/-- What the command came to on a target: prove's verdict, and what explore came to where it looked, which it does only
-where that verdict leaves the target open. -/
-inductive Judgment (T : Ir.Program) (t : Target) where
-  | proved (p : ProveEnd T t)
-  | explored (p : ProveEnd T t) (h : p.verdict.open = true) (e : ExploreEnd t)
-
-structure JudgedTarget (v : ServiceV T) extends Aimed v where
-  /-- None where `--only` leaves the target out. -/
-  judgment? : Option (Judgment T target)
+/-- A target of the service with what prove came to on it, or none where `--only` leaves the target out. -/
+structure ProvedTarget (v : ServiceV T) extends Aimed v where
+  end? : Option (ProveEnd T target)
 
 structure ServiceTargets (c : CheckedSpec T W) where
   sv : CheckedService c
   o : Only sv.v
   read : ServiceRead sv o
-  targets : List (JudgedTarget sv.v)
+  targets : List (ProvedTarget sv.v)
 
 structure Session where
   checked : CheckedRoot
@@ -812,7 +800,7 @@ theorem boundsUnsat_of (h : r.fits = true ∧ ∀ k ∈ r.read.statuses, k.bound
 theorem noFaults (t : r.Trusted) {g : FaultTarget} (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds) :
     r.AllSafe (fun s x => StepFits r.sv.L r.sv.v s x ∨ r.read.boundsUnsat = true) (NoFault g) := by
   refine safe_of fun p hp _ => ?_
-  exact ((t p hp).noFault (r.read.asked hp) (InputRead.targetUnsat_of (faultVerdict_open h _ (List.mem_map_of_mem hp)))).only
+  exact ((t p hp).noFault (InputRead.targetUnsat_of (faultVerdict_open h _ (List.mem_map_of_mem hp)))).only
     fun _ _ => .imp_right fun hb => by simpa using List.all_eq_true.1 hb p hp
 
 theorem keepsDeadlines (t : r.Trusted) {j : Fin r.sv.v.deadlines.length}
@@ -821,7 +809,7 @@ theorem keepsDeadlines (t : r.Trusted) {j : Fin r.sv.v.deadlines.length}
       (DeadlineStepFits r.sv.L.count r.sv.v.deadlines[j] s x ∨ r.read.deadlineBoundsUnsat j = true)) (KeepsDeadline r.sv.L.count r.sv.v.deadlines[j]) := by
   refine safe_of fun p hp _ => ?_
   have hm : (p.2.deadline j).status ∈ r.read.deadline j := List.mem_map_of_mem hp
-  exact (t p hp).keepsDeadline (r.read.asked hp) (deadlineVerdict_open h _ hm) (fun hb => by simpa using List.all_eq_true.1 hb p hp)
+  exact (t p hp).keepsDeadline (deadlineVerdict_open h _ hm) (fun hb => by simpa using List.all_eq_true.1 hb p hp)
     fun hd => by simpa using List.all_eq_true.1 hd _ hm
 
 /-- prove's verdict on a fault target `--only` keeps. -/
@@ -869,16 +857,16 @@ def Answered.unproved : List Target :=
   (behaviorsOf r.sv.v).map .behavior ++ ((safetyTargetsOf r.sv.v).filter (!holds ·)).map (·.aimed.target)
 
 /-- A fault or deadline target with prove's verdict on it, where `--only` keeps it. -/
-def Answered.safetyRun (unproved : List Target) : SafetyTarget r.sv.v → JudgedTarget r.sv.v
+def Answered.safetyRun (unproved : List Target) : SafetyTarget r.sv.v → ProvedTarget r.sv.v
   | .fault g =>
     { toAimed := ⟨.fault g, ()⟩,
-      judgment? := if hw : r.o.keeps (.fault g) then
-        some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.faultEnd g hw
+      end? := if hw : r.o.keeps (.fault g) then
+        some <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.faultEnd g hw
       else none }
   | .deadline j =>
     { toAimed := .ofDeadline j,
-      judgment? := if hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) then
-        some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.deadlineEnd j hw
+      end? := if hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) then
+        some <| ProveEnd.of r.sv.v.timerAssumptions unproved <| r.deadlineEnd j hw
       else none }
 
 def Answered.behaviorEnd (g : BehaviorTarget) (hg : g ∈ r.o.shown.1) : ProveVerdict T (.behavior g) :=
@@ -890,16 +878,16 @@ def Answered.behaviorEnd (g : BehaviorTarget) (hg : g ∈ r.o.shown.1) : ProveVe
     have safe (t : r.Trusted) {F : Prop} (hF : F → r.read.boundsUnsat = true) :
         r.AllSafe (fun s x => StepFits r.sv.L r.sv.v s x ∨ F) (Unshown g) :=
       Answered.safe_of fun p hp _ =>
-        (t p hp).unshown (r.read.asked hp) (r.read.behaviors.find_mem g hg) (by rw [h]; rfl) hq fun hf => by simpa using List.all_eq_true.1 (hF hf) p hp
+        (t p hp).unshown (r.read.behaviors.find_mem g hg) (by rw [h]; rfl) hq fun hf => by simpa using List.all_eq_true.1 (hF hf) p hp
     if hb : r.read.boundsUnsat = true ∧ r.fits = true then
       .unreachable rfl r fun t => ⟨hq, r.bounded_of t hb, (safe t (F := True) fun _ => hb.1).only fun _ _ _ => .inr trivial⟩
     else
       .unreachableWithinBounds rfl r (fun t => ⟨hq, (safe t (F := False) False.elim).only fun _ _ => .inl⟩) r.gap
 
-def Answered.behaviorRun (unproved : List Target) (g : BehaviorTarget) : JudgedTarget r.sv.v :=
+def Answered.behaviorRun (unproved : List Target) (g : BehaviorTarget) : ProvedTarget r.sv.v :=
   { toAimed := ⟨.behavior g, ()⟩,
-    judgment? := if r.o.keeps (.behavior g) then
-      some <| .proved <| ProveEnd.of r.sv.v.timerAssumptions unproved <|
+    end? := if r.o.keeps (.behavior g) then
+      some <| ProveEnd.of r.sv.v.timerAssumptions unproved <|
         if hg : g ∈ r.o.shown.1 then r.behaviorEnd g hg else .notUnreachable rfl
       else none }
 
@@ -935,8 +923,8 @@ def proveStage (r : Session) : CliM (Option (Proven r.spec.checked)) := do
   let infos := r.spec.load.rooted.infos
   let asking : Batch (List ((sv : CheckedService c) × (o : Only sv.v) × PerItem (InputAsked sv o) sv.inputs)) := scopes.mapA fun sv =>
     let o := opts.keeping sv.v
-    (⟨sv, o, ·⟩) <$> PerItem.makeA _ fun inp hm =>
-      .one (.ok <$> InputAsked.of solver sv o inp (inp.kind.step infos sv.lf (mem_proveInputs.1 hm).1.1))
+    (⟨sv, o, ·⟩) <$> PerItem.makeA _ fun inp _ =>
+      .one (.ok <$> InputAsked.of solver sv o inp (inp.kind.step infos sv.lf))
   let some asked ← runAll solver opts.jobs asking | return none
   let some services ← runAll solver opts.jobs (asked.mapA fun ⟨sv, _, kinds⟩ => judgeService sv _ <$> readService kinds) | return none
   return some {

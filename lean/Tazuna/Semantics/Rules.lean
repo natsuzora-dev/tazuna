@@ -58,8 +58,9 @@ inductive Illegal where
   /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
   before any input, and no verdict on a run would mean anything. -/
   | initialInvariant
-  /-- The initial state, or a list, bag or table the spec writes, holds more items than the model's bounds give it, so
-  no state prove speaks of is one a run starts from. -/
+  /-- The initial state, a caller a command or a query lists, or a machine's `initial` holds more items than the model's
+  bounds give it. prove and explore speak only of states and inputs within the bounds: of no run that starts from such a
+  state, of no request such a caller makes, and of no step that starts such an instance. -/
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, and in a scope `bounds`'

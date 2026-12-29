@@ -110,29 +110,28 @@ abbrev Fixture.lf (f : Fixture) : LayoutFacts f.v := LayoutFacts.ofService (f.c.
 def Fixture.senv (f : Fixture) (L : Layout f.T) : Except String (ServiceEnv L f.v f.lf) :=
   encs (ServiceEnv.of L f.v (f.c.checked f.v f.hv).termTys f.lf)
 
-def Fixture.event (f : Fixture) (i : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
-  if h : i < f.v.subscriptions.length then pure ⟨.event ⟨i, h⟩, ()⟩ else throw s!"{f.v.name}: no subscription {i}"
+def Fixture.event (f : Fixture) (i : Nat) (slots : Nat) : Except String (SymInput f.lf slots) :=
+  if h : i < f.v.subscriptions.length then pure ⟨.event ⟨i, h⟩, trivial⟩ else throw s!"{f.v.name}: no subscription {i}"
 
-def Fixture.timer (f : Fixture) (j : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+def Fixture.timer (f : Fixture) (j : Nat) (slots : Nat) : Except String (SymInput f.lf slots) :=
   if h : j < f.v.machines.length then
-    if ht : (f.v.machines.get ⟨j, h⟩).timers.isSome = true then pure ⟨.timer ⟨j, h⟩ ht, ()⟩
+    if ht : (f.v.machines.get ⟨j, h⟩).timers.isSome = true then pure ⟨.timer ⟨j, h⟩ ht, trivial⟩
     else throw s!"{f.v.name}: machine {j} has no timers"
   else throw s!"{f.v.name}: no machine {j}"
 
-def Fixture.command (f : Fixture) (i : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
-  if h : i < f.v.commands.length then pure ⟨.command ⟨i, h⟩, ()⟩ else throw s!"{f.v.name}: no command {i}"
+def Fixture.command (f : Fixture) (i : Nat) (slots : Nat) : Except String (SymInput f.lf slots) :=
+  if h : i < f.v.commands.length then pure ⟨.command ⟨i, h⟩, trivial⟩ else throw s!"{f.v.name}: no command {i}"
 
-def Fixture.response (f : Fixture) (k j : Nat) (slots : Nat) : Except String (StepCase f.v slots) :=
+def Fixture.response (f : Fixture) (k : Nat) (slots : Nat) : Except String (SymInput f.lf slots) :=
   if hk : k < (shapes f.v).length then
-    if hj : j < slots then pure ⟨.response ⟨k, hk⟩, ⟨j, hj⟩⟩ else throw s!"no pending slot {j}"
+    if hs : 0 < slots then pure ⟨.response ⟨k, hk⟩, hs⟩ else throw "no pending slot"
   else throw s!"no pending shape {k}"
 
 /-- A step's questions as prove asks them (`questionsOf`), read off prove's `stepAsk`: the bound's, then each
 target's, each with the context it is asked after and the script that adds its goal. -/
 def stepQuestions (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (coded : StateCoded L f.lf)
-    (case : StepCase f.v senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
+    (inp : SymInput f.lf senv.nT) : Except String (List (Option FaultTarget × AnyScript × AnyScript)) :=
   have : Runnable f.v := (f.c.sound f.v f.hv).runnable
-  let inp : SymInput f.lf senv.nT := ⟨case, stateWidth f.v⟩
   let a := stepAsk L f.v senv (f.c.checked f.v f.hv) coded inp
   let base := Script.ofNodes senv.datatypes (stateSorts f.lf coded ++ inp.kind.sorts senv.inputs) false
     (List.range (stateTys f.v ++ inp.tys).length) a.kind.tab
@@ -142,11 +141,11 @@ def stepQuestions (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) 
       pure (some g, ← base tctx, ← base (tctx ++ [x])))
 
 def boundScript (f : Fixture) (slots : Nat)
-    (case : (n : Nat) → Except String (StepCase f.v n)) : Except String AnyScript := do
+    (input : (n : Nat) → Except String (SymInput f.lf n)) : Except String AnyScript := do
   let L := svcLayout f.lf slots
   let senv ← f.senv L
   let ⟨coded⟩ ← codedOf L f.lf
-  let some (_, _, q) := (← stepQuestions f L senv coded (← case senv.nT)).head? | throw "no bound question"
+  let some (_, _, q) := (← stepQuestions f L senv coded (← input senv.nT)).head? | throw "no bound question"
   pure q
 
 def writeScript (s : Steps) (slots : Nat) : Except String AnyScript := do
@@ -159,7 +158,7 @@ def clockFireScript (s : Steps) (slots : Nat) : Except String AnyScript := do
 
 def eventsRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (nl dlt : Nat) {t : TermTable}
     (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.list f.v.event)) × TmIn u .bool × TmIn u .bool) :=
-  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  (StateIn.vars (L := L) (v := f.v)).bind fun h1 S =>
   have hS := S.valid
   (G.var (L.sort (.list f.v.event)) (stateWidth f.v)).bind fun h2 ev =>
   (G.slotsOf (L.dtOf (.list f.v.event)) dlt nl [L.sort f.v.event] ev).bind fun h3 sl =>
@@ -202,7 +201,7 @@ def twiceScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
 
 def responseMScriptOf (s : Steps) (slots : Nat) : Except String AnyScript := do
   let f ← s.service "write"
-  boundScript f slots (f.response 0 0)
+  boundScript f slots (f.response 0)
 
 /-- The own kind of the layout `L` whose handle is `name`. -/
 def Fixture.ownKind (f : Fixture) (L : Layout f.T) (name : String) : Except String { k // k ∈ L.requests.owns f.v.event } :=
@@ -248,7 +247,7 @@ def cascadeRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) (fu
     (h0 : senv.tab.Le t) (rs : List (Tm (L.sort (.dsl .request [f.v.event])))) (hrs : ∀ r ∈ rs, r.Valid t) :
     Build t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := (f.c.sound f.v f.hv).runnable
-  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  (StateIn.vars (L := L) (v := f.v)).bind fun h1 S =>
   have hS := S.valid
   (queueOf rs 0 fun r hr => (hrs r hr).le h1).bind fun h2 Q =>
   (G.lit false).bind fun h3 ff =>
@@ -268,7 +267,7 @@ def ownCommandRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) 
     {d : SiteDef f.T L [.int] [Ty.result Ty.nil x.rejection] (.list f.v.event)} (hd : d.Ok senv.tab site)
     {t : TermTable} (h0 : senv.tab.Le t) : Build t (fun u => StateIn L f.v u × Tm .bool) :=
   have : Runnable f.v := (f.c.sound f.v f.hv).runnable
-  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  (StateIn.vars (L := L) (v := f.v)).bind fun h1 S =>
   have hS := S.valid
   (G.int 5).bind fun h2 five =>
   (G.int 0).bind fun h3 q =>
@@ -299,7 +298,7 @@ variable, and the request's own step. -/
 def dispRun (f : Fixture) (L : Layout f.T) (senv : ServiceEnv L f.v f.lf) {t : TermTable} (h0 : senv.tab.Le t) :
     Build t (fun u => StateIn L f.v u × TmIn u (L.sort (.dsl .request [f.v.event])) × Tm .bool) :=
   have : Runnable f.v := (f.c.sound f.v f.hv).runnable
-  (StateIn.vars (L := L) (v := f.v) 0).bind fun h1 S =>
+  (StateIn.vars (L := L) (v := f.v)).bind fun h1 S =>
   have hS := S.valid
   (G.var (L.sort (.dsl .request [f.v.event])) (stateWidth f.v)).bind fun h2 req =>
   (G.int 0).bind fun h3 q =>

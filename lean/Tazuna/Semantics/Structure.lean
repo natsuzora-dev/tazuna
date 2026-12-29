@@ -827,10 +827,6 @@ theorem CommandEntry.payload_isStructureFree {d e : Ty} {s : Side} (x : CommandE
   have h := x.decide.ht
   cases s <;>
     simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result]
-theorem QueryEntry.payload_isStructureFree {d : Ty} {s : Side} (q : QueryEntry T d s) : q.payload.isStructureFree T = true := by
-  have h := q.resolve.ht
-  cases s <;>
-    simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext]
 theorem SubscriptionV.event_isStructureFree {O : Type} {e : Ty} (x : SubscriptionV T O e) : x.event.isStructureFree T = true := by
   have h := x.wrap.ht
   simp at h

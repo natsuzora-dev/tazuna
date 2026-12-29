@@ -96,17 +96,24 @@ def Found.of (chk : Ir.Checked v) (t : Aimed v) (xs : List (Input v)) : Except S
     | .ok tr => .ok ⟨xs, tr, (), h⟩
     | .error e => .error e
 
-def Found.end {chk : Ir.Checked v} {t : Aimed v} (f : Found chk t) : ExploreEnd t.target := .met f.trace f.run.length f.fault
+/-- What explore makes of the end `p` that prove came to on the target: that end where it settles the target; else a run
+that shows the target, or none in so many turns. -/
+inductive Explored (chk : Ir.Checked v) (t : Aimed v) (p : ProveEnd T t.target) where
+  | byProve (h : p.verdict.open = false)
+  | found (h : p.verdict.open = true) (run : Found chk t)
+  | missed (h : p.verdict.open = true) (turns : Nat)
 
-/-- prove's verdict on a target explore is to look for. -/
-def JudgedTarget.open? (t : JudgedTarget v) : Option {p : ProveEnd T t.target // p.verdict.open = true} :=
-  match t.judgment? with
-  | some (.proved p) => if h : p.verdict.open then some ⟨p, h⟩ else none
-  | some (.explored ..) | none => none
+/-- A target of the service that `--only` keeps, after prove and explore. -/
+structure ExploredTarget (chk : Ir.Checked v) extends Aimed v where
+  proof : ProveEnd T target
+  explored : Explored chk toAimed proof
 
-def JudgedTarget.explored (t : JudgedTarget v) (p : {p : ProveEnd T t.target // p.verdict.open = true})
-    (e : ExploreEnd t.target) : JudgedTarget v :=
-  { t with judgment? := some (.explored p.1 p.2 e) }
+structure ExploredService (c : CheckedSpec T W) where
+  sv : CheckedService c
+  targets : List (ExploredTarget (c.checked sv.v sv.mem))
+
+/-- Whether explore is to look for a run that shows the target. -/
+def ProvedTarget.open (t : ProvedTarget v) : Bool := t.end?.any (·.verdict.open)
 
 /-- Every fault a step ends in is of a target of the service, so no fault a walk meets goes without a line. -/
 theorem faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services) (s : State sr.sv.v)
@@ -142,22 +149,21 @@ def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (t : Aimed sv.v) :
     guard (lastAttempt sv.L.written (Node.init v) run).isSome
     (Found.of chk t run).toOption
 
-/-- The targets explore is to look for whose examples still show them end with those; the walk looks for the others. -/
-def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) : IO (ServiceTargets c) := do
-  let targets ← sr.targets.mapM fun t => do
-    let some p := t.open? | return t
-    let some f ← exampleOf sr.sv t.toAimed | return t
-    return t.explored p f.end
-  return { sr with targets }
+/-- The service's targets, each explore is to look for with its example where that still shows it. -/
+abbrev WithExamples {c : CheckedSpec T W} (sv : CheckedService c) :=
+  List ((t : ProvedTarget sv.v) × Option (Found (c.checked sv.v sv.mem) t.toAimed))
+
+def withExamples {c : CheckedSpec T W} (sr : ServiceTargets c) : IO (WithExamples sr.sv) :=
+  sr.targets.mapM fun t => return ⟨t, ← if t.open then exampleOf sr.sv t.toAimed else pure none⟩
 
 end
 
 /-! ## The stage -/
 
-/-- Walks the service for the targets still open, and gives its targets with what the walk found, and its turns. -/
-def exploreService (r : Session) (ws : Workers r.checked) (sr : ServiceTargets r.spec.checked) (tries : Tries r.program) :
-    BaseIO (Except String (Nat × List (JudgedTarget sr.sv.v))) := do
-  let sv := sr.sv
+/-- Walks the service for the open targets without an example, and gives the targets `--only` keeps with what explore makes
+of them, and its turns. -/
+def exploreService (r : Session) (ws : Workers r.checked) (sv : CheckedService r.spec.checked) (targets : WithExamples sv)
+    (tries : Tries r.program) : BaseIO (Except String (Nat × ExploredService r.spec.checked)) := do
   let v := sv.v
   let g := Ground.of v sv.L.written tries
   let go (p : Walk v) (s : Start v) :=
@@ -165,38 +171,39 @@ def exploreService (r : Session) (ws : Workers r.checked) (sr : ServiceTargets r
   let short (t : Target) (path : List (TakenAt v)) :=
     ws.ask sv (In := fun v => Ground v × List (TakenAt v)) (Out := fun v => List (Input v))
       (fun _ _ (g, path) => shortRun g t path) (g, path)
-  let wanted := sr.targets.filterMap fun t => t.open?.map fun _ => t.target
+  let wanted := targets.filterMap fun ⟨t, example?⟩ => if t.open && example?.isNone then some t.target else none
   let walk ← walk v wanted fun p starts => do (← starts.mapM (go p)).mapM IO.wait
   let asked ← wanted.filterMapM fun t => walk.met[t]?.mapM fun path => return (t, ← short t path)
   let runs ← asked.mapM fun (t, run) => return (t, ← IO.wait run)
-  let judged (t : JudgedTarget v) : Except String (JudgedTarget v) := do
-    let some p := t.open? | return t
-    let some run := runs.lookup t.target | return t.explored p (.missed walk.turns)
-    let f ← (Found.of (r.spec.checked.checked v sv.mem) t.toAimed run).mapError fun e =>
-      s!"a run explore found for {targetId v t.target} {e}, so no run is written"
-    return t.explored p f.end
-  return do return (walk.turns, ← sr.targets.mapM judged)
+  let chk := r.spec.checked.checked v sv.mem
+  let explored (t : Aimed v) (example? : Option (Found chk t)) (p : ProveEnd r.program t.target) :
+      Except String (Explored chk t p) := do
+    if h : p.verdict.open then
+      if let some run := example? then return .found h run
+      let some run := runs.lookup t.target | return .missed h walk.turns
+      .found h <$> (Found.of chk t run).mapError fun e =>
+        s!"a run explore found for {targetId v t.target} {e}, so no run is written"
+    else return .byProve (by simpa using h)
+  return do
+    let ends ← targets.filterMapM fun ⟨t, example?⟩ => t.end?.mapM fun p =>
+      return ({ t.toAimed with proof := p, explored := ← explored t.toAimed example? p } : ExploredTarget chk)
+    return (walk.turns, ⟨sv, ends⟩)
 
-def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (List (ServiceTargets r.spec.checked))) := do
+def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (List (ExploredService r.spec.checked))) := do
   let ws ← Workers.start r.checked r.opts.jobs
-  let walks ← p.services.mapM fun sr => do
-    if sr.targets.all (·.judgment?.isNone) then return ⟨sr, none⟩
-    let sr ← withExamples sr
+  let walks ← (p.services.filter (·.targets.any (·.end?.isSome))).mapM fun sr => do
+    let targets ← withExamples sr
     let tries := triesOf r.spec.load.rooted.root (r.cm.scope sr.sv.v sr.sv.mem).1 sr.sv.v
-    let task ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr tries)
-    return (⟨sr, some (tries, task)⟩ : (sr : ServiceTargets r.spec.checked) ×
-      Option (Tries r.program × Task (Except String (Nat × List (JudgedTarget sr.sv.v)))))
-  for ⟨_, walk⟩ in walks do
-    if let some (_, task) := walk then let _ ← IO.wait task
+    return (tries, ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr.sv targets tries))
+  for (_, task) in walks do let _ ← IO.wait task
   ws.close
-  let mut services : Array (ServiceTargets r.spec.checked) := #[]
-  for ⟨sr, walk⟩ in walks do
-    let some (tries, task) := walk | services := services.push sr; continue
+  let mut services : Array (ExploredService r.spec.checked) := #[]
+  for (tries, task) in walks do
     match task.get with
     | .error e => return ← stop e
-    | .ok (turns, targets) =>
-      emit (LineOf.exploreCoverage sr.sv.v.name r.name (advancesOf tries.scope) sr.sv.b (valuesTried tries sr.sv.v) turns)
-      services := services.push { sr with targets }
+    | .ok (turns, es) =>
+      emit (LineOf.exploreCoverage es.sv.v.name r.name (advancesOf tries.scope) es.sv.b (valuesTried tries es.sv.v) turns)
+      services := services.push es
   return some services.toList
 
 end Tazuna.Cli

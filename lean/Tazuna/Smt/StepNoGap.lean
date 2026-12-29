@@ -202,9 +202,9 @@ structure CommandOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T))
   payload : Avail L T x.payload
   rejection : Avail L T x.rejection
 
-structure QueryOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
+structure OwnQueryOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds : List (String × ExternalHandle))
     (H : List HandleSite)
-    (v : ServiceV T) {s : Side} (q : QueryEntry T v.data s) : Prop where
+    (v : ServiceV T) (q : OwnQueryV T v.data) : Prop where
   validates : ∀ {ht t} {gs : GlobalTable L t}, GapsOk W (RuleV.codes gs ht q.validates)
   resolve : ∀ {hps hr t} {gs : GlobalTable L t}, GapsOk W (q.resolve.define gs hps hr)
   payload : Avail L T q.payload
@@ -214,7 +214,7 @@ structure OwnOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds
     (H : List HandleSite) (v : ServiceV T) (k : OwnKind T v.event) : Prop where
   target : ∃ g, ownTarget v k = some g ∧ match g with
     | .command _ x .. => CommandOk W L P ds H v x
-    | .query _ x .. => QueryOk W L P ds H v x
+    | .query _ x .. => OwnQueryOk W L P ds H v x
   site : SiteCodeOk W L P ds H k.site
   stepTys : ∀ t ∈ k.stepTys, Got L T t
   response : Avail L T k.runs.response
@@ -235,9 +235,8 @@ structure ServiceGot (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)
   machines : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes W L P ds H m
   reactions : ∀ x ∈ v.reactions, ReactionOk W L P ds H x
   commands : ∀ x ∈ v.commands, CommandOk W L P ds H v x
-  queries : ∀ q ∈ v.queries, QueryOk W L P ds H v q
   ownCommands : ∀ x ∈ v.ownCommands, CommandOk W L P ds H v x
-  ownQueries : ∀ q ∈ v.ownQueries, QueryOk W L P ds H v q
+  ownQueries : ∀ q ∈ v.ownQueries, OwnQueryOk W L P ds H v q
   subscriptions : ∀ i : Fin v.subscriptions.length, Avail L T (v.subscriptions.get i).event ∧
     ∀ {t : TermTable} {gs : GlobalTable L t}, SoundG W (fun o => CodeOk W L P ds H _ o.1.val)
     ((v.subscriptions.get i).wrap.body gs)
@@ -248,8 +247,8 @@ theorem commandCode_sound {s : Side} {x : CommandEntry T v.data v.event s} (hx :
     GapsOk W (CommandCode.of gs x hp) :=
   soundG_bind hx.validates fun _ _ _ => soundG_bind hx.decide fun _ _ _ => soundG_bind hx.ensures fun _ _ _ => soundG_ofG trivial
 
-theorem queryCode_sound {s : Side} {q : QueryEntry T v.data s} (hq : QueryOk W L P ds H v q) {hqt} {t : TermTable} {gs : GlobalTable L t} :
-    GapsOk W (QueryCode.of gs q hqt) :=
+theorem ownQueryCode_sound {q : OwnQueryV T v.data} (hq : OwnQueryOk W L P ds H v q) {hqt} {t : TermTable} {gs : GlobalTable L t} :
+    GapsOk W (OwnQueryCode.of gs q hqt) :=
   soundG_bind hq.validates fun _ _ _ => soundG_bind hq.resolve fun _ _ _ => soundG_ofG trivial
 
 end
@@ -301,11 +300,6 @@ theorem callers_sound {c : Ty} {hc : c.isStructureFree T = true}
 theorem commandEnv_sound {x : CommandV T v.data v.event v.caller} (hx : CommandOk W L P ds H v x)
     {hp} {t : TermTable} {gs : GlobalTable L t} : GapsOk W (CommandEnv.of gs v x hp) :=
   soundG_bind (commandCode_sound hx) fun _ _ _ => soundG_bind callers_sound fun _ _ _ => soundG_pure trivial
-
-theorem queryEnv_sound {q : QueryV T v.data v.caller} (hq : QueryOk W L P ds H v q)
-    {hqt} {t : TermTable} {gs : GlobalTable L t} :
-    GapsOk W (QueryEnv.of gs q hqt) :=
-  soundG_bind (queryCode_sound hq) fun _ _ _ => soundG_bind callers_sound fun _ _ _ => soundG_pure trivial
 
 end
 
@@ -365,12 +359,10 @@ theorem _root_.Tazuna.Ir.Checked.termTys {v : ServiceV T} (hk : Checked v) : Ter
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.1.1),
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.1),
     fun m hm => Ty.termCoded_of_comparable (hk.machinesComparable m hm).1,
-    fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
+    fun x hx => hl (x.name ++ " payload") _ ?_,
     fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
     fun sub hsub => hw _ ?_, fun sh _ => ⟨hw _ (shapes_wire sh).1, hw _ (shapes_wire sh).2.1⟩⟩
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, by simp⟩)))
-  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
-  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
   · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
@@ -422,8 +414,8 @@ theorem useTys_within : ∀ t ∈ useTys lf (requestKinds lf), t.within T.has = 
   have hw := hv.within
   intro t ht
   simp only [useTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map, List.mem_flatMap] at ht
-  rcases ht with (((((((((rfl | rfl | rfl) | ⟨x, hx, rfl | rfl⟩) | ⟨m, hm, rfl | rfl | rfl | rfl | rfl⟩) |
-    ⟨x, hx, rfl | rfl | rfl | rfl⟩) | ⟨q, hq, rfl | rfl | rfl⟩) | ⟨x, hx, rfl | rfl | rfl | rfl⟩) |
+  rcases ht with ((((((((rfl | rfl | rfl) | ⟨x, hx, rfl | rfl⟩) | ⟨m, hm, rfl | rfl | rfl | rfl | rfl⟩) |
+    ⟨x, hx, rfl | rfl | rfl | rfl⟩) | ⟨x, hx, rfl | rfl | rfl | rfl⟩) |
     ⟨q, hq, rfl | rfl | rfl⟩) | ⟨s, hs, rfl⟩) | ⟨sh, hsh, rfl⟩) | ⟨k, hk, ht⟩
   · simp [hw.decl.event]
   · rw [Ty.within_applyContext]; exact hw.decl.data
@@ -439,9 +431,6 @@ theorem useTys_within : ∀ t ∈ useTys lf (requestKinds lf), t.within T.has = 
   · exact Ty.within_result.2 ⟨by simp [hw.decl.event], (hw.command hx).2⟩
   · exact (hw.command hx).1
   · exact Ty.within_after.2 ⟨hw.decl.data, hw.decl.caller, (hw.command hx).1⟩
-  · exact Ty.within_queryContext.2 ⟨hw.decl.data, hw.decl.caller, (hw.query hq).1⟩
-  · exact (hw.query hq).2
-  · exact (hw.query hq).1
   · exact Ty.within_ownCommandContext.2 ⟨hw.decl.data, (hw.ownCommand hx).1⟩
   · exact Ty.within_result.2 ⟨by simp [hw.decl.event], (hw.ownCommand hx).2⟩
   · exact (hw.ownCommand hx).1
@@ -480,7 +469,7 @@ theorem machineGot_ofService {m : MachineV T v.data v.event} (hm : m ∈ v.machi
       Ty.timerContext v.data m.key m.state],
       t ∈ useTys lf (requestKinds lf) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
-    exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨m, hm, ht⟩)))))))
+    exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨m, hm, ht⟩))))))
   refine ⟨got_of_avail (avail_stepTy v (table_mem_stepTys hm) (by simp [MachineV.table, hw.decl.machines m hm])) ht, avail_use hv (hu _ (by simp)),
     avail_use hv (hu _ (by simp)),
     got_of_avail (avail_use hv (hu _ (by simp))) (by simp [Ty.next, Alt.tys, hst]),
@@ -510,7 +499,7 @@ theorem commandTys_ofService {x : CommandV T v.data v.event v.caller} (hx : x �
   have hu : ∀ t ∈ [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.after v.data v.caller x.payload], t ∈ useTys lf (requestKinds lf) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
-    exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))
+    exact .inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))
   exact ⟨got_of_avail (avail_use hv (hu _ (by simp))) (by
       simp [Ty.commandContext, Alt.tys, sorted_of_embeddable _ her, sorted_of_embeddable _ hec, hl (x.name ++ " payload") x.payload (by simp)]),
     got_of_avail (avail_use hv (hu _ (by simp))) (by
@@ -544,7 +533,7 @@ theorem commandOk_ofService (hT : T.SoundAt W) {x : CommandV T v.data v.event v.
       Ty.after v.data v.caller x.payload], Avail (Layout.ofService lf sl) T t :=
     fun t ht => avail_use hv (by
       simp only [useTys, List.mem_append, List.mem_flatMap]
-      exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))))
+      exact .inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))
   exact ⟨ruleCodes_sound (ha _ (by simp)) fun r h => Fun.body_ofService hT hv _ (hx'.1 r h),
     Closure.define_sound (Fun.body_ofService hT hv _ hx'.2.1)
       (by simpa [Side.commandContext] using ha _ (by simp)) (ha _ (by simp)),
@@ -567,22 +556,8 @@ theorem ownCommandOk_ofService (hT : T.SoundAt W) {x : OwnCommandV T v.data v.ev
     ha _ (by simp),
     fun _ => (got_adt (ownCommandTys_ofService hv hx).2.1 ⟨"Error", [⟨none, x.rejection⟩]⟩ (by simp) x.rejection (by simp [Alt.tys])).1⟩
 
-theorem queryOk_ofService (hT : T.SoundAt W) {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    QueryOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v q := by
-  have hu : ∀ t ∈ [Ty.queryContext v.data v.caller q.payload, q.result, q.payload],
-      t ∈ useTys lf (requestKinds lf) := fun t ht => by
-    simp only [useTys, List.mem_append, List.mem_flatMap]
-    exact .inl (.inl (.inl (.inl (.inl (.inr ⟨q, hq, ht⟩)))))
-  have hq' := root_query hq
-  exact ⟨ruleCodes_sound (avail_use hv (hu _ (by simp))) fun r h =>
-    Fun.body_ofService hT hv _ (hq'.1 r h),
-    Closure.define_sound (Fun.body_ofService hT hv _ hq'.2)
-      (by simpa [Side.queryContext] using avail_use hv (hu _ (by simp)))
-      (avail_use hv (hu _ (by simp))),
-    avail_use hv (hu _ (by simp)), avail_use hv (hu _ (by simp))⟩
-
 theorem ownQueryOk_ofService (hT : T.SoundAt W) {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
-    QueryOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v q := by
+    OwnQueryOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v q := by
   have hu : ∀ t ∈ [Ty.ownQueryContext v.data q.payload, q.result, q.payload],
       t ∈ useTys lf (requestKinds lf) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -594,15 +569,6 @@ theorem ownQueryOk_ofService (hT : T.SoundAt W) {q : OwnQueryV T v.data} (hq : q
       (by simpa [Side.queryContext] using avail_use hv (hu _ (by simp)))
       (avail_use hv (hu _ (by simp))),
     avail_use hv (hu _ (by simp)), avail_use hv (hu _ (by simp))⟩
-
-theorem queryContext_ofService {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    Got (Layout.ofService lf sl) T (Ty.queryContext v.data v.caller q.payload) := by
-  obtain ⟨⟨her, -⟩, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hv.checked.stateTysOk
-  refine got_of_avail (avail_use hv ?_) ?_
-  · simp only [useTys, List.mem_append, List.mem_flatMap]
-    exact .inl (.inl (.inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))))
-  · simp [Ty.queryContext, Alt.tys, sorted_of_embeddable _ her, sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " payload") (t := q.payload) (by
-        simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩)))]
 
 theorem ownQueryContext_ofService {q : OwnQueryV T v.data} (hq : q ∈ v.ownQueries) :
     Got (Layout.ofService lf sl) T (Ty.ownQueryContext v.data q.payload) := by
@@ -653,7 +619,7 @@ theorem ownOk_ofService (hT : T.SoundAt W) {k : Nat × OwnKind T v.event} (hk : 
   obtain ⟨g, hf⟩ := ownTarget_some hv hm
   have hx : match g with
       | .command _ x .. => CommandOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v x
-      | .query _ x .. => QueryOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v x := by
+      | .query _ x .. => OwnQueryOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) v x := by
     clear hf
     cases g with
     | command n x hx => exact ownCommandOk_ofService hv hT hx
@@ -726,7 +692,7 @@ theorem serviceGot_ofService (hT : T.SoundAt W) (lf : LayoutFacts v) :
     avail_use hv (by simp [useTys]),
     ruleCodes_sound (avail_stepTy v (by simp [stepTys]) hw.decl.data) fun r h =>
       Fun.body_ofService hT hv _ (root_invariants r h),
-    fun m hm => ?_, fun x hx => ?_, fun x hx => commandOk_ofService hv hT hx, fun q hq => queryOk_ofService hv hT hq,
+    fun m hm => ?_, fun x hx => ?_, fun x hx => commandOk_ofService hv hT hx,
     fun x hx => ownCommandOk_ofService hv hT hx, fun q hq => ownQueryOk_ofService hv hT hq,
     fun i => ?_, fun key hk => ownOk_ofService hv hT hk⟩
   · have hkey : m.key.sorted T = true := by
@@ -741,7 +707,7 @@ theorem serviceGot_ofService (hT : T.SoundAt W) (lf : LayoutFacts v) :
   · have hu : ∀ t ∈ [Ty.reactionContext v.data, .list (.dsl .request [v.event])],
         t ∈ useTys lf (requestKinds lf) := fun t ht => by
       simp only [useTys, List.mem_append, List.mem_flatMap]
-      exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))))
+      exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩)))))))
     exact ⟨Closure.body_ofService hT hv _ (root_reaction hx)
       (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_isStructureFree _ v.event_isStructureFree, Ty.reactionContext]),
       avail_use hv (hu _ (by simp)), got_of_avail (avail_use hv (hu _ (by simp))) (by simpa using hev)⟩
@@ -767,9 +733,6 @@ theorem serviceEnv_ofService (hT : T.SoundAt W) {lf : LayoutFacts v}
   obtain ⟨afs, hafs⟩ := Found.all_of (L := Layout.ofService lf sl)
     (t := fun x : CommandV T v.data v.event v.caller => Ty.after v.data v.caller x.payload)
     (xs := v.commands) fun x hx => has_find (commandTys_ofService hv hx).2.2.1
-  obtain ⟨qs, hqs⟩ := Found.all_of (L := Layout.ofService lf sl)
-    (t := fun q : QueryV T v.data v.caller => Ty.queryContext v.data v.caller q.payload) (xs := v.queries)
-    fun q hq => has_find (queryContext_ofService hv hq).1
   obtain ⟨ocs, hocs⟩ := Found.all_of (L := Layout.ofService lf sl)
     (t := fun x : OwnCommandV T v.data v.event => Ty.ownCommandContext v.data x.payload)
     (xs := v.ownCommands) fun x hx => has_find (ownCommandTys_ofService hv hx).1.1
@@ -811,12 +774,11 @@ theorem serviceEnv_ofService (hT : T.SoundAt W) {lf : LayoutFacts v}
           fun _ => allReported_check (errorsOf_defined (foundOf_sound hL' hgot.tctx fun h => has_find h)))
   have hHC : ∀ {t} (gs : GlobalTable (Layout.ofService lf sl) t), AllReported W (HandlerCodes.of gs v chk.termTys) := fun _ => by
     refine fun _ hr => reportable_of (mem_errorsOf_map hr) (allReported_both (allReported_both (allReported_both (allReported_both
-      (allReported_both (allReported_both (allReported_both
+      (allReported_both (allReported_both
       (allReported_one (serviceCode_sound hg))
       fun _ => allReported_ofMemAll fun _ x hx => allReported_one (commandEnv_sound (hg.commands x hx)))
-      fun _ => allReported_ofMemAll fun _ q hq => allReported_one (queryEnv_sound (hg.queries q hq)))
       fun _ => allReported_ofMemAll fun _ x hx => allReported_one (commandCode_sound (hg.ownCommands x hx)))
-      fun _ => allReported_ofMemAll fun _ q hq => allReported_one (queryCode_sound (hg.ownQueries q hq)))
+      fun _ => allReported_ofMemAll fun _ q hq => allReported_one (ownQueryCode_sound (hg.ownQueries q hq)))
       fun _ => allReported_ofMemAll fun _ x hx => allReported_one (p := fun _ => True) ?_)
       fun _ => allReported_ofMemAll fun _ x hx => allReported_one (p := fun _ => True) ?_)
       fun _ => allReported_ofMemAll fun _ x hd => ?_)
@@ -850,7 +812,7 @@ theorem serviceEnv_ofService (hT : T.SoundAt W) {lf : LayoutFacts v}
       allReported_one (define_sound hs (hts _ (by simp [OwnKind.stepTys])) (by simpa using hr) (avail_of_got hg.events)))
     cases g with
     | command => exact allReported_one (commandCode_sound hx)
-    | query _ x hm => exact allReported_one (queryCode_sound hx (hqt := chk.termTys.ownQueries x hm))
+    | query _ x hm => exact allReported_one (ownQueryCode_sound hx (hqt := chk.termTys.ownQueries x hm))
   have hRD : ∀ sh (hm : sh ∈ lf.shapes) {t : TermTable} (gs : GlobalTable (Layout.ofService lf sl) t), AllReported W
       (ResponseDefs.of gs sh (chk.termTys.shapes sh (lf.mem_shapes hm))) := by
     intro sh hm _ _
@@ -891,7 +853,6 @@ theorem serviceEnv_ofService (hT : T.SoundAt W) {lf : LayoutFacts v}
     refine allReported_look (p := fun _ => True) (by rw [hcs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hafs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hrs]; trivial) fun _ _ => ?_
-    refine allReported_look (p := fun _ => True) (by rw [hqs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hocs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hoafs]; trivial) fun _ _ => ?_
     refine allReported_look (p := fun _ => True) (by rw [hors]; trivial) fun _ _ => ?_

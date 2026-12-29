@@ -49,7 +49,7 @@ def encodeCommand {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : Ser
     Build t (fun u => CommandIn L v lf (v.commands.get i).rejection u × TmIn u .bool) :=
   have hx := List.get_mem v.commands i
   have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
-  (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (.inl (List.ne_nil_of_mem hx))).1⟩ hce.code.validates hce.callers.1 h0
+  (encodeAdmit L (senv.tys.commands _ hx) ⟨_, (senv.ok.callerEq (List.ne_nil_of_mem hx)).1⟩ hce.code.validates hce.callers.1 h0
     sc si).bind fun h1 ac =>
   (encodeContext L (senv.commandContexts _ hx) (S.lift h1) (sc.lift h1) (si.lift h1)).bind fun h2 cx =>
   (G.int 0).bind fun h3 q =>
@@ -120,7 +120,7 @@ theorem encodeCommand_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} 
   have hce := (senv.ok.code.commands _ (PerItem.get_mem _ i)).1
   unfold encodeCommand
   refine Build.Keeps.bind (encodeAdmit_keeps ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree
-    (senv.ok.callerEq (.inl (List.ne_nil_of_mem (List.get_mem v.commands i)))).2 hce.code.validates hce.callers _ _ _) fun {t1} h1 ac hac => ?_
+    (senv.ok.callerEq (List.ne_nil_of_mem (List.get_mem v.commands i))).2 hce.code.validates hce.callers _ _ _) fun {t1} h1 ac hac => ?_
   refine Build.Keeps.bind (encodeContext_keeps v.data_isStructureFree ((v.commands.get i).structureFree).payload
     (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context _ _ _ _)
     fun {t2} h2 cx hcx => ?_

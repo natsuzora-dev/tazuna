@@ -135,7 +135,7 @@ theorem inputTys_has (hk : Checked v) (lf : LayoutFacts v) : ∀ t ∈ inputTys 
   · exact put lf.tys.caller (by simp [stepTys])
   · refine put (lf.command_within hx) (List.mem_append_right _ ?_)
     simp only [useTys, List.mem_append, List.mem_flatMap]
-    exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, by simp⟩))))))
+    exact .inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, by simp⟩)))))
   · refine put (lf.shapesWithin sh hsh).2 (List.mem_append_right _ ?_)
     simp only [useTys, List.mem_append]
     exact .inl (.inr (List.mem_map_of_mem hsh))

@@ -106,12 +106,12 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .keepingBuiltinValue => ("A built-in that keeps a function it is given is named without being called.",
       "Call the built-in where it is named, with the function it keeps written at the call.",
       docOf% Restricted.keepingBuiltinValue)
-    | .structureValue => ("A structure value, such as a `Service`, stands where a built-in takes none, or a function the \
-        spec keeps computes one.",
+    | .structureValue => ("A structure value, such as a `Service`, is where a built-in takes none, or a function the spec \
+        keeps, other than a `query`'s, computes one.",
       "Give built-ins types that hold no structure value, and build structure values only in the functions that assemble the \
         spec.", docOf% Restricted.structureValue)
-    | .functionChoice => ("A function value depends on the state or the input: a `case` or an `if` picks it, or it is \
-        read out of a value.",
+    | .functionChoice => ("Outside a `query`, a function value depends on the state or the input: a `case` or an `if` picks \
+        it, or it is read out of a value.",
       "Call each function by name in its own branch, and pick the result instead of the function.",
       docOf% Restricted.functionChoice)
     | .unqualifiedImport => ("An import names a type or a value unqualified.",
@@ -176,7 +176,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
       "Decide whether the initial data or the invariant is wrong, and fix that one.",
       docOf% Ir.Illegal.initialInvariant)
-    | .initialBounds => ("The initial state, or a value the spec writes, holds more items than the scope's bounds.",
+    | .initialBounds => ("The initial state, a listed caller or a machine's `initial` holds more items than the scope's bounds.",
       "Raise the bound at the line's place, or write a smaller value.", docOf% Ir.Illegal.initialBounds)
     | .minimum => ("A number the spec or the model writes is below its least value.",
       "Set `number` at the line's place to `least` or more.", docOf% Ir.Illegal.minimum)
@@ -242,7 +242,7 @@ def TargetKind.info : TargetKind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_deadline,
         `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_deadline, `Tazuna.Smt.inputKinds_covered,
-        `Tazuna.Cli.Judgment.result_proof]
+        `Tazuna.Cli.ProveVerdict.settled_proof, `Tazuna.Cli.Explored.settled_proof]
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .violated => {
       means := "A run from the initial state breaks the property, and explore wrote it to `trace`."
@@ -255,7 +255,7 @@ def TargetKind.info : TargetKind → KindInfo
         runs out of tries. Whatever chose the run, it was run again from the start before this line was printed."
       exit := .failure
       basis := .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.late_trace,
-        `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Judgment.result_run]
+        `Tazuna.Cli.Target.file_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.ProveVerdict.settled_ne_run, `Tazuna.Cli.Explored.settled_run]
       slots := [req .service, req .target, req .id, req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
@@ -274,7 +274,7 @@ def TargetKind.info : TargetKind → KindInfo
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.deadline_cti,
         `Tazuna.Cli.Answered.faultProof_proved, `Tazuna.Cli.Answered.faultProof_within,
         `Tazuna.Cli.Answered.deadlineProof_proved, `Tazuna.Cli.Answered.deadlineProof_within,
-        `Tazuna.Cli.Judgment.result_neither]
+        `Tazuna.Cli.ProveVerdict.settled_neither, `Tazuna.Cli.Explored.settled_neither]
       slots := [req .service, req .target, req .id, req .scope, req .«open», lookedIn] }
   | .unreachable => {
       means := "No run that faults nowhere shows the output kind, within the model's bounds, at any length."
@@ -286,7 +286,7 @@ def TargetKind.info : TargetKind → KindInfo
         step stays within the bounds, so raising a bound can make the output kind reachable."
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.dead_sound, `Tazuna.Cli.Answered.dead_within,
-        `Tazuna.Cli.Judgment.result_proof]
+        `Tazuna.Cli.ProveVerdict.settled_proof, `Tazuna.Cli.Explored.settled_proof]
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .reached => {
       means := "explore found a run that shows the output kind, and wrote it to `trace`."
@@ -294,7 +294,7 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "A run from the initial state whose last step shows the output kind, its steps before the last \
         taking place: its trace is written at `trace`."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.Judgment.result_run]
+      basis := .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.Target.file_inj, `Tazuna.Cli.ProveVerdict.settled_ne_run, `Tazuna.Cli.Explored.settled_run]
       slots := [req .service, req .target, req .id, req .trace, req .steps] }
   | .notFound => {
       means := "No run that shows the output kind was found, and prove did not show that there is none."
@@ -304,7 +304,7 @@ def TargetKind.info : TargetKind → KindInfo
         it did not try, short ones included; without `turns`, prove alone ran. Not unreachable: other inputs, a \
         longer run or larger bounds may show it."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.Judgment.result_neither]
+      basis := .theorems [`Tazuna.Cli.ProveVerdict.settled_neither, `Tazuna.Cli.Explored.settled_neither]
       slots := [req .service, req .target, req .id, req .scope, lookedIn] }
 
 def readingSpec : List Name := [`Tazuna.Ir.Surface.readProgram_print, `Tazuna.Ir.Surface.readProgram_unique]

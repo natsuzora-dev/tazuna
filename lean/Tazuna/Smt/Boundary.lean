@@ -26,12 +26,6 @@ theorem valueTys_keysKeyable {v : ServiceV T} {lf : LayoutFacts v} (hK : ∀ t �
     · exact hline ((v.commands.get i).name ++ " payload") _
         (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))))
-  | query i =>
-    simp [StepKind.valueTys, StepKind.values] at ht
-    rcases ht with rfl | rfl
-    · exact hcaller
-    · exact hline ((v.queries.get i).name ++ " payload") _ (List.mem_append_left _ (List.mem_append_left _
-        (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))))
   | response k =>
     simp [StepKind.valueTys, StepKind.values] at ht
     subst ht
@@ -101,12 +95,7 @@ theorem kindAvail {lf : LayoutFacts v} (k : StepKind v) : KindAvail (sl := sl) v
   | command i =>
     have hi := use (t := (v.commands.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
-      exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))))) (lf.command_within (List.get_mem _ i))
-    exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
-  | query i =>
-    have hi := use (t := (v.queries.get i).payload) (by
-      simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
-      exact .inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))) (lf.query_within (List.get_mem _ i))
+      exact .inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))) (lf.command_within (List.get_mem _ i))
     exact List.forall_mem_cons.2 ⟨hcaller, List.forall_mem_cons.2 ⟨hi, nofun⟩⟩
   | response j =>
     have hi := use (t := responseTy (lf.shape j).result (lf.shape j).rejection) (by
@@ -165,12 +154,10 @@ theorem kindTys_avail {t : Ty} (ht : t ∈ kindTys v lf) :
       Avail (Layout.ofService lf sl) T t ∧ t.keysKeyable T = true := fun k h =>
     ⟨(kindAvail (sl := sl) v hK k).valueTys t h, (kindAvail (sl := sl) v hK k).2 t h⟩
   simp only [kindTys, List.mem_cons, List.mem_append, List.mem_map, List.not_mem_nil, or_false] at ht
-  rcases ht with (((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
+  rcases ht with ((((rfl | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | ⟨x, hx, rfl⟩) | rfl
   · exact ⟨avail_of_got hg.caller, hK _ (ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes]))⟩
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
     exact one (.command i) (by simp [StepKind.valueTys, StepKind.values])
-  · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
-    exact one (.query i) (by simp [StepKind.valueTys, StepKind.values])
   · obtain ⟨k, rfl⟩ := List.mem_iff_get.1 hx
     exact one (.response (k.cast lf.length_shapes)) (by simp [StepKind.valueTys, StepKind.values])
   · obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx

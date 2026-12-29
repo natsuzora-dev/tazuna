@@ -53,50 +53,42 @@ def responseHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (o : Prog
     | .accepted n => if n == x.name then .pure o.progress.reached else G.lit false
     | .rejected n V =>
       if n == x.name then
-        o.answers.bind fun h1 an =>
+        o.rejects.bind fun h1 an =>
         (variantT L T x.rejection V ⟨c.decided.rejection.id, h.decided.rejection.le h1⟩).bind fun h2 va =>
         G.and (an.lift h2) va
       else G.lit false
     | .invalidCallers .command n => if n == x.name then G.not ⟨c.callerOk.id, h.admit.callerOk⟩ else G.lit false
     | .invalidRules .command n r => if n == x.name then AdmitIn.invalidT ⟨c.toAdmitOut, h.admit⟩ r else G.lit false
     | _ => G.lit false
-  | .query (i := i) q, h =>
-    let x := v.queries.get i
-    match g with
-    | .resolved n => if n == x.name then .pure o.progress.admitted else G.lit false
-    | .invalidCallers .query n => if n == x.name then G.not ⟨q.callerOk.id, h.admit.callerOk⟩ else G.lit false
-    | .invalidRules .query n r => if n == x.name then AdmitIn.invalidT ⟨q.toAdmitOut, h.admit⟩ r else G.lit false
-    | _ => G.lit false
   | .response _, _ | .event _, _ | .clock _, _ | .timer _, _ => G.lit false
 
 variable {L} in
 /-- The event slots of a step's end whose events are out lines: all but the first of an event line's step, which holds
 the event its `wrap` makes, as `Input.shownEvents` drops it. -/
-def StepOut.shown {lf : LayoutFacts v} {k : StepKind v} (out : StepOut L v lf k) (fo : FinishOut L v lf) :
-    List (Slot [L.sort v.event]) :=
+def StepOut.shown {lf : LayoutFacts v} {k : StepKind v} (out : StepOut L v lf k) : List (Slot [L.sort v.event]) :=
   match out with
-  | .event _ => fo.events.drop 1
-  | _ => fo.events
+  | .event o => o.events.drop 1
+  | _ => out.finish.events
 
 variable {L} in
-theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind v} (out : StepOut L v lf k) {fo : FinishOut L v lf}
-    {X : TermTable} (hf : fo.Valid X) : SlotsValid X (out.shown fo) := by
+theorem StepOut.shown_valid {lf : LayoutFacts v} {k : StepKind v} {out : StepOut L v lf k} {X : TermTable}
+    (h : out.Valid X) : SlotsValid X out.shown := by
+  have hf := StepOut.finish_valid h
   cases out with
   | event => exact fun sl h => hf.events sl (List.mem_of_mem_drop h)
   | _ => exact hf.events
 
 variable {L} in
+/-- The step's finish runs and `hit` holds of it. -/
 def endHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t)
-    (hit : (fo : FinishOut L v lf) → fo.Valid t → Build t (TmIn · .bool)) : Build t (TmIn · .bool) :=
-  match h : o.val.finish? with
-  | some fo => (hit fo (StepOut.finish?_valid o.valid h)).bind fun h1 c => G.and (o.progress.reached.lift h1) c
-  | none => G.lit false
+    (hit : Build t (TmIn · .bool)) : Build t (TmIn · .bool) :=
+  hit.bind fun h1 c => G.and (o.progress.reached.lift h1) c
 
 def kindHitT {lf : LayoutFacts v} {k : StepKind v} {t : TermTable} (o : ProgressIn L v lf k t) :
     Build t (TmIn · .bool) :=
   match g with
-  | .event V => endHitT o fun fo hf => eventsHitT L v (o.val.shown fo) (o.val.shown_valid hf) V
-  | .request e n => endHitT o fun fo hf => requestHitT L lf fo.news hf.news e n
+  | .event V => endHitT o (eventsHitT L v o.val.shown (StepOut.shown_valid o.valid) V)
+  | .request e n => endHitT o (requestHitT L lf o.val.finish.news (StepOut.finish_valid o.valid).news e n)
   | _ => responseHitT L g o
 
 end
@@ -272,26 +264,26 @@ theorem finished_out {lf : LayoutFacts v} {fo : FinishOut L v lf} {s0 : State v}
 theorem rel_finished {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
     {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
-    {fo : FinishOut L v lf} (hfo : out.finish? = some fo) (hre : out.Reached X M) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
-      Finished X M L lf fo s0 a (step v s x) := by
+    (hre : out.Reached X M) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
+      Finished X M L lf out.finish s0 a (step v s x) := by
   cases StepOut.ends hx hrel with
   | refused hn => exact absurd hre.1.1 hn
-  | answered _ hn => exact absurd hre.1 hn
+  | rejected _ hn => exact absurd hre.1 hn
   | stopped _ hn => exact absurd hre hn
-  | finished _ hfo' _ _ _ he ho hf => cases hfo.symm.trans hfo'; exact ⟨_, _, he, ho, hf⟩
+  | finished _ _ _ _ he ho hf => exact ⟨_, _, he, ho, hf⟩
 
 /-- Only a step that reaches its finish writes events or sends requests. -/
 theorem reached_of_output {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
     {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
-    (hne : (step v s x).events ≠ [] ∨ (step v s x).out ≠ []) : ∃ fo, out.finish? = some fo ∧ out.Reached X M := by
+    (hne : (step v s x).events ≠ [] ∨ (step v s x).out ≠ []) : out.Reached X M := by
   have hacc : (step v s x).outcome = .accepted := Classical.byContradiction fun hna =>
     have := Step.step_quiet hna
     hne.elim (absurd this.1) (absurd this.2)
   cases StepOut.ends hx hrel with
-  | refused _ _ ho | answered _ _ _ ho => rw [hacc] at ho; cases ho
+  | refused _ _ ho | rejected _ _ _ ho => rw [hacc] at ho; cases ho
   | stopped _ _ _ ht => rw [hacc] at ht; cases ht
-  | finished h hfo => exact ⟨_, hfo, h⟩
+  | finished h => exact h
 
 theorem eventsRel_tail {S : List (Slot [L.sort v.event])} {f : Tm .bool} {y : Tm (L.sort v.event)}
     {evs : List (v.event.den0 T)} (hf : X.den M f.id = .bool true)
@@ -312,22 +304,19 @@ theorem eventsRel_tail {S : List (Slot [L.sort v.event])} {f : Tm .bool} {y : Tm
 /-- The slots `StepOut.shown` reads hold the events `Input.shownEvents` keeps. -/
 theorem shown_rel {lf : LayoutFacts v} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true}
     {inp : SymInput lf n} {out : StepOut L v lf inp.kind} {s : State v} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x)) {fo : FinishOut L v lf}
-    (hfo : out.finish? = some fo) {evs : List (v.event.den0 T)} (hE : EventsRel X M L fo.events evs) :
-    EventsRel X M L (out.shown fo) (x.shownEvents evs) := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+    (hx : inp.decode M L hc = some x) (hrel : out.Rel X M L lf s x (step v s x))
+    {evs : List (v.event.den0 T)} (hE : EventsRel X M L out.finish.events evs) :
+    EventsRel X M L out.shown (x.shownEvents evs) := by
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o =>
-      simp only [StepOut.finish?, Option.some.injEq] at hfo
-      subst hfo
       obtain ⟨⟨f, y, rest, he, hf⟩, -⟩ := hrel
-      rw [he] at hE
+      rw [StepOut.finish, he] at hE
       simpa [StepOut.shown, Input.shownEvents, Input.wraps, he] using eventsRel_tail hf hE
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; cases out; exact hE
-  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; cases out; exact hE
   | response => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases out; exact hE
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; cases out; exact hE
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; cases out; exact hE
@@ -436,13 +425,6 @@ def ResponseHit (X : TermTable) (M : SolverModel) (L : Layout T) (g : BehaviorTa
     | .invalidCallers .command c => c = x.name ∧ ¬ X.Holds M o.callerOk
     | .invalidRules .command c r => c = x.name ∧ X.Holds M o.callerOk ∧ ∃ p ∈ o.rules, p.1 = r ∧ ¬ X.Holds M p.2
     | _ => False
-  | .query i, out@(.query o) =>
-    let q := v.queries.get i
-    match g with
-    | .resolved c => c = q.name ∧ out.Admitted X M
-    | .invalidCallers .query c => c = q.name ∧ ¬ X.Holds M o.callerOk
-    | .invalidRules .query c r => c = q.name ∧ X.Holds M o.callerOk ∧ ∃ p ∈ o.rules, p.1 = r ∧ ¬ X.Holds M p.2
-    | _ => False
   | _, _ => False
 
 theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKind v}
@@ -467,7 +449,7 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKin
         show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
         by_cases hne : (c == (v.commands.get i).name) = true
         · rw [ite_eq_left hne]
-          refine Build.Keeps.bind (ProgressIn.answers_keeps _) fun h1 an han => ?_
+          refine Build.Keeps.bind (ProgressIn.rejects_keeps _) fun h1 an han => ?_
           refine Build.Keeps.bind (variantT_hits _ V _) fun h2 va hva => ?_
           refine (G.and_holds _ _).mono fun X hX hc M ⟨_, hans, h, y, hy, hV⟩ => ?_
           have x2 := (G.and _ _).le.trans hX
@@ -495,39 +477,6 @@ theorem responseHitT_hits (g : BehaviorTarget) {lf : LayoutFacts v} {k : StepKin
             refine hff ?_; intro X M h; exact hne (by simp [h.1])
         | query => refine hff ?_; intro X M h; exact h
       | resolved _ | event _ | request _ _ => refine hff ?_; intro X M h; exact h
-  | query i =>
-    obtain ⟨⟨out, ho⟩, r⟩ := out
-    cases out with
-    | query o =>
-      cases g with
-      | resolved c =>
-        show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
-        by_cases hne : (c == (v.queries.get i).name) = true
-        · rw [ite_eq_left hne]
-          exact fun X hX M h => (r.admitted_iff X hX M).2 h.2
-        · rw [ite_eq_right hne]
-          refine hff ?_; intro X M h; exact hne (by simp [h.1])
-      | invalidCallers k c =>
-        cases k with
-        | query =>
-          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
-          by_cases hne : (c == (v.queries.get i).name) = true
-          · rw [ite_eq_left hne]
-            exact (G.not_holds _).mono fun X _ hc M h => (hc M).2 h.2
-          · rw [ite_eq_right hne]
-            refine hff ?_; intro X M h; exact hne (by simp [h.1])
-        | command => refine hff ?_; intro X M h; exact h
-      | invalidRules k c r =>
-        cases k with
-        | query =>
-          show Build.Keeps (t := t) (F := (TmIn · .bool)) (ite _ _ _) _
-          by_cases hne : (c == (v.queries.get i).name) = true
-          · rw [ite_eq_left hne]
-            exact (AdmitIn.invalidT_holds _ r).mono fun X _ hc M h => (hc M).2 h.2
-          · rw [ite_eq_right hne]
-            refine hff ?_; intro X M h; exact hne (by simp [h.1])
-        | command => refine hff ?_; intro X M h; exact h
-      | accepted _ | rejected _ _ | event _ | request _ _ => refine hff ?_; intro X M h; exact h
   | response => obtain ⟨⟨out, -⟩, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
   | event => obtain ⟨⟨out, -⟩, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
   | clock => obtain ⟨⟨out, -⟩, -⟩ := out; cases out; refine hff ?_; intro X M h; exact h
@@ -558,7 +507,7 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
     ResponseHit X M L g out := by
   obtain ⟨g, hg, rfl⟩ := hhit
   have hends := StepOut.ends hx hrel
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | command i =>
     obtain ⟨_, _, rfl, -, -⟩ := decode_command hx
@@ -571,7 +520,7 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
         cases ‹Inadmissible› with
         | callers => obtain rfl := List.mem_singleton.1 hg; exact ⟨rfl, this⟩
         | rules => obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hg; exact ⟨rfl, this.1, this.2 r hr⟩
-      | answered ha hn _ ho hans _ hr =>
+      | rejected ha hn _ ho hans _ hr =>
         cases hans
         rw [ho] at hg
         obtain rfl := List.mem_singleton.1 hg
@@ -579,28 +528,10 @@ theorem responseHit_of {lf : LayoutFacts v} [Runnable v] {g : BehaviorTarget} {n
       | stopped _ _ _ ht =>
         generalize (step v s _).outcome = oc at hg ht
         rcases oc with _ | _ | _ | _ | _ <;> first | (cases ht; done) | cases hg
-      | finished hre _ _ _ _ _ _ hf =>
+      | finished hre _ _ _ _ _ hf =>
         rw [finished_outcome hf hno] at hg
         obtain rfl := List.mem_singleton.1 hg
         exact ⟨rfl, hre⟩
-  | query i =>
-    obtain ⟨_, _, rfl, -, -⟩ := decode_query hx
-    cases out with
-    | query o =>
-      cases hends with
-      | refused _ _ ho hw =>
-        rw [ho] at hg
-        have := AdmitOut.invalid_hits hw
-        cases ‹Inadmissible› with
-        | callers => obtain rfl := List.mem_singleton.1 hg; exact ⟨rfl, this⟩
-        | rules => obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hg; exact ⟨rfl, this.1, this.2 r hr⟩
-      | answered ha _ _ ho hans =>
-        cases hans
-        rw [ho] at hg
-        obtain rfl := List.mem_singleton.1 hg
-        exact ⟨rfl, ha⟩
-      | stopped hd => exact hd.2.elim
-      | finished hre => exact hre.1.2.elim
   | response => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases hg
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; cases hg
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; cases hg
@@ -611,52 +542,32 @@ theorem kindHitT_hits [Runnable v] (g : BehaviorTarget) {lf : LayoutFacts v} {n 
     (kindHitT L g out).Keeps fun X c => ∀ hc M s x, inp.decode M L hc = some x →
       out.val.Rel X M L lf s x (step v s x) → (∀ f, (step v s x).outcome ≠ .halted (.fault f)) →
       Hits v g x (step v s x) → X.Holds M c.tm := by
-  have hnone : out.val.finish? = none → (G.lit (t := t) false).Keeps fun X c => ∀ hc M s x,
-      inp.decode M L hc = some x → out.val.Rel X M L lf s x (step v s x) →
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) → ((step v s x).events ≠ [] ∨ (step v s x).out ≠ []) →
-      X.Holds M c.tm := fun hfo X _ _ M s x hx hrel hno hne => by
-    obtain ⟨fo, hfo', -⟩ := reached_of_output hx hrel hne
-    rw [hfo] at hfo'; cases hfo'
   cases g with
   | event V =>
     simp only [kindHitT, endHitT]
-    split
-    next fo hfo =>
-      refine Build.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
-      intro X hX _ M s x hx hrel hno hhit
-      have lH := (G.and _ _).le.trans hX
-      obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
-      obtain ⟨fo', hfo', hre'⟩ := reached_of_output hx hrel (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
-      rw [hfo] at hfo'; cases hfo'
-      obtain ⟨s0, a, hae, -, hf⟩ := rel_finished hx hrel hfo hre'
-      obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
-      rw [hevs, hae, List.nil_append] at hev
-      exact ((G.and_holds _ _) X hX M).2 ⟨(out.progress.reached_iff X (by le_chain) M).2 hre',
-        hch X lH M _ (shown_rel hx hrel hfo hE) ev hev rfl⟩
-    next hfo =>
-      refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_
-      obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
-      exact hc _ M s x hx hrel hno (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
+    refine Build.Keeps.bind (eventsHitT_hits _ _) fun h2 c hch => ?_
+    intro X hX _ M s x hx hrel hno hhit
+    have lH := (G.and _ _).le.trans hX
+    obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
+    have hre := reached_of_output hx hrel (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
+    obtain ⟨s0, a, hae, -, hf⟩ := rel_finished hx hrel hre
+    obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
+    rw [hevs, hae, List.nil_append] at hev
+    exact ((G.and_holds _ _) X hX M).2 ⟨(out.progress.reached_iff X (by le_chain) M).2 hre,
+      hch X lH M _ (shown_rel hx hrel hE) ev hev rfl⟩
   | request e n =>
     simp only [kindHitT, endHitT]
-    split
-    next fo hfo =>
-      refine Build.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
-      intro X hX _ M s x hx hrel hno hhit
-      have lH := (G.and _ _).le.trans hX
-      obtain ⟨o, ho', he, hn⟩ := hits_request.1 hhit
-      obtain ⟨fo', hfo', hre'⟩ := reached_of_output hx hrel (.inr (List.ne_nil_of_mem ho'))
-      rw [hfo] at hfo'; cases hfo'
-      obtain ⟨s0, a, -, hao, hf⟩ := rel_finished hx hrel hfo hre'
-      obtain ⟨ps, reqs, hout, hN, hW⟩ := finished_out hf hno
-      rw [hout, hao, List.nil_append] at ho'
-      obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho'
-      exact ((G.and_holds _ _) X hX M).2 ⟨(out.progress.reached_iff X (by le_chain) M).2 hre',
-        hch X lH M reqs _ ps hN hW p hpm he hn⟩
-    next hfo =>
-      refine (hnone hfo).mono fun X _ hc _ M s x hx hrel hno hhit => ?_
-      obtain ⟨o, ho', -, -⟩ := hits_request.1 hhit
-      exact hc _ M s x hx hrel hno (.inr (List.ne_nil_of_mem ho'))
+    refine Build.Keeps.bind (requestHitT_hits _ e n) fun h2 c hch => ?_
+    intro X hX _ M s x hx hrel hno hhit
+    have lH := (G.and _ _).le.trans hX
+    obtain ⟨o, ho', he, hn⟩ := hits_request.1 hhit
+    have hre := reached_of_output hx hrel (.inr (List.ne_nil_of_mem ho'))
+    obtain ⟨s0, a, -, hao, hf⟩ := rel_finished hx hrel hre
+    obtain ⟨ps, reqs, hout, hN, hW⟩ := finished_out hf hno
+    rw [hout, hao, List.nil_append] at ho'
+    obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho'
+    exact ((G.and_holds _ _) X hX M).2 ⟨(out.progress.reached_iff X (by le_chain) M).2 hre,
+      hch X lH M reqs _ ps hN hW p hpm he hn⟩
   | accepted _ | rejected _ _ | invalidCallers _ _ | invalidRules _ _ _ | resolved _ =>
     simp only [kindHitT]
     exact (responseHitT_hits _ out).mono fun X _ hc _ M s x hx hrel hno hhit =>

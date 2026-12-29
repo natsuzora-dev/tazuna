@@ -139,17 +139,14 @@ def instancesT (w : Written) {d e : Ty} : (ms : List (MachineV T d e)) → {u : 
     G.and (c.lift h2) r
 
 def inputT {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {u : TermTable} : SymInput lf n → Build u (TmIn · .bool)
-  | ⟨⟨.command i, _⟩, b⟩ => both v.caller (v.commands.get i).payload b (b + 1)
-  | ⟨⟨.query i, _⟩, b⟩ => both v.caller (v.queries.get i).payload b (b + 1)
-  | ⟨⟨.response k, _⟩, b⟩ => capT L T L.written.maxItems (responseTy (lf.shape k).result (lf.shape k).rejection) (.var _ (b + 1))
-  | ⟨⟨.event i, _⟩, b⟩ => capT L T L.written.maxItems (v.subscriptions.get i).event (.var _ b)
-  | ⟨⟨.clock, _⟩, _⟩ => G.lit true
-  | ⟨⟨.timer j _, _⟩, b⟩ => capT L T L.written.maxItems (v.machines.get j).key (.var _ b)
-where
-  both {u : TermTable} (t₁ t₂ : Ty) (k₁ k₂ : Nat) : Build u (TmIn · .bool) :=
-    (capT L T L.written.maxItems t₁ (.var _ k₁)).bind fun _ a =>
-    (capT L T L.written.maxItems t₂ (.var _ k₂)).bind fun h2 b =>
-    G.and (a.lift h2) b
+  | ⟨.command i, _⟩ =>
+    (capT L T L.written.maxItems v.caller (.var _ (stateWidth v))).bind fun _ caller =>
+    (capT L T L.written.maxItems (v.commands.get i).payload (.var _ (stateWidth v + 1))).bind fun h payload =>
+    G.and (caller.lift h) payload
+  | ⟨.response k, _⟩ => capT L T L.written.maxItems (responseTy (lf.shape k).result (lf.shape k).rejection) (.var _ (stateWidth v + 1))
+  | ⟨.event i, _⟩ => capT L T L.written.maxItems (v.subscriptions.get i).event (.var _ (stateWidth v))
+  | ⟨.clock, _⟩ => G.lit true
+  | ⟨.timer j _, _⟩ => capT L T L.written.maxItems (v.machines.get j).key (.var _ (stateWidth v))
 
 end
 
@@ -581,35 +578,23 @@ theorem inputT_keeps {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.cal
     (inp : SymInput lf n) {u : TermTable} :
     (inputT L inp : Build u (TmIn · .bool)).Keeps fun X c => ∀ M (x : Input v), inp.decode M L hc = some x →
       (X.Holds M c.tm ↔ L.written.input x = true) := by
-  have both : ∀ (t₁ t₂ : Ty) (k₁ k₂ : Nat), (inputT.both L (T := T) (u := u) t₁ t₂ k₁ k₂).Keeps fun X c =>
-      ∀ M (y₁ : t₁.den0 T) (y₂ : t₂.den0 T), RelStructureFree L t₁ y₁ (M.vars k₁) →
-        RelStructureFree L t₂ y₂ (M.vars k₂) → (X.Holds M c.tm ↔
-          Ty.maxItemsOk L.written.maxItems t₁ y₁ = true ∧ Ty.maxItemsOk L.written.maxItems t₂ y₂ = true) := by
-    intro t₁ t₂ k₁ k₂
-    unfold inputT.both
-    refine Build.Keeps.bind (capT_caps _ t₁ (Read.gives_var _ k₁)) fun h1 a ha => ?_
-    refine Build.Keeps.bind (capT_caps _ t₂ (Read.gives_var _ k₂)) fun h2 b hb =>
-      (G.and_holds _ _).mono fun X hX hcX M y₁ y₂ e₁ e₂ => ?_
-    have l := (Build.le _).trans hX
-    rw [hcX M, TmIn.lift_tm, ha X (by le_chain) M y₁ e₁, hb X l M y₂ e₂]
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | command i =>
-    refine (both _ _ b (b + 1)).mono fun X _ hcX M x h => ?_
+    simp only [inputT]
+    refine Build.Keeps.bind (capT_caps _ _ (Read.gives_var _ (stateWidth v))) fun h1 a ha => ?_
+    refine Build.Keeps.bind (capT_caps _ _ (Read.gives_var _ (stateWidth v + 1))) fun h2 p hp =>
+      (G.and_holds _ _).mono fun X hX hcX M x h => ?_
+    have l := (Build.le _).trans hX
     obtain ⟨cl, y, rfl, e1, e2⟩ := decode_command h
-    rw [hcX M _ _ (relV_up _ _ _ _ e1) (relV_up _ _ _ _ e2)]
-    simp [Written.input]
-  | query i =>
-    refine (both _ _ b (b + 1)).mono fun X _ hcX M x h => ?_
-    obtain ⟨cl, y, rfl, e1, e2⟩ := decode_query h
-    rw [hcX M _ _ (relV_up _ _ _ _ e1) (relV_up _ _ _ _ e2)]
+    rw [hcX M, TmIn.lift_tm, ha X (by le_chain) M _ (relV_up _ _ _ _ e1), hp X l M _ (relV_up _ _ _ _ e2)]
     simp [Written.input]
   | response k =>
-    refine (capT_caps _ _ (Read.gives_var _ (b + 1))).mono fun X _ hcX M x h => ?_
+    refine (capT_caps _ _ (Read.gives_var _ (stateWidth v + 1))).mono fun X _ hcX M x h => ?_
     obtain ⟨ht, _, y, rfl, -, e1⟩ := decode_response h
     exact hcX M _ (relV_up _ ht _ _ e1)
   | event i =>
-    refine (capT_caps _ _ (Read.gives_var _ b)).mono fun X _ hcX M x h => ?_
+    refine (capT_caps _ _ (Read.gives_var _ (stateWidth v))).mono fun X _ hcX M x h => ?_
     obtain ⟨y, rfl, e1⟩ := decode_event h
     exact hcX M _ (relV_up _ _ _ _ e1)
   | clock =>
@@ -617,7 +602,7 @@ theorem inputT_keeps {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {hc : v.cal
     obtain ⟨_, rfl, -⟩ := decode_clock hd
     exact iff_of_true ((h M).2 rfl) rfl
   | timer j =>
-    refine (capT_caps _ _ (Read.gives_var _ b)).mono fun X _ hcX M x h => ?_
+    refine (capT_caps _ _ (Read.gives_var _ (stateWidth v))).mono fun X _ hcX M x h => ?_
     obtain ⟨t, rfl, rfl, e1⟩ := decode_timer h
     exact hcX M _ (relV_up _ _ _ _ e1)
 

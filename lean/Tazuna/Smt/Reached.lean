@@ -80,7 +80,6 @@ theorem within_stepRel {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} (co
           · exact within_finished coded h (hf _)
         · rw [h.1]; exact hf _
     · subst h; exact hf _
-  · rw [h.1]; exact hs
   · split at h
     · exact within_finished coded h ⟨hs.data, hs.machines, hs.requests, hs.slots, hs.written⟩
     · subst h; exact hs
@@ -255,6 +254,12 @@ def noPending {v : ServiceV T} (lf : LayoutFacts v) : PendingVal lf := ⟨[], Li
 
 def initFits (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
   (embedState L (Step.State.init v) (noPending lf)).isSome && L.written.state (Step.State.init v)
+
+/-- Whether the initial state and the callers the commands and queries list are within the bounds. A verdict speaks only of
+inputs within them, so nothing looks at a listed caller past them. -/
+def boundsFit (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
+  initFits L lf &&
+    (v.commands.flatMap (·.callers.1) ++ v.queries.flatMap (·.callers.1)).all (Ty.maxItemsOk L.written.maxItems v.caller)
 
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}

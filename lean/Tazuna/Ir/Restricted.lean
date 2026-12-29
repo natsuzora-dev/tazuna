@@ -58,12 +58,13 @@ inductive Tazuna.Restricted : Type
   | keepingBuiltinValue
   /-- A structure value (a `Spec`, `Service`, `Command`, `Request`, ...) where a structure built-in takes none:
   in a type argument of the built-in, such as a command's payload type, or in what a function the spec keeps takes or returns; or
-  one a function the spec keeps computes, by calling a structure built-in such as `tazuna.bounds` or a function that
-  returns a model. A structure value holds functions, so it has no constant. -/
+  one a function the spec keeps, other than a `query`'s, computes, by calling a structure built-in such as
+  `tazuna.bounds` or a function that returns a model. A structure value holds functions, so it has no constant. -/
   | structureValue
   /-- A function value that depends on the state or the input, where the solver needs a term: a function picked by a
   `case` or an `if`, or read out of a tuple, a record or a collection. tazuna encodes a function by unfolding its body
-  at each call, which needs the function fixed by the code. -/
+  at each call, which needs the function fixed by the code. A `query`'s `validates` and `resolve` need no term, since
+  prove asks nothing of it; an `own_query`'s do. -/
   | functionChoice
   /-- An import that names a type or a value unqualified, as `import gleam/option.{type Option, Some}`: a spec refers
   to another module's name only qualified, as `option.Option(Int)` and `option.Some`, so each name has one spelling

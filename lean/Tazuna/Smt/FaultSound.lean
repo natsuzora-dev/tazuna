@@ -160,42 +160,39 @@ theorem finished_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {f
       cases ho
 
 theorem breaks_of_finished {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} {o : StepOut L v lf k}
-    {fo : FinishOut L v lf} (hfo : o.finish? = some fo) (hreach : o.Reached X M) {s0 : State v}
-    {a : Step.Acc v} {res : Stepped v} {f : Fault} (hf : Finished X M L lf fo s0 a res)
+    (hreach : o.Reached X M) {s0 : State v}
+    {a : Step.Acc v} {res : Stepped v} {f : Fault} (hf : Finished X M L lf o.finish s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f o.targets (o.Breaks X M) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
-  · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hfo, hg], ?_⟩
+  · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hg], ?_⟩
     cases g with
     | invariant m r => exact absurd rfl (settle_targets_ne hg m r)
-    | _ => exact .inr ⟨fo, hfo, hreach, hb⟩
-  · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, StepOut.invTargets, hfo, hg], ?_⟩
+    | _ => exact .inr ⟨hreach, hb⟩
+  · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, StepOut.invTargets, hg], ?_⟩
     obtain ⟨mach, rule, rfl, hb⟩ := hb
-    exact ⟨fo, hfo, hreach, hF, hb⟩
+    exact ⟨hreach, hF, hb⟩
 
 theorem rel_faults {X : TermTable} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
     {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {o : StepOut L v lf inp.kind} {s : State v}
     {x : Input v} {res : Stepped v} {f : Fault} (hx : inp.decode M L hc = some x) (hrel : o.Rel X M L lf s x res)
     (ho : res.outcome = .halted (.fault f)) : BreaksAll f o.targets (o.Breaks X M) := by
   cases StepOut.ends hx hrel with
-  | refused _ _ ho' => rw [ho] at ho'; cases ho'
-  | answered _ _ _ ho' ha => rw [ho, StepOut.answer?_halt ha] at ho'; split at ho' <;> cases ho'
+  | refused _ _ ho' | rejected _ _ _ ho' => rw [ho] at ho'; cases ho'
   | stopped hd _ _ _ hf =>
     obtain ⟨c, rules, he, rfl⟩ := hf f ho
     intro t ht
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 ht
     obtain ⟨hmem, hb⟩ := brokenT_of_mem hr
     exact ⟨.ensures c r, by simp [StepOut.targets, StepOut.topTargets, he, hmem], rfl, .inl ⟨rules, he, hd, hb⟩⟩
-  | finished hre hfo _ _ _ _ _ hf => exact breaks_of_finished hfo hre hf ho
+  | finished hre _ _ _ _ _ hf => exact breaks_of_finished hre hf ho
 
 end
 
-def inputSitesFit (L : Layout T) {v : ServiceV T} : Input v → Prop
+/-- Whether the step of the input stays within the bounds: nothing to ask of a query's, which changes no state. -/
+def StepFits (L : Layout T) (v : ServiceV T) [Runnable v] (s : State v) : Input v → Prop
   | .query .. => True
-  | _ => SitesFit L v
-
-def StepFits (L : Layout T) (v : ServiceV T) [Runnable v] (s : State v) (x : Input v) : Prop :=
-  x.pick.codesFit L.count ∧ inputSitesFit L x ∧
+  | x => codesFit L.count x ∧ SitesFit L v ∧
     RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.data ∧
     instChecksFit L.count s.data s.now s.machines ∧ stepFits L.count L.written s x
 
@@ -204,30 +201,18 @@ variable {L : Layout T} {M : SolverModel} {v : ServiceV T}
     {lf : LayoutFacts v} {coded : StateCoded L lf}
 open TermTable
 
-theorem codesFit_of_decode {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {inp : SymInput lf n} {x : Input v} (hx : inp.decode M L hc = some x) (h : x.pick.codesFit L.count) :
-    inp.kind.pick.codesFit L.count := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+theorem StepFits.of_decode [Runnable v] {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n} {x : Input v}
+    (hx : inp.decode M L hc = some x) {s : State v} (h : StepFits L v s x) :
+    codesFit L.count x ∧ SitesFit L v ∧
+      RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.data ∧
+      instChecksFit L.count s.data s.now s.machines ∧ stepFits L.count L.written s x := by
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact h
-  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact h
   | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact h
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
   | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact h
-
-theorem sites_of_decode [Runnable v] {X : TermTable} {S : SymState L v} {n : Nat} {inp : SymInput lf n}
-    {t : EncodedStep L v lf inp.kind} (hm : StepMeans X S inp t) {hc : v.caller.isStructureFree T = true}
-    {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L x) : X.Holds M t.sites := by
-  have hs := (hm M).2.1
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
-  cases kd with
-  | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact hs.2 h
-  | query => exact hs.2 trivial
-  | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact hs.2 h
-  | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
-  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
-  | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hs.2 h
 
 theorem stepAsk_context [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {inp : SymInput lf senv.nT}
     {a : StepAsk L v lf inp.kind} (ha : stepAsk L v senv chk coded inp = a)
@@ -309,25 +294,26 @@ theorem stepAsk_step [Runnable v] (chk : Checked v)
   have hsc : (stepAsk L v senv chk coded inp).kind.tab.Holds M (stepAsk L v senv chk coded inp).kind.val.side ∧
       ((stepAsk L v senv chk coded inp).kind.tab.Holds M (stepAsk L v senv chk coded inp).kind.val.held →
         (stepAsk L v senv chk coded inp).kind.tab.Holds M (stepAsk L v senv chk coded inp).t.val.cond) := by
-    rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
+    rcases hb with hb | hfit
     · obtain ⟨c, hc', hna⟩ := TypedScript.own (q := (stepAsk L v senv chk coded inp).bound) hctx hb
       have hna : ¬ (stepAsk L v senv chk coded inp).kind.tab.Holds M (stepAsk L v senv chk coded inp).kind.val.bound :=
         List.mem_singleton.1 hc' ▸ hna
       rw [K.boundMeans M, K.condEq] at hna
       exact ⟨Classical.byContradiction fun h => hna (.inl h),
         fun hh => Classical.byContradiction fun h => hna (.inr ⟨hh, h⟩)⟩
-    · obtain ⟨rules, ci, checks, ck, -, -, -, -, hsd, -, hci, hck⟩ := K.sideMeans
-      have hcodes := ((hm M).1).2 (codesFit_of_decode hx hcf)
-      have hsites := sites_of_decode hm hx hsf
+    · obtain ⟨hcf, hsf, hif, haf, hkf, hstf⟩ := hfit.of_decode hx
+      obtain ⟨rules, ci, checks, ck, -, -, -, -, hsd, -, hci, hck⟩ := K.sideMeans
+      have hcodes := ((hm M).2 x hc hx).1.2 hcf
+      have hsites := (hm M).1.2 hsf
       have hci0 := ((hci M hif s.data hR.data).1).2 haf
       have hck0 := ((hck M s.data s.now s.machines hR.data hR.now hR.machines).1).2 hkf
       refine ⟨(hsd M).2 ⟨hcodes, hsites, hif, hci0, hck0⟩, fun _ => ?_⟩
-      exact (((hm M).2.2 s x hc hR hx hcodes hsites hcase).1).2 hstf
+      exact (((hm M).2 x hc hx).2 s hR hcodes hsites hcase).1.2 hstf
   obtain ⟨hside, hcondOf⟩ := hsc
   have hparts := stepAsk_side rfl hside
   have hheldH := (K.held_iff hS hside).2 hheld
   have hcond := hcondOf hheldH
-  exact ⟨hside, hheldH, hcond, ((hm M).2.2 s x hc hR hx hparts.1 hparts.2 hcase).2.1 hcond⟩
+  exact ⟨hside, hheldH, hcond, (((hm M).2 x hc hx).2 s hR hparts.1 hparts.2 hcase).2.1 hcond⟩
 
 /-- `stepAsk_step`'s step, read in a table that keeps the step's: what a goal built in a fork of the step's table
 is about. -/
@@ -351,7 +337,7 @@ theorem stepAsk_rel_at [Runnable v] (chk : Checked v)
   have hhit : (stepAsk L v senv chk coded inp).t.val.out.Hit X M := by
     rw [K.hit M, TermTable.den_le hX M (stepAsk L v senv chk coded inp).S.valid.pending.1]
     exact (K0.hit M).1 hcase
-  exact ((K.step M).2.2 s x hc hR hx ((TermTable.Holds.le hX hv.codes.1).2 hparts.1)
+  exact (((K.step M).2 x hc hx).2 s hR ((TermTable.Holds.le hX hv.codes.1).2 hparts.1)
     ((TermTable.Holds.le hX hv.sites.1).2 hparts.2) hhit).2.1 ((TermTable.Holds.le hX hv.cond.1).2 hcond)
 
 /-- Where the step's context, side conditions, invariants and condition hold, so does what its questions about targets

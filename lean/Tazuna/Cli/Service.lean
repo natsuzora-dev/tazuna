@@ -88,13 +88,12 @@ def responseStep (I : T.code.SiteInfos) {ds : List (String × ExternalHandle)} {
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
-/-- Prove asks none of a query, whose step changes no state. -/
-def _root_.Tazuna.Ir.StepKind.step (I : T.code.SiteInfos) {v : ServiceV T} (lf : LayoutFacts v) : (k : StepKind v) → k.writes = true → InputStep
-  | .command i, _ => .command (v.commands.get i).name
-  | .response k, _ => responseStep I lf.shapes (lf.shapeAt k)
-  | .event i, _ => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
-  | .clock, _ => .clock
-  | .timer j _, _ => .timer (v.machines.get j).name
+def _root_.Tazuna.Ir.StepKind.step (I : T.code.SiteInfos) {v : ServiceV T} (lf : LayoutFacts v) : StepKind v → InputStep
+  | .command i => .command (v.commands.get i).name
+  | .response k => responseStep I lf.shapes (lf.shapeAt k)
+  | .event i => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
+  | .clock => .clock
+  | .timer j _ => .timer (v.machines.get j).name
 
 def _root_.Tazuna.Smt.Unencodable.text : Unencodable → String
   | .function t => s!"a function of type {Elab.showTy t} is picked by a value or read out of one, where the solver needs the code to fix it"

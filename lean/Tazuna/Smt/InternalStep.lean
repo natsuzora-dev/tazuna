@@ -1,5 +1,5 @@
 import Tazuna.Smt.Decide
-import Tazuna.Smt.Query
+import Tazuna.Smt.OwnQuery
 import Tazuna.Semantics.Settle
 
 namespace Tazuna.Smt
@@ -397,7 +397,7 @@ section
 variable (L : Layout T) 
 
 def encodeOwnQuery {v : ServiceV T} [Runnable v] {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
+    (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : OwnQueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) (σ : CodesIn L Γ t)
     (now : TmIn t .int) (R : RunningIn L v t) (si : TmIn t (L.sort x.payload)) : Build t (fun u => OwnQueryIn L v lf u × TmIn u .bool) :=
@@ -419,7 +419,7 @@ variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 
 open TermTable in
 theorem encodeOwnQuery_keeps [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
+    (x : OwnQueryV T v.data) (hx : x ∈ v.ownQueries) {qc : OwnQueryCode L x} (hqc : qc.Ok senv.tab) {Γ : List Ty}
     {site : StructureFreeSite T Γ (Ty.fn [x.result] (.list v.event))} {d : SiteDef T L Γ [x.result] (.list v.event)}
     (hd : d.Ok senv.tab site) {t : TermTable} (h0 : senv.tab.Le t) (σ : CodesIn L Γ t)
     (now : TmIn t .int) (R : RunningIn L v t) (si : TmIn t (L.sort x.payload)) :

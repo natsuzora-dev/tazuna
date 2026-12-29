@@ -135,7 +135,7 @@ Whatever meets a trigger must change what `at` reads, so an event that `apply` f
 ## What comes from outside is any value
 
 What decides a step's outcome is the core: the data, the rules, the time, and the order of requests.
-Lean runs the core and the solver encodes it exactly, so a verdict about it is neither sampled nor approximate.
+Lean runs the core, and the solver encodes exactly each step that can change the state, so a verdict about it is neither sampled nor approximate.
 
 Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type.
@@ -153,6 +153,7 @@ Gleam never runs a spec, so no second interpreter can disagree with the definiti
 Where Gleam's targets differ, Lean follows the Erlang target, so an `Int` has no bound, division truncates, and `x / 0` is 0.
 
 A construct belongs in a spec only if Lean can run it, encode it exactly as SMT, and prove the encoding.
+In a `query`, which `prove` asks nothing about, running it is enough for a function picked by a value and for a structure value.
 `check` reports anything else as a `Restricted.*` line that names the construct, such as a `Float` or a recursive function.
 The rule is about the data, not the subject.
 A lease protocol fits as well as a business rule, but prices computed in `Float` do not, so a spec holds an amount in its smallest unit, such as cents.

@@ -1,0 +1,12 @@
+{"format":1,"service":"counter"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"stepped","payload":1}
+{"out":"response","outcome":"resolved","result":0,"to":"1"}
+{"caller":{"User":{}},"id":"2","in":"request","name":"add","payload":null}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"caller":{"User":{}},"id":"3","in":"request","name":"stepped","payload":1}
+{"out":"response","outcome":"resolved","result":2,"to":"3"}
+{"caller":{"User":{}},"id":"4","in":"request","name":"stepped","payload":-1}
+{"out":"response","outcome":"resolved","result":0,"to":"4"}
+{"caller":{"User":{}},"id":"5","in":"request","name":"stepped","payload":-2}
+{"cause":"rules","out":"response","outcome":"invalid","rules":["near_zero"],"to":"5"}

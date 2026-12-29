@@ -130,7 +130,6 @@ def useTys {v : ServiceV T} (lf : LayoutFacts v) (K : RequestKinds T) : List Ty 
       .bag m.key, Ty.timerContext v.data m.key m.state]) ++
     v.commands.flatMap (fun x => [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.after v.data v.caller x.payload]) ++
-    v.queries.flatMap (fun q => [Ty.queryContext v.data v.caller q.payload, q.result, q.payload]) ++
     v.ownCommands.flatMap (fun x => [Ty.ownCommandContext v.data x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.ownAfter v.data x.payload]) ++
     v.ownQueries.flatMap (fun q => [Ty.ownQueryContext v.data q.payload, q.result, q.payload]) ++

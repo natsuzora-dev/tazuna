@@ -185,9 +185,6 @@ theorem Ty.within_reactionContext {d : Ty} : (Ty.reactionContext d).within N = d
 theorem Ty.within_commandContext {d c i : Ty} : (Ty.commandContext d c i).within N = true ↔
     d.within N = true ∧ c.within N = true ∧ i.within N = true := by
   simp [Ty.commandContext]
-theorem Ty.within_queryContext {d c i : Ty} : (Ty.queryContext d c i).within N = true ↔
-    d.within N = true ∧ c.within N = true ∧ i.within N = true := by
-  simp [Ty.queryContext]
 theorem Ty.within_ownCommandContext {d i : Ty} : (Ty.ownCommandContext d i).within N = true ↔
     d.within N = true ∧ i.within N = true := by
   simp [Ty.ownCommandContext]

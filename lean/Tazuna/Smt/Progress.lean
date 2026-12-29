@@ -105,17 +105,16 @@ theorem FinishIn.ok_holds {t : TermTable} (fo : FinishIn L v lf t) :
     hck X (by le_chain) M]
   rfl
 
-def StepOut.finish? {k : StepKind v} : StepOut L v lf k → Option (FinishOut L v lf)
-  | .command o => some o.finish
-  | .response o => some o.finish
-  | .event o => some o
-  | .clock o | .timer o => some o.finish
-  | .query _ => none
+def StepOut.finish {k : StepKind v} : StepOut L v lf k → FinishOut L v lf
+  | .command o => o.finish
+  | .response o => o.finish
+  | .event o => o
+  | .clock o | .timer o => o.finish
 
 /-- The rules a decided command must keep before its finish, under its name. -/
 def StepOut.ensures? {k : StepKind v} : StepOut L v lf k → Option (String × List (String × Tm .bool))
   | .command o => some (o.name, o.decided.ensures)
-  | .query _ | .response _ | .event _ | .clock _ | .timer _ => none
+  | .response _ | .event _ | .clock _ | .timer _ => none
 
 theorem StepOut.ensures?_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X) {c : String}
     {rules : List (String × Tm .bool)} (h : o.ensures? = some (c, rules)) : ∀ p ∈ rules, p.2.Valid X := by
@@ -123,30 +122,25 @@ theorem StepOut.ensures?_valid {k : StepKind v} {o : StepOut L v lf k} {X : Term
   | command o => cases h; exact ho.decided.ensures
   | _ => cases h
 
-theorem StepOut.finish?_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X)
-    {fo : FinishOut L v lf} (h : o.finish? = some fo) : fo.Valid X := by
+theorem StepOut.finish_valid {k : StepKind v} {o : StepOut L v lf k} {X : TermTable} (ho : o.Valid X) :
+    o.finish.Valid X := by
   cases o with
-  | command o => cases h; exact ho.finish
-  | query o => cases h
-  | response o => cases h; exact ho.finish
-  | event o => cases h; exact ho
-  | clock o | timer o => cases h; exact ho.finish
+  | event o => exact ho
+  | _ => exact ho.finish
 
 variable (X : TermTable) (M : SolverModel) {k : StepKind v}
 
-/-- The caller may send the command or query and its rules hold. No other step asks for admission. -/
+/-- The caller may send the command and its rules hold. No other step asks for admission. -/
 def StepOut.Admitted (o : StepOut L v lf k) : Prop :=
   match o with
   | .command c => c.toAdmitOut.Ok X M
-  | .query q => q.toAdmitOut.Ok X M
   | .response _ | .event _ | .clock _ | .timer _ => True
 
-/-- The step is admitted and goes on to change the state: a command's decision is ok. A query only answers. A response,
-an event, a clock's advance or a timer always counts as decided. -/
+/-- The step is admitted and goes on to change the state: a command's decision is ok. A response, an event, a clock's
+advance or a timer always counts as decided. -/
 def StepOut.Decided (o : StepOut L v lf k) : Prop :=
   o.Admitted X M ∧ match o with
   | .command c => X.Holds M c.decided.ok
-  | .query _ => False
   | .response _ | .event _ | .clock _ | .timer _ => True
 
 /-- The step has decided and its finish runs: a command's ensures hold, a response meets its query's, a clock's
@@ -156,32 +150,30 @@ def StepOut.Reached (o : StepOut L v lf k) : Prop :=
   | .command c => ∀ p ∈ c.decided.ensures, X.Holds M p.2
   | .response r => X.Holds M r.holds
   | .clock c | .timer c => X.Holds M c.timely ∧ X.Holds M c.found
-  | .query _ | .event _ => True
+  | .event _ => True
 
 /-- The finish runs and breaks nothing. -/
 def StepOut.Accepted (o : StepOut L v lf k) : Prop :=
-  ∃ fo, o.finish? = some fo ∧ o.Reached X M ∧ fo.Ok X M
+  o.Reached X M ∧ o.finish.Ok X M
 
 variable {X M} {t : TermTable}
 
 def StepOutIn.admittedT (o : StepOutIn L v lf k t) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .command c, h => AdmitIn.admitted ⟨c.toAdmitOut, h.admit⟩
-  | .query q, h => AdmitIn.admitted ⟨q.toAdmitOut, h.admit⟩
   | .response _, _ | .event _, _ | .clock _, _ | .timer _, _ => G.lit true
 
 theorem StepOutIn.admittedT_keeps (o : StepOutIn L v lf k t) :
     o.admittedT.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Admitted X M) := by
   obtain ⟨o, ho⟩ := o
   cases o with
-  | command | query => exact AdmitIn.admitted_keeps _
+  | command => exact AdmitIn.admitted_keeps _
   | _ => exact (G.lit_holds true).mono fun _ _ h M => iff_of_true ((h M).2 rfl) trivial
 
 /-- `ad` is the term for `Admitted`. -/
 def StepOutIn.decidedT (o : StepOutIn L v lf k t) (ad : TmIn t .bool) : Build t (TmIn · .bool) :=
   match o.val, o.valid with
   | .command c, h => G.and ad ⟨c.decided.ok.id, h.decided.ok⟩
-  | .query _, _ => G.lit false
   | .response _, _ | .event _, _ | .clock _, _ | .timer _, _ => .pure ad
 
 theorem StepOutIn.decidedT_keeps (o : StepOutIn L v lf k t) {ad : TmIn t .bool}
@@ -191,7 +183,6 @@ theorem StepOutIn.decidedT_keeps (o : StepOutIn L v lf k t) {ad : TmIn t .bool}
   cases o with
   | command c =>
     exact (G.and_holds _ _).mono fun X hX h M => (h M).trans (and_congr (had X ((G.and _ _).le.trans hX) M) Iff.rfl)
-  | query => exact (G.lit_holds false).mono fun X _ h M => (h M).trans (iff_of_false nofun fun h => h.2)
   | _ => exact fun X hX M => (had X hX M).trans (and_true _).symm.to_iff
 
 /-- `de` is the term for `Decided`. -/
@@ -200,7 +191,7 @@ def StepOutIn.reachedT (o : StepOutIn L v lf k t) (de : TmIn t .bool) : Build t 
   | .command c, h => (RulesIn.all ⟨c.decided.ensures, h.decided.ensures⟩).bind fun h1 en => G.and (de.lift h1) en
   | .response r, h => G.and de ⟨r.holds.id, h.holds⟩
   | .clock c, h | .timer c, h => (ClockIn.taken ⟨c, h⟩).bind fun h1 tk => G.and (de.lift h1) tk
-  | .query _, _ | .event _, _ => .pure de
+  | .event _, _ => .pure de
 
 theorem StepOutIn.reachedT_keeps (o : StepOutIn L v lf k t) {de : TmIn t .bool}
     (hde : ∀ X, t.Le X → ∀ M, (X.Holds M de.tm ↔ o.val.Decided X M)) :
@@ -223,23 +214,17 @@ theorem StepOutIn.reachedT_keeps (o : StepOutIn L v lf k t) {de : TmIn t .bool}
 
 /-- `re` is the term for `Reached`. -/
 def StepOutIn.acceptedT (o : StepOutIn L v lf k t) (re : TmIn t .bool) : Build t (TmIn · .bool) :=
-  match h : o.val.finish? with
-  | some fo => (FinishIn.ok ⟨fo, StepOut.finish?_valid o.valid h⟩).bind fun h1 c => G.and (re.lift h1) c
-  | none => G.lit false
+  (FinishIn.ok ⟨o.val.finish, StepOut.finish_valid o.valid⟩).bind fun h1 c => G.and (re.lift h1) c
 
 theorem StepOutIn.acceptedT_keeps (o : StepOutIn L v lf k t) {re : TmIn t .bool}
     (hre : ∀ X, t.Le X → ∀ M, (X.Holds M re.tm ↔ o.val.Reached X M)) :
     (o.acceptedT re).Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Accepted X M) := by
   unfold StepOutIn.acceptedT
-  split
-  · rename_i fo hfo
-    refine Build.Keeps.bind (FinishIn.ok_holds _) fun h1 c hc => ?_
-    refine (G.and_holds _ _).mono fun X hX h M => ?_
-    have x1 := (G.and _ _).le.trans hX
-    rw [h M, TmIn.lift_tm, hre X (h1.trans x1) M, hc X x1 M]
-    simp [StepOut.Accepted, hfo]
-  · rename_i hfo
-    exact (G.lit_holds false).mono fun X _ h M => by rw [h M]; simp [StepOut.Accepted, hfo]
+  refine Build.Keeps.bind (FinishIn.ok_holds _) fun h1 c hc => ?_
+  refine (G.and_holds _ _).mono fun X hX h M => ?_
+  have x1 := (G.and _ _).le.trans hX
+  rw [h M, TmIn.lift_tm, hre X (h1.trans x1) M, hc X x1 M]
+  rfl
 
 /-- How far the step `o` gets, as terms that hold exactly where it gets there. -/
 structure StepOut.Progress (o : StepOut L v lf k) (t : TermTable) where
@@ -286,12 +271,12 @@ structure ProgressIn (k : StepKind v) (t : TermTable) extends toOut : StepOutIn 
 def ProgressIn.lift {t' : TermTable} (o : ProgressIn L v lf k t) (h : t.Le t') : ProgressIn L v lf k t' :=
   ⟨o.toOut.lift h, o.progress.lift h⟩
 
-/-- The step halts with an answer: a command's rejection or a query's result. -/
-def ProgressIn.answers (o : ProgressIn L v lf k t) : Build t (TmIn · .bool) :=
+/-- The step rejects its command. -/
+def ProgressIn.rejects (o : ProgressIn L v lf k t) : Build t (TmIn · .bool) :=
   (G.not o.progress.decided).bind fun h nd => G.and (o.progress.admitted.lift h) nd
 
-theorem ProgressIn.answers_keeps (o : ProgressIn L v lf k t) :
-    o.answers.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Admitted X M ∧ ¬ o.val.Decided X M) := by
+theorem ProgressIn.rejects_keeps (o : ProgressIn L v lf k t) :
+    o.rejects.Keeps fun X c => ∀ M, (X.Holds M c.tm ↔ o.val.Admitted X M ∧ ¬ o.val.Decided X M) := by
   refine Build.Keeps.bind (G.not_holds _) fun h nd hnd => (G.and_holds _ _).mono fun X hX hc M => ?_
   have x1 := (G.and _ _).le.trans hX
   rw [hc M, TmIn.lift_tm, o.progress.admitted_iff X (h.trans x1) M, hnd X x1 M, o.progress.decided_iff X (h.trans x1) M]
@@ -308,7 +293,7 @@ def _root_.Tazuna.Ir.Input.nowAfter (now : Int) : Input v → Int
   | _ => now
 
 def SymInput.nowAfter {n : Nat} {t : TermTable} (now : TmIn t .int) : SymInput lf n → Build t (TmIn · .int)
-  | ⟨⟨.clock, _⟩, b⟩ => (G.var _ b).bind fun h w => G.add (now.lift h) w
+  | ⟨.clock, _⟩ => (G.var _ (stateWidth v)).bind fun h w => G.add (now.lift h) w
   | _ => .pure now
 
 theorem SymInput.nowAfter_keeps {n : Nat} (hc : v.caller.isStructureFree T = true) {t : TermTable}
@@ -316,17 +301,16 @@ theorem SymInput.nowAfter_keeps {n : Nat} (hc : v.caller.isStructureFree T = tru
     (inp.nowAfter now).Keeps fun X r => ∀ M (n0 : Int) x, X.den M now.id = .int n0 →
       inp.decode M L hc = some x → X.den M r.id = .int (x.nowAfter n0) := by
   unfold SymInput.nowAfter
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | clock =>
-    refine Build.Keeps.bind (G.var_keeps _ b) fun h1 w hw => (G.add_keeps _ _).mono ?_
+    refine Build.Keeps.bind (G.var_keeps _ (stateWidth v)) fun h1 w hw => (G.add_keeps _ _).mono ?_
     intro X hX hr M n0 x hn hx
     obtain ⟨k, rfl, hk⟩ := decode_clock hx
     rw [hr M, TmIn.lift_id, hn, hw X ((Build.le _).trans hX) M, hk]
     rfl
   | timer j => exact fun X _ M n0 x hn hx => by obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hn
   | command i => exact fun X _ M n0 x hn hx => by obtain ⟨_, _, rfl, -⟩ := decode_command hx; exact hn
-  | query i => exact fun X _ M n0 x hn hx => by obtain ⟨_, _, rfl, -⟩ := decode_query hx; exact hn
   | event i => exact fun X _ M n0 x hn hx => by obtain ⟨_, rfl, -⟩ := decode_event hx; exact hn
   | response k => exact fun X _ M n0 x hn hx => by obtain ⟨-, _, _, rfl, -⟩ := decode_response hx; exact hn
 
@@ -348,26 +332,15 @@ theorem Finished.ends {fo : FinishOut L v lf} {s0 : State v} {a : Step.Acc v} {r
     · rename_i hl
       exact .inl ⟨⟨by rw [hfo]; rfl, by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩, hm⟩
 
-/-- What the step answers where it goes no further (`ProgressIn.answers`), and the halt that carries it. -/
-def StepOut.answer? : {k : StepKind v} → StepOut L v lf k → Option ((t : Ty) × Tm (L.sort t) × (WireVal T → Halt T))
-  | _, .command (i := i) o => some ⟨(v.commands.get i).rejection, o.decided.rejection, .rejected⟩
-  | _, .query (i := i) o => some ⟨(v.queries.get i).result, o.result, .resolved⟩
+/-- What a command's step rejects it with where it goes no further (`ProgressIn.rejects`). -/
+def StepOut.rejection? : {k : StepKind v} → StepOut L v lf k → Option ((t : Ty) × Tm (L.sort t))
+  | _, .command (i := i) o => some ⟨(v.commands.get i).rejection, o.decided.rejection⟩
   | _, .response _ | _, .event _ | _, .clock _ | _, .timer _ => none
-
-section
-variable {k : StepKind v} {o : StepOut L v lf k} {t : Ty} {a : Tm (L.sort t)} {halt : WireVal T → Halt T}
-
-theorem StepOut.answer?_halt (h : o.answer? = some ⟨t, a, halt⟩) :
-    halt = if o.finish?.isSome then .rejected else .resolved := by
-  cases o <;> cases h <;> rfl
-
-end
 
 /-- Why the step is refused, where it is. -/
 noncomputable def StepOut.invalid? (X : TermTable) (M : SolverModel) {k : StepKind v} :
     StepOut L v lf k → Option Inadmissible
   | .command c => c.toAdmitOut.invalid X M
-  | .query q => q.toAdmitOut.invalid X M
   | .response _ | .event _ | .clock _ | .timer _ => none
 
 /-- Where the step `r` of `x` from `s` with terms `out` ends, by how far it gets. -/
@@ -375,21 +348,21 @@ inductive StepOut.Ends (X : TermTable) (M : SolverModel) (s : State v) (x : Inpu
     (out : StepOut L v lf k) (r : Stepped v) : Prop
   | refused (hn : ¬ out.Admitted X M) (state : r.state = s) {w : Inadmissible}
       (outcome : r.outcome = .halted (.invalid w)) (invalid : out.invalid? X M = some w)
-  | answered (h : out.Admitted X M) (hn : ¬ out.Decided X M) {t : Ty} {a : Tm (L.sort t)} {halt : WireVal T → Halt T}
-      {y : t.den0 T} (state : r.state = Step.haltState s (halt ⟨t, y⟩)) (outcome : r.outcome = .halted (halt ⟨t, y⟩))
-      (answer : out.answer? = some ⟨t, a, halt⟩) (hf : t.isStructureFree T = true)
+  | rejected (h : out.Admitted X M) (hn : ¬ out.Decided X M) {t : Ty} {a : Tm (L.sort t)}
+      {y : t.den0 T} (state : r.state = Step.haltState s (.rejected ⟨t, y⟩)) (outcome : r.outcome = .halted (.rejected ⟨t, y⟩))
+      (rejection : out.rejection? = some ⟨t, a⟩) (hf : t.isStructureFree T = true)
       (rel : RelV (T := T) L t (Ty.up _ hf y) (X.den M a.id))
   | stopped (h : out.Decided X M) (hn : ¬ out.Reached X M) (state : r.state = s) (taken : r.outcome.taken = false)
       (fault : ∀ f, r.outcome = .halted (.fault f) →
         ∃ c rules, out.ensures? = some (c, rules) ∧ f = .ensures c (brokenIn X M rules))
-  | finished (h : out.Reached X M) {fo : FinishOut L v lf} (finish : out.finish? = some fo) {s0 : State v}
+  | finished (h : out.Reached X M) {s0 : State v}
       {a : Step.Acc v} (data : s0.data = s.data) (now : s0.now = s.now) (time : a.state.now = x.nowAfter s.now)
-      (events : a.events = []) (out : a.out = []) (rel : Finished X M L lf fo s0 a r)
+      (events : a.events = []) (sent : a.out = []) (rel : Finished X M L lf out.finish s0 a r)
 
 theorem StepOut.ends {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : SymInput lf n}
     {out : StepOut L v lf inp.kind} {s : State v} {x : Input v} {r : Stepped v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel X M L lf s x r) : out.Ends X M s x r := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | command i =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_command hx
@@ -414,38 +387,26 @@ theorem StepOut.ends {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : S
               exact .stopped ⟨had, hok⟩ (fun h => by rw [(brokenIn_nil X M _).2 h.2] at he; cases he) rfl rfl
                 fun f h => ⟨_, _, rfl, by cases h; rw [he, hname]⟩
             · rename_i he
-              exact .finished ⟨⟨had, hok⟩, (brokenIn_nil X M _).1 he⟩ rfl rfl rfl rfl rfl rfl hrel
+              exact .finished ⟨⟨had, hok⟩, (brokenIn_nil X M _).1 he⟩ rfl rfl rfl rfl rfl hrel
           · rename_i hok
             obtain ⟨hs, j, hj, hrej⟩ := hrel
-            exact .answered (halt := .rejected) had (fun h => hok h.2) hs hj rfl _ hrej
+            exact .rejected had (fun h => hok h.2) hs hj rfl _ hrej
       · rename_i hcall
         subst hrel
         exact .refused (fun h => hcall h.1) rfl rfl
           (by simp only [StepOut.invalid?, AdmitOut.invalid, ite_eq_right hcall])
-  | query i =>
-    obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
-    cases out with
-    | query o =>
-      obtain ⟨hs, hq⟩ := hrel
-      generalize ho : r.outcome = oc at hq
-      match oc, hq with
-      | .halted (.invalid w), hq =>
-        exact .refused (fun h => by cases ((AdmitOut.invalid_none _).2 h).symm.trans hq) hs ho hq
-      | .halted (.resolved ⟨t, y⟩), ⟨hinv, ht, hy⟩ =>
-        subst ht
-        exact .answered (halt := .resolved) ((AdmitOut.invalid_none _).1 hinv) (fun h => h.2) hs ho rfl _ hy
   | response k =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
     | response o =>
       simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       split at hrel
-      · rename_i hr; exact .finished ⟨⟨trivial, trivial⟩, hr⟩ rfl rfl rfl rfl rfl rfl hrel
+      · rename_i hr; exact .finished ⟨⟨trivial, trivial⟩, hr⟩ rfl rfl rfl rfl rfl hrel
       · rename_i hr; subst hrel; exact .stopped ⟨trivial, trivial⟩ (fun h => hr h.2) rfl rfl nofun
   | event i =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
-    | event o => exact .finished ⟨⟨trivial, trivial⟩, trivial⟩ rfl rfl rfl rfl rfl rfl hrel.2
+    | event o => exact .finished ⟨⟨trivial, trivial⟩, trivial⟩ rfl rfl rfl rfl rfl hrel.2
   | clock =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
     cases out with
@@ -454,7 +415,7 @@ theorem StepOut.ends {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : S
       split at hrel
       · rename_i hti
         split at hrel
-        · rename_i hfd; exact .finished ⟨⟨trivial, trivial⟩, hti, hfd⟩ rfl rfl rfl rfl rfl rfl hrel
+        · rename_i hfd; exact .finished ⟨⟨trivial, trivial⟩, hti, hfd⟩ rfl rfl rfl rfl rfl hrel
         · rename_i hfd; subst hrel; exact .stopped ⟨trivial, trivial⟩ (fun h => hfd h.2.2) rfl rfl nofun
       · rename_i hti; subst hrel; exact .stopped ⟨trivial, trivial⟩ (fun h => hti h.2.1) rfl rfl nofun
   | timer j =>
@@ -465,7 +426,7 @@ theorem StepOut.ends {n : Nat} {hc : v.caller.isStructureFree T = true} {inp : S
       split at hrel
       · rename_i hti
         split at hrel
-        · rename_i hfd; exact .finished ⟨⟨trivial, trivial⟩, hti, hfd⟩ rfl rfl rfl rfl rfl rfl hrel
+        · rename_i hfd; exact .finished ⟨⟨trivial, trivial⟩, hti, hfd⟩ rfl rfl rfl rfl rfl hrel
         · rename_i hfd; subst hrel; exact .stopped ⟨trivial, trivial⟩ (fun h => hfd h.2.2) rfl rfl nofun
       · rename_i hti; subst hrel; exact .stopped ⟨trivial, trivial⟩ (fun h => hti h.2.1) rfl rfl nofun
 

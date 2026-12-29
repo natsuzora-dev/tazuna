@@ -361,12 +361,6 @@ theorem root_command {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.comm
   exact ⟨fun r hr => .inr (.inr (.inl ⟨x, hx, .inl ⟨r, hr, rfl⟩⟩)), .inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)),
     fun r hr => .inr (.inr (.inl ⟨x, hx, .inr (.inr ⟨r, hr, rfl⟩)⟩))⟩
 
-theorem root_query {q : QueryV T v.data v.caller} (hq : q ∈ v.queries) :
-    (∀ r ∈ q.validates, r.holds.any ∈ rootFuns v) ∧ q.resolve.any ∈ rootFuns v := by
-  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
-    or_false, or_assoc]
-  exact ⟨fun r hr => .inr (.inr (.inr (.inl ⟨q, hq, .inl ⟨r, hr, rfl⟩⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
-
 theorem root_ownCommand {x : OwnCommandV T v.data v.event} (hx : x ∈ v.ownCommands) :
     (∀ r ∈ x.validates, r.holds.any ∈ rootFuns v) ∧ x.decide.any ∈ rootFuns v ∧ (∀ r ∈ x.ensures, r.holds.any ∈ rootFuns v) := by
   simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,

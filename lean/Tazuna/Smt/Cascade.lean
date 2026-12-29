@@ -305,7 +305,7 @@ theorem ownCodes_exact {lf : LayoutFacts v} {senv : ServiceEnv L v lf} {k : Nat 
   obtain ⟨g, code, resp, tys⟩ := ent
   cases g with
   | command n x hx hf => exact ⟨hok.2.1, fun M => (hok.2.2 M).trans (by simp [ownCodesFit, hf, CommandEntry.fits])⟩
-  | query n x hx hf => exact ⟨hok.2.1, fun M => (hok.2.2 M).trans (by simp [ownCodesFit, hf, QueryEntry.fits])⟩
+  | query n x hx hf => exact ⟨hok.2.1, fun M => (hok.2.2 M).trans (by simp [ownCodesFit, hf, OwnQueryV.fits])⟩
 
 /-- The own requests' condition: each own kind's codes fitting, where the service cascades. -/
 def sitesT {lf : LayoutFacts v} (senv : ServiceEnv L v lf) {t : TermTable} (hs0 : senv.tab.Le t) :

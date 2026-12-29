@@ -1,5 +1,5 @@
-//// The own command picks a function by a `case` and calls it: the solver has no term for a function chosen by a value,
-//// so check refuses the model, though no handler ever sends the command.
+//// The own command and the own query pick a function by a `case` and call it: the solver has no term for a function
+//// chosen by a value, so check refuses the model, though no handler ever sends either.
 
 import tazuna
 import tazuna/table
@@ -44,6 +44,7 @@ fn watcher() -> tazuna.Service(Data) {
     declarations: [
       tazuna.declare_command(see()),
       tazuna.declare_own_command(recount()),
+      tazuna.declare_own_query(stepped()),
     ],
     subscriptions: [],
     machines: [],
@@ -83,6 +84,19 @@ fn recount() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
       Ok([Seen(step(0))])
     },
     ensures: [],
+  )
+}
+
+fn stepped() -> tazuna.OwnQuery(Data, Int, Int) {
+  tazuna.own_query(
+    validates: [],
+    resolve: fn(ctx: tazuna.OwnQueryContext(Data, Int)) {
+      let step = case ctx.payload > 1 {
+        True -> fn(n: Int) { n + 1 }
+        False -> fn(n: Int) { n }
+      }
+      step(0)
+    },
   )
 }
 

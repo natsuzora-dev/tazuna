@@ -136,24 +136,6 @@ theorem up_ctx {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T = true) (
   refine (Ty.up_tuple _ _ _ rfl (by simp [Ty.instFields, Ty.inst, Ty.insts]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ (by simp [Ty.inst, Ty.insts]) rfl _)
 
-theorem up_queryContext {v : ServiceV T} {d i c : Ty} (hd : d.isStructureFree T = true) (hi : i.isStructureFree T = true)
-    (hc : c.isStructureFree T = true) (h : (Ty.queryContext d c i).isStructureFree T = true) (s : State v) (data : d.den0 T)
-    (caller : c.den0 T) (payload : i.den0 T) :
-    Ty.up (T := T) _ h (Step.queryContext s data caller payload) =
-      Adt.ofAlts (D := Dsl.val T) (n := .prelude .queryContext) (args := [d, c, i]) (Alts.inj (T := T) ⟨0, by simp⟩
-        (Ty.up (T := T) d hd data, Ty.up _ hc caller, Ty.up i hi payload, s.now, ())) := by
-  unfold Step.queryContext
-  refine (Ty.up_adt _ _ _ _).trans ?_
-  congr 1
-  refine (Ty.upAlts_inl _ _ _ (by simp [hd, hi, hc, Ty.instFields, Ty.inst]) _).trans ?_
-  show Sum.inl _ = Sum.inl _
-  congr 1
-  congr 1
-  refine (Ty.up_tuple _ _ _ hd (by simp [hi, hc, Ty.instFields, Ty.inst]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hc (by simp [hi, Ty.instFields, Ty.inst]) _).trans (congrArg _ ?_)
-  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.instFields, Ty.inst]) _).trans (congrArg _ ?_)
-  exact (Ty.up_tuple _ _ _ rfl rfl _)
-
 theorem up_ownCtx {v : ServiceV T} {d i : Ty} (hd : d.isStructureFree T = true) (hi : i.isStructureFree T = true)
     (h : (Ty.ownCommandContext d i).isStructureFree T = true) (s : State v) (data : d.den0 T) (payload : i.den0 T) :
     Ty.up (T := T) _ h (Step.ownCtx s data payload) =
@@ -231,16 +213,6 @@ theorem brokenIn_nil (X : TermTable) (M : SolverModel) (rules : List (String × 
     obtain ⟨n, b⟩ := p
     simp only [brokenIn, List.filterMap_cons, List.mem_cons, forall_eq_or_imp] at ih ⊢
     split <;> simp_all [Holds]
-
-theorem AdmitOut.invalid_none {X : TermTable} {M : SolverModel} (o : AdmitOut) : o.invalid X M = none ↔ o.Ok X M := by
-  unfold AdmitOut.invalid AdmitOut.Ok
-  rw [← brokenIn_nil]
-  split
-  · rename_i hcall
-    split
-    · rename_i hr; exact iff_of_true rfl ⟨hcall, hr⟩
-    · rename_i hr; exact iff_of_false nofun fun h => by rw [h.2] at hr; cases hr
-  · rename_i hcall; exact iff_of_false nofun fun h => hcall h.1
 
 /-- What the callers' terms mean in `X`: each built there and related to its caller. -/
 abbrev CallersOk {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) (X : TermTable) (ks : List (Tm (L.sort c))) : Prop :=
@@ -326,33 +298,6 @@ theorem encodeOwnContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructur
   erw [up_ownCtx hr hi hctx]
   exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsi, _, _, rfl,
     (RelWith_point L).2 hn, _, _, rfl, (RelWith_dsl L).2 hf, rfl⟩)
-
-variable (L) in
-def encodeQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable}
-    (S : StateIn L v t) (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
-    Build t (CodeIn L (Ty.queryContext v.data v.caller i)) :=
-  (G.ctor C.d 0 (.cons S.data <| .cons sc <| .cons si <|
-    .cons S.now .nil)).bind fun _ c =>
-  .pure (.ofTerm rfl (C.termT c))
-
-theorem encodeQueryContext_keeps {v : ServiceV T} {i : Ty} (hr : v.data.isStructureFree T = true)
-    (hi : i.isStructureFree T = true) (hc : v.caller.isStructureFree T = true)
-    (hctx : (Ty.queryContext v.data v.caller i).isStructureFree T = true)
-    (C : Found L (Ty.queryContext v.data v.caller i)) {t : TermTable} (S : StateIn L v t)
-    (sc : TmIn t (L.sort v.caller)) (si : TmIn t (L.sort i)) :
-    (encodeQueryContext L C S sc si).Keeps fun X cx => ∀ M (s : State v) caller payload,
-      RelV (T := T) L v.data (Ty.up _ hr s.data) (X.den M S.val.data.id) → X.den M S.val.now.id = .int s.now →
-      RelV (T := T) L v.caller (Ty.up _ hc caller) (X.den M sc.id) →
-      RelV (T := T) L i (Ty.up _ hi payload) (X.den M si.id) →
-      Smt.Rel (T := T) M L X _ (Ty.up _ hctx (Step.queryContext s s.data caller payload)) cx.val := by
-  unfold encodeQueryContext
-  refine Build.Keeps.bind (found_ctor_keeps (T := T) C ⟨0, by simp⟩ _) fun {t1} h1 c hc' => fun X hX => ?_
-  dsimp only [Build.pure]
-  intro M s caller payload hd hn hsc hsi
-  refine (rel_ofTerm hX).2 ?_
-  erw [up_queryContext hr hi hc hctx]
-  exact (hc' X hX M _ ⟨_, _, rfl, hd, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl,
-    (RelWith_point L).2 hn, rfl⟩)
 
 variable (L) in
 def encodeOwnQueryContext {v : ServiceV T} {i : Ty} (C : Found L (Ty.ownQueryContext v.data i)) {t : TermTable}

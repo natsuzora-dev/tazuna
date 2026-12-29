@@ -11,10 +11,6 @@ open Tazuna.Ir
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat}
 
-def _root_.Tazuna.Ir.StepKind.silent : StepKind v → Bool
-  | .query _ => true
-  | _ => false
-
 /-- The events a step of the kind `k` may emit (`StepKind.evs`), none where the service's event type is not the spec's
 own. The kind is in the type, so a test of `k` reads no other kind's. -/
 def EmitsOf (lf : LayoutFacts v) (k : StepKind v) : Type :=
@@ -24,12 +20,12 @@ def _root_.Tazuna.Ir.StepKind.emits (lf : LayoutFacts v) (k : StepKind v) : Emit
 
 /-- Whether a step of the kind `k` may show the target. -/
 def EmitsOf.mayShow {k : StepKind v} (evs : EmitsOf lf k) : BehaviorTarget → Bool
-  | .event V => !k.silent && match evs.val, v.event with
+  | .event V => match evs.val, v.event with
     | some (some ns), .adt i a => ns.any fun n => variantName (TypeDecl.altsAt T i a) n == V
     | _, _ => true
-  | .request _ _ => !k.silent && (k.isClock || match evs.val with
+  | .request _ _ => k.isClock || match evs.val with
     | some e => e != some []
-    | none => true)
+    | none => true
   | _ => true
 
 end
@@ -150,17 +146,6 @@ section
 variable {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} {M : SolverModel} {L : Layout T} 
     
 
-theorem silent_step [Runnable v] {inp : SymInput lf n} (h : inp.kind.silent = true) {hc : v.caller.isStructureFree T = true} {x : Input v}
-    (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
-  cases kd with
-  | query k =>
-    simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
-    obtain ⟨c, -, y, -, rfl⟩ := hx
-    obtain ⟨_, -, hs⟩ := Step.query_done s k _ _
-    rw [hs]; exact ⟨rfl, rfl⟩
-  | _ => simp [StepKind.silent] at h
-
 theorem EmitsOf.mayShow_sound [Runnable v] {g : BehaviorTarget} {inp : SymInput lf n}
     (h : (inp.kind.emits lf).mayShow g = false) {hc : v.caller.isStructureFree T = true} {x : Input v}
     (hx : inp.decode M L hc = some x)
@@ -178,38 +163,35 @@ theorem EmitsOf.mayShow_sound [Runnable v] {g : BehaviorTarget} {inp : SymInput 
         (hst.1 ev (by simp [he]) hed) rfl rfl).elim
   cases g with
   | event V =>
-    simp only [EmitsOf.mayShow, StepKind.emits, Bool.and_eq_false_iff, Bool.not_eq_false'] at h
+    simp only [EmitsOf.mayShow, StepKind.emits] at h
     rw [hits_event]
     rintro ⟨ev, hev, hv⟩
     replace hev := x.shownEvents_sub hev
-    rcases h with hsil | hm
-    · rw [(silent_step hsil hx s).1] at hev; cases hev
-    · split at hm
-      · rename_i ns i' _ _ hns hevt'
-        obtain ⟨i, hi, hns⟩ := Option.map_eq_some_iff.1 hns
-        obtain ⟨a, hevt⟩ := eventDecl_some hi
-        rw [hevt] at hevt'
-        cases hevt'
-        obtain ⟨hq, hcas, hent, -⟩ := evs_row hns hx
-        exact ok_variant v.event hed ev hevt
-          ((Step.step_events hq hcas s x hent).1 ev hev hed) hm hv
-      · cases hm
+    split at h
+    · rename_i ns i' _ _ hns hevt'
+      obtain ⟨i, hi, hns⟩ := Option.map_eq_some_iff.1 hns
+      obtain ⟨a, hevt⟩ := eventDecl_some hi
+      rw [hevt] at hevt'
+      cases hevt'
+      obtain ⟨hq, hcas, hent, -⟩ := evs_row hns hx
+      exact ok_variant v.event hed ev hevt
+        ((Step.step_events hq hcas s x hent).1 ev hev hed) h hv
+    · cases h
   | request e m =>
-    simp only [EmitsOf.mayShow, StepKind.emits, Bool.and_eq_false_iff, Bool.not_eq_false', Bool.or_eq_false_iff] at h
+    simp only [EmitsOf.mayShow, StepKind.emits, Bool.or_eq_false_iff] at h
+    obtain ⟨hcl, hm⟩ := h
     rw [hits_request]
     rintro ⟨o, ho, -⟩
-    rcases h with hsil | ⟨hcl, hm⟩
-    · rw [(silent_step hsil hx s).2] at ho; cases ho
-    · split at hm
-      · rename_i e hns
-        obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 hns
-        have hns : inp.kind.evs lf i = some [] := by simpa using hm
-        obtain ⟨hq, hcas, hent, hclk⟩ := evs_row hns hx
-        have hout := (Step.step_events hq hcas s x hent).2 (by rw [hclk, hcl])
-        rcases hout with hout | hout
-        · rw [hout] at ho; cases ho
-        · exact hout (noEvents i hi hns)
-      · cases hm
+    split at hm
+    · rename_i e hns
+      obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 hns
+      have hns : inp.kind.evs lf i = some [] := by simpa using hm
+      obtain ⟨hq, hcas, hent, hclk⟩ := evs_row hns hx
+      have hout := (Step.step_events hq hcas s x hent).2 (by rw [hclk, hcl])
+      rcases hout with hout | hout
+      · rw [hout] at ho; cases ho
+      · exact hout (noEvents i hi hns)
+    · cases hm
   | _ => simp [EmitsOf.mayShow] at h
 
 end
@@ -253,7 +235,7 @@ theorem unshown_idle [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) 
   · rw [h]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
 theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
-    {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v)) {gs : List BehaviorTarget} {j : Nat} (hj : j < gs.length)
+    {inp : SymInput lf senv.nT} {gs : List BehaviorTarget} {j : Nat} (hj : j < gs.length)
     (hg : gs[j].byQuery = false) {A : State v → Input v → Prop}
     (hl : ∀ s x, A s x → ShowsObligation L gs j chk senv coded (StepFits L v s x) inp) :
     inp.kind.Safe L.count L.written A (Unshown gs[j]) := by
@@ -261,8 +243,8 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
   rcases inputVals_of_fits chk coded h.kept h.fits with hv | hu
   case inr => exact unshown_idle hg (.inr ⟨_, hu⟩) hno
   obtain ⟨_, hivs⟩ := Option.isSome_iff_exists.1 hv
-  rcases reached_kind chk senv h.kept h.within x hivs h.written with ⟨inp', hm', hof', M, r⟩ | ⟨-, -, -, halt⟩
-  · cases proveInputs_unique hm hm' (hof.unique hof')
+  rcases reached_kind chk senv h.kept h.within x hivs h.written with ⟨inp', hof', M, r⟩ | ⟨-, -, -, halt⟩
+  · cases SymInput.ext (hof.unique hof')
     obtain ⟨hor, hshow⟩ := hl s x hA
     have ha : stepAsk L v senv chk coded inp = _ := rfl
     replace hshow := hshow _ ha
@@ -282,10 +264,10 @@ theorem unshown_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v}
   · exact unshown_idle hg halt hno
 
 theorem unshown_of_kinds [Runnable v] {S : Ty → Nat} {w : Written} {g : BehaviorTarget} (hg : g.byQuery = false)
-    {A : State v → Input v → Prop} (hl : ∀ k : StepKind v, k.writes = true → k.Safe S w A (Unshown g))
+    {A : State v → Input v → Prop} (hl : ∀ k : StepKind v, k.Safe S w A (Unshown g))
     {s : State v} {x : Input v} (h : InScope S w s x) (hA : A s x) : Unshown g s x := by
-  rcases step_covered h.kept x with ⟨k, hk, hof⟩ | ⟨-, -, halt⟩
-  · exact hl k hk s x h hof hA
+  rcases step_covered h.kept x with ⟨k, hof⟩ | ⟨-, -, halt⟩
+  · exact hl k s x h hof hA
   · exact unshown_idle hg halt
 
 end

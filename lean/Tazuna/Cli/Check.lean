@@ -105,11 +105,11 @@ def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.servi
   let L := Layout.ofService lf (.ofBounds lf b)
   ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService (c.sound v hv) c.program (inputs_ofService c.program (c.sound v hv) lf)⟩
 
-/-- Whether check passes the service: its environment is built, so every handler is defined, and its initial state is
-within the bounds. -/
+/-- Whether check passes the service: its environment is built, so every handler whose step prove asks about has its
+terms, and its initial state and the callers it lists are within the bounds. -/
 def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
     (s : ServiceAt c hv b) : Bool :=
-  s.built matches .ok _ && initFits s.L s.lf
+  s.built matches .ok _ && boundsFit s.L s.lf
 
 def ServiceAt.passed {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
     (s : ServiceAt c hv b) (h : s.passes = true) : ServiceEnv s.L v s.lf :=
@@ -119,7 +119,7 @@ def ServiceAt.passed {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.s
 
 theorem ServiceAt.init_of_passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services}
     {b : BoundsV T Nat v.data} {s : ServiceAt c hv b} (h : s.passes = true) : initFits s.L s.lf = true :=
-  (Bool.and_eq_true _ _ ▸ h).2
+  (Bool.and_eq_true _ _ ▸ (Bool.and_eq_true _ _ ▸ h).2).1
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
 named in `message`, at `place`, or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure
@@ -145,8 +145,9 @@ def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : 
       | none => ⟨v.ref, c.placedServices v hv⟩
     gap.lacks.line v model (placeOf boundsAt) (placeOf ref) gap.lacks.text) hgs
 
-/-- check's lines for what keeps each service from passing at its scope's bounds: each handler whose body has no terms,
-each input type the layout does not code, then an initial state past the bounds. -/
+/-- check's lines for what keeps each service from passing at its scope's bounds: each handler whose body prove needs
+terms for and has none, each input type the layout does not code, then an initial state or a listed caller past the
+bounds. -/
 def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String)
     {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data} (built : List (BuiltService c bounds))
     (boundsAt : ∀ v ∈ c.spec.services, RefIn W) : List AnyLine :=
@@ -156,7 +157,7 @@ def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : St
       obtain ⟨g, hg, hr⟩ := List.mem_flatMap.1 hr
       exact s.errors_reported g (by rw [h]; exact hg) r hr
     | .ok _ => []) ++
-    if initFits s.L s.lf then [] else [⟨_, LineOf.initialBounds (placeOf (boundsAt v hv)) model v.name⟩]
+    if boundsFit s.L s.lf then [] else [⟨_, LineOf.initialBounds (placeOf (boundsAt v hv)) model v.name⟩]
 
 abbrev Refusal := List AnyLine
 

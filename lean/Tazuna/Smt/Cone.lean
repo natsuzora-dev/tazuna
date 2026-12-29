@@ -32,7 +32,6 @@ def _root_.Tazuna.Ir.StepKind.evs (lf : LayoutFacts v) (name : DeclaredName) : S
   | .response k => responseEvs v name (responseTy (lf.shape k).result (lf.shape k).rejection)
   | .event k => if v.quiet name then some ((v.subscriptions.get k).wrap.evs name ++ v.cascadeEvs name) else none
   | .clock | .timer .. => if v.quiet name then some (v.cascadeEvs name) else none
-  | .query _ => none
 
 def _root_.Tazuna.Ir.StepKind.live (lf : LayoutFacts v) (k : StepKind v) : Option (List SiteName) :=
   match eventDecl v with
@@ -67,7 +66,7 @@ theorem responseEvs_some {name : DeclaredName} {t : Ty} {ns : List Nat}
 theorem evs_row {name : DeclaredName} {inp : SymInput lf n} {ns : List Nat} (h : inp.kind.evs lf name = some ns)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet name v ∧ (∀ k ∈ v.cascadeEvs name, k ∈ ns) ∧ Step.EntryOk name (· ∈ ns) x ∧ x.isClock = inp.kind.isClock := by
-  obtain ⟨⟨kd, slot⟩, b⟩ := inp
+  obtain ⟨kd, _⟩ := inp
   cases kd with
   | command k =>
     simp only [StepKind.evs] at h
@@ -108,7 +107,6 @@ theorem evs_row {name : DeclaredName} {inp : SymInput lf n} {ns : List Nat} (h :
       obtain ⟨_, rfl, -⟩ := decode_timer hx
       exact ⟨quiet_facts hq, fun k hk => hk, trivial, rfl⟩
     · cases h
-  | query => cases h
 
 theorem evs_quiet {name : DeclaredName} {kd : StepKind v} {ns : List Nat} (h : kd.evs lf name = some ns) :
     Quiet name v ∧ ∀ k ∈ v.cascadeEvs name, k ∈ ns := by
@@ -116,7 +114,6 @@ theorem evs_quiet {name : DeclaredName} {kd : StepKind v} {ns : List Nat} (h : k
   | response k =>
     obtain ⟨hq, hcas, -, -⟩ := responseEvs_some h
     exact ⟨quiet_facts hq, hcas⟩
-  | query => cases h
   | _ =>
     simp only [StepKind.evs] at h
     split at h

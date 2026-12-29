@@ -184,7 +184,7 @@ theorem step_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : S
   have hR := StateRel.le hG.1 a.S.valid hR0
   have hst : stepFits L.count L.written s x := by
     obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
-    exact ((K0 M).2.2 s x hc hR0 hx hcodes hsites hcase).1.1 hcond
+    exact (((K0 M).2 x hc hx).2 s hR0 hcodes hsites hcase).1.1 hcond
   have htv : RelV (T := T) L v.event (Ty.up _ v.event_isStructureFree tr) (M.vars (trigVar inp)) :=
     decode_rel _ _ _ htr
   have E := hG.2.2 M s x tr hR hx hrel htv
@@ -271,14 +271,14 @@ theorem event_fits {lf : LayoutFacts v} (coded : StateCoded L lf) (y : v.event.d
 
 theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
     {coded : StateCoded L lf} {deadline : DeadlineV T Nat v.data v.event} {s : State v} {x : Input v}
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of s x →
+    (hl : ∀ inp : SymInput lf senv.nT, inp.kind.Of s x →
       DeadlineObligation L chk senv coded deadline inp)
     (hfix : s.front x = s) (hk : Step.Kept s) (hW : Within L.count L.written s) (hxb : L.written.input x = true)
     (hx : x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩)
-    (hfit : StepFits L v s x ∨ ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v),
+    (hfit : StepFits L v s x ∨ ∀ inp : SymInput lf senv.nT,
       inp.kind.Of s x → BoundObligation L v chk senv coded False inp)
     (hrf : (∀ tr, FitsV L.count v.event tr → DeadlineFits L.count deadline s x tr) ∨
-      ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of s x →
+      ∀ inp : SymInput lf senv.nT, inp.kind.Of s x →
         DeadlineBoundUnsat L chk senv coded deadline inp) :
     deadline.Keeps (instFitsAt L.count v.machines) (FitsV L.count v.event) s x := by
   have hevE : v.event.embeddable T = true := (stateTysOk_iff.1 chk.stateTysOk).2.2.2.1.1
@@ -290,17 +290,17 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (s
   case inr =>
     exact keeps_quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
-  have bnd : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of s x →
+  have bnd : ∀ inp : SymInput lf senv.nT, inp.kind.Of s x →
       ∀ (M : SolverModel) (more : List Ty) (vs : List SmtSort),
       (stateTys v ++ inp.tys ++ more).mapM L.sort? = some vs →
       (∀ j (h : j < (stateTys v ++ inp.tys ++ more).length),
         Sorted L lf.table (stateTys v ++ inp.tys ++ more)[j] (M.vars j)) →
       LayoutSorted L lf.table (stateTys v ++ inp.tys ++ more) M →
       (stepAsk L v senv chk coded inp).bound.Refuted M ∨ StepFits L v s x := by
-    intro inp hmem hcv M more vs hvs hM hsel
+    intro inp hcv M more vs hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
-    · have hu := (hbu inp hmem hcv).resolve_right id
+    · have hu := (hbu inp hcv).resolve_right id
       obtain ⟨fd, ft, fv⟩ := stepAsk_fields L v senv chk coded inp
       have hbt : (stepAsk L v senv chk coded inp).bound.tys = stateTys v ++ inp.tys := ft
       have hbd : L.datatypes? lf.table = some (stepAsk L v senv chk coded inp).bound.datatypes := by
@@ -320,10 +320,10 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (s
     intro tr tw htw
     rcases covered_front_with chk senv (coded := coded) hk hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
         ⟨embedV_inTypeSort htw, trivial⟩ (by simp [v.event_isStructureFree]) (by simp [lf.tys.event]) with
-      ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+      ⟨inp, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
     · rw [hfix] at hcv hcw
       obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, hext⟩ := hcw
-      obtain ⟨dc, hdc, hu⟩ := hl inp hmem hcv
+      obtain ⟨dc, hdc, hu⟩ := hl inp hcv
       obtain ⟨ht, hd, hv⟩ := deadlineQuestions_facts (hdc := hdc) _ (List.mem_cons_of_mem _ List.mem_cons_self)
       have hun := hu.refutes_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
       have hvar : M.vars (trigVar inp) = tw := by simpa [trigVar] using hext 0 (by simp)
@@ -332,12 +332,12 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (s
           DeadlineFits L.count deadline s x tr := by
         rcases hrf with hf | hbu
         · exact .inr (hf tr ((event_fits coded tr).1 (by rw [htw]; rfl)))
-        · obtain ⟨dc', hdc', hu'⟩ := hbu inp hmem hcv
+        · obtain ⟨dc', hdc', hu'⟩ := hbu inp hcv
           obtain ⟨hbt, hbd, hbv⟩ := deadlineQuestions_facts (hdc := hdc') _ List.mem_cons_self
           exact .inl ⟨dc', hdc', hu'.refutes_at hbt hbd hbv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
       obtain ⟨fd, ft, fv⟩ := stepAsk_fields L v senv chk coded inp
       exact step_keeps chk senv hdc rfl hun hS hk.below hk.keys hk.held hxd hcase hW.written hxb
-        (bnd inp hmem hcv M [v.event] _ (by rw [← ht]; exact hv) hM hsel) htime
+        (bnd inp hcv M [v.event] _ (by rw [← ht]; exact hv) hM hsel) htime
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step v s x).outcome ≠ .accepted := by
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
@@ -345,19 +345,19 @@ theorem state_keeps_fixed {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (s
         · rw [h]; simp
       rw [deadline.breaks_quiet tr (Step.step_quiet hna).1 (by rw [hst]) (by rw [hst])]
       simp
-  rcases covered_front chk senv (coded := coded) hk hW x hivs with ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+  rcases covered_front chk senv (coded := coded) hk hW x hivs with ⟨inp, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
   · rw [hfix] at hcv hcw
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
     have hb : (stepAsk L v senv chk coded inp).bound.Refuted M ∨ StepFits L v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v ++ inp.tys ++ []).mapM L.sort? = some vs :=
         ⟨_, by rw [List.append_nil, List.mapM_append, stateSorts_eq lf coded, SymInput.tys, StepKind.sorts_eq senv.inputs]; rfl⟩
-      exact bnd inp hmem hcv M [] vs hvs (by simpa using hM) (by simpa using hsel)
+      exact bnd inp hcv M [] vs hvs (by simpa using hM) (by simpa using hsel)
     obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv rfl hS hk.below hk.keys hk.held hxd hcase hW.written hxb hb
     by_cases hacc : (step v s x).outcome = .accepted
     · have hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
-      obtain ⟨fo, hfo, ⟨hre0, -⟩, -, -, hfitpost⟩ := accepted_end hxd hrel hacc
-      obtain ⟨_, _, hre, -, hF⟩ := rel_finished hxd hrel hfo hre0
+      obtain ⟨⟨hre0, -⟩, -, -, hfitpost⟩ := accepted_end hxd hrel hacc
+      obtain ⟨_, _, hre, -, hF⟩ := rel_finished hxd hrel hre0
       have hevs : ∀ ev ∈ (step v s x).events, FitsV L.count v.event ev := by
         obtain ⟨evs, hevs, sv, hSd, h2⟩ := finished_events hF hno
         rw [hevs, hre, List.nil_append]
@@ -375,14 +375,14 @@ theorem state_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : 
     {coded : StateCoded L lf}
     {deadline : DeadlineV T Nat v.data v.event}
     {s : State v} {x : Input v}
-    (hl : ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x →
+    (hl : ∀ inp : SymInput lf senv.nT, inp.kind.Of (s.front x) x →
       DeadlineObligation L chk senv coded deadline inp)
     (hk : Step.Kept s) (hW : Within L.count L.written s) (hxb : L.written.input x = true)
     (hx : x.Fits L.count ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩)
-    (hfit : StepFits L v s x ∨ ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v),
+    (hfit : StepFits L v s x ∨ ∀ inp : SymInput lf senv.nT,
       inp.kind.Of (s.front x) x → BoundObligation L v chk senv coded False inp)
     (hrf : (∀ tr, FitsV L.count v.event tr → DeadlineFits L.count deadline s x tr) ∨
-      ∀ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x →
+      ∀ inp : SymInput lf senv.nT, inp.kind.Of (s.front x) x →
         DeadlineBoundUnsat L chk senv coded deadline inp) :
     deadline.Keeps (instFitsAt L.count v.machines) (FitsV L.count v.event) s x := by
   refine keeps_front.1 (state_keeps_fixed chk senv hl (Step.front_front s x)
@@ -391,39 +391,39 @@ theorem state_keeps {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : 
     (hrf.imp_left fun h tr htr => deadlineFits_front.2 (h tr htr)))
 
 theorem keeps_of_questions {lf : LayoutFacts v} [Runnable v] {chk : Checked v} {senv : ServiceEnv L v lf} {coded : StateCoded L lf}
-    {deadline : DeadlineV T Nat v.data v.event} {inp : SymInput lf senv.nT} (hm : inp ∈ proveInputs v lf senv.nT (stateWidth v))
+    {deadline : DeadlineV T Nat v.data v.event} {inp : SymInput lf senv.nT}
     (hl : DeadlineObligation L chk senv coded deadline inp) {A : State v → Input v → Prop}
     (hA : ∀ s x, A s x → (StepFits L v s x ∨ BoundObligation L v chk senv coded False inp) ∧
       (DeadlineStepFits L.count deadline s x ∨ DeadlineBoundUnsat L chk senv coded deadline inp)) :
     inp.kind.Safe L.count L.written A (KeepsDeadline L.count deadline) := by
   intro s x h hof ha
-  have only {P : SymInput lf senv.nT → Prop} (hP : P inp) : ∀ inp' ∈ proveInputs v lf senv.nT (stateWidth v), inp'.kind.Of (s.front x) x → P inp' :=
-    fun _ hm' hof' => proveInputs_unique hm hm' (hof.unique hof') ▸ hP
+  have only {P : SymInput lf senv.nT → Prop} (hP : P inp) : ∀ inp' : SymInput lf senv.nT, inp'.kind.Of (s.front x) x → P inp' :=
+    fun _ hof' => SymInput.ext (hof.unique hof') ▸ hP
   obtain ⟨hf, hd⟩ := hA s x ha
   exact state_keeps chk senv (only hl) h.kept h.within h.written (.inl h.fits) (hf.imp_right fun h => only h) (hd.imp_right fun h => only h)
 
 theorem keeps_of_kinds [Runnable v] {S : Ty → Nat} {w : Written} {deadline : DeadlineV T Nat v.data v.event} {A : State v → Input v → Prop} {s : State v} {x : Input v}
-    (hl : ∀ k : StepKind v, k.writes = true → k.Of (s.front x) x → k.Safe S w A (KeepsDeadline S deadline))
+    (hl : ∀ k : StepKind v, k.Of (s.front x) x → k.Safe S w A (KeepsDeadline S deadline))
     (h : InScope S w s x ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩) (hA : A s x) :
     KeepsDeadline S deadline s x := by
   rcases h with h | hu
-  · rcases step_covered h.kept x with ⟨k, hk, hof⟩ | ⟨-, hst, halt⟩
-    · exact hl k hk hof s x h hof hA
+  · rcases step_covered h.kept x with ⟨k, hof⟩ | ⟨-, hst, halt⟩
+    · exact hl k hof s x h hof hA
     · exact keeps_idle hst halt
   · exact keeps_idle (by rw [hu]) (.inr ⟨_, hu⟩)
 
 theorem eachStep_keeps [Runnable v] (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event} {b d : Prop}
-    (hl : ∀ k : StepKind v, k.writes = true → k.Safe L.count L.written
+    (hl : ∀ k : StepKind v, k.Safe L.count L.written
       (fun s x => (StepFits L v s x ∨ b) ∧ (DeadlineStepFits L.count deadline s x ∨ d)) (KeepsDeadline L.count deadline)) :
     (xs : List (Input v)) → (s : State v) → Step.Kept s → Step.ValidRun s xs →
     Step.EachStep (DeadlineScope L deadline b d) s xs → Step.EachStep (KeepsDeadline L.count deadline) s xs
   | [], _, _, _, _ => trivial
   | _ :: xs, _, hk, ⟨hx, hxs⟩, ⟨⟨hW, hxb, hin, hA⟩, hsc⟩ =>
-    ⟨keeps_of_kinds (fun k hw _ => hl k hw) (hin.imp_left fun h => ⟨hk, hW, hxb, h⟩) hA,
+    ⟨keeps_of_kinds (fun k _ => hl k) (hin.imp_left fun h => ⟨hk, hW, hxb, h⟩) hA,
       eachStep_keeps he hl xs _ (hk.step he hx) hxs hsc⟩
 
 theorem deadline_scoped [Runnable v] (chk : Checked v) (he : v.Equivariant) {deadline : DeadlineV T Nat v.data v.event} {b d : Prop}
-    (hl : ∀ k : StepKind v, k.writes = true → k.Safe L.count L.written
+    (hl : ∀ k : StepKind v, k.Safe L.count L.written
       (fun s x => (StepFits L v s x ∨ b) ∧ (DeadlineStepFits L.count deadline s x ∨ d)) (KeepsDeadline L.count deadline))
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) xs)
     (hscope : Step.EachStep (DeadlineScope L deadline b d) (Step.State.init v) xs) :
@@ -431,7 +431,7 @@ theorem deadline_scoped [Runnable v] (chk : Checked v) (he : v.Equivariant) {dea
   not_violated deadline _ _ xs _ (eachStep_keeps he hl xs _ (.init chk he hinit) hvalid hscope)
 
 theorem scope_of_bounds {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (he : v.Equivariant) (coded : StateCoded L lf) {deadline : DeadlineV T Nat v.data v.event} {b d : Prop} (hin : inputsFit L lf = true)
-    (hs : ∀ k : StepKind v, k.writes = true → k.Safe L.count L.written (fun _ _ => True) (StaysWithin L.count L.written))
+    (hs : ∀ k : StepKind v, k.Safe L.count L.written (fun _ _ => True) (StaysWithin L.count L.written))
     (hb : b) (hd : d) : (xs : List (Input v)) → (s : State v) → Step.Kept s → Within L.count L.written s → Step.ValidRun s xs →
     (∀ y ∈ xs, L.written.input y = true) → Step.EachStep (DeadlineScope L deadline b d) s xs
   | [], _, _, _, _, _ => trivial
@@ -448,7 +448,7 @@ section
 variable {L : Layout T} {M : SolverModel} {v : ServiceV T} 
 
 theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf)
-    {coded : StateCoded L lf} {inp : SymInput lf senv.nT} (hbase : inp.base = stateWidth v)
+    {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
     {deadline : DeadlineV T Nat v.data v.event} {dc : DeadlineCode L deadline}
     {hdc : dc.Ok senv.tab}
     (hM : ∀ n (h : n < (deadlineQuestions L chk coded senv deadline dc hdc inp _ rfl).target.script.tys.length),
@@ -484,8 +484,8 @@ theorem deadline_decode {lf : LayoutFacts v} [Runnable v] (chk : Checked v) (sen
     (TermTable.Holds.le hG.1 ((stepAsk L v senv chk coded inp).kind.val.valid_context _ hc).1).1
       (hctx' c (by rw [hq]; exact List.mem_append_left _ (List.mem_append_left _ hc)))
   rw [hcx] at hX
-  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
-  obtain ⟨x, hx⟩ := hitot M (by rw [SymInput.vars, hbase]; exact forall2_range_vars inp.tys _ hip) (hX iwf (by simp))
+  obtain ⟨s, hs⟩ := vars_decode lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
+  obtain ⟨x, hx⟩ := hitot M (forall2_range_vars inp.tys _ hip) (hX iwf (by simp))
   have hev : v.event.isStructureFree lf.table = true :=
     lf.isStructureFree_push lf.tys.event v.event_isStructureFree
   have hsrt : Sorted L T v.event (M.vars (trigVar inp)) := by

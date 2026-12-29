@@ -172,55 +172,18 @@ theorem embedV_table {T' : Signatures} {k w : Ty} (x : (Ty.table k w).den T') :
       | none => none := by
   rw [embedV]; rfl
 
-theorem pendingHit_slot {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {sv : List (Bool × List Val)} {i : Nat} (hi : i < sv.length)
-    {to : Nat} {zv : Val} (hsv : sv[i] = (true, [.int (Int.ofNat to), zv])) {k : Nat} (hk : zv.is senv.pending.d k = true) :
-    pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k i
+theorem pendingHit_slot {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {sv : List (Bool × List Val)} (hi : 0 < sv.length)
+    {to : Nat} {zv : Val} (hsv : sv[0] = (true, [.int (Int.ofNat to), zv])) {k : Nat} (hk : zv.is senv.pending.d k = true) :
+    pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k
       (slotsVal (L.dtOf pendingTable) senv.dtT sv) (.int (Int.ofNat to)) = true := by
-  simp only [pendingHit, pendingSlotV, sel_slotsVal _ _ hi, hsv]
+  simp only [pendingHit, pendingFrontV, sel_slotsVal _ _ hi, hsv]
   simp [hk, Val.toBool]
 
-theorem response_hit {v : ServiceV T} (s : State v) {lf : LayoutFacts v} (to : Nat) {w : Val}
-    (hpend : PendingRel L lf w s.pending) (senv : StepEnv L lf) {p : Step.Pending T v.event}
-    (hf : s.pending.find? (·.id == to) = some p) :
-    ∃ (k : Fin (shapes v).length) (j : Fin senv.nT), (∃ fx : Ty.dens T (lf.shape k).fields, p = (lf.shape k).pending to fx) ∧
-      pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (.int (Int.ofNat to)) = true := by
-  obtain ⟨tbl, htbl, hlist⟩ := hpend
-  have hp := List.mem_of_find?_eq_some hf
-  have hpid : p.id = to := by simpa using List.find?_some hf
-  replace hp := hlist.mem_iff.2 hp
-  obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨d, n, dt, sv, hc, hl, rfl, -, ys, hperm, hh⟩ := (RelWith_table L).1 htbl
-  have hco := collD_coll senv.hT
-  rw [pendingTable] at hco
-  rw [hco] at hc
-  cases hc
-  rw [← collD_dtOf senv.hT]
-  obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
-  have hocc : (true, vs) ∈ sv := by
-    simp only [occupied, List.mem_filterMap] at hvs
-    obtain ⟨⟨b, vs'⟩, hm, he⟩ := hvs
-    cases b <;> simp at he
-    exact he ▸ hm
-  obtain ⟨i, hi, hsi⟩ := List.getElem_of_mem hocc
-  obtain ⟨d', n', hf', hra⟩ := (lf.relV_entry _ _).1 hzv
-  have hde := find_det hf' senv.pending.h
-  subst d'
-  obtain ⟨j', sh', fx, vals, hj', hzv', -, hpo⟩ := relAlts_pending (L := L) y1 lf.shapes 0 (lf.entry y2) zv hra
-  have hlt : j' < lf.shapes.length := (List.getElem?_eq_some_iff.1 hj').1
-  have hsh : lf.shapes[j'] = sh' := (List.getElem?_eq_some_iff.1 hj').2
-  have hkey : (y1 : Nat) = to := (pendingOf_id _ _ _).symm.trans hpid
-  replace hzk : zk = Val.int (Int.ofNat y1) := (RelWith_dsl L).1 hzk
-  subst hsh
-  refine ⟨⟨j', lf.length_shapes ▸ hlt⟩, ⟨i, by rw [← hl]; exact hi⟩, ⟨fx, ?_⟩, ?_⟩
-  · simp only [hpo, ← hkey]; rfl
-  · refine pendingHit_slot senv hi (by rw [hsi, hxs, hzk, hkey]) ?_
-    rw [hzv', Nat.zero_add]; simp [Val.is]
-
-theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {pv : PendingVal lf} {e rest}
+theorem response_hit {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv L lf) {pv : PendingVal lf} {e rest}
     (hl : pv.1 = e :: rest) {w : Val} (hw : embedPending L pv = some w) :
-    ∃ (k : Fin (shapes v).length) (j : Fin senv.nT), j.1 = 0 ∧
+    0 < senv.nT ∧ ∃ k : Fin (shapes v).length,
       (∃ fx : Ty.dens T (lf.shape k).fields, pendingOf lf.shapes e.1 (lf.entry e.2) = (lf.shape k).pending e.1 fx) ∧
-      pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j w (.int (Int.ofNat e.1)) = true := by
+      pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k w (.int (Int.ofNat e.1)) = true := by
   have hco := collD_coll senv.hT
   unfold embedPending at hw
   erw [embedV_table] at hw
@@ -247,7 +210,7 @@ theorem response_hit_front {v : ServiceV T} {lf : LayoutFacts v} (senv : StepEnv
     have hlt : j' < lf.shapes.length := (List.getElem?_eq_some_iff.1 hj').1
     have hsh : lf.shapes[j'] = sh' := (List.getElem?_eq_some_iff.1 hj').2
     subst hsh
-    refine ⟨⟨j', lf.length_shapes ▸ hlt⟩, ⟨0, hn⟩, rfl, ⟨fx, ?_⟩, ?_⟩
+    refine ⟨hn, ⟨j', lf.length_shapes ▸ hlt⟩, ⟨fx, ?_⟩, ?_⟩
     · rw [hpo]; rfl
     · rw [← collD_dtOf senv.hT]
       refine pendingHit_slot senv (zv := b) (by simp) (by simp) ?_
@@ -269,7 +232,6 @@ theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (ca
 
 def _root_.Tazuna.Ir.StepKind.Of (s : State v) (x : Input v) : StepKind v → Prop
   | .command i => ∃ c y, x = .command i c y
-  | .query i => ∃ c y, x = .query i c y
   | .response k => ∃ to a, ∃ fx : Ty.dens T ((shapes v).get k).fields, x = .response to a ∧
       s.pending.find? (·.id == to) = some (((shapes v).get k).pending to fx)
   | .event i => ∃ y, x = .event i y
@@ -317,7 +279,6 @@ theorem _root_.Tazuna.Ir.StepKind.Of.unique {s : State v} {x : Input v} {k k' : 
 /-- The input kind, variant left out (`InputKind.unsplit`), of the kind's inputs. -/
 def _root_.Tazuna.Ir.StepKind.inputKind (lf : LayoutFacts v) : StepKind v → InputKind
   | .command i => .command (v.commands.get i).name none
-  | .query i => .query (v.queries.get i).name none
   | .response k => .response (lf.shape k).external (lf.shape k).name none
   | .event i => .event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name none
   | .clock => .clock
@@ -331,28 +292,10 @@ theorem inputKind_front (s : State v) (x : Input v) : inputKind v (s.front x) x 
     | some p => simp only [inputKind, hf, (Step.front_find (a := a) hf).1]
   | _ => rfl
 
-theorem mem_proveInputs {n b : Nat} {inp : SymInput lf n} :
-    inp ∈ proveInputs v lf n b ↔ (inp.kind.writes = true ∧ inp.base = b) ∧ inp.atFirst = true :=
-  List.mem_filter.trans (and_congr_left' mem_stepInputs)
-
-theorem proveInputs_unique {n b : Nat} {inp inp' : SymInput lf n} (h : inp ∈ proveInputs v lf n b) (h' : inp' ∈ proveInputs v lf n b)
-    (hk : inp.kind = inp'.kind) : inp = inp' := by
-  obtain ⟨⟨-, hb⟩, ha⟩ := mem_proveInputs.1 h
-  obtain ⟨⟨-, hb'⟩, ha'⟩ := mem_proveInputs.1 h'
-  obtain ⟨⟨k, sl⟩, _⟩ := inp
-  obtain ⟨⟨k', sl'⟩, _⟩ := inp'
-  cases hk
-  cases hb
-  cases hb'
-  suffices sl = sl' by rw [this]
-  cases k with
-  | response => exact Fin.ext ((beq_iff_eq.1 ha).trans (beq_iff_eq.1 ha').symm)
-  | _ => rfl
-
 theorem inputKind_of {s : State v} {x : Input v} {K : InputKind} {k : StepKind v} (h : k.Of s x)
     (hk : inputKind v s x = some K) : k.inputKind lf = K.unsplit := by
   cases k with
-  | command i | query i => obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
+  | command i => obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
   | response k =>
     obtain ⟨_, _, _, rfl, hf⟩ := h
     simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk
@@ -362,24 +305,24 @@ theorem inputKind_of {s : State v} {x : Input v} {K : InputKind} {k : StepKind v
 
 /-- Every input kind but a query's has a prove step that takes its inputs, where the layout holds a pending request
 (`0 < n`) for a response's: prove asks no question of a query, whose step changes no state. -/
-theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
+theorem inputKinds_covered {n : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
     (hn : ∀ x a k, K = .response x a k → 0 < n) :
-    ∃ inp ∈ proveInputs v lf n b, inp.kind.inputKind lf = K.unsplit := by
+    ∃ inp ∈ proveInputs v lf n, inp.kind.inputKind lf = K.unsplit := by
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map] at hK
   rcases hK with ((((⟨x, hx, hk⟩ | ⟨q, -, hk⟩) | hk) | ⟨sb, hsb, kv, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
   · obtain ⟨kv, -, rfl⟩ := hk
     obtain ⟨i, rfl⟩ := List.get_of_mem hx
-    exact ⟨⟨⟨.command i, ()⟩, b⟩, mem_proveInputs.2 ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
+    exact ⟨⟨.command i, trivial⟩, mem_proveInputs _, rfl⟩
   · obtain ⟨kv, -, rfl⟩ := hk; exact absurd rfl (hq _ _)
   · obtain ⟨sh, hsh, kv, -, rfl⟩ := List.mem_flatMap.1 (mem_of_mem_dedupBy _ _ hk) |>.imp fun _ h => h.imp_right List.mem_map.1
     rw [← lf.shapes_eq] at hsh
     obtain ⟨k, rfl⟩ := List.get_of_mem hsh
     have h0 := hn _ _ _ rfl
-    exact ⟨⟨⟨.response (k.cast lf.length_shapes), ⟨0, h0⟩⟩, b⟩, mem_proveInputs.2 ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
+    exact ⟨⟨.response (k.cast lf.length_shapes), h0⟩, mem_proveInputs _, rfl⟩
   · obtain ⟨i, rfl⟩ := List.get_of_mem hsb
-    exact ⟨⟨⟨.event i, ()⟩, b⟩, mem_proveInputs.2 ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
-  · exact ⟨⟨⟨.clock, ()⟩, b⟩, mem_proveInputs.2 ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
-  · exact ⟨⟨⟨.timer j (List.mem_filter.1 hj).2, ()⟩, b⟩, mem_proveInputs.2 ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
+    exact ⟨⟨.event i, trivial⟩, mem_proveInputs _, rfl⟩
+  · exact ⟨⟨.clock, trivial⟩, mem_proveInputs _, rfl⟩
+  · exact ⟨⟨.timer j (List.mem_filter.1 hj).2, trivial⟩, mem_proveInputs _, rfl⟩
 
 theorem kindVariants_ne {T : TypeTable} (t : Ty) : ∃ k, k ∈ kindVariants T t := by
   unfold kindVariants
@@ -405,10 +348,6 @@ theorem _root_.Tazuna.Ir.StepKind.inputKind_listed (k : StepKind v) : ∃ K ∈ 
   | command i =>
     obtain ⟨kv, hkv⟩ := kindVariants_ne (v.commands.get i).payload
     exact ⟨.command (v.commands.get i).name kv, .inl (.inl (.inl (.inl ⟨v.commands.get i, List.get_mem _ _,
-      kv, hkv, rfl⟩))), rfl⟩
-  | query i =>
-    obtain ⟨kv, hkv⟩ := kindVariants_ne (v.queries.get i).payload
-    exact ⟨.query (v.queries.get i).name kv, .inl (.inl (.inl (.inr ⟨v.queries.get i, List.get_mem _ _,
       kv, hkv, rfl⟩))), rfl⟩
   | response k =>
     obtain ⟨kv, hkv⟩ := responseKindVariants_ne (lf.shape k).result (lf.shape k).rejection
@@ -444,12 +383,11 @@ abbrev Covered (L : Layout T) (v : ServiceV T) [Runnable v]
   CoveredWith L v chk senv coded [] [] inp s x
 
 theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
-    (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val}
+    (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) (hfr : s.front x = s) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
-    (∃ inp ∈ stepInputs v lf senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
-      inp.kind.Of s x ∧ CoveredWith L v chk senv coded etys ws inp s x) ∨
+    (∃ inp : SymInput lf senv.nT, inp.kind.Of s x ∧ CoveredWith L v chk senv coded etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
@@ -461,8 +399,8 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
     obtain ⟨ws, hws, rfl⟩ := map_some.1 h
     rw [stateWidth_eq]; simp [embedMachines_length _ ws hws]
   let M := coverModel L lf.table ((vals ++ ivs) ++ ws)
-  have hst : ∀ j (hj : j < vals.length), M.vars (0 + j) = vals[j] := fun j hj =>
-    coverModel_vars (by rw [Nat.zero_add, List.getElem?_append_left (by simp; omega), List.getElem?_append_left hj,
+  have hst : ∀ j (hj : j < vals.length), M.vars j = vals[j] := fun j hj =>
+    coverModel_vars (by rw [List.getElem?_append_left (by simp; omega), List.getElem?_append_left hj,
       List.getElem?_eq_getElem hj])
   have hin : ∀ j (hj : j < ivs.length), M.vars (stateWidth v + j) = ivs[j] := fun j hj =>
     coverModel_vars (by rw [List.getElem?_append_left (by simp; omega), ← hlen, List.getElem?_append_right (by omega),
@@ -472,11 +410,11 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
       Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj])
   have hS : ∀ inp, (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf =
       some s := fun inp =>
-    decode_embedState 0 s pv hpv (fun sm h => (hk.keys sm h).2.1) vals hvals hst (stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).vars
+    decode_embedState s pv hpv (fun sm h => (hk.keys sm h).2.1) vals hvals hst (stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).vars
   have hcase : ∀ inp : SymInput lf senv.nT, (∀ k, inp.kind ≠ .response k) →
       (stepAsk L v senv chk coded inp).t.val.out.Hit (stepAsk L v senv chk coded inp).kind.tab M := fun inp hr =>
     ((stepAsk_means L v senv chk coded inp (TermTable.Le.refl _)).hit M).2 (by
-      obtain ⟨⟨kd, _⟩, _⟩ := inp
+      obtain ⟨kd, _⟩ := inp
       cases kd <;> first | rfl | exact absurd rfl (hr _))
   have hsorted := embedState_sorted lf hvals
   have hsrt := embedState_inTypeSort lf hvals
@@ -502,7 +440,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
   | command i caller payload =>
     obtain ⟨c, hc', h⟩ := bind_some.1 hx
     obtain ⟨w, hw, rfl⟩ := map_some.1 h
-    refine .inl ⟨⟨⟨.command i, ()⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩, fun _ => rfl, ⟨_, _, rfl⟩, hc, M, hinS _ ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩,
+    refine .inl ⟨⟨.command i, trivial⟩, ⟨_, _, rfl⟩, hc, M, hinS _ ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩,
         hinT _ ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩, hS _, ?_, hcase _ (by simp),
       fun j hj => by simpa [SymInput.tys, StepKind.tys, StepKind.values] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -516,7 +454,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
       by obtain ⟨_, -, hs⟩ := Step.query_done s i caller payload; rw [hs], .inl ⟨_, _, _, rfl⟩⟩
   | event i value =>
     obtain ⟨w, hw, rfl⟩ := map_some.1 hx
-    refine .inl ⟨⟨⟨.event i, ()⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩, fun _ => rfl, ⟨_, rfl⟩, hc, M,
+    refine .inl ⟨⟨.event i, trivial⟩, ⟨_, rfl⟩, hc, M,
       hinS _ ⟨sorted_of_embed hw, trivial⟩,
         hinT _ ⟨embedV_inTypeSort hw, trivial⟩, hS _, ?_,
       hcase _ (by simp),
@@ -527,7 +465,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
   | clock advance =>
     cases hx
-    refine .inl ⟨⟨⟨.clock, ()⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩, fun _ => rfl, ⟨_, rfl⟩, hc, M,
+    refine .inl ⟨⟨.clock, trivial⟩, ⟨_, rfl⟩, hc, M,
       hinS _ ⟨Sorted_int _, trivial⟩,
         hinT _ ⟨inTypeSort_int (Sorted_int _), trivial⟩, hS _, ?_,
       hcase _ (by simp),
@@ -544,7 +482,7 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
         .inr ⟨_, hst⟩⟩
       obtain ⟨_, _, -, hfire, -⟩ := Step.begins_inv hb
       rw [Step.fire_untimed _ t hm] at hfire; cases hfire
-    refine .inl ⟨⟨⟨.timer t.machine (by simpa [Option.isSome_iff_ne_none] using htm), ()⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩, fun _ => rfl,
+    refine .inl ⟨⟨.timer t.machine (by simpa [Option.isSome_iff_ne_none] using htm), trivial⟩,
       ⟨_, rfl, rfl⟩, hc, M,
       hinS _ ⟨sorted_of_embed hw, trivial⟩,
         hinT _ ⟨embedV_inTypeSort hw, trivial⟩, hS _, ?_,
@@ -587,38 +525,29 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
           obtain ⟨r, -, hv1⟩ := bind_some.1 hvals
           obtain ⟨pw, hpw, hv2⟩ := bind_some.1 hv1
           obtain ⟨ms, -, hv3⟩ := map_some.1 hv2
-          have hden : M.vars (0 + StateField.pending.index) = pw := by
+          have hden : M.vars StateField.pending.index = pw := by
             subst hv3
             have := hst StateField.pending.index (by simpa using Nat.lt_add_right _ (StateField.index_lt .pending))
             rw [this]; rfl
-          have hfirst : ∃ (k : Fin (shapes v).length) (j : Fin senv.nT),
-              (s.front (.response to ⟨t, value⟩) = s → j.1 = 0) ∧
-              (∃ fx : Ty.dens T (lf.shape k).fields, p = (lf.shape k).pending to fx) ∧
-              pendingHit M (L.dtOf pendingTable) senv.dtT senv.pending.d k j pw (.int (Int.ofNat to)) = true := by
-            by_cases hfr : s.front (.response to ⟨t, value⟩) = s
-            · have hps : s.pending = p :: s.pending.filter (·.id != to) := by
-                have := congrArg State.pending hfr
-                simp only [State.front, State.frontPending, hf] at this
-                exact this.symm
-              rw [← hpv] at hps
-              cases hl : pv.1 with
-              | nil => simp [pendingList, hl] at hps
-              | cons e rest =>
-                simp only [pendingList, hl, List.map_cons, List.cons.injEq] at hps
-                have hpe : pendingOf lf.shapes e.1 (lf.entry e.2) = p := hps.1
-                have hid : e.1 = to := by
-                  rw [← pendingOf_id lf.shapes e.1 (lf.entry e.2), hpe]; exact (by simpa using List.find?_some hf : p.id = to)
-                obtain ⟨k, j, hj, ⟨fx, hfx⟩, hhit⟩ := response_hit_front (M := M) senv.toStepEnv hl hpw
-                rw [hpe, hid] at hfx
-                rw [hid] at hhit
-                exact ⟨k, j, fun _ => hj, ⟨fx, hfx⟩, hhit⟩
-            · obtain ⟨k, j, hfx, hhit⟩ := response_hit s to ⟨pv, embed_rel _ _ _ hpw, by rw [hpv]⟩ senv.toStepEnv hf
-              exact ⟨k, j, fun h => absurd h hfr, hfx, hhit⟩
-          obtain ⟨k, j, hj0, ⟨fx, rfl⟩, hhit⟩ := hfirst
+          have hps : s.pending = p :: s.pending.filter (·.id != to) := by
+            have := congrArg State.pending hfr
+            simp only [State.front, State.frontPending, hf] at this
+            exact this.symm
+          rw [← hpv] at hps
+          cases hl : pv.1 with
+          | nil => simp [pendingList, hl] at hps
+          | cons e rest =>
+          simp only [pendingList, hl, List.map_cons, List.cons.injEq] at hps
+          have hpe : pendingOf lf.shapes e.1 (lf.entry e.2) = p := hps.1
+          have hid : e.1 = to := by
+            rw [← pendingOf_id lf.shapes e.1 (lf.entry e.2), hpe]; exact (by simpa using List.find?_some hf : p.id = to)
+          obtain ⟨hn, k, ⟨fx, hfx⟩, hhit⟩ := response_hit (M := M) senv.toStepEnv hl hpw
+          rw [hpe, hid] at hfx
+          rw [hid] at hhit
+          subst hfx
           change t = responseTy (lf.shape k).result (lf.shape k).rejection at he
           subst he
-          refine .inl ⟨⟨⟨.response k, j⟩, stateWidth v⟩, mem_stepInputs.2 ⟨rfl, rfl⟩,
-            fun h => by simp [StepCase.atFirst, hj0 h], .response ⟨fx, hf⟩, hc, M,
+          refine .inl ⟨⟨.response k, hn⟩, .response ⟨fx, hf⟩, hc, M,
             hinS _ ⟨Sorted_int _, sorted_of_embed hw, trivial⟩,
         hinT _ ⟨inTypeSort_int (Sorted_int _), embedV_inTypeSort hw, trivial⟩, hS _, ?_,
             ((stepAsk_means L v senv chk coded _ (TermTable.Le.refl _)).hit M).2 (by
@@ -632,12 +561,13 @@ theorem covered_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
 
 theorem stepFits_front [Runnable v] {s : State v} {x : Input v} : StepFits L v (s.front x) x ↔ StepFits L v s x := by
   obtain ⟨hr, hm, hn, -, -⟩ := Step.front_fields s x
-  unfold StepFits
-  rw [hr, hm, hn]
-  refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
-    and_congr_right fun _ => ?_
   cases x with
+  | query => rfl
   | response to a =>
+    unfold StepFits
+    rw [hr, hm, hn]
+    refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
+      and_congr_right fun _ => ?_
     cases hf : s.pending.find? (·.id == to) with
     | none => rw [Step.front_none hf]
     | some p =>
@@ -646,18 +576,18 @@ theorem stepFits_front [Runnable v] {s : State v} {x : Input v} : StepFits L v (
         obtain ⟨hr, hm, hn, hfr, hni⟩ := Step.front_fields s (.response to a)
         simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
       simp only [stepFits, hf, hf', Option.some.injEq, forall_eq', responseFits, hs]
-  | _ => rfl
+  | _ => unfold StepFits; rw [hr, hm, hn]; rfl
 
-theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ s)
+theorem alt_front [Runnable v] {s : State v} {x : Input v}
     (h : (∀ f, (step v (s.front x) x).outcome ≠ .halted (.fault f)) ∧ Step.begins (s.front x) x = none ∧
       (step v (s.front x) x).state = s.front x ∧
       ((∃ i c y, x = .query i c y) ∨ ∃ w, step v (s.front x) x = ⟨s.front x, .halted (.notEnabled w), [], []⟩)) :
     (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧ (step v s x).state = s ∧
       ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
-  obtain ⟨h1, h2, -, h4⟩ := h
+  obtain ⟨h1, h2, h3, h4⟩ := h
   have ho := (Step.step_front s x).1
   rcases h4 with ⟨i, c, y, rfl⟩ | ⟨w, hw⟩
-  · exact absurd rfl hfr
+  · exact ⟨h1, h2, h3, .inl ⟨i, c, y, rfl⟩⟩
   · have hr := Step.step_notEnabled (ho.symm.trans (congrArg Stepped.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
@@ -666,24 +596,18 @@ theorem covered_front_with [Runnable v] (chk : Checked v) (senv : ServiceEnv L v
     (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val)
     (hws : Forall2 (Sorted L T) etys ws) (hwv : Forall2 (InTypeSort (T := T) L) etys ws)
     (hed : ∀ t ∈ etys, t.isStructureFree T = true) (hew : ∀ t ∈ etys, t.within T.has = true) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
+    (∃ inp : SymInput lf senv.nT, inp.kind.Of (s.front x) x ∧
       CoveredWith L v chk senv coded etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) := by
-  by_cases hfr : s.front x = s
-  · rcases covered_with chk senv hk hs x hx etys ws hws hwv hed hew with ⟨inp, hmem, hat, hk, hcov⟩ | h
-    · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat hfr⟩, by rw [hfr]; exact ⟨hk, hcov⟩⟩
-    · exact .inr h
-  · rcases covered_with chk senv (hk.front x) (within_front hs x) x hx etys ws hws hwv hed hew with
-      ⟨inp, hmem, hat, hk, hcov⟩ | h
-    · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat (Step.front_front s x)⟩, hk, hcov⟩
-    · exact .inr (alt_front hfr h)
+  exact (covered_with chk senv (hk.front x) (within_front hs x) x (Step.front_front s x) hx etys ws hws hwv hed hew).imp_right
+    alt_front
 
 theorem covered_front [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerStructureFree x = some ivs) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
+    (∃ inp : SymInput lf senv.nT, inp.kind.Of (s.front x) x ∧
       Covered L v chk senv coded inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
@@ -721,14 +645,14 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
 theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
     (hxb : L.written.input x = true) :
-    (∃ inp ∈ proveInputs v lf senv.nT (stateWidth v), inp.kind.Of (s.front x) x ∧
+    (∃ inp : SymInput lf senv.nT, inp.kind.Of (s.front x) x ∧
       ∃ M, ReachedAt L v chk senv coded inp M (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) := by
-  refine (covered_front chk senv (coded := coded) hk hs x hx).imp_left fun ⟨inp, hmem, hof, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
+  refine (covered_front chk senv (coded := coded) hk hs x hx).imp_left fun ⟨inp, hof, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
   simp only [List.append_nil] at hM hsel
-  exact ⟨inp, hmem, hof, M, hc, hS, hxd, hcase, hk.front x, (within_front hs x).written, hxb,
+  exact ⟨inp, hof, M, hc, hS, hxd, hcase, hk.front x, (within_front hs x).written, hxb,
     fun q ht hd hv hu => hu.refutes_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
 def FaultObligation (L : Layout T) (v : ServiceV T) [Runnable v]

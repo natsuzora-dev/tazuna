@@ -120,13 +120,6 @@ theorem command_within {x : CommandV T v.data v.event v.caller}
   subst he; exact h.1
 
 include lf in
-theorem query_within {x : QueryV T v.data v.caller}
-    (hx : x ∈ v.queries) : x.payload.within T.has = true := by
-  obtain ⟨dcl, hd, he⟩ := List.mem_filterMap.1 hx
-  have h := lf.tys.declarations dcl hd
-  cases dcl <;> simp only [DeclaredV.query?, reduceCtorEq, Option.some.injEq] at he
-  subst he; exact h.1
-
 theorem fields_within : ∀ a ∈ pendingAlts 0 lf.shapes, ∀ f ∈ a.fields, f.ty.within T.has = true := by
   intro a ha f hf
   obtain ⟨sh, hsh, e⟩ := mem_pendingAlts ha
@@ -208,6 +201,16 @@ def StateField.ty (v : ServiceV T) : StateField → Ty
   | .now | .fresh | .nextId => .int
   | .pending => pendingTable
 
+/-- The types of a question's state variables, which come first among its variables. -/
+def stateTys (v : ServiceV T) : List Ty :=
+  StateField.all.map (StateField.ty v) ++ v.machines.map (·.table)
+
+/-- The number of state variables, and so the first input variable. -/
+def stateWidth (v : ServiceV T) : Nat := (stateTys v).length
+
+theorem stateWidth_eq (v : ServiceV T) : stateWidth v = StateField.all.length + v.machines.length := by
+  simp [stateWidth, stateTys]
+
 theorem StateField.index_lt (f : StateField) : f.index < StateField.all.length := by
   cases f <;> decide
 
@@ -267,14 +270,14 @@ variable {t : TermTable} (S : StateIn L v t)
 
 end StateIn
 
-/-- The state's terms are the solver variables from `b`: the fields in `StateField` order, then the machines'
+/-- The state's terms are the state variables: the fields in `StateField` order, then the machines'
 tables. -/
-def SymState.IsVars (X : TermTable) (b : Nat) (S : SymState L v) : Prop :=
-  ∀ M, X.den M S.data.id = M.vars (b + StateField.data.index) ∧ X.den M S.now.id = M.vars (b + StateField.now.index) ∧
-    X.den M S.fresh.id = M.vars (b + StateField.fresh.index) ∧
-    X.den M S.nextId.id = M.vars (b + StateField.nextId.index) ∧
-    X.den M S.pending.id = M.vars (b + StateField.pending.index) ∧
-    X.dens M (tableTerms S.machines) = (List.range v.machines.length).map fun j => M.vars (b + StateField.all.length + j)
+def SymState.IsVars (X : TermTable) (S : SymState L v) : Prop :=
+  ∀ M, X.den M S.data.id = M.vars (StateField.data.index) ∧ X.den M S.now.id = M.vars (StateField.now.index) ∧
+    X.den M S.fresh.id = M.vars (StateField.fresh.index) ∧
+    X.den M S.nextId.id = M.vars (StateField.nextId.index) ∧
+    X.den M S.pending.id = M.vars (StateField.pending.index) ∧
+    X.dens M (tableTerms S.machines) = (List.range v.machines.length).map fun j => M.vars (StateField.all.length + j)
 
 /-- The machines' tables as the solver variables from `k`. -/
 def TablesIn.vars {d e : Ty} {t : TermTable} : (ms : List (MachineV T d e)) → (k : Nat) → Build t (TablesIn L ms)
@@ -302,20 +305,20 @@ theorem TablesIn.vars_keeps {d e : Ty} {t : TermTable} : (ms : List (MachineV T 
     congr 1
     omega
 
-/-- The state as the solver variables from `b`. -/
-def StateIn.vars {t : TermTable} (b : Nat) : Build t (StateIn L v) :=
-  (G.var (L.sort v.data) (b + StateField.data.index)).bind fun h1 data =>
-  (G.var .int (b + StateField.now.index)).bind fun h2 now =>
-  (G.var .int (b + StateField.fresh.index)).bind fun h3 fresh =>
-  (G.var .int (b + StateField.nextId.index)).bind fun h4 nextId =>
-  (G.var (L.sort pendingTable) (b + StateField.pending.index)).bind fun h5 pending =>
-  (TablesIn.vars v.machines (b + StateField.all.length)).bind fun h6 machines =>
+/-- The state as the state variables. -/
+def StateIn.vars {t : TermTable} : Build t (StateIn L v) :=
+  (G.var (L.sort v.data) (StateField.data.index)).bind fun h1 data =>
+  (G.var .int (StateField.now.index)).bind fun h2 now =>
+  (G.var .int (StateField.fresh.index)).bind fun h3 fresh =>
+  (G.var .int (StateField.nextId.index)).bind fun h4 nextId =>
+  (G.var (L.sort pendingTable) (StateField.pending.index)).bind fun h5 pending =>
+  (TablesIn.vars v.machines (StateField.all.length)).bind fun h6 machines =>
   .pure ⟨⟨data.tm, now.tm, fresh.tm, nextId.tm, pending.tm, machines.val⟩, data.valid.le (by le_chain),
     now.valid.le (by le_chain), fresh.valid.le (by le_chain), nextId.valid.le (by le_chain), pending.valid.le h6,
     machines.valid⟩
 
-theorem StateIn.vars_keeps {t : TermTable} (b : Nat) :
-    (StateIn.vars (L := L) (v := v) (t := t) b).Keeps fun X S => S.val.IsVars X b := by
+theorem StateIn.vars_keeps {t : TermTable} :
+    (StateIn.vars (L := L) (v := v) (t := t)).Keeps fun X S => S.val.IsVars X := by
   unfold StateIn.vars
   refine Build.Keeps.bind (G.var_keeps _ _) fun h1 data hdata => ?_
   refine Build.Keeps.bind (G.var_keeps _ _) fun h2 now hnow => ?_
@@ -481,34 +484,32 @@ def embedState {lf : LayoutFacts v} (s : State v) (pv : PendingVal lf) : Option 
   (embedV (T := T) L v.data (Ty.up _ v.data_isStructureFree s.data)).bind fun r => (embedPending L pv).bind fun p =>
   (embedMachines L s.machines).map fun ms => StateField.all.map (StateField.val s r p) ++ ms
 
-@[reducible] def _root_.Tazuna.Ir.StepKind.Slot (slots : Nat) : StepKind v → Type
-  | .response _ => Fin slots
-  | .command _ | .query _ | .event _ | .clock | .timer .. => Unit
+/-- Whether a step of the kind can be asked about where the pending table has `slots` slots: a response answers the request
+in the first one. -/
+def _root_.Tazuna.Ir.StepKind.HasSlot (slots : Nat) : StepKind v → Prop
+  | .response _ => 0 < slots
+  | .command _ | .event _ | .clock | .timer .. => True
 
-structure StepCase (v : ServiceV T) (slots : Nat) where
+/-- The input of a step question: a kind's, its values in the variables after the state's, and a response's to the
+request in the first of the pending table's `slots` slots. -/
+@[ext (iff := false)] structure SymInput (lf : LayoutFacts v) (slots : Nat) where
   kind : StepKind v
-  slot : kind.Slot slots
+  hasSlot : kind.HasSlot slots
 
-structure SymInput (lf : LayoutFacts v) (slots : Nat) extends StepCase v slots where
-  base : Nat
-
-def decodeResponse (t : Ty) (b : Nat) : Option (Input v) :=
+def decodeResponse (t : Ty) : Option (Input v) :=
   if h : t.isStructureFree T = true then
-    (natOf (M.vars b)).bind fun n => (decodeV (T := T) L t (M.vars (b + 1))).map fun x => .response n ⟨t, Ty.down _ h x⟩
+    (natOf (M.vars (stateWidth v))).bind fun n => (decodeV (T := T) L t (M.vars (stateWidth v + 1))).map fun x => .response n ⟨t, Ty.down _ h x⟩
   else none
 
 def SymInput.decode {lf : LayoutFacts v} {n : Nat} (hc : v.caller.isStructureFree T = true) :
     SymInput lf n → Option (Input v)
-  | ⟨⟨.response k, _⟩, b⟩ => decodeResponse M L (responseTy (lf.shape k).result (lf.shape k).rejection) b
-  | ⟨⟨.command i, _⟩, b⟩ =>
-    (decodeV (T := T) L v.caller (M.vars b)).bind fun c =>
-    (decodeV (T := T) L _ (M.vars (b + 1))).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
-  | ⟨⟨.query i, _⟩, b⟩ =>
-    (decodeV (T := T) L v.caller (M.vars b)).bind fun c =>
-    (decodeV (T := T) L _ (M.vars (b + 1))).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree x)
-  | ⟨⟨.event i, _⟩, b⟩ => (decodeV (T := T) L _ (M.vars b)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_isStructureFree x)
-  | ⟨⟨.clock, _⟩, b⟩ => (natOf (M.vars b)).map .clock
-  | ⟨⟨.timer j _, _⟩, b⟩ => (decodeV (T := T) L (v.machines.get j).key (M.vars b)).map fun x =>
+  | ⟨.response k, _⟩ => decodeResponse M L (responseTy (lf.shape k).result (lf.shape k).rejection)
+  | ⟨.command i, _⟩ =>
+    (decodeV (T := T) L v.caller (M.vars (stateWidth v))).bind fun c =>
+    (decodeV (T := T) L _ (M.vars (stateWidth v + 1))).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
+  | ⟨.event i, _⟩ => (decodeV (T := T) L _ (M.vars (stateWidth v))).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_isStructureFree x)
+  | ⟨.clock, _⟩ => (natOf (M.vars (stateWidth v))).map .clock
+  | ⟨.timer j _, _⟩ => (decodeV (T := T) L (v.machines.get j).key (M.vars (stateWidth v))).map fun x =>
       .timer ⟨j, Ty.down (T := T) _ (v.machines.get j).key_isStructureFree x⟩
 
 end
@@ -607,21 +608,21 @@ theorem decode_embedMachines {X : TermTable} : {ms : List (MachineV T v.data v.e
     simp only [decodeMachines, TermTable.denOf_eq, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries m insts (hok ⟨m, insts⟩ (by simp))]
 
-/-- A state whose values a model gives the solver variables from `b` decodes, from the state's terms, to itself. -/
-theorem decode_embedState (b : Nat) {lf : LayoutFacts v} (s : State v)
+/-- A state whose values a model gives the state variables decodes, from the state's terms, to itself. -/
+theorem decode_embedState {lf : LayoutFacts v} (s : State v)
     (pv : PendingVal lf) (hpv : pendingList lf pv = s.pending)
     (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk sm.1 sm.2.1) (vals : List Val) (h : embedState L s pv = some vals)
-    (hM : ∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) {X : TermTable} {S : SymState L v}
-    (hS : S.IsVars X b) : S.decode X M L lf = some s := by
+    (hM : ∀ j (hj : j < vals.length), M.vars j = vals[j]) {X : TermTable} {S : SymState L v}
+    (hS : S.IsVars X) : S.decode X M L lf = some s := by
   obtain ⟨r, hdata, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-  have hM? : ∀ j, (StateField.all.map (StateField.val s r p) ++ ws)[j]? = some (M.vars (b + j)) ∨
+  have hM? : ∀ j, (StateField.all.map (StateField.val s r p) ++ ws)[j]? = some (M.vars j) ∨
       (StateField.all.map (StateField.val s r p) ++ ws)[j]? = none := fun j => by
     by_cases hj : j < (StateField.all.map (StateField.val s r p) ++ ws).length
     · exact .inl (by rw [List.getElem?_eq_getElem hj, hM j hj])
     · exact .inr (List.getElem?_eq_none (by omega))
-  have hf : ∀ f : StateField, M.vars (b + f.index) = f.val s r p := fun f => by
+  have hf : ∀ f : StateField, M.vars f.index = f.val s r p := fun f => by
     have := hM? f.index
     rw [StateField.getElem?_index] at this
     simpa [eq_comm] using this
@@ -633,7 +634,7 @@ theorem decode_embedState (b : Nat) {lf : LayoutFacts v} (s : State v)
     intro j h1 h2
     have := hM? (StateField.all.length + j)
     rw [StateField.getElem?_rest, List.getElem?_eq_getElem (by simpa using h2)] at this
-    simp only [List.getElem_map, List.getElem_range, Nat.add_assoc]
+    simp only [List.getElem_map, List.getElem_range]
     simpa [eq_comm] using this
   have hdm := decode_embedMachines (X := X) (M := M) s.machines hok S.machines ws hws hx
   simp only [SymState.decode, TermTable.denOf_eq, e1, e2, e3, e4, e5, hf, StateField.val, decode_embed _ _ _ hdata, Option.bind_some,
@@ -643,23 +644,23 @@ theorem decode_embedState (b : Nat) {lf : LayoutFacts v} (s : State v)
   simp only [hpv']
   exact dite_eq_left_of_eq_true (eq_true s.pending_lt)
 
-theorem decode_reachable (b : Nat) (lf : LayoutFacts v) (s : State v)
+theorem decode_reachable (lf : LayoutFacts v) (s : State v)
     (hinv : Step.PendingInv s) (hkeys : Step.KeysOk s) :
     ∃ pv : PendingVal lf, pendingList lf pv = s.pending ∧ ∀ vals, embedState L s pv = some vals →
-      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X b → Sy.decode X M L lf = some s := by
+      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars j = vals[j]) →
+        ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X → Sy.decode X M L lf = some s := by
   obtain ⟨pv, hpv⟩ := exists_pendingVal lf s.pending (lf.shapes_eq ▸ hinv) s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM X Sy hS =>
-    decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM hS⟩
+    decode_embedState s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM hS⟩
 
-theorem decode_run [Runnable v] (b : Nat) (lf : LayoutFacts v) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
+theorem decode_run [Runnable v] (lf : LayoutFacts v) (hord : ∀ m ∈ v.machines, m.key.comparable T = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal lf, pendingList lf pv = (run v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →
-      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X b →
+      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars j = vals[j]) →
+        ∀ (X : TermTable) (Sy : SymState L v), Sy.IsVars X →
           Sy.decode X M L lf = some (run v (Step.State.init v) is).1 :=
-  decode_reachable b lf _ (run_inv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
+  decode_reachable lf _ (run_inv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
 
 theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data v.event)) →
     (xs : PerMachine (fun m => Tm (L.sort m.table)) ms) → {sms : Step.Machines ms} →
@@ -671,51 +672,41 @@ theorem sorted_of_decodeMachines {X : TermTable} : (ms : List (MachineV T v.data
     rw [TermTable.denOf_eq] at ht
     exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines ms xs hrest⟩
 
-theorem decode_query {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.queries.length} {b : Nat} {x : Input v}
-    (h : (⟨⟨.query i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
-    ∃ caller payload, x = .query i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars b) ∧
-      RelV (T := T) L (v.queries.get i).payload (Ty.up _ (v.queries.get i).payload_isStructureFree payload)
-        (M.vars (b + 1)) := by
-  obtain ⟨c, h1, h⟩ := bind_some.1 h
-  obtain ⟨y, h2, rfl⟩ := map_some.1 h
-  exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
-
 theorem decode_command {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.commands.length} {b : Nat} {x : Input v}
-    (h : (⟨⟨.command i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
-    ∃ caller payload, x = .command i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars b) ∧
+    {i : Fin v.commands.length} {x : Input v} {hs}
+    (h : (⟨.command i, hs⟩ : SymInput lf n).decode M L hc = some x) :
+    ∃ caller payload, x = .command i caller payload ∧ RelV (T := T) L v.caller (Ty.up _ hc caller) (M.vars (stateWidth v)) ∧
       RelV (T := T) L (v.commands.get i).payload (Ty.up _ (v.commands.get i).payload_isStructureFree payload)
-        (M.vars (b + 1)) := by
+        (M.vars (stateWidth v + 1)) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 theorem decode_event {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {i : Fin v.subscriptions.length} {b : Nat} {x : Input v}
-    (h : (⟨⟨.event i, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
+    {i : Fin v.subscriptions.length} {x : Input v} {hs}
+    (h : (⟨.event i, hs⟩ : SymInput lf n).decode M L hc = some x) :
     ∃ value, x = .event i value ∧ RelV (T := T) L (v.subscriptions.get i).event
-      (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (M.vars b) := by
+      (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (M.vars (stateWidth v)) := by
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
-theorem decode_clock {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true} {b : Nat}
-    {x : Input v} (h : (⟨⟨.clock, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
-    ∃ advance : Nat, x = .clock advance ∧ M.vars b = .int (Int.ofNat advance) := by
+theorem decode_clock {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
+    {x : Input v} {hs} (h : (⟨.clock, hs⟩ : SymInput lf n).decode M L hc = some x) :
+    ∃ advance : Nat, x = .clock advance ∧ M.vars (stateWidth v) = .int (Int.ofNat advance) := by
   obtain ⟨k, h1, rfl⟩ := map_some.1 h
   exact ⟨k, rfl, natOf_eq h1⟩
 
 theorem decode_timer {lf : LayoutFacts v} {n : Nat} {hc : v.caller.isStructureFree T = true}
-    {j : Fin v.machines.length} {ht : (v.machines.get j).timers.isSome = true} {b : Nat} {x : Input v}
-    (h : (⟨⟨.timer j ht, ()⟩, b⟩ : SymInput lf n).decode M L hc = some x) :
+    {j : Fin v.machines.length} {ht : (v.machines.get j).timers.isSome = true} {x : Input v} {hs}
+    (h : (⟨.timer j ht, hs⟩ : SymInput lf n).decode M L hc = some x) :
     ∃ t, x = .timer t ∧ t.machine = j ∧ RelV (T := T) L (v.machines.get t.machine).key
-      (Ty.up _ (v.machines.get t.machine).key_isStructureFree t.key) (M.vars b) := by
+      (Ty.up _ (v.machines.get t.machine).key_isStructureFree t.key) (M.vars (stateWidth v)) := by
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-theorem decode_response {t : Ty} {b : Nat} {x : Input v} (h : decodeResponse M L t b = some x) :
+theorem decode_response {t : Ty} {x : Input v} (h : decodeResponse M L t = some x) :
     ∃ (ht : t.isStructureFree T = true) (n : Nat) (y : t.den0 T), x = .response n ⟨t, y⟩ ∧
-      M.vars b = .int (Int.ofNat n) ∧ RelV (T := T) L t (Ty.up _ ht y) (M.vars (b + 1)) := by
+      M.vars (stateWidth v) = .int (Int.ofNat n) ∧ RelV (T := T) L t (Ty.up _ ht y) (M.vars (stateWidth v + 1)) := by
   unfold decodeResponse at h
   split at h
   · rename_i ht

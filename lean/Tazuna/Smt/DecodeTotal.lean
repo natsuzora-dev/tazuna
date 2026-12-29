@@ -17,11 +17,10 @@ theorem sorted_of_varSorted {T : TypeTable} {t : Ty} {w : Val} (ht : t.isStructu
   · exact h
 
 theorem sorted_append_left {T : TypeTable} {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
-    (hA : ∀ t ∈ A, t.isStructureFree T = true) : ∀ n (h : n < A.length), Sorted L T A[n] (M.vars (0 + n)) := by
+    (hA : ∀ t ∈ A, t.isStructureFree T = true) : ∀ n (h : n < A.length), Sorted L T A[n] (M.vars n) := by
   intro n h
   have hs := hM n (by simp; omega)
   rw [List.getElem_append_left h] at hs
-  rw [Nat.zero_add]
   exact sorted_of_varSorted (hA _ (List.getElem_mem h)) hs
 
 theorem sorted_append_right {T : TypeTable} {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L T (A ++ B)[n] (M.vars n))
@@ -64,20 +63,20 @@ theorem machinesSorted_vars {X : TermTable} {v : ServiceV T} : (ms : List (Machi
       simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
 
 /-- State variables in their sorts, where the state's checks hold, decode. -/
-theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {X : TermTable} {S : SymState L v}
-    (hv : S.IsVars X b) {wf below : Tm .bool}
+theorem vars_decode {v : ServiceV T} (lf : LayoutFacts v) {X : TermTable} {S : SymState L v}
+    (hv : S.IsVars X) {wf below : Tm .bool}
     (htot : ∀ M, Sorted L T v.data (X.den M S.data.id) → PendingSorted L lf (X.den M S.pending.id) →
       MachinesSorted X M L v.machines S.machines → (∃ n, X.den M S.now.id = .int n) →
       (∃ n, X.den M S.fresh.id = .int n) → (∃ n, X.den M S.nextId.id = .int n) →
       X.Holds M wf → X.Holds M below → ∃ s, S.decode X M L lf = some s)
     (hH : X.Holds M wf) (hbH : X.Holds M below)
-    (hs : ∀ n (h : n < (stateTys v).length), Sorted L lf.table (stateTys v)[n] (M.vars (b + n))) :
+    (hs : ∀ n (h : n < (stateTys v).length), Sorted L lf.table (stateTys v)[n] (M.vars n)) :
     ∃ s, S.decode X M L lf = some s := by
-  have hf : ∀ f : StateField, Sorted L lf.table (f.ty v) (M.vars (b + f.index)) := fun f => by
+  have hf : ∀ f : StateField, Sorted L lf.table (f.ty v) (M.vars f.index) := fun f => by
     have e := StateField.getElem?_index (StateField.ty v) (v.machines.map (·.table)) f
     obtain ⟨h, he⟩ := List.getElem?_eq_some_iff.1 e
     simpa [stateTys, he] using hs f.index (by simpa [stateTys] using h)
-  have hm : ∀ i (h : i < v.machines.length), Sorted L T v.machines[i].table (M.vars (b + StateField.all.length + i)) :=
+  have hm : ∀ i (h : i < v.machines.length), Sorted L T v.machines[i].table (M.vars (StateField.all.length + i)) :=
     fun i h => by
       have e := StateField.getElem?_rest (StateField.ty v) (v.machines.map (·.table)) i
       rw [List.getElem?_map, List.getElem?_eq_getElem h] at e
@@ -93,7 +92,7 @@ theorem vars_decode (b : Nat) {v : ServiceV T} (lf : LayoutFacts v) {X : TermTab
   simp only [Sorted] at h1 h2 h3
   obtain ⟨ed, en, efr, enx, ep, ems⟩ := hv M
   exact htot M (by rw [ed]; exact h0) (by rw [ep]; exact h4)
-    (machinesSorted_vars v.machines S.machines (b + StateField.all.length) ems hm) (by rw [en]; exact h1)
+    (machinesSorted_vars v.machines S.machines StateField.all.length ems hm) (by rw [en]; exact h1)
     (by rw [efr]; exact h2) (by rw [enx]; exact h3) hH hbH
 end
 
@@ -104,8 +103,7 @@ variable {M : SolverModel} {L : Layout T} {v : ServiceV T}
 /-- Where a step question's context holds and its variables are in their sorts, the step's state variables and its input
 variables decode. -/
 theorem questions_decode [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
-    {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    (hbase : inp.base = stateWidth v) {gs : List FaultTarget}
+    {coded : StateCoded L lf} {inp : SymInput lf senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs))
     {q : Question L v lf senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L lf.table q.ask.tys[n] (M.vars n))
@@ -128,9 +126,8 @@ theorem questions_decode [Runnable v] (chk : Checked v) {lf : LayoutFacts v} (se
     · exact hctx'
     · exact fun c h => hctx' c (List.mem_append_left _ h)
   rw [hcx] at hX
-  obtain ⟨s, hs⟩ := vars_decode 0 lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
-  obtain ⟨x, hx⟩ := hitot M (by
-    rw [SymInput.vars, hbase]; exact forall2_range_vars inp.tys _ hip') (hX iwf (by simp))
+  obtain ⟨s, hs⟩ := vars_decode lf K.vars htot (hX wf (by simp)) (hX below (by simp)) hst
+  obtain ⟨x, hx⟩ := hitot M (forall2_range_vars inp.tys _ hip') (hX iwf (by simp))
   exact ⟨s, x, hs, hx⟩
 end
 

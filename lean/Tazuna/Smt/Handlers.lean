@@ -1,6 +1,6 @@
 import Tazuna.Smt.Machines
 import Tazuna.Smt.Command
-import Tazuna.Smt.Query
+import Tazuna.Smt.OwnQuery
 import Tazuna.Smt.ServiceCode
 
 namespace Tazuna.Smt
@@ -43,7 +43,6 @@ structure TermTys (v : ServiceV T) : Prop where
   caller : v.caller.termCoded = true
   keys : ∀ m ∈ v.machines, m.key.termCoded = true
   commands : ∀ x ∈ v.commands, x.payload.termCoded = true
-  queries : ∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true
   ownCommands : ∀ x ∈ v.ownCommands, x.payload.termCoded = true
   ownQueries : ∀ q ∈ v.ownQueries, q.payload.termCoded = true ∧ q.result.termCoded = true
   subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
@@ -79,14 +78,13 @@ def DeadlineCode.of {t : TermTable} (gs : GlobalTable L t) {d e : Ty} (hd : d.te
 
 end
 
-/-- The service's handlers outside its machines, each defined once from its closure: a question reads their codes here,
-so a service's question set encodes each handler once. -/
+/-- The handlers a service's steps call outside its machines, each defined once from its closure: a question reads
+their codes here, so a service's question set encodes each handler once. -/
 structure HandlerCodes (L : Layout T) (v : ServiceV T) where
   service : ServiceCode L v
   commands : PerItem (fun x => CommandEnv L v x × Tm .bool) v.commands
-  queries : PerItem (fun q => QueryEnv L q × Tm .bool) v.queries
   ownCommands : PerItem (fun x => CommandCode L x × Tm .bool) v.ownCommands
-  ownQueries : PerItem (fun q => QueryCode L q × Tm .bool) v.ownQueries
+  ownQueries : PerItem (fun q => OwnQueryCode L q × Tm .bool) v.ownQueries
   wraps : PerItem (fun s => HandlerDef L [s.event] v.event) v.subscriptions
   reactions : PerItem (ReactionDef L) v.reactions
   deadlines : PerItem (DeadlineCode L) v.deadlines
@@ -100,7 +98,6 @@ there and exact for its fittings. -/
 structure HandlerCodes.Ok (X : TermTable) (hc : HandlerCodes L v) : Prop where
   service : hc.service.Ok X
   commands : ∀ p ∈ hc.commands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
-  queries : ∀ p ∈ hc.queries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
   ownCommands : ∀ p ∈ hc.ownCommands.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
   ownQueries : ∀ p ∈ hc.ownQueries.toSigma, p.2.1.Ok X ∧ Decides (p.1.fits L.count) X p.2.2
   wraps : ∀ p ∈ hc.wraps.toSigma, HandlerDef.Ok X p.1.wrap.toClosure p.2
@@ -108,7 +105,7 @@ structure HandlerCodes.Ok (X : TermTable) (hc : HandlerCodes L v) : Prop where
   deadlines : ∀ p ∈ hc.deadlines.toSigma, p.2.Ok X
 
 theorem HandlerCodes.Ok.le {X X' : TermTable} {hc : HandlerCodes L v} (h : hc.Ok X) (hle : X.Le X') : hc.Ok X' :=
-  ⟨h.service.le hle, fun p hp => (h.commands p hp).imp (·.le hle) (·.le hle), fun p hp => (h.queries p hp).imp (·.le hle) (·.le hle),
+  ⟨h.service.le hle, fun p hp => (h.commands p hp).imp (·.le hle) (·.le hle),
     fun p hp => (h.ownCommands p hp).imp (·.le hle) (·.le hle), fun p hp => (h.ownQueries p hp).imp (·.le hle) (·.le hle),
     fun p hp => (h.wraps p hp).le hle, fun p hp => (h.reactions p hp).le hle,
     fun p hp => (h.deadlines p hp).le hle⟩
@@ -119,23 +116,21 @@ instance : Stays fun X (hc : HandlerCodes L v) => hc.Ok X := ⟨.le⟩
 lines, whether or not a question calls the handler. -/
 def HandlerCodes.of {t : TermTable} (gs : GlobalTable L t) (v : ServiceV T) (tys : TermTys v) :
     Report t (In fun X (hc : HandlerCodes L v) => hc.Ok X) :=
-  (((((((Report.one (ServiceCode.of gs v tys.data tys.event)).both
+  ((((((Report.one (ServiceCode.of gs v tys.data tys.event)).both
     fun h0 => .ofMemAll (P := fun X x (c : CommandEnv L v x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
       fun h x hx => .one (CommandEnv.of (gs.lift (h0.trans h)) v x (tys.commands x hx))).both
-    fun h0 => .ofMemAll (P := fun X q (c : QueryEnv L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
-      fun h q hq => .one (QueryEnv.of (gs.lift (h0.trans h)) q (tys.queries q hq))).both
     fun h0 => .ofMemAll (P := fun X x (c : CommandCode L x × Tm .bool) => c.1.Ok X ∧ Decides (x.fits L.count) X c.2)
       fun h x hx => .one (CommandCode.of (gs.lift (h0.trans h)) x (tys.ownCommands x hx))).both
-    fun h0 => .ofMemAll (P := fun X q (c : QueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
-      fun h q hq => .one (QueryCode.of (gs.lift (h0.trans h)) q (tys.ownQueries q hq))).both
+    fun h0 => .ofMemAll (P := fun X q (c : OwnQueryCode L q × Tm .bool) => c.1.Ok X ∧ Decides (q.fits L.count) X c.2)
+      fun h q hq => .one (OwnQueryCode.of (gs.lift (h0.trans h)) q (tys.ownQueries q hq))).both
     fun h0 => .ofMemAll (P := fun X (s : SubscriptionV T String v.event) (d : HandlerDef L [s.event] v.event) => HandlerDef.Ok X s.wrap.toClosure d)
       fun h s hs => .one (s.wrap.define (gs.lift (h0.trans h)) (by simp [tys.subscriptions s hs]) tys.event)).both
     fun h0 => .ofMemAll (P := fun X x (d : ReactionDef L x) => HandlerDef.Ok X x.react.toClosure d)
       fun h x _ => .one (x.react.define (gs.lift (h0.trans h)) (by simp only [List.all_cons, List.all_nil, tys.event, Bool.and_true]; rfl) rfl)).both
     (fun h0 => .ofMemAll (P := fun X x (d : DeadlineCode L x) => d.Ok X)
       fun h deadline _ => DeadlineCode.of (gs.lift (h0.trans h)) tys.data tys.event deadline)
-  |>.map (fun (((((((s, cs), qs), ocs), oqs), ws), rs), ds) => ⟨s, cs, qs, ocs, oqs, ws, rs, ds⟩)
-    fun h => ⟨h.1.1.1.1.1.1.1, h.1.1.1.1.1.1.2, h.1.1.1.1.1.2, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
+  |>.map (fun ((((((s, cs), ocs), oqs), ws), rs), ds) => ⟨s, cs, ocs, oqs, ws, rs, ds⟩)
+    fun h => ⟨h.1.1.1.1.1.1, h.1.1.1.1.1.2, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
 
 end
 

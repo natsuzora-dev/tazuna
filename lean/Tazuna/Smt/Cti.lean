@@ -55,7 +55,7 @@ theorem ask_soundOf [Runnable v] (chk : Checked v)
     rw [KX.hit M, TermTable.den_le hX M (stepAsk L v senv chk coded inp).S.valid.pending.1]
     exact (K.hit M).1 hcaseH
   exact ⟨hinv, (K.held_iff hS hside).1 (hA (stepAsk L v senv chk coded inp).kind.val.held (by simp [KindTable.targetsContext])),
-    hM goal (by rw [hq.2]; simp), ((KX.step M).2.2 s x hc hRX hx ((TermTable.Holds.le hX hv.codes.1).2 hcodes)
+    hM goal (by rw [hq.2]; simp), (((KX.step M).2 x hc hx).2 s hRX ((TermTable.Holds.le hX hv.codes.1).2 hcodes)
       ((TermTable.Holds.le hX hv.sites.1).2 hsites) hhit).2.1 ((TermTable.Holds.le hX hv.cond.1).2 hcond)⟩
 
 theorem cti_sound [Runnable v] (chk : Checked v)

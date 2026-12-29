@@ -91,7 +91,7 @@ def ownTarget (v : ServiceV T) : (k : OwnKind T v.event) → Option (OwnTarget v
 
 abbrev OwnTarget.Code (L : Layout T) {v : ServiceV T} {k : OwnKind T v.event} : OwnTarget v k → Type
   | .command _ x .. => CommandCode L x
-  | .query _ x .. => QueryCode L x
+  | .query _ x .. => OwnQueryCode L x
 
 /-- An own kind the service sends: what it runs with its handlers' codes, and its `on_response`'s definition, each
 encoded once, and the datatypes running it reads. -/
@@ -109,7 +109,7 @@ open TermTable
 for their fittings. -/
 def OwnTarget.CodeOk (X : TermTable) : (g : OwnTarget v k) → g.Code L × Tm .bool → Prop
   | .command _ x .., c => CommandCode.Ok X c.1 ∧ Decides (x.fits L.count) X c.2
-  | .query _ x .., c => QueryCode.Ok X c.1 ∧ Decides (x.fits L.count) X c.2
+  | .query _ x .., c => OwnQueryCode.Ok X c.1 ∧ Decides (x.fits L.count) X c.2
 
 theorem OwnTarget.CodeOk.le {X X' : TermTable} {g : OwnTarget v k} {c : g.Code L × Tm .bool}
     (h : g.CodeOk X c) (hle : X.Le X') : g.CodeOk X' c := by
@@ -122,7 +122,7 @@ instance {g : OwnTarget v k} : Stays fun X (c : g.Code L × Tm .bool) => g.CodeO
 def OwnTarget.code {t : TermTable} (gs : GlobalTable L t) (tys : TermTys v) :
     (g : OwnTarget v k) → BuildE t (In fun X (c : g.Code L × Tm .bool) => g.CodeOk X c)
   | .command _ x hx .. => CommandCode.of gs x (tys.ownCommands x hx)
-  | .query _ x hx .. => QueryCode.of gs x (tys.ownQueries x hx)
+  | .query _ x hx .. => OwnQueryCode.of gs x (tys.ownQueries x hx)
 
 theorem OwnTarget.response_termCoded (tys : TermTys v) : OwnTarget v k → [k.runs.response].all Ty.termCoded = true
   | .command .. => rfl
@@ -229,7 +229,7 @@ theorem TyCoded.sort_eq {L : Layout T} {t : Ty} (h : TyCoded L T t) : L.sort? t 
 /-- The types of the values a step's input carries, kind by kind, and the service's event, which a deadline's trigger
 is. -/
 def kindTys (v : ServiceV T) (lf : LayoutFacts v) : List Ty :=
-  v.caller :: v.commands.map (·.payload) ++ v.queries.map (·.payload) ++
+  v.caller :: v.commands.map (·.payload) ++
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
     v.machines.map (·.key) ++ [v.event]
 
@@ -246,10 +246,7 @@ include h
 theorem InputsCoded.caller : TyCoded L T v.caller := h _ (by simp [kindTys])
 theorem InputsCoded.command (i : Fin v.commands.length) : TyCoded L T (v.commands.get i).payload :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <|
-    List.mem_append_left _ <| List.mem_cons_of_mem _ <| List.mem_map_of_mem (List.get_mem _ _))
-theorem InputsCoded.query (i : Fin v.queries.length) : TyCoded L T (v.queries.get i).payload :=
-  h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <|
-    List.mem_append_right _ <| List.mem_map_of_mem (List.get_mem _ _))
+    List.mem_cons_of_mem _ <| List.mem_map_of_mem (List.get_mem _ _))
 theorem InputsCoded.response (k : Fin (shapes v).length) :
     TyCoded L T (responseTy (lf.shape k).result (lf.shape k).rejection) :=
   h _ (List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_left _ <| List.mem_append_right _ <|
@@ -272,7 +269,6 @@ deriving DecidableEq
 
 def _root_.Tazuna.Ir.StepKind.values (lf : LayoutFacts v) : StepKind v → List (Ty × SlotRole)
   | .command i => [(v.caller, .value), ((v.commands.get i).payload, .value)]
-  | .query i => [(v.caller, .value), ((v.queries.get i).payload, .value)]
   | .response k => [(.int, .int), (responseTy (lf.shape k).result (lf.shape k).rejection, .value)]
   | .event i => [((v.subscriptions.get i).event, .value)]
   | .clock => [(.int, .int)]
@@ -282,14 +278,13 @@ def _root_.Tazuna.Ir.StepKind.tys (lf : LayoutFacts v) (k : StepKind v) : List T
 
 def SymInput.tys (inp : SymInput lf n) : List Ty := inp.kind.tys lf
 
-def SymInput.vars (inp : SymInput lf n) : List Nat := (List.range inp.tys.length).map (inp.base + ·)
+def SymInput.vars (inp : SymInput lf n) : List Nat := (List.range inp.tys.length).map (stateWidth v + ·)
 
 end
 
 def _root_.Tazuna.Ir.StepKind.sorts {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} (h : InputsCoded L lf) :
     StepKind v → List SmtSort
   | .command i => [h.caller.sort, (h.command i).sort]
-  | .query i => [h.caller.sort, (h.query i).sort]
   | .response k => [.int, (h.response k).sort]
   | .event i => [(h.event i).sort]
   | .clock => [.int]
@@ -309,12 +304,11 @@ def natT {t : TermTable} (n : Nat) : Build t (TmIn · .bool) :=
 /-- What the input's values hold where they are well formed (`SymInput.wf`), total over coded input types. -/
 def SymInput.wfT {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {n : Nat} (h : InputsCoded L lf) {t : TermTable} :
     SymInput lf n → Build t (TmIn · .bool)
-  | ⟨⟨.command i, _⟩, b⟩ => both (wf h.caller b) (wf (h.command i) (b + 1))
-  | ⟨⟨.query i, _⟩, b⟩ => both (wf h.caller b) (wf (h.query i) (b + 1))
-  | ⟨⟨.response k, _⟩, b⟩ => both (natT b) (wf (h.response k) (b + 1))
-  | ⟨⟨.event i, _⟩, b⟩ => wf (h.event i) b
-  | ⟨⟨.clock, _⟩, b⟩ => natT b
-  | ⟨⟨.timer j _, _⟩, b⟩ => wf (h.key j) b
+  | ⟨.command i, _⟩ => both (wf h.caller (stateWidth v)) (wf (h.command i) (stateWidth v + 1))
+  | ⟨.response k, _⟩ => both (natT (stateWidth v)) (wf (h.response k) (stateWidth v + 1))
+  | ⟨.event i, _⟩ => wf (h.event i) (stateWidth v)
+  | ⟨.clock, _⟩ => natT (stateWidth v)
+  | ⟨.timer j _, _⟩ => wf (h.key j) (stateWidth v)
 where
   wf {t : TermTable} {ty : Ty} (h : TyCoded L T ty) (k : Nat) : Build t (TmIn · .bool) :=
     atomsOf h .wf (.refl t) (.var _ k)
@@ -369,10 +363,10 @@ theorem SymInput.wfT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
     (inp.wfT h (t := t)).Keeps fun X c => ∀ M, (∀ x, inp.decode M L hc = some x → X.Holds M c.tm) ∧
       (Forall2 (fun t x => Sorted L T t (M.vars x)) inp.tys inp.vars → X.Holds M c.tm →
         ∃ x, inp.decode M L hc = some x) := by
-  obtain ⟨⟨k, slot⟩, b⟩ := inp
+  obtain ⟨k, _⟩ := inp
   cases k with
-  | command i | query i =>
-    refine (wfT.both_keeps (wfT.wf_keeps h.caller b) (wfT.wf_keeps _ (b + 1))).mono
+  | command i =>
+    refine (wfT.both_keeps (wfT.wf_keeps h.caller (stateWidth v)) (wfT.wf_keeps _ (stateWidth v + 1))).mono
       fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y1, h1, hd⟩ := Option.bind_eq_some_iff.1 hd
       obtain ⟨y2, hy2, -⟩ := Option.map_eq_some_iff.1 hd
@@ -380,7 +374,7 @@ theorem SymInput.wfT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
     · obtain ⟨⟨y1, h1⟩, y2, h2⟩ := (hc M).2 ⟨hs.1, hs.2.1⟩ hH
       exact ⟨_, by simp only [SymInput.decode, h1, h2]; rfl⟩
   | response k =>
-    refine (wfT.both_keeps (natT_keeps b) (wfT.wf_keeps (h.response k) (b + 1))).mono
+    refine (wfT.both_keeps (natT_keeps (stateWidth v)) (wfT.wf_keeps (h.response k) (stateWidth v + 1))).mono
       fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · simp only [SymInput.decode, decodeResponse] at hd
       split at hd
@@ -394,17 +388,17 @@ theorem SymInput.wfT_keeps {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} 
       exact Option.isSome_iff_exists.1 (by simp only [SymInput.decode, decodeResponse, hrs, dite_true, hm,
         Option.bind_some, hy, Option.map_some, Option.isSome_some])
   | event i =>
-    refine (wfT.wf_keeps (h.event i) b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    refine (wfT.wf_keeps (h.event i) (stateWidth v)).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
     · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
       exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
   | clock =>
-    refine (natT_keeps b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    refine (natT_keeps (stateWidth v)).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨k, hk, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨k, hk⟩
     · obtain ⟨m, hm⟩ := (hc M).2 (by simpa [Sorted] using hs.1) hH
       exact ⟨_, by simp only [SymInput.decode, hm]; rfl⟩
   | timer j =>
-    refine (wfT.wf_keeps (h.key j) b).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
+    refine (wfT.wf_keeps (h.key j) (stateWidth v)).mono fun X _ hc M => ⟨fun x hd => (hc M).1 ?_, fun hs hH => ?_⟩
     · obtain ⟨y, hy, -⟩ := Option.map_eq_some_iff.1 hd; exact ⟨y, hy⟩
     · obtain ⟨y, hy⟩ := (hc M).2 hs.1 hH
       exact ⟨_, by simp only [SymInput.decode, hy]; rfl⟩
@@ -449,12 +443,11 @@ def ReactionsEnv.of (L : Layout T) (d e : Ty) {α : Type} :
   | _ :: _ => (fun ((c, r), u) _ => ⟨c, r, u⟩) <$> both (both (single (Found.of L T (Ty.reactionContext d)))
       (single (FoundColl.of L (.list (.dsl .request [e])) [.dsl .request [e]]))) (single (Found.of L T (.tuple [])))
 
-/-- The caller type's equality, defined when a command or query admits callers: admission compares the caller with
-each one its handler lists. -/
+/-- The caller type's equality, defined when a command admits callers: admission compares the caller with each one the
+command lists. -/
 def callerEqOf (L : Layout T) (v : ServiceV T) {t : TermTable} :
-    Report t (In fun X (eq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)) => ∀ h, (eq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (eq h)) :=
-  if h : v.commands.isEmpty ∧ v.queries.isEmpty then .pure (.ok ⟨fun h' => absurd h' (by simp_all [List.isEmpty_iff]),
-    fun h' => absurd h' (by simp_all [List.isEmpty_iff])⟩)
+    Report t (In fun X (eq : v.commands ≠ [] → EqT (L.sort v.caller)) => ∀ h, (eq h).ok X ∧ ∀ M, EqMeans (T := T) M L v.caller (eq h)) :=
+  if h : v.commands = [] then .pure (.ok ⟨fun h' => absurd h h', fun h' => absurd h h'⟩)
   else (Report.one (eqOf L v.caller)).map (fun e _ => e) fun h _ => h
 
 /-- What a service's questions read, each built once: its layout's parts, its handlers' definitions, its input types'
@@ -466,7 +459,6 @@ structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exte
   commandContexts : ∀ x ∈ v.commands, Found L (Ty.commandContext v.data v.caller x.payload)
   afters : ∀ x ∈ v.commands, Found L (Ty.after v.data v.caller x.payload)
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
-  queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.data v.caller q.payload)
   ownCommandContexts : ∀ x ∈ v.ownCommands, Found L (Ty.ownCommandContext v.data x.payload)
   ownAfters : ∀ x ∈ v.ownCommands, Found L (Ty.ownAfter v.data x.payload)
   ownCommandResults : ∀ x ∈ v.ownCommands, Found L (Ty.result (.list v.event) x.rejection)
@@ -479,7 +471,7 @@ structure ServiceParts (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) exte
   inputs : InputsCoded L lf
   applyContext : Found L (Ty.applyContext v.data)
   reactions : v.reactions ≠ [] → ReactionsEnv L v.data v.event
-  callerEq : v.commands ≠ [] ∨ v.queries ≠ [] → EqT (L.sort v.caller)
+  callerEq : v.commands ≠ [] → EqT (L.sort v.caller)
 
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
@@ -507,7 +499,6 @@ def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : Layo
   .look (Found.all L (fun x => Ty.commandContext v.data v.caller x.payload) v.commands) fun cs =>
   .look (Found.all L (fun x => Ty.after v.data v.caller x.payload) v.commands) fun afs =>
   .look (Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands) fun rs =>
-  .look (Found.all L (fun q => Ty.queryContext v.data v.caller q.payload) v.queries) fun qs =>
   .look (Found.all L (fun x => Ty.ownCommandContext v.data x.payload) v.ownCommands) fun ocs =>
   .look (Found.all L (fun x => Ty.ownAfter v.data x.payload) v.ownCommands) fun oafs =>
   .look (Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.ownCommands) fun ors =>
@@ -525,7 +516,7 @@ def ServiceParts.of (L : Layout T) (v : ServiceV T) (tys : TermTys v) (lf : Layo
         fun _ => callerEqOf L v)
     |>.andThen fun h r => .pure (match r with
       | ⟨(((((hc, ms), oes), rds), ic), (ac, rx), ce), hr⟩ =>
-        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, dts, hd, oes, rds, hc, ic.down, ac, rx, ce⟩,
+        .ok ⟨⟨s.val, tys, ms, es, cs, afs, rs, ocs, oafs, ors, oqs, dts, hd, oes, rds, hc, ic.down, ac, rx, ce⟩,
           s.valid.1.le (h0.trans h), s.valid.2.le (h0.trans h), hr.1.1.1.1.1, hr.1.1.1.1.2, hr.1.1.1.2, hr.1.1.2, hr.2.2⟩)
   | none => .pure (.error [(EncodeGap.layout (.type v.data) : EncodeGaps)])
 
