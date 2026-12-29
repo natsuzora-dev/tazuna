@@ -288,11 +288,6 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"After", [⟨some "ctx", Ty.commandContext (.param 0) (.param 1) (.param 2)⟩,
           ⟨some "data", .param 0⟩]⟩] }
 
-def nowField (p : PreludeTy) : Option Nat :=
-  match p.decl.variants with
-  | [v] => v.fields.findIdx? (·.label == some "now")
-  | _ => none
-
 end PreludeTy
 
 mutual

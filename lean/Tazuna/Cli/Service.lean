@@ -190,7 +190,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
   have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
     rw [runOf_state]; exact ho
   obtain ⟨L, hL, -, hreads⟩ := run_faults chk hv x ys _ _ [] hsim hkn hnf ho'
-  simp only [List.nil_append] at hL
+  simp only [Recording.lines, List.reverse_nil, List.flatten_nil, List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this
   exact this

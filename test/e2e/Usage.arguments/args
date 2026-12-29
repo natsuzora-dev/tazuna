@@ -8,3 +8,4 @@ prove m --model nope
 generate m --model model --seed x
 generate m --model model --seed 18446744073709551616
 prove m --model model --seed 2
+verify m src --model model

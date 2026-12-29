@@ -87,35 +87,42 @@ def usage : String :=
 /-- A word that reads as a flag: an argument never starts so, so `prove --jobs` lacks its root. -/
 def isFlag (word : String) : Bool := word.startsWith "--"
 
-/-- The flags the words give: flags of `allowed`, each once and followed by its value. -/
-def Given.parse (allowed : List Flag) : List String → Option Given :=
+/-- Why the word is no flag of the command: it is one the command does not take, or no flag. -/
+def Word.notTaken (w : Word) (word : String) : String :=
+  if isFlag word && !w.flags.any (·.spelling == word) then s!"{w.name} takes no {word}; {usage}" else usage
+
+/-- The flags the words give: flags of the command, each once and followed by its value. -/
+def Given.parse (w : Word) : List String → Except String Given :=
   go {} []
 where
-  go (g : Given) (seen : List Flag) : List String → Option Given
-    | word :: value :: rest => do
-      let flag ← allowed.find? (·.spelling == word)
-      if seen.contains flag then none
-      go (← g.set flag value) (flag :: seen) rest
-    | [_] => none
-    | [] => some g
+  go (g : Given) (seen : List Flag) : List String → Except String Given
+    | [] => return g
+    | word :: rest => match w.flags.find? (·.spelling == word), rest with
+      | some flag, value :: rest => do
+        if seen.contains flag then throw usage
+        let some g := g.set flag value | throw usage
+        go g (flag :: seen) rest
+      | some _, [] => throw usage
+      | none, _ => throw (w.notTaken word)
 
-/-- The command a whole command line names: its name, its arguments and its flags, each flag once. The launcher asks
-for it before it builds or converts anything, and the engine reads the same line with it again, so the two never
-disagree on a line. -/
-def Command.parse : List String → Option Command
-  | [] => none
+/-- The command a whole command line names, by its name, its arguments and its flags, or what a line that names none is
+told. The launcher asks for it before it builds or converts anything, and the engine reads the same line with it again,
+so the two never disagree on a line. -/
+def Command.parse : List String → Except String Command
+  | [] => throw usage
   | word :: rest => do
-    let w ← words.find? (·.name == word)
+    let some w := words.find? (·.name == word) | throw s!"no command is named {word}; {usage}"
     let args := rest.take w.args.length
     let rest := rest.drop w.args.length
     let (optional, rest) := match w.optional, rest with
       | some _, value :: rest => (some value, rest)
       | _, rest => (none, rest)
-    if args.any isFlag then none
-    let g ← Given.parse w.flags rest
+    if let some flag := args.find? isFlag then throw (w.notTaken flag)
+    let g ← Given.parse w rest
     if h : args.length = w.args.length then
-      w.build ⟨args.toArray, by simpa using h⟩ optional g
-    else none
+      let some c := w.build ⟨args.toArray, by simpa using h⟩ optional g | throw usage
+      return c
+    else throw usage
 
 /-- The flag that asks the engine for its version, which it prints as plain text for the launcher to compare with its
 own: no line of output, since a user never runs the engine. -/

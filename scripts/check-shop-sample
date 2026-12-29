@@ -11,11 +11,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 readme=$root/samples/shop/README.md
 "$root/scripts/check-sample" "$readme" "$root/samples/shop/spec" "$1"
 out=$(cd "$1" && pwd)
-commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//')
-prove=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- prove shop_spec .*' || true)
-[ "$(printf '%s\n' "$prove" | grep -c .)" = 1 ] || { echo "$readme runs no single prove"; exit 1; }
-generate=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- generate shop_spec .*' || true)
-[ "$(printf '%s\n' "$generate" | grep -c .)" = 1 ] || { echo "$readme runs no single generate"; exit 1; }
+prove=$("$root/scripts/readme-command" "$readme" 'gleam run -m tazuna -- prove shop_spec .*')
+generate=$("$root/scripts/readme-command" "$readme" 'gleam run -m tazuna -- generate shop_spec .*')
 cd "$root/samples/shop/spec"
 sh -ec "$generate" >"$out/generate.jsonl" || { cat "$out/generate.jsonl"; exit 1; }
 [ "$(grep -c '"kindsNotTaken":\[\]' "$out/generate.jsonl")" = "$(grep -c . "$out/generate.jsonl")" ] ||

@@ -12,7 +12,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 ### Changed
 
 - `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. On `test/bench/large-shop` it finds a run for 398 targets, where 0.8.0 found 320, in a fifth of the time. It does not try every run, so it can miss one that 0.8.0 found.
-- `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target stays the target's example, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
+- `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target, and stays within the model's bounds, stays the target's example, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
 - **Breaking:** a model holds what only you can say: the bounds of each service and, seldom, a value to try. A model that still passes anything else does not compile, and tazuna prints `Build.failed`. `tazuna.explore`, `tazuna.values`, `tazuna.values_for`, `tazuna.search`, `tazuna.budgets` and the functions that name an input, such as `tazuna.command_input`, are gone. Write each model as after, delete the imports that Gleam then says are unused, and see the entries below on what each deleted setting did. Before:
 
   ```gleam
@@ -74,7 +74,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 - **Breaking:** `Target.violated` and `Target.reached` have no `by`, as only `explore` finds a run. An entry of `open` has no `stage`. No `assumes` lists `stepsBeforeLastTaken` or `lastStepTaken`.
 - **Breaking:** the lines `Budget.within` and `Budget.over` are gone.
-- **Breaking:** `Explore.coverage` is now `Explore.tried`. It says which values the inputs of a service took, by the type of the field, and for how many turns. `stringLengths` lists the lengths for which it made texts, such as `"aaa"` and `"aab"` for 3. A list is empty where no input has a field of the type. The depth, the reason it stopped, the uncovered times, the pairs of input kinds, `states`, `stepsRun`, `assumes` and the values of each input kind apart are gone. `Generate.written` lists the same `values`:
+- **Breaking:** `Explore.coverage` is now `Explore.tried`. It says what the inputs of a service take their values from, by the type of the field, and how many turns `explore` took. `stringLengths` lists the lengths for which it made texts, such as `"aaa"` and `"aab"` for 3. A list is empty where no input has a field of the type. The depth, the reason it stopped, the uncovered times, the pairs of input kinds, `states`, `stepsRun`, `assumes` and the values of each input kind apart are gone. `Generate.written` lists the same `values`:
 
   ```text
   {"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","turns":160,"values":{"dates":[],"ints":[-1,0,1,2,21],"outsideIds":0,"stringLengths":[],"strings":[]}}
@@ -100,11 +100,14 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 - A run you stop leaves nothing running. Before, Ctrl-C twice, a closed terminal or a killed launcher left the engine at work to the end of the run, and a killed engine left a z3 that could go on for hours. Now the engine and its z3s end at once with the launcher, and the z3s with the engine. Where nothing can do that, such as when the launcher and the engine are both killed, z3 ends itself after eleven minutes. A SIGTERM to Erlang exits with 143, where it was 0. After Ctrl-C twice the exit code of `gleam run` is still 0.
 - `generate`, and `explore` without `--only`, change `examples/generated_runs/` and `examples/generated/` in one go. Before, a run that was killed or met a full disk while it wrote left some files of the new run, and the earlier files were gone. Now the directory stays as it was until the new files are complete, but for a few cases that the guarantees page lists under "What a stopped run leaves". `explore` prints its target lines once all files are written.
 - Every command reads a spec with a long chain of calls faster. A table written as 1,600 `|> table.insert(...)` steps took 6.4 s to read, and now takes 0.9 s. `table.from_list` is still the fastest way to write a large table: 0.2 s for the same one.
+- A command line with a flag that the command does not take gets a message that names the flag, such as `verify takes no --model`.
+- `next` of `Target.undecided` names the scope's `values` first: a number that `open` shows and the code does not write may be all that `explore` lacks.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
 
 ### Fixed
 
 - `explore` ended in `Internal.error` for lack of memory where a model asks for very many `outside_ids`, such as a billion.
+- `check`, `prove`, `explore` and `generate` ended in `Internal.error` on a spec that lists no service. Now every command prints `Usage.arguments` and exits 3, as there is nothing to judge.
 - Three things that Gleam accepts ended in `Internal.error`, and `check` now reads them:
   - `label:` where the name is a function or a constant of the module, as in `tazuna.service(..., apply:, ...)`. Only a variable worked.
   - alternatives such as `Ok(n) | Error(n)` on a value whose type Gleam infers from that very pattern.

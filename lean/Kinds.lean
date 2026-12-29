@@ -29,7 +29,7 @@ prints, which gleam/test/launch_test.gleam writes one line of each. -/
 def mustShow : List String → List String × List Tazuna.Kind × (String → String)
   | "--launcher" :: files => (files, Tazuna.Kind.all.filter (·.info.reporter != .engine),
     fun k => s!"gleam/test/launch_test.gleam prints no {k} line. Add a case that builds one as the launcher does.")
-  | files => (files, Tazuna.Kind.all.filter (·.info.e2e),
+  | files => (files, Tazuna.Kind.all.filter (·.info.reporter != .launcher),
     fun k => s!"No test/e2e case prints a {k} line. Add a case whose stdout shows one.")
 
 def main (args : List String) : IO UInt32 := do

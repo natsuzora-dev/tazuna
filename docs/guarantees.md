@@ -60,6 +60,7 @@ The doc comments of `bounds`, `bound`, and `instances_bound` say what each of th
 It tests them against the bounds as the model writes them, whatever the service's functions hold.
 For a service with such a value it prints only these lines, and its other findings once the values are within the bounds.
 A step from a state within the bounds that leaves a state past a bound goes past the bounds.
+`prove` holds the requests that wait for a response to `max_items` too. `explore` and `generate` do not count them, so more may wait in a run of theirs.
 Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `bounds` with its `maxItems` and `except`.
 
 A value a step computes on the way is held in the collection type's slots: the largest bound the scope gives a collection of that type, or the longest list literal in the service's functions that writes its items, or the longest value of it that a function captures, where one is longer.
@@ -101,9 +102,9 @@ The doc comment of `scope` says which values each input takes, and the `Explore.
 It never stops by wall time, and its choices follow from the spec and the model alone.
 
 Before it looks for a target, `explore` runs the inputs of each target's file in `examples/generated/` that an earlier run left.
-Where they still break or reach the target in today's spec, with no state before the last step past the bounds, that run counts as found and stays the target's example as it is, not shortened.
+Where they still break or reach the target in today's spec, with every input and every state before the last step within the bounds, that run counts as found and stays the target's example as it is, not shortened.
 So an edit elsewhere in the spec does not lose it.
-A file that does not read, or whose run shows its target no more or goes past the bounds before, counts as none.
+A file that does not read, or whose run shows its target no more or is past the bounds in one of those places, counts as none.
 
 ## generate judges nothing
 

@@ -134,7 +134,7 @@ const simplifile_reads = ["describe_error", "is_file", "read", "read_bits"]
 const bindings = [
   #("tazuna_dir_ffi", "write_new", dir_module),
   #("tazuna_dir_ffi", "random_hex", dir_module),
-  #("tazuna_dir_ffi", "digest", dir_module),
+  #("tazuna_dir_ffi", "sha256_hex", dir_module),
   #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "exit_on_sigterm", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
@@ -147,7 +147,6 @@ const bindings = [
   #("tazuna_launch_ffi", "system_name", dir_module),
   #("tazuna_launch_ffi", "version", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "read_url", "src/tazuna/internal/engine.gleam"),
-  #("tazuna_launch_ffi", "sha256_hex", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "gunzip", "src/tazuna/internal/engine.gleam"),
 ]
 
@@ -162,7 +161,7 @@ const bindings = [
 /// httpc write a file: `{stream, Path}` writes the body to one.
 const erlang_calls = [
   "application:ensure_all_started/1", "application:get_key/2",
-  "application:load/1", "binary:encode_hex/2", "binary:part/3", "crypto:hash/2",
+  "application:load/1", "binary:encode_hex/2", "crypto:hash/2",
   "crypto:strong_rand_bytes/1", "erl_signal_handler:handle_event/2",
   "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
   "erlang:get_module_info/2", "erlang:halt/1", "erlang:integer_to_binary/1",

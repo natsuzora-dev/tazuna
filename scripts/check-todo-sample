@@ -13,17 +13,13 @@ out=$(cd "$1" && pwd)
 cd "$root/samples/todo/spec"
 rm -rf traces
 "$root/scripts/check-sample" ../README.md . "$out"
-commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' ../README.md | sed 's/^ *//')
-prove=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- prove todo_spec .*' || true)
-[ "$(printf '%s\n' "$prove" | grep -c .)" = 1 ] || { echo "samples/todo/README.md holds no single prove"; exit 1; }
+readme_command() { "$root/scripts/readme-command" ../README.md "$1"; }
+prove=$(readme_command 'gleam run -m tazuna -- prove todo_spec .*')
 sh -ec "$prove" >"$out/prove.jsonl" || { cat "$out/prove.jsonl"; exit 1; }
-examples=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- verify todo_spec examples/[a-z-]*' || true)
-[ "$(printf '%s\n' "$examples" | grep -c .)" = 1 ] ||
-  { echo "samples/todo/README.md holds no single verify of hand-written examples"; exit 1; }
+examples=$(readme_command 'gleam run -m tazuna -- verify todo_spec examples/[a-z-]*')
 sh -ec "$examples" >"$out/examples.jsonl" || { cat "$out/examples.jsonl"; exit 1; }
 # The runs show every output kind that explore reaches, so verify judges an implementation of the todo on each.
-generate=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- generate todo_spec .*' || true)
-[ "$(printf '%s\n' "$generate" | grep -c .)" = 1 ] || { echo "samples/todo/README.md holds no single generate"; exit 1; }
+generate=$(readme_command 'gleam run -m tazuna -- generate todo_spec .*')
 sh -ec "$generate" >"$out/generate.jsonl" || { cat "$out/generate.jsonl"; exit 1; }
 sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/explore.jsonl" >"$out/reached"
 [ -s "$out/reached" ] || { echo "explore reached no output kind"; exit 1; }
@@ -31,13 +27,13 @@ while IFS= read -r output; do
   grep -F "$output" "$out/generate.jsonl" >/dev/null || { echo "The runs of generate do not show $output"; exit 1; }
 done <"$out/reached"
 # The README's replay and verify steps, which its break runs again.
-steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^gleam run -m tazuna -- verify todo_spec traces')
-[ "$(printf '%s\n' "$steps" | grep -c '^node ')" -gt 0 ] && [ "$(printf '%s\n' "$steps" | grep -c ' verify ')" = 1 ] ||
-  { echo "samples/todo/README.md holds no replay and single verify of traces to run"; exit 1; }
+replay=$(readme_command 'node ../web/replay.mjs examples/generated/todo .*')
+replay_runs=$(readme_command 'node ../web/replay.mjs examples/generated_runs/todo .*')
+verify=$(readme_command 'gleam run -m tazuna -- verify todo_spec traces')
+steps=$(printf '%s\n' "$replay" "$replay_runs" "$verify")
 sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
 "$root/scripts/check-breaks" ../README.md web 1 "$out" sh -ec "$steps"
-explain=$(printf '%s\n' "$commands" | grep -x 'gleam run -m tazuna -- explain .*' || true)
-[ "$(printf '%s\n' "$explain" | grep -c .)" = 1 ] || { echo "samples/todo/README.md holds no single explain"; exit 1; }
+explain=$(readme_command 'gleam run -m tazuna -- explain .*')
 sh -ec "$explain" >"$out/explain.jsonl" || { cat "$out/explain.jsonl"; exit 1; }
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
 "$root/scripts/check-quotes" "$root/docs/traces.md" "examples/generated/todo/outputs/request.mailer.send.jsonl"

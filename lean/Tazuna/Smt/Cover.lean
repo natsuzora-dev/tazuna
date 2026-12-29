@@ -635,12 +635,7 @@ theorem ReachedAt.ask [Runnable v] {chk : Checked v} {inp : SymInput lf senv.nT}
     (ha : stepAsk L v senv chk coded inp = a) (hu : Unsat L lf.table a.bound) :
     a.bound.Refuted M := by
   subst ha
-  obtain ⟨q, hq, -, -, hqa⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
-  have ht := questions_tys rfl q hq
-  have hd := questions_dts rfl q hq
-  have hv := questions_vars rfl q hq
-  rw [hqa] at ht hd hv
-  exact r.unsat _ ht hd hv hu
+  exact r.unsat _ rfl (stepAsk_dts L v senv chk coded inp) (stepAsk_vars L v senv chk coded inp) hu
 
 theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {s : State v}
     (hk : Step.Kept s) (hs : Within L.count L.written s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
@@ -658,8 +653,7 @@ theorem reached_kind [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) {
 def FaultObligation (L : Layout T) (v : ServiceV T) [Runnable v]
     (chk : Checked v) {lf : LayoutFacts v} (senv : ServiceEnv L v lf)
     (coded : StateCoded L lf) (g : FaultTarget) (F : Prop) (inp : SymInput lf senv.nT) : Prop :=
-  (∃ gs qs, questions L v senv chk coded inp = (gs, qs) ∧
-    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
+  (∀ q ∈ questions L v senv chk coded inp, q.target = g → Unsat L lf.table q.ask ∨ q.goalFalse = true) ∧
     BoundObligation L v chk senv coded F inp
 
 theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g : FaultTarget) (f : Fault)
@@ -668,24 +662,22 @@ theorem kind_fault [Runnable v] (chk : Checked v) (senv : ServiceEnv L v lf) (g 
     (hq : FaultObligation L v chk senv coded g (StepFits L v s x) inp)
     (hcov : Covered L v chk senv coded inp (s.front x) x) :
     (step v s x).outcome ≠ .halted (.fault f) := by
-  obtain ⟨⟨gs, qs, hqs, htg⟩, hor⟩ := hq
+  obtain ⟨htg, hor⟩ := hq
   have ha : stepAsk L v senv chk coded inp = _ := rfl
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, Unsat L lf.table q.ask ∨ q.goalFalse = true → q.ask.Refuted M := fun q hq' hu =>
-    hu.elim (fun hu => hu.refutes_at (questions_tys hqs q hq') (questions_dts hqs q hq')
-      (questions_vars hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-      (fun hd => questions_goalFalse hqs q hq' hd M)
+  have hno {q : TypedScript} (hu : Unsat L lf.table q) (ht : q.tys = (stepAsk L v senv chk coded inp).tys)
+      (hd : q.datatypes = (stepAsk L v senv chk coded inp).datatypes) (hv : q.vars = (stepAsk L v senv chk coded inp).vars) : q.Refuted M :=
+    hu.refutes_at ht (hd ▸ stepAsk_dts L v senv chk coded inp) (ht ▸ hv ▸ stepAsk_vars L v senv chk coded inp) M
+      (fun n h => varSorted_of_sorted (hM n h)) hsel
   rw [← (Step.step_front _ x).1]
   have hk := hk.front x
-  refine question_fault chk senv inp hqs ha hS hk.below hk.keys hk.held hxd hcase hsb hxb ?_ g f hf
-    fun q hq' hg => hno q hq' (htg q hq' hg)
-  rcases hor with hb | hfit
-  · obtain ⟨q, hq, -, -, hqa⟩ := questions_bound hqs
-    have hn := hno q hq (.inl (hqa ▸ hb))
-    rw [hqa] at hn
-    exact .inl hn
-  · exact .inr (stepFits_front.2 hfit)
+  refine question_fault chk senv inp ha hS hk.below hk.keys hk.held hxd hcase hsb hxb
+    (hor.imp (hno · rfl rfl rfl) stepFits_front.2) g f hf fun q hq' hg => ?_
+  rcases htg q hq' hg with hu | hd
+  · have he := questions_script q hq'
+    exact hno hu (by rw [he]; rfl) (by rw [he]; rfl) (by rw [he]; rfl)
+  · exact questions_goalFalse q hq' hd M
 
 end
 

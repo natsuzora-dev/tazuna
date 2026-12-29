@@ -1,3 +1,4 @@
+import Tazuna.SortOnce
 import Tazuna.Explore.CodeValues
 import Tazuna.Explore.Draws
 import Tazuna.Ir.Literal
@@ -26,12 +27,6 @@ def IdV.le : IdV → IdV → Bool
   | .fresh .., .named _ => true
   | .named _, .fresh .. => false
   | .named a, .named b => a.1 ≤ b.1
-
-/-- The values in the order `le`, each once. -/
-def sortOnce {α : Type} [BEq α] (le : α → α → Bool) (xs : List α) : List α :=
-  (xs.mergeSort le).foldr (fun x rest => if rest.head? == some x then rest else x :: rest) []
-
-#guard sortOnce (· ≤ ·) [3, 1, 2, 1, 3, 3] == [1, 2, 3]
 
 def sortIds (xs : List IdV) : List IdV := sortOnce IdV.le xs
 
@@ -73,23 +68,48 @@ structure InputValues where
   items : Nat
   texts : Thunk (List Str) := .mk fun _ => sortOnce strLe (strs ++ lengths.flatMap textsOf)
 
+/-- The values one source gives, by what they are. -/
+structure ValuesByKind where
+  ints : List Int := []
+  strs : List Str := []
+  dates : List Int := []
+  durations : List Int := []
+  /-- Outside ids, by name. -/
+  names : List Str := []
+  /-- How many outside ids more. -/
+  otherIds : Nat := 0
+
+def ValuesByKind.ofCode (xs : List CodeValue) : ValuesByKind :=
+  xs.foldr (init := {}) fun
+    | .int n, by_ => { by_ with ints := n :: by_.ints }
+    | .text s, by_ => { by_ with strs := s :: by_.strs }
+    | .date d, by_ => { by_ with dates := d :: by_.dates }
+    | .duration ms, by_ => { by_ with durations := ms :: by_.durations }
+    | .id (.named s), by_ => { by_ with names := s :: by_.names }
+    | .id (.fresh ..), by_ => by_
+
+def ValuesByKind.ofModel (xs : List (ValuesV Nat)) : ValuesByKind :=
+  xs.foldr (init := {}) fun
+    | .ints xs, by_ => { by_ with ints := xs ++ by_.ints }
+    | .strings xs, by_ => { by_ with strs := xs ++ by_.strs }
+    | .dates xs, by_ => { by_ with dates := xs ++ by_.dates }
+    | .outsideIds n _, by_ => { by_ with otherIds := n + by_.otherIds }
+
 /-- The values of the code, those the model lists and a few small ones. A rule that a number, a length or a date limits is
 told both ways by the numbers around the one written. -/
 def InputValues.of (v : ServiceV T) (sc : ScopeV T Nat) : InputValues :=
-  let code := v.codeValues
-  let ints := code.filterMap fun | .int n => some n | _ => none
-  let spans := sortOnce (· ≤ ·) (code.filterMap fun | .duration ms => some ms | _ => none)
-  let days := if v.usesPrim [.dateAddDays, .dateDaysBetween] then sortOnce (· ≤ ·) ints else []
-  let counts := if v.usesPrim [.length] then ((around ints).filterMap (·.toNat?)).filter (· ≤ longestText) else []
-  { ints := sortOnce (· ≤ ·) ([0, 1, 2] ++ around ints ++ sc.values.flatMap fun | .ints xs => xs | _ => [])
-    strs := sortOnce strLe (code.filterMap (fun | .text s => some s | _ => none) ++
-      sc.values.flatMap fun | .strings xs => xs | _ => [])
+  let code := ValuesByKind.ofCode v.codeValues
+  let listed := ValuesByKind.ofModel sc.values
+  let spans := sortOnce (· ≤ ·) code.durations
+  let days := if v.usesPrim [.dateAddDays, .dateDaysBetween] then sortOnce (· ≤ ·) code.ints else []
+  let counts := if v.usesPrim [.length] then ((around code.ints).filterMap (·.toNat?)).filter (· ≤ longestText) else []
+  { ints := sortOnce (· ≤ ·) ([0, 1, 2] ++ around code.ints ++ listed.ints)
+    strs := sortOnce strLe (code.strs ++ listed.strs)
     lengths := sortOnce (· ≤ ·) ([0, 1] ++ counts)
-    dates := sortOnce (· ≤ ·) ([0, 1] ++ around (moved days (code.filterMap fun | .date d => some d | _ => none)) ++
-      sc.values.flatMap fun | .dates xs => xs | _ => [])
+    dates := sortOnce (· ≤ ·) ([0, 1] ++ around (moved days code.dates) ++ listed.dates)
     durations := sortOnce (· ≤ ·) ([0, 1, 2] ++ (around spans).filter (0 ≤ ·))
-    outsideNames := sortOnce strLe (code.filterMap fun | .id (.named s) => some s | _ => none)
-    otherIds := 2 + (sc.values.map fun | .outsideIds n _ => n | _ => 0).sum
+    outsideNames := sortOnce strLe code.names
+    otherIds := 2 + listed.otherIds
     spans, days, items := sc.maxItems }
 
 /-- The `k`-th of the `otherIds` names, or one that many on where the code names it. -/
@@ -153,11 +173,13 @@ def Node.instants (n : Node v) : List Int :=
 def dayMilliseconds : Int := 86400000
 
 /-- What the inputs take at the node. An id that the state holds is one that an out line showed, as an input may name no
-other. The waiting requests are read for ids alone. -/
+other, and a collection it holds may be past what an input holds, by a bound of its own. The waiting requests are read for
+ids alone. -/
 def Node.values (values : InputValues) (n : Node v) : ValuesAt T :=
   let part (t : Ty) (x : t.den0 T) : List (Part T) := [⟨t, x⟩]
   let parts := (partsIn v.data n.state.data ++ machineParts part n.state.machines).filter fun p =>
-    p.1 != .id && (readIn idLeaf p.1 p.2).all fun id => IdV.isNamed id || n.shown.contains id
+    p.1 != .id && Ty.maxItemsOk (some values.items) p.1 p.2 &&
+      (readIn idLeaf p.1 p.2).all fun id => IdV.isNamed id || n.shown.contains id
   let held := n.shown.map (⟨.id, ·⟩) ++ parts
   let outside := (stateParts idLeaf n.state).filterMap fun | .named s => some s | .fresh .. => none
   let now := n.state.now

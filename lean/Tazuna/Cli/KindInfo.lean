@@ -27,8 +27,6 @@ structure KindInfo where
   basis : Basis
   slots : List Slot
   reporter : Reporter := .engine
-  /-- Whether a test/e2e case must print a line of the kind. -/
-  e2e : Bool := true
 
 open Slot
 
@@ -38,11 +36,11 @@ def usageArgumentsInfo : KindInfo := {
   means := "The command line does not read as a command, or leaves the command nothing to judge."
   next := "Fix the command line as `message` says."
   contract := "The command line names no command, or its words do not read as the command's: a wrong \
-    number of arguments, an option the command does not take, an option given twice or with no value, no \
+    number of arguments, a flag the command does not take, a flag given twice or with no value, no \
     `--model` where the command needs one, or an unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
     not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
     nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
-    `.jsonl` file, or an `--only` prefix that keeps no target."
+    `.jsonl` file, an `--only` prefix that keeps no target, or any command that reads a spec on one that lists no service."
   exit := .cannotRun
   basis := .notAVerdict
   slots := [req .message]
@@ -136,8 +134,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
           whose handler definitions or service-type checks fail (`Tazuna.Cli.checkService`)"
       else launcher) []
     slots := [req .file, req .line, req .col, req .message]
-    reporter := k.reporter
-    e2e := k.byEngine }
+    reporter := k.reporter }
 
 /-- An Illegal kind's line: its means, next and the rule's own doc comment as its contract, by the rule. -/
 def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
@@ -240,8 +237,7 @@ def TargetKind.info : TargetKind → KindInfo
         invariant. For a deadline: every step gives each trigger it does not meet a due time in time, keeps \
         each waiting due time no later until its event comes, and as a clock line passes no waiting due time. Where \
         `assumes` lists `stepsWithinBounds`, prove did not show that no step goes past the bounds, for the reason \
-        `cause` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
-        those it tried that breaks it."
+        `cause` gives, and the claim speaks only of runs whose every step stays within them."
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_deadline,
         `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_deadline, `Tazuna.Smt.inputKinds_covered,
@@ -263,10 +259,12 @@ def TargetKind.info : TargetKind → KindInfo
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
       means := "Neither a proof nor a run settles the target."
-      next := "Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds."
+      next := "Run `explore` if `turns` is absent. If `open` shows a number the code never writes, add it to `values` \
+        and rerun. Else state an invariant or shrink the bounds."
       contract := "Neither a proof that no run breaks the property or reaches the output kind, nor a run that does. \
         For a property, prove's entries in `open` are one per input kind whose steps it did not show keep the \
-        property, in the input kinds' order, and prove showed that the steps of every other input kind keep it. \
+        property, in the input kinds' order, and prove showed that the steps of every other input kind keep it, of \
+        some kinds only the steps that stay within the scope's bounds. \
         `notInductive` gives a state where every invariant holds and an input whose step breaks the property; a run \
         may never reach the state, so it is no counterexample. `noAnswerAtStep` and `noAnswer` name a question the \
         solver did not answer within its resource limit, which is the same for every question and every machine, and `unread` a solver model Lean did not take. `turns` \
@@ -411,10 +409,10 @@ def ownInfo : Kind → KindInfo
       slots := [req .trace, req .line] }
   | target k => k.info
   | exploreTried => {
-      means := "The values explore's inputs took in the service, and for how many turns."
+      means := "The values that explore's inputs in the service take theirs from, and how many turns it took."
       next := "Nothing; where explore missed a run that needs another value, list the value in the scope's `values`."
-      contract := s!"What explore did in the service, counted and not proved: the values its inputs took and the turns its \
-        runs took. It stopped once every target it looked for was found, or after {Explore.quietTurns} turns that found none. It tries \
+      contract := s!"What explore did in the service, counted and not proved: the turns its runs took. `values` lists what \
+        its inputs take their values from, whether or not a run came to one. It stopped once every target it looked for was found, or after {Explore.quietTurns} turns that found none. It tries \
         a choice of runs and not all of any length, so it can miss a run, a short one too. The same spec, model, \
         `--only`, engine and files in `examples/generated/` give the same runs: explore looks for no target that a file \
         there still shows."
@@ -428,7 +426,7 @@ def ownInfo : Kind → KindInfo
         the spec answers them with. This is proved: each file is the text of a trace that `verify`'s comparison with \
         the spec passes, unless the comparison uses up its {Trace.tryLimit} tries. The rest is counted and not proved. \
         `taken`, `runs` and `inputs` count what the files hold, `kindsNotTaken` lists the input kinds none holds, and \
-        every state of a run is within the bounds. `left` lists what an input tried would have given and no run took. \
+        every state of a run is within the bounds, but for its waiting requests, which only prove counts. `left` lists what an input tried would have given and no run took. \
         A combination in neither `taken` nor `left` never came up among the inputs tried, which is no claim that it \
         cannot. The line answers no question about the spec."
       exit := .ok

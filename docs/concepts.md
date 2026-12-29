@@ -181,7 +181,7 @@ A root module may define any number of models, as a TLA+ spec has many `.cfg` fi
 A model never repeats what the spec says.
 `explore` takes the numbers, texts, dates, ids and lengths of time that the service's code writes from the spec itself, and a number also with its neighbors, such as 9, 10 and 11 for `quantity <= 10`.
 So changing the limit changes what `explore` tries, with no second copy to forget.
-A model's `values` are usually empty. They list only what the spec does not write, such as a number that only a computation from an input gives, and each `Explore.tried` line prints the values the inputs of a service took.
+A model's `values` are usually empty. They list only what the spec does not write, such as a number that only a computation from an input gives, and each `Explore.tried` line prints what the inputs of a service take their values from.
 
 ## A counterexample to induction is a decision about the spec
 

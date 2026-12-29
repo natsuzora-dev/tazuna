@@ -123,20 +123,17 @@ section
 variable {T : Ir.Program} {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {senv : ServiceEnv L v lf}
 
-theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.goalFalse = true → ∀ M, q.ask.Refuted M := by
+theorem questions_goalFalse [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT} :
+    ∀ q ∈ questions L v senv chk coded inp, q.goalFalse = true → ∀ M, q.ask.Refuted M := by
   intro q hq' hd M
-  rcases mem_questions hq hq' with rfl | ⟨j, g, f, hj, rfl⟩
-  · cases hd
-  · rw [List.getElem?_zip_eq_some] at hj
-    obtain ⟨-, hf⟩ := hj
-    rw [KindTable.falses, TermTable.falses, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
-    obtain ⟨x, hx, rfl⟩ := hf
-    refine ⟨x.2, ?_, TermTable.not_holds_of_folds hd M⟩
-    simp only [QuestionEnv.script, QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,
-      or_true]
+  obtain ⟨j, g, f, hj, rfl⟩ := mem_questions hq'
+  rw [List.getElem?_zip_eq_some] at hj
+  obtain ⟨-, hf⟩ := hj
+  rw [KindTable.falses, TermTable.falses, List.map_map, List.getElem?_map, Option.map_eq_some_iff] at hf
+  obtain ⟨x, hx, rfl⟩ := hf
+  refine ⟨x.2, ?_, TermTable.not_holds_of_folds hd M⟩
+  simp only [QuestionEnv.target, Rooted.of_val, List.mem_append, hx, Option.map_some, Option.toList_some, List.mem_singleton,
+    or_true]
 
 end
 

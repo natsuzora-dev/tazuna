@@ -202,6 +202,19 @@ def _root_.Tazuna.Ir.Target.breakable : Target → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ => false
 
+/-- What a target's lines read of the service `v` for it: a deadline target's deadline, by its place in
+`v.deadlines`. -/
+@[reducible] def _root_.Tazuna.Ir.Target.Objects (v : ServiceV T) : Target → Type
+  | .deadline n => {j : Fin v.deadlines.length // v.deadlines[j].name = n}
+  | .fault _ | .behavior _ => Unit
+
+/-- A target of the service `v` with what its lines read of `v` for it. -/
+structure Aimed (v : ServiceV T) where
+  target : Target
+  objects : target.Objects v
+
+def Aimed.ofDeadline {v : ServiceV T} (j : Fin v.deadlines.length) : Aimed v := ⟨.deadline v.deadlines[j].name, ⟨j, rfl⟩⟩
+
 #guard Target.file "counter" (.fault (.invariant none "no_empty_title")) ==
   "counter/properties/invariant.no_empty_title.jsonl"
 #guard Target.file "s" (.fault (.invariant (some "reminder") "sent")) ==

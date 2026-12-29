@@ -33,13 +33,6 @@ where
     let solver ← IO.asTask (prio := .dedicated) Smt.Solver.find
     start (run solver) (return (← IO.wait solver).toOption)
 
-def badLine (args : List String) : CliM Unit :=
-  emit (LineOf.usageArguments (match args with
-    | word :: _ =>
-      if words.any (·.name == word) then usage
-      else s!"no command is named {word}; {usage}"
-    | [] => usage))
-
 /-- What the engine is run for: its version, the root module a command line reads, or the command line. The launcher
 passes `--ir <path>` before a line that reads a spec, and before no other; a run that breaks this is no user's. -/
 def engine (args : List String) : CliM Unit :=
@@ -57,16 +50,16 @@ def engine (args : List String) : CliM Unit :=
           parsed (if watched then line.tail else line) fun
           | .onSpec root c => c.run root ir watched
           | .explain _ => internal s!"the launcher passed {irFlag} <path> to explain, which reads no spec"
-        | [] => badLine args
+        | [] => internal s!"the launcher passed {irFlag} and no path"
       else parsed args fun
         | .explain kind => explain kind
         | .onSpec .. => internal s!"the launcher passed no {irFlag} <path> to {flag}, which reads a spec"
-    | [] => badLine []
+    | [] => emit (LineOf.usageArguments usage)
 where
   parsed (line : List String) (run : Command → CliM Unit) : CliM Unit :=
     match Command.parse line with
-    | some c => run c
-    | none => badLine line
+    | .ok c => run c
+    | .error message => emit (LineOf.usageArguments message)
 
 end Tazuna.Cli
 

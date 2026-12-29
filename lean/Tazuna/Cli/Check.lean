@@ -311,7 +311,10 @@ theorem CheckedRoot.checkSpec (c : CheckedRoot) : Cli.checkSpec c.ir c.root = .o
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
   let text ← IO.FS.readFile path
   match h : checkRoot root text with
-  | .ok parts => command ⟨parts, root, text, h⟩
+  | .ok parts =>
+    if parts.spec.checked.spec.services.isEmpty then
+      emit (LineOf.usageArguments s!"the spec of {root} lists no service, so there is nothing to judge")
+    else command ⟨parts, root, text, h⟩
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
 def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option (CheckedModel c.spec)) := do

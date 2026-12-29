@@ -60,17 +60,15 @@ theorem ask_soundOf [Runnable v] (chk : Checked v)
 
 theorem cti_sound [Runnable v] (chk : Checked v)
     (senv : ServiceEnv L v lf)
-    (inp : SymInput lf senv.nT) {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (hmem : q ∈ qs)
-    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)
+    (inp : SymInput lf senv.nT) {q : Question} (hq : q ∈ questions L v senv chk coded inp)
+    (hM : ∀ a ∈ q.ask.script.tree.asserts, Holds M a)
     {s : State v} (hS : (stepAsk L v senv chk coded inp).S.val.decode (stepAsk L v senv chk coded inp).kind.tab M L lf =
       some s)
     {hc : v.caller.isStructureFree T = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv s ∧ Step.invariants s = [] ∧
       (stepAsk L v senv chk coded inp).t.val.out.Rel (stepAsk L v senv chk coded inp).kind.tab M L lf s x
         (step v s x) := by
-  rcases mem_questions hq hmem with rfl | ⟨j, g', f, hj, rfl⟩
-  · cases hg
+  obtain ⟨j, g', f, hj, rfl⟩ := mem_questions hq
   have hgj := (List.getElem?_zip_eq_some.1 hj).1
   obtain ⟨hinv, hheld, -, hrel⟩ := ask_soundOf chk senv rfl (q := (stepAsk L v senv chk coded inp).target j)
     (TermTable.Le.refl _) (goal := g'.2) (ctx := [])

@@ -12,14 +12,15 @@ Toolchain Linter
 Sha256    Linter
 Dir       Linter
 Enum      Linter
+SortOnce  Linter
 Trust     Linter
 Wire      Linter
 Ir        Linter Version Sha256 Enum Wire
 Semantics Linter Ir Enum
 Trace     Linter Ir Semantics Wire
 Smt       Linter Toolchain Sha256 Dir Ir Semantics
-Explore   Linter Ir Semantics Trace
-Cli       Linter Version Sha256 Dir Enum Wire Ir Semantics Trace Smt Explore
+Explore   Linter SortOnce Ir Semantics Trace
+Cli       Linter Version Sha256 Dir Enum SortOnce Wire Ir Semantics Trace Smt Explore
 Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
 '
 

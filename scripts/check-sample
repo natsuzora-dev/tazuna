@@ -6,18 +6,13 @@
 # Usage: scripts/check-sample <README> <spec directory> <out directory>
 # Needs a tazuna the spec's gleam.toml resolves, with TAZUNA_ENGINE set to a built engine unless it fetches one.
 set -eu
+here=$(cd "$(dirname "$0")" && pwd)
 readme=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
 cd "$2"
-commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//')
-readme_command() {
-  line=$(printf '%s\n' "$commands" | grep -x "gleam run -m tazuna -- $1" || true)
-  [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || { echo "check-sample: $readme runs no single command $1" >&2; exit 1; }
-  echo "$line"
-}
-check=$(readme_command 'check [a-z_]*')
-explore=$(readme_command 'explore [a-z_]*\( .*\)\{0,1\}')
+check=$("$here/readme-command" "$readme" 'gleam run -m tazuna -- check [a-z_]*')
+explore=$("$here/readme-command" "$readme" 'gleam run -m tazuna -- explore [a-z_]*\( .*\)\{0,1\}')
 examples=examples/generated
 kept=$(mktemp -d)
 restore() {

@@ -1,9 +1,8 @@
 #!/bin/sh
 # Runs a bench spec as a user runs it and reports each run's wall time: check, prove from an empty cache and again from
 # the cache, and explore from prove's cache. It fails (exit 1) only on a run that exits 3, 4 or 5: wall time differs by
-# machine, so test/bench/engine-instructions is what holds the engine to a speed. A `seconds` file in the spec's
-# directory gives reference wall times, one `<run> <number>` per line, printed beside the measured ones; a line of
-# another form exits 3. It also prints the prove cache's answers and size, and the kinds of the lines explore printed.
+# machine, so test/bench/engine-instructions is what holds the engine to a speed. It also prints the
+# prove cache's answers and size, and the kinds of the lines explore printed.
 # Usage: test/bench/wall-times <spec directory, e.g. shop> [jobs, default 4]
 # Needs the engine and the launcher built (scripts/check builds both) and z3 beside the engine (scripts/z3).
 set -eu
@@ -23,8 +22,7 @@ run() {
   code=0
   (cd "$work" && TAZUNA_ENGINE="$repo/lean/.lake/build/bin/tazuna-engine" \
     /usr/bin/time -p erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" >"$name.jsonl" 2>"$name.time") || code=$?
-  sed -n 's/^real //p' "$work/$name.time" >"$work/$name.seconds"
-  printf '%s: exit %s, %s s\n' "$name" "$code" "$(cat "$work/$name.seconds")"
+  printf '%s: exit %s, %s s\n' "$name" "$code" "$(sed -n 's/^real //p' "$work/$name.time")"
   case $code in 3 | 4 | 5)
     cat "$work/$name.jsonl"
     exit 1
@@ -38,18 +36,6 @@ printf 'prove cache: %s answers, %s\n' "$(find "$cache" -name '*.answer' | wc -l
 run prove.cached prove m --model model --jobs "$jobs"
 run explore explore m --model model --jobs "$jobs"
 
-if [ -f "$spec/seconds" ]; then
-  while read -r name reference rest; do
-    case $name in '' | '#'*) continue ;; esac
-    # Each run above leaves its wall time in <run>.seconds, so a name with no such file names no run.
-    case $reference:$rest in : | *[!0-9]*: | ?*:?*) bad=1 ;; *) bad=0 ;; esac
-    if [ "$bad" = 1 ] || [ ! -f "$work/$name.seconds" ]; then
-      echo "seconds line '$name $reference $rest' is not <run> <number>" >&2
-      exit 3
-    fi
-    printf '%s: %s s (reference %s)\n' "$name" "$(cat "$work/$name.seconds")" "$reference"
-  done <"$spec/seconds"
-fi
 echo 'explore kinds:'
 # Each assumes entry has a kind too, so the field goes before counting the lines' own.
 sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/explore.jsonl" | grep -o '"kind":"[^"]*"' | sort | uniq -c

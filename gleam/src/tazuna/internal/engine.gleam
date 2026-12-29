@@ -179,7 +179,7 @@ fn pinned(
   sha256: String,
   advice: String,
 ) -> Result(Nil, String) {
-  let sha = sha256_hex(bits)
+  let sha = dir.sha256(bits)
   use <- bool.guard(sha == sha256, Ok(Nil))
   Error(
     what
@@ -224,9 +224,6 @@ fn application_version() -> Result(String, String)
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)
-
-@external(erlang, "tazuna_launch_ffi", "sha256_hex")
-fn sha256_hex(bits: BitArray) -> String
 
 @external(erlang, "tazuna_launch_ffi", "gunzip")
 fn gunzip(bits: BitArray) -> Result(BitArray, String)

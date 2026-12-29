@@ -32,7 +32,7 @@ fn root(target: WriteTarget) -> String {
 /// name is.
 pub fn ir(root: String) -> List(String) {
   [
-    digest(bit_array.from_string(root), protocol.digest_length)
+    string.slice(sha256(bit_array.from_string(root)), 0, protocol.digest_length)
     <> protocol.ir_suffix,
   ]
 }
@@ -202,8 +202,13 @@ fn write_new(path: String, bits: BitArray) -> Result(Nil, String)
 @external(erlang, "tazuna_dir_ffi", "random_hex")
 fn random_hex(digits: Int) -> String
 
-@external(erlang, "tazuna_dir_ffi", "digest")
-fn digest(bits: BitArray, digits: Int) -> String
+/// The SHA-256 of the bits, in lower-case hex digits.
+pub fn sha256(bits: BitArray) -> String {
+  sha256_hex(bits)
+}
+
+@external(erlang, "tazuna_dir_ffi", "sha256_hex")
+fn sha256_hex(bits: BitArray) -> String
 
 /// The system as Erlang names it, as the toolchain file writes it for each
 /// platform.

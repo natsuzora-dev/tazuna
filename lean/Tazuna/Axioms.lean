@@ -86,8 +86,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.faults_targeted,
-    ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff, ``Tazuna.Smt.questions_script,
-    ``Tazuna.Smt.QuestionEnv.request_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
+    ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff,
+    ``Tazuna.Smt.QuestionEnv.boundRequest_posed, ``Tazuna.Smt.QuestionEnv.targetRequest_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
     ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts,
     ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]

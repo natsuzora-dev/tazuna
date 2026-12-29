@@ -813,7 +813,7 @@ theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {in
         Key.wire o.id ∈ (expects v x' responseTo r').flatMap (Expect.keys v) := by
   subst hw
   obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hx hrs hans (hwr := hwr) rfl
-  exact ⟨_, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
+  exact ⟨_, Recording.lines_step _ _ _, rfl, rfl, o1, lw1, in1, g1, g2⟩
 
 theorem dec_same {t : Ty} (hc : t.comparable T = true) {name : IdV → Option String}
     {lookup : String → Option IdV} (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
@@ -1397,7 +1397,7 @@ theorem traceOf_reads [Runnable v] (chk : Ir.Checked v) (ho : v.Equivariant) {xs
   have hsim : Sim ({ state := State.init v } : Recording v) (State.init v) [] :=
     ⟨⟨PartialBinding.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ _ [] hsim hkn hnf
-  simp only [List.nil_append] at hL
+  simp only [Recording.lines, List.reverse_nil, List.flatten_nil, List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this
   exact this

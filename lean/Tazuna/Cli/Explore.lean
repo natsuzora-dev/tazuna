@@ -116,10 +116,10 @@ structure ExploredService (c : CheckedSpec T W) where
 def ProvedTarget.open (t : ProvedTarget v) : Bool := t.end?.any (·.verdict.open)
 
 /-- Every fault a step ends in is of a target of the service, so no fault a walk meets goes without a line. -/
-theorem faults_targeted {c : CheckedSpec T W} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services) (s : State sr.sv.v)
+theorem faults_targeted {c : CheckedSpec T W} (sr : ServiceTargets c) (s : State sr.sv.v)
     (x : Input sr.sv.v) {f : Fault} (hf : (step sr.sv.v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, ∃ t ∈ sr.targets, t.target = .fault a :=
-  fun a ha => p.faults sr hsr a (faultTargets_cover_runnable s x f hf a ha)
+  fun a ha => sr.faults a (faultTargets_cover_runnable s x f hf a ha)
 
 /-! ## The last run's examples -/
 
@@ -135,8 +135,8 @@ def inputsAgain (chk : Ir.Checked v) : (run : Recording v) → PendingInv run.st
         (x :: ·) <$> inputsAgain chk (run.input chk hinv x hx) (step_inv run.state hinv x) lines
       else some [x]
 
-/-- The run in the target's file from an earlier run, where it still shows the target and every state before its last step
-is within the limits, as in a run the walk finds. -/
+/-- The run in the target's file from an earlier run, where it still shows the target, every state before its last step is
+within the limits and every input within the written bounds, as in a run the walk finds. -/
 def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (l : Limits) (t : Aimed sv.v) :
     IO (Option (Found (c.checked sv.v sv.mem) t)) := do
   let v := sv.v
@@ -146,7 +146,7 @@ def exampleOf {c : CheckedSpec T W} (sv : CheckedService c) (l : Limits) (t : Ai
     let (of, lines) ← (readTrace c.spec text).toOption
     guard (of.1.name == v.name)
     let run ← inputsAgain chk { state := State.init v } init_inv (lines.map (·.2))
-    guard (lastAttempt l (Node.init v) run).isSome
+    guard (run.all l.written.input && (lastAttempt l (Node.init v) run).isSome)
     (Found.of chk t run).toOption
 
 /-- The service's targets, each explore is to look for with its example where that still shows it. -/
@@ -188,9 +188,9 @@ def exploreService (r : Session) (ws : Workers r.checked) (sv : CheckedService r
       return ({ t.toAimed with proof := p, explored := ← explored t.toAimed example? p } : ExploredTarget chk)
     return (walk.turns, ⟨sv, ends⟩)
 
-def exploreStage (r : Session) (p : Proven r.spec.checked) : CliM (Option (List (ExploredService r.spec.checked))) := do
+def exploreStage (r : Session) (proved : List (ServiceTargets r.spec.checked)) : CliM (Option (List (ExploredService r.spec.checked))) := do
   let ws ← Workers.start r.checked r.opts.jobs
-  let walks ← (p.services.filter (·.targets.any (·.end?.isSome))).mapM fun sr => do
+  let walks ← (proved.filter (·.targets.any (·.end?.isSome))).mapM fun sr => do
     let g := Ground.of sr.sv.v sr.sv.L.written (r.cm.scope sr.sv.v sr.sv.mem).1
     let targets ← withExamples sr g.limits
     return (g.values, ← BaseIO.asTask (prio := .dedicated) (exploreService r ws sr.sv targets g))

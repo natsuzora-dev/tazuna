@@ -486,15 +486,11 @@ def addVar (ty : Ty) (srt : SmtSort) : TypedScript := { q with tys := q.tys ++ [
 
 end TypedScript
 
-inductive KindRequest where
-  | bound
-  | target (j : Nat)
-
-structure Question (L : Layout T) (v : ServiceV T) (lf : LayoutFacts v) (n : Nat) where
-  input : SymInput lf n
-  target : Option FaultTarget
-  /-- Which of the step's questions it is (`QuestionEnv.script`). -/
-  request : KindRequest
+/-- A step's question about a fault target. -/
+structure Question where
+  target : FaultTarget
+  /-- The target's place among the step's (`QuestionEnv.target`). -/
+  place : Nat
   ask : TypedScript
   goalFalse : Bool
 
@@ -879,11 +875,6 @@ def target (j : Nat) : TypedScript :=
       · obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hx
         exact q.kind.val.valid_goals p (List.mem_of_getElem? hp)⟩⟩
 
-/-- The step's question that `r` names. -/
-def script : KindRequest → TypedScript
-  | .bound => q.bound
-  | .target j => q.target j
-
 /-- What the step's questions share: the facts that each of its two contexts says. -/
 structure Shared where
   sorts : Thunk {σ : Sorts // σ = .of q.datatypes q.vars}
@@ -957,17 +948,22 @@ def Solver.recallStages (s : Solver) (r : Request) : IO (Option Answer) :=
 namespace QuestionEnv
 variable (q : QuestionEnv)
 
-/-- The step's question that `r` names, as it is asked. -/
-def request (header : List String) (S : q.Shared) : KindRequest → Request
-  | .bound => .of header S.bound q.bound [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
-  | .target j => .of header S.targets (q.target j) [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
+/-- The bound question, as it is asked. -/
+def boundRequest (header : List String) (S : q.Shared) : Request :=
+  .of header S.bound q.bound [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
+
+/-- The question of the `j`th target's goal, as it is asked. -/
+def targetRequest (header : List String) (S : q.Shared) (j : Nat) : Request :=
+  .of header S.targets (q.target j) [] _ (.refl _) ⟨rfl, (List.append_nil _).symm, rfl⟩
 
 /-- The question of the goal `r`, as it is asked. -/
 def goalRequest (header : List String) (S : q.Shared) (r : Build q.kind.tab (TmIn · .bool)) : Request :=
   .of header S.targets (q.ask r) [] [r.val.tm] r.le
     ⟨rfl, (List.append_nil _).symm, by simp [ask, askWith]⟩
 
-theorem request_posed (header : List String) (S : q.Shared) (r : KindRequest) : (q.request header S r).posed = q.script r := by cases r <;> rfl
+theorem boundRequest_posed (header : List String) (S : q.Shared) : (q.boundRequest header S).posed = q.bound := rfl
+
+theorem targetRequest_posed (header : List String) (S : q.Shared) (j : Nat) : (q.targetRequest header S j).posed = q.target j := rfl
 
 theorem goalRequest_posed (header : List String) (S : q.Shared) (r : Build q.kind.tab (TmIn · .bool)) :
     (q.goalRequest header S r).posed = q.ask r := rfl
@@ -1000,15 +996,12 @@ section
 variable (L : Layout T) (v : ServiceV T) {lf : LayoutFacts v}
     (senv : ServiceEnv L v lf)
 
-def questionsOf (inp : SymInput lf senv.nT) (a : StepAsk L v lf inp.kind) :
-    List FaultTarget × List (Question L v lf senv.nT) :=
-  (a.kind.val.goals.map (·.1), ⟨inp, none, .bound, a.script .bound, false⟩ ::
-    (a.kind.val.goals.zip a.kind.falses).mapIdx fun j (g, f) => ⟨inp, some g.1, .target j, a.script (.target j), f⟩)
+def questionsOf {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v} {k : StepKind v} (a : StepAsk L v lf k) : List Question :=
+  (a.kind.val.goals.zip a.kind.falses).mapIdx fun j (g, f) => ⟨g.1, j, a.target j, f⟩
 
-/-- Each step question of the input `inp`, its nodes built in a fork of the service's table. -/
-def questions [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
-    List FaultTarget × List (Question L v lf senv.nT) :=
-  questionsOf L v senv inp (stepAsk L v senv chk coded inp)
+/-- Each question about a target of the input `inp`'s step, its nodes built in a fork of the service's table. -/
+def questions [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) : List Question :=
+  questionsOf (stepAsk L v senv chk coded inp)
 
 theorem stepAsk_fields [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
     (stepAsk L v senv chk coded inp).datatypes = senv.datatypes ∧
@@ -1028,59 +1021,31 @@ theorem stepAsk_le [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp
     senv.tab.Le (stepAsk L v senv chk coded inp).kind.tab :=
   (TermTable.le_fork _).trans (kindNodes L v senv chk coded inp (TermTable.le_fork _)).le
 
-variable {L v senv} in
-theorem mem_questions [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) {q : Question L v lf senv.nT} (h : q ∈ qs) :
-    q = ⟨inp, none, .bound, (stepAsk L v senv chk coded inp).script .bound, false⟩ ∨
-      ∃ j g f, ((stepAsk L v senv chk coded inp).kind.val.goals.zip (stepAsk L v senv chk coded inp).kind.falses)[j]? =
-          some (g, f) ∧
-        q = ⟨inp, some g.1, .target j, (stepAsk L v senv chk coded inp).script (.target j), f⟩ := by
-  simp only [questions, questionsOf, Prod.mk.injEq] at hq
-  obtain ⟨-, rfl⟩ := hq
-  rcases List.mem_cons.1 h with rfl | h
-  · exact .inl rfl
-  · obtain ⟨j, hj, he⟩ := List.mem_mapIdx.1 h
-    exact .inr ⟨j, _, _, List.getElem?_eq_getElem hj, he.symm⟩
+theorem stepAsk_dts [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
+    L.datatypes? lf.table = some (stepAsk L v senv chk coded inp).datatypes := senv.hdatatypes
 
-variable {L v senv} in
-/-- Each of a step's questions is the one its request names. -/
-theorem questions_script [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.ask = (stepAsk L v senv chk coded inp).script q.request := by
-  intro q hq'
-  rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> rfl
-
-variable {L v senv} in
-theorem questions_ask [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∀ q ∈ qs, q.ask.datatypes = senv.datatypes ∧ q.ask.tys = stateTys v ++ inp.tys ∧
-      q.ask.vars = stateSorts lf coded ++ inp.kind.sorts senv.inputs := by
-  intro q hq'
-  rcases mem_questions hq hq' with rfl | ⟨j, g, f, -, rfl⟩ <;> exact stepAsk_fields L v senv chk coded inp
-
-variable {L v senv} in
-theorem questions_dts [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, L.datatypes? lf.table = some q.ask.datatypes :=
-  fun q hq' => (questions_ask hq q hq').1 ▸ senv.hdatatypes
-
-variable {L v senv} in
-theorem questions_vars [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
-  intro q hq'
-  obtain ⟨-, ht, hv⟩ := questions_ask hq q hq'
+theorem stepAsk_vars [Runnable v] (chk : Checked v) (coded : StateCoded L lf) (inp : SymInput lf senv.nT) :
+    (stepAsk L v senv chk coded inp).tys.mapM L.sort? = some (stepAsk L v senv chk coded inp).vars := by
+  obtain ⟨-, ht, hv⟩ := stepAsk_fields L v senv chk coded inp
   rw [ht, hv, List.mapM_append, stateSorts_eq, show inp.tys.mapM L.sort? = _ from inp.kind.sorts_eq senv.inputs]
   rfl
 
 variable {L v senv} in
-theorem questions_tys [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)}
-    (hq : questions L v senv chk coded inp = (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v ++ inp.tys :=
-  fun q hq' => (questions_ask hq q hq').2.1
+theorem mem_questions [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT}
+    {q : Question} (h : q ∈ questions L v senv chk coded inp) :
+    ∃ j g f, ((stepAsk L v senv chk coded inp).kind.val.goals.zip (stepAsk L v senv chk coded inp).kind.falses)[j]? =
+        some (g, f) ∧
+      q = ⟨g.1, j, (stepAsk L v senv chk coded inp).target j, f⟩ :=
+  let ⟨j, hj, he⟩ := List.mem_mapIdx.1 h
+  ⟨j, _, _, List.getElem?_eq_getElem hj, he.symm⟩
+
+variable {L v senv} in
+/-- Each question about a target is the one its place names. -/
+theorem questions_script [Runnable v] {chk : Checked v} {coded : StateCoded L lf} {inp : SymInput lf senv.nT} :
+    ∀ q ∈ questions L v senv chk coded inp, q.ask = (stepAsk L v senv chk coded inp).target q.place := by
+  intro q hq
+  obtain ⟨j, g, f, -, rfl⟩ := mem_questions hq
+  rfl
 
 end
 

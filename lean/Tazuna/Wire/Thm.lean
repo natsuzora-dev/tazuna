@@ -593,8 +593,6 @@ abbrev CanonicalWire := { w : Wire // w.Canonical }
 
 namespace CanonicalWire
 
-def null : CanonicalWire := ⟨.null, trivial⟩
-
 def num (n : Int) : CanonicalWire := ⟨.num n, trivial⟩
 
 def str (s : String) : CanonicalWire := ⟨.str s, trivial⟩

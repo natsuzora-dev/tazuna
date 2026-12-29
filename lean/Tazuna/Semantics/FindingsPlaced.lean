@@ -277,49 +277,23 @@ theorem UnresolvedSpec.givenNames_placed {s : UnresolvedSpec T} (h : s.Placed W)
   · obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
     exact (h.externals e he).ref
 
-section
-variable {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → Arg} {want : Prim → Bool}
-
-theorem ExprAt.placed_primUses {Γ : List Ty} {t : Ty} (e : Expr T k Γ t) :
-    e.Placed W → ∀ u ∈ e.primUses look want, W u.ref := by
-  revert Γ t e
-  apply ExprAt.rec (motive_1 := fun _ _ e => e.Placed W → ∀ a ∈ e.primUses look want, W a.ref)
-    (motive_2 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses look want, W a.ref)
-    (motive_3 := fun _ _ es => es.Placed W → ∀ a ∈ es.primUses look want, W a.ref)
-    (motive_4 := fun _ _ p => p.Placed W → ∀ a ∈ p.primUses look want, W a.ref)
-    (motive_5 := fun _ _ _ _ _ cs => cs.Placed W → ∀ a ∈ cs.primUses look want, W a.ref)
-  case call =>
-    intro _ _ _ f args hf ha h u hu
-    simp only [ExprAt.Placed] at h
-    simp only [ExprAt.primUses] at hu
+theorem ExprAt.placed_primUses {k : Nat} {texts : Vector (Option Str) T.size} {want : Prim → Bool} {Γ : List Ty} {t : Ty}
+    (e : Expr T k Γ t) : e.Placed W → ∀ u ∈ e.collect (primUsesV texts want), W u.ref :=
+  ExprAt.placed_collect (fun e h u hu => by
+    simp only at hu
     split at hu
-    · rename_i u' hu'
-      rcases List.mem_cons.1 hu with rfl | hu
-      · unfold primUseAt at hu'
-        split at hu'
-        · split at hu' <;> cases hu'
-          exact h.1
-        · cases hu'
-      · exact ha h.2 u hu
-    · exact (List.mem_append.1 hu).elim (hf h.1 u) (ha h.2 u)
-  case prim =>
-    intro _ p args hp pl h u hu
-    simp only [ExprAt.primUses] at hu
-    split at hu
-    · cases List.mem_singleton.1 hu; exact h
-    · cases hu
-  all_goals intros
-  all_goals rename_i h a ha
-  all_goals simp only [ExprAt.Placed, ExprsAt.Placed, ItemsAt.Placed, PatchAt.Placed, ClausesAt.Placed] at h
-  all_goals simp only [ExprAt.primUses, ExprsAt.primUses, ItemsAt.primUses, PatchAt.primUses, ClausesAt.primUses,
-    List.mem_append, List.not_mem_nil] at ha
-  all_goals grind
-end
+    · cases List.mem_singleton.1 (List.mem_ite_nil_right.1 hu).2; exact h
+    · cases List.mem_singleton.1 (List.mem_ite_nil_right.1 hu).2; exact h.1
+    · cases hu) e
 
-theorem PrimUse.freshLabel?_ref {u : PrimUse} {x : String × NodeRef} (h : u.freshLabel? = some x) : x.2 = u.ref := by
-  unfold PrimUse.freshLabel? at h
-  split at h <;> cases h
-  rfl
+theorem PrimUse.label?_ref {u : PrimUse} {x : String × NodeRef} (h : u.label? = some x) : x.2 = u.ref := by
+  obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.1 h; rfl
+
+theorem unnamedRules_placed {call : NamedBy} {us : List PrimUse} (h : ∀ u ∈ us, W u.ref) : ∀ f ∈ unnamedRules call us, W f.ref := by
+  intro f hf
+  obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
+  split at hf <;> cases hf
+  exact h u hu
 
 section
 variable (h : T.code.Placed W)
@@ -332,31 +306,22 @@ theorem Program.placed_primUses {want : Prim → Bool} {among : Fin T.size → B
   · exact ExprAt.placed_primUses _ (Code.placed_body h k k.2) u hu
   · cases hu
 
-theorem Program.outsideNameRules_placed (spec : T.Global (.fn [] Ty.spec)) : ∀ f ∈ T.outsideNameRules spec, W f.ref := by
-  intro f hf
-  obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
-  have := Program.placed_primUses h u hu
-  split at hf <;> cases hf
-  exact this
+theorem Program.outsideNameRules_placed (spec : T.Global (.fn [] Ty.spec)) : ∀ f ∈ T.outsideNameRules spec, W f.ref :=
+  unnamedRules_placed (Program.placed_primUses h)
 
-theorem Program.freshNameRules_placed : ∀ f ∈ T.freshNameRules, W f.ref := by
-  intro f hf
-  obtain ⟨u, hu, hf⟩ := List.mem_filterMap.1 hf
-  have := Program.placed_primUses h u hu
-  split at hf <;> cases hf
-  exact this
+theorem Program.freshNameRules_placed : ∀ f ∈ T.freshNameRules, W f.ref := unnamedRules_placed (Program.placed_primUses h)
 
 theorem Program.freshLabels_placed : ∀ x ∈ T.freshLabels, W x.2 := by
   intro x hx
   obtain ⟨u, hu, hx⟩ := List.mem_filterMap.1 hx
-  rw [PrimUse.freshLabel?_ref hx]
+  rw [PrimUse.label?_ref hx]
   exact Program.placed_primUses h u hu
 
 theorem reachedLabels_placed {t : Ty} (f : Closure T t) : ∀ x ∈ f.row T.reachedLabels, W x.2 := by
   intro x hx
   refine Code.placed_collect (Q := fun x : String × NodeRef => W x.2) (fun e he x hx => ?_) h x (T.code.reached_sub _ f.site.found x hx)
   obtain ⟨u, hu, hx⟩ := List.mem_filterMap.1 hx
-  rw [PrimUse.freshLabel?_ref hx]
+  rw [PrimUse.label?_ref hx]
   exact ExprAt.placed_primUses e he u hu
 
 theorem freshLabelRules_placed {s : UnresolvedSpec T} : ∀ f ∈ freshLabelRules s, W f.ref := by

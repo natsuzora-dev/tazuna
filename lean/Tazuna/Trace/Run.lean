@@ -205,13 +205,20 @@ structure Recording where
   state : State v
   names : PartialBinding := {}
   requests : Nat := 0
-  lines : List Line := []
+  /-- Each step's lines, the last step's first, so that a step costs the same after a long run. -/
+  steps : List (List Line) := []
+
+variable {v} in
+def Recording.lines (run : Recording v) : List Line := run.steps.reverse.flatten
+
+theorem Recording.lines_step (steps : List (List Line)) (l : Line) (ls : List Line) :
+    ((l :: ls) :: steps).reverse.flatten = steps.reverse.flatten ++ [l] ++ ls := by simp
 
 def Recording.finish' [Runnable v] (run : Recording v) (input : Input v) (inLine : Line) (responseTo : Option String)
     (hr : (step v run.state input).Writes responseTo) : Recording v :=
   let r := step v run.state input
   let o := outLines v run.names input responseTo r hr
-  { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
+  { run with state := r.state, names := o.1, steps := (inLine :: o.2) :: run.steps }
 
 end
 

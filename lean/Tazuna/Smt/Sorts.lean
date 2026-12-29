@@ -183,11 +183,7 @@ theorem stepAsk_sorts {T : Program} {L : Layout T} {v : ServiceV T}
     [Runnable v] (chk : Checked v) {lf : LayoutFacts v}
     (hL : SortedLayout L lf.table) {senv : ServiceEnv L v lf} (coded : StateCoded L lf) {inp : SymInput lf senv.nT} :
     SortsInhabited L lf.table (stateTys v ++ inp.tys) := by
-  obtain ⟨q, hq, -, -⟩ := questions_bound (chk := chk) (coded := coded) (inp := inp) rfl
-  have ht := questions_tys rfl q hq
-  rw [← ht]
-  refine sorts_inhabited hL (questions_dts rfl q hq) (questions_vars rfl q hq) fun t ht' => .inl ?_
-  rw [ht] at ht'
+  refine sorts_inhabited hL (stepAsk_dts L v senv chk coded inp) (stepAsk_vars L v senv chk coded inp) fun t ht' => .inl ?_
   rcases List.mem_append.1 ht' with ht' | ht'
   · exact stateTys_isStructureFree lf t ht'
   · exact lf.isStructureFree_push (inp.kind.tys_within t ht') (inp.kind.tys_isStructureFree chk.callerStructureFree t ht')

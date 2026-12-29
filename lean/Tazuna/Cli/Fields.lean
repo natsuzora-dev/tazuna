@@ -1,3 +1,4 @@
+import Tazuna.SortOnce
 import Tazuna.Cli.LineOf
 
 namespace Tazuna
@@ -6,7 +7,7 @@ variable {T : Ir.Signatures}
 
 open Trace (Wire)
 
-def nameSet (ns : List String) : List String := (ns.mergeSort (· ≤ ·)).eraseDups
+def nameSet (ns : List String) : List String := sortOnce (· ≤ ·) ns
 
 def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
   let le (a b : Ir.InvariantRule) : Bool := match a.machine, b.machine with
@@ -14,7 +15,7 @@ def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
     | some _, none => false
     | none, none => a.rule ≤ b.rule
     | some m, some m' => m < m' || (m == m' && a.rule ≤ b.rule)
-  (bs.mergeSort le).eraseDups
+  sortOnce le bs
 
 end Tazuna
 
@@ -76,7 +77,7 @@ def assumed (a : Assumed) : FieldEl n 2 assumedShape :=
 /-- What a verdict assumes, each once, sorted by `Assumed.key`. -/
 def assumes (as : List Assumed) : FieldEl n 2 (.list assumedShape) :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
-  ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
+  (sortOnce (fun a b => compare a.key b.key != .gt) as).map assumed
 
 def verifyPassed (file : String) : LineOf (.verify .passed) :=
   line% (.verify .passed) { trace := file, assumes := assumes verifyAssumes }
@@ -85,15 +86,9 @@ def verifyDiffers (file : String) (line : Int) (expected actual : List Trace.Wir
   line% (.verify .differs) { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
     expected := expected.map (·.print), actual := actual.map (·.print), assumes := assumes verifyAssumes }
 
-def verifyDiffersNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
-    | .unmatched => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
-        assumes := assumes verifyAssumes }
-    | .responseBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.responseBreaks.name, by decide⟩,
-        assumes := assumes verifyAssumes }
-    | .timerNotDue => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩,
-        assumes := assumes verifyAssumes }
-    | .timerLate => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
-        assumes := assumes verifyAssumes }
+def verifyDiffersNotEnabled (file : String) (line : Int) : (w : Ir.NotEnabled) → LineOf (.verify .differs) := fun w =>
+  line% (.verify .differs) by cases w <;> rfl
+    { trace := file, line := line, cause := ⟨w.tag.name, by cases w <;> decide⟩, assumes := assumes verifyAssumes }
 
 def verifyUndecided (file : String) (line : Int) : LineOf (.verify .undecided) :=
   line% (.verify .undecided) { trace := file, line := line }
@@ -153,21 +148,25 @@ def question (s : InputStep) : FieldEl n 2 questionShape :=
   | .clock => obj% questionShape "clock" {}
   | .timer m => obj% questionShape "timer" { machine := m }
 
-/-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
-def target (t : Ir.Target) (within : Int) : FieldEl n 3 targetShape :=
+def behaviorTarget (g : Ir.BehaviorTarget) : FieldEl n 3 targetShape :=
+  match g with
+  | .accepted c => obj% targetShape "accepted" { command := c }
+  | .rejected c v => obj% targetShape "rejected" { command := c, variant := v }
+  | .invalidCallers _ q => obj% targetShape "invalidCallers" { request := q }
+  | .invalidRules _ q r => obj% targetShape "invalidRules" { request := q, rule := r }
+  | .resolved q => obj% targetShape "resolved" { query := q }
+  | .event v => obj% targetShape "event" { variant := v }
+  | .request x nm => obj% targetShape "request" { external := x, name := nm }
+
+/-- The target as a line names it. -/
+def target {v : Ir.ServiceV T} (t : Aimed v) : FieldEl n 3 targetShape :=
   match t with
-  | .fault (.invariant m r) => obj% targetShape "invariant" { machine := m, rule := r }
-  | .fault (.ensures c r) => obj% targetShape "ensures" { command := c, rule := r }
-  | .fault .cascade => obj% targetShape "cascade" {}
-  | .fault (.ownRequest c) => obj% targetShape "ownRequest" { request := c }
-  | .deadline nm => obj% targetShape "deadline" { deadline := nm, within := within }
-  | .behavior (.accepted c) => obj% targetShape "accepted" { command := c }
-  | .behavior (.rejected c v) => obj% targetShape "rejected" { command := c, variant := v }
-  | .behavior (.invalidCallers _ q) => obj% targetShape "invalidCallers" { request := q }
-  | .behavior (.invalidRules _ q r) => obj% targetShape "invalidRules" { request := q, rule := r }
-  | .behavior (.resolved q) => obj% targetShape "resolved" { query := q }
-  | .behavior (.event v) => obj% targetShape "event" { variant := v }
-  | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
+  | ⟨.fault (.invariant m r), _⟩ => obj% targetShape "invariant" { machine := m, rule := r }
+  | ⟨.fault (.ensures c r), _⟩ => obj% targetShape "ensures" { command := c, rule := r }
+  | ⟨.fault .cascade, _⟩ => obj% targetShape "cascade" {}
+  | ⟨.fault (.ownRequest c), _⟩ => obj% targetShape "ownRequest" { request := c }
+  | ⟨.deadline nm, ⟨j, _⟩⟩ => obj% targetShape "deadline" { deadline := nm, within := (v.deadlines[j].within : Int) }
+  | ⟨.behavior g, _⟩ => behaviorTarget g
 
 /-- A fault as an outcome. -/
 def faultOutcome : Ir.Fault → FieldEl n 4 outcomeShape
@@ -241,18 +240,11 @@ theorem outcome_after (o : Ending) (rest : Before) :
   | notEnabled w => cases w <;> rfl
   | _ => rfl
 
-/-- A target line's head: its service, its target, and its id, which `--only` keeps it by. -/
-structure Aim where
-  service : String
-  target : Ir.Target
-  /-- The deadline's time limit, for a deadline target; no other target reads it. -/
-  within : Int
-  id : String
-
 def scope {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) : FieldEl n 4 scopeShape :=
   obj% scopeShape { model := model, bounds := bounds b }
 
-/-- What the inputs of explore and generate took at any state: of each type that a field of an input of `v` has. -/
+/-- What the inputs of explore and generate take their values from at any state: of each type that a field of an input of
+`v` has. -/
 def values (tried : Explore.InputValues) (v : Ir.ServiceV T) : FieldEl n 3 (LineField.spec .values).shape :=
   let types := (Explore.inputTypes v).flatMap (Explore.tysIn T.toTypeTable)
   let of {α : Type} (t : Ir.Ty) (xs : List α) : List α := if types.contains t then xs else []
@@ -285,7 +277,7 @@ structure Combinations where
 
 def combinations (cs : List Combinations) : FieldEl n 4 combinationsShape :=
   cs.map fun c => obj% (Shape.obj (Shape.slotsAt combinationsShape none)) { inputKind := inputKind c.kind,
-    shows := c.shows.map fun g => target (.behavior g) 0,
+    shows := c.shows.map fun g => behaviorTarget g,
     previous := c.previous.map fun (before, times) => obj% (LineField.spec .previous).shape
       { inputKind := before.map inputKind, times := times.map fun (t : Nat) => (t : Int) } }
 
@@ -300,7 +292,7 @@ def generateWritten {d : Ir.Ty} (model : String) (b : Ir.BoundsV T Nat d) (tried
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
 @[reducible] def _root_.Tazuna.Ir.Target.MetFault : Ir.Target → Type
   | .fault _ => Ir.Fault
-  | _ => Unit
+  | .deadline _ | .behavior _ => Unit
 
 /-- Why a question has no answer: the solver gave up, or Lean did not take its model. -/
 inductive Undecided where
@@ -320,12 +312,16 @@ structure Cex where
 def breakPart (p : Ir.DeadlineV.Part) : {t // t ∈ Ir.DeadlineV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
+/-- How a step breaks a deadline: the trigger whose due time it lets go, where that is waiting, and the parts it
+breaks. -/
+structure DeadlineBroken where
+  trigger? : Option Trace.CanonicalWire
+  parts : {ps : List Ir.DeadlineV.Part // ps ≠ []}
+
 /-- Why prove did not settle a target. -/
 inductive Open where
-  /-- A counterexample to induction at the question `step` of the input kind, and for a deadline the trigger whose
-  due time the step lets go, where it is waiting, and the parts it breaks. -/
-  | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
-    (breaks : Option (List Ir.DeadlineV.Part))
+  /-- A counterexample to induction at the question `step` of the input kind. -/
+  | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (deadline? : Option DeadlineBroken)
   | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
   | noAnswer (cause : Smt.Unknown)
   | unread (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
@@ -342,14 +338,16 @@ def Undecided.whole : Undecided → Open
 
 def openEntry (o : Open) : FieldEl n 5 openShape :=
   match o with
-  | .notInductive kind st c trigger breaks =>
+  | .notInductive kind st c deadline? =>
     match ho : c.outcome.settles with
     | true => obj% openShape "notInductive" by (refine (outcome_after _ _).trans ?_; simp [ho])
       { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
-        after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
+        after := c.after ho, out := c.out, trigger := deadline?.bind (·.trigger?),
+        breaks := deadline?.map (·.parts.1.map breakPart) }
     | false => obj% openShape "notInductive" by (refine (outcome_after _ _).trans ?_; simp [ho])
       { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
-        out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
+        out := c.out, trigger := deadline?.bind (·.trigger?),
+        breaks := deadline?.map (·.parts.1.map breakPart) }
   | .noAnswerAtStep kind st c => obj% openShape "noAnswerAtStep"
       { inputKind := inputKind kind, question := question st, cause := ⟨c.name, by cases c <;> decide⟩ }
   | .noAnswer c => obj% openShape "noAnswer"
@@ -357,37 +355,37 @@ def openEntry (o : Open) : FieldEl n 5 openShape :=
   | .unread at_ g => obj% openShape "unread"
       { inputKind := at_.map (inputKind ·.1), question := at_.map (question ·.2), gap := g }
 
-def holds {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) : LineOf (.target .holds) :=
-  line% (.target .holds) { service := a.service, target := target a.target a.within, id := a.id,
+def holds {v : Ir.ServiceV T} {d : Ir.Ty} (t : Aimed v) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) : LineOf (.target .holds) :=
+  line% (.target .holds) { service := v.name, target := target t, id := targetId v t.target,
     scope := scope model b, assumes := assumes as }
 
-def unreachable {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) :
+def unreachable {v : Ir.ServiceV T} {d : Ir.Ty} (t : Aimed v) (model : String) (b : Ir.BoundsV T Nat d) (as : List Assumed) :
     LineOf (.target .unreachable) :=
-  line% (.target .unreachable) { service := a.service, target := target a.target a.within, id := a.id,
+  line% (.target .unreachable) { service := v.name, target := target t, id := targetId v t.target,
     scope := scope model b, assumes := assumes as }
 
-def notFound {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (turns : Option Nat) :
+def notFound {v : Ir.ServiceV T} {d : Ir.Ty} (t : Aimed v) (model : String) (b : Ir.BoundsV T Nat d) (turns : Option Nat) :
     LineOf (.target .notFound) :=
-  line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
+  line% (.target .notFound) { service := v.name, target := target t, id := targetId v t.target,
     scope := scope model b, turns := turns.map fun (n : Nat) => (n : Int) }
 
-def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV T Nat d) (os : List (Open))
+def undecided {v : Ir.ServiceV T} {d : Ir.Ty} (t : Aimed v) (model : String) (b : Ir.BoundsV T Nat d) (os : List (Open))
     (turns : Option Nat) : LineOf (.target .undecided) :=
-  line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
+  line% (.target .undecided) { service := v.name, target := target t, id := targetId v t.target,
     scope := scope model b, «open» := os.map openEntry, turns := turns.map fun (n : Nat) => (n : Int) }
 
 /-- The line of a run explore found of the target: for a property, which it breaks, with the fault its last step
 ends in for a target a fault breaks; for an output kind, which it reaches. -/
-def found (a : Aim) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
-    LineOf (.target (if a.target.breakable then .violated else .reached)) :=
-  match a, fault with
-  | ⟨service, .behavior g, within, id⟩, () => line% (.target .reached) { service := service,
-      target := target (.behavior g) within, id := id, trace := trace, steps := (steps : Int) }
-  | ⟨service, .fault g, within, id⟩, f => line% (.target .violated) by cases g <;> rfl
-      { service := service, target := target (.fault g) within, id := id, trace := trace,
+def found {v : Ir.ServiceV T} (t : Aimed v) (trace : String) (steps : Nat) (fault : t.target.MetFault) :
+    LineOf (.target (if t.target.breakable then .violated else .reached)) :=
+  match t, fault with
+  | ⟨.behavior g, o⟩, () => line% (.target .reached) { service := v.name, target := target ⟨.behavior g, o⟩,
+      id := targetId v (.behavior g), trace := trace, steps := (steps : Int) }
+  | ⟨.fault g, o⟩, f => line% (.target .violated) by cases g <;> rfl
+      { service := v.name, target := target ⟨.fault g, o⟩, id := targetId v (.fault g), trace := trace,
         steps := (steps : Int), outcome := faultOutcome f }
-  | ⟨service, .deadline n, within, id⟩, () => line% (.target .violated) { service := service,
-      target := target (.deadline n) within, id := id, trace := trace, steps := (steps : Int) }
+  | ⟨.deadline n, ⟨j, h⟩⟩, () => line% (.target .violated) { service := v.name, target := target ⟨.deadline n, ⟨j, h⟩⟩,
+      id := targetId v (.deadline n), trace := trace, steps := (steps : Int) }
 
 end Tazuna.LineOf
 

@@ -128,7 +128,7 @@ The table below says what to do on each kind of line.
 | `Verify.undecided` | `traceFile` | Record a shorter trace, or fewer ids that a line can hold in any order. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |
-| `Target.undecided` | `target` | Run `explore`, if `turns` is absent. For each entry of `open`: state an invariant, or shrink the bounds. |
+| `Target.undecided` | `target` | Run `explore` if `turns` is absent. If `open` shows a number the code never writes, add it to `values` and rerun. Else state an invariant or shrink the bounds. |
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
 | `Target.notFound` | `target` | Run `explore`, if `turns` is absent. Else nothing, if no run is meant to show it; or fix the behavior, or give explore more `values`. |

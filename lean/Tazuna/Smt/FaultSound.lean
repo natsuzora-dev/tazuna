@@ -401,17 +401,8 @@ def BoundObligation (L : Layout T) (v : ServiceV T) [Runnable v]
     (inp : SymInput lf senv.nT) : Prop :=
   Unsat L lf.table (stepAsk L v senv chk coded inp).bound ∨ F
 
-theorem questions_bound [Runnable v] {chk : Checked v}
-    {senv : ServiceEnv L v lf} {inp : SymInput lf senv.nT}
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs)) :
-    ∃ q ∈ qs, q.target = none ∧ q.goalFalse = false ∧ q.ask = (stepAsk L v senv chk coded inp).bound := by
-  simp only [questions] at hq
-  obtain ⟨-, rfl⟩ := hq
-  exact ⟨_, List.mem_cons_self .., rfl, rfl, rfl⟩
-
 theorem question_fault [Runnable v] (chk : Checked v)
     (senv : ServiceEnv L v lf) (inp : SymInput lf senv.nT)
-    {gs : List FaultTarget} {qs : List (Question L v lf senv.nT)} (hq : questions L v senv chk coded inp = (gs, qs))
     {a : StepAsk L v lf inp.kind} (ha : stepAsk L v senv chk coded inp = a)
     {s : State v} (hS : a.S.val.decode a.kind.tab M L lf = some s)
     (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
@@ -420,7 +411,7 @@ theorem question_fault [Runnable v] (chk : Checked v)
     (hcase : a.t.val.out.Hit a.kind.tab M) (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : a.bound.Refuted M ∨ StepFits L v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
-    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → q.ask.Refuted M) :
+    (hun : ∀ q ∈ questions L v senv chk coded inp, q.target = g0 → q.ask.Refuted M) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hsupp hkeys hheld hx hcase hsb hxb hb
@@ -432,15 +423,11 @@ theorem question_fault [Runnable v] (chk : Checked v)
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
   have hjf : j < (stepAsk L v senv chk coded inp).kind.falses.length := by
     rw [KindTable.falses, TermTable.falses, List.length_map, List.length_map]; exact hj
-  have hmem : (⟨inp, some (stepAsk L v senv chk coded inp).kind.val.goals[j].1, .target j,
-      (stepAsk L v senv chk coded inp).script (.target j), (stepAsk L v senv chk coded inp).kind.falses[j]⟩ :
-        Question L v lf senv.nT) ∈ qs := by
-    simp only [questions, questionsOf] at hq
-    obtain ⟨-, rfl⟩ := hq
-    refine List.mem_cons_of_mem _ (List.mem_mapIdx.2 ⟨j, by rw [List.length_zip]; omega, ?_⟩)
-    simp only [List.getElem_zip]
+  have hmem : (⟨(stepAsk L v senv chk coded inp).kind.val.goals[j].1, j, (stepAsk L v senv chk coded inp).target j,
+      (stepAsk L v senv chk coded inp).kind.falses[j]⟩ : Question) ∈ questions L v senv chk coded inp :=
+    List.mem_mapIdx.2 ⟨j, by rw [List.length_zip]; omega, by simp only [List.getElem_zip]⟩
   refine stepAsk_goalOf chk senv rfl hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond
-    (q := (stepAsk L v senv chk coded inp).target j) (TermTable.Le.refl _) ⟨rfl, ?_⟩ (hun _ hmem ⟨_, rfl, hn⟩)
+    (q := (stepAsk L v senv chk coded inp).target j) (TermTable.Le.refl _) ⟨rfl, ?_⟩ (hun _ hmem hn)
     ((hgj M).2 hbr)
   show ((stepAsk L v senv chk coded inp).kind.val.goals[j]?.map (·.2)).toList = _
   rw [List.getElem?_eq_getElem hj]

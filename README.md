@@ -97,7 +97,7 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 ```
 
 `spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the_count_is_never_negative`.
-`model()` says how far `prove` and `explore` look, and how many tries `verify` makes.
+`model()` says how far `prove` and `explore` look.
 
 Check the structure of the spec:
 

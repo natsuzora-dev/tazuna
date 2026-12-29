@@ -458,9 +458,61 @@ theorem ProgramUses.eq {T : Program} (U : ProgramUses T) : U = T.uses := by
 def ServiceIn.sentHandles {T : Program} (U : ProgramUses T) {O N : Type} (v : ServiceIn T O N) : List HandleSite :=
   (rootFuns v).flatMap fun r => (r.2.row U.sends.1).flatMap (·.handlesIn (r.2.row U.handles.1))
 
+/-- The text the expression writes: a literal, or a constant or a function without parameters that writes one. -/
+def ExprAt.text? {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → Option Str) {Γ : List Ty} {t : Ty} : Expr T k Γ t → Option Str
+  | .str s => some s
+  | .global (t := .str) g => look g
+  | .call (.global g) .nil => look g
+  | .lam body => body.text? look
+  | _ => none
+
+def ExprsAt.texts {k : Nat} (look : {t : Ty} → T.GlobalBelow k t → Option Str) {Γ ts : List Ty} : Exprs T k Γ ts → List (Option Str)
+  | .nil => []
+  | .cons e es => e.text? look :: es.texts look
+
+def Code.texts (D : Code T) : Vector (Option Str) T.size := D.table fun e tbl => e.text? (·.row tbl)
+
+/-- A place that names a built-in: a call, with the text each argument writes, or the built-in as a value, with none. -/
+structure PrimUse where
+  texts : List (Option Str)
+  ref : NodeRef
+
+/-- The name that `outside_id` and `fresh` take, both as their last argument. -/
+def PrimUse.name? (u : PrimUse) : Option Str := u.texts.getLast?.join
+
+abbrev primUsesV {k : Nat} (texts : Vector (Option Str) T.size) (want : Prim → Bool) : Visit T k PrimUse where
+  own
+    | .prim p _ _ pl => if want p then [⟨[], pl.ref⟩] else []
+    | .call (.prim p _ _ pl) args => if want p then [⟨args.texts (·.2.row texts), pl.ref⟩] else []
+    | _ => []
+  head
+    | .prim .., _ => false
+    | _, _ => true
+
+def Program.primUses (T : Program) (want : Prim → Bool) (among : Fin T.size → Bool) : List PrimUse :=
+  let texts := T.code.texts
+  (List.finRange T.size).flatMap fun (k : Fin T.size) =>
+    if among k then (T.code.body k k.2).collect (primUsesV texts want) else []
+
+def unnamedRules (call : NamedBy) (us : List PrimUse) : List Finding :=
+  us.filterMap fun u => if u.name?.isSome then none else some ⟨u.ref, .nameNotLiteral call⟩
+
+/-- The built-ins only a model function reaches are not the spec's. -/
+def Program.outsideNameRules (T : Program) (spec : T.Global (.fn [] Ty.spec)) : List Finding :=
+  let reached := T.reachedFrom [⟨spec.2.place, spec.2.place_lt⟩]
+  unnamedRules .outsideId (T.primUses (· == .outsideId) (reached[·]))
+
+def Program.freshUses (T : Program) : List PrimUse := T.primUses (· == .fresh) fun _ => true
+
+def Program.freshNameRules (T : Program) : List Finding := unnamedRules .fresh T.freshUses
+
+def PrimUse.label? (u : PrimUse) : Option (String × NodeRef) := u.name?.map (·.1, u.ref)
+
+def Program.freshLabels (T : Program) : List (String × NodeRef) := T.freshUses.filterMap (·.label?)
+
 def Program.reachedLabels (T : Program) : Vector (List (String × NodeRef)) T.size :=
-  let consts := T.code.consts
-  T.code.reached fun e => (e.primUses (·.2.row consts) (· == .fresh)).filterMap (·.freshLabel?)
+  let texts := T.code.texts
+  T.code.reached fun e => (e.collect (primUsesV texts (· == .fresh))).filterMap (·.label?)
 
 /-- A label is one id of the command's run, so one call writes it. Two commands may each write the label. -/
 def freshLabelRules {T : Program} (s : UnresolvedSpec T) : List Finding :=

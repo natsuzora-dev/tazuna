@@ -311,11 +311,11 @@ def LineField.spec : LineField → FieldSpec
   | .«open» => ⟨"why prove did not settle the target, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a deadline, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
   | .scope => ⟨"the model the line rests on, and the bounds of the service's scope in it", scopeShape⟩
   | .model => ⟨"the model's name", .str⟩
-  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but goes on from no such state; every state of a run generate writes is within them)", .obj [req .maxItems, req .except]⟩
+  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but goes on from no such state; every state of a run generate writes is within them; neither counts the waiting requests, which prove holds to maxItems too)", .obj [req .maxItems, req .except]⟩
   | .maxItems => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
   | .«except» => ⟨"each bound of the scope in its order, by the field of the data or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the data", opt .machine "for a bound on a machine's instances", req .maxItems])⟩
   | .field => ⟨"a field, as the names on its path from the data, or from an input's caller or payload", .list .str⟩
-  | .values => ⟨"the values the inputs of explore and generate took, by the type of the field; half of the time a field takes a value of its type that the state holds instead. A Date also takes the state's dates, and a Duration and a time the lengths of time the service writes, which no list here shows. A list is empty where no input of the service has a field of the type", .obj [req .ints, req .strings, req .stringLengths, req .dates, req .outsideIds]⟩
+  | .values => ⟨"what the inputs of explore and generate take their values from, by the type of the field; half of the time a field takes a value of its type that the state holds instead. A Date also takes the state's dates, and a Duration and a time the lengths of time the service writes, which no list here shows. A list is empty where no input of the service has a field of the type", .obj [req .ints, req .strings, req .stringLengths, req .dates, req .outsideIds]⟩
   | .ints => ⟨"the values of every Int field", .list .int⟩
   | .strings => ⟨"the values of every String field that the service or the model writes", .list .str⟩
   | .stringLengths => ⟨"the lengths that texts were made for, in characters: every String field also took, for each, one of only `a` and one that ends in `b`", .list .int⟩
@@ -450,13 +450,10 @@ def tagsAt (slots : List Slot) : List LineField → Option (List String)
         | found => some found.flatten.eraseDups
     | .list _ | .str | .int | .wire | .schema => none
 
-/-- What is wrong with a list of slots: a field twice, or a condition whose path reaches no tag or names a tag the
-field there does not take. -/
+/-- What is wrong with a list of slots: a condition whose path reaches no tag or names a tag the field there does not
+take. A field or an arm named twice is `Slot.wellFormedAfter`'s to refuse. -/
 def slotProblems (slots : List Slot) : List String :=
-  let fields := slots.map (·.field)
-  let twice := (fields.filter fun f => (fields.filter (· == f)).length > 1).eraseDups.map
-    (s!"{·.toKey} is listed twice")
-  twice ++ slots.flatMap fun s => match s.presence with
+  slots.flatMap fun s => match s.presence with
     | .when conds => conds.flatMap fun (path, tags) =>
       let at_ := ".".intercalate (path.map (·.toKey))
       match tagsAt (slots ++ [Slot.req .tag]) path with
@@ -469,8 +466,7 @@ def problemsUnder (n : Nat) : (s : Shape) → s.Under n → List String
     have := under_obj h hs
     problemsUnder s.field.rank (LineField.spec s.field).shape (under_spec s.field)
   | .union arms, _ =>
-    (if (arms.map (·.1)).eraseDups.length != arms.length then ["a union names an arm twice"] else []) ++
-      arms.flatMap fun (_, slots) => slotProblems (Slot.req .tag :: slots)
+    arms.flatMap fun (_, slots) => slotProblems (Slot.req .tag :: slots)
   | .list s, h => problemsUnder n s h
   | .str, _ | .int, _ | .wire, _ | .schema, _ | .enum _, _ => []
 termination_by s => (n, sizeOf s)

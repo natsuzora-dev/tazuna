@@ -205,10 +205,6 @@ same valued valued-listed "a model's values in another order"
 for v in limited limited-flipped; do run "$v" "$v" explore m --model model; done
 same limited limited-flipped "a limit written the other way round and named by a constant"
 grep -q '"ints":\[-1,0,1,2,3,4\]' "$work/limited/out.jsonl" || fail "the limited case printed no values around its limit"
-# A duration's amount named by a constant reads as one a function of no arguments returns (timed-const): explore
-# spreads instants by the same lengths.
-for v in timed timed-const; do run "$v" "$v" explore m --model model; done
-same timed timed-const "a duration's amount named by a constant"
 
 # The order of declarations changes no run of explore: walked, whose cascades may go longer, prints as
 # itself reordered and with moved's edit.

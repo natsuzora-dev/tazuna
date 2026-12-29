@@ -26,7 +26,23 @@ pub const step: Int = shapes.unit
 
 pub fn spec() -> tazuna.Spec {
   let _ = kept_alternatives(Closed(1))
-  tazuna.spec(services: [], externals: [])
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
+}
+
+/// The engine judges no spec without a service.
+fn counter() -> tazuna.Service(Int) {
+  tazuna.service(
+    name: "counter",
+    initial: 0,
+    apply: fn(ctx: tazuna.ApplyContext(Int), _event: Event) { ctx.data + 1 },
+    declarations: [],
+    subscriptions: [],
+    machines: [],
+    reactions: [],
+    invariants: [tazuna.rule("counts", fn(n: Int) { n >= 0 })],
+    deadlines: [],
+    cascade_limit: 1,
+  )
 }
 
 pub fn choose(first a: Int, second _b: String) -> Int {
