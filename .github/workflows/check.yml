@@ -167,6 +167,7 @@ jobs:
       - name: The engine's instructions on explore and generate, each within 10% of its reference
         if: matrix.platform == 'linux-x64'
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq valgrind >/dev/null
           test/bench/engine-instructions shop "$ENGINE" "$RUNNER_TEMP/shop" explore --jobs 4
           test/bench/run large-shop "$ENGINE" "$RUNNER_TEMP/large-shop" generate
