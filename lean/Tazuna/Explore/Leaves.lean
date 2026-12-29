@@ -20,6 +20,26 @@ def readIn {α : Type} (read : (t : Ty) → t.den0 T → List α) (t : Ty) (x : 
   | .int, _ | .str, _ | .bool, _ | .fn .., _ | .param _, _ | .point _, _ | .span, _ | .id, _ | .dsl .., _ => []
 termination_by t.size T
 
+def mix (tag : UInt64) (parts : List UInt64) : UInt64 := parts.foldl mixHash tag
+
+/-- A hash of the value. The entries of a bag or a table count in any order, as they do for whether two are equal. -/
+def valueHash : (t : Ty) → t.den0 T → UInt64
+  | .int, n | .point _, n | .span, n => hash (show Int from n)
+  | .str, s => hash (show Str from s).1
+  | .bool, b => hash (show Bool from b)
+  | .id, i => hash (show IdV from i)
+  | .list t, xs => mix 1 (List.map (valueHash t) xs)
+  | .bag t, xs => unordered (List.map (valueHash t) xs)
+  | .table k v, x => unordered (x.1.map fun e => mix 2 [valueHash k e.1, valueHash v e.2])
+  | .tuple ts, x => mix 3 (Dens.mapMem ts x fun t _ y => valueHash t y)
+  | .adt _ _, x =>
+    let y := Alts.view (Adt.toAlts x)
+    mix y.1.val.toUInt64 (Dens.mapMem _ y.2 fun t _ z => valueHash t z)
+  | .fn .., _ | .param _, _ | .dsl .., _ => 0
+termination_by t => t.size T
+where
+  unordered (hashes : List UInt64) : UInt64 := mix hashes.length.toUInt64 [hashes.foldl (· + ·) 0]
+
 abbrev Part (T : Ir.Program) := (t : Ty) × t.den0 T
 
 def partsIn : (t : Ty) → t.den0 T → List (Part T) := readIn fun t x => [⟨t, x⟩]

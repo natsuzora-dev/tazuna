@@ -16,8 +16,6 @@ structure Row where
   value : UInt64
 deriving BEq, Ord
 
-def mix (tag : UInt64) (parts : List UInt64) : UInt64 := parts.foldl mixHash tag
-
 /-- Numbers of one bucket are alike within a shape: below 0, each of 0 to 3, 4 to 7, 8 to 15, and 16 and more. -/
 def bucket : Int → UInt64
   | .negSucc _ => 7

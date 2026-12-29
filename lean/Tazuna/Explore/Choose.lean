@@ -81,7 +81,7 @@ def firstStep : List InputKind → Random (List (Attempt v) × Option (Chosen v)
     let drawn ← match inputOfKind n d kind with
       | some input => (List.replicate most ()).mapM fun _ => input
       | none => pure []
-    let tried := (dedupBy sameInput drawn).map fun x => ⟨x, move g.limits n x⟩
+    let tried := (dedupBy (·.1 == ·.1) (drawn.map fun x => (Input.hash x, x))).map fun (_, x) => ⟨x, move g.limits n x⟩
     let options := tried.filterMap Attempt.choice
     match ← leastUsed (fun o => (outcomes kind).of o.shows) options with
     | none =>

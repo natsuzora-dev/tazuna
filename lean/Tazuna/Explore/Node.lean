@@ -203,17 +203,14 @@ def inputOfKind (n : Node v) (d : ValuesAt T) : InputKind → Gen (Input v)
     if (v.machines.get j).name != name then [] else
       ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
-def sameValue (t : Ty) : t.den0 T → t.den0 T → Bool := Ty.eqWith Dsl.base T t
-
-/-- Whether two inputs are the same; never of two whose response or key types differ. -/
-def sameInput : Input v → Input v → Bool
-  | .command i c x, .command j c' x' => if h : i = j then sameValue v.caller c c' && sameValue _ x (h ▸ x') else false
-  | .query i c x, .query j c' x' => if h : i = j then sameValue v.caller c c' && sameValue _ x (h ▸ x') else false
-  | .response n ⟨t, x⟩, .response n' ⟨t', x'⟩ => n == n' && if h : t = t' then sameValue t x (h ▸ x') else false
-  | .event i x, .event j x' => if h : i = j then sameValue _ x (h ▸ x') else false
-  | .clock n, .clock n' => n == n'
-  | .timer ⟨j, k⟩, .timer ⟨j', k'⟩ => if h : j = j' then sameValue _ k (h ▸ k') else false
-  | _, _ => false
+/-- The input by a hash, to tell drawn ones apart: two unlike inputs of one hash count as one, which can only lose a run. -/
+def Input.hash : Input v → UInt64
+  | .command i c x => mix 1 [i.1.toUInt64, valueHash v.caller c, valueHash _ x]
+  | .query i c x => mix 2 [i.1.toUInt64, valueHash v.caller c, valueHash _ x]
+  | .response n ⟨t, x⟩ => mix 3 [n.toUInt64, valueHash t x]
+  | .event i x => mix 4 [i.1.toUInt64, valueHash _ x]
+  | .clock n => mix 5 [n.toUInt64]
+  | .timer ⟨j, k⟩ => mix 6 [j.1.toUInt64, valueHash _ k]
 
 section
 variable (l : Limits)

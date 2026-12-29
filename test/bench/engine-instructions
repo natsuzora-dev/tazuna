@@ -4,13 +4,12 @@
 # show it. The counted run is the engine's own run of the command in the run directory test/bench/run left, whose run
 # through the launcher wrote the IR and filled the prove cache. The files that run wrote are deleted, since explore
 # would take its runs from them. The counted run starts no z3, so the count is the engine's work alone, and must print
-# what that run printed, so it is the same work. The CPU counts its own instructions, so the reference
-# <spec>/instructions.<command> is linux-x64's and the script runs nowhere else: a commit that moves the count by more
-# than 10% writes the count this script prints into the reference and says why in its message, a speedup too, so the
-# reference never drifts away from the engine it guards. Some GitHub runners have no instruction counter; there the
-# script warns and passes, and since the reference is absolute, a slowdown fails on the next run that has one.
+# what that run printed, so it is the same work. valgrind counts, as many CI runners have no counter of their own; it
+# takes about 30 times as long as the run. The reference <spec>/instructions.<command> is linux-x64's and the script runs
+# nowhere else: a commit that moves the count by more than 10% writes the count this script prints into the reference
+# and says why in its message, a speedup too, so the reference never drifts away from the engine it guards.
 # Usage: test/bench/engine-instructions <spec directory, e.g. shop> <engine> <run directory> <command> [<flag>...]
-# Needs linux-x64 and perf with user counting allowed.
+# Needs linux-x64 and valgrind.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 engine=$2
@@ -30,10 +29,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 code=0
-(cd "$run" && perf stat -x, -e instructions:u -o "$work/count" -- "$engine" --ir "$ir" "$command" m \
-  --model model "$@" >"$work/warm.jsonl" 2>"$work/err") || code=$?
+(cd "$run" && valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null \
+  --log-file="$work/count" "$engine" --ir "$ir" "$command" m --model model "$@" >"$work/warm.jsonl" 2>"$work/err") || code=$?
 cat "$work/err" >&2
-count=$(awk -F, '$3 == "instructions:u" { print $1 }' "$work/count")
+count=$(sed -n 's/^==[0-9]*== I *refs: *//p' "$work/count" | tr -d ,)
 case $code in 3 | 4)
   cat "$work/warm.jsonl"
   echo "engine-instructions: $command exited $code"
@@ -41,12 +40,8 @@ case $code in 3 | 4)
   ;;
 esac
 case $count in '' | *[!0-9]*)
-  if [ -z "$count" ] && grep -qx 'The instructions:u event is not supported.' "$work/err"; then
-    echo "::warning::engine-instructions: skipped the count, since this runner has no instruction counter"
-    exit 0
-  fi
   cat "$work/count"
-  echo "engine-instructions: the counter gave no instruction count"
+  echo "engine-instructions: valgrind gave no instruction count"
   exit 1
   ;;
 esac
