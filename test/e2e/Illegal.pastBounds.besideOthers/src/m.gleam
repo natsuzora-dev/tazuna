@@ -1,5 +1,6 @@
-//// The invariant calls a function picked by a value, and the initial data of both services hold three entries where
-//// the scope's bound gives the table two. One run prints all that check refuses.
+//// Both services have an invariant that calls a function picked by a value, and the initial data of `watcher` hold three
+//// entries where the scope's bound gives the table two. One run prints what check refuses in each service, and for the one
+//// past its bounds only that: the picked function of `watcher` comes out once its data are within them.
 
 import tazuna
 import tazuna/table
@@ -14,10 +15,7 @@ pub type Event {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [
-      tazuna.any_service(service("watcher", choosing())),
-      tazuna.any_service(service("viewer", [])),
-    ],
+    services: [tazuna.any_service(watcher()), tazuna.any_service(viewer())],
     externals: [],
   )
 }
@@ -25,7 +23,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
     tazuna.scope(
-      service: service("watcher", choosing()),
+      service: watcher(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: Data) { data.seen }, max_items: 2),
       ]),
@@ -36,7 +34,7 @@ pub fn model() -> tazuna.Model {
       ),
     ),
     tazuna.scope(
-      service: service("viewer", []),
+      service: viewer(),
       bounds: tazuna.bounds(max_items: 1, except: [
         tazuna.bound(of: fn(data: Data) { data.seen }, max_items: 2),
       ]),
@@ -49,24 +47,51 @@ pub fn model() -> tazuna.Model {
   ])
 }
 
-fn service(
-  name: String,
-  invariants: List(tazuna.Rule(Data)),
-) -> tazuna.Service(Data) {
-  tazuna.service(
-    name: name,
-    initial: Data(
-      seen: table.new()
+fn watcher() -> tazuna.Service(Data) {
+  service(
+    "watcher",
+    table.new()
       |> table.insert(1, 1)
       |> table.insert(2, 2)
       |> table.insert(3, 3),
-    ),
+    tazuna.rule("in_step", fn(data: Data) {
+      let step = case table.size(data.seen) > 1 {
+        True -> fn(n: Int) { n + 1 }
+        False -> fn(n: Int) { n }
+      }
+      step(0) >= 0
+    }),
+  )
+}
+
+fn viewer() -> tazuna.Service(Data) {
+  service(
+    "viewer",
+    table.new() |> table.insert(1, 1) |> table.insert(2, 2),
+    tazuna.rule("in_view", fn(data: Data) {
+      let step = case table.size(data.seen) > 1 {
+        True -> fn(n: Int) { n + 1 }
+        False -> fn(n: Int) { n }
+      }
+      step(0) >= 0
+    }),
+  )
+}
+
+fn service(
+  name: String,
+  seen: table.Table(Int, Int),
+  invariant: tazuna.Rule(Data),
+) -> tazuna.Service(Data) {
+  tazuna.service(
+    name: name,
+    initial: Data(seen: seen),
     apply: apply,
     declarations: [],
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: [invariant],
     deadlines: [],
     cascade_limit: 1,
   )
@@ -77,16 +102,4 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
     Seen(n) -> Data(seen: table.insert(data.seen, n, n))
   }
-}
-
-fn choosing() -> List(tazuna.Rule(Data)) {
-  [
-    tazuna.rule("in_step", fn(data: Data) {
-      let step = case table.size(data.seen) > 1 {
-        True -> fn(n: Int) { n + 1 }
-        False -> fn(n: Int) { n }
-      }
-      step(0) >= 0
-    }),
-  ]
 }

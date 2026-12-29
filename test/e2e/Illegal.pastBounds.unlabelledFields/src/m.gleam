@@ -1,11 +1,11 @@
-//// The initial data hold three entries where the scope's bound gives the table two: prove has no slots for the
-//// initial state, so check refuses the model.
+//// The data's fields have no labels, so each line names its field by the place, as `Illegal.valuesMissing` does. The
+//// table and the list both hold two items where `max_items` gives them one, and each has its line.
 
 import tazuna
 import tazuna/table
 
 pub type Data {
-  Data(seen: table.Table(Int, Int))
+  Data(table.Table(Int, Int), List(Int))
 }
 
 pub type Event {
@@ -24,9 +24,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, try_limit: 100_000, scopes: [
     tazuna.scope(
       service: watcher(),
-      bounds: tazuna.bounds(max_items: 1, except: [
-        tazuna.bound(of: fn(data: Data) { data.seen }, max_items: 2),
-      ]),
+      bounds: tazuna.bounds(max_items: 1, except: []),
       explore: tazuna.explore(
         advances: [],
         values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
@@ -39,12 +37,10 @@ pub fn model() -> tazuna.Model {
 fn watcher() -> tazuna.Service(Data) {
   tazuna.service(
     name: "watcher",
-    initial: Data(
-      seen: table.new()
-      |> table.insert(1, 1)
-      |> table.insert(2, 2)
-      |> table.insert(3, 3),
-    ),
+    initial: Data(table.new() |> table.insert(1, 1) |> table.insert(2, 2), [
+      1,
+      2,
+    ]),
     apply: apply,
     declarations: [tazuna.declare_command(see())],
     subscriptions: [],
@@ -57,9 +53,9 @@ fn watcher() -> tazuna.Service(Data) {
 }
 
 fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
-  let data = ctx.data
+  let Data(seen, order) = ctx.data
   case event {
-    Seen(n) -> Data(seen: table.insert(data.seen, n, n))
+    Seen(n) -> Data(table.insert(seen, n, n), order)
   }
 }
 
@@ -76,6 +72,9 @@ fn see() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in_step", fn(data: Data) { table.size(data.seen) >= 0 }),
+    tazuna.rule("in_step", fn(data: Data) {
+      let Data(seen, _) = data
+      table.size(seen) >= 0
+    }),
   ]
 }

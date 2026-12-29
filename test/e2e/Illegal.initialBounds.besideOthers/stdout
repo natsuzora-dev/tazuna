@@ -1,3 +1,0 @@
-{"col":15,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":40,"model":"model","service":"viewer"}
-{"col":18,"file":"src/m.gleam","kind":"Restricted.functionChoice","line":85,"message":"a function of type fn(Int) -> Int is picked by a value or read out of one, where the solver needs the code to fix it"}
-{"col":15,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":29,"model":"model","service":"watcher"}

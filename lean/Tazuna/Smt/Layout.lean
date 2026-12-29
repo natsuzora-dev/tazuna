@@ -18,7 +18,6 @@ inductive Unencodable where
   | builtin (name : String)
   | requestClosure
   | unsortable (t : Ty)
-  | slots (t : Ty)
 
 inductive LayoutGap where
   | type (t : Ty)

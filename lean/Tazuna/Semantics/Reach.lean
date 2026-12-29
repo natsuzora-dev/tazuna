@@ -86,7 +86,7 @@ end
 
 abbrev ServiceDecl.Placed (v : ServiceDecl T) : Prop := ServiceOf.Placed W (fun s => s) v
 
-abbrev UnresolvedService.Placed (v : UnresolvedService T) : Prop := ServiceOf.Placed W (·.toSubscriptionDecl) v.toServiceOf
+abbrev ServiceIn.Placed {O N : Type} (v : ServiceIn T O N) : Prop := ServiceOf.Placed W (·.toSubscriptionDecl) v.toServiceOf
 
 structure ExternalV.Placed (x : ExternalV T) : Prop where
   declarations : ∀ d ∈ x.declarations, W d.ref

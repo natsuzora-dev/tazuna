@@ -131,7 +131,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
     exit := .failure
     basis := .definitional (if k.byEngine then
         "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
-          whose handler definitions or service-type checks fail (`Tazuna.Cli.ServiceAt.passes`)"
+          whose handler definitions or service-type checks fail (`Tazuna.Cli.checkService`)"
       else launcher) []
     slots := [req .file, req .line, req .col, req .message]
     reporter := k.reporter
@@ -176,8 +176,10 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
       "Decide whether the initial data or the invariant is wrong, and fix that one.",
       docOf% Ir.Illegal.initialInvariant)
-    | .initialBounds => ("The initial state, a listed caller or a machine's `initial` holds more items than the scope's bounds.",
-      "Raise the bound at the line's place, or write a smaller value.", docOf% Ir.Illegal.initialBounds)
+    | .pastBounds => ("A value the spec writes, the one `role`, `name`, `field` and `position` name, holds more than \
+        `maxItems` items, the bound on it.",
+      "Write fewer items, or raise the bound in `model`: the `bound` of `field` if it has one, else `max_items`, \
+        which also bounds collections in a field's items.", docOf% Ir.Illegal.pastBounds)
     | .minimum => ("A number the spec or the model writes is below its least value.",
       "Set `number` at the line's place to `least` or more.", docOf% Ir.Illegal.minimum)
     | .scopePerService => ("A model gives a service no scope or several, or a scope to a service the spec does not \
@@ -210,7 +212,10 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
       | .rejectionType => [req .file, req .line, req .col, req .call, req .name]
       | .initialInvariant => [req .file, req .line, req .col, req .service, req .rules]
-      | .initialBounds => [req .file, req .line, req .col, req .model, req .service]
+      | .pastBounds => [req .file, req .line, req .col, req .model, req .service,
+        narrowed .role [Ir.TypeRole.data.ctorName, Ir.TypeRole.state.ctorName, Ir.TypeRole.caller.ctorName], req .name,
+        opt .field "when `role` is data and the data is of a custom type",
+        onTag .position [.role] [Ir.TypeRole.caller.ctorName], req .maxItems]
       | .minimum => [req .file, req .line, req .col, opt .model "when the model writes the number", req .number, req .value, req .least]
       | .scopePerService => [req .file, req .line, req .col, req .model, req .service, narrowed .cause ScopeCause.ctorNames]
       | .notInService | .duplicateSetting => [req .file, req .line, req .col, req .model, req .service, req .setting]

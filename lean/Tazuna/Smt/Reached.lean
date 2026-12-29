@@ -250,25 +250,30 @@ end
 def inputsFit (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
   (inputTys lf).all fun t => t.isStructureFree T && fitsAll L T L.written.maxItems t
 
-def noPending {v : ServiceV T} (lf : LayoutFacts v) : PendingVal lf := ⟨[], List.Pairwise.nil⟩
-
-def initFits (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
-  (embedState L (Step.State.init v) (noPending lf)).isSome && L.written.state (Step.State.init v)
-
-/-- Whether the initial state and the callers the commands and queries list are within the bounds. A verdict speaks only of
-inputs within them, so nothing looks at a listed caller past them. -/
-def boundsFit (L : Layout T) {v : ServiceV T} (lf : LayoutFacts v) : Bool :=
-  initFits L lf &&
-    (v.commands.flatMap (·.callers.1) ++ v.queries.flatMap (·.callers.1)).all (Ty.maxItemsOk L.written.maxItems v.caller)
-
 section
 variable {L : Layout T} {v : ServiceV T} {lf : LayoutFacts v}
     {coded : StateCoded L lf}
 
-theorem within_init (coded : StateCoded L lf) (h : initFits L lf = true) : Within L.count L.written (Step.State.init v) := by
-  simp only [initFits, Bool.and_eq_true] at h
-  obtain ⟨h1, h2, h3, h4⟩ := (embedState_iff coded (s := Step.State.init v) rfl).1 h.1
-  exact ⟨h1, h2, h3, h4, h.2⟩
+theorem machinesFit_init {S : Ty → Nat} : (ms : List (MachineV T v.data v.event)) →
+    MachinesFit S (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms : Step.Machines ms)
+  | [] => trivial
+  | _ :: ms => ⟨FitsV_table.2 ⟨Nat.zero_le _, fun _ h => nomatch h⟩, machinesFit_init ms⟩
+
+theorem within_init {sl : Slots v} (h : v.pastBounds sl.bounds = []) :
+    Within (Layout.ofService lf sl).count (Layout.ofService lf sl).written (Step.State.init v) where
+  data := ofService_count lf sl ▸ sl.data_fits h
+  machines := machinesFit_init v.machines
+  requests _ h := nomatch h
+  slots := Nat.zero_le _
+  written := by
+    have hd := v.data_within h
+    simp only [Written.state, Step.State.init, Bool.and_eq_true]
+    refine ⟨hd, ?_⟩
+    induction v.machines with
+    | nil => rfl
+    | cons m ms ih =>
+      simp only [PerMachine.ofFn, Written.instances, ih, List.all_nil, Bool.and_true]
+      unfold Written.le; split <;> simp
 
 theorem inputTy_fits (chk : Checked v) (coded : StateCoded L lf) {t : Ty} (ht : t ∈ inputTys lf) (h : t.isStructureFree T = true) (y : t.den0 T) :
     (embedV (T := T) L t (Ty.up t h y)).isSome ↔ FitsV L.count t y :=

@@ -299,9 +299,16 @@ def valuesMissing (at_ : Ir.SpecPlace) (model service : String) (kind : Ir.Input
     service := service, inputKind := inputKind kind,
     inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
 
-def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illegal .initialBounds) :=
-  line% (.illegal .initialBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
-    service := service }
+def pastBounds (at_ : Ir.SpecPlace) (model service : String) (maxItems : Nat) :
+    Ir.PastValue → LineOf (.illegal .pastBounds)
+  | .data field => line% (.illegal .pastBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
+      service := service, role := ⟨Ir.TypeRole.data.ctorName, by decide⟩, name := service, field := field.map ([·]),
+      maxItems := (maxItems : Int) }
+  | .state machine => line% (.illegal .pastBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
+      service := service, role := ⟨Ir.TypeRole.state.ctorName, by decide⟩, name := machine, maxItems := (maxItems : Int) }
+  | .caller request k => line% (.illegal .pastBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
+      service := service, role := ⟨Ir.TypeRole.caller.ctorName, by decide⟩, name := request, position := (k : Int),
+      maxItems := (maxItems : Int) }
 
 def exploreCoverage {d : Ir.Ty} (service model : String) (advances : List Int) (b : Ir.BoundsV T Nat d)
     (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (turns : Nat) :

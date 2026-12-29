@@ -1,6 +1,6 @@
 //// A query of one service and a command of the other list a caller with two roles where the scope's bound gives a list
-//// one: a caller is within the bounds as every input is, so check refuses the model for each. The two items `resolve` and
-//// `decide` write change nothing: the bound is the model's.
+//// one: a caller is within the bounds as every input is, so check refuses the model for each, and says which of the
+//// listed callers it is. The two items `resolve` and `decide` write change nothing: the bound is the model's.
 
 import tazuna
 import tazuna/bag
@@ -86,7 +86,7 @@ fn apply(_ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
 
 fn total() -> tazuna.Query(Data, Caller, Nil, Int) {
   tazuna.query(
-    callers: tazuna.outside(User(["admin", "auditor"]), []),
+    callers: tazuna.outside(User(["admin"]), [User(["admin", "auditor"])]),
     validates: [],
     resolve: fn(ctx: tazuna.QueryContext(Data, Caller, Nil)) {
       ctx.data.total + bag.size(bag.from_list(["x", "y"]))

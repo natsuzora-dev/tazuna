@@ -88,78 +88,53 @@ theorem self_canon {s : Ir.UnresolvedSpec T} (h : ∀ R, ∀ v ∈ s.services, v
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
 
-/-- A checked service's layout and environment at the bounds `b`, built once: check's lines and every later question
-of the service read these. -/
-structure ServiceAt (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data) where
-  lf : LayoutFacts v
-  L : Layout T
-  L_eq : L = Layout.ofService lf (.ofBounds lf b)
-  /-- The environment, or the gap of each handler whose body has no terms, whether or not a question calls it, and of
-  each input type the layout does not code. -/
-  built : Except (List EncodeGaps) (ServiceEnv L v lf)
-  errors_reported : ∀ g ∈ errorsOf built, g.Reportable W
-
-def ServiceAt.of (c : CheckedSpec T W) {v : ServiceV T} (hv : v ∈ c.spec.services) (b : BoundsV T Nat v.data)
-    (U : ProgramUses T) : ServiceAt c hv b :=
-  let lf := LayoutFacts.ofService (c.sound v hv) c.loaded.sound U
-  let L := Layout.ofService lf (.ofBounds lf b)
-  ⟨lf, L, rfl, ServiceEnv.of L v (c.checked v hv).termTys lf, serviceEnv_ofService (c.sound v hv) c.program (inputs_ofService c.program (c.sound v hv) lf)⟩
-
-/-- Whether check passes the service: its environment is built, so every handler whose step prove asks about has its
-terms, and its initial state and the callers it lists are within the bounds. -/
-def ServiceAt.passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
-    (s : ServiceAt c hv b) : Bool :=
-  s.built matches .ok _ && boundsFit s.L s.lf
-
-def ServiceAt.passed {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services} {b : BoundsV T Nat v.data}
-    (s : ServiceAt c hv b) (h : s.passes = true) : ServiceEnv s.L v s.lf :=
-  match hb : s.built with
-  | .ok senv => senv
-  | .error _ => False.elim (by simp [ServiceAt.passes, hb] at h)
-
-theorem ServiceAt.init_of_passes {c : CheckedSpec T W} {v : ServiceV T} {hv : v ∈ c.spec.services}
-    {b : BoundsV T Nat v.data} {s : ServiceAt c hv b} (h : s.passes = true) : initFits s.L s.lf = true :=
-  (Bool.and_eq_true _ _ ▸ (Bool.and_eq_true _ _ ▸ h).2).1
-
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
-named in `message`, at `place`, or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure
-that the spec breaks. -/
-def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV T) (model : String) (bounds place : SpecPlace) (message : String) :
+named in `message`, at `place`. -/
+def _root_.Tazuna.Smt.Unencodable.line (place : SpecPlace) (message : String) :
     Unencodable → AnyLine
   | .function _ => ⟨_, LineOf.restricted .functionChoice place message⟩
   | .equality _ => ⟨_, LineOf.restricted .incomparable place message⟩
   | .builtin _ | .requestClosure | .unsortable _ => ⟨_, LineOf.restricted .structureValue place message⟩
-  | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
 
-/-- A service of the spec with its layout and environment at its scope's bounds. -/
-abbrev BuiltService (c : CheckedSpec T W) (bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data) : Type :=
-  (x : {v // v ∈ c.spec.services}) × ServiceAt c x.2 (bounds x.1 x.2)
+abbrev Refusal := List AnyLine
 
 /-- A gap in a step's own types, which no code writes, is reported at the service's place. -/
-def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String) {v : ServiceV T}
-    (hv : v ∈ c.spec.services) (boundsAt : RefIn W) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Placed W) : List AnyLine :=
+def gapLinesOf (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) {v : ServiceV T}
+    (hv : v ∈ c.spec.services) (gs : List EncodeGap) (hgs : ∀ r ∈ gs, r.Placed W) : Refusal :=
   gs.pmap (fun r hr =>
     let gap := r.reported hr
     let ref := match gap.ref with
       | some ref => ref
-      | none => ⟨v.ref, c.placedServices v hv⟩
-    gap.lacks.line v model (placeOf boundsAt) (placeOf ref) gap.lacks.text) hgs
+      | none => ⟨v.ref, (c.placedServices v hv).ref⟩
+    gap.lacks.line (placeOf ref) gap.lacks.text) hgs
 
-/-- check's lines for what keeps each service from passing at its scope's bounds: each handler whose body prove needs
-terms for and has none, each input type the layout does not code, then an initial state or a listed caller past the
-bounds. -/
-def gapLines (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String)
-    {bounds : ∀ v ∈ c.spec.services, BoundsV T Nat v.data} (built : List (BuiltService c bounds))
-    (boundsAt : ∀ v ∈ c.spec.services, RefIn W) : List AnyLine :=
-  built.flatMap fun ⟨⟨v, hv⟩, s⟩ =>
-    (match h : s.built with
-    | .error es => gapLinesOf c placeOf model hv (boundsAt v hv) (es.flatMap EncodeGaps.toList) fun r hr => by
+/-- The service at its scope's bounds `b`, with its layout and environment, built once: check's lines and every later
+question of the service read these. Or check's lines: each value the spec writes past the bounds; where there is none, each
+handler whose body prove needs terms for and has none, whether or not a question calls it, and each input type the layout
+does not code. No environment is built for a value past the bounds, whose size only the spec limits. -/
+def checkService (c : CheckedSpec T W) (placeOf : RefIn W → SpecPlace) (model : String) (U : ProgramUses T) {v : ServiceV T} {pos : Nat}
+    (at_pos : c.spec.services[pos]? = some v) (b : BoundsV T Nat v.data) : Except Refusal (CheckedService c) :=
+  have hv := List.mem_of_getElem? at_pos
+  match hw : v.pastBounds b with
+  | x :: xs => .error ((x :: xs).pmap (fun x h => ⟨_, LineOf.pastBounds (placeOf ⟨x.ref, h⟩) model v.name x.maxItems x.value⟩)
+      fun x hx => (c.placedServices v hv).pastBounds x (hw ▸ hx))
+  | [] =>
+    let lf := LayoutFacts.ofService (c.sound v hv) c.loaded.sound U
+    let L := Layout.ofService lf (.ofBounds lf b)
+    match hb : ServiceEnv.of L v (c.checked v hv).termTys lf with
+    | .ok senv => .ok ⟨v, pos, at_pos, lf, b, L, rfl, senv, hw, inputsFit L lf, rfl⟩
+    | .error es => .error (gapLinesOf c placeOf hv (es.flatMap EncodeGaps.toList) fun r hr => by
       obtain ⟨g, hg, hr⟩ := List.mem_flatMap.1 hr
-      exact s.errors_reported g (by rw [h]; exact hg) r hr
-    | .ok _ => []) ++
-    if boundsFit s.L s.lf then [] else [⟨_, LineOf.initialBounds (placeOf (boundsAt v hv)) model v.name⟩]
+      exact serviceEnv_ofService (sl := .ofBounds lf b) (c.sound v hv) c.program hw (inputs_ofService c.program (c.sound v hv) lf) g
+        (by rw [hb]; exact hg) r hr)
 
-abbrev Refusal := List AnyLine
+/-- Every part, or the lines of each part that is refused. -/
+def Refusal.all {α : Type} : List (Except Refusal α) → Except Refusal (List α)
+  | [] => .ok []
+  | .ok a :: xs => (Refusal.all xs).map (a :: ·)
+  | .error lines :: xs => .error (lines ++ match Refusal.all xs with
+    | .error more => more
+    | .ok _ => [])
 
 /-- Two findings can be one line, as a generic function used at two types gives its own twice. -/
 def Refusal.distinct (lines : Refusal) : Refusal := lines.eraseDupsBy fun a b => (a.1.line a.2).1.print == (b.1.line b.2).1.print
@@ -191,7 +166,7 @@ private def checkedOf (places : Ir.SourceMap) (p : Ir.Loaded T) (hplaced : p.Pla
       spec := Ir.UnresolvedSpec.resolveChecked h
       placedServices := fun v hv => by
         obtain ⟨u, hu, rfl⟩ := Ir.UnresolvedSpec.mem_resolve hv
-        exact (hs.services u hu).ref
+        exact Ir.UnresolvedService.placed_resolve (hs.services u hu)
       placed := hplaced.code
       sound := fun v hv => {
         checked := Ir.check_ok p hsQ h v hv
@@ -278,25 +253,16 @@ def checkModel (s : SpecParts) (U : Ir.ProgramUses s.load.program) (name : Strin
     ⟨(found v hv).1.1.toNat, (found v hv).1.2⟩
   have hsc : ∀ v hv, (found v hv).1.1.Placed places.Writes := fun v hv =>
     hmr.scopes _ (Ir.ModelV.scopeFor_mem (found v hv).2)
-  let boundsAt : ∀ v ∈ c.spec.services, RefIn places.Writes := fun v hv => ⟨(scope v hv).1.boundsRef, (hsc v hv).boundsRef⟩
   let bounds : ∀ v ∈ c.spec.services, BoundsV s.load.program Nat v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
-  let built : List (BuiltService c bounds) :=
-    c.spec.services.attach.map fun ⟨v, hv⟩ => ⟨⟨v, hv⟩, ServiceAt.of c hv (bounds v hv) U⟩
-  if hg : built.all (·.2.passes) = true then
-    let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-      (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
-        ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
-          (fs.map fun (path, l) => (path, l.name))⟩
-    unless missing.isEmpty do throw missing
-    have hv : built.map (·.1.1) = c.spec.services := by simp [built, Function.comp_def]
-    return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm),
-      built.zipIdx.attach.map fun ⟨(⟨⟨v, hmem⟩, s⟩, i), hi⟩ =>
-        have hb := List.mk_mem_zipIdx_iff_getElem?.1 hi
-        have hx := List.mem_of_getElem? hb
-        ⟨v, i, by rw [← hv, List.getElem?_map, hb]; rfl, s.lf, bounds v hmem, s.L, s.L_eq, s.passed (List.all_eq_true.1 hg _ hx),
-          ServiceAt.init_of_passes (List.all_eq_true.1 hg _ hx), inputsFit s.L s.lf, rfl⟩⟩
-  else
-    throw (gapLines c places.at name built boundsAt)
+  let services ← Refusal.all (c.spec.services.zipIdx.attach.map fun ⟨(v, _), hi⟩ =>
+    let at_pos := List.mk_mem_zipIdx_iff_getElem?.1 hi
+    checkService c places.at name U at_pos (bounds v (List.mem_of_getElem? at_pos)))
+  let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
+    (Explore.untried (triesOf s.load.rooted.root (scope v hv).1 v) v).map fun (k, fs) =>
+      ⟨_, LineOf.valuesMissing (places.at ⟨(scope v hv).1.exploreRef, (hsc v hv).exploreRef⟩) name v.name k
+        (fs.map fun (path, l) => (path, l.name))⟩
+  unless missing.isEmpty do throw missing
+  return ⟨m.toNat, scope, Ir.ModelV.resourceLimit_pos (Ir.ModelV.floors_of_illegal hm), services⟩
 
 def checkSpec (j : Trace.Wire) (root : String) : Except Refusal SpecParts := do
   let s ← specLoadOf j root
@@ -321,13 +287,10 @@ def checkRoot (root text : String) : Except Refusal RootParts := Except.mapError
   | .error lines => throw lines
   | .ok s =>
   let U := s.load.program.uses
-  let tried : List (Except Refusal (CheckedModel s)) := s.load.rooted.models.map fun (name, m) =>
+  return ⟨j, s, ← Refusal.all (s.load.rooted.models.map fun (name, m) =>
     match h : checkModel s U name m with
     | .ok parts => .ok ⟨parts, name, m, j, root, hs, h⟩
-    | .error lines => .error lines
-  let models := tried.filterMap (·.toOption)
-  if models.length = tried.length then return ⟨j, s, models⟩
-  else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
+    | .error lines => .error lines)⟩
 
 theorem checkRoot_spec {root text : String} {p : RootParts} (h : checkRoot root text = .ok p) : checkSpec p.ir root = .ok p.spec := by
   unfold checkRoot at h
@@ -341,8 +304,8 @@ theorem checkRoot_spec {root text : String} {p : RootParts} (h : checkRoot root 
     · cases h
     · rename_i s hs
       split at h
-      · cases h; exact hs
       · cases h
+      · cases h; exact hs
 
 /-- Every subcommand that reads a spec runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot extends RootParts where

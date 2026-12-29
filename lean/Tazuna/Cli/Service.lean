@@ -40,8 +40,8 @@ structure CheckedService (c : CheckedSpec T W) where
   L : Layout T
   L_eq : L = Layout.ofService lf (.ofBounds lf b)
   senv : ServiceEnv L v lf
-  /-- The initial state is within the bounds and has an encoding at them: check refuses the model otherwise. -/
-  init : initFits L lf = true
+  /-- Every value the spec writes is within the bounds: check refuses the model otherwise. -/
+  valuesWithin : v.pastBounds b = []
   /-- Whether every input the service takes fits the bounds (`inputsFit`), read by every verdict of the service. -/
   fits : Bool
   fits_eq : fits = inputsFit L lf
@@ -54,6 +54,10 @@ instance {c : CheckedSpec T W} (s : CheckedService c) : Runnable s.v := s.sound.
 
 theorem CheckedService.coded {c : CheckedSpec T W} (s : CheckedService c) : StateCoded s.L s.lf :=
   s.L_eq ▸ stateCoded_ofService s.sound.checked s.lf
+
+theorem CheckedService.withinInit {c : CheckedSpec T W} (s : CheckedService c) :
+    Within s.L.count s.L.written (Step.State.init s.v) :=
+  s.L_eq ▸ within_init (sl := .ofBounds s.lf s.b) s.valuesWithin
 
 theorem CheckedService.initHolds {c : CheckedSpec T W} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
@@ -101,7 +105,6 @@ def _root_.Tazuna.Smt.Unencodable.text : Unencodable → String
   | .builtin n => s!"the built-in {n} builds a structure value, which the solver has no value for"
   | .requestClosure => "a function that returns requests is built as a value, which the solver has no value for"
   | .unsortable t => s!"a value of {Elab.showTy t} holds a structure value or a type variable, which the solver has no value for"
-  | .slots t => s!"a value of {Elab.showTy t} the spec writes holds more items than the scope's bounds give"
 
 def foundTrace {v : ServiceV T} [Runnable v]
     (chk : Ir.Checked v) (xs : List (Input v)) : Except String TraceFile :=

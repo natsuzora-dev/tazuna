@@ -73,7 +73,17 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 - `generate` takes their place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, and `left` only what was tried and not taken. A pair in neither never came up. Another `--seed` gives other runs.
 - `explore` without `--only` deletes the old `pairs/` directories in `examples/generated/`. With `--only` it leaves them, so delete them yourself, or your tests go on reading them.
 - `check` accepts more in the `validates` and `resolve` of a `query`: a function that a `case` or an `if` picks or that is read out of a value, such as a record's field, and a structure value such as `tazuna.bounds(...)`. prove asks nothing of a query. `check` still refuses them everywhere else in a service: in `apply`, commands, own commands, own queries, subscriptions, `on_response` functions, machines, reactions, invariants and deadlines.
-- `check` always refuses a `command` or a `query` that lists a caller with more items than `max_items`. Before, a longer list written in a function of the service, or a higher `bound` on a field of the same type, could let it pass.
+- **Breaking:** `Illegal.initialBounds` is now `Illegal.pastBounds`. It prints one line for each value that is past the bounds and says which one it is: the initial data, by the field where the data is of a custom type, a machine's `initial`, or a caller, by its place in what `outside` lists. `maxItems` is the bound the value is past. `file`, `line` and `col` are those of the service, machine, command or query that writes the value. Before, they were those of `bounds`. Before and after:
+
+  ```text
+  {"col":15,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":27,"model":"model","service":"watcher"}
+  {"col":3,"field":["seen"],"file":"src/m.gleam","kind":"Illegal.pastBounds","line":40,"maxItems":2,"model":"model","name":"watcher","role":"data","service":"watcher"}
+  ```
+
+  For a service with such a value, `check` prints only these lines. What else it refuses in that service, such as a function picked by a value in an invariant, comes out once the values are within the bounds. The other services of the spec print their lines in the same run.
+
+- `check` always refuses a machine's `initial`, or a caller that a `command` or a `query` lists, with more items than the model's bounds give. Before, a longer list written in a function of the service, or a higher `bound` on a field of the same type, could let it pass. With `max_items: 1`, `initial: Box(["a", "b"])` passed where some handler wrote a list of two. If `check` refuses such a value now, raise `max_items`, or write a shorter value.
+- A list written in a `query` no longer changes what `prove` says of the rest of the service. Before, a list of two in a query could give a step room for two items, so a verdict did not have to assume that the step stays within the bounds. That verdict now lists `stepsWithinBounds` under `assumes`. The verdict was right before too. Raise `max_items` if you want it without the assumption. After a change inside a query alone, `prove` answers from its cache.
 - tazuna owns `examples/generated_runs/` and empties it on each `generate`. Move your own files if you have any there.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
 

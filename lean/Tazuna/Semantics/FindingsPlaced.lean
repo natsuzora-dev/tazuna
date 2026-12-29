@@ -1,4 +1,5 @@
 import Tazuna.Semantics.Reach
+import Tazuna.Semantics.Bounded
 
 namespace Tazuna.Ir
 
@@ -14,6 +15,26 @@ theorem DeclaredV.Placed.written {d e c : Ty} : {x : DeclaredV T d e c} → x.Pl
   | .ownCommand _, h => CommandEntry.Placed.ref h
   | .ownQuery _, h => QueryEntry.Placed.ref h
   | .externalCommand .., h | .externalQuery .., h | .topic .., h => h
+
+theorem ServiceIn.Placed.pastBounds {O N : Type} {v : ServiceIn T O N} (h : v.Placed W) {b : BoundsV T Nat v.data} :
+    ∀ x ∈ v.pastBounds b, W x.ref := by
+  obtain ⟨⟨⟨_, _, _⟩, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
+  intro x hx
+  obtain ⟨y, hy, hx⟩ := List.mem_flatMap.1 hx
+  rcases List.mem_append.1 hy with hy | hy
+  · rcases List.mem_cons.1 hy with rfl | hy
+    · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
+      exact h.ref
+    · obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hy
+      obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
+      exact (h.machines m hm).ref
+  · obtain ⟨d, hd, hy⟩ := List.mem_flatMap.1 hy
+    have hr := (h.declarations d hd).written
+    cases d <;> first
+      | exact absurd hy List.not_mem_nil
+      | (obtain ⟨_, _, rfl⟩ := List.mem_map.1 hy
+         obtain ⟨_, -, rfl⟩ := List.mem_map.1 hx
+         exact hr)
 
 theorem UnresolvedService.Placed.lineTypesAt {v : UnresolvedService T} (h : v.Placed W) :
     ∀ x ∈ v.lineTypesAt, W x.ref := by

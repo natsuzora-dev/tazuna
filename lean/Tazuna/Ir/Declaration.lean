@@ -70,11 +70,12 @@ theorem find_of_mem {l : List Declaration} (h : Ordered (fun _ => false) l) {d :
 
 end Declaration
 
-/-- The wire keys of a variant's fields: a labelled field's label, a positional field's place. -/
-def wireKeys (ls : List (Option String)) : List String :=
-  ls.zipIdx.map fun
-    | (some l, _) => l
-    | (none, k) => toString k
+/-- The wire key of a variant's field at the place `k`: its label, or the place where it has none. -/
+def wireKey : (label : Option String) → (k : Nat) → String
+  | some l, _ => l
+  | none, k => toString k
+
+def wireKeys (ls : List (Option String)) : List String := ls.zipIdx.map fun (l, k) => wireKey l k
 
 /-- A value's wire form and the canonical order of its values rest on these being distinct. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
@@ -171,6 +172,6 @@ theorem map_mapIdx' {α β γ : Type} (g : Nat → α → β) (f : β → γ) : 
   | a :: l => by simp [List.mapIdx_cons, map_mapIdx' _ f l]
 
 theorem wireKeys_none (n : Nat) : wireKeys (List.replicate n none) = (List.range n).map toString := by
-  apply List.ext_getElem <;> simp [wireKeys]
+  apply List.ext_getElem <;> simp [wireKeys, wireKey]
 
 end Tazuna.Ir

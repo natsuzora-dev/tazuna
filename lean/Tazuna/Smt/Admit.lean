@@ -235,7 +235,7 @@ def callerTerms {c : Ty} (hc : c.isStructureFree T = true) : (callers : List (c.
 
 /-- `callerTerms`, or its gap. -/
 def callersOf {c : Ty} (hc : c.isStructureFree T = true) (callers : List (c.den0 T)) {t : TermTable} :
-    BuildE t (In (CallersOk (L := L) hc callers)) := orGap (.unencodable (.slots c)) (callerTerms L hc callers)
+    BuildE t (In (CallersOk (L := L) hc callers)) := orGap (lacks T c) (callerTerms L hc callers)
 
 theorem found_ctor_keeps {n : TypeName} {args : List Ty} (F : Found L (.adt n args))
     (v : Fin (TypeDecl.altsAt T n args).length) {t : TermTable} (as : ArgsIn t) :

@@ -114,7 +114,7 @@ The table below says what to do on each kind of line.
 | `Illegal.rejectionType` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
 | `Illegal.initialInstances` | `specPlace` | Make the initial data give the machine no key; an instance starts when an event is applied. |
 | `Illegal.initialInvariant` | `specPlace` | Decide whether the initial data or the invariant is wrong, and fix that one. |
-| `Illegal.initialBounds` | `specPlace` | Raise the bound at the line's place, or write a smaller value. |
+| `Illegal.pastBounds` | `specPlace` | Write fewer items, or raise the bound in `model`: the `bound` of `field` if it has one, else `max_items`, which also bounds collections in a field's items. |
 | `Illegal.minimum` | `specPlace` | Set `number` at the line's place to `least` or more. |
 | `Illegal.scopePerService` | `specPlace` | Give each service of the spec exactly one scope in the model's scopes. |
 | `Illegal.notInService` | `specPlace` | Name an input kind, collection or machine of the scope's service. |

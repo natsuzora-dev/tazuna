@@ -45,10 +45,10 @@ theorem requests_mem_stepTys {v : ServiceV T} {m : MachineV T v.data v.event} (h
 -- `reachSites` and `reachTys` are irreducible: elaborating a type that holds the layout
 -- (`CheckedService`) would otherwise unfold every function of the service.
 @[irreducible] def reachSites (U : ProgramUses T) (v : ServiceV T) : List (AnySite T) :=
-  (rootFuns v).flatMap (·.2.row U.sites.1)
+  (askedFuns v).flatMap (·.2.row U.sites.1)
 
 @[irreducible] def reachTys (U : ProgramUses T) (v : ServiceV T) : List Ty :=
-  (rootFuns v).flatMap fun r => r.2.Γ ++ r.2.row U.tys.1
+  (askedFuns v).flatMap fun r => r.2.Γ ++ r.2.row U.tys.1
 
 /-- The event types of the service `v` whose functions reach the sites `S`. -/
 abbrev eventTys (v : ServiceV T) (S : List (AnySite T)) : List Ty :=
@@ -109,7 +109,7 @@ def requestKinds : RequestKinds T :=
   let S := reachSites lf.uses v
   let es := eventTys v S
   RequestKinds.ordered lf (es.flatMap fun e => (externalKindsAt v.declared e S).map fun k => ⟨e, .external k⟩) ++
-    RequestKinds.ordered lf (((rootFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
+    RequestKinds.ordered lf (((askedFuns v).flatMap fun r => (r.2.row lf.uses.sends.1).flatMap
       (SendSite.kinds es (r.2.row lf.uses.sites.1) (r.2.row lf.uses.handles.1))).map fun k => ⟨k.1, .own k.2⟩)
 
 end
@@ -151,7 +151,7 @@ def Layout.ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : Layo
   let K := requestKinds lf
   { toLayoutTypes := LayoutTypes.addTys K.fields lf.table { count := sl.count } (layoutTys lf K)
     requests := K
-    written := sl.written }
+    written := sl.bounds.written }
 
 @[simp] theorem ofService_count {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) : (Layout.ofService lf sl).count = sl.count :=
   (LayoutTypes.addTys_le _ _ _ _).count

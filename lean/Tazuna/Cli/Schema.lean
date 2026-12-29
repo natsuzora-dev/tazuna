@@ -378,7 +378,8 @@ def LineField.spec : LineField → FieldSpec
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
   | .call => ⟨"the DSL call that makes the handle, machine, reaction or deadline the line is about", .enum Ir.BodyCall.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
-  | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
+  | .role => ⟨"what the type, or the value past the bounds, is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
+  | .position => ⟨"which of the callers the command or query lists, from 1", .int⟩
   | .setting => ⟨"the scope's setting: a bound, a values_for or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as advances[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩

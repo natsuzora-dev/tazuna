@@ -58,10 +58,11 @@ inductive Illegal where
   /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
   before any input, and no verdict on a run would mean anything. -/
   | initialInvariant
-  /-- The initial state, a caller a command or a query lists, or a machine's `initial` holds more items than the model's
-  bounds give it. prove and explore speak only of states and inputs within the bounds: of no run that starts from such a
-  state, of no request such a caller makes, and of no step that starts such an instance. -/
-  | initialBounds
+  /-- A value the spec writes that a run takes as a state or an input holds more items than the bounds the model writes give
+  it: the initial data, a machine's `initial`, or a caller a command or a query lists. prove and explore speak only of states
+  and inputs within the bounds: of no run that starts from such data, of no step that starts such an instance, and of no
+  request such a caller makes. -/
+  | pastBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, and in a scope `bounds`'
   `max_items`, a `bound`'s `max_items`, and the `outside_ids` of a `values` below 0, and
@@ -89,7 +90,7 @@ enum_table Illegal
 
 /-- Whether the rule is a model's: its line names the model. -/
 def ofModel : Illegal → Bool
-  | .initialBounds | .scopePerService | .notInService | .duplicateSetting | .boundField | .valuesMissing => true
+  | .pastBounds | .scopePerService | .notInService | .duplicateSetting | .boundField | .valuesMissing => true
   | _ => false
 
 end Illegal
@@ -136,7 +137,8 @@ deriving DecidableEq, Repr
 
 ctor_names NamedBy
 
-/-- What a type is in the spec, for `Illegal.notPlain` and `Illegal.tableKey`. -/
+/-- What a type, or a value past the bounds, is in the spec, for `Illegal.notPlain`, `Illegal.tableKey` and
+`Illegal.pastBounds`. -/
 inductive TypeRole where
   | data | state | key | event | caller | payload | result | rejection
   /-- What a kept function whose result holds no structure value captures. -/
@@ -331,6 +333,9 @@ def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
   | .here => true
   | .there _ => false
 
+theorem Var.head_of_isHere {Γ : List Ty} {t : Ty} : (x : Var Γ t) → x.isHere = true → Γ.head? = some t
+  | .here, _ => rfl
+
 section
 variable {T : Signatures} {k : Nat}
 
@@ -349,8 +354,36 @@ end
 def Code.projections {T : Signatures} (D : Code T) : Vector (Option (String × Nat)) T.size := D.table fun e tbl =>
     e.projection? (·.row tbl)
 
+/-- `c` is the type of the field at the place `j` in each variant of `d`. -/
+def HasFieldAt (T : TypeTable) (d : Ty) (j : Nat) (c : Ty) : Prop :=
+  ∃ i args, d = .adt i args ∧ ∀ a ∈ TypeDecl.altsAt T i args, a.tys[j]? = some c
+
 section
 variable {T : Program}
+
+theorem ExprAt.projection_field {k : Nat} {look : {t : Ty} → T.GlobalBelow k t → Option (String × Nat)} {d c : Ty} {p : String × Nat}
+    (hl : ∀ (g : T.GlobalBelow k (.fn [d] c)), look g = some p → HasFieldAt T d p.2 c) {Γ : List Ty} (e : Expr T k Γ (.fn [d] c))
+    (h : e.projection? look = some p) : HasFieldAt T d p.2 c := by
+  generalize ht : Ty.fn [d] c = t at e
+  unfold ExprAt.projection? at h
+  split at h
+  · cases ht
+    unfold ExprAt.fieldOfHere? at h
+    split at h
+    · split at h <;> cases h
+      rename_i hx
+      exact ⟨_, _, Option.some.inj (Var.head_of_isHere _ hx), ‹_›⟩
+    · cases h
+  · cases ht; exact hl _ h
+  · cases h
+
+theorem Program.projections_field {d c : Ty} {p : String × Nat} {k : Nat} (g : T.GlobalBelow k (.fn [d] c))
+    (h : g.found.row T.code.projections = some p) : HasFieldAt T d p.2 c := by
+  unfold Code.projections at h
+  rw [Code.row_table] at h
+  exact ExprAt.projection_field (fun g' h' => Program.projections_field g' h') _ h
+termination_by g.found.place
+decreasing_by exact g'.found.place_lt
 
 def CollectionV.projects {d : Ty} : CollectionV T d → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => (T.code.site f.site).body.projection? (·.2.row T.code.projections)
@@ -359,6 +392,12 @@ def CollectionV.projects {d : Ty} : CollectionV T d → Option (String × Nat)
 def CollectionV.reads {d : Ty} (c : CollectionV T d) : Option String := c.projects.map (·.1)
 
 def CollectionV.field? {d : Ty} (c : CollectionV T d) : Option Nat := c.projects.map (·.2)
+
+theorem CollectionV.field_hasTy {d : Ty} {c : CollectionV T d} {j : Nat} (h : c.field? = some j) : HasFieldAt T d j c.ty := by
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 h
+  cases c with
+  | instances => cases hp
+  | table | bag | list => exact ExprAt.projection_field (fun g h => Program.projections_field g h) _ hp
 
 def CollectionV.text {d : Ty} : CollectionV T d → Option String
   | .instances m _ _ => some s!"the instances of {m}"

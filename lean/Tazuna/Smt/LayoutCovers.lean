@@ -114,7 +114,7 @@ theorem external_mem_requestKinds {v : ServiceV T} {lf : LayoutFacts v} {e : Ty}
 
 theorem own_mem_requestKinds {v : ServiceV T} {lf : LayoutFacts v} {e : Ty} {k : OwnKind T e} :
     ⟨e, .own k⟩ ∈ requestKinds lf ↔
-      (∃ r ∈ rootFuns v, ∃ w ∈ r.2.row lf.uses.sends.1, ∃ h ∈ w.handlesIn (r.2.row lf.uses.handles.1),
+      (∃ r ∈ askedFuns v, ∃ w ∈ r.2.row lf.uses.sends.1, ∃ h ∈ w.handlesIn (r.2.row lf.uses.handles.1),
         ⟨e, k⟩ ∈ handleKinds (eventTys v (reachSites lf.uses v)) (w.sitesIn (r.2.row lf.uses.sites.1)) h) ∧
       Ty.sorteds lf.table k.fields = true := by
   simp only [requestKinds, List.mem_append, RequestKinds.mem_ordered, List.mem_flatMap, List.mem_map, SendSite.kinds]
@@ -159,16 +159,16 @@ theorem requestKinds_sorted {v : ServiceV T} (lf : LayoutFacts v) :
 
 /-- What a service's function sends to the service itself is one of the service's own commands or queries. -/
 theorem sent_own {v : ServiceV T} (hv : v.Sound) {r : AnyClosure T}
-    (hr : r ∈ rootFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
+    (hr : r ∈ askedFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
     (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) {e : Ty} : {k : OwnKind T e} → k.NamedBy h → k.Listed v := by
   rw [U.eq] at hw hh
-  have hl := hv.checked.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
+  have hl := hv.checked.sends h (List.mem_flatMap.2 ⟨r, askedFuns_sub r hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
   rintro ⟨_, _, _ | _, _, _⟩ ⟨_, rfl⟩ <;> simp only [ServiceIn.lists] at hl <;> obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
   · exact ⟨x, hx, HandleSite.names_ownCommand.1 hp⟩
   · exact ⟨x, hx, HandleSite.names_ownQuery.1 hp⟩
 
 theorem sent_own_within {v : ServiceV T} (hv : v.Sound) {r : AnyClosure T}
-    (hr : r ∈ rootFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
+    (hr : r ∈ askedFuns v) {U : ProgramUses T} {w : SendSite T} (hw : w ∈ r.2.row U.sends.1) {h : HandleSite}
     (hh : h ∈ w.handlesIn (r.2.row U.handles.1)) {e : Ty} {k : OwnKind T e} (hk : k.NamedBy h) :
     ∀ t ∈ k.fields, t.within T.has = true := by
   have hx := sent_own hv hr hw hh hk
@@ -240,7 +240,7 @@ theorem covers_uses {v : ServiceV T} (hv : v.Sound) (lf : LayoutFacts v) {sl : S
 
 theorem sends_covered {v : ServiceV T} {lf : LayoutFacts v} (hv : v.Sound)
     {sl : Slots v}
-    {r : AnyClosure T} (hr : r ∈ rootFuns v) {S : List (AnySite T)}
+    {r : AnyClosure T} (hr : r ∈ askedFuns v) {S : List (AnySite T)}
     {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.row lf.uses.sites.1) (hH : ∀ h ∈ Hs, h ∈ r.2.row lf.uses.handles.1)
         (hP : ∀ s ∈ S, s ∈ reachSites lf.uses v) :
     ∀ w ∈ r.2.row lf.uses.sends.1, w.Covered (Layout.ofService lf sl) S Hs := by
@@ -338,7 +338,7 @@ theorem avail_ofService {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v) {u 
   lf.avail_pull (avail_layout lf sl hu) hw
 
 theorem avail_root {v : ServiceV T} {lf : LayoutFacts v} {sl : Slots v} {r : AnyClosure T}
-    (hr : r ∈ rootFuns v) : ∀ u ∈ r.2.Γ ++ r.2.row (T.code.reached tysC), u.within T.has = true →
+    (hr : r ∈ askedFuns v) : ∀ u ∈ r.2.Γ ++ r.2.row (T.code.reached tysC), u.within T.has = true →
       Avail (Layout.ofService lf sl) T u :=
   fun _ hu hw => avail_ofService lf sl
     (List.mem_append_left _ (List.mem_append_right _ (by unfold reachTys; rw [lf.uses.tys.2]; exact List.mem_flatMap.2 ⟨r, hr, hu⟩))) hw
@@ -350,7 +350,7 @@ def SiteCodeOk (W : NodeRef → Prop) (L : Layout T) (P : List (AnySite T)) (ds 
     SoundG W (fun o => CodeOk W L P ds H s.t o.1.val) (siteCode gs s.site σ)
 
 theorem covered_ofService (hT : T.SoundAt W) {v : ServiceV T} (lf : LayoutFacts v) (sl : Slots v)
-    (hv : v.Sound) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ rootFuns v)
+    (hv : v.Sound) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ askedFuns v)
     (hs : ∀ {α : Type} (f : Collect T.toSignatures α), ∀ x ∈ s.site.found.row (T.code.reached f), x ∈ r.2.row (T.code.reached f)) :
     Covers (Layout.ofService lf sl) (s.site.found.row (T.code.reached sitesC)) v.declared ∧
       CoversEntry (Layout.ofService lf sl) (s.site.found.row (T.code.reached sitesC)) v.declared
@@ -365,7 +365,7 @@ theorem covered_ofService (hT : T.SoundAt W) {v : ServiceV T} (lf : LayoutFacts 
       (by rw [lf.uses.eq]; exact hs handlesC) hrS x (by rw [lf.uses.eq]; exact hs _ x hx)⟩
 
 theorem AnySite.code_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf : LayoutFacts v} {sl : Slots v}
-    (hv : v.Sound) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ rootFuns v)
+    (hv : v.Sound) (s : AnySite T) {r : AnyClosure T} (hr : r ∈ askedFuns v)
     (hs : ∀ {α : Type} (f : Collect T.toSignatures α), ∀ x ∈ s.site.found.row (T.code.reached f), x ∈ r.2.row (T.code.reached f))
     (hfree : s.t.siteAndHandleFree = true) {X : TermTable} (gs : GlobalTable (Layout.ofService lf sl) X)
         (σ : CodesIn (Layout.ofService lf sl) s.1 X)
@@ -379,7 +379,7 @@ theorem AnySite.code_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf : LayoutF
 theorem StructureFreeSite.code_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf : LayoutFacts v}
     {sl : Slots v}
     (hv : v.Sound) {Γ : List Ty} {t : Ty} (s : StructureFreeSite T Γ t)
-    (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.row (T.code.reached sitesC)) :
+    (hr : ∃ r ∈ askedFuns v, s.any ∈ r.2.row (T.code.reached sitesC)) :
     SiteCodeOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) s.any :=
     fun gs σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
@@ -388,7 +388,7 @@ theorem StructureFreeSite.code_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf
 
 theorem _root_.Tazuna.Ir.Closure.body_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf : LayoutFacts v}
     {sl : Slots v} (hv : v.Sound) {t : Ty} (f : Closure T t)
-    (hr : f.any ∈ rootFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} {gs : GlobalTable (Layout.ofService lf sl) X} :
+    (hr : f.any ∈ askedFuns v) (hfree : t.siteAndHandleFree = true) {X : TermTable} {gs : GlobalTable (Layout.ofService lf sl) X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) t o.1.val)
       (f.body gs) := by
   unfold Closure.body
@@ -401,7 +401,7 @@ theorem _root_.Tazuna.Ir.Closure.body_ofService (hT : T.SoundAt W) {v : ServiceV
     AnySite.code_ofService hT hv f.asSite hr (fun _ _ h => h) hfree _ σ.1 hσ
 
 theorem Fun.body_ofService (hT : T.SoundAt W) {v : ServiceV T} {lf : LayoutFacts v} {sl : Slots v}
-    (hv : v.Sound) {t : Ty} (f : Fun T t) (hr : f.any ∈ rootFuns v) {X : TermTable} {gs : GlobalTable (Layout.ofService lf sl) X} :
+    (hv : v.Sound) {t : Ty} (f : Fun T t) (hr : f.any ∈ askedFuns v) {X : TermTable} {gs : GlobalTable (Layout.ofService lf sl) X} :
     SoundG W (fun o => CodeOk W (Layout.ofService lf sl) T.sites v.declared (T.code.collect handlesC) t o.1.val)
       (f.body gs) :=
   f.toClosure.body_ofService hT hv hr (siteAndHandleFree_of_isStructureFree t f.ht)

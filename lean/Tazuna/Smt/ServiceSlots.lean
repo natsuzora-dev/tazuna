@@ -10,10 +10,10 @@ open Tazuna.Ir
 -- `reachLits` and `reachCaps` are irreducible: elaborating a type that holds the layout (`CheckedService`) would
 -- otherwise unfold every function of the service.
 @[irreducible] def reachLits (U : ProgramUses T) (v : ServiceV T) : List (Ty × Nat) :=
-  (rootFuns v).flatMap (·.2.row U.lits.1)
+  (askedFuns v).flatMap (·.2.row U.lits.1)
 
 @[irreducible] def reachCaps (v : ServiceV T) : List (Ty × Nat) :=
-  (rootFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T.toTypeTable) (.tuple r.2.Γ) r.2.env
+  (askedFuns v).flatMap fun (r : AnyClosure T) => Ty.sizes (T := T.toTypeTable) (.tuple r.2.Γ) r.2.env
 
 /-- The collection types a value of the type holds, the type's own first. -/
 def Ty.collections (T : TypeTable) : Ty → List Ty
@@ -25,8 +25,47 @@ def Ty.collections (T : TypeTable) : Ty → List Ty
   | .int | .str | .bool | .fn .. | .param _ | .point _ | .span | .id | .dsl .. => []
 termination_by t => t.size T
 
+/-- How many items each collection type has room for, as data: `rest` for a table or a bag with no number of its own, none for a list. -/
+structure Counts where
+  rest : Nat
+  own : List (Ty × Nat)
+
+def Counts.usual (rest : Nat) : Ty → Nat
+  | .table .. | .bag _ => rest
+  | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .point _ | .span | .id | .dsl .. => 0
+
+theorem Ty.mem_collections_adt {T : TypeTable} {i : TypeName} {a : List Ty} {a0 : Alt Ty} (h0 : a0 ∈ TypeDecl.altsAt T i a) {t u : Ty}
+    (ht : t ∈ a0.tys) (hu : u ∈ Ty.collections T t) : u ∈ Ty.collections T (.adt i a) := by
+  simp only [Ty.collections, List.mem_flatMap, List.mem_attach, true_and, Subtype.exists]
+  exact ⟨a0, h0, t, ht, hu⟩
+
+theorem Ty.isColl_of_mem {T : TypeTable} {u : Ty} : (t : Ty) → u ∈ Ty.collections T t → ∀ n, Counts.usual n u = n ∨ ∃ a, u = .list a
+  | .list a, h, n => by
+    simp only [Ty.collections, List.mem_cons] at h
+    exact h.elim (fun e => .inr ⟨a, e⟩) fun h => Ty.isColl_of_mem a h n
+  | .bag a, h, n => by
+    simp only [Ty.collections, List.mem_cons] at h
+    exact h.elim (fun e => .inl (e ▸ rfl)) fun h => Ty.isColl_of_mem a h n
+  | .table k w, h, n => by
+    simp only [Ty.collections, List.cons_append, List.mem_cons, List.mem_append] at h
+    exact h.elim (fun e => .inl (e ▸ rfl)) fun h => h.elim (Ty.isColl_of_mem k · n) (Ty.isColl_of_mem w · n)
+  | .tuple ts, h, n => by
+    simp only [Ty.collections, List.mem_flatMap] at h
+    obtain ⟨t, ht, h⟩ := h
+    exact Ty.isColl_of_mem t h n
+  | .adt i a, h, n => by
+    simp only [Ty.collections, List.mem_flatMap, List.mem_attach, true_and, Subtype.exists] at h
+    obtain ⟨a0, h0, t, ht, h⟩ := h
+    exact Ty.isColl_of_mem t h n
+  | .int, h, _ | .str, h, _ | .bool, h, _ | .fn .., h, _ | .param _, h, _ | .point _, h, _ | .span, h, _ | .id, h, _
+  | .dsl .., h, _ => by simp only [Ty.collections] at h; exact absurd h List.not_mem_nil
+termination_by t => t.size T
+
+/-- The types of the values the spec writes itself: the data at the start, a machine's first state, a listed caller. -/
+def writtenTys (v : ServiceV T) : List Ty := v.data :: v.caller :: v.machines.map (·.state)
+
 def heldTys {v : ServiceV T} (lf : LayoutFacts v) : List Ty :=
-  v.data :: v.caller :: v.commands.map (·.payload) ++ v.queries.map (·.payload) ++
+  v.data :: v.caller :: v.commands.map (·.payload) ++
     lf.shapes.map (fun sh => responseTy sh.result sh.rejection) ++ v.subscriptions.map (·.event) ++
     v.machines.flatMap fun m => [m.key, m.state]
 
@@ -47,15 +86,6 @@ def stepSlots (v : ServiceV T) (b : BoundsV T Nat v.data) (held : List Ty) (lits
       else 0
     | t => boundSlots b t
   max bound (written t)
-
-/-- How many items each collection type has room for, as data: `rest` for a table or a bag with no number of its own, none for a list. -/
-structure Counts where
-  rest : Nat
-  own : List (Ty × Nat)
-
-def Counts.usual (rest : Nat) : Ty → Nat
-  | .table .. | .bag _ => rest
-  | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .point _ | .span | .id | .dsl .. => 0
 
 def Counts.at (c : Counts) (t : Ty) : Nat := match c.own.find? fun p => (Ty.same p.1 t).isSome with
   | some p => p.2
@@ -161,7 +191,9 @@ end
 of one step takes those of its whole service, since a state holds what other steps wrote. -/
 structure Slots (v : ServiceV T) where
   counts : Counts
-  written : Written
+  bounds : BoundsV T Nat v.data
+  rest : ∀ u ∈ writtenTys v, ∀ t ∈ Ty.collections T u, bounds.maxItems ≤ counts.at t
+  except : ∀ c ∈ bounds.except, c.maxItems ≤ counts.at c.of.ty
   caps : ∀ t, longestCap (reachCaps v) t ≤ counts.at t
   instances : ∀ m ∈ v.machines, counts.at (.bag m.key) ≤ counts.at m.table
 
@@ -176,6 +208,26 @@ theorem stepSlots_cap_ge (t : Ty) : longestCap caps t ≤ stepSlots v b held lit
 theorem stepSlots_table_ge (k w : Ty) : boundSlots b (.table k w) ≤ stepSlots v b held lits caps (.table k w) := by
   simp only [stepSlots]; split <;> omega
 
+theorem stepSlots_except {c : BoundV T Nat v.data} (hc : c ∈ b.except) : c.maxItems ≤ stepSlots v b held lits caps c.of.ty := by
+  refine Nat.le_trans (maxItems_le_slots b c hc) ?_
+  have hany : b.except.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
+  rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢
+  · exact stepSlots_table_ge v b held lits caps k w
+  · simp only [stepSlots, boundSlots]; omega
+  · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
+  · exact stepSlots_table_ge v b held lits caps k w
+
+theorem stepSlots_rest {held : List Ty} {t : Ty} (ht : t ∈ held) (hc : ∀ n, Counts.usual n t = n ∨ ∃ a, t = .list a) :
+    b.maxItems ≤ stepSlots v b held lits caps t := by
+  have hw (t : Ty) : b.maxItems ≤ writtenSlots b t := (writtenSlots_ge t b.except _).1
+  have hh (a : Ty) (h : .list a ∈ held) : held.any (fun u => (Ty.same u (.list a)).isSome) = true :=
+    List.any_eq_true.2 ⟨_, h, Ty_same_self _⟩
+  cases t with
+  | table k w => exact Nat.le_trans (hw _) (stepSlots_table_ge v b held lits caps k w)
+  | bag a => have := hw (.bag a); simp only [stepSlots, boundSlots]; omega
+  | list a => have := hw (.list a); simp only [stepSlots, hh a ht, Bool.true_or, ↓reduceIte]; omega
+  | _ => have := hc 1; simp [Counts.usual] at this
+
 theorem stepSlots_instances (m : MachineV T v.data v.event) (hm : m ∈ v.machines) :
     stepSlots v b held lits caps (.bag m.key) ≤ stepSlots v b held lits caps m.table := by
   have h : v.machines.any (fun m' => (Ty.same m'.table (.table m.key m.state)).isSome) = true :=
@@ -186,24 +238,23 @@ theorem stepSlots_instances (m : MachineV T v.data v.event) (hm : m ∈ v.machin
 
 end
 
+theorem writtenTys_held {v : ServiceV T} (lf : LayoutFacts v) : ∀ u ∈ writtenTys v, u ∈ heldTys lf := by
+  intro u hu
+  simp only [writtenTys, List.mem_cons, List.mem_map] at hu
+  rcases hu with rfl | rfl | ⟨m, hm, rfl⟩ <;> simp only [heldTys, List.mem_append, List.mem_cons, List.mem_flatMap]
+  · simp
+  · simp
+  · exact .inr ⟨m, hm, by simp⟩
+
 def Slots.ofBounds {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) : Slots v where
   counts := .of v b (heldColls lf) (reachLits lf.uses v) (reachCaps v)
-  written := b.written
+  bounds := b
+  rest u hu t ht := Counts.of_at .. ▸ stepSlots_rest v b _ _ (List.mem_flatMap.2 ⟨u, writtenTys_held lf u hu, ht⟩) (Ty.isColl_of_mem u ht)
+  except c hc := Counts.of_at .. ▸ stepSlots_except v b _ _ _ hc
   caps t := Counts.of_at .. ▸ stepSlots_cap_ge v b _ _ _ t
   instances m hm := by rw [Counts.of_at, Counts.of_at]; exact stepSlots_instances v b _ _ _ m hm
 
-theorem Slots.ofBounds_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) (t : Ty) :
-    (Slots.ofBounds lf b).count t = stepSlots v b (heldColls lf) (reachLits lf.uses v) (reachCaps v) t := Counts.of_at ..
-
 theorem maxItems_le_count {v : ServiceV T} (lf : LayoutFacts v) (b : BoundsV T Nat v.data) {c : BoundV T Nat v.data}
-    (hc : c ∈ b.except) : c.maxItems ≤ (Slots.ofBounds lf b).count c.of.ty := by
-  refine Nat.le_trans (maxItems_le_slots b c hc) ?_
-  have hany : b.except.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
-  rw [Slots.ofBounds_count]
-  rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢
-  · exact stepSlots_table_ge v b _ _ _ k w
-  · simp only [stepSlots, boundSlots]; omega
-  · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
-  · exact stepSlots_table_ge v b _ _ _ k w
+    (hc : c ∈ b.except) : c.maxItems ≤ (Slots.ofBounds lf b).count c.of.ty := (Slots.ofBounds lf b).except c hc
 
 end Tazuna.Smt

@@ -1,6 +1,7 @@
 import Tazuna.Smt.State
 import Tazuna.Smt.LayoutHas
 import Tazuna.Semantics.Checked
+import Tazuna.Smt.ServiceSlots
 
 namespace Tazuna.Smt
 
@@ -160,6 +161,125 @@ theorem fitsV_of_sizes (hc : ∀ u, longestCap caps u ≤ L.count u) :
   | .fn .., _, _ => by simp [FitsV]
   | .param _, _, _ => by simp [FitsV]
 termination_by t => t.size T
+
+end
+
+section
+variable {T : Signatures} {S : Ty → Nat} {n : Nat}
+
+theorem fitsVs_of_maxItemsOks : (ts : List Ty) → (x : (Ty.semsWith Dsl.base T ts).1) →
+    (∀ t ∈ ts, ∀ y : t.den0 T, Ty.maxItemsOk (some n) t y = true → FitsV S t y) →
+    Ty.maxItemsOks (some n) ts x = true → FitsVs S ts x
+  | [], _, _, _ => trivial
+  | t :: ts, (x, xs), ih, h => by
+    simp only [Dens.all, Bool.and_eq_true] at h
+    exact ⟨ih t List.mem_cons_self x h.1, fitsVs_of_maxItemsOks ts xs (fun u hu => ih u (List.mem_cons_of_mem _ hu)) h.2⟩
+
+/-- A value whose collections have at most `n` items fits slots that give each of its types' collections at least `n`. -/
+theorem fitsV_of_maxItemsOk : (t : Ty) → (x : t.den0 T) → (∀ u ∈ Ty.collections T t, n ≤ S u) →
+    Ty.maxItemsOk (some n) t x = true → FitsV S t x
+  | .list t, xs, hS, h => by
+    simp only [Ty.collections, List.mem_cons, forall_eq_or_imp] at hS
+    simp only [Ty.maxItemsOk, Written.le, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact FitsV_list.2 ⟨Nat.le_trans h.1 hS.1, fun x hx => fitsV_of_maxItemsOk t x hS.2 (List.all_eq_true.1 h.2 x hx)⟩
+  | .bag t, xs, hS, h => by
+    simp only [Ty.collections, List.mem_cons, forall_eq_or_imp] at hS
+    simp only [Ty.maxItemsOk, Written.le, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact FitsV_bag.2 ⟨Nat.le_trans h.1 hS.1, fun x hx => fitsV_of_maxItemsOk t x hS.2 (List.all_eq_true.1 h.2 x hx)⟩
+  | .table k w, x, hS, h => by
+    simp only [Ty.collections, List.cons_append, List.mem_cons, List.mem_append, forall_eq_or_imp] at hS
+    simp only [Ty.maxItemsOk, Written.le, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact FitsV_table.2 ⟨Nat.le_trans h.1 hS.1, fun e he => by
+      have := List.all_eq_true.1 h.2 e he
+      simp only [Bool.and_eq_true] at this
+      exact ⟨fitsV_of_maxItemsOk k e.1 (fun u hu => hS.2 u (.inl hu)) this.1,
+        fitsV_of_maxItemsOk w e.2 (fun u hu => hS.2 u (.inr hu)) this.2⟩⟩
+  | .tuple ts, x, hS, h => by
+    simp only [Ty.collections, List.mem_flatMap] at hS
+    rw [Ty.maxItemsOk_tuple] at h
+    exact FitsV_tuple.2 (fitsVs_of_maxItemsOks ts x (fun t ht y => fitsV_of_maxItemsOk t y fun u hu => hS u ⟨t, ht, hu⟩) h)
+  | .adt i a, x, hS, h => by
+    rw [Ty.maxItemsOk_adt] at h
+    refine FitsV_adt.2 ((Alts.all_iff_view _ _).2 ?_)
+    exact fitsVs_of_maxItemsOks _ _ (fun t ht y => fitsV_of_maxItemsOk t y fun u hu =>
+      hS u (Ty.mem_collections_adt (List.get_mem _ _) ht hu)) h
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _ | .dsl .., _, _, _
+  | .fn .., _, _, _ | .param _, _, _, _ => by simp [FitsV]
+termination_by t => t.size T
+
+theorem fitsV_of_named {m : Nat} (t : Ty) (x : t.den0 T) (hS : ∀ u ∈ Ty.collections T t, n ≤ S u) (hm : m ≤ S t)
+    (h : Ty.named (some n) m t x = true) : FitsV S t x := by
+  cases t <;> first
+    | exact fitsV_of_maxItemsOk _ x hS h
+    | (simp only [Ty.named, Bool.and_eq_true, decide_eq_true_eq] at h
+       simp only [Ty.collections, List.cons_append, List.mem_cons, List.mem_append, forall_eq_or_imp] at hS
+       first
+        | exact FitsV_list.2 ⟨Nat.le_trans h.1 hm, fun x hx => fitsV_of_maxItemsOk _ x hS.2 (List.all_eq_true.1 h.2 x hx)⟩
+        | exact FitsV_bag.2 ⟨Nat.le_trans h.1 hm, fun x hx => fitsV_of_maxItemsOk _ x hS.2 (List.all_eq_true.1 h.2 x hx)⟩
+        | exact FitsV_table.2 ⟨Nat.le_trans h.1 hm, fun e he => by
+            have := List.all_eq_true.1 h.2 e he
+            simp only [Bool.and_eq_true] at this
+            exact ⟨fitsV_of_maxItemsOk _ e.1 (fun u hu => hS.2 u (.inl hu)) this.1,
+              fitsV_of_maxItemsOk _ e.2 (fun u hu => hS.2 u (.inr hu)) this.2⟩⟩)
+
+theorem fitsVs_of_fieldsFrom {w : Written} (hw : w.maxItems = some n) : (j : Nat) → (ts : List Ty) → (x : (Ty.semsWith Dsl.base T ts).1) →
+    (∀ t ∈ ts, ∀ u ∈ Ty.collections T t, n ≤ S u) → (∀ i t, ts[i]? = some t → ∀ m, (j + i, m) ∈ w.fields → m ≤ S t) →
+    w.fieldsFrom j ts x = true → FitsVs S ts x
+  | _, [], _, _, _, _ => trivial
+  | j, t :: ts, (x, xs), hS, hm, h => by
+    simp only [Written.fieldsFrom, Bool.and_eq_true] at h
+    refine ⟨?_, fitsVs_of_fieldsFrom hw (j + 1) ts xs (fun u hu => hS u (List.mem_cons_of_mem _ hu))
+      (fun i u hu m hf => hm (i + 1) u hu m (by rwa [Nat.add_right_comm] at hf)) h.2⟩
+    have h1 := h.1
+    unfold Written.field at h1
+    rw [hw] at h1
+    split at h1
+    · exact fitsV_of_named t x (hS t List.mem_cons_self) (hm 0 t rfl _ (by
+      obtain ⟨_, _, e, -⟩ := List.lookup_eq_some_iff.1 ‹w.fields.lookup j = _›
+      rw [Nat.add_zero, e]; exact List.mem_append_right _ List.mem_cons_self)) h1
+    · exact fitsV_of_maxItemsOk t x (hS t List.mem_cons_self) h1
+
+theorem fitsV_of_alts {w : Written} (hw : w.maxItems = some n) : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base T vs).1) →
+    (∀ a ∈ vs, ∀ t ∈ a.tys, ∀ u ∈ Ty.collections T t, n ≤ S u) →
+    (∀ a ∈ vs, ∀ i t, a.tys[i]? = some t → ∀ m, (i, m) ∈ w.fields → m ≤ S t) →
+    w.alts vs x = true → Alts.All (fun _ y => FitsVs S _ y) x
+  | [], x, _, _, _ => nomatch x
+  | a :: _, .inl x, hS, hm, h => fitsVs_of_fieldsFrom hw 0 a.tys x (hS a List.mem_cons_self)
+      (fun i t ht m hf => hm a List.mem_cons_self i t ht m (by rwa [Nat.zero_add] at hf)) h
+  | _ :: vs, .inr x, hS, hm, h => fitsV_of_alts hw vs x (fun a ha => hS a (List.mem_cons_of_mem _ ha))
+      (fun a ha => hm a (List.mem_cons_of_mem _ ha)) h
+
+theorem fitsV_of_data {w : Written} (hw : w.maxItems = some n) (d : Ty) (x : d.den0 T) (hS : ∀ u ∈ Ty.collections T d, n ≤ S u)
+    (hf : ∀ i m, (i, m) ∈ w.fields → ∃ t, HasFieldAt T d i t ∧ m ≤ S t) (h : w.data d x = true) : FitsV S d x := by
+  cases d with
+  | adt i a =>
+    refine FitsV_adt.2 (fitsV_of_alts hw _ _ (fun a0 h0 t ht u hu => hS u (Ty.mem_collections_adt h0 ht hu)) ?_ h)
+    intro a0 h0 j t ht m hm
+    obtain ⟨t', ⟨_, _, e, hall⟩, hle⟩ := hf j m hm
+    cases e
+    cases ht.symm.trans (hall a0 h0)
+    exact hle
+  | _ => exact fitsV_of_maxItemsOk _ x hS (hw ▸ h)
+
+end
+
+section
+variable {T : Program} {v : ServiceV T} (sl : Slots v) (h : v.pastBounds sl.bounds = [])
+include h
+
+theorem Slots.data_fits : FitsV sl.count v.data v.initial :=
+  fitsV_of_data (w := sl.bounds.written) rfl _ _ (sl.rest v.data List.mem_cons_self) (fun i m hm => by
+    obtain ⟨c, hc, e⟩ := List.mem_filterMap.1 hm
+    obtain ⟨j, hj, e⟩ := Option.map_eq_some_iff.1 e
+    cases e
+    exact ⟨_, CollectionV.field_hasTy hj, sl.except c hc⟩) (v.data_within h)
+
+theorem Slots.state_fits {m : MachineV T v.data v.event} (hm : m ∈ v.machines) : FitsV sl.count m.state m.initial :=
+  fitsV_of_maxItemsOk _ _ (sl.rest _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))) (v.state_within h hm)
+
+theorem Slots.caller_fits {x : CommandV T v.data v.event v.caller} (hx : x ∈ v.commands) {c : v.caller.den0 T} (hc : c ∈ x.callers.1) :
+    FitsV sl.count v.caller c :=
+  fitsV_of_maxItemsOk _ _ (sl.rest _ (List.mem_cons_of_mem _ List.mem_cons_self)) (v.caller_within h hx hc)
 
 end
 

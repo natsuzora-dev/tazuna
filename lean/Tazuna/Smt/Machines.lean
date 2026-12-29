@@ -247,7 +247,7 @@ def nilOf (L : Layout T) (a : Ty) {t : TermTable} :
       cases e; exact ⟨r.1.valid.le hX, fun M => (h X hX M).1 [] trivial ((h X hX M).2.2 (Nat.zero_le _))⟩)
 
 def MachineV.initT (L : Layout T) (m : MachineV T d e) {t : TermTable} : BuildE t (In (TermOf L m.state (Ty.up _ m.state_isStructureFree m.initial))) :=
-  bindE (orGap (.unencodable (.slots m.state)) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) fun _ x =>
+  bindE (orGap (lacks T m.state) (embedT (T := T) L m.state (Ty.up _ m.state_isStructureFree m.initial))) fun _ x =>
     .pure (.ok ⟨x.1.tm, x.1.valid, x.2⟩)
 
 instance {a : Ty} : Stays fun X (eq : EqT (L.sort a)) => eq.ok X ∧ ∀ M, EqMeans (T := T) M L a eq :=

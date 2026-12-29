@@ -145,7 +145,7 @@ theorem ServiceV.Sound.within {v : ServiceV T} (h : v.Sound) : v.TysWithin (·.w
 structure CheckedSpec (T : Program) (W : NodeRef → Prop) where
   loaded : Loaded T
   spec : SpecV T
-  placedServices : ∀ v ∈ spec.services, W v.ref
+  placedServices : ∀ v ∈ spec.services, v.Placed W
   placed : T.code.Placed W
   sound : ∀ v ∈ spec.services, v.Sound
 
@@ -430,6 +430,14 @@ theorem UnresolvedService.mem_deadlines_resolve {x : DeadlineV T Nat u.data u.ev
   obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
   exact ⟨y, hy, rfl⟩
 
+theorem UnresolvedService.placed_resolve {W : NodeRef → Prop} (h : u.Placed W) : (u.resolve hu).Placed W := by
+  refine { machines := h.machines, reactions := h.reactions, invariants := h.invariants, declarations := h.declarations,
+           ref := h.ref, subscriptions := fun x hx => ?_, deadlines := fun r hr => ?_ }
+  · obtain ⟨y, hy, he⟩ := UnresolvedService.mem_subscriptions_resolve hx
+    exact he ▸ h.subscriptions y hy
+  · obtain ⟨y, hy, rfl⟩ := UnresolvedService.mem_deadlines_resolve hr
+    exact h.deadlines y hy
+
 theorem UnresolvedService.self_resolve {R : ValRen} (h : u.Self R) : (u.resolve hu).Self R := by
   refine ⟨rfl, h.initial, h.apply, h.declarations, forall2_refl_of fun x hx => ?_, h.machines, h.reactions, h.invariants,
     forall2_refl_of fun r hr => ?_, rfl⟩
@@ -447,8 +455,8 @@ theorem UnresolvedService.tysWithin_resolve {Q : Ty → Prop} (h : u.TysWithin Q
 theorem UnresolvedService.rootFuns_resolve : rootFuns (u.resolve hu) = rootFuns u := by
   have hs : (u.resolve hu).subscriptions.map (·.wrap.any) = u.subscriptions.map (·.wrap.any) :=
     map_pmap_congr _ _ _ _ _ fun _ _ => rfl
-  simp only [rootFuns, hs]
-  exact congrArg (_ ++ ·) (List.flatMap_map ..)
+  simp only [rootFuns, askedFuns, hs]
+  exact congrArg (_ ++ · ++ _) (List.flatMap_map ..)
 
 theorem UnresolvedService.sentHandles_resolve {U : ProgramUses T} : (u.resolve hu).sentHandles U = u.sentHandles U := by
   simp only [ServiceIn.sentHandles, UnresolvedService.rootFuns_resolve]

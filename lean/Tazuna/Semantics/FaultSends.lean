@@ -255,9 +255,7 @@ include chk hnamed
 theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0 T) (st : m.state.den0 T)
     (data : v.data.den0 T) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
   intro req heff
-  have hr : m.entry.any ∈ rootFuns v :=
-    List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
-      (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
+  have hr : m.entry.any ∈ rootFuns v := askedFuns_sub _ (asked_machine hm).2.2.2.2
   have hs := Sent_fn.1 (root_sent hr) (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ()))
     (sents_isStructureFree _ (by simpa using m.entry.hps) _)
   exact reqOk_of_sent chk (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)
@@ -265,8 +263,7 @@ theorem machine_effOk {m : MachineV T v.data v.event} (hm : m ∈ v.machines) (k
 theorem reaction_effOk {x : ReactionV T v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0 T)
     (data : v.data.den0 T) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
   intro req heff
-  have hr : x.react.any ∈ rootFuns v :=
-    List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
+  have hr : x.react.any ∈ rootFuns v := askedFuns_sub _ (asked_reaction hx)
   have hs := Sent_fn.1 (root_sent hr) (Ty.up _ x.react.hps (.inl (data, now, ()), ev, ()))
     (sents_isStructureFree _ (by simpa using x.react.hps) _)
   exact reqOk_of_sent chk (fun h hh => hnamed _ hr h hh) req (Sent_list.1 hs req heff)

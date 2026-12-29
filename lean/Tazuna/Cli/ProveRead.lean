@@ -352,7 +352,7 @@ theorem Bounded.within (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
     Within r.sv.L.count r.sv.L.written (run r.sv.v (Step.State.init r.sv.v) is).1 :=
   run_within r.sv.sound.checked r.sv.sound.equivariant r.sv.coded h.1 (fun k => h.2 k trivial) is
-    (.init r.sv.sound.checked r.sv.sound.equivariant r.sv.initHolds) (within_init r.sv.coded r.sv.init) hvalid hib
+    (.init r.sv.sound.checked r.sv.sound.equivariant r.sv.initHolds) r.sv.withinInit hvalid hib
 
 theorem Bounded.inScope_or (h : r.Bounded) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) {x : Input r.sv.v} (hxb : r.sv.L.written.input x = true) :
@@ -382,7 +382,7 @@ theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List
     deadline_scoped chk he (b := True) (d := True) (fun k s x hs hof _ => hl k trivial s x hs hof trivial)
       r.sv.initHolds xs (targetAssumes_valid has)
       (scope_of_bounds chk he r.sv.coded hb.1 (fun k => hb.2 k trivial) trivial trivial xs _ (.init chk he r.sv.initHolds)
-        (within_init r.sv.coded r.sv.init) (targetAssumes_valid has) hib)⟩
+        r.sv.withinInit (targetAssumes_valid has) hib)⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)

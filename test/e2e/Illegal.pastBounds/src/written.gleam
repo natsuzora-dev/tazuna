@@ -1,4 +1,4 @@
-//// The initial data hold two tags, past the bounds' `at_most` 1, though the bound of 3 on `others` gives the bag
+//// The initial data hold two tags, past the bounds' `max_items` 1, though the bound of 3 on `others` gives the bag
 //// type slots for them. No state prove and explore speak of is one a run starts from, so check refuses the model.
 
 import tazuna

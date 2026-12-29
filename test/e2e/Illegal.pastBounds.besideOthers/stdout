@@ -1,0 +1,2 @@
+{"col":18,"file":"src/m.gleam","kind":"Restricted.functionChoice","line":72,"message":"a function of type fn(Int) -> Int is picked by a value or read out of one, where the solver needs the code to fix it"}
+{"col":3,"field":["seen"],"file":"src/m.gleam","kind":"Illegal.pastBounds","line":86,"maxItems":2,"model":"model","name":"watcher","role":"data","service":"watcher"}
