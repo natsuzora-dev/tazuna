@@ -14,17 +14,17 @@ inductive Opaque where
   | bag | table | date | duration | instant | id
 
 def Opaque.type : Opaque → OpaqueType
-  | .bag => ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
+  | .bag => ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both.\n\nWhere tazuna puts values in an order that the spec does not write, it uses Erlang term order, the order in which Gleam's Erlang target compares values.\nA bag then compares as the list of its items in ascending order.",
       fun | [t] => some (.bag t) | _ => none⟩
-  | .table => ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the data, a machine state, a type that crosses the wire or what a kept function whose result holds no structure value, such as an on_response, captures is keyed by an Int, String, Date or Id, or by a custom type or tuple of these.",
+  | .table => ⟨.table, "Table", ["k", "v"], "A finite map from keys to values, with at most one value per key.\n\nThe key must be an Int, String, Date or Id, or a custom type or tuple of these, for a table in any of these places:\n\n- the data, or a machine's state\n- a value that a line of a trace carries: a payload, a result, a rejection or an event\n- what a function that the spec keeps, such as a rule, `decide`, `apply` or `on_response`, takes from around it",
       fun | [k, v] => some (.table k v) | _ => none⟩
-  | .date => ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
+  | .date => ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01.\n\nA spec makes one from its day number, adds days and counts the days between two dates.\n`tazuna/calendar` reads its year, month, day and weekday.",
       fun | [] => some (.point .day) | _ => none⟩
-  | .duration => ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.",
+  | .duration => ⟨.duration, "Duration", [], "A length of time, to the millisecond.\n\nOnly `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length that a spec writes names its unit.\n`add` sums two.",
       fun | [] => some .span | _ => none⟩
-  | .instant => ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.",
+  | .instant => ⟨.instant, "Instant", [], "A point in time, to the millisecond.\n\nNo spec can write one.\nIt comes from the `now` of a context, from an input, or from moving another by a duration.",
       fun | [] => some (.point .ms) | _ => none⟩
-  | .id => ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.",
+  | .id => ⟨.tazuna, "Id", [], "An identifier that a step makes fresh, or one from outside the service.\n\nIds compare with `==` only.\n\nWhere tazuna needs an order, as for machine keys, fresh ids come before outside ids.\nFresh ids come in the order in which they were made, by step and then by label.\nOutside ids come by name.",
       fun | [] => some .id | _ => none⟩
 
 def opaqueTypes : List OpaqueType :=

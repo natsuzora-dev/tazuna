@@ -6,7 +6,10 @@
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-/// A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.
+/// A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01.
+///
+/// A spec makes one from its day number, adds days and counts the days between two dates.
+/// `tazuna/calendar` reads its year, month, day and weekday.
 pub type Date
 
 /// The date that many days after 1970-01-01 (before it when negative).

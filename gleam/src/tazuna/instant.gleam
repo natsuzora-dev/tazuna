@@ -8,7 +8,10 @@
 
 import tazuna/duration
 
-/// A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.
+/// A point in time, to the millisecond.
+///
+/// No spec can write one.
+/// It comes from the `now` of a context, from an input, or from moving another by a duration.
 pub type Instant
 
 /// The instant the duration later (earlier when it is negative).

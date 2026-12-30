@@ -6,7 +6,10 @@
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-/// A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.
+/// A length of time, to the millisecond.
+///
+/// Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length that a spec writes names its unit.
+/// `add` sums two.
 pub type Duration
 
 /// That many milliseconds.

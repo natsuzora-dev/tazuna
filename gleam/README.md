@@ -2,27 +2,45 @@
 
 # tazuna
 
-tazuna checks a spec of a service against itself and against the service's implementation.
-You write the spec in Gleam: the commands and queries the service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
-Lean 4 defines what a spec means, and the Z3 solver proves what holds.
-The same spec is the test oracle for the implementation.
-tazuna writes a test input for each output kind that a run of the spec reaches, and `verify` compares the implementation's log of those runs with the spec.
+tazuna checks the design of a service, and then whether your program follows it.
+You describe the service in Gleam, with what must always hold (invariants) or happen in time (deadlines), and this is the spec.
+
+**Does what I promise always hold?**
+`prove` shows it for runs of any length, or leaves it undecided.
+It stays within bounds, such as the most items a list may hold, which the spec's model sets.
+
+**If not, how does it break?**
+`explore` looks for a run that breaks it, but it does not try every run.
+
+**Does my program do what the spec says?**
+Your program records a trace of what it did, and `verify` compares it with the spec.
+
+## Add it to a project
 
 ```sh
 gleam add tazuna
-gleam run -m tazuna -- check my_spec
 ```
 
-On its first run, tazuna fetches its engine and z3 for your platform from the GitHub release of this package's version.
+The [README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md) writes a first spec and checks it.
+The first run fetches the engine and z3 for your platform from the GitHub release of this version.
 
-The doc comments of [`tazuna`](https://hexdocs.pm/tazuna/tazuna.html) and its modules are the reference for the DSL.
-The package also ships a skill for coding agents, which a spec project holds at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`: copy it into your agent's skills directory, and it tells the agent the order of work and what to do on each line.
-The other documentation lives in the repository:
+## Reference
 
-- [README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md): getting started and the workflow.
-- [The todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md): a tutorial that takes one small spec through every step.
-- [The shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/README.md): how to read four lines that a larger spec and its implementation printed, and how each was fixed.
-- [The shop's web implementation](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/web/README.md): how to write a recorder for `verify`.
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md): the model a spec describes and why its rules are what they are.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md): what each line claims, what it rests on, and what tazuna does not check.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md): the log format that `verify` reads and that `explore` and `generate` write.
+The language's reference is the doc comments of [`tazuna` and its modules](https://hexdocs.pm/tazuna/tazuna.html).
+
+## Use it with a coding agent
+
+A spec project holds a skill for coding agents at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`.
+Copy it to your agent's skills directory.
+It gives the order of work and what to do on each line.
+
+## Where to read on
+
+- [README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md): a first spec, and which command answers which question.
+- [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md): one small spec, every command.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md): before your own spec.
+- [Shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/README.md): how to decide what to fix.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md): what your program must record.
+- [Web recorder](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/web/README.md): writing traces in a web app.
+- [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md): flags and exit codes.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md): what each verdict claims.

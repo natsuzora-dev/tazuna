@@ -346,7 +346,7 @@ def ownInfo : Kind → KindInfo
   | illegal k => k.info
   | checkPassed => {
       means := "The service breaks no structure rule."
-      next := "Run `prove` on the spec."
+      next := "Run `verify` on your examples, then `prove`."
       contract := "The spec breaks no structure rule; `check` prints one line per service."
       exit := .ok
       basis := .theorems [`Tazuna.Ir.Checked.wireTys_isPlain]

@@ -8,7 +8,13 @@
 
 import tazuna/bag
 
-/// A finite map from keys to values; at most one value per key. A table in the data, a machine state, a type that crosses the wire or what a kept function whose result holds no structure value, such as an on_response, captures is keyed by an Int, String, Date or Id, or by a custom type or tuple of these.
+/// A finite map from keys to values, with at most one value per key.
+///
+/// The key must be an Int, String, Date or Id, or a custom type or tuple of these, for a table in any of these places:
+///
+/// - the data, or a machine's state
+/// - a value that a line of a trace carries: a payload, a result, a rejection or an event
+/// - what a function that the spec keeps, such as a rule, `decide`, `apply` or `on_response`, takes from around it
 pub type Table(k, v)
 
 /// The table without keys.
@@ -16,7 +22,7 @@ pub fn new() -> Table(k, v) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A table of the pairs; a later pair replaces an earlier one's value.
+/// A table of the pairs: a later pair replaces the value of an earlier one.
 pub fn from_list(_pairs: List(#(k, v))) -> Table(k, v) {
   panic as "tazuna's built-ins run only in the engine"
 }

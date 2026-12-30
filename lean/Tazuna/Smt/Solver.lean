@@ -18,7 +18,7 @@ structure Z3 where
   digest : Dir.Digest
 
 /-- The z3 at `path`, refused unless it is an official build. No message names the z3's path, which is the machine's;
-the refusal names the cache directory the way the guarantees do, so a user whose cached z3 changed knows what to
+the refusal names the cache directory the way docs/commands.md does, so a user whose cached z3 changed knows what to
 delete. -/
 def Z3.verified (path : String) : IO Z3 := do
   let refused : IO.Error := .userError s!"the z3 beside the engine is not an official Z3 {z3Version} build that tazuna \

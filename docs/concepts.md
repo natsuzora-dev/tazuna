@@ -1,200 +1,250 @@
 # Concepts
 
-This page explains the model that a spec describes and why tazuna's rules are what they are.
-The doc comments of `tazuna` and its modules say what each DSL function does, `explain <kind>` says what a kind of line means, and [Guarantees](guarantees.md) says what a verdict claims.
+This page explains what a service in a spec holds and does, and the reason for each rule that may surprise you.
+It builds on the [todo tutorial](../samples/todo/README.md): tasks, the command `add`, the command `complete`, a reminder an hour later and a mailer.
+[HexDocs](https://hexdocs.pm/tazuna/) says what each function of the language takes.
 
-## A service takes one input per step
+## What a spec holds
 
-A spec is a list of services and the externals they talk to.
-An external is a system outside the spec, known only by the commands, queries, and topics it declares.
+A spec is a list of services and of the externals they talk to.
+An external is a system outside the spec, such as a mail provider, so the spec knows only the commands, queries and topics that it declares.
+A topic is a named stream of events that one side publishes and a service can subscribe to.
 
-A step is one input that reaches a service from outside.
-From its state and the input, the service computes its next state, its `out` lines, and one outcome.
-The input is one of six kinds:
+A command asks a service to do something, and its `decide` function returns the events that happen, or a rejection.
+A query only asks for an answer.
+The `validates` rules say which payloads a command or query takes, and the `ensures` rules of a command say what must be true after it.
+The function `apply` says how each event changes the data.
 
-| Input | What it carries |
-| --- | --- |
-| A request for a command | The command, the caller, and the payload. |
-| A request for a query | The query, the caller, and the payload. |
-| A response from an external | The id of the request it answers, and the value. |
-| An event of a subscribed topic | The topic, and the event. |
-| A clock line | How far time moves, in milliseconds. |
-| A timer line | The machine, and the key of the instance whose timer fires. |
+## A step is one input and all that it causes
 
-A request for an own command or own query is no input.
-A machine or a reaction sends it inside a step, and the step runs it in its cascade.
-A response from an external can come in any later step, in any order among the pending requests, or never.
+A step starts with one input that reaches a service from outside.
+From its state and that input, the service gives its next state, its `out` lines and one outcome.
+A service takes one input at a time.
 
-## The state has six parts
+There are six kinds of input:
 
-| Part | What it holds | When it changes |
+- A request for a command, with the command, the caller and the payload.
+- A request for a query, with the query, the caller and the payload.
+- A response of an external, with the id of the request that it answers, and the value.
+- An event of a topic that the service subscribes to, with the topic and the event.
+- A clock line, which says how far time moves, in milliseconds.
+- A timer line, which names a machine and the key of the instance whose timer fires.
+
+A response of an external may come in any later step, in any order among the requests that wait, or never.
+
+A service can also have own commands and own queries.
+Only the service itself requests them, from a machine or a reaction, inside a step, so no input asks for one.
+A machine keeps one instance for each key, such as one reminder for each open task, and each instance has a state and may have a timer.
+A reaction is a function that answers an event with requests.
+
+## What the state holds
+
+| Part | What it is | When it changes |
 | --- | --- | --- |
-| `data` | A value of the type the spec defines, such as the todo's table of tasks. | When an event is applied. |
-| `machines` | For each machine, its instances, by key. | When an event is applied, and when a timer fires. |
-| `now` | The time, in milliseconds. | On a clock line. |
-| `pending` | The requests sent to externals that have no response yet. | When a request is sent, and when its response comes. |
-| `fresh` | The counter of the ids the service makes. | Each time a command's or own command's `decide` runs. |
-| `nextId` | The counter of the ids of requests to externals. | Each time a request to an external is sent. |
+| `data` | A value of the type that you define, such as the table of tasks. | An event is applied. |
+| `machines` | The instances of each machine, by key. | An event is applied, or a timer fires. |
+| `now` | The time in milliseconds. | A clock line comes. |
+| `pending` | The requests to externals that have no response yet. | A request is sent, or its response comes. |
+| `fresh` | The count from which the service's new ids are made. | The `decide` of a command or own command runs. |
+| `nextId` | The count of the ids of requests to externals. | A request to an external is sent. |
 
-In the initial state, `data` is the spec's `initial`, no machine has an instance, `now` is 0, nothing is pending, and both counters are 0.
+At the start, `data` is the spec's `initial`, no machine has an instance, nothing waits, and `now` and both counts are 0.
 `check` refuses a spec whose initial data breaks an invariant.
 
-## Each step ends in one outcome
+## Every step ends in one of six outcomes
 
-| Outcome | What happened | Next state | `out` lines |
+| Outcome | When | What changes | `out` lines |
 | --- | --- | --- | --- |
-| `accepted` | The step ran to its end and broke no property. | Every change the step made. | The events and requests the step made, and for a command, its response. |
-| `resolved` | A query returned its result. | Unchanged. | The response with the result. |
-| `rejected` | A command's `decide` returned a rejection. | Unchanged, but `fresh` moves on. | The response with the rejection. |
-| `invalid` | The caller is not one of `callers`, or the payload breaks a `validates` rule. | Unchanged. | The response with the cause. |
-| `notEnabled` | The state does not enable the input. | Unchanged. | None. |
-| `fault` | The spec broke one of its properties. | Unchanged. | None. |
+| `accepted` | The step ran to its end without a fault. | Every change that the step made. | The events and requests it made, and for a command its response. |
+| `resolved` | A query gave its result. | Nothing. | The response with the result. |
+| `rejected` | A command's `decide` returned a rejection. | Only `fresh`, which moves on. | The response with the rejection. |
+| `invalid` | The caller may not ask this, or the payload breaks a `validates` rule. | Nothing. | The response with the cause. |
+| `notEnabled` | The state does not allow this input now. | Nothing. | None. |
+| `fault` | The spec broke one of its own properties. | Nothing. | None. |
 
-Which outcomes an input can give depends on its kind:
+Not every input can have every outcome:
 
-| Input | Outcomes | What `accepted` can change |
+| Input | Outcomes it can have | What it can change |
 | --- | --- | --- |
-| A request for a command | `accepted`, `rejected`, `invalid`, `fault` | Every part but `now`. |
-| A request for a query | `resolved`, `invalid` | Nothing. |
-| A response from an external | `accepted`, `notEnabled`, `fault` | Every part but `now`. |
-| An event of a subscribed topic | `accepted`, `fault` | Every part but `now`. |
-| A clock line | `accepted`, `notEnabled`, `fault` | `now` alone. |
-| A timer line | `accepted`, `notEnabled`, `fault` | Every part but `now`. |
+| Command | `accepted`, `rejected`, `invalid`, `fault` | When accepted, all but `now`. |
+| Query | `resolved`, `invalid` | Nothing. |
+| Response | `accepted`, `notEnabled`, `fault` | All but `now`. |
+| Event of a topic | `accepted`, `fault` | All but `now`. |
+| Clock line | `accepted`, `notEnabled`, `fault` | Only `now`. |
+| Timer line | `accepted`, `notEnabled`, `fault` | All but `now`. |
 
-`invalid` and `notEnabled` both leave the state as it was, and they differ in who is wrong.
-An invalid request is one that the service answers on the wire, so a correct client can send it.
-A notEnabled input is one that no correct outside sends: a response that matches no pending request, a response that breaks its external query's `ensures`, a timer line whose timer is not due, or a clock line that moves time past a timer's allowed lateness.
-So `verify` reads a notEnabled input in a trace as a difference from the spec.
+`invalid` and `notEnabled` differ in who is wrong.
+A client may well send an invalid request, and the service answers it.
+A correct outside never sends a `notEnabled` input, which is one of these:
 
-A fault is a bug in the spec, never a rejection.
-A step faults when it breaks an invariant or an `ensures` rule, when its cascade runs more requests than `cascade_limit` allows, or when an own request breaks the `validates` rules of what it requests.
+- a response to no waiting request
+- a response that breaks the `ensures` rule of the external query
+- a timer that is not due
+- a clock line that moves past the latest time at which a timer may fire
 
-A rejected step keeps the ids its `decide` made used up, because the rejection may show one.
-An id that a line once showed never names another thing later.
+So `verify` reports a `notEnabled` input in a trace as a difference.
 
-## Inside a step, the cascade runs to completion
+A fault is a mistake in the spec, never an answer to a client.
+A step faults when it breaks an invariant or an `ensures` rule.
+It also faults when an own request breaks the `validates` rules of what it asks for, or when its cascade runs more requests than `cascade_limit`.
+The cascade is the chain of own requests that one input sets off.
+A step that misses a deadline is accepted and is no fault, because only `prove` and `explore` judge deadlines.
 
-A step checks its input, applies events, runs its cascade, and checks the invariants, in this order.
-A service applies one event in these steps:
+A rejected step uses up the ids that it made, because the rejection may show one, and an id once shown never names another thing.
 
-1. `apply` folds the event into the data.
-2. Each machine, in the order `machines` lists them, takes the event. Each instance, in the order of the keys, stays or enters a new state, and an entry returns requests.
-3. Each reaction, in the order `reactions` lists them, returns requests for the event.
-4. A request to an external becomes an `out` line and a pending request. A request to the service itself goes to the end of the cascade's queue.
+## What happens inside a step
 
-The cascade then runs the queued own commands and own queries one at a time, first in, first out, as an Erlang process reads its mailbox.
-Their responses go to the function the requester passed with the request, and become no `out` line.
+A step checks the input, applies events, runs the cascade and then checks the invariants.
 
-An event comes from one of three places, and where it comes from decides how it is used:
+One event is applied in this order:
 
-| Use | A `decide` | A response handler | A subscription's `wrap` |
-| --- | --- | --- | --- |
-| Applied to the data, machines, and reactions | Yes | Yes | Yes |
-| Written as an `out` line, which `verify` compares | Yes | Yes | No |
-| Counted as an output kind that a target can reach | Yes | Yes | No |
-| Seen by a deadline as a trigger or as the event that meets it | Yes | Yes | Yes |
-| Counts as showing the ids it holds | Yes | Yes | No |
+1. `apply` gives the new data.
+2. Each machine takes the event, in the order in which `machines` lists them, and each machine's instances take it in the order of their keys. An instance stays or enters a new state, and entering one can return requests.
+3. Each reaction, in the order of `reactions`, returns requests for the event.
+4. A request to an external becomes an `out` line and waits in `pending`. A request to the service itself goes to the end of a queue.
 
-A wrapped event is not written because it follows from the spec and the event input before it.
+The cascade then runs the queue, one request at a time, the first in first.
+The response to such a request goes to the function that was given with the request, and it is no `out` line.
+
+In the todo service, the reminder's timer line lets the machine enter `Due`, which requests the own command `remind`.
+Its event `Reminded` lets the reaction `mail` ask the mailer.
+
+## Where an event comes from
+
+An event comes from a `decide`, from the function that takes a response (`on_response`), or from a subscription.
+A subscription's `wrap` turns an event of a topic into an event of the service.
+The source decides how the event is used:
+
+| What happens to the event | From `decide` or `on_response` | From a subscription's `wrap` |
+| --- | --- | --- |
+| Applied to data, machines and reactions | Yes | Yes |
+| Seen by deadlines | Yes | Yes |
+| Written as an `out` line | Yes | No |
+| Counts as an output kind | Yes | No |
+| Shows the ids that it holds | Yes | No |
+
+An event from a subscription is not written because it follows from the spec and the input before it.
 
 ## The spec writes every order
 
-For the inputs of any trace, the spec gives exactly one set of `out` lines.
-That makes the spec a test oracle, so `verify` can compare an implementation's trace with it.
-If an outcome depended on an order nobody wrote, the spec and an implementation could disagree for a reason nobody wrote down.
-So a spec cannot read an order it does not own:
+For the inputs of any trace, the spec gives exactly one set of `out` lines, so it can judge an implementation.
+If the spec left an order open, a correct implementation could still differ from it.
+So a spec cannot read an order that it does not own:
 
-- A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
-- The `out` lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, services, or externals, and the order in which a model lists values, mean nothing.
-- A timer line fires one timer, the one it names, so timers due at one instant fire on separate lines in the order the trace writes, as TLA+ makes each timer's firing its own action.
+- A `Bag` holds items without order. Where two items are equal, `bag.min_by` and `bag.max_by` return `Error(Tie)` rather than pick one.
+- The `out` lines of one input, and the waiting requests, have no order. Ids are compared up to their names, so what an implementation calls them does not matter.
+- The order in which a spec lists declarations, services or externals means nothing. The same holds for the order in which a model lists its values.
+- One timer line fires one timer, so timers that are due at the same instant fire on separate lines, in the order that the trace has.
 
-The order of `machines` and of `reactions` is the one order a spec writes, and reordering either can change an outcome.
-Work whose order nobody owns belongs to an external, whose responses arrive in any order.
+The order of `machines` and of `reactions` is the only order that a spec writes, and changing either can change an outcome.
+Work whose order nobody owns belongs to an external, whose responses come in any order.
 
 For the same reason, a value on a line holds no wording that may change.
-The shop sample's mail is `Mail(to, about: OrderConfirmation(order))`, and the mail provider's template holds the text.
+The mail of the [shop sample](../samples/shop/README.md) is `Mail(to, about: OrderConfirmation(order))`, and the mail provider's template has the text.
 
-## A due time is a value the data keeps
+## Time is data that the spec keeps
 
 A spec cannot write an instant.
-It takes one from `ctx.now` and moves and compares it, so moving every instant by the same amount changes no outcome.
-A machine's timer reads its due time off the instance's state and the data, which `apply` wrote from `ctx.now`.
+It takes `ctx.now`, moves it by a length of time and compares, so moving every instant by the same amount changes no outcome.
+
+A due time is a value that the data keeps: `apply` writes it from `ctx.now`, and the machine's timer reads it.
+In the todo service, each open task holds the time of its reminder.
 A timer whose time has passed stays due until a timer line names it.
 
-No real scheduler fires a timer at its due time, so each machine with timers says how late they fire, and `lateness` has no default.
-`tazuna.late_by_at_most` bounds the delay, as Lamport's "Real Time is Really Simple" bounds `now`.
-`tazuna.unbounded` says nothing of when a timer fires, so a promise that needs the timer by some time is broken.
-The bound is part of what the spec means.
-So a deadline that a timer meets promises the timer's time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
+No real scheduler fires at the exact time.
+So each machine with timers says how late one may fire, which is its `lateness`, and there is no default.
+`tazuna.late_by_at_most(...)` gives a bound.
+`tazuna.unbounded` gives none, and then a promise that needs the timer by some time does not hold.
+The bound is part of the meaning: the todo's reminder is due after one hour and may be a minute late, so the spec promises 61 minutes.
 
-A `deadline` says that after each event that `after` picks, an event that `then` accepts comes within `within`.
-Its `at` reads the due time that the data keeps for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
-Whatever meets a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot meet a trigger.
+A deadline says that after each trigger, which is an event that `after` picks, an event that `then` accepts comes within `within`.
+Its function `at` reads from the data the due time kept for each trigger that still waits, so `prove` can check one step at a time.
+So what meets a deadline must change what `at` reads, and an event that `apply` ignores cannot meet it.
+
+In the todo service, `Added` stores the time of the reminder.
+`at` returns that time plus the minute of lateness while the reminder is pending, and nothing once it is sent or the task is gone.
+If `apply` ignored `Reminded`, the due time would stay, and `prove` would leave the deadline undecided.
 
 ## What comes from outside is any value
 
-What decides a step's outcome is the core: the data, the rules, the time, and the order of requests.
-Lean runs the core, and the solver encodes exactly each step that can change the state, so a verdict about it is neither sampled nor approximate.
+A response, an event of a topic and a request's payload can each be any value of their type.
+`prove` covers every value within the model's bounds.
+`explore` tries values that the service's code writes, values that its state holds, and a few more.
+So what holds, holds whatever a real outside sends, and the spec needs no model of the outside.
 
-Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
-tazuna takes each as any value of its type.
-`prove` ranges over every value, and `explore` over the values that the doc comment of `scope` lists: those that the service's code writes, those that its state holds, and a few more.
-A success then holds of every outside a real system can have, with no model of the outside that the spec did not write.
-A violation may rest on a value no real outside sends.
-Such a violation is a decision about the spec. Handle the value, or narrow the type that carries it.
+The price is that a run may break a property with a value that no real outside sends.
+That asks you for a decision about the spec: handle the value, or make the type that carries it narrower.
 
 ## Lean alone gives a spec its meaning
 
-A spec is written in Gleam, but only Lean defines what it means.
-The launcher, the Gleam program that `gleam run -m tazuna` starts, converts the spec's modules to an IR, and the engine, a program written and proved in Lean, gives the IR its meaning.
-The engine runs the IR for every command that judges a spec, and encodes it as SMT-LIB for `prove`.
-Gleam never runs a spec, so no second interpreter can disagree with the definitions that the theorems are about.
-Where Gleam's targets differ, Lean follows the Erlang target, so an `Int` has no bound, division truncates, and `x / 0` is 0.
+You write the spec in Gleam, but only Lean says what it means.
+Gleam compiles the spec and never runs it.
+The launcher, which is the Gleam program that `gleam run -m tazuna` starts, turns the spec's modules into a form that the engine reads and runs.
+The engine is written and proved in Lean, so no second interpreter can disagree with what the theorems speak of.
+Where Gleam on Erlang and Gleam on JavaScript differ, Erlang's meaning counts: an `Int` has no bound, division drops the rest, and `x / 0` is 0.
 
-A construct belongs in a spec only if Lean can run it, encode it exactly as SMT, and prove the encoding.
-In a `query`, which `prove` asks nothing about, running it is enough for a function picked by a value and for a structure value.
-`check` reports anything else as a `Restricted.*` line that names the construct, such as a `Float` or a recursive function.
-The rule is about the data, not the subject.
-A lease protocol fits as well as a business rule, but prices computed in `Float` do not, so a spec holds an amount in its smallest unit, such as cents.
+What decides a step's outcome is judged exactly: the data, the rules, the time and the order of requests.
+Lean runs it, and z3 gets an exact encoding of each step that can change the state, so the way a step is judged is neither sampled nor rounded.
+`explore` does sample runs.
 
-The knowledge a spec needs comes in three kinds, and each has one place:
+A construct is allowed in a spec only if Lean can run it, encode it exactly for z3 and prove the encoding.
+A query may also use a function picked by a value, and a structure value.
+A structure value is a value that describes a part of a spec, such as what `tazuna.bounds(...)` or `tazuna.rule(...)` returns.
+`prove` asks nothing of a query, so there it is enough that Lean can run both.
+For anything else, such as a `Float` or a recursive function, `check` prints a `Restricted.*` line that names it.
+So amounts are whole numbers of the smallest unit, such as cents.
 
-- A rule fixed forever, such as calendar arithmetic, is a library written in the spec language. `tazuna/calendar` is one, and a spec runs and proves it as its own code.
-- Data that changes over time, such as a time zone, the holidays, or whether a mailbox exists, is the response of an external. The spec states what the service does with each response the external can give, and `prove` checks them all. For this reason, a spec converts neither between instants and dates nor between time zones.
-- The syntax of an input, such as an email address written as text, is parsed at the app's boundary into a typed command, as an OpenAPI or Zod schema parses a request. A request that does not parse never reaches the service, so the spec sees only parsed values.
+## Where knowledge belongs
 
-## Illegal states are unrepresentable
+A spec needs three kinds of knowledge, and each has its place:
 
-Types and structure come first, then proof, then tests.
-Gleam's types say what they can.
-A `Machine` carries its data and event types and a `Service` its data type, so a scope whose bounds name another service's data does not compile.
-`check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
+| Knowledge | Such as | Its place |
+| --- | --- | --- |
+| Fixed forever | Calendar arithmetic | A library in the spec language, such as `tazuna/calendar`, which is run and proved as your own code is. |
+| Changes over time | Time zones, holidays, whether a mailbox exists | A response of an external, and the spec says what it does with each one. |
+| The form of an input | An email address in text | The place where the implementation receives it, which parses it as with an OpenAPI or Zod schema. |
 
-## Meaning and scope live apart
+So a spec turns no instant into a date and knows no time zones.
+A request that does not parse never reaches the service.
 
-`spec()` holds only what the spec means.
-A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove` and `explore` check the spec in.
-A root module may define any number of models, as a TLA+ spec has many `.cfg` files, and every run of `prove`, `explore`, and `generate` names one with `--model <name>`, even when there is only one.
-`check` and `verify` need none. No other flag changes the scope. `--only` leaves targets out.
+## Mistakes are stopped early
 
-A model never repeats what the spec says.
-`explore` takes the numbers, texts, dates, ids and lengths of time that the service's code writes from the spec itself, and a number also with its neighbors, such as 9, 10 and 11 for `quantity <= 10`.
-So changing the limit changes what `explore` tries, with no second copy to forget.
-A model's `values` are usually empty. They list only what the spec does not write, such as a number that only a computation from an input gives, and each `Explore.tried` line prints what the inputs of a service take their values from.
+Gleam's types stop what they can: a scope whose bounds name another service's data does not compile.
+Next, `check` prints an `Illegal.*` line at the place in the spec, one kind for each rule.
+Then `prove` finds a step that breaks a property, which no check of how the spec is written can see.
+Tests of the implementation come last, because only they see what it does.
+
+## A model says how far to look
+
+`spec()` says what the services mean.
+A model function beside it, such as `pub fn model() -> tazuna.Model`, says how far `prove`, `explore` and `generate` look.
+A root module may have several, and each run names one with `--model <name>`, even when there is only one.
+`check` needs none, because it checks every model of the root module.
+`verify` needs none, because the bounds do not concern it.
+
+A model does not repeat the spec.
+`explore` reads the numbers, texts, dates, ids and lengths of time from the service's code, and tries each number with its neighbors, such as 9, 10 and 11 for `quantity <= 10`.
+So when you change a limit in the code, what is tried changes too.
+A model's `values` are usually empty, because they hold only what the code does not write, such as a number that only a calculation gives.
+The `Explore.tried` line lists the values from the code, the model and the fixed ones.
+It does not list values taken from the state, nor lengths of time.
 
 ## A counterexample to induction is a decision about the spec
 
-`prove` checks an invariant by induction.
-It checks that each step keeps the invariant from any state within the bounds where every invariant holds.
-Such a state may be one that no run reaches, so a step that breaks a target from it is a counterexample to induction, not a violation.
-It appears as a `notInductive` entry in the `open` of a `Target.undecided` line.
-Only a run from the initial state is a violation, as TLC reports one only with a behavior.
+To act on an answer of `prove`, you need to know how it works.
+It checks that each step keeps the property, from every state within the bounds in which all invariants hold.
+Such a state may be one that no run reaches.
+So a step that breaks the property from there is a counterexample to induction, and it shows no broken run yet.
+It stands in `open` of a `Target.undecided` line, with the tag `notInductive`.
 
-A counterexample to induction is one of two things:
+It is one of two things:
 
-- A real bug. Fix the behavior.
-- A state that no run reaches. State the fact that rules it out as another invariant.
+- A real mistake. Mend what the service does.
+- A state that no run reaches. Write the fact that rules it out as one more invariant.
 
-[The shop sample](../samples/shop/README.md) shows one of each.
-Weakening an invariant or a deadline until the line goes away hides the question instead of answering it.
+The [shop sample](../samples/shop/README.md) shows one of each.
+`explore` helps to tell them apart, because a run that it finds and that breaks the property settles it as a mistake.
+
+Do not make an invariant or a deadline weaker until the line goes away, because that hides the question.
+
+[Guarantees](guarantees.md) says what each verdict claims, [commands](commands.md) says what each command does, and [traces](traces.md) describes the file format.

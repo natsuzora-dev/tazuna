@@ -27,25 +27,25 @@ def decl : Dsl → String × List String × String
       "A request that only the service itself makes, from a machine or a reaction, and that returns a result from the data.")
   | .callers => ("Callers", ["caller"], "The outside callers that may make a command or query: `outside` makes one.")
   | .machine => ("Machine", ["data", "event"],
-      "State kept per instance; an instance lives while its key is among the machine's instances.")
+      "State that is kept per instance: an instance lives while its key is among the machine's instances.")
   | .lateness => ("Lateness", [],
-      "How late a machine's timer may fire after its due time: a bound the spec states, or none.")
+      "How late a machine's timer may fire after its due time: a bound that the spec states, or none.")
   | .reaction => ("Reaction", ["data", "event"], "Requests for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
   | .externalCommand => ("ExternalCommand", ["payload", "result", "rejection"], "A command an external accepts.")
   | .externalQuery => ("ExternalQuery", ["payload", "result"], "A query an external resolves.")
   | .topic => ("Topic", ["event"], "Events of one name that a service or an external sends.")
   | .declared => ("Declared", ["data", "event", "caller"],
-      "A command, query or topic as its owner lists it: the service or external whose list holds it owns it. A service's carry its data, event and caller; an external's carry `External` three times, so neither list takes the other's.")
+      "A command, query or topic as its owner lists it: the service or external whose list holds it owns it.\n\nThe entries of a service carry its data, event and caller types.\nThe entries of an external carry `External` three times, so neither list takes the other's.")
   | .request => ("Request", ["event"],
-      "A request to an external or to a command or query of the same service; its response becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
+      "A request to an external, or to a command or query of the same service.\n\nIts response becomes events.\n\nA request to an external goes out at once.\nAn own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
-      "The scope prove and explore check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "What prove and explore look at in one service: the bounds of its collections, and values its inputs take besides those tazuna always tries.")
+      "How far `prove` and `explore` look when they check the `spec()` of the root module.\n\nThis changes which answers they can give, never what the spec means.")
+  | .scope => ("Scope", [], "What `prove` and `explore` look at in one service.\n\nIt holds the bounds of the service's collections, and values that its inputs take besides those tazuna always tries.")
   | .values => ("Values", [], "Values of one type that `explore` and `generate` try besides those they always try: `ints`, `strings`, `dates` or `outside_ids` makes one.")
   | .bounds => ("Bounds", ["data"], "The most items each collection of a service's state and inputs holds in what prove considers.")
-  | .bound => ("Bound", ["data"], "At most how many items one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`) or a machine's table of instances (`instances_bound`).")
+  | .bound => ("Bound", ["data"], "The most items that one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`), or a machine's table of instances (`instances_bound`).")
   | .deadline => ("Deadline", ["data", "event"], "After one event, another within a time, by a due time the data keeps.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
@@ -53,9 +53,9 @@ def decl : Dsl → String × List String × String
   | .requestClosure => ("RequestClosure", ["function"],
       "A function a structure value keeps that takes values that hold no structure value and returns requests: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
-      "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
+      "A service with its data type erased, so that a spec lists services with different data types: `any_service` makes one.")
   | .timers => ("Timers", ["data", "key", "state"],
-      "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
+      "Whether a machine's instances wait for timers, and for which.\n\nIf they do, it says which timer each instance waits for and how late that timer fires.\n\n`timers` or `no_timers` makes one.")
   | .rule => ("Rule", ["subject"],
       "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")
 

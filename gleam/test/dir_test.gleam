@@ -155,7 +155,7 @@ const bindings = [
 /// `file:open` makes one of a file, and `erl_signal_handler` is where Erlang
 /// sends a signal anyway. `tazuna_dir_ffi.erl` may also call any of `file`,
 /// and the launch FFI `open_port` and `port_close`, which start and end
-/// `gleam build` and the engine, whose own writes guarantees.md lists, and a
+/// `gleam build` and the engine, whose own writes commands.md lists, and a
 /// shell that kills what a dead engine left, and `httpc:request/4` with
 /// exactly the HTTP options and options it passes, since an option can make
 /// httpc write a file: `{stream, Path}` writes the body to one.

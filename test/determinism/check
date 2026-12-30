@@ -1,6 +1,6 @@
 #!/bin/sh
 # A line of prove, explore or generate depends on the spec, the model, the engine and the Z3 version, and on
-# nothing else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, or how the spec is written or split into
+# nothing else (docs/commands.md): not on --jobs, a loaded machine, the cache, or how the spec is written or split into
 # modules. Each section below runs a pair of runs that must agree. The variants are
 # built from the table in variants, each a base directory with checked-in patches applied.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
@@ -156,7 +156,7 @@ for v in rejecting helper; do
 done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 
-# A service's lines depend on its own code alone (docs/guarantees.md): edits/ with a second service that has its own
+# A service's lines depend on its own code alone (docs/commands.md): edits/ with a second service that has its own
 # types, literals and request (joined) prints the counter's lines, writes its files and asks its scripts as edits/
 # alone.
 run joined joined explore m --model model

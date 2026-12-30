@@ -10,7 +10,7 @@ def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile
 def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
 
 def Tazuna.Ir.DslModule.doc : DslModule → String
-  | .tazuna => "The tazuna DSL: a spec's services and the externals they talk to. The repository's docs/concepts.md explains the model a spec describes, such as steps, the cascade and clock lines; docs/guarantees.md says what a verdict claims; and `explain <kind>` says what one kind of output line means."
+  | .tazuna => "The tazuna language: a spec's services and the externals they talk to.\n\nThe repository's `docs/concepts.md` explains the model of a service that a spec describes, such as steps, the cascade and clock lines.\n`docs/commands.md` says what each command does.\n`docs/guarantees.md` says what a verdict claims.\n`explain <kind>` says what one kind of output line means."
   | .bag => "Bags: multisets, whose items have no order."
   | .table => "Tables: finite maps from keys to values."
   | .date => "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them."
@@ -26,8 +26,7 @@ def Tazuna.Ir.DslModule.head : DslModule → String
       "import tazuna/duration\n" ++
       "import tazuna/instant\n" ++
       "import tazuna/internal/launch\n\n" ++
-      "/// `gleam run -m tazuna -- <command> <root> [...]` checks the spec whose\n" ++
-      "/// root module is `src/<root>.gleam`.\n" ++
+      "/// `gleam run -m tazuna -- <command> <root> [...]` runs one command of tazuna on the spec whose root module is `src/<root>.gleam`.\n" ++
       "pub fn main() -> Nil {\n" ++
       "  launch.main()\n" ++
       "}\n\n"
@@ -35,8 +34,13 @@ def Tazuna.Ir.DslModule.head : DslModule → String
   | .instant => "import tazuna/duration\n\n"
   | .bag | .date | .duration | .string => ""
 
+def commentLines (mark text : String) : String :=
+  String.join ((text.splitOn "\n").map fun l => if l.isEmpty then mark ++ "\n" else s!"{mark} {l}\n")
+
+def docLines (doc : String) : String := commentLines "///" doc
+
 def moduleHead (m : DslModule) : String :=
-  s!"//// {m.doc}\n" ++
+  commentLines "////" m.doc ++
   "////\n" ++
   "//// Lean gives a spec its meaning, so the bodies here only let a spec\n" ++
   "//// compile; Gleam never runs them.\n" ++
@@ -70,8 +74,6 @@ def gleamTy (m : DslModule) (tvars : List String) (t : Ty) : Except String Strin
       | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
-
-def docLines (doc : String) : String := s!"/// {doc}\n"
 
 def typeParams (ps : List String) : String := if ps.isEmpty then "" else "(" ++ ", ".intercalate ps ++ ")"
 
@@ -313,7 +315,7 @@ def skillDoc : String → String :=
     let kinds := (Tazuna.Kind.all.filter fun k => k.info.next == n && k.unit == u).map (s!"`{·.name}`")
     s!"| {", ".intercalate kinds} | `{u.ctorName}` | {n} |\n"))
 
-def guaranteesDoc (doc : String) : String :=
+def commandsDoc (doc : String) : String :=
   let exits := between "exit codes" ("| Code | Meaning |\n| --- | --- |\n" ++ String.join
     (exitsByCode.map fun e => s!"| {e.code} | {e.meaning} |\n"))
   let units := between "line units" ("| `unit` | A line is about | Kinds |\n| --- | --- | --- |\n" ++ String.join
@@ -348,7 +350,7 @@ def main (args : List String) : IO UInt32 := do
   let texts ← libraryModules.mapM fun (_, path) => IO.FS.readFile (root ++ "/gleam/src/" ++ path)
   let traces := root ++ "/docs/traces.md"
   let skill := root ++ "/gleam/priv/skills/tazuna/SKILL.md"
-  let guarantees := root ++ "/docs/guarantees.md"
+  let commands := root ++ "/docs/commands.md"
   let lineText ← match lineModule with
     | .ok text => pure text
     | .error m => do IO.eprintln m; return 1
@@ -361,7 +363,7 @@ def main (args : List String) : IO UInt32 := do
       (root ++ "/gleam/src/tazuna/internal/launcher_line.gleam", ← gleamFormat lineText),
       (root ++ "/gleam/src/tazuna/internal/protocol.gleam", ← gleamFormat protocolModule),
       (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill)),
-      (guarantees, guaranteesDoc (← IO.FS.readFile guarantees)),
+      (commands, commandsDoc (← IO.FS.readFile commands)),
       (root ++ "/test/surface/lines.jsonl", linesSurface), (root ++ "/test/surface/usage.txt", Cli.usage ++ "\n")]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)

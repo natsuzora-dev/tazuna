@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its examples/generated/ or a line its docs
 # quote has fallen behind: check and explore (scripts/check-sample), the prove, the verify of the hand-written
-# examples, the generate, the replay and the verify of its traces, the README's break, which verify must fail as the
-# README says, and its explain. Each command but the break's must exit 0. Each command it runs is a line of the
+# examples, the generate, the replay and the verify of its traces, the README's breaks, which explore and
+# verify must fail as the README says, and its explain. Each command but the breaks' must exit 0. Each command it runs is a line of the
 # README's sh blocks, and its lines are kept in <out directory>.
 # Usage: scripts/check-todo-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3), and node.
@@ -26,6 +26,14 @@ sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/explore.
 while IFS= read -r output; do
   grep -F "$output" "$out/generate.jsonl" >/dev/null || { echo "The runs of generate do not show $output"; exit 1; }
 done <"$out/reached"
+# The README's break of the spec. explore writes the run it finds among the examples, which are put back after it.
+explore=$(readme_command 'gleam run -m tazuna -- explore todo_spec .*')
+rm -rf "$out/generated" && cp -R examples/generated "$out/generated"
+"$root/scripts/check-breaks" ../README.md spec 1 "$out" sh -c "code=0
+$explore || code=\$?
+cat examples/generated/todo/properties/*.jsonl
+rm -rf examples/generated && cp -R '$out/generated' examples/generated
+exit \$code"
 # The README's replay and verify steps, which its break runs again.
 replay=$(readme_command 'node ../web/replay.mjs examples/generated/todo .*')
 replay_runs=$(readme_command 'node ../web/replay.mjs examples/generated_runs/todo .*')

@@ -1,0 +1,13 @@
+--- a/src/todo_spec.gleam
++++ b/src/todo_spec.gleam
+@@ -106,9 +106,7 @@
+ fn add() -> tazuna.Command(Data, Event, Caller, String, tazuna.Never) {
+   tazuna.command(
+     callers: tazuna.outside(User, []),
+-    validates: [
+-      tazuna.rule("title_is_not_empty", fn(title: String) { title != "" }),
+-    ],
++    validates: [],
+     decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.payload)]) },
+     ensures: [
+       tazuna.rule(
