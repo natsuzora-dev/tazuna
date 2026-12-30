@@ -84,6 +84,8 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
    ])
    ```
 
+   `tazuna.values_for` and the functions that name an input, such as `tazuna.command_input`, are gone. A value in `values` goes to every field of its type, and `tazuna.outside_ids(1)` gives each Id field three ids, not one. Keep a value only where a target has no run without it.
+
 2. Delete `--model` from `verify`, which reads nothing of the model, and delete each call of `search`, which is gone. Before and after:
 
    ```text
@@ -92,7 +94,13 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
    ```
 
 3. Move your own files out of `examples/generated_runs/`, because `generate` owns the directory and empties it each time.
-4. Run `check`, which now refuses values past the bounds that it let pass (`Illegal.pastBounds`). Raise `max_items`, or write a shorter value.
+4. Run `check`, which now refuses values past the bounds that it let pass (`Illegal.pastBounds`). Raise `max_items`, or write a shorter value. Each line now names one value (`role`, `name`, `field`) and the bound it is past (`maxItems`). Its `file`, `line` and `col` show where the value is written, not `bounds`. Before and after:
+
+   ```text
+   {"col":15,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":27,"model":"model","service":"watcher"}
+   {"col":3,"field":["seen"],"file":"src/m.gleam","kind":"Illegal.pastBounds","line":40,"maxItems":2,"model":"model","name":"watcher","role":"data","service":"watcher"}
+   ```
+
 5. Run `explore` without `--only` once and commit `examples/generated/`, because some of the files change. This also deletes the old `pairs/` directories, which your tests would go on reading. With `--only` it leaves them, so delete them yourself then.
 6. Change the scripts that read lines:
 
@@ -110,77 +118,38 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
    | `Illegal.duplicateSetting` | The kind and `setting`. | `Illegal.duplicateBound`. |
    | `Illegal.notInService` | `setting`. | `machine`, the name of the machine that an `instances_bound` names. |
    | `Illegal.minimum` | `least`. | Nothing. Each number it speaks of may be 0 or more. |
-   | `Illegal.initialBounds` | The kind. | `Illegal.pastBounds`, with other fields, as shown under Changed. |
+   | `Illegal.initialBounds` | The kind. | `Illegal.pastBounds`, with other fields. See step 4. |
 
 ### Added
 
-- `generate` writes 50 long runs of each service, 40 inputs each, to `examples/generated_runs/`, as inputs for the tests of your implementation. Its `Generate.written` line lists which input followed which, with what outcome, and the same `values` as `Explore.tried`. The same spec, model and seed give the same files, and `--seed` gives others.
+- `generate` writes 50 long runs of each service, 40 inputs each, to `examples/generated_runs/`, as inputs for the tests of your implementation. The same spec, model and `--seed` give the same files.
 
 ### Changed
 
-- **Breaking:** a model that still passes anything besides bounds and values does not compile, and tazuna prints `Build.failed`. See step 1. `tazuna.explore`, `tazuna.values`, `tazuna.values_for`, `tazuna.search`, `tazuna.budgets` and the functions that name an input, such as `tazuna.command_input`, are gone.
-- **Breaking:** `values` is a list of `tazuna.ints`, `tazuna.strings`, `tazuna.dates` and `tazuna.outside_ids`, and `[]` is right for most services.
-  - Without any, `explore` and `generate` try the numbers, texts, dates, outside ids and lengths of time that the service's code writes, a number also with the one below and above it. They also try the values that its data and machines hold, and a few more such as 0, 1 and `""`. The doc comment of `scope` lists them all.
-  - A value that only a computation from an input gives is not found, so list that one.
-  - A value you list is tried in every field of its type in every input of that service, answers from outside included.
-  - Entries add up, so `ints` written twice lists the numbers of both, and `outside_ids(1)` gives three ids and not one.
-  - Keep a value only if a target stays without a run once you delete it.
-- **Breaking:** `advances` is gone. The clock goes to the instants that the state holds, each moved by the lengths of time that the service writes, and always to one day later.
-- **Breaking:** `resource_limit` and `try_limit` are gone. They are the same for everyone now: 50,000,000 for each question to z3, and 100,000 tries for each trace. Where the ten-minute safety net on a question ends a run, use fewer `--jobs` or smaller bounds.
+- **Breaking:** a model holds only bounds and values, and one that passes anything else does not compile (`Build.failed`). See step 1.
+- **Breaking:** `values` is now a list, such as `[tazuna.ints([21])]`. `[]` is right for most services, as `explore` and `generate` take values from the service's code and state.
+- **Breaking:** `advances`, `resource_limit` and `try_limit` are gone, and tazuna picks the times for the clock itself. Each question to z3 now has a resource limit of 50,000,000, and each trace 100,000 tries.
+- **Breaking:** the command `search` is gone, so run `explore`, which can miss a run that `search` found. A value that only a computation gives, such as 21 where a rule says `n * 2 != 42`, must be listed in `values`, and no command says any more that a target has no run of up to some number of steps.
+- **Breaking:** lines have other kinds and fields. See step 6.
+- **Breaking:** `check` now always refuses a `machine`'s `initial` or a listed caller that holds more items than the bounds give. See step 4.
 - **Breaking:** `verify` takes no `--model`. See step 2.
-- **Breaking:** the command `search` is gone, so run `explore`. `explore` can miss a run that `search` found, such as one that needs the input 21 because a rule says `n * 2 != 42`. List such a value in the `values` of the scope: `[tazuna.ints([21])]`. No command says any more that a target has no run of up to some number of steps.
-- **Breaking:** lines have other kinds and fields. See step 6. `turns` says how long `explore` looked. Before and after, with parts left out as `...`:
-
-  ```text
-  {"id":"counter/outputs/event.Added","kind":"Target.notFound","looked":[{"advances":[],"assumes":[],"maxDepth":6,"maxStates":1000,"tag":"explore"}],...}
-  {"id":"counter/outputs/event.Added","kind":"Target.notFound",...,"turns":8160}
-  ```
-
-- **Breaking:** `Explore.tried` says what the inputs of a service take their values from, by the type of the field, and how many turns `explore` took. `stringLengths` lists the lengths for which it made texts, such as `"aaa"` and `"aab"` for 3. A list is empty where no input has a field of the type.
-
-  ```text
-  {"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","turns":160,"values":{"dates":[],"ints":[-1,0,1,2,21],"outsideIds":0,"stringLengths":[],"strings":[]}}
-  ```
-
-- **Breaking:** `check` always refuses a `machine`'s `initial`, or a caller that a `command` or a `query` lists, with more items than the bounds of the model give. See step 4.
-  - Before, a longer list written in a function of the service, or a higher `bound` on a field of the same type, could let it pass. With `max_items: 1`, `initial: Box(["a", "b"])` passed where a function wrote a list of two.
-  - `Illegal.pastBounds` prints one line for each value that is past the bounds and says which one it is: the initial data (by the field, where the data is of a custom type), a machine's `initial`, or a caller (by its place in what `outside` lists).
-  - `maxItems` is the bound that the value is past.
-  - `file`, `line` and `col` are those of the service, machine, command or query that writes the value. Before, they were those of `bounds`.
-  - For a service with such a value, `check` prints only these lines. What else it refuses in that service comes out once the values are within the bounds. The other services print their lines in the same run.
-
-  ```text
-  {"col":15,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":27,"model":"model","service":"watcher"}
-  {"col":3,"field":["seen"],"file":"src/m.gleam","kind":"Illegal.pastBounds","line":40,"maxItems":2,"model":"model","name":"watcher","role":"data","service":"watcher"}
-  ```
-
-- `explore` looks for runs in another way. Before, it tried every input from every state, shortest runs first, up to `max_depth`. Now it goes on from the states that show something new, so it reaches runs that need many inputs. It does not try every run, so it can miss one that 0.8.0 found.
-
-  On `test/bench/large-shop` it finds a run for 398 targets, where 0.8.0 found 320.
-
-- `explore` first tries the runs that `examples/generated/` holds from the last run. One that still shows its target, and stays within the bounds of the model, stays the file of the target, so an edit elsewhere does not lose it. Keep the directory in your repository to have this in CI too.
-- A run that `explore` writes is short, but need not be the shortest.
-- `explore` writes no short run for each pair of input kinds any more. `generate` takes its place in part. A run takes what is possible at that moment, so a pair of kinds that needs a rare state may be in no run. `taken` lists what the runs took, `left` only what was tried and not taken, and a pair in neither never came up.
-- `check` accepts more in the `validates` and `resolve` of a `query`: a function that a `case` or an `if` picks or that is read out of a value, such as a record's field, and a structure value, which is a value that describes a part of a spec, such as what `tazuna.bounds(...)` or `tazuna.rule(...)` returns. `prove` asks nothing of a query. `check` still refuses them everywhere else in a service: in `apply`, commands, own commands, own queries, subscriptions, `on_response` functions, machines, reactions, invariants and deadlines.
-- A list written in a `query` no longer changes what `prove` says of the rest of the service. Before, a list of two in a query could give a step room for two items, so a verdict did not have to assume that the step stays within the bounds. That verdict now lists `stepsWithinBounds` under `assumes`, and it was right before too. Raise `max_items` if you want it without the assumption. After a change inside a query alone, `prove` answers from its cache.
-- A run that you stop leaves nothing running.
-  - Before, Ctrl-C twice, a closed terminal or a killed launcher left the engine at work to the end of the run, and a killed engine left a z3 that could go on for hours.
-  - Now the engine and its z3s end at once with the launcher, and the z3s with the engine. Where nothing can do that, such as when the launcher and the engine are both killed, z3 ends itself after eleven minutes.
-  - A SIGTERM to Erlang exits with 143, where it was 0. After Ctrl-C twice the exit code of `gleam run` is still 0.
-- `generate`, and `explore` without `--only`, change `examples/generated_runs/` and `examples/generated/` in one go. Before, a run that was killed or met a full disk while it wrote left some files of the new run, and the earlier files were gone. Now the directory stays as it was until the new files are complete, but for a few cases that the commands page lists under "What a stopped run leaves". `explore` prints its target lines once all files are written.
-- Every command reads a spec with a long chain of calls faster, such as a table written as many `|> table.insert(...)` steps. `table.from_list` is still the fastest way to write a large table.
-- A command line with a flag that the command does not take gets a message that names the flag, such as `verify takes no --model`.
-- `next` of `Target.undecided` names the `values` of the scope first, because a number that `open` shows and the code does not write may be all that `explore` lacks.
-- When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3. Before, a small file could be left empty with no error.
+- `explore` now goes on from the states that show something new, so it reaches runs that need many inputs. It does not try every run, so it can miss one that 0.8.0 found.
+- `explore` first tries the runs in `examples/generated/`, so keep that directory in your repository to have them in CI too. A run that it writes is short, but need not be the shortest.
+- `explore` writes no short run for each pair of input kinds any more. `generate` takes its place in part.
+- A run that you stop now ends the engine and z3 too. A SIGTERM to Erlang exits with 143, where it was 0, but after Ctrl-C twice the exit code of `gleam run` is still 0.
+- `generate`, and `explore` without `--only`, now replace their directory only once all the new files are complete, but for the cases under "What a stopped run leaves" on the commands page. `explore` prints its target lines after that.
+- When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3.
+- A flag that a command does not take gets a message that names it, such as `verify takes no --model`.
+- `next` of `Target.undecided` names the `values` of the scope first.
+- `check` accepts more in the `validates` and `resolve` of a `query`, such as a function that a `case` picks.
+- A list written in a `query` no longer gives the steps of the service room for more items. A verdict may now list `stepsWithinBounds` under `assumes`, and a higher `max_items` can remove it.
+- Every command reads a spec with a long chain of calls faster, such as many `|> table.insert(...)` steps. `table.from_list` is still the fastest way to write a large table.
 
 ### Fixed
 
-- `explore` ended in `Internal.error` for lack of memory where a model asks for very many `outside_ids`, such as a billion.
-- `check`, `prove`, `explore` and `generate` ended in `Internal.error` on a spec that lists no service. Now every command prints `Usage.arguments` and exits 3, as there is nothing to judge.
-- Three things that Gleam accepts ended in `Internal.error`, and `check` now reads them:
-  - `label:` where the name is a function or a constant of the module, as in `tazuna.service(..., apply:, ...)`. Only a variable worked.
-  - alternatives such as `Ok(n) | Error(n)` on a value whose type Gleam infers from that very pattern.
-  - a definition written once with `@target(erlang)` and once with `@target(javascript)`. tazuna reads what Gleam builds for Erlang.
+- `explore` no longer runs out of memory where a model asks for very many `outside_ids`, such as a billion.
+- On a spec that lists no service, `check`, `prove`, `explore` and `generate` now print `Usage.arguments` and exit 3, not `Internal.error`.
+- `check` now reads three things that ended in `Internal.error`: `label:` for a function or a constant of the module, alternative patterns such as `Ok(n) | Error(n)` that alone give a value its type, and a definition written once for each `@target`. Of the last, tazuna reads the Erlang one.
 
 ## [0.8.0] - 2026-12-25
 
