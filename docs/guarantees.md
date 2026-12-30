@@ -81,6 +81,12 @@ A step from within the bounds may leave a state past them.
 `explore` judges it as the last step of a run, and goes on from no state past the bounds.
 `verify` knows no bounds.
 
+Start with bounds of 2 or 3, so that two items can differ from each other, and raise one bound alone with `tazuna.bound` where a rule needs more items to go wrong, as a rule that allows at most three open orders needs four.
+In one run each on a machine with 4 cores, the first `prove` of the todo sample took 1.1 to 1.2 seconds with `max_items` at 2, 3 or 5, 10 seconds at 20, and was stopped after 580 seconds at 50.
+A spec with five services and 12 commands took 3.7 seconds with every bound at 2, 11 seconds at 3, 103 seconds at 5 and 124 seconds at 10.
+At larger bounds, one or two more of its targets ended as `Target.undecided` than at 2.
+Small bounds can miss an error that needs more items, because `prove` says nothing of what lies past them.
+
 `prove` counts the requests that wait for a response in `max_items`.
 `explore` and `generate` do not, so more requests may wait in a run of theirs.
 
