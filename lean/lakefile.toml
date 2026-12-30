@@ -1,5 +1,5 @@
 name = "tazuna"
-defaultTargets = ["Tazuna", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning"]
+defaultTargets = ["Tazuna", "Next", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning"]
 
 [leanOptions]
 autoImplicit = false
@@ -9,6 +9,11 @@ linter.extra = true
 name = "Tazuna"
 globs = ["Tazuna.+"]
 
+# The engine of 0.10.0, beside the one it replaces. The two meet in no module: each has its own trusted-base check.
+[[lean_lib]]
+name = "Next"
+globs = ["Next.+"]
+
 [[lean_exe]]
 name = "tazuna-engine"
 root = "Main"
@@ -17,12 +22,16 @@ root = "Main"
 # imports Main and Trust/<root>.lean each other root, to check its trusted base.
 [[lean_lib]]
 name = "Roots"
-roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck"]
+roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextBench"]
 
 # One module per developer tool's root, since two roots each declare main and so no module imports both.
 [[lean_lib]]
 name = "Trust"
 globs = ["Trust.+"]
+
+[[lean_exe]]
+name = "next-bench"
+root = "NextBench"
 
 [[lean_exe]]
 name = "gen-dsl"

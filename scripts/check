@@ -21,6 +21,10 @@ unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.
     lake env lean --stdin >/dev/null 2>&1 || echo "$root ($checker)"
 done)
 [ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add #check_tazuna_writes <root> to the module named: $unchecked"; exit 1; }
+# The engine of 0.10.0 is a library, so no root of the loop above reaches it: its own check is asked the same way.
+printf 'import Tazuna.Trust\nimport Next.Axioms\n#tazuna_writes_checked Next.All\n' |
+  (cd lean && lake env lean --stdin) >/dev/null 2>&1 ||
+  { echo "Next/Axioms.lean does not check the trusted base of the engine of 0.10.0."; exit 1; }
 scripts/z3
 scripts/check-release
 

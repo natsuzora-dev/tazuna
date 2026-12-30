@@ -1,11 +1,11 @@
 #!/bin/sh
 # Fails on a Lean import against the layer order. Trust flows one way, Gleam -> IR -> Lean semantics -> SMT, so a
-# directory of lean/Tazuna (or a module at its top) imports only itself and the ones its row lists.
-# Also fails when Tazuna/Axioms.lean does not reach every module through its imports: its checks see only those.
+# directory of a tree (or a module at its top) imports only itself and the ones its row lists.
+# Also fails when the tree's root module does not reach every module through its imports: its checks see only those.
 set -eu
 cd "$(dirname "$0")/../lean"
 
-layers='
+tazuna_layers='
 Linter
 Version   Linter
 Toolchain Linter
@@ -24,7 +24,17 @@ Cli       Linter Version Sha256 Dir Enum SortOnce Wire Ir Semantics Trace Smt Ex
 Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
 '
 
-find Tazuna -name '*.lean' | sort | xargs grep -H '^import Tazuna\.' | LAYERS="$layers" awk '
+# The engine of 0.10.0. A reader who wants only what a spec means reads Core, and later Meaning; Core sees nothing else.
+next_layers='
+Gleam
+Core   Gleam
+Smt    Gleam
+Ask    Core Smt
+All    Core Smt Ask Gleam
+Axioms All
+'
+
+program='
 BEGIN {
   n = split(ENVIRON["LAYERS"], rows, "\n")
   for (i = 1; i <= n; i++) {
@@ -46,7 +56,7 @@ BEGIN {
   if (!((from " " to) in ok)) { print file ": " from " may not import " $2; bad = 1 }
 }
 END {
-  stack[1] = "Tazuna.Axioms"; top = 1
+  stack[1] = ENVIRON["ROOT"]; top = 1
   while (top > 0) {
     m = stack[top--]
     if (m in seen) continue
@@ -54,7 +64,15 @@ END {
     k = split(imports[m], w, " ")
     for (j = 1; j <= k; j++) stack[++top] = w[j]
   }
-  for (m in mods) if (!(m in seen)) { print "Tazuna/Axioms.lean does not reach " m " through its imports"; bad = 1 }
+  for (m in mods) if (!(m in seen)) { print ENVIRON["ROOT"] " does not reach " m " through its imports"; bad = 1 }
   exit bad
 }
 '
+
+pass() {
+  find "$1" -name '*.lean' | sort | xargs grep -H "^import $1\\." |
+    LAYERS="$3" ROOT="$2" awk "$program"
+}
+
+pass Tazuna Tazuna.Axioms "$tazuna_layers"
+pass Next Next.Axioms "$next_layers"
