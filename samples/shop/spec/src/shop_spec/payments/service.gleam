@@ -1,7 +1,6 @@
 //// The payments service, and the scope prove and explore check it in.
 
 import shop_spec/orders
-import shop_spec/payment_gateway
 import shop_spec/payments
 import shop_spec/payments/commands
 import shop_spec/payments/queries
