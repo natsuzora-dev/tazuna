@@ -10,11 +10,11 @@ When you need more, read the source below instead of guessing:
 
 | Source | What it answers |
 | --- | --- |
-| [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md) | The rules of a spec and why. |
-| [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md) | The trace format. |
-| [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md) | Flags, files and exit codes. |
-| [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md) | What a verdict claims. |
-| [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md) | One spec through every step. |
+| [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/concepts.md) | The rules of a spec and why. |
+| [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/traces.md) | The trace format. |
+| [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md) | Flags, files and exit codes. |
+| [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md) | What a verdict claims. |
+| [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/todo/README.md) | One spec through every step. |
 | The doc comments of `tazuna` | The language. |
 | `gleam run -m tazuna -- explain <kind>` | One kind of line. |
 
@@ -22,7 +22,7 @@ When you need more, read the source below instead of guessing:
 
 Finish each step before the next.
 
-1. Write the types: the data, the events, the callers, and the payload and rejection of each command. [Keep wording out of every value that a line carries](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md#the-spec-writes-every-order).
+1. Write the types: the data, the events, the callers, and the payload and rejection of each command. [Keep wording out of every value that a line carries](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/concepts.md#the-spec-writes-every-order).
 2. Write the commands and queries, each with `validates`, `decide` and `ensures`. Then write `apply` and the invariants.
 3. Write examples that show what the service does, one behavior each. Put them in a directory of `examples/` other than `examples/generated/` and `examples/generated_runs/`, such as `examples/handwritten/`.
 4. Write the machines, reactions and deadlines that the examples need.
@@ -150,7 +150,7 @@ Act on each entry of `assumes` by its `checkedBy`:
 | `recorder` | Make sure that the recorder keeps it. No command can check it. |
 | `unchecked` | For `stepsWithinBounds`, raise the bounds if they are smaller than the runs you care about. |
 
-[All tags](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#the-assumptions-a-line-prints).
+[All tags](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md#the-assumptions-a-line-prints).
 
 ## Never
 

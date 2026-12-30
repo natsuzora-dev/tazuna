@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/natsuzora-dev/tazuna/v0.8.0/docs/logo/logo.svg" alt="tazuna logo" width="128"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/natsuzora-dev/tazuna/v0.9.0/docs/logo/logo.svg" alt="tazuna logo" width="128"></p>
 
 # tazuna
 
@@ -21,7 +21,7 @@ Your program records a trace of what it did, and `verify` compares it with the s
 gleam add tazuna
 ```
 
-The [README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md) writes a first spec and checks it.
+The [README](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md) writes a first spec and checks it.
 The first run fetches the engine and z3 for your platform from the GitHub release of this version.
 
 ## Reference
@@ -36,11 +36,11 @@ It gives the order of work and what to do on each line.
 
 ## Where to read on
 
-- [README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md): a first spec, and which command answers which question.
-- [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md): one small spec, every command.
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/concepts.md): before your own spec.
-- [Shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/README.md): how to decide what to fix.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md): what your program must record.
-- [Web recorder](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/shop/web/README.md): writing traces in a web app.
-- [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md): flags and exit codes.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md): what each verdict claims.
+- [README](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md): a first spec, and which command answers which question.
+- [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/todo/README.md): one small spec, every command.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/concepts.md): before your own spec.
+- [Shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/shop/README.md): how to decide what to fix.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/traces.md): what your program must record.
+- [Web recorder](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/shop/web/README.md): writing traces in a web app.
+- [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md): flags and exit codes.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md): what each verdict claims.

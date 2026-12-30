@@ -1,9 +1,9 @@
 # Changelog
 
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md#versions) says what a version may break.
+[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md#versions) says what a version may break.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-30
 
 `explore` now finds runs that need many inputs, `generate` is new, `search` is gone, and a model holds much less.
 On a large spec, `explore` takes a fraction of the time, and so does `prove` after an edit. A `prove` with nothing changed takes a little longer.
@@ -122,27 +122,27 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 ### Added
 
-- `generate` writes long runs of each service to `examples/generated_runs/`, as inputs for the tests of your implementation. The same spec, model and `--seed` give the same files. See [What generate does](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-generate-does).
+- `generate` writes long runs of each service to `examples/generated_runs/`, as inputs for the tests of your implementation. The same spec, model and `--seed` give the same files. See [What generate does](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#what-generate-does).
 
 ### Changed
 
 - **Breaking:** a model holds only bounds and values, and one that passes anything else does not compile (`Build.failed`). See step 1.
 - **Breaking:** `values` is now a list, such as `[tazuna.ints([21])]`. `[]` is right for most services. [`scope`](https://hexdocs.pm/tazuna/tazuna.html#scope) says which values `explore` and `generate` try.
-- **Breaking:** `advances`, `max_depth`, `max_states`, `resource_limit` and `try_limit` are gone. tazuna picks the times for the clock, and [decides when `explore` stops](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#when-explore-stops). The limits of [each question to z3](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-prove-does) and of [each trace](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md#how-verify-compares) are now fixed.
-- **Breaking:** the command `search` is gone, so run `explore`, which can miss a run that `search` found. A value that only a computation gives, such as 21 where a rule says `n * 2 != 42`, must be listed in `values`, and no command says any more that a target has no run of up to some number of steps. See [Limits](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#limits).
+- **Breaking:** `advances`, `max_depth`, `max_states`, `resource_limit` and `try_limit` are gone. tazuna picks the times for the clock, and [decides when `explore` stops](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#when-explore-stops). The limits of [each question to z3](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#what-prove-does) and of [each trace](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/traces.md#how-verify-compares) are now fixed.
+- **Breaking:** the command `search` is gone, so run `explore`, which can miss a run that `search` found. A value that only a computation gives, such as 21 where a rule says `n * 2 != 42`, must be listed in `values`, and no command says any more that a target has no run of up to some number of steps. See [Limits](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md#limits).
 - **Breaking:** lines have other kinds and fields. See step 6.
 - **Breaking:** `check` now always refuses a `machine`'s `initial` or a listed caller that holds more items than the bounds give. See step 4.
 - **Breaking:** `verify` takes no `--model`. See step 2.
-- `explore` now reaches runs that need many inputs, but it can miss one that 0.8.0 found. See [What explore does](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-explore-does).
-- `explore` first tries the runs in `examples/generated/`, so keep that directory in your repository. A run that it writes need not be the shortest. See [Runs from the last time](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#runs-from-the-last-time).
+- `explore` now reaches runs that need many inputs, but it can miss one that 0.8.0 found. See [What explore does](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#what-explore-does).
+- `explore` first tries the runs in `examples/generated/`, so keep that directory in your repository. A run that it writes need not be the shortest. See [Runs from the last time](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#runs-from-the-last-time).
 - `explore` writes no short run for each pair of input kinds any more. `generate` takes its place in part.
-- A run that you stop now ends the engine and z3 too. A SIGTERM to Erlang exits with 143, where it was 0, but after Ctrl-C twice the exit code of `gleam run` is still 0. See [Stopping a run](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#stopping-a-run).
-- `generate`, and `explore` without `--only`, now replace their directory only once all the new files are complete, but for the cases under [What a stopped run leaves](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-a-stopped-run-leaves). `explore` prints its target lines after that.
+- A run that you stop now ends the engine and z3 too. A SIGTERM to Erlang exits with 143, where it was 0, but after Ctrl-C twice the exit code of `gleam run` is still 0. See [Stopping a run](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#stopping-a-run).
+- `generate`, and `explore` without `--only`, now replace their directory only once all the new files are complete, but for the cases under [What a stopped run leaves](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#what-a-stopped-run-leaves). `explore` prints its target lines after that.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3.
 - A flag that a command does not take gets a message that names it, such as `verify takes no --model`.
 - `next` of `Target.undecided` names the `values` of the scope first.
 - `check` accepts more in the `validates` and `resolve` of a `query`, such as a function that a `case` picks.
-- A list written in a `query` no longer gives the steps of the service room for more items. A verdict may now list [`stepsWithinBounds`](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#the-assumptions-a-line-prints) under `assumes`.
+- A list written in a `query` no longer gives the steps of the service room for more items. A verdict may now list [`stepsWithinBounds`](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md#the-assumptions-a-line-prints) under `assumes`.
 - Every command reads a spec with a long chain of calls faster, such as many `|> table.insert(...)` steps. `table.from_list` is still the fastest way to write a large table.
 
 ### Fixed
@@ -223,7 +223,7 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 - tazuna is rebuilt on Gleam, Lean 4, and Z3. Lean alone defines what a spec means, and Z3 proves what holds.
 - A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <root>` runs a command on it.
-- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both, as [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#each-run-checks-the-engine-and-z3) describes.
+- The launcher fetches the engine and z3 for your platform from the GitHub release of the package's version, and checks both, as [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/commands.md#each-run-checks-the-engine-and-z3) describes.
 
 ### Removed
 
@@ -231,9 +231,10 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 ### Migrating from 0.6.1
 
-- Rewrite the spec in Gleam. [The README](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/README.md) shows how to start a spec, and [the todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/samples/todo/README.md) takes one through every step.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md) lists what each line claims and what tazuna does not check.
+- Rewrite the spec in Gleam. [The README](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md) shows how to start a spec, and [the todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/todo/README.md) takes one through every step.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md) lists what each line claims and what tazuna does not check.
 
+[0.9.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.9.0
 [0.8.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.8.0
 [0.7.2]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.2
 [0.7.1]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.1
