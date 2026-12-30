@@ -84,7 +84,7 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
    ])
    ```
 
-   `tazuna.values_for` and the functions that name an input, such as `tazuna.command_input`, are gone. A value in `values` goes to every field of its type, and `tazuna.outside_ids(1)` gives each Id field three ids, not one. Keep a value only where a target has no run without it.
+   `tazuna.values_for` and the functions that name an input, such as `tazuna.command_input`, are gone. A value in `values` goes to every field of its type. Every Id field now takes two outside ids without a setting, and `tazuna.outside_ids(1)` adds a third. In 0.8.0 the number was the total. Most services need no `outside_ids`. Keep a value only where a target has no run without it.
 
 2. Delete `--model` from `verify`, which reads nothing of the model, and delete each call of `search`, which is gone. Before and after:
 
@@ -122,27 +122,27 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 
 ### Added
 
-- `generate` writes 50 long runs of each service, 40 inputs each, to `examples/generated_runs/`, as inputs for the tests of your implementation. The same spec, model and `--seed` give the same files.
+- `generate` writes long runs of each service to `examples/generated_runs/`, as inputs for the tests of your implementation. The same spec, model and `--seed` give the same files. See [What generate does](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-generate-does).
 
 ### Changed
 
 - **Breaking:** a model holds only bounds and values, and one that passes anything else does not compile (`Build.failed`). See step 1.
-- **Breaking:** `values` is now a list, such as `[tazuna.ints([21])]`. `[]` is right for most services, as `explore` and `generate` take values from the service's code and state.
-- **Breaking:** `advances`, `resource_limit` and `try_limit` are gone, and tazuna picks the times for the clock itself. Each question to z3 now has a resource limit of 50,000,000, and each trace 100,000 tries.
-- **Breaking:** the command `search` is gone, so run `explore`, which can miss a run that `search` found. A value that only a computation gives, such as 21 where a rule says `n * 2 != 42`, must be listed in `values`, and no command says any more that a target has no run of up to some number of steps.
+- **Breaking:** `values` is now a list, such as `[tazuna.ints([21])]`. `[]` is right for most services. [`scope`](https://hexdocs.pm/tazuna/tazuna.html#scope) says which values `explore` and `generate` try.
+- **Breaking:** `advances`, `max_depth`, `max_states`, `resource_limit` and `try_limit` are gone. tazuna picks the times for the clock, and [decides when `explore` stops](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#when-explore-stops). The limits of [each question to z3](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-prove-does) and of [each trace](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/traces.md#how-verify-compares) are now fixed.
+- **Breaking:** the command `search` is gone, so run `explore`, which can miss a run that `search` found. A value that only a computation gives, such as 21 where a rule says `n * 2 != 42`, must be listed in `values`, and no command says any more that a target has no run of up to some number of steps. See [Limits](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#limits).
 - **Breaking:** lines have other kinds and fields. See step 6.
 - **Breaking:** `check` now always refuses a `machine`'s `initial` or a listed caller that holds more items than the bounds give. See step 4.
 - **Breaking:** `verify` takes no `--model`. See step 2.
-- `explore` now goes on from the states that show something new, so it reaches runs that need many inputs. It does not try every run, so it can miss one that 0.8.0 found.
-- `explore` first tries the runs in `examples/generated/`, so keep that directory in your repository to have them in CI too. A run that it writes is short, but need not be the shortest.
+- `explore` now reaches runs that need many inputs, but it can miss one that 0.8.0 found. See [What explore does](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-explore-does).
+- `explore` first tries the runs in `examples/generated/`, so keep that directory in your repository. A run that it writes need not be the shortest. See [Runs from the last time](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#runs-from-the-last-time).
 - `explore` writes no short run for each pair of input kinds any more. `generate` takes its place in part.
-- A run that you stop now ends the engine and z3 too. A SIGTERM to Erlang exits with 143, where it was 0, but after Ctrl-C twice the exit code of `gleam run` is still 0.
-- `generate`, and `explore` without `--only`, now replace their directory only once all the new files are complete, but for the cases under "What a stopped run leaves" on the commands page. `explore` prints its target lines after that.
+- A run that you stop now ends the engine and z3 too. A SIGTERM to Erlang exits with 143, where it was 0, but after Ctrl-C twice the exit code of `gleam run` is still 0. See [Stopping a run](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#stopping-a-run).
+- `generate`, and `explore` without `--only`, now replace their directory only once all the new files are complete, but for the cases under [What a stopped run leaves](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/commands.md#what-a-stopped-run-leaves). `explore` prints its target lines after that.
 - When the disk is full, `explore`, `prove` and `generate` print `System.error` and exit 3.
 - A flag that a command does not take gets a message that names it, such as `verify takes no --model`.
 - `next` of `Target.undecided` names the `values` of the scope first.
 - `check` accepts more in the `validates` and `resolve` of a `query`, such as a function that a `case` picks.
-- A list written in a `query` no longer gives the steps of the service room for more items. A verdict may now list `stepsWithinBounds` under `assumes`, and a higher `max_items` can remove it.
+- A list written in a `query` no longer gives the steps of the service room for more items. A verdict may now list [`stepsWithinBounds`](https://github.com/natsuzora-dev/tazuna/blob/v0.8.0/docs/guarantees.md#the-assumptions-a-line-prints) under `assumes`.
 - Every command reads a spec with a long chain of calls faster, such as many `|> table.insert(...)` steps. `table.from_list` is still the fastest way to write a large table.
 
 ### Fixed

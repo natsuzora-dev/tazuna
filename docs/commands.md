@@ -65,6 +65,9 @@ If it finds one, `prove` checks it against the full question.
 When it does not fit, `prove` asks again with more facts, and at last sends the full question itself.
 This is why most questions are small.
 
+Every question has the same resource limit of 50,000,000, on every machine.
+A question that reaches it gets no answer, and a target that needs the answer is left `Target.undecided`.
+
 ## What explore does
 
 `explore` looks for a run for each target that `prove` did not settle for runs of any length.
