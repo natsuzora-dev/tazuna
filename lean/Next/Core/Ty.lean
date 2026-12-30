@@ -176,26 +176,29 @@ theorem Ctors.simple_at? : ∀ {cs : Ctors} {k : Nat} {fs : Fields},
 /-! ## One text for one type
 
 A type becomes a solver sort and a JSON tag, both named after this text. Two types with the same
-text are the same type. -/
+text are the same type (`Ty.key_inj`): each piece says where it ends, and a name says how long it
+is. -/
+
+/-- A name with its length in front, so that no name runs into what follows it. -/
+def lengthed (s : String) : String := toString s.length ++ ":" ++ s
 
 mutual
 
 def Ty.key : Ty → String
   | .atom a => a.name
-  | .data n cs => "D" ++ toString n.length ++ n ++ "(" ++ Ctors.key cs ++ ")"
-  | .list a => "L(" ++ a.key ++ ")"
-  | .table k v => "T(" ++ k.key ++ "," ++ v.key ++ ")"
-  | .bag a => "G(" ++ a.key ++ ")"
+  | .data n cs => "C" ++ lengthed n ++ Ctors.key cs
+  | .list a => "L" ++ a.key
+  | .table k v => "T" ++ k.key ++ v.key
+  | .bag a => "G" ++ a.key
 
 def Ctors.key : Ctors → String
-  | .nil => ""
-  | .cons n fs r => toString n.length ++ n ++ "[" ++ Fields.key fs ++ "]" ++ Ctors.key r
+  | .nil => ")"
+  | .cons n fs r => "|" ++ lengthed n ++ Fields.key fs ++ Ctors.key r
 
 def Fields.key : Fields → String
-  | .nil => ""
-  | .cons l t r =>
-    (match l with | some s => toString s.length ++ s | none => "0") ++ ":" ++ t.key ++ ";"
-      ++ Fields.key r
+  | .nil => ";"
+  | .cons none t r => "-" ++ t.key ++ Fields.key r
+  | .cons (some l) t r => "+" ++ lengthed l ++ t.key ++ Fields.key r
 
 end
 

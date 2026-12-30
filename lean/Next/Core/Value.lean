@@ -181,6 +181,11 @@ def insert (eqK : Val → Val → Bool) (key value : Val) (rows : List (Val × V
     List (Val × Val) :=
   place (key, value) (delete eqK key rows)
 
+/-- The rows with the key a pair holds mapped to the value it holds. -/
+def insertPair (eqK : Val → Val → Bool) (rows : List (Val × Val)) : Val → List (Val × Val)
+  | .con _ [key, value] => insert eqK key value rows
+  | _ => rows
+
 /-- The key's value, where the rows hold the key. -/
 def get (eqK : Val → Val → Bool) (key : Val) : List (Val × Val) → Option Val
   | [] => none
@@ -204,7 +209,9 @@ def pickBy (wins : Int → Int → Bool) (key : Val → Int) : List Val → Opti
 
 mutual
 
-/-- The values of a type. A table's keys are not equal to each other, so one key names one row. -/
+/-- The values of a type. A table's keys are not equal to each other, so one key names one row. A
+table whose key is of a type no key may have has no value: no built-in makes one, and a state that
+is said to hold one is not a state. -/
 def Val.Has : Ty → Val → Prop
   | .atom .bool, .b _ => True
   | .atom .int, .n _ => True
@@ -215,7 +222,7 @@ def Val.Has : Ty → Val → Prop
   | .atom .id, .id _ => True
   | .data _ cs, .con k xs => Val.HasCtors cs k xs
   | .list a, .lst xs => ∀ x ∈ xs, Val.Has a x
-  | .table k v, .tbl es =>
+  | .table k v, .tbl es => k.simple = true ∧
       (∀ e ∈ es, Val.Has k e.1 ∧ Val.Has v e.2) ∧
       es.Pairwise fun a b => Val.eqvAt k a.1 b.1 = false
   | .bag a, .bag xs => ∀ x ∈ xs, Val.Has a x
@@ -312,10 +319,7 @@ def bi : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
       .n ((a.1.elems.map fun x => (f.1 () (x, PUnit.unit)).toInt).foldl (· + ·) 0)
   | _, _, _, .tableNew _ _ _, _, _ => .tbl []
   | _, _, _, .tableFromList k _ _, a, _ =>
-      .tbl (a.1.elems.foldl (fun es p =>
-        match p with
-        | .con _ [key, value] => Table.insert (Val.eqvAt k) key value es
-        | _ => es) [])
+      .tbl (a.1.elems.foldl (Table.insertPair (Val.eqvAt k)) [])
   | _, _, _, .tableInsert k _ _, a, _ =>
       .tbl (Table.insert (Val.eqvAt k) a.2.1 a.2.2.1 a.1.rows)
   | _, _, _, .tableDelete k _ _, a, _ => .tbl (Table.delete (Val.eqvAt k) a.2.1 a.1.rows)

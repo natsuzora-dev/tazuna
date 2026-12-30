@@ -9,6 +9,9 @@ import Next.Ask.Sound
 import Next.Ask.Examples
 import Next.Ask.Agree
 import Next.Ask.Stock
+import Next.Ask.EvalSound
+import Next.Ask.Exists
+import Next.Ask.Valid
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/

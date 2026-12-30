@@ -126,13 +126,16 @@ def SVal.HasL (sig : Sig) : List SVal → List Srt → Prop
 
 end
 
-/-- **A reading.** Every constant and every function symbol holds a value of its own sort. -/
+/-- **A reading.** Every constant and every function symbol holds a value of its own sort, where the
+sort has one. A signature may declare a datatype no value belongs to, as a custom type without a
+constructor is; were a symbol of it asked for a value too, there would be no reading at all, and
+what holds in every reading would say nothing. -/
 structure Interp where
   sig : Sig
   val : Sym → SVal
   app : FSym → List SVal → SVal
-  wfVal : ∀ y, (val y).Has sig y.srt
-  wfApp : ∀ f xs, (app f xs).Has sig f.cod
+  wfVal : ∀ y, (∃ v, SVal.Has sig v y.srt) → (val y).Has sig y.srt
+  wfApp : ∀ f xs, (∃ v, SVal.Has sig v f.cod) → (app f xs).Has sig f.cod
 
 /-- What each bound variable holds. -/
 abbrev Asn := Nat → SVal
@@ -319,16 +322,31 @@ def orS (a b : Exp) : Exp :=
   if isLit false a then b else if isLit false b then a
   else if isLit true a || isLit true b then .bool true else .app .or [a, b]
 
+/-- Whether a formula can be told to be a condition from its outermost node. -/
+def isCond : Exp → Bool
+  | .bool _ | .all .. | .ex .. => true
+  | .sym y => y.srt == .bool
+  | .at f _ => f.cod == .bool
+  | .app o [_] => match o with | .not | .tst _ _ => true | _ => false
+  | .app o [_, _] => match o with | .le | .lt | .eq | .and | .or | .imp => true | _ => false
+  | _ => false
+
 def negS (a : Exp) : Exp :=
   if isLit true a then .bool false else if isLit false a then .bool true
   else match a with
-    | .app .not [x] => x
+    | .app .not [x] => if isCond x then x else .app .not [a]
     | _ => .app .not [a]
 
 def impS (a b : Exp) : Exp :=
   if isLit false a || isLit true b then .bool true else if isLit true a then b
   else if isLit false b then negS a else .app .imp [a, b]
 
+/-- `ite` between two values. -/
+def iteV (c a b : Exp) : Exp :=
+  if isLit true c then a else if isLit false c then b else .app .ite [c, a, b]
+
+/-- `ite` between two conditions, which `and` and `or` say as well where one of them is settled. At
+any other sort they do not, so a value takes `iteV`. -/
 def iteS (c a b : Exp) : Exp :=
   if isLit true c then a else if isLit false c then b
   else if isLit false b then andS c a else if isLit true a then orS c b
@@ -449,7 +467,7 @@ theorem evalE_app3 (I : Interp) (ρ : Asn) (o : SOp) (a b c : Exp) :
     evalE I ρ (.app o [a, b, c]) = sop o [evalE I ρ a, evalE I ρ b, evalE I ρ c] := by
   simp [evalE, evalEL]
 
-private theorem toBool_of_isLit {b : Bool} {e : Exp} (h : Exp.isLit b e = true) (I : Interp)
+theorem toBool_of_isLit {b : Bool} {e : Exp} (h : Exp.isLit b e = true) (I : Interp)
     (ρ : Asn) : (evalE I ρ e).toBool = b := by
   match e with
   | .bool x => simp only [Exp.isLit, beq_iff_eq] at h; subst h; simp [evalE, SVal.toBool]
@@ -489,7 +507,9 @@ theorem evalE_negS (I : Interp) (ρ : Asn) (a : Exp) :
   · rename_i h; rw [toBool_of_isLit h I ρ]; simp [evalE, SVal.toBool]
   split
   · rename_i _ h; rw [toBool_of_isLit h I ρ]; simp [evalE, SVal.toBool]
-  split <;> simp_all [evalE_app1, sop, SVal.toBool]
+  split
+  · split <;> simp_all [evalE_app1, sop, SVal.toBool]
+  · simp [evalE_app1, sop, SVal.toBool]
 
 theorem evalE_impS (I : Interp) (ρ : Asn) (a b : Exp) :
     (evalE I ρ (Exp.impS a b)).toBool = (!(evalE I ρ a).toBool || (evalE I ρ b).toBool) := by
@@ -523,19 +543,39 @@ theorem evalE_iteS_toBool (I : Interp) (ρ : Asn) (c a b : Exp) :
   · rw [evalE_app3]
     cases hc : (evalE I ρ c).toBool <;> simp_all [sop]
 
-/-- Where neither arm is the literal the short form folds into, `iteS` is the choice itself, at any
-sort. -/
-theorem evalE_iteS (I : Interp) (ρ : Asn) (c a b : Exp) (hb : Exp.isLit false b = false)
-    (ha : Exp.isLit true a = false) :
-    evalE I ρ (Exp.iteS c a b) =
+theorem evalE_iteV (I : Interp) (ρ : Asn) (c a b : Exp) :
+    evalE I ρ (Exp.iteV c a b) =
       (if (evalE I ρ c).toBool then evalE I ρ a else evalE I ρ b) := by
-  unfold Exp.iteS
+  unfold Exp.iteV
   split
   · rename_i h; rw [toBool_of_isLit h I ρ]; simp
   split
   · rename_i _ h; rw [toBool_of_isLit h I ρ]; simp
-  · simp only [hb, ha, Bool.false_eq_true, ite_false]
-    rw [evalE_app3]
-    cases hc : (evalE I ρ c).toBool <;> simp_all [sop]
+  · rw [evalE_app3]; rfl
+
+/-- What `isCond` tells is so: the value is a truth value. -/
+theorem isCond_tf (I : Interp) (ρ : Asn) {e : Exp} (h : Exp.isCond e = true) :
+    ∃ b, evalE I ρ e = .tf b := by
+  have ofHas : ∀ {v : SVal}, v.Has I.sig .bool → ∃ b, v = .tf b := fun {v} hv => by
+    cases v <;> simp_all [SVal.Has]
+  match e with
+  | .bool b => exact ⟨b, by simp [evalE]⟩
+  | .all .. | .ex .. => rw [evalE]; exact ⟨_, rfl⟩
+  | .sym y =>
+    have hy : y.srt = .bool := by simpa [Exp.isCond] using h
+    simpa [evalE] using ofHas (hy ▸ I.wfVal y ⟨.tf true, by rw [hy, SVal.Has]; trivial⟩)
+  | .at f as =>
+    have hf : f.cod = .bool := by simpa [Exp.isCond] using h
+    simpa [evalE] using ofHas (hf ▸ I.wfApp f _ ⟨.tf true, by rw [hf, SVal.Has]; trivial⟩)
+  | .app o [a] =>
+    rw [evalE_app1]
+    cases o <;> simp [Exp.isCond] at h
+    · exact ⟨_, rfl⟩
+    · simp only [sop]; split <;> exact ⟨_, rfl⟩
+  | .app o [a, b] =>
+    rw [evalE_app2]
+    cases o <;> simp [Exp.isCond] at h <;> exact ⟨_, rfl⟩
+  | .app _ [] | .app _ (_ :: _ :: _ :: _) | .bnd .. | .int _ | .txt _ | .agg .. | .least ..
+  | .theOne .. => simp [Exp.isCond] at h
 
 end Tazuna.Smt

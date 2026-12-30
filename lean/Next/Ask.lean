@@ -124,7 +124,7 @@ def partsLeast {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) : Parts a → 
   | .cons p ps =>
       let l₁ := partLeast d key p
       let l₂ := partsLeast d key ps
-      (Exp.iteS (Exp.andS l₁.2 (Exp.impS l₂.2 (Exp.le l₁.1 l₂.1))) l₁.1 l₂.1,
+      (Exp.iteV (Exp.andS l₁.2 (Exp.impS l₂.2 (Exp.le l₁.1 l₂.1))) l₁.1 l₂.1,
         Exp.orS l₁.2 l₂.2)
 
 /-- The item whose key is the least, where exactly one is. -/

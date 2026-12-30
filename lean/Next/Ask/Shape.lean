@@ -207,7 +207,7 @@ at a list, a table and a bag, which no such type holds. -/
 def Shape.toExp : {t : Ty} → Shape t → Exp
   | _, .opaque _ e => e
   | _, .data (dname := dn) (cs := cs) es =>
-      choose Exp.iteS (.int 0) (Entries.toExps (dtName (.data dn cs)) 0 es)
+      choose Exp.iteV (.int 0) (Entries.toExps (dtName (.data dn cs)) 0 es)
   | _, .list _ => .int 0
   | _, .seq _ _ => .int 0
   | _, .table _ _ => .int 0
@@ -302,10 +302,24 @@ def entriesOf {dn : String} {cs : Ctors} : Shape (.data dn cs) → Entries cs
 
 /-! ## Laying two shapes over each other -/
 
+/-- `ite` between two values of an atom: a `Bool` is a condition as well. -/
+def iteAt : Atom → Exp → Exp → Exp → Exp
+  | .bool => Exp.iteS
+  | .int | .str | .id | .instant | .duration | .date => Exp.iteV
+
 /-- Item by item, for two lists of one length. -/
 def Items.zip {a : Ty} (f : Shape a → Shape a → Shape a) : Items a → Items a → Items a
   | .cons x xs, .cons y ys => .cons (f x y) (zip f xs ys)
   | _, _ => .nil
+
+/-- Two lists are laid over each other item by item where their lengths are settled alike or neither
+is settled, and stand side by side elsewhere. -/
+def mergeLists {a : Ty} (c : Exp) (f : Shape a → Shape a → Shape a) :
+    Shape (.list a) → Shape (.list a) → Shape (.list a)
+  | .list xs, .list ys =>
+      if xs.len == ys.len then .list (Items.zip f xs ys) else .either c (.list xs) (.list ys)
+  | .seq m₁ a₁, .seq m₂ a₂ => .seq (Exp.iteV c m₁ m₂) (fun n i => f (a₁ n i) (a₂ n i))
+  | x, y => .either c x y
 
 mutual
 
@@ -313,15 +327,10 @@ mutual
 pushed inside: two values of a custom type share the entry of each constructor, and an expression is
 taken apart where the other is not one as well. -/
 def Shape.merge (c : Exp) : {t : Ty} → Shape t → Shape t → Shape t
-  | .atom _, x, y => .opaque (simple_atom _) (Exp.iteS c x.toExp y.toExp)
-  | .data _ _, .opaque h e₁, .opaque _ e₂ => .opaque h (Exp.iteS c e₁ e₂)
+  | .atom a, x, y => .opaque (simple_atom a) (iteAt a c x.toExp y.toExp)
+  | .data _ _, .opaque h e₁, .opaque _ e₂ => .opaque h (Exp.iteV c e₁ e₂)
   | .data _ _, x, y => .data (Entries.merge c (entriesOf x) (entriesOf y))
-  | .list _, .list xs, .list ys =>
-      if xs.len == ys.len then .list (Items.zip (Shape.merge c) xs ys)
-      else .either c (.list xs) (.list ys)
-  | .list _, .seq m₁ a₁, .seq m₂ a₂ =>
-      .seq (Exp.iteS c m₁ m₂) (fun n i => Shape.merge c (a₁ n i) (a₂ n i))
-  | .list _, x, y => .either c x y
+  | .list _, x, y => mergeLists c (Shape.merge c) x y
   | .table _ _, x, y =>
       onTable (fun h₁ a₁ => onTable (fun h₂ a₂ =>
         .table (fun n k => Exp.iteS c (h₁ n k) (h₂ n k))
@@ -355,14 +364,14 @@ namespace Parts
 /-- The sum of an amount over the items the bag holds. -/
 def sumBy {a : Ty} (d : Nat) (amount : Nat → Shape a → Exp) : Parts a → Exp
   | .nil => .int 0
-  | .cons (.one c x) ps => Exp.add (Exp.iteS c (amount d x) (.int 0)) (sumBy d amount ps)
+  | .cons (.one c x) ps => Exp.add (Exp.iteV c (amount d x) (.int 0)) (sumBy d amount ps)
   | .cons (.over s pool c x) ps =>
       Exp.add (.agg d s pool (c (d + 1) (.bnd d s)) (amount (d + 1) (x (d + 1) (.bnd d s))))
         (sumBy d amount ps)
 
 /-- How many items a condition holds for. -/
 def countBy {a : Ty} (d : Nat) (p : Nat → Shape a → Exp) (ps : Parts a) : Exp :=
-  sumBy d (fun n x => Exp.iteS (p n x) (.int 1) (.int 0)) ps
+  sumBy d (fun n x => Exp.iteV (p n x) (.int 1) (.int 0)) ps
 
 /-- How many items the bag holds. -/
 def size {a : Ty} (d : Nat) (ps : Parts a) : Exp := countBy d (fun _ _ => .bool true) ps
@@ -402,14 +411,14 @@ def bagAgree {a : Ty} (d : Nat) (same : Nat → Shape a → Shape a → Exp) (p�
   | .nil => .bool true
   | .cons (.one c x) ps =>
       Exp.andS
-        (Exp.impS c (Exp.eq (p₁.countBy d (fun n z => same n z x))
-          (p₂.countBy d (fun n z => same n z x))))
+        (Exp.impS c (Exp.eq (p₁.countBy d (fun n z => same n x z))
+          (p₂.countBy d (fun n z => same n x z))))
         (bagAgree d same p₁ p₂ ps)
   | .cons (.over s pool c x) ps =>
       Exp.andS
         (.all d s pool (Exp.impS (c (d + 1) (.bnd d s))
-          (Exp.eq (p₁.countBy (d + 1) (fun n z => same n z (x (d + 1) (.bnd d s))))
-            (p₂.countBy (d + 1) (fun n z => same n z (x (d + 1) (.bnd d s)))))))
+          (Exp.eq (p₁.countBy (d + 1) (fun n z => same n (x (d + 1) (.bnd d s)) z))
+            (p₂.countBy (d + 1) (fun n z => same n (x (d + 1) (.bnd d s)) z)))))
         (bagAgree d same p₁ p₂ ps)
 
 /-! ## Lists read by index -/
@@ -444,6 +453,12 @@ def sameLists {a : Ty} (same : Nat → Shape a → Shape a → Exp) (d : Nat) (x
         Exp.andS (Exp.eq m₁ m₂) (.all d .int (poolOf (.list a))
           (Exp.impS (inRange m₁ i) (same (d + 1) (a₁ (d + 1) i) (a₂ (d + 1) i))))) y) x
 
+/-- Entry by entry, or as one expression where one of the two is one. -/
+def sameData {dn : String} {cs : Ctors} (f : Entries cs → Entries cs → Exp) :
+    Shape (.data dn cs) → Shape (.data dn cs) → Exp
+  | .data es, .data gs => f es gs
+  | x, y => Exp.eq x.toExp y.toExp
+
 mutual
 
 /-- **`==` as a formula.** Where one side is one expression this is the solver's own equality. Two
@@ -451,8 +466,8 @@ values of a custom type are equal where both are the same constructor and its fi
 tables where the same keys are in both and the values at each agree; two bags where each item is in
 both as often and there are as many. -/
 def sameExp : {t : Ty} → Nat → Shape t → Shape t → Exp
-  | .data _ _, d, .data es, .data gs => sameEntries d es gs
-  | .atom _, _, x, y | .data _ _, _, x, y => Exp.eq x.toExp y.toExp
+  | .atom _, _, x, y => Exp.eq x.toExp y.toExp
+  | .data _ _, d, x, y => sameData (sameEntries d) x y
   | .list _, d, x, y => sameLists (fun n => sameExp n) d x y
   | .table k _, d, x, y =>
       onTable (fun h₁ a₁ => onTable (fun h₂ a₂ =>
