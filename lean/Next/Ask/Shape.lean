@@ -4,13 +4,13 @@ import Next.Smt
 /-! **What is known about a value when the state is not known.**
 
 A question is asked about a state nobody has written down, so a value in it is not one expression: a
-table is what it answers for each key, a bag is the parts it is made of, and a value whose
-constructor is not settled is two shapes with the condition that tells them apart. Only an atom, and
-a custom type built only from atoms, is one expression.
+table is what it answers for each key, a bag is the parts it is made of, and a value of a custom type
+is, for each constructor it may be, when it is that one and what the fields then are. Only an atom,
+and a custom type built only from atoms, can be one expression.
 
-The shape is what keeps a question small. Where a spec reads a `case` on something unsettled, both
-arms are followed once and their answers are laid over each other, field by field; nothing is
-written twice.
+The shape is what keeps a question small. Where a spec reads a `case` on something unsettled, each
+arm is followed once and the answers are laid over each other, field by field; so however many
+`case`s follow one another, a value never has more entries than its type has constructors.
 
 A quantifier names its variable by how many binders stand outside it, so a piece of a shape that is
 given a key or an item later is written as a function of that number as well. -/
@@ -68,9 +68,8 @@ inductive Shape : Ty → Type where
   /-- the value is this expression. Only a type a solver compares with its own equality can be one.
   -/
   | opaque {t} (h : t.simple = true) (e : Exp) : Shape t
-  /-- the constructor is settled, and each of its fields has a shape -/
-  | con {dname cs fs} (k : Nat) (h : cs.at? k = some fs) (args : FieldShapes fs) :
-      Shape (.data dname cs)
+  /-- for each constructor, when the value is that one and what its fields then are -/
+  | data {dname cs} (entries : Entries cs) : Shape (.data dname cs)
   /-- a list whose length is settled -/
   | list {a} (items : Items a) : Shape (.list a)
   /-- a list of `len` items, with the item at each index `i` where `0 ≤ i < len`; at any other
@@ -81,8 +80,18 @@ inductive Shape : Ty → Type where
   | table {k v} (has : Nat → Exp → Exp) (at_ : Nat → Exp → Shape v) : Shape (.table k v)
   /-- the parts the bag is made of -/
   | bag {a} (parts : Parts a) : Shape (.bag a)
-  /-- the first where the condition holds, the second where it does not -/
-  | either {t} (c : Exp) (a b : Shape t) : Shape t
+  /-- a list that is the first where the condition holds and the second where it does not, for two
+      whose lengths are not settled alike -/
+  | either {a} (c : Exp) (x y : Shape (.list a)) : Shape (.list a)
+
+/-- One entry for each constructor. In every reading exactly one condition holds. The fields of an
+entry mean nothing where its condition does not. -/
+inductive Entries : Ctors → Type where
+  | nil : Entries .nil
+  /-- the value is never this constructor -/
+  | absent {name fs rest} (es : Entries rest) : Entries (.cons name fs rest)
+  | present {name fs rest} (cond : Exp) (args : FieldShapes fs) (es : Entries rest) :
+      Entries (.cons name fs rest)
 
 inductive FieldShapes : Fields → Type where
   | nil : FieldShapes .nil
@@ -109,6 +118,53 @@ inductive Part : Ty → Type where
 end
 
 /-! ## Walking the pieces -/
+
+namespace Entries
+
+def none : (cs : Ctors) → Entries cs
+  | .nil => .nil
+  | .cons _ _ r => .absent (none r)
+
+/-- The value is constructor `k`. -/
+def only : (cs : Ctors) → (k : Nat) → {fs : Fields} → cs.at? k = some fs → FieldShapes fs →
+    Entries cs
+  | .cons _ _ r, 0, _, rfl, args => .present (.bool true) args (none r)
+  | .cons _ _ r, k + 1, _, h, args => .absent (only r k h args)
+
+/-- An entry, left out where its condition is settled to be false. -/
+def entry {name : String} {fs : Fields} {r : Ctors} (c : Exp) (args : FieldShapes fs)
+    (es : Entries r) : Entries (.cons name fs r) :=
+  if Exp.isLit false c then .absent es else .present c args es
+
+end Entries
+
+/-- A value whose constructor is settled. -/
+def Shape.con {dn : String} {cs : Ctors} {fs : Fields} (k : Nat) (h : cs.at? k = some fs)
+    (args : FieldShapes fs) : Shape (.data dn cs) := .data (.only cs k h args)
+
+/-- The answer that goes with the one condition that holds. The last needs no test. -/
+def choose {β : Type} (join : Exp → β → β → β) (junk : β) : List (Exp × β) → β
+  | [] => junk
+  | [e] => e.2
+  | e :: es => join e.1 e.2 (choose join junk es)
+
+/-! A table is a table and a bag is a bag; a list may be an `either` as well. -/
+
+def onTable {k v : Ty} {β : Type} (f : (Nat → Exp → Exp) → (Nat → Exp → Shape v) → β) :
+    Shape (.table k v) → β
+  | .table h a => f h a
+  | .opaque h _ => absurd h (simple_table k v)
+
+def onBag {a : Ty} {β : Type} (f : Parts a → β) : Shape (.bag a) → β
+  | .bag ps => f ps
+  | .opaque h _ => absurd h (simple_bag a)
+
+def onList {a : Ty} {β : Type} (join : Exp → β → β → β) (settled : Items a → β)
+    (byIndex : Exp → (Nat → Exp → Shape a) → β) : Shape (.list a) → β
+  | .list xs => settled xs
+  | .seq len at_ => byIndex len at_
+  | .either c x y => join c (onList join settled byIndex x) (onList join settled byIndex y)
+  | .opaque h _ => absurd h (simple_list a)
 
 namespace Items
 
@@ -142,14 +198,6 @@ def under {a : Ty} (c : Exp) : Parts a → Parts a
 
 end Parts
 
-/-- The fields of one constructor, whichever proof says that they are. -/
-def FieldShapes.cast {cs : Ctors} {k j : Nat} {fs gs : Fields} (e : k = j)
-    (h : cs.at? k = some fs) (h' : cs.at? j = some gs) (args : FieldShapes gs) : FieldShapes fs :=
-  Option.some.inj (h'.symm.trans (e ▸ h)) ▸ args
-
-theorem FieldShapes.cast_self {cs : Ctors} {k : Nat} {fs : Fields} (h : cs.at? k = some fs)
-    (args : FieldShapes fs) : FieldShapes.cast rfl h h args = args := rfl
-
 /-! ## The expression of a value that is one expression -/
 
 mutual
@@ -158,13 +206,19 @@ mutual
 at a list, a table and a bag, which no such type holds. -/
 def Shape.toExp : {t : Ty} → Shape t → Exp
   | _, .opaque _ e => e
-  | _, .con (dname := dn) (cs := cs) k _ args =>
-      .app (.mk (dtName (.data dn cs)) k) (FieldShapes.toExps args)
+  | _, .data (dname := dn) (cs := cs) es =>
+      choose Exp.iteS (.int 0) (Entries.toExps (dtName (.data dn cs)) 0 es)
   | _, .list _ => .int 0
   | _, .seq _ _ => .int 0
   | _, .table _ _ => .int 0
   | _, .bag _ => .int 0
-  | _, .either c a b => Exp.iteS c a.toExp b.toExp
+  | _, .either _ _ _ => .int 0
+
+/-- Each constructor the value may be, applied to its fields. `k` is the place of the first. -/
+def Entries.toExps (d : String) (k : Nat) : {cs : Ctors} → Entries cs → List (Exp × Exp)
+  | _, .nil => []
+  | _, .absent es => es.toExps d (k + 1)
+  | _, .present c args es => (c, .app (.mk d k) args.toExps) :: es.toExps d (k + 1)
 
 def FieldShapes.toExps : {fs : Fields} → FieldShapes fs → List Exp
   | _, .nil => []
@@ -188,14 +242,14 @@ mutual
 
 def junkOf : (t : Ty) → Shape t
   | .atom a => .opaque (simple_atom a) (junkExp (.atom a))
-  | .data dn cs => junkData dn cs
+  | .data _ cs => .data (junkEntries cs)
   | .list _ => .list .nil
   | .table _ v => .table (fun _ _ => .bool false) (fun _ _ => junkOf v)
   | .bag _ => .bag .nil
 
-def junkData (dn : String) : (cs : Ctors) → Shape (.data dn cs)
-  | .nil => .opaque (by simp [Ty.simple, Ctors.simple]) (.int 0)
-  | .cons _ fs _ => .con 0 rfl (junkFields fs)
+def junkEntries : (cs : Ctors) → Entries cs
+  | .nil => .nil
+  | .cons _ fs r => .present (.bool true) (junkFields fs) (.none r)
 
 def junkFields : (fs : Fields) → FieldShapes fs
   | .nil => .nil
@@ -203,36 +257,91 @@ def junkFields : (fs : Fields) → FieldShapes fs
 
 end
 
+/-! ## An expression, taken apart -/
+
+theorem dataSimple {dn : String} {cs : Ctors} (h : (Ty.data dn cs).simple = true) :
+    cs.simple = true := by simpa [Ty.simple] using h
+
+theorem headSimple {n : String} {fs : Fields} {r : Ctors} (h : (Ctors.cons n fs r).simple = true) :
+    fs.simple = true := (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).1
+
+theorem tailSimple {n : String} {fs : Fields} {r : Ctors} (h : (Ctors.cons n fs r).simple = true) :
+    r.simple = true := (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).2
+
+theorem fieldSimple {l : Option String} {t : Ty} {r : Fields}
+    (h : (Fields.cons l t r).simple = true) : t.simple = true :=
+  (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).1
+
+theorem restSimple {l : Option String} {t : Ty} {r : Fields}
+    (h : (Fields.cons l t r).simple = true) : r.simple = true :=
+  (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).2
+
+/-- The fields of constructor `k` of datatype `d`, read off an expression, from field `j` on. -/
+def fieldsOfExp (d : String) (e : Exp) (k : Nat) :
+    (fs : Fields) → fs.simple = true → (j : Nat) → FieldShapes fs
+  | .nil, _, _ => .nil
+  | .cons _ _ r, h, j =>
+      .cons (.opaque (fieldSimple h) (.app (.fld d k j) [e]))
+        (fieldsOfExp d e k r (restSimple h) (j + 1))
+
+/-- One entry for each of these constructors, `k` the place of the first in the type. -/
+def entriesFrom (d : String) (e : Exp) (test : Nat → Exp) :
+    (cs : Ctors) → cs.simple = true → (k : Nat) → Entries cs
+  | .nil, _, _ => .nil
+  | .cons _ fs r, h, k =>
+      .present (test k) (fieldsOfExp d e k fs (headSimple h) 0)
+        (entriesFrom d e test r (tailSimple h) (k + 1))
+
+/-- What a value of a custom type is, constructor by constructor. -/
+def entriesOf {dn : String} {cs : Ctors} : Shape (.data dn cs) → Entries cs
+  | .data es => es
+  | .opaque h e =>
+      let d := dtName (.data dn cs)
+      entriesFrom d e (fun k => if cs.count == 1 then .bool true else .app (.tst d k) [e])
+        cs (dataSimple h) 0
+
 /-! ## Laying two shapes over each other -/
+
+/-- Item by item, for two lists of one length. -/
+def Items.zip {a : Ty} (f : Shape a → Shape a → Shape a) : Items a → Items a → Items a
+  | .cons x xs, .cons y ys => .cons (f x y) (zip f xs ys)
+  | _, _ => .nil
 
 mutual
 
-/-- The value is the first where `c` holds and the second where it does not. Where the two are built
-the same way the answer is too, with the difference pushed inside; where they are not, the answer
-says so. -/
-def Shape.merge : {t : Ty} → Exp → Shape t → Shape t → Shape t
-  | _, c, .opaque h e₁, .opaque _ e₂ => .opaque h (Exp.iteS c e₁ e₂)
-  | _, c, .con k h as, .con j h' bs =>
-      if e : k = j then .con k h (FieldShapes.merge c as (FieldShapes.cast e h h' bs))
-      else .either c (.con k h as) (.con j h' bs)
-  | _, c, .list xs, .list ys =>
-      if xs.len == ys.len then .list (Items.merge c xs ys)
+/-- The value is the first where `c` holds and the second where it does not. The difference is
+pushed inside: two values of a custom type share the entry of each constructor, and an expression is
+taken apart where the other is not one as well. -/
+def Shape.merge (c : Exp) : {t : Ty} → Shape t → Shape t → Shape t
+  | .atom _, x, y => .opaque (simple_atom _) (Exp.iteS c x.toExp y.toExp)
+  | .data _ _, .opaque h e₁, .opaque _ e₂ => .opaque h (Exp.iteS c e₁ e₂)
+  | .data _ _, x, y => .data (Entries.merge c (entriesOf x) (entriesOf y))
+  | .list _, .list xs, .list ys =>
+      if xs.len == ys.len then .list (Items.zip (Shape.merge c) xs ys)
       else .either c (.list xs) (.list ys)
-  | _, c, .seq m₁ a₁, .seq m₂ a₂ =>
+  | .list _, .seq m₁ a₁, .seq m₂ a₂ =>
       .seq (Exp.iteS c m₁ m₂) (fun n i => Shape.merge c (a₁ n i) (a₂ n i))
-  | _, c, .table h₁ a₁, .table h₂ a₂ =>
-      .table (fun n k => Exp.iteS c (h₁ n k) (h₂ n k)) (fun n k => Shape.merge c (a₁ n k) (a₂ n k))
-  | _, c, .bag p₁, .bag p₂ => .bag ((Parts.under c p₁).app (Parts.under (Exp.negS c) p₂))
-  | _, c, a, b => .either c a b
+  | .list _, x, y => .either c x y
+  | .table _ _, x, y =>
+      onTable (fun h₁ a₁ => onTable (fun h₂ a₂ =>
+        .table (fun n k => Exp.iteS c (h₁ n k) (h₂ n k))
+          (fun n k => Shape.merge c (a₁ n k) (a₂ n k))) y) x
+  | .bag _, x, y =>
+      onBag (fun p₁ => onBag (fun p₂ =>
+        .bag ((Parts.under c p₁).app (Parts.under (Exp.negS c) p₂))) y) x
 
-def FieldShapes.merge : {fs : Fields} → Exp → FieldShapes fs → FieldShapes fs → FieldShapes fs
-  | _, _, .nil, .nil => .nil
-  | _, c, .cons x xs, .cons y ys => .cons (Shape.merge c x y) (FieldShapes.merge c xs ys)
+def Entries.merge (c : Exp) : {cs : Ctors} → Entries cs → Entries cs → Entries cs
+  | .nil, _, _ => .nil
+  | .cons _ _ _, .absent es, .absent gs => .absent (Entries.merge c es gs)
+  | .cons _ _ _, .present a x es, .absent gs => .entry (Exp.andS c a) x (Entries.merge c es gs)
+  | .cons _ _ _, .absent es, .present b y gs =>
+      .entry (Exp.andS (Exp.negS c) b) y (Entries.merge c es gs)
+  | .cons _ _ _, .present a x es, .present b y gs =>
+      .entry (Exp.iteS c a b) (FieldShapes.merge c x y) (Entries.merge c es gs)
 
-def Items.merge : {a : Ty} → Exp → Items a → Items a → Items a
-  | _, _, .nil, _ => .nil
-  | _, _, _, .nil => .nil
-  | _, c, .cons x xs, .cons y ys => .cons (Shape.merge c x y) (Items.merge c xs ys)
+def FieldShapes.merge (c : Exp) : {fs : Fields} → FieldShapes fs → FieldShapes fs → FieldShapes fs
+  | .nil, _, _ => .nil
+  | .cons _ _ _, .cons x xs, .cons y ys => .cons (Shape.merge c x y) (FieldShapes.merge c xs ys)
 
 end
 
@@ -315,47 +424,55 @@ def Items.allAt {a : Ty} (p : Shape a → Exp → Exp) : Nat → Items a → Exp
 
 /-! ## Equality -/
 
+def sameItems {a : Ty} (same : Shape a → Shape a → Exp) : Items a → Items a → Exp
+  | .nil, .nil => .bool true
+  | .cons x xs, .cons y ys => Exp.andS (same x y) (sameItems same xs ys)
+  | _, _ => .bool false
+
+/-- Two lists are equal where they are as long and the items at each index agree. -/
+def sameLists {a : Ty} (same : Nat → Shape a → Shape a → Exp) (d : Nat) (x y : Shape (.list a)) :
+    Exp :=
+  onList Exp.iteS
+    (fun xs => onList Exp.iteS
+      (fun ys => if xs.len == ys.len then sameItems (same d) xs ys else .bool false)
+      (fun m at_ =>
+        Exp.andS (Exp.eq (.int xs.len) m) (xs.allAt (fun x i => same d x (at_ d i)) 0)) y)
+    (fun m₁ a₁ => onList Exp.iteS
+      (fun ys => Exp.andS (Exp.eq m₁ (.int ys.len)) (ys.allAt (fun y i => same d (a₁ d i) y) 0))
+      (fun m₂ a₂ =>
+        let i := .bnd d .int
+        Exp.andS (Exp.eq m₁ m₂) (.all d .int (poolOf (.list a))
+          (Exp.impS (inRange m₁ i) (same (d + 1) (a₁ (d + 1) i) (a₂ (d + 1) i))))) y) x
+
 mutual
 
-/-- **`==` as a formula.** At a type a solver compares with its own equality this is that equality.
-Two lists are equal where they are as long and the items at each index agree; two tables where the
-same keys are in both and the values at each agree; two bags where each item is in both as often and
-there are as many. -/
+/-- **`==` as a formula.** Where one side is one expression this is the solver's own equality. Two
+values of a custom type are equal where both are the same constructor and its fields agree; two
+tables where the same keys are in both and the values at each agree; two bags where each item is in
+both as often and there are as many. -/
 def sameExp : {t : Ty} → Nat → Shape t → Shape t → Exp
-  | _, d, .either c x y, z => Exp.iteS c (sameExp d x z) (sameExp d y z)
-  | _, d, z, .either c x y => Exp.iteS c (sameExp d z x) (sameExp d z y)
-  | _, d, .con k h as, .con j h' bs =>
-      if e : k = j then sameFields d as (FieldShapes.cast e h h' bs) else .bool false
-  | _, d, .list xs, .list ys => if xs.len == ys.len then sameItems d xs ys else .bool false
-  | _, d, .list xs, .seq m at_ =>
-      Exp.andS (Exp.eq (.int xs.len) m) (xs.allAt (fun x i => sameExp d x (at_ d i)) 0)
-  | _, d, .seq m at_, .list xs =>
-      Exp.andS (Exp.eq m (.int xs.len)) (xs.allAt (fun x i => sameExp d (at_ d i) x) 0)
-  | _, d, .seq (a := a) m₁ a₁, .seq m₂ a₂ =>
-      Exp.andS (Exp.eq m₁ m₂)
-        (.all d .int (poolOf (.list a)) (Exp.impS (inRange m₁ (.bnd d .int))
-          (sameExp (d + 1) (a₁ (d + 1) (.bnd d .int)) (a₂ (d + 1) (.bnd d .int)))))
-  | _, d, .table (k := k) h₁ a₁, .table h₂ a₂ =>
-      .all d (srtOf k) (poolOf k)
-        (Exp.andS (Exp.eq (h₁ (d + 1) (.bnd d (srtOf k))) (h₂ (d + 1) (.bnd d (srtOf k))))
-          (Exp.impS (h₁ (d + 1) (.bnd d (srtOf k)))
-            (sameExp (d + 1) (a₁ (d + 1) (.bnd d (srtOf k))) (a₂ (d + 1) (.bnd d (srtOf k))))))
-  | _, d, .bag p₁, .bag p₂ =>
-      Exp.andS (Exp.eq (p₁.size d) (p₂.size d)) (bagAgree d sameExp p₁ p₂ p₁)
-  | _, _, a, b => Exp.eq a.toExp b.toExp
-  termination_by t _ a b => (sizeOf t, sizeOf a + sizeOf b)
-  decreasing_by all_goals first | decreasing_tactic | (have := Ctors.sizeOf_at? h; simp; omega)
+  | .data _ _, d, .data es, .data gs => sameEntries d es gs
+  | .atom _, _, x, y | .data _ _, _, x, y => Exp.eq x.toExp y.toExp
+  | .list _, d, x, y => sameLists (fun n => sameExp n) d x y
+  | .table k _, d, x, y =>
+      onTable (fun h₁ a₁ => onTable (fun h₂ a₂ =>
+        let key := .bnd d (srtOf k)
+        .all d (srtOf k) (poolOf k) (Exp.andS (Exp.eq (h₁ (d + 1) key) (h₂ (d + 1) key))
+          (Exp.impS (h₁ (d + 1) key) (sameExp (d + 1) (a₁ (d + 1) key) (a₂ (d + 1) key))))) y) x
+  | .bag _, d, x, y =>
+      onBag (fun p₁ => onBag (fun p₂ =>
+        Exp.andS (Exp.eq (p₁.size d) (p₂.size d)) (bagAgree d (fun n => sameExp n) p₁ p₂ p₁)) y) x
+
+def sameEntries : {cs : Ctors} → Nat → Entries cs → Entries cs → Exp
+  | .cons _ _ _, d, .present a x es, .present b y gs =>
+      Exp.orS (Exp.andS a (Exp.andS b (sameFields d x y))) (sameEntries d es gs)
+  | .cons _ _ _, d, .absent es, .absent gs | .cons _ _ _, d, .absent es, .present _ _ gs
+  | .cons _ _ _, d, .present _ _ es, .absent gs => sameEntries d es gs
+  | .nil, _, _, _ => .bool false
 
 def sameFields : {fs : Fields} → Nat → FieldShapes fs → FieldShapes fs → Exp
-  | _, _, .nil, .nil => .bool true
-  | _, d, .cons x xs, .cons y ys => Exp.andS (sameExp d x y) (sameFields d xs ys)
-  termination_by fs _ a b => (sizeOf fs, sizeOf a + sizeOf b)
-
-def sameItems : {a : Ty} → Nat → Items a → Items a → Exp
-  | _, _, .nil, .nil => .bool true
-  | _, d, .cons x xs, .cons y ys => Exp.andS (sameExp d x y) (sameItems d xs ys)
-  | _, _, _, _ => .bool false
-  termination_by a _ x y => (sizeOf a, sizeOf x + sizeOf y)
+  | .nil, _, _, _ => .bool true
+  | .cons _ _ _, d, .cons x xs, .cons y ys => Exp.andS (sameExp d x y) (sameFields d xs ys)
 
 end
 

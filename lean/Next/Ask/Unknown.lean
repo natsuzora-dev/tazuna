@@ -38,7 +38,7 @@ def unknown (s : Site) : (t : Ty) → Shape t
   | .atom a => .opaque (simple_atom a) (s.value (srtOf (.atom a)))
   | .data dn cs =>
       if h : (Ty.data dn cs).simple then .opaque h (s.value (srtOf (.data dn cs)))
-      else unknownCtor s cs 0 (fun k _ h args => .con k h args)
+      else .data (unknownEntries s cs 0)
   | .list a => .seq ((s.part "len").value .int) (fun _ i => unknown (s.inside "item" .int i) a)
   | .table k v =>
       .table (fun _ x => (s.inside "has" (srtOf k) x).value .bool)
@@ -47,16 +47,18 @@ def unknown (s : Site) : (t : Ty) → Shape t
       .bag (.cons (.over .int (poolOf (.bag a)) (fun _ i => inRange ((s.part "size").value .int) i)
         (fun _ i => unknown (s.inside "item" .int i) a)) .nil)
 
-/-- One of these constructors, `k` the place of the first in the type. A number tells which; the
-last is the one left over. -/
-def unknownCtor {t : Ty} (s : Site) : (cs : Ctors) → (k : Nat) →
-    ((j : Nat) → (fs : Fields) → cs.at? j = some fs → FieldShapes fs → Shape t) → Shape t
-  | .nil, _, _ => junkOf t
-  | .cons _ fs .nil, k, make => make 0 fs rfl (unknownFields (s.part (toString k)) fs 0)
-  | .cons _ fs (.cons n₂ fs₂ r₂), k, make =>
-      .either (Exp.eq ((s.part "ctor").value .int) (.int k))
-        (make 0 fs rfl (unknownFields (s.part (toString k)) fs 0))
-        (unknownCtor s (.cons n₂ fs₂ r₂) (k + 1) (fun j fs h args => make (j + 1) fs h args))
+/-- An entry for each of these constructors, `k` the place of the first in the type. One number tells
+which it is, and every number tells one: below the first is the first, beyond the last the last. -/
+def unknownEntries (s : Site) : (cs : Ctors) → (k : Nat) → Entries cs
+  | .nil, _ => .nil
+  | .cons _ fs r, k =>
+      let tag := (s.part "ctor").value .int
+      let cond := match k, r with
+        | 0, .nil => .bool true
+        | 0, _ => Exp.le tag (.int 0)
+        | k, .nil => Exp.le (.int k) tag
+        | k, _ => Exp.eq tag (.int k)
+      .present cond (unknownFields (s.part (toString k)) fs 0) (unknownEntries s r (k + 1))
 
 def unknownFields (s : Site) : (fs : Fields) → Nat → FieldShapes fs
   | .nil, _ => .nil

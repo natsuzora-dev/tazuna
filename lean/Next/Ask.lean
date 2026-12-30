@@ -22,46 +22,7 @@ open Tazuna.Core Tazuna.Smt
 @[inline] def emptyS : Shape .pickError := .con 0 rfl .nil
 @[inline] def tieS : Shape .pickError := .con 1 rfl .nil
 
-/-! ## Reading a shape whose head may not be settled
-
-A container is a container or an `either` of two; nothing else has its type. -/
-
-def onList {a t : Ty} (settled : Items a → Shape t)
-    (byIndex : Exp → (Nat → Exp → Shape a) → Shape t) : Shape (.list a) → Shape t
-  | .list xs => settled xs
-  | .seq len at_ => byIndex len at_
-  | .either c x y => Shape.merge c (onList settled byIndex x) (onList settled byIndex y)
-  | .opaque h _ => absurd h (simple_list a)
-
-def onTable {k v t : Ty} (f : (Nat → Exp → Exp) → (Nat → Exp → Shape v) → Shape t) :
-    Shape (.table k v) → Shape t
-  | .table h a => f h a
-  | .either c x y => Shape.merge c (onTable f x) (onTable f y)
-  | .opaque h _ => absurd h (simple_table k v)
-
-def onBag {a t : Ty} (f : Parts a → Shape t) : Shape (.bag a) → Shape t
-  | .bag ps => f ps
-  | .either c x y => Shape.merge c (onBag f x) (onBag f y)
-  | .opaque h _ => absurd h (simple_bag a)
-
 /-! ## The forms -/
-
-theorem dataSimple {dn : String} {cs : Ctors} (h : (Ty.data dn cs).simple = true) :
-    cs.simple = true := by simpa [Ty.simple] using h
-
-theorem headSimple {n : String} {fs : Fields} {r : Ctors} (h : (Ctors.cons n fs r).simple = true) :
-    fs.simple = true := (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).1
-
-theorem tailSimple {n : String} {fs : Fields} {r : Ctors} (h : (Ctors.cons n fs r).simple = true) :
-    r.simple = true := (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).2
-
-theorem fieldSimple {l : Option String} {t : Ty} {r : Fields}
-    (h : (Fields.cons l t r).simple = true) : t.simple = true :=
-  (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).1
-
-theorem restSimple {l : Option String} {t : Ty} {r : Fields}
-    (h : (Fields.cons l t r).simple = true) : r.simple = true :=
-  (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).2
 
 /-- The fields of a constructor, as its arm wants them. -/
 def envOfFields : {fs : Fields} → FieldShapes fs → Env Shape fs.tys
@@ -73,29 +34,18 @@ def fieldsOfEnv : (fs : Fields) → Env Shape fs.tys → FieldShapes fs
   | .nil, _ => .nil
   | .cons _ _ r, e => .cons e.1 (fieldsOfEnv r e.2)
 
-/-- The fields of constructor `k` of datatype `d`, read off an expression. -/
-def envOfProj (d : String) (e : Exp) (k : Nat) :
-    (fs : Fields) → fs.simple = true → Nat → Env Shape fs.tys
-  | .nil, _, _ => PUnit.unit
-  | .cons _ _ r, h, j =>
-      (.opaque (fieldSimple h) (.app (.fld d k j) [e]), envOfProj d e k r (restSimple h) (j + 1))
+/-- Each arm the value may take, with its condition. -/
+def armsOf {t : Ty} : {cs : Ctors} → Entries cs → Arms Shape cs t → List (Exp × Shape t)
+  | _, .nil, _ => []
+  | _, .absent es, arms => armsOf es (fun k _ h xs => arms (k + 1) h xs)
+  | _, .present c args es, arms =>
+      (c, arms 0 rfl (envOfFields args)) :: armsOf es (fun k _ h xs => arms (k + 1) h xs)
 
-/-- **Where the constructor is not settled, every arm is followed once** and the answers are laid
-over each other, field by field. `k` is the place of the first of these constructors in the type. -/
-def laidOver {t : Ty} (d : String) (e : Exp) :
-    (cs : Ctors) → cs.simple = true → (k : Nat) → Arms Shape cs t → Shape t
-  | .nil, _, _, _ => junkOf t
-  | .cons _ fs .nil, h, k, arms => arms 0 rfl (envOfProj d e k fs (headSimple h) 0)
-  | .cons _ fs (.cons n₂ fs₂ r₂), h, k, arms =>
-      Shape.merge (.app (.tst d k) [e]) (arms 0 rfl (envOfProj d e k fs (headSimple h) 0))
-        (laidOver d e (.cons n₂ fs₂ r₂) (tailSimple h) (k + 1) (fun j _ h xs => arms (j + 1) h xs))
-
-/-- **`case` over a shape.** -/
-def shapeCase {t : Ty} {dn : String} {cs : Ctors} :
-    Shape (.data dn cs) → Arms Shape cs t → Shape t
-  | .opaque h e, arms => laidOver (dtName (.data dn cs)) e cs (dataSimple h) 0 arms
-  | .con k h args, arms => arms k h (envOfFields args)
-  | .either c a b, arms => Shape.merge c (shapeCase a arms) (shapeCase b arms)
+/-- **`case` over a shape.** Each arm the value may take is followed once, and the answers are laid
+over each other. -/
+def shapeCase {t : Ty} {dn : String} {cs : Ctors} (x : Shape (.data dn cs)) (arms : Arms Shape cs t) :
+    Shape t :=
+  choose (Shape.merge ·) (junkOf t) (armsOf (entriesOf x) arms)
 
 /-- A tuple of two, read apart. -/
 def withPair {k v t : Ty} (f : Shape k → Shape v → Shape t) (p : Shape (.pair k v)) : Shape t :=
@@ -115,19 +65,19 @@ def indexed {a : Ty} (len : Exp) (at_ : Nat → Exp → Shape a) : Part a :=
   .over .int (poolOf (.list a)) (fun _ i => inRange len i) at_
 
 def onParts {a t : Ty} (f : Parts a → Shape t) : Shape (.list a) → Shape t :=
-  onList (fun xs => f xs.parts) (fun len at_ => f (.cons (indexed len at_) .nil))
+  onList (Shape.merge ·) (fun xs => f xs.parts) (fun len at_ => f (.cons (indexed len at_) .nil))
 
 /-- `[x, ..rest]`. -/
 def consS {a : Ty} (x : Shape a) : Shape (.list a) → Shape (.list a) :=
-  onList (fun xs => .list (.cons x xs)) fun len at_ =>
+  onList (Shape.merge ·) (fun xs => .list (.cons x xs)) fun len at_ =>
     .seq (Exp.add (.int 1) len)
       (fun n i => Shape.merge (Exp.eq i (.int 0)) x (at_ n (.app .sub [i, .int 1])))
 
 def lengthS {a : Ty} : Shape (.list a) → Shape .int :=
-  onList (fun xs => atomS (.int xs.len)) (fun len _ => atomS len)
+  onList (Shape.merge ·) (fun xs => atomS (.int xs.len)) (fun len _ => atomS len)
 
 def mapS {a b : Ty} (d : Nat) (f : Nat → Shape a → Shape b) : Shape (.list a) → Shape (.list b) :=
-  onList (fun xs => .list (xs.map (f d))) (fun len at_ => .seq len (fun n i => f n (at_ n i)))
+  onList (Shape.merge ·) (fun xs => .list (xs.map (f d))) (fun len at_ => .seq len (fun n i => f n (at_ n i)))
 
 /-! ## Tables -/
 
@@ -158,7 +108,7 @@ def lastPairs {k v : Ty} (len : Exp) (at_ : Nat → Exp → Shape (.pair k v)) :
       (at_ n (neg (.least n .int pool (holds n x) (neg (.bnd n .int))))))
 
 def fromListS {k v : Ty} : Shape (.list (.pair k v)) → Shape (.table k v) :=
-  onList (fun ps => insertAll ps emptyTable) lastPairs
+  onList (Shape.merge ·) (fun ps => insertAll ps emptyTable) lastPairs
 
 /-! ## Picking one item of a bag -/
 
@@ -193,8 +143,8 @@ def pickS {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (ps : Parts a) :
     Shape (.res a .pickError) :=
   let m := (partsLeast d key ps).1
   let hits := ps.countBy d (fun n x => Exp.eq (key n x) m)
-  .either (Exp.eq hits (.int 1)) (okS (pickItem d key m ps))
-    (.either (Exp.eq (ps.size d) (.int 0)) (errS emptyS) (errS tieS))
+  Shape.merge (Exp.eq hits (.int 1)) (okS (pickItem d key m ps))
+    (Shape.merge (Exp.eq (ps.size d) (.int 0)) (errS emptyS) (errS tieS))
 
 /-! ## The built-ins -/
 
@@ -247,7 +197,7 @@ def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
         .table (fun n x => Exp.andS (Exp.negS (Exp.eq x key)) (h n x)) at_) a.1
   | _, _, _, .tableGet _ _ _, d, a, _ =>
       let key := a.2.1.toExp
-      onTable (fun h at_ => .either (h d key) (okS (at_ d key)) (errS nilS)) a.1
+      onTable (fun h at_ => Shape.merge (h d key) (okS (at_ d key)) (errS nilS)) a.1
   | _, _, _, .tableMerge _ _ _, _, a, _ =>
       onTable (fun h₁ a₁ => onTable (fun h₂ a₂ =>
         .table (fun n x => Exp.orS (h₁ n x) (h₂ n x))

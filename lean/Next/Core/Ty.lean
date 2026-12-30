@@ -101,13 +101,6 @@ theorem at?_lt : ∀ {cs : Ctors} {k : Nat} {fs : Fields}, cs.at? k = some fs �
   | .cons _ _ _, 0, _, _ => Nat.succ_pos _
   | .cons _ _ r, n + 1, fs, h => Nat.succ_lt_succ (at?_lt (cs := r) (k := n) (fs := fs) h)
 
-theorem sizeOf_at? : ∀ {cs : Ctors} {k : Nat} {fs : Fields}, cs.at? k = some fs →
-    sizeOf fs < sizeOf cs
-  | .cons _ _ _, 0, _, rfl => by simp; omega
-  | .cons _ _ r, n + 1, fs, h => by
-      have := sizeOf_at? (cs := r) (k := n) (fs := fs) h
-      simp; omega
-
 end Ctors
 
 /-! ## The types the library's own built-ins give back -/

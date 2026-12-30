@@ -13,30 +13,34 @@ def partsNodes {a : Ty} (d : Nat) (f : Nat → Shape a → Nat) : Parts a → Na
   | .cons (.over s _ c x) ps =>
       1 + (c (d + 1) (.bnd d s)).nodes + f (d + 1) (x (d + 1) (.bnd d s)) + partsNodes d f ps
 
+def itemsNodes {a : Ty} (f : Shape a → Nat) : Items a → Nat
+  | .nil => 0
+  | .cons x xs => f x + itemsNodes f xs
+
 mutual
 
-/-- How many nodes a shape is built of. -/
+/-- How many nodes a shape is built of. A settled constructor's condition is not counted. -/
 def Shape.nodes : {t : Ty} → Nat → Shape t → Nat
-  | _, _, .opaque _ e => e.nodes
-  | _, d, .con _ _ args => 1 + FieldShapes.nodes d args
-  | _, d, .list items => 1 + Items.nodes d items
-  | _, d, .seq m a => 1 + m.nodes + Shape.nodes (d + 1) (a (d + 1) (.bnd d .int))
-  | _, d, .table (k := k) h a =>
-      1 + (h (d + 1) (.bnd d (srtOf k))).nodes + Shape.nodes (d + 1) (a (d + 1) (.bnd d (srtOf k)))
-  | _, d, .bag ps => 1 + partsNodes d (fun n x => Shape.nodes n x) ps
-  | _, d, .either c a b => 1 + c.nodes + Shape.nodes d a + Shape.nodes d b
-  termination_by t _ s => (sizeOf t, sizeOf s)
-  decreasing_by all_goals first | decreasing_tactic | (have := Ctors.sizeOf_at? ‹_›; simp; omega)
+  | .atom _, _, x => x.toExp.nodes
+  | .data _ _, _, .opaque _ e => e.nodes
+  | .data _ _, d, .data es => Entries.nodes d es
+  | .list _, d, x =>
+      onList (fun c m n => 1 + c.nodes + m + n) (fun xs => 1 + itemsNodes (Shape.nodes d) xs)
+        (fun m a => 1 + m.nodes + Shape.nodes (d + 1) (a (d + 1) (.bnd d .int))) x
+  | .table k _, d, x =>
+      onTable (fun h a => 1 + (h (d + 1) (.bnd d (srtOf k))).nodes
+        + Shape.nodes (d + 1) (a (d + 1) (.bnd d (srtOf k)))) x
+  | .bag _, d, x => onBag (fun ps => 1 + partsNodes d (fun n y => Shape.nodes n y) ps) x
+
+def Entries.nodes : {cs : Ctors} → Nat → Entries cs → Nat
+  | .nil, _, _ => 0
+  | .cons _ _ _, d, .absent es => Entries.nodes d es
+  | .cons _ _ _, d, .present c args es =>
+      1 + (if Exp.isLit true c then 0 else c.nodes) + FieldShapes.nodes d args + Entries.nodes d es
 
 def FieldShapes.nodes : {fs : Fields} → Nat → FieldShapes fs → Nat
-  | _, _, .nil => 0
-  | _, d, .cons x xs => Shape.nodes d x + FieldShapes.nodes d xs
-  termination_by fs _ s => (sizeOf fs, sizeOf s)
-
-def Items.nodes : {a : Ty} → Nat → Items a → Nat
-  | _, _, .nil => 0
-  | _, d, .cons x xs => Shape.nodes d x + Items.nodes d xs
-  termination_by a _ s => (sizeOf a, sizeOf s)
+  | .nil, _, _ => 0
+  | .cons _ _ _, d, .cons x xs => Shape.nodes d x + FieldShapes.nodes d xs
 
 end
 

@@ -110,7 +110,6 @@ private def i1 : Val := .id (.outside 1)
 private def o0 : Val := .id (.outside 2)
 private def o1 : Val := .id (.made 7 "order")
 private def line (i : Val) (n : Int) : Val := .con 0 [i, .n n]
-private def two (x y : Val) : Val := .con 0 [x, y]
 private def data (l : List (Val × Int)) (o : List (Val × List Val)) : Val :=
   .con 0 [.tbl (l.map fun e => (e.1, .n e.2)), .tbl (o.map fun e => (e.1, .lst e.2))]
 private def delivered (ls : List Val) : Val := .con 0 [.lst ls]
@@ -125,14 +124,6 @@ private def someData : List Val :=
 private def someEvents : List Val :=
   someLines.map delivered ++ someLines.map (taken o1)
 
-/-- The answer of a handler is this value. -/
-private def isValue {a t : Ty} (f : Fn a t) : Fn (Two a t) .bool :=
-  Term.same (Term.at1 f (fst Term.v0)) (snd Term.v0)
-
-/-- `f` at each of these, held against its own answer there and at every other. -/
-private def answersAgree {a t : Ty} (f : Fn a t) (xs : List Val) : Bool :=
-  xs.all fun x => xs.all fun y => agrees (isValue f) (two x (run f (y, PUnit.unit)))
-
 #guard Val.eqvAt Data
   (run applyT (two (data [(i0, 3)] []) (delivered [line i1 1, line i0 1, line i1 3]), PUnit.unit))
   (data [(i0, 4), (i1, 4)] [])
@@ -145,6 +136,15 @@ private def answersAgree {a t : Ty} (f : Fn a t) (xs : List Val) : Bool :=
 #guard someData.all (agrees noEmptyOrder)
 #guard someData.all fun d => someEvents.all fun e => someEvents.all fun e' =>
   agrees ordersAreHeld (two d (.bag [e, e']))
+
+-- Two events of which neither constructor is known, and one that is either of two built here.
+#guard someEvents.all fun e => someEvents.all fun e' =>
+  agrees (Term.same (fst Term.v0) (snd Term.v0) : Fn (Two Ev Ev) _) (two e e')
+#guard someLines.all fun ls => someEvents.all fun e =>
+  agrees (Term.same (.ite (Term.lt (Term.op (.listLength Line) (Term.args1 (fst Term.v0))) (.int 2))
+      (Term.inj 0 rfl (Term.args1 (fst Term.v0)))
+      (Term.inj 1 rfl (Term.args2 (Term.op (.newId "order") (Term.args1 (.int 7))) (fst Term.v0))))
+    (snd Term.v0) : Fn (Two Lines Ev) _) (two (.lst ls) e)
 
 /-! ## What a question costs -/
 

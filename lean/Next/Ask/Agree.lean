@@ -13,9 +13,9 @@ namespace Agree
 open Tazuna.Core Tazuna.Smt
 
 def ids : List Val :=
-  [.id (.outside 0), .id (.outside 1), .id (.outside 2), .id (.made 0 "a"), .id (.made 7 "order")]
+  [.id (.outside 0), .id (.outside 1), .id (.outside 2), .id (.made 7 "order"), .id (.made 7 "task")]
 
-/-- The values a quantifier is read over. The whole numbers hold every index and key tried here. -/
+/-- The values a quantifier is read over: every index, whole number and id tried here. -/
 def few : Srt → List SVal
   | .int => (List.range 12).map fun i => .num (Int.ofNat i - 5)
   | .bool => [.tf false, .tf true]
@@ -100,13 +100,22 @@ def agrees {a t : Ty} (f : Fn a t) (v : Val) : Bool :=
   let at_ := fun name as => held a v ((name.splitOn ".").drop 1) as
   (read at_ (fun _ => default) e).eqv (toSVal t (run f (v, PUnit.unit)))
 
+@[reducible] def Two (a b : Ty) : Ty := .pair a b
+def two (x y : Val) : Val := .con 0 [x, y]
+
+/-- The answer of a handler is this value. -/
+def isValue {a t : Ty} (f : Fn a t) : Fn (Two a t) .bool :=
+  Term.same (Term.at1 f (Term.field 0 Term.v0)) (Term.field 1 Term.v0)
+
+/-- `f` at each of these, held against its own answer there and at every other. -/
+def answersAgree {a t : Ty} (f : Fn a t) (xs : List Val) : Bool :=
+  xs.all fun x => xs.all fun y => agrees (isValue f) (two x (run f (y, PUnit.unit)))
+
 /-! ## Every built-in that reads or makes a list, on lists of unknown length -/
 
-@[reducible] def Two (a b : Ty) : Ty := .pair a b
 @[reducible] def Ints : Ty := .list .int
 
 private def ints (xs : List Int) : Val := .lst (xs.map .n)
-private def two (x y : Val) : Val := .con 0 [x, y]
 
 /-- Every list of up to `n` of these. -/
 private def lists {α : Type} (of : List α) : Nat → List (List α)

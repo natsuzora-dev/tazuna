@@ -114,6 +114,10 @@ private def someData : List Val :=
 #guard someData.all fun d => Agree.agrees addedWaitsOrIsSettled
   (vAlways d [vTimed 5 (vAdded k1 "milk" 9), vTimed 6 (vCompleted k1)])
 
+#guard Agree.answersAgree postpone (someData.map fun d => .con 0 [d, .n 3])
+#guard Agree.answersAgree (afterEvents threeEvents)
+  (someData.flatMap fun d => [vDone d k1 1 7, vDone d k2 4 7])
+
 private def dataS : Shape Data := unknown ⟨"data", [], []⟩ Data
 private def pastS : Shape Past := unknown ⟨"past", [], []⟩ Past
 private def askS : Shape (Ask Idt) := .con 0 rfl (unknownFields ⟨"ask", [], []⟩ _ 0)
@@ -141,9 +145,9 @@ private def filterCount : Exp := (asked waitingAtMostAll dataArgsS).toExp
 private def addedRule : Exp := (asked addedWaitsOrIsSettled (alwaysArgsS dataS)).toExp
 
 -- Each as the node count, and the count once equal subexpressions are counted once. The state
--- after three events behind two `case`s is 64 nodes, and the rule over it 41: a `case` on what the
+-- after three events behind two `case`s is 114 nodes, and the rule over it 41: a `case` on what the
 -- state does not settle costs one reading of each arm, not one of the whole rule.
-#guard (Shape.nodes 0 dataS, Shape.nodes 0 after3, Shape.nodes 0 afterPostpone) == (6, 64, 22)
+#guard (Shape.nodes 0 dataS, Shape.nodes 0 after3, Shape.nodes 0 afterPostpone) == (6, 114, 52)
 #guard (tidyWaits.nodes, tidyWaits.shared) == (7, 6)
 #guard (tidyRule.nodes, tidyRule.shared) == (41, 23)
 #guard (postponeRule.nodes, postponeRule.shared) == (18, 12)
@@ -174,6 +178,36 @@ private def leftDepth : Exp → Nat
 #guard match ask (doubledRows (ctx := []) 40) 0 (unknown ⟨"t", [], []⟩ (.table .int .int), PUnit.unit) with
   | .table _ at_ => leftDepth (at_ 0 (.int 7)).toExp == 40
   | _ => false
+
+/-! ### A value has at most one entry for each constructor -/
+
+/-- `let r = case r { Ok(k) -> table.get(t, k)  Error(_) -> table.get(t, n) }`, this many times. -/
+private def lookedUp {ctx : List Ty} (t : Var ctx (.table .int .int)) :
+    Nat → Term (.res .int .nil :: ctx) (.res .int .nil)
+  | 0 => Term.v0
+  | n + 1 =>
+      let get := fun {c} (t : Var c (.table .int .int)) (k : Term c .int) =>
+        Term.op (.tableGet .int .int rfl) (Term.args2 (.var t) k)
+      .let_ (.case Term.v0 (.cons (get (.there (.there t)) Term.v0)
+        (.cons (get (.there (.there t)) (.int n)) .nil))) (lookedUp (.there t) n)
+
+@[reducible] private def Rows : Ty := .table .int .int
+
+private def lookup (n : Nat) : Fn Rows (.res .int .nil) :=
+  .let_ (Term.ok_ (.int 0)) (lookedUp .here n)
+
+private def entries {cs : Ctors} : Entries cs → Nat
+  | .nil => 0
+  | .absent es => entries es
+  | .present _ _ es => entries es + 1
+
+#guard [1, 2, 4, 8, 16].all fun n =>
+  entries (entriesOf (asked (lookup n) (unknown ⟨"t", [], []⟩ Rows))) == 2
+#guard [1, 2, 4, 6].map (fun n => (asked (lookup n) (unknown ⟨"t", [], []⟩ Rows)).toExp.shared)
+  == [7, 11, 25, 39]
+#guard [[], [(0, 1)], [(0, 1), (1, 0)], [(1, 2), (2, 0)]].all fun rows =>
+  [1, 2, 3].all fun n =>
+    Agree.agrees (lookup n) (.tbl (rows.map fun r => (.n r.1, .n r.2)))
 
 end Examples
 end Tazuna.Ask
