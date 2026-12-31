@@ -2,6 +2,7 @@ import Std.Data.HashSet.Lemmas
 import Next.Smt.Differ
 import Next.Smt.Count
 import Next.Smt.Shift
+import Next.Smt.Swap
 import Next.Smt.Exp
 
 /-! The script a solver is asked, and what its answer says.
@@ -75,6 +76,7 @@ def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .differ sums ts => W.differPick sums ts
   | .count hi => W.countPick hi
   | .shift i => W.shiftPick i
+  | .swap i j => W.swapPick i j
 
 /-- All of these formulas are true. -/
 def All (fs : List Exp) (I : Interp) (ρ : Asn) : Prop := ∀ f, f ∈ fs → Holds I ρ f

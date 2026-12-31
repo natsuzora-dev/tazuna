@@ -173,7 +173,7 @@ def cases : List Case := [
     [tall Term.v0 (Term.le (n 0) Term.v1), tall Term.v1 (Term.le (n 0) Term.v1),
       tall Term.v0 (.case (get Term.v3 Term.v0) (.cons (Term.le Term.v2 Term.v0) (.cons (.bool false) .nil)))]
     (Term.le (tsum Term.v0 Term.v0) (tsum Term.v1 Term.v0)),
-  q "each row adds up what is told of it, so all rows add up all" .giveUp both
+  q "each row adds up what is told of it, so all rows add up all" .hold both
     [tall Term.v0 (Term.same Term.v1 (toldSum Term.v3 (.ite (Term.same (Term.field 0 Term.v0) Term.v1)
         (Term.field 1 Term.v0) (n 0)))),
       Term.op1 (.bagAll Told) (Term.args1 Term.v1) (Term.ne (get Term.v1 (Term.field 0 Term.v0)) missing)]

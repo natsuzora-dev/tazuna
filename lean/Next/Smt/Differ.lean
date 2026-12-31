@@ -30,7 +30,7 @@ noncomputable def apart (f : SVal → Int) : List SVal → List SVal → Int
   | _, [] => 0
   | seen, t :: ts => (if t ∈ seen then 0 else f t) + apart f (t :: seen) ts
 
-private theorem sum_add (f g : SVal → Int) : ∀ xs : List SVal,
+theorem sum_add (f g : SVal → Int) : ∀ xs : List SVal,
     (xs.map fun x => f x + g x).sum = (xs.map f).sum + (xs.map g).sum
   | [] => rfl
   | x :: xs => by simp only [List.map_cons, List.sum_cons, sum_add f g xs]; omega
@@ -41,7 +41,7 @@ private theorem sum_mul (c : Int) (f : SVal → Int) : ∀ xs : List SVal,
   | x :: xs => by simp only [List.map_cons, List.sum_cons, sum_mul c f xs, Int.mul_add]
 
 open Classical in
-private theorem sumOver_within {P : SVal → Prop} (a : SVal → Int) {xs : List SVal} (hn : xs.Nodup)
+theorem sumOver_within {P : SVal → Prop} (a : SVal → Int) {xs : List SVal} (hn : xs.Nodup)
     (h : ∀ v, P v → v ∈ xs) : sumOver P a = (xs.map fun v => if P v then a v else 0).sum := by
   rw [sumOver_eq (xs := xs.filter fun v => P v) ⟨hn.filter _, fun v => by simp; exact h v⟩]
   clear h hn

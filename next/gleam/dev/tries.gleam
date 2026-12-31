@@ -92,6 +92,9 @@ fn all() -> List(Try) {
     refunds(),
     clinic(),
     ledger(),
+    parcels(),
+    invoices(),
+    votes(),
   ])
 }
 
@@ -719,8 +722,6 @@ fn stock() -> List(Try) {
     change(
       "an order reserves one item",
       [
-        // With it `prove` finds no state in its rounds.
-        #("      left_is_what_came_less_what_went(),\n", ""),
         #("promises: []", "promises: [an_order_reserves_one_item()]"),
         #(
           "// Always\n",
@@ -1198,4 +1199,104 @@ pub fn main() -> Nil {
   let assert Ok(Nil) =
     simplifile.write(out, string.concat(list.map(tries, written)))
   io.println(int.to_string(list.length(tries)) <> " specs written")
+}
+
+fn parcels() -> List(Try) {
+  [
+    right("parcels"),
+    planted(
+      "parcels: each line is looked at alone",
+      "parcels",
+      [
+        Change(
+          "store",
+          "left >= amount_of(ask.what, line.item)",
+          "left >= line.amount",
+        ),
+      ],
+      ["store.always.never_below_zero"],
+    ),
+    planted(
+      "parcels: what is not listed is let in",
+      "parcels",
+      [
+        Change(
+          "store",
+          "case are_there(data, ask.what)",
+          "case are_there(data, ask.what) || True",
+        ),
+      ],
+      [
+        "store.always.each_item_told_of_is_there",
+        "store.always.all_that_is_left_is_all_that_came_less_all_that_went",
+      ],
+    ),
+  ]
+}
+
+fn invoices() -> List(Try) {
+  [
+    right("invoices"),
+    planted(
+      "invoices: more is paid than asked",
+      "invoices",
+      [
+        Change(
+          "billing",
+          "True -> Ok([Paid(ask.what.invoice, ask.what.amount)])
+            False -> Error(TooMuch)",
+          "_ -> Ok([Paid(ask.what.invoice, ask.what.amount)])",
+        ),
+      ],
+      ["billing.always.never_more_paid_than_asked"],
+    ),
+    planted(
+      "invoices: the lines are counted and not their prices",
+      "invoices",
+      [
+        Change(
+          "billing",
+          "open: data.open + total(lines)",
+          "open: data.open + bag.size(bag.from_list(lines))",
+        ),
+      ],
+      [
+        "billing.always.the_open_is_that_of_the_rows",
+        "billing.always.the_open_is_what_was_asked_less_what_was_paid",
+      ],
+    ),
+  ]
+}
+
+fn votes() -> List(Try) {
+  [
+    right("votes"),
+    planted(
+      "votes: a changed vote counts twice",
+      "votes",
+      [Change("poll", "let before = without(data, voter)", "let before = data")],
+      [
+        "poll.always.a_tally_is_the_number_of_ballots_for_it",
+        "poll.always.all_tallies_are_all_ballots",
+      ],
+    ),
+    planted(
+      "votes: a choice that is not there",
+      "votes",
+      [
+        Change(
+          "poll",
+          "Ok(_) -> Ok([Voted(ask.what.voter, ask.what.choice)])
+        Error(Nil) -> Error(NoSuchChoice)",
+          "_ -> Ok([Voted(ask.what.voter, ask.what.choice)])",
+        ),
+      ],
+      [
+        "poll.always.each_ballot_is_for_a_choice",
+        "poll.always.each_choice_told_of_is_there",
+        "poll.always.all_tallies_are_all_ballots",
+        "poll.always.the_ballots_for_all_choices_are_all_ballots",
+      ],
+    ),
+  ]
 }

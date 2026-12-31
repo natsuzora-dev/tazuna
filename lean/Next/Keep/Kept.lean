@@ -87,6 +87,7 @@ def showPick : Pick → String
       group (ts.map toString)]
   | .count hi => group ["count", toString hi]
   | .shift i => group ["shift", toString i]
+  | .swap i j => group ["swap", toString i, toString j]
 
 private def nats? (xs : List SExp) : Option (List Nat) := xs.mapM fun
   | .word w => nat? w.toList
@@ -103,6 +104,7 @@ def pick? : SExp → Option Pick
       | "outermost", [i] => return .outermost i
       | "count", [i] => return .count i
       | "shift", [i] => return .shift i
+      | "swap", [i, j] => return .swap i j
       | _, _ => none
   | _ => none
 

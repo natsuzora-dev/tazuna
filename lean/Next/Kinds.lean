@@ -220,7 +220,9 @@ def info : Kind → Info
         `noMessageFound` does not say that there is no such message."
       next := "Ask whether `state` can happen. If it can, change the service or the rule. If it cannot, add an `always` rule that \
         says so. For `noMessageFound`, let the company promise less, or give it more time. For `gaveUp`, write what the \
-        step needs as an `always` rule of its own, or split the rule in two. `explore` looks for a run."
+        step needs as an `always` rule of its own, or split the rule in two. \
+        If the rule adds up sums, keep each inner sum in the data, with an `always` rule that says what it is, and add up \
+        what is kept. `explore` looks for a run."
       basis := .theorems [``Prove.open_not_true] "The theorem is about the state as z3 found it, made smaller by tazuna. The step \
         from it was run, and it breaks the rule."
       fields := [rule, anyOf openLists,

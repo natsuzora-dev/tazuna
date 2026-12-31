@@ -44,11 +44,20 @@ inductive Why where
   deriving Repr, BEq
 
 /-- What is guessed so that a state is small, and never part of a proof: that these sums, each so many
-times, are together what they add at these values. -/
+times, are together what they add at these values. With no sums it is that the lists of these lengths are short. -/
 structure Guess where
   sums : List (Int × Nat)
   values : List Nat
   deriving BEq, Hashable
+
+/-- A sum that was summed the other way round. -/
+structure Swapped where
+  sum : Nat
+  inner : Nat
+  /-- the inner sum, summed over the values of the outer one -/
+  one : Nat
+  /-- the same the other way round -/
+  two : Nat
 
 structure Search (C : Interp → Asn → Prop) where
   said : Said C
@@ -61,8 +70,9 @@ structure Search (C : Interp → Asn → Prop) where
   alias : Std.HashMap Nat Nat := ∅
   /-- the sums that cannot all be whole, as the solver said last -/
   clash : List Nat := []
-  /-- the sums that once could not be whole -/
-  doubted : Std.HashSet Nat := ∅
+  /-- the sums that could not be whole, and how often -/
+  doubted : Std.HashMap Nat Nat := ∅
+  swapped : List Swapped := []
   guesses : List (Nat × Guess) := []
   tried : Std.HashSet Guess := ∅
   rounds : Nat := 0
@@ -177,6 +187,13 @@ def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
               else fresh
             | _, _ => fresh)
       | _ => (at_, m, fresh)
+  -- a thing is made of what the solver says of these, also where nothing said hangs on them
+  let fresh := t.terms.foldl (init := fresh) fun m is => is.foldl (init := m) fun m i =>
+    (Told.leaves W i).foldl (init := m) fun m j => match (W.graph.nodes[j]? : Option Node), N.found.given[j]? with
+      | some (.at f []), some v =>
+          let n := (t.number[f]?).elim 0 id
+          { m with given := m.given.insert j v, rows := m.rows.insertIfNew (n, []) v }
+      | _, _ => m
   let isNumber := fun (i : Nat) => (W.infos.look i).srt == some .int
   let numbers := N.parts.filterMap fun i => match (W.graph.nodes[i]? : Option Node) with
     | some (.app .eq [a, b]) | some (.app .le [a, b]) | some (.app .lt [a, b]) =>
@@ -281,12 +298,12 @@ where
       | .bnd .., _ | .quant .., false => ((r, seen), true)
       | _, true => (({ r with parts := i :: r.parts }, seen), false)
 
+def Reads.within (a b : Reads) : Bool := a.fns.all b.fns.contains && a.parts.all b.parts.contains
+
 /-- Two sums that read the same of their variable, and one all the closed parts that the other does:
 the same thing summed before and after a change. -/
 def Reads.akin (a b : Reads) : Bool :=
-  within a.fns b.fns && within b.fns a.fns && (within a.parts b.parts || within b.parts a.parts)
-where
-  within {α : Type} [BEq α] (xs ys : List α) : Bool := xs.all ys.contains
+  a.fns.all b.fns.contains && b.fns.all a.fns.contains && (a.parts.all b.parts.contains || b.parts.all a.parts.contains)
 
 structure Rest where
   sum : Nat
@@ -423,6 +440,87 @@ def pairs (s : Search C) (rs : List Rest) : List Mix :=
         else best
     best.map fun (_, b) => ⟨[(1, a), (-1, b)], a.place⟩
 
+/-- The sums inside a part that read the variable of the outermost level alone. -/
+def inside (W : Work) (i : Nat) : List Nat := (walk W.graph enter i ([], (∅ : Std.HashSet Nat))).1.reverse
+where
+  enter (s : List Nat × Std.HashSet Nat) (i : Nat) (n : Node) : (List Nat × Std.HashSet Nat) × Bool :=
+    if s.2.contains i || (W.infos.look i).free.isEmpty then (s, false)
+    else ((if n matches .fold .sum .. && (W.infos.look i).free == [0] then i :: s.1 else s.1, s.2.insert i), true)
+
+/-- The sums that something said of all things compares with this part of each. -/
+def comparedWith (W : Work) (i of : Nat) : List Nat :=
+  (walk W.graph (fun (s : List Nat × Std.HashSet Nat) i n =>
+    if s.2.contains i then (s, false)
+    else
+      let s := (s.1, s.2.insert i)
+      match n with
+      | .app .eq [a, b] | .app .le [a, b] | .app .lt [a, b] =>
+          let found := if holds a then inside W b else if holds b then inside W a else []
+          ((s.1 ++ found, s.2), found.isEmpty)
+      | _ => (s, n matches .app ..)) i ([], (∅ : Std.HashSet Nat))).1
+where
+  holds (i : Nat) : Bool := (walk W.graph (fun (s : Bool × Std.HashSet Nat) i _ =>
+    if s.1 || i == of then ((true, s.2), false)
+    else if s.2.contains i then (s, false) else ((false, s.2.insert i), true)) i (false, (∅ : Std.HashSet Nat))).1
+
+/-- **A sum of sums is summed the other way round**, once: one that cannot be whole, with the sums inside it, or
+with those that something said of all its things compares what it adds up with. Without it no thing named is the
+last: each has a sum of its own, and what that adds up names the next. What is said of all things tells much that
+is not needed, so there the other ways come first, until the sum was not whole four times. -/
+def swaps (s : Search C) (rs : List Rest) : Search C :=
+  rs.foldl (init := s) fun (s : Search C) (r : Rest) => match (s.work.graph.nodes[r.sum]? : Option Node) with
+    | some (.fold .sum 0 _ _ _ a) =>
+        if !s.doubted.contains r.sum || r.rest == (0 : Int) || s.swapped.any (fun w => w.one == r.sum || w.two == r.sum)
+        then s
+        else
+          let own := inside s.work a
+          let others := own.isEmpty && !(s.work.infos.look a).free.isEmpty && 4 ≤ (s.doubted[r.sum]?).elim 0 id
+          let inner := if !others then own else s.told.binders.toList.flatMap fun b =>
+            if b.kind matches .quant .all && b.level == 0 && s.told.root b.var == r.place &&
+              (s.work.infos.look b.node).free.isEmpty then comparedWith s.work b.body a else []
+          inner.foldl (init := s) fun s i =>
+            if s.swapped.any fun w => w.sum == r.sum && w.inner == i then s
+            else
+              let said := s.said.pick (.swap r.sum i)
+              if said.said.length == s.said.said.length then s
+              else match (said.said.head?.bind (said.work.graph.nodes[·]?) : Option Node) with
+                | some (.app .eq [one, two]) =>
+                    { s.pick (.swap r.sum i) with swapped := ⟨r.sum, i, one, two⟩ :: s.swapped }
+                | _ => s
+    | _ => s
+
+/-- What a sum that was summed the other way round is held against: before, another one that the inner sums make it
+of; and after, one over the same. -/
+def held (s : Search C) (rs : List Rest) : List Mix :=
+  s.swapped.flatMap fun w =>
+    let of := fun (i : Nat) => rs.find? (·.sum == i)
+    let against := fun (a : Rest) (more : List (Int × Rest)) => rs.filterMap fun b =>
+      let x : Mix := ⟨[(1, a), (-1, b)] ++ more, a.place⟩
+      if b.place == a.place && b.sum != a.sum && more.all (·.2.sum != b.sum) && b.reads.within a.reads &&
+        x.rest != 0 && x.adds.all (· == 0) then some x else none
+    (match of w.sum, of w.one with
+      | some a, some c => if a.place != c.place || c.adds.all (· == 0) then []
+          else against a [(1, c)] ++ against a [(-1, c)]
+      | _, _ => []) ++ (match of w.two with
+      | some a => against a []
+      | none => [])
+
+/-- Whether a condition holds for one value of a level at most: that of a closed part. -/
+def one (W : Work) (l : Nat) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, c => match (W.graph.nodes[c]? : Option Node) with
+    | some (.app .and [a, b]) => one W l fuel a || one W l fuel b
+    | some (.app .eq [a, b]) =>
+        (Told.isVar W l a && (W.infos.look b).free.isEmpty) || (Told.isVar W l b && (W.infos.look a).free.isEmpty)
+    | _ => false
+
+/-- A sum to which one value adds at most. -/
+def single (W : Work) (i : Nat) : Bool := match (W.graph.nodes[i]? : Option Node) with
+  | some (.fold .sum l _ _ c a) => one W l 8 c || match (W.graph.nodes[a]? : Option Node) with
+      | some (.app .ite [c, _, z]) => one W l 8 c && W.graph.nodes[z]? == some (.int 0)
+      | _ => false
+  | _ => false
+
 /-- What is said of lengths and of sums over indexes, once, where the things named are not all. -/
 def lengths (s : Search C) (T : Things) (rs : List Rest) (m : Found) : Search C :=
   let s := rs.foldl (init := s) fun s r =>
@@ -513,11 +611,29 @@ def verdict {C : Interp → Asn → Prop} : Nat → Search C → Talk (Search C 
           | some [] => return (s, some .unsat)
           | some wrong =>
               let (bad, good) := s.guesses.partition fun (n, _) => wrong.contains n
+              -- that the lists are short is the last to go
+              let (short, bad) := bad.partition (·.2.sums.isEmpty)
+              let good := if bad.isEmpty then good else short ++ good
               let clash := bad.flatMap fun (_, g) => g.sums.map (·.2)
               verdict fuel { s with
-                guesses := (bad.drop 1) ++ good, clash := clash ++ s.clash, doubted := s.doubted.insertMany clash }
+                guesses := (bad.drop 1) ++ good, clash := clash ++ s.clash
+                doubted := clash.foldl (fun m i => m.alter i fun n => some (n.elim 1 (· + 1))) s.doubted }
           | none => return (s, none)
       | v => return (s, v)
+
+/-- Guesses that each list has two items at most, where a search goes on for long. The solver may take a list for
+as long as it likes, and then no guess about what is left of a sum over it holds. -/
+def Search.short {C : Interp → Asn → Prop} (s : Search C) : Search C :=
+  if s.rounds < 60 then s
+  else s.told.bounds.foldl (init := s) fun s b =>
+    let g : Guess := ⟨[], [b.upto]⟩
+    if s.tried.contains g || s.told.written[b.upto]? != some true ||
+      (s.work.graph.nodes[b.upto]? matches some (.int _)) then s
+    else
+      let n := s.tried.size
+      { s with
+        tried := s.tried.insert g, guesses := (n, g) :: s.guesses
+        told := (s.told.line s!"(declare-const g{n} Bool)").line s!"(assert (=> g{n} (<= s{b.upto} 2)))" }
 
 /-- What to say next, in a state where something is broken: none where nothing is left to say. -/
 def next {C : Interp → Asn → Prop} (s : Search C) (T : Search.Things) : Option (Search C) :=
@@ -531,12 +647,18 @@ def next {C : Interp → Asn → Prop} (s : Search C) (T : Search.Things) : Opti
     let n := s.picks.size
     if n != r.search.picks.size then some s
     else
+      let ones := (rs.filter (·.rest != 0)).map fun r => (⟨[(1, r)], r.place⟩ : Search.Mix)
+      let s := (ones.filter fun x => x.sums.any (Search.single s.work ·.2.sum)).foldl (Search.hold T) s
+      if s.picks.size != n then some s else
       let (xs, m) := s.compared T rs r.found
       let xs := xs.filter fun x => x.rest != 0 && x.sums.all fun (_, r) => s.doubted.contains r.sum
+      let s := s.swaps rs
+      if s.picks.size != n then some s else
+      let s := (s.held rs).foldl (Search.hold T) s
+      if s.picks.size != n then some s else
       let s := { (xs ++ s.pairs rs).foldl (Search.hold T) s with clash := [] }
       if s.picks.size != n then some s
       else
-        let ones := (rs.filter (·.rest != 0)).map fun r => ⟨[(1, r)], r.place⟩
         let s := ones.foldl (Search.hold T) s
         if s.picks.size != n then some s
         else
@@ -547,6 +669,7 @@ def rounds : Nat → Search (All (us.question ps g)) → Talk (Ended us ps g)
   | 0, s => return ended s (.noProof <| .gaveUp (.rounds limits.rounds))
   | fuel + 1, s => do
       if s.picks.size > limits.picks then return ended s (.noProof <| .gaveUp (.things limits.picks))
+      let s := s.short
       let (s, v) ← verdict (s.guesses.length + 1) s
       match v with
       | some .unsat => return ended s .unsat

@@ -137,12 +137,12 @@ end Graph
 /-! ## A binder at one value
 
 The variable of level `l` becomes the part `t`, and the binders inside, which are of deeper levels,
-move out to stand from level `b` on. A part that reads no variable is what it was, so it is not
+move to stand from level `b` on. Those further out than both stay. A part that reads no variable is what it was, so it is not
 looked into; every other is put in once. -/
 
 /-- What the variables of the parts that are looked into hold, given what those of the new ones do. -/
 def lift (l b : Nat) (v : SVal) (ρ : Asn) : Asn := fun m =>
-  if m = l then v else if l < m then ρ (m - (l + 1) + b) else default
+  if m = l then v else if l < m then ρ (m - (l + 1) + b) else if m < b then ρ m else default
 
 theorem lift_set {l b k : Nat} {v u : SVal} {ρ : Asn} (h : l < k) :
     (lift l b v ρ).set k u = lift l b v (ρ.set (k - (l + 1) + b) u) := by
@@ -155,7 +155,10 @@ theorem lift_set {l b k : Nat} {v u : SVal} {ρ : Asn} (h : l < k) :
     · by_cases h₃ : l < m
       · simp only [h₁, h₂, h₃, ite_true, ite_false]
         rw [ite_eq_right (by omega)]
-      · simp [h₁, h₂, h₃]
+      · simp only [h₁, h₂, h₃, ite_false]
+        split
+        · rw [ite_eq_right (by omega)]
+        · rfl
 
 /-- What is put in so far, and what each new part says. -/
 structure Memo (G : Graph) (l b t : Nat) where
@@ -254,6 +257,10 @@ def go (s : Infos G G.size) (ht : t < G.size)
           else if hl : l < k then
             some (m.note i (.bnd (k - (l + 1) + b) u) (by simp [Node.kids]) fun I ρ => by
               rw [Graph.worth_node hn, Node.worth, Node.worth, lift, ite_eq_right hk, ite_eq_left hl])
+          else if hb : k < b then
+            some ⟨m, .refl _, i, m.ext.size (Graph.lt_of_node hn), fun I ρ => by
+              rw [m.ext.worth (Graph.lt_of_node hn), Graph.worth_node hn, Node.worth, Node.worth, lift,
+                ite_eq_right hk, ite_eq_right hl, ite_eq_left hb]⟩
           else none
       | some (.at f as) =>
           (each as (fun j hj => have := G.below i _ hn j hj; go s ht stay j) m).map fun r =>
@@ -339,6 +346,15 @@ theorem below.stay (h : W.below b t) (k : Nat) (hk : b ≤ k) (I : Interp) (ρ :
 theorem only.lift (h : W.only l i) (v : SVal) :
     W.graph.worth I i (lift l b v ρ) = W.graph.worth I i (ρ.set l v) :=
   h.any (by simp [Smt.lift, Asn.set_self])
+
+/-- These parts with the variable of level `l` as part `t`, which reads variables below `b` only, and
+the others where `lift` has them. -/
+def moved (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I ρ =>
+    W.graph.worths is I (Smt.lift l b (W.graph.worth I t ρ) ρ)) :=
+  if h : W.below b t then
+    ((Memo.start W.graph l b t).each is fun i _ m => m.go W.infos h.1 h.stay i).map fun r =>
+      ⟨r.memo.graph, r.memo.ext, r.places, r.lt, r.said⟩
+  else none
 
 /-- These parts with the variable of level `l` as part `t`, which reads variables below `b` only. -/
 def at_ (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I ρ =>

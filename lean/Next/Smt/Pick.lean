@@ -22,6 +22,8 @@ inductive Pick where
   | count (upTo : Nat)
   /-- A sum over whole numbers is the same with every number moved by one. -/
   | shift (sum : Nat)
+  /-- The sum of an inner sum over the values of an outer one is the same summed the other way round. -/
+  | swap (outer inner : Nat)
   deriving DecidableEq
 
 /-- A formula put into a graph, true in every reading. -/
