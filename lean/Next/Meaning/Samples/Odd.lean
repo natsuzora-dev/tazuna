@@ -50,11 +50,11 @@ private def r (within : Int) : Service topics := waiter right left rfl within
 private def goes {s p : _} : Turn s [asker, p] := .other ⟨0, by simp⟩ [(go, .n 0)]
 
 -- Both owe it at the same instant. Neither may rest on the other in it, so both are to blame.
-#guard brokenAfter (l 10) [asker, (r 10).party] 0 [goes, .wait 10] none == [.deadline "in_time"]
-#guard brokenAfter (r 10) [asker, (l 10).party] 0 [goes, .wait 10] none == [.deadline "in_time"]
+#guard brokenBy (l 10) [asker, (r 10).party] 0 [goes, .wait 10] (.wait 1) == [.deadline "in_time"]
+#guard brokenBy (r 10) [asker, (l 10).party] 0 [goes, .wait 10] (.wait 1) == [.deadline "in_time"]
 -- Where one owes it a millisecond earlier, that one is to blame, and the other has an excuse.
-#guard brokenAfter (l 9) [asker, (r 10).party] 0 [goes, .wait 9] none == [.deadline "in_time"]
-#guard (brokenAfter (r 10) [asker, (l 9).party] 0 [goes, .wait 10] none).isEmpty
+#guard brokenBy (l 9) [asker, (r 10).party] 0 [goes, .wait 9] (.wait 1) == [.deadline "in_time"]
+#guard (brokenBy (r 10) [asker, (l 9).party] 0 [goes, .wait 10] (.wait 1)).isEmpty
 #guard (runFrom (r 10) [asker, (l 9).party] 0 [goes, .wait 10]).any (·.theirs == [.deadline "in_time"])
 
 /-! ## Two messages that vouch for each other -/
@@ -138,17 +138,17 @@ private def fires {n : Int} {d : Delay} : Act (swing n d) := .fire ⟨0, by simp
 private def day : Int := 86400000
 
 -- A row made today that was due yesterday: its timer did not do what its `late_by` says.
-#guard brokenAfter (swing 1) [] day [] (some (puts 0)) == [.rowTooLate "a_to_b"]
-#guard brokenAfter (swing 1) [] day [] (some (puts day)) == []
-#guard brokenAfter (swing 1 (.atMost 86400000)) [] day [] (some (puts 0)) == []
+#guard brokenBy (swing 1) [] day [] (.own (puts 0)) == [.rowTooLate "a_to_b"]
+#guard brokenBy (swing 1) [] day [] (.own (puts day)) == []
+#guard brokenBy (swing 1 (.atMost 86400000)) [] day [] (.own (puts 0)) == []
 -- A timer without a limit owes nothing, so no row is too late for it.
-#guard brokenAfter (swing 1 .noLimit) [] day [] (some (puts 0)) == []
+#guard brokenBy (swing 1 .noLimit) [] day [] (.own (puts 0)) == []
 
 -- Two timers that feed each other in one instant: the first firing is already to blame, and no run of
 -- them has to be followed to its end. A millisecond later is fine.
-#guard brokenAfter (swing 0) [] 0 [.own (puts 5), .wait 5] (some fires) == [.timeStands]
-#guard brokenAfter (swing 1) [] 0 [.own (puts 5), .wait 5] (some fires) == []
-#guard brokenAfter (swing 0 .noLimit) [] 0 [.own (puts 5), .wait 5] (some fires) == []
+#guard brokenBy (swing 0) [] 0 [.own (puts 5), .wait 5] (.own fires) == [.timeStands]
+#guard brokenBy (swing 1) [] 0 [.own (puts 5), .wait 5] (.own fires) == []
+#guard brokenBy (swing 0 .noLimit) [] 0 [.own (puts 5), .wait 5] (.own fires) == []
 
 /-! ## A company whose promises forbid what it owes -/
 
@@ -172,11 +172,11 @@ private theorem mute_silent {sh : Shared topics} : ∀ {messages}, canSay mute s
 
 /-- So once an answer is owed it cannot be given, and the question of the spec is not true. Without that
 question the clock would stand still there, and all that is due later would hold for nothing. -/
-theorem mute_cannot {sh : Shared topics} (d : Deadline topics) (hd : d ∈ mute.deadlines)
-    (owed : unmetOf d sh 1 ≠ []) : ¬ CanMeet mute [mute] sh := by
+theorem mute_cannot {sh : Shared topics} (d : Deadline topics) (owed : unmetOf d sh 1 ≠ []) :
+    ¬ CanMeet mute [mute] sh d := by
   intro can
   obtain ⟨e, es, he⟩ := List.exists_cons_of_ne_nil owed
-  obtain ⟨messages, hs, hp, hno, _⟩ := can d hd e (by rw [he]; simp)
+  obtain ⟨messages, hs, hp, hno, _⟩ := can e (by rw [he]; simp)
   rw [mute_silent hs hp] at hno
   exact hno (show e ∈ unmetOf d sh 1 by rw [he]; simp)
 

@@ -65,7 +65,7 @@ private theorem own_goesOn {rules : Rules s others} {w w' : Way s others} {i : I
         cases h
         obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hw
         exact goesOn_turn (b := { view := after w.view (.own a), mine := broken s w.view (.own a) }) hm n.2
-          (fits_answers hf hn) (ite_eq_left hc) rfl rfl (nil_judges (own_judges rules w.holds a)
+          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (own_judges rules w.holds a)
             (by rw [← w.kept.val_eq, ← (w.kept.next (own_grows a)).val_eq]; exact hb)) on
       · cases h
   · cases h
@@ -88,7 +88,7 @@ private theorem other_goesOn {rules : Rules s others} {w w' : Way s others} {i :
         exact goesOn_turn (b := { view := after (s := s) w.view (.other others[p] ms)
                                   mine := broken s w.view (.other others[p] ms)
                                   theirs := brokenBySaying others[p] w.view.toShared ms }) hm n.2
-          (fits_answers hf hn) (ite_eq_left hc) rfl rfl (nil_judges (other_judges rules w.holds others[p] ms)
+          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (other_judges rules w.holds others[p] ms)
             (by rw [← w.kept.val_eq, ← (w.kept.next (other_grows (s := s) others[p] ms)).val_eq]; exact hb)) on
       · cases h
   · cases h
@@ -110,7 +110,7 @@ private theorem wait_goesOn {rules : Rules s others} {w w' : Way s others} {i : 
         obtain ⟨m, hn, rfl⟩ := List.mem_map.1 hw
         exact goesOn_turn (b := { view := w.view.wait n, mine := brokenByWaiting s w.view n
                                   theirs := others.flatMap (missed · w.view.toShared n) }) hm m.2
-          (fits_answers hf hn) (ite_eq_left hc) rfl rfl (nil_judges (wait_judges rules w.holds n)
+          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (wait_judges rules w.holds n)
             (by rw [← w.kept.val_eq]; exact hb)) on
       · cases h
   · cases h

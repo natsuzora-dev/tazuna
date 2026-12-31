@@ -8,7 +8,7 @@ import Next.Questions.Rules
 namespace Tazuna.Lines
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Kinds Tazuna.Say
-open Tazuna.Questions (RuleOf rulesOf Cause)
+open Tazuna.Questions (rulesOf Cause)
 open Tazuna.Explore (Aim)
 
 def arguments (message : String) : Said := ⟨.arguments, message, ()⟩

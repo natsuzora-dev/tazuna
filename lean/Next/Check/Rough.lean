@@ -65,7 +65,6 @@ namespace Rough
 
 instance : Inhabited Rough := ⟨.bool false⟩
 
-def nil : Rough := .con "Nil" (.cons "Nil" .nil .nil) 0 []
 def not (x : Rough) : Rough := .bi ⟨.not⟩ [x] []
 def eq (t : Ty) (x y : Rough) : Rough := .bi ⟨.eq t⟩ [x, y] []
 def and (x y : Rough) : Rough := .ite x y (.bool false)

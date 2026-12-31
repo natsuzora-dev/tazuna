@@ -180,9 +180,6 @@ def Turn.shows {s : Service ts} {others : List (Party ts)} (v : View ts) : Turn 
   | .wait n =>
     metAmong s.deadlines v.toShared n .meets ++
     s.ownDeadlines.zipIdx.filterMap (fun (d, i) =>
-      let after := match d.after with
-        | none => v.events
-        | some t => v.on t
-      if met d.due d.done after v.ownPast v.now n then some (.meetsOwn i) else none)
+      if met d.due d.done (v.about d.after) v.ownPast v.now n then some (.meetsOwn i) else none)
 
 end Tazuna.Explore

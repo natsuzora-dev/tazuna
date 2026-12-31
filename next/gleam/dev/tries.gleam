@@ -89,6 +89,7 @@ fn all() -> List(Try) {
     sign(),
     lease(),
     stock(),
+    refunds(),
     clinic(),
     ledger(),
   ])
@@ -180,6 +181,12 @@ fn charge() -> List(Try) {
       "instant.add(sent_at, duration.minutes(10))",
       "instant.add(sent_at, duration.minutes(6))",
       [in_time],
+    ),
+    change(
+      "seven minutes to answer, as long as it may take",
+      "instant.add(sent_at, duration.minutes(10))",
+      "instant.add(sent_at, duration.minutes(7))",
+      [],
     ),
     change(
       "what is settled is not kept",
@@ -663,7 +670,7 @@ fn stock() -> List(Try) {
       [less],
     ),
     change(
-      "an order takes nothing, which no rule forbids",
+      "an order takes nothing",
       [
         #(
           "left - amount_of(lines, item)
@@ -674,11 +681,46 @@ fn stock() -> List(Try) {
       Data(left: data.left, ",
         ),
       ],
-      [],
+      ["stock.always.left_is_what_came_less_what_went"],
+    ),
+    change(
+      "an order may be of less than nothing",
+      [
+        #(
+          "requires: [no_amount_below_one()],
+    events: fn(data: Data, ask: Ask(Caller, List(Line)), step: Step)",
+          "requires: [],
+    events: fn(data: Data, ask: Ask(Caller, List(Line)), step: Step)",
+        ),
+      ],
+      ["stock.always.no_order_holds_less_than_one"],
+    ),
+    change(
+      "a delivery forgets what was there",
+      [#("table.merge(new, data.left)", "table.merge(data.left, new)")],
+      ["stock.always.left_is_what_came_less_what_went"],
+    ),
+    change(
+      "a new item gets no row",
+      [
+        #("let all = table.merge(new, data.left)", "let all = data.left"),
+        #(
+          "      let new = table.from_list(list.map(lines, fn(line) { #(line.item, 0) }))\n",
+          "",
+        ),
+      ],
+      ["stock.always.each_item_told_of_has_a_row"],
+    ),
+    change(
+      "one of each line is told",
+      [#("amount: line.amount)", "amount: 1)")],
+      ["stock.always.what_is_told_adds_up"],
     ),
     change(
       "an order reserves one item",
       [
+        // With it `prove` finds no state in its rounds.
+        #("      left_is_what_came_less_what_went(),\n", ""),
         #("promises: []", "promises: [an_order_reserves_one_item()]"),
         #(
           "// Always\n",
@@ -701,6 +743,90 @@ fn stock() -> List(Try) {
         ),
       ],
       ["stock.promises.reservations.an_order_reserves_one_item"],
+    ),
+  ]
+}
+
+fn refunds() -> List(Try) {
+  let change = fn(name, changes, breaks) {
+    let changes = list.map(changes, fn(c: #(_, _)) { Change("till", c.0, c.1) })
+    planted("refunds: " <> name, "refunds", changes, breaks)
+  }
+  [
+    right("refunds"),
+    change(
+      "nothing is checked",
+      [#("Ok(row) if row.back + ask.what.amount <= row.taken ->", "Ok(_) ->")],
+      [
+        "till.always.never_more_back_than_taken",
+        "till.always.the_past_gives_no_more_back_than_it_took",
+      ],
+    ),
+    change(
+      "the total is not counted",
+      [#("all_back: data.all_back + amount", "all_back: data.all_back")],
+      [
+        "till.always.the_total_is_that_of_the_rows",
+        "till.always.the_total_is_that_of_the_past",
+      ],
+    ),
+    change(
+      "an order is forgotten",
+      [
+        #(
+          "  Refunded(order: Id, amount: Int)\n}",
+          "  Refunded(order: Id, amount: Int)\n  Forgotten(order: Id)\n}",
+        ),
+        #(
+          "table.get(data.rows, order) != Error(Nil)\n",
+          "table.get(data.rows, order) != Error(Nil)
+        Forgotten(..) -> True\n",
+        ),
+        #("inputs: [take(), refund()]", "inputs: [take(), refund(), forget()]"),
+        #(
+          "    // An order that has a row.\n",
+          "    Forgotten(order:) -> Data(..data, rows: table.delete(data.rows, order))\n    // An order that has a row.\n",
+        ),
+        #(
+          "// Rules\n",
+          "fn forget() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Clerk },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      case table.get(data.rows, ask.what) {
+        Ok(_) -> Ok([Forgotten(ask.what)])
+        Error(Nil) -> Error(NoSuchOrder)
+      }
+    },
+    ensures: [],
+  )
+}
+
+// Rules\n",
+        ),
+      ],
+      [
+        "till.always.each_order_told_of_has_a_row",
+        "till.always.the_total_is_that_of_the_rows",
+        "till.always.as_many_rows_as_were_taken",
+      ],
+    )
+      // One that is forgotten may be taken again.
+      |> resting(
+        list.map(
+          [
+            "till.always.a_row_says_what_was_taken_and_given_back",
+            "till.always.an_order_is_taken_once",
+            "till.always.the_past_gives_no_more_back_than_it_took",
+          ],
+          fn(rule) { #(rule, ["till.always.each_order_told_of_has_a_row"]) },
+        ),
+      ),
+    change(
+      "at most four",
+      [#("table.size(data.rows) <= most", "table.size(data.rows) <= 4")],
+      ["till.always.at_most_so_many_orders"],
     ),
   ]
 }

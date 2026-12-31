@@ -1,11 +1,42 @@
-import Next.Questions.Fact
+import Next.Meaning
 
-/-! Whose word a service needs. The questions about it are asked without what the others say, which makes them
-smaller. -/
+/-! **Who is asked about, and among whom**: the parties of a spec as one of them sees the others, and whose word a
+service needs. The questions about it are asked without what the rest say, which makes them smaller. -/
 
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning
+
+/-! ## The parties -/
+
+variable {ts : Topics}
+
+/-- A party of the spec as another sees it. -/
+structure Peer (ts : Topics) where
+  party : Party ts
+  who : Who
+
+/-- What a question is given a word of: these topics, and what these parties say. A question that is true of less is
+true, so this may leave out anything. -/
+structure Near (ts : Topics) where
+  topic : ts.One → Bool := fun _ => true
+  party : Who → Bool := fun _ => true
+
+/-- Those around a service, and which one it is itself. -/
+structure Around (ts : Topics) where
+  me : Who
+  others : List (Peer ts)
+  near : Near ts := {}
+
+/-- The service among the parties. -/
+abbrev withSelf (s : Service ts) (around : Around ts) : List (Peer ts) := ⟨s.party, around.me⟩ :: around.others
+
+def Peer.speaks (p : Peer ts) (t : ts.One) : Bool := p.party.sends.any (·.topic == t)
+
+/-- Who sends on a topic is known where only one party does. `Check` refuses a topic with two. -/
+def onlyOne (peers : List (Peer ts)) (t : ts.One) : Bool := (peers.filter (·.speaks t)).length == 1
+
+/-! ## Whose word is needed -/
 
 private def place : {ctx : List Ty} → {t : Ty} → Var ctx t → Nat
   | _, _, .here => 0
@@ -39,8 +70,6 @@ def readsFns : {ctx : List Ty} → {as : List Arg} → Lams ctx as → List Nat
 
 end
 
-variable {ts : Topics}
-
 def readsRules {takes : List Ty} (rules : List (Rule takes)) : List Nat := rules.flatMap fun r => reads r.holds
 
 /-- The topics that a party's word is about: those its promises and its deadlines look at. -/
@@ -60,6 +89,8 @@ def spread (parties : List (Party ts)) : Nat → List Nat → List Nat
   | n + 1, topics =>
     spread parties n (topics ++ (parties.filter (speaksOf · topics)).flatMap wordAbout).eraseDups
 
+/-! ## The parties of a spec -/
+
 /-- The companies outside. -/
 def outsidePeers (spec : Spec) : List (Peer spec.topics) :=
   (List.finRange spec.externals.length).map fun (x : Fin _) => ⟨spec.externals[x].toParty, .outside x⟩
@@ -73,5 +104,12 @@ def nearOf (spec : Spec) (i : Fin spec.services.length) : Near spec.topics :=
   let topics := spread spec.parties spec.topics.length (looksAt spec.services[i])
   let near := .service i :: ((everyone spec).filter (speaksOf ·.party topics)).map (·.who)
   { topic := fun t => topics.contains t.1, party := near.contains }
+
+/-- A service, among the others. -/
+def around (spec : Spec) (i : Fin spec.services.length) : Around spec.topics where
+  me := .service i
+  others := ((List.finRange spec.services.length).filter (· != i)).map (fun (j : Fin _) => ⟨spec.services[j].party, .service j⟩) ++
+    outsidePeers spec
+  near := nearOf spec i
 
 end Tazuna.Questions

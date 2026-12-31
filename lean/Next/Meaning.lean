@@ -17,8 +17,10 @@ import Next.Meaning.Run
 - `Step`: what a service can do, what it does, and when the clock may go on.
 - `Judge`: when each rule is judged, and what is then broken.
 - `Alone`: when a service is right by itself, and when a company outside can keep its word.
-- `Together`: **if each is right alone, nothing is broken in the whole.**
+- `Together`: all services at once, and the runs of the whole in which some rules were not broken.
 
-The rest is about these. `Clock`: an hour at once is each of its milliseconds. `Goes` and `Endless`:
-time never stops, in a service and in the whole. `Fit`: what `Check` refuses. `Value`: the state as a value of the language, for questions. `Run`: a run
-written out, for examples and traces. `Kept`: what every state of a run has. -/
+What `prove` shows of these runs is in `Prove.Spec`: a rule at a time, and **where every rule holds**, `all_hold`.
+
+The rest is about these. `Clock`: an hour at once is each of its milliseconds. `Goes` and `Endless`: time never
+stops, in a service and in the whole. `Fit`: what `Check` refuses. `Value`: the state as a value of the language, for
+questions. `Run`: a run written out, for examples and traces. `Kept`: what every state of a run has. -/

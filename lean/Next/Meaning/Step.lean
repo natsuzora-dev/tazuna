@@ -88,19 +88,20 @@ def outcome (v : View ts) : Act s → Outcome
           (run (s.timers[t].events.term Term.listOf) (v.data, .con 0 [r.key, r.value], v.stepVal, ())).elems
       | none => .done []
 
-/-- The messages of all the events, which leave together. -/
-def says (v : View ts) (a : Act s) : List (ts.One × Val) :=
-  (a.outcome v).events.flatMap fun e =>
-    s.outputs.flatMap fun (o : Output ts s.event) => (run o.messages (e, ())).items.map (o.topic, ·)
+/-- The messages of these events, which leave together. -/
+def told (s : Service ts) (events : List Val) : List (ts.One × Val) :=
+  events.flatMap fun e => s.outputs.flatMap fun (o : Output ts s.event) => (run o.messages (e, ())).items.map (o.topic, ·)
 
-/-- What the service has for itself after the act: each event applied, in the order written. -/
-def own (v : View ts) (a : Act s) : Own ts :=
-  let events := (a.outcome v).events
-  { data := events.foldl (fun d e => run s.apply (d, e, ())) v.data
-    events := events.map (⟨·, v.now⟩) ++ v.events
-    heard := match a with
-      | .hear _ key => v.heard.insert key
-      | _ => v.heard }
+/-- What the service has for itself after these events of the act: each applied, in the order written. -/
+def left (v : View ts) (a : Act s) (events : List Val) : Own ts where
+  data := events.foldl (fun d e => run s.apply (d, e, ())) v.data
+  events := events.map (⟨·, v.now⟩) ++ v.events
+  heard := match a with
+    | .hear _ key => v.heard.insert key
+    | _ => v.heard
+
+def says (v : View ts) (a : Act s) : List (ts.One × Val) := told s (a.outcome v).events
+def own (v : View ts) (a : Act s) : Own ts := a.left v (a.outcome v).events
 
 end Act
 

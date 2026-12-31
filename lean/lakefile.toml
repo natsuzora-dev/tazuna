@@ -23,7 +23,7 @@ root = "Main"
 # imports Main and Trust/<root>.lean each other root, to check its trusted base.
 [[lean_lib]]
 name = "Roots"
-roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextEngine", "NextTables", "NextBench", "NextProve", "NextCheck", "NextVerify", "NextExplore"]
+roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextEngine", "NextTables", "NextProve", "NextCheck", "NextVerify", "NextExplore"]
 
 # One module per developer tool's root, since two roots each declare main and so no module imports both.
 [[lean_lib]]
@@ -37,10 +37,6 @@ root = "NextEngine"
 [[lean_exe]]
 name = "next-tables"
 root = "NextTables"
-
-[[lean_exe]]
-name = "next-bench"
-root = "NextBench"
 
 [[lean_exe]]
 name = "next-prove"

@@ -12,7 +12,7 @@ import Tazuna.Dir
 namespace Tazuna.Commands
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Kinds Tazuna.CommandLine
-open Tazuna.Questions (RuleOf rulesOf)
+open Tazuna.Questions (rulesOf)
 open Tazuna.Explore (Aim)
 
 /-- The worst that a line of this run said. -/

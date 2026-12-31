@@ -121,7 +121,7 @@ private def dueOfOwn (s : Service ts) (v : View ts) : List Int :=
   s.deadlines.flatMap (fun (d : Deadline ts) => (v.on d.after).filterMap fun (e : Timed) =>
       if holds d.done (e.message, asPast v.sent, ()) then none else dueTime d.due e) ++
     s.ownDeadlines.flatMap fun (d : OwnDeadline ts s.event) =>
-      (match d.after with | none => v.events | some t => v.on t).filterMap fun (e : Timed) =>
+      (v.about d.after).filterMap fun (e : Timed) =>
         if holds d.done (e.message, past, ()) then none else dueTime d.due e
 
 /-- The instants ahead at which something may change. -/
@@ -236,24 +236,14 @@ structure Did (ts : Topics) where
 
 def Did.of (v : View ts) (a : Act s) : Did ts :=
   let outcome := a.outcome v
-  let says := outcome.events.flatMap fun e =>
-    s.outputs.flatMap fun (o : Output ts s.event) => (run o.messages (e, ())).items.map (o.topic, ·)
-  { outcome, says
-    view := ⟨v.toShared.say says,
-      { data := outcome.events.foldl (fun d e => run s.apply (d, e, ())) v.data
-        events := outcome.events.map (⟨·, v.now⟩) ++ v.events
-        heard := match a with
-          | .hear _ key => v.heard.insert key
-          | _ => v.heard }⟩ }
+  let says := Act.told s outcome.events
+  { outcome, says, view := ⟨v.toShared.say says, a.left v outcome.events⟩ }
 
 /-- It is what `Meaning` says of the act. -/
 theorem Did.of_eq (v : View ts) (a : Act s) : Did.of v a = ⟨a.outcome v, a.says v, after v (.own a)⟩ := rfl
 
 /-- What a turn leaves where the others keep their word in it, whatever the service breaks. -/
-def next (v : View ts) (t : Turn s others) : Option (View ts) := match t with
-  | .own a => if a.can v then some (after v (.own a)) else none
-  | .other p ms => if canSay others[p] v.toShared ms && Turn.promised v t then some (after (s := s) v (.other others[p] ms)) else none
-  | .wait n => if mayWait s v n && others.all fun p => (missed p v.toShared n).isEmpty then some (v.wait n) else none
+def next (v : View ts) (t : Turn s others) : Option (View ts) := (t.next v).filter fun _ => (t.theirs v).isEmpty
 
 /-- What an act breaks, asked only of what it can have changed, since nothing was broken before it. The past
 of a kept state is long, and most of it stays as it is. A run that is told is played as `Meaning` says. -/

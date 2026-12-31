@@ -217,13 +217,6 @@ theorem alwaysBroken_eq {a : Added ts} {v' : View ts} (g : Grows a v v') {data :
       (v.data, v.ownPast, PUnit.unit) (v'.data, v'.ownPast, PUnit.unit) := fun x => ⟨hd x, grows_past g, trivial⟩
   exact congrArg (!·) (still_iff r.holds looks (h r hr))
 
-def missedAmong (ds : List (OwnDeadline ts s.event)) (v : View ts) (past : Val) (n : Nat) : List Target :=
-  (ds.filter fun d =>
-    let after := match d.after with
-      | none => v.events
-      | some t => v.on t
-    !(unmet d.due d.done after past v.now n).isEmpty).map (.deadline ·.name)
-
 /-- What of a service is judged, chosen once for a whole log. -/
 structure Rules (s : Service ts) (others : List (Party ts)) where
   party : Party ts := judgedParty s others

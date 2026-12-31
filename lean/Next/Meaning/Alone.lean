@@ -64,19 +64,14 @@ inductive SharedReached (parties : List (Party ts)) : Shared ts → Prop where
   | clock {sh : Shared ts} : SharedReached parties sh → (∀ p, p ∈ parties → missed p sh 1 = []) →
       SharedReached parties (sh.wait 1)
 
-/-- **Each deadline can still be met** in the instant when it is due: there is something the party can
-say, with its promises kept, that settles it and leaves nothing newly unmet, of its own or of another
+/-- **This deadline of a party can still be met** in the instant when it is due: there is something the party
+can say, with its promises kept, that settles it and leaves nothing newly unmet, of its own or of another
 company in `outside`. So one after the other all can be: `time_never_stops`. -/
-def CanMeet (p : Party ts) (outside : List (Party ts)) (sh : Shared ts) : Prop :=
-  ∀ d, d ∈ p.deadlines → ∀ e, e ∈ unmetOf d sh 1 → ∃ messages,
+def CanMeet (p : Party ts) (outside : List (Party ts)) (sh : Shared ts) (d : Deadline ts) : Prop :=
+  ∀ e, e ∈ unmetOf d sh 1 → ∃ messages,
     canSay p sh messages = true ∧ brokenBySaying p sh messages = [] ∧
     e ∉ unmetOf d (sh.say messages) 1 ∧
     ∀ q, q ∈ outside → ∀ d', d' ∈ q.deadlines →
       ∀ e', e' ∈ unmetOf d' (sh.say messages) 1 → e' ∈ unmetOf d' sh 1
-
-/-- A company outside can keep its word. `outside` are all of them and `parties` all of the spec, itself
-in both. -/
-def CanKeepWord (p : Party ts) (outside parties : List (Party ts)) : Prop :=
-  ∀ sh, SharedReached parties sh → CanMeet p outside sh
 
 end Tazuna.Meaning

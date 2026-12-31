@@ -1,4 +1,4 @@
-import Next.Meaning
+import Next.Questions.Near
 
 /-! What is known of every state that a run leads to, as terms over that state. Each of these is a
 premise of a question; that each is true is in `Questions.Facts`, and nothing else is ever taken. -/
@@ -176,18 +176,6 @@ def noneNew (labels : List Gleam.Str) (fresh : Term ctx .fresh) {t : Ty} (x : Te
 
 /-! ## Whose rule says it -/
 
-/-- A party of a spec, by its place there. -/
-inductive Who where
-  | service (i : Nat)
-  | outside (x : Nat)
-  deriving DecidableEq, Repr, Hashable
-
-/-- A rule of a party of the spec. -/
-structure RuleOf where
-  who : Who
-  target : Target
-  deriving DecidableEq, Repr
-
 /-- What a question is given, and the rule that says it. What is so in every run, whatever is broken, has
 no rule. So a question can be asked again without what one rule says. -/
 structure Given (ctx : List Ty) where
@@ -210,31 +198,6 @@ def ruleSays (who : Who) (target : Target) (ps : List (Term ctx .bool)) : List (
   ps.map fun p => ⟨some ⟨who, target⟩, fun _ => p⟩
 
 /-! ## All of them -/
-
-/-- A party of the spec as another sees it. -/
-structure Peer (ts : Topics) where
-  party : Party ts
-  who : Who
-
-/-- What a question is given a word of: these topics, and what these parties say. A question that is true of less is
-true, so this may leave out anything. -/
-structure Near (ts : Topics) where
-  topic : ts.One → Bool := fun _ => true
-  party : Who → Bool := fun _ => true
-
-/-- Those around a service, and which one it is itself. -/
-structure Around (ts : Topics) where
-  me : Who
-  others : List (Peer ts)
-  near : Near ts := {}
-
-/-- The service among the parties. -/
-abbrev withSelf (s : Service ts) (around : Around ts) : List (Peer ts) := ⟨s.party, around.me⟩ :: around.others
-
-def Peer.speaks (p : Peer ts) (t : ts.One) : Bool := p.party.sends.any (·.topic == t)
-
-/-- Who sends on a topic is known where only one party does. `Check` refuses a topic with two. -/
-def onlyOne (peers : List (Peer ts)) (t : ts.One) : Bool := (peers.filter (·.speaks t)).length == 1
 
 /-- What a party promised of all that was sent. -/
 def promisesKept (peers : List (Peer ts)) (p : Peer ts) (sent : Term ctx (EntriesTy ts)) : List (Given ctx) :=

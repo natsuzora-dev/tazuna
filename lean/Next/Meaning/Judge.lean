@@ -71,12 +71,16 @@ def unmetOf (d : Deadline ts) (sh : Shared ts) (n : Nat) : List Timed :=
 def missed (p : Party ts) (sh : Shared ts) (n : Nat) : List Target :=
   (p.deadlines.filter fun d => !(unmetOf d sh n).isEmpty).map (.deadline ·.name)
 
-def missedOwn (s : Service ts) (v : View ts) (n : Nat) : List Target :=
-  (s.ownDeadlines.filter fun d =>
-    let after := match d.after with
-      | none => v.events
-      | some t => v.on t
-    !(unmet d.due d.done after v.ownPast v.now n).isEmpty).map (.deadline ·.name)
+/-- What an own deadline is about: the events of the service, or the messages on a topic. -/
+def View.about (v : View ts) : Option ts.One → List Timed
+  | none => v.events
+  | some t => v.on t
+
+/-- The own deadlines among these that are missed, with this past. -/
+def missedAmong {event : Ty} (ds : List (OwnDeadline ts event)) (v : View ts) (past : Val) (n : Nat) : List Target :=
+  (ds.filter fun d => !(unmet d.due d.done (v.about d.after) past v.now n).isEmpty).map (.deadline ·.name)
+
+def missedOwn (s : Service ts) (v : View ts) (n : Nat) : List Target := missedAmong s.ownDeadlines v v.ownPast n
 
 /-! ## Timers -/
 

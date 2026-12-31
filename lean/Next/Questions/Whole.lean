@@ -1,8 +1,9 @@
-import Next.Questions.Near
 import Next.Questions.Cover
+import Next.Questions.Rules
 
-/-! **The questions of a spec are enough.** Where all of a service are true it is right alone, and so the
-whole is right by `together`. Where some are not, `hold_together` says what still holds, and of what. -/
+/-! **The questions of a spec are enough.** Of rules whose questions are true `hold_together` says that they
+hold in all runs of the whole, and `alone_kept` that they hold in those of a service among others that are anyone
+who keeps their word. -/
 
 namespace Tazuna.Questions
 
@@ -62,16 +63,13 @@ theorem start_sub (now : Int) : ∀ t, t ∈ brokenNow s (start s now) → t ∈
         rw [hrows] at hl; cases hl
       | cons => rfl
 
-theorem start_nil (h : brokenStart s = []) (now : Int) : brokenNow s (start s now) = [] :=
-  List.eq_nil_iff_forall_not_mem.2 fun t ht => by have := start_sub now t ht; rw [h] at this; cases this
-
-end
-
-/-- **One service.** Where it breaks nothing as it starts and all its questions are true, it is right alone. -/
-theorem service_kept {ts : Topics} {s : Service ts} {around : Around ts} (start : brokenStart s = [])
-    (all : ∀ q, q ∈ questions s around → q.True) : RightAlone s (around.others.map (·.party)) := by
-  let every : RuleOf → Prop := fun _ => _root_.True
-  have fair : ∀ {v m}, Next s (around.others.map (·.party)) v m → Fair every around.others v m := fun {v m} next => by
+/-- **One service.** Rules of it that are not broken at its start, and whose questions are true where only these
+rules are given, are never broken in a run of the service alone while the others keep promises and deadlines.
+Who the others are is not asked: it need not be what is written of them. -/
+theorem alone_kept (shown : ∀ t, kept ⟨around.me, t⟩ → t ∉ brokenStart s ∧ Shown kept (questions s around) t)
+    (h : Reached s (around.others.map (·.party)) v) :
+    Known kept s around v ∧ ∀ m, Next s (around.others.map (·.party)) v m → ∀ t, kept ⟨around.me, t⟩ → t ∉ broken s v m := by
+  have fair : ∀ {v m}, Next s (around.others.map (·.party)) v m → Fair kept around.others v m := fun {v m} next => by
     cases m with
     | other p ms =>
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 next.byOthers
@@ -79,118 +77,54 @@ theorem service_kept {ts : Topics} {s : Service ts} {around : Around ts} (start 
       have : brokenBySaying q.party v.toShared ms = [] := next.promised
       rw [this] at ht; cases ht
     | _ => trivial
-  have nothing : ∀ {v m}, Known every s around v → Next s (around.others.map (·.party)) v m → broken s v m = [] :=
-    fun known next => List.eq_nil_iff_forall_not_mem.2 fun t =>
-      step_kept known next.can (fair next) (known.now t trivial) fun q hq _ e he hp =>
-        all q hq e he fun p hm => hp p hm fun _ _ => trivial
-  have known : ∀ {v}, Reached s (around.others.map (·.party)) v → Known every s around v := fun h => by
-    induction h with
-    | start now => exact known_start now fun t _ ht => by rw [start_nil start now] at ht; cases ht
-    | @step v m _ next meets ih =>
-      refine ih.step next.can (fair next) ?_ fun t _ ht => by rw [nothing ih next] at ht; cases ht
-      cases m with
-      | clock =>
-        intro q hq t _ ht
-        have : missed q.party v.toShared 1 = [] := meets _ (List.mem_map.2 ⟨q, hq, rfl⟩)
-        rw [this] at ht; cases ht
-      | _ => trivial
-  exact ⟨start_nil start, fun v m h next => nothing (known h) next⟩
+  have never : ∀ {v}, Known kept s around v → ∀ m, Next s (around.others.map (·.party)) v m →
+      ∀ t, kept ⟨around.me, t⟩ → t ∉ broken s v m := fun known _ next t ht =>
+    step_kept known next.can (fair next) (known.now t ht) (shown t ht).2
+  suffices known : Known kept s around v from ⟨known, never known⟩
+  induction h with
+  | start now => exact known_start now fun t ht hb => (shown t ht).1 (start_sub now t hb)
+  | @step v m _ next meets ih =>
+    refine ih.step next.can (fair next) ?_ (never ih m next)
+    cases m with
+    | clock =>
+      intro q hq t _ ht
+      have : missed q.party v.toShared 1 = [] := meets _ (List.mem_map.2 ⟨q, hq, rfl⟩)
+      rw [this] at ht; cases ht
+    | _ => trivial
+
+end
 
 /-! ## The whole -/
 
 variable {spec : Spec}
 
-/-- A service, among the others. -/
-def around (spec : Spec) (i : Fin spec.services.length) : Around spec.topics where
-  me := .service i
-  others := ((List.finRange spec.services.length).filter (· != i)).map (fun (j : Fin _) => ⟨spec.services[j].party, .service j⟩) ++
-    outsidePeers spec
-  near := nearOf spec i
-
-/-- Every question of one service of the spec. -/
-def questionsOf (spec : Spec) (i : Fin spec.services.length) : List Question :=
-  questions spec.services[i] (around spec i)
+theorem questions_who {spec : Spec} {i : Fin spec.services.length} :
+    ∀ q, q ∈ questionsOf spec i → q.rule.who = .service i := fun q hq => by
+  have acts : ∀ {leaf : List Ty → Type} {a : Acts spec.services[i] leaf} {labels stated},
+      ∀ q, q ∈ a.questions (Questions.around spec i) labels stated → q.rule.who = .service i := fun q hq => by
+    obtain ⟨g, _, hq⟩ := List.mem_flatMap.1 hq
+    obtain ⟨n, _, rfl⟩ := List.mem_map.1 hq; rfl
+  simp only [questionsOf, questions, List.mem_append, List.mem_flatMap] at hq
+  rcases hq with (((⟨c, _, hq⟩ | ⟨h, _, hq⟩) | ⟨f, _, hq⟩) | ⟨p, _, hq⟩) | hq
+  · exact acts q hq
+  · exact acts q hq
+  · exact acts q hq
+  · unfold other at hq
+    dsimp only at hq; split at hq
+    · cases hq
+    · obtain ⟨r, _, rfl⟩ := List.mem_map.1 hq; rfl
+  · rcases List.mem_append.1 hq with hq | hq <;> obtain ⟨d, _, rfl⟩ := List.mem_map.1 hq <;> rfl
 
 theorem outsidePeers_parties : (outsidePeers spec).map (·.party) = spec.outside := by
   rw [outsidePeers, List.map_map]
   exact List.ext_getElem (by simp [Spec.outside]) fun n h1 h2 => by simp [Spec.outside]
 
+theorem everyone_parties : (everyone spec).map (·.party) = spec.parties := by
+  rw [everyone, List.map_append, outsidePeers_parties, List.map_map, Spec.parties]
+  exact congrArg (· ++ _) (List.ext_getElem (by simp) fun n h1 h2 => by simp)
+
 theorem around_others (i : Fin spec.services.length) : (around spec i).others.map (·.party) = spec.others i := by
   rw [around, List.map_append, List.map_map, outsidePeers_parties, Spec.others]; rfl
-
-/-! ### What a run breaks -/
-
-/-- What a party breaks as the whole starts. -/
-def brokenAtStart (spec : Spec) (now : Int) : RuleOf → Prop
-  | ⟨.service i, t⟩ => ∃ h : i < spec.services.length, t ∈ brokenNow spec.services[i] (Meaning.start spec.services[i] now)
-  | ⟨.outside _, _⟩ => False
-
-/-- What a party breaks in a step of the whole: a company outside a promise as it speaks, and a deadline as
-the clock leaves the instant. -/
-def brokenIn (w : World spec) (e : Event spec) : RuleOf → Prop
-  | ⟨.service i, t⟩ => ∃ h : i < spec.services.length, t ∈ broken spec.services[i] (w.view ⟨i, h⟩) (e.seenBy w ⟨i, h⟩)
-  | ⟨.outside x, t⟩ => ∃ h : x < spec.externals.length, match e with
-    | .external y ms => y = ⟨x, h⟩ ∧ t ∈ brokenBySaying spec.externals[x].toParty w.toShared ms
-    | .clock => t ∈ missed spec.externals[x].toParty w.toShared 1
-    | .act .. => False
-
-/-- **The worlds of the runs in which none of these rules was broken.** Of all other rules, of services and
-of companies outside, nothing is assumed: they may have been broken. -/
-inductive Without (these : RuleOf → Prop) : World spec → Prop where
-  | start (now : Int) : (∀ r, these r → ¬ brokenAtStart spec now r) →
-      Without these { now, step := 0, sent := [], own := fun s => (Meaning.start spec.services[s] now).toOwn }
-  | step {w : World spec} {e : Event spec} : Without these w → w.can e →
-      (∀ r, these r → ¬ brokenIn w e r) → Without these (w.after e)
-
-/-- Of fewer rules less is said. -/
-theorem Without.mono {these those : RuleOf → Prop} (sub : ∀ r, those r → these r) {w : World spec}
-    (h : Without these w) : Without those w := by
-  induction h with
-  | start now hn => exact .start now fun r hr => hn r (sub r hr)
-  | step _ can hn ih => exact .step ih can fun r hr => hn r (sub r hr)
-
-/-- A run in which the companies outside keep their word is one in which none of their rules was broken. -/
-theorem without_of_reached {these : RuleOf → Prop} (outside : ∀ r, these r → ∃ x, r.who = .outside x)
-    {w : World spec} (h : w.Reached) : Without these w := by
-  induction h with
-  | start now =>
-    refine .start now fun r hr => ?_
-    obtain ⟨_, _⟩ := r
-    obtain ⟨x, rfl⟩ := outside _ hr
-    exact id
-  | @step w e _ can promise meet ih =>
-    refine .step ih can fun r hr => ?_
-    obtain ⟨_, t⟩ := r
-    obtain ⟨x, rfl⟩ := outside _ hr
-    rintro ⟨h, hb⟩
-    cases e with
-    | act => exact hb
-    | external y ms =>
-      obtain ⟨rfl, hb⟩ := hb
-      have promise : brokenBySaying spec.externals[x].toParty w.toShared ms = [] := promise
-      rw [promise] at hb; cases hb
-    | clock =>
-      have meet : missed spec.externals[x].toParty w.toShared 1 = [] := meet ⟨x, h⟩
-      change t ∈ missed spec.externals[x].toParty w.toShared 1 at hb
-      rw [meet] at hb; cases hb
-
-/-- What is in a world is of its type, whatever was broken. -/
-theorem world_fits {these : RuleOf → Prop} {w : World spec} (h : Without these w) :
-    ∀ i : Fin spec.services.length, Fits spec.services[i] (w.view i) := by
-  induction h with
-  | start now => exact fun i => start_fits _ now
-  | @step w e _ can _ ih => exact fun i => by rw [seen_after]; exact after_fits (ih i) (seen_can ih can i)
-where
-  seen_can {w : World spec} (fits : ∀ i : Fin spec.services.length, Fits spec.services[i] (w.view i))
-      {e : Event spec} (hc : w.can e) (i : Fin spec.services.length) :
-      Meaning.can (w.view i) (e.seenBy w i) = true := by
-    cases e with
-    | act t a =>
-      by_cases h : t = i
-      · subst h; simpa [Event.seenBy] using (show Meaning.can (w.view t) (.own a) = true from hc)
-      · simp only [Event.seenBy, h, ↓reduceDIte]; exact says_canSay (fits t) hc
-    | external x ms => exact hc
-    | clock => exact hc i
 
 /-! ### What the parties say, and what falls due -/
 
@@ -226,7 +160,7 @@ private theorem mem_around {i : Fin spec.services.length} {q : Peer spec.topics}
 
 /-- A step in which nobody breaks one of these promises is one that the service may expect. -/
 private theorem seen_fair {w : World spec} {e : Event spec} {i : Fin spec.services.length}
-    (promises : ∀ r, these r → brokenIn w e r → (∃ topic rule, r.target = .promise topic rule) → r.who = .service i) :
+    (promises : ∀ r, these r → brokenIn w e r → r.IsPromise → r.who = .service i) :
     Fair these (around spec i).others (w.view i) (e.seenBy w i) := by
   have named : ∀ {p : Party spec.topics} {ms} {t : Target}, t ∈ brokenBySaying p w.toShared ms →
       ∃ topic rule, t = .promise topic rule := fun h => by
@@ -269,7 +203,7 @@ private theorem all_known {w : World spec} (h : Without these w) : ∀ i : Fin s
 /-- **What a rule of a service has to show for itself**, where only these rules are given: it is not broken as
 the service starts, and all questions about it are true. -/
 def ShownBy (spec : Spec) (these : RuleOf → Prop) (r : RuleOf) : Prop :=
-  (∀ x, r.who ≠ .outside x) ∧ ∀ i : Fin spec.services.length, r.who = .service i →
+  ¬ r.Outside ∧ ∀ i : Fin spec.services.length, r.who = .service i →
     r.target ∉ brokenStart spec.services[i] ∧ Shown these (questionsOf spec i) r.target
 
 /-- **One step.** Take rules of which each is assumed or is shown by the others of them. Where none was broken
@@ -277,7 +211,7 @@ yet, a step breaks one that is not assumed only if it breaks an assumed promise 
 missed as the clock goes on excuses nobody in that step. -/
 theorem holds_in_step {assumed : RuleOf → Prop} (shown : ∀ r, these r → assumed r ∨ ShownBy spec these r)
     {w : World spec} (h : Without these w) {e : Event spec} (can : w.can e)
-    (promises : ∀ r, assumed r → (∃ topic rule, r.target = .promise topic rule) → ¬ brokenIn w e r)
+    (promises : ∀ r, assumed r → r.IsPromise → ¬ brokenIn w e r)
     {r : RuleOf} (hr : these r) (ha : ¬ assumed r) : ¬ brokenIn w e r := by
   have known := all_known h
   have can' := world_fits.seen_can (world_fits h) can
@@ -287,7 +221,7 @@ theorem holds_in_step {assumed : RuleOf → Prop} (shown : ∀ r, these r → as
     obtain ⟨hx, hs⟩ := (shown r hr).resolve_left ha
     obtain ⟨who, t⟩ := r
     cases who with
-    | outside x => exact hx x rfl
+    | outside x => exact hx ⟨x, rfl⟩
     | service i =>
       obtain ⟨hi, hb⟩ := hb
       exact step_kept (known ⟨i, hi⟩) (can' ⟨i, hi⟩) (fair ⟨i, hi⟩ rfl) ((known ⟨i, hi⟩).now t hr)
@@ -348,13 +282,5 @@ theorem all_shared {w : World spec} (h : Without these w) {peers : List (Peer sp
     | clock => exact ih.wait fun q hq t ht hb => hn _ ht (missed_broken ((spoken q).1 hq) hb)
 
 end
-
-/-- **A spec whose questions are all true is right**, where each company outside can keep its word. -/
-theorem right_of_questions
-    (start : ∀ i : Fin spec.services.length, brokenStart spec.services[i] = [])
-    (all : ∀ i, ∀ q, q ∈ questionsOf spec i → q.True)
-    (externals : ∀ x, x ∈ spec.externals → CanKeepWord x.toParty spec.outside spec.parties) : Right spec where
-  services i := around_others i ▸ service_kept (start i) (all i)
-  externals := externals
 
 end Tazuna.Questions

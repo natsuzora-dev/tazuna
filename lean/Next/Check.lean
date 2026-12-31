@@ -5,7 +5,19 @@ import Next.Check.Parts
 
 Nothing here is believed: a term is checked against its type when it is written, so a mistake of `Check`
 can only be that the term means something else than the text. That is what the comparison with Gleam's
-own answers is for (`next/gleam/dev/meaning.gleam`). -/
+own answers is for (`next/gleam/dev/meaning.gleam`).
+
+In the order to read:
+
+- `Finding`: what is said of a spec that is not taken.
+- `Type`, `Unify`, `Order` and `World`: types while they are being found, what comes first, and the names of all modules.
+- `Rough`: a term before it is checked, and `Rough.term`, which checks it. `Value`: what an expression is with its
+  helpers put in place.
+- `Match`: `case`, one constructor at a time. `Elab`: each expression, walked once.
+- `Library`: what `Core` has a meaning for, and what makes a part of a spec.
+- `Answers`: what an input answers with, as a tree.
+- `Parts`: the parts of a spec, and what `Meaning.unfit` says of the whole.
+- This file: `Walked`, all of it over a program, and what comes out. -/
 
 namespace Tazuna.Check
 

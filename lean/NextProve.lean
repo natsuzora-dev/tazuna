@@ -1,38 +1,28 @@
 import Next.Check
 import Next.Keep.Run
 import Next.Prove.Rests
-import Next.Prove.Show
 import Next.Prove.Shown
 import Next.Prove.Samples.Small
-import Next.Prove.Samples.Stock
-import Next.Prove.Samples.Refunds
-import Next.Meaning.Samples.ToDo
 
 /-! Asks z3 every question that the engine makes of the specs in `texts=<file>`, which
-`next/gleam/dev/tries.gleam` writes, and of a few made by hand, and says where an answer is not the one
+`next/gleam/dev/tries.gleam` writes, and a few small ones of no spec, and says where an answer is not the one
 foreseen.
 
     next-prove texts=<file> [words] [jobs=4] [keep] [-v]
 
 Times, and with `-v` each question, go to stderr: what goes to stdout is the same on every machine and with any
-number of z3. Words pick specs by a part of their names. `keep` reads and leaves answers in `build/tazuna`. `large` shows each state as it was found, too. `no-premises` leaves out whether what is given has a state. `beside=3` puts three stocks beside each
-question made by hand. -/
+number of z3. Words pick specs by a part of their names. `keep` reads and leaves answers in `build/tazuna`.
+`no-premises` leaves out whether what is given has a state. -/
 
 open Tazuna Tazuna.Prove Tazuna.Ask
 open Tazuna.Keep (Crew Settled)
-open Tazuna.Questions (RuleOf Who allOf)
-open Tazuna.Meaning (Target)
+open Tazuna.Questions (allOf)
+open Tazuna.Meaning (Target RuleOf Who)
 
 inductive Suite where
   /-- the rules that have to break, those as it starts, and what the other rules have to rest on -/
   | spec (spec : Core.Spec) (breaks atStart rests : List String)
-  /-- the moves and rules that have to be open, and those that the search is known not to settle -/
-  | byHand (questions : List Question) (foreseen : List (String × String)) (tooHard : List (String × String) := [])
-
-def tinyOnes : Suite :=
-  let named := fun (m : Small.Must) =>
-    (Small.cases.filter (·.must == m)).map fun c => (c.question.move, c.question.rule)
-  .byHand (Small.cases.map (·.question)) (named .break) (named .giveUp)
+  | small (cases : List Small.Case)
 
 /-- The specs that `next/gleam/dev/tries.gleam` wrote, each on a line with the rules that have to break. -/
 def fromText (path : String) : IO (List (String × (Unit → Suite))) := do
@@ -46,22 +36,21 @@ def fromText (path : String) : IO (List (String × (Unit → Suite))) := do
     | .ok c => return (name, fun _ => .spec c.spec breaks [] rests)
     | .error fs => throw (IO.userError s!"{name}: {"\n".intercalate (fs.toList.map (·.show p))}")
 
-open Tazuna.Meaning in
-/-- What a start breaks is refused by `Check`, so no text comes to this. -/
-def alwaysATask : Suite :=
-  let tasks := Core.Term.op (.tableSize .id ToDo.Task rfl) (Core.Term.args1 (ToDo.tasksOf .v0))
-  let breaks := ["todo.always.there_is_a_task"]
+open Tazuna.Core in
+/-- A lamp that is off at first and stays as it is, and has to be on. Each step keeps that, so only the start says
+no. `Check` refuses such a spec, so no text comes to this. -/
+def lamp : Suite :=
+  let breaks := ["lamp.always.it_is_on"]
   .spec (atStart := breaks) (breaks := breaks) (rests := [])
-    { ToDo.spec with services := [{ ToDo.service with
-        data := ToDo.Data, event := ToDo.Event
-        always := ⟨"there_is_a_task", .lt (.int 0) tasks⟩ :: ToDo.service.always }] }
+    { topics := [], externals := []
+      services := [{ name := "lamp", data := .bool, event := .bool, start := .bool false, apply := Term.v1
+                     always := [⟨"it_is_on", Term.v0⟩]
+                     commands := [{ name := "look", caller := .bool, payload := .bool, refusal := .nil
+                                    allows := .bool true, requires := [], ensures := []
+                                    events := .leaf (.ok [Term.v0]) }] }] }
 
-def suites : List (String × (Unit → Suite)) := ("small", fun _ => tinyOnes) ::
-  ("to_do: there is always a task", fun _ => alwaysATask) ::
-  (({} : Stock.Spec) :: Stock.mistakes).map (fun s =>
-    (s!"stock by hand: {s.name}", fun _ => .byHand (Stock.questions s) s.foreseen)) ++
-  (({} : Refunds.Spec) :: Refunds.mistakes).map
-    (fun s => (s!"refunds: {s.name}", fun _ => .byHand (Refunds.questions s) s.foreseen))
+def suites : List (String × (Unit → Suite)) :=
+  [("small", fun _ => .small Small.cases), ("a rule that the start breaks", fun _ => lamp)]
 
 def ms (ns : Nat) : String := s!"{ns / 1000000}.{(ns / 100000) % 10}"
 
@@ -91,11 +80,10 @@ def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.h
   | how => some s!"{a.q.move}: whether what is given has a state: {Outcome.word how}"
 
 /-- An open answer, and what in it is not as it has to be: the move, played, has to break the rule. -/
-def showIn (spec : Core.Spec) (large : Bool) (rule : String) (a : Answered) : List String × List String := match a.how with
+def showIn (spec : Core.Spec) (rule : String) (a : Answered) : List String × List String := match a.how with
   | .open e h =>
-    let was := if large then (showState a.q.us e).map ("      was " ++ ·) else []
     let said (what : String) (step : List (String × Trace.Json)) : List String :=
-      s!"  {a.q.move}: {rule}: {what}" :: was ++ step.map fun (k, v) => s!"      {k} {v.text}"
+      s!"  {a.q.move}: {rule}: {what}" :: step.map fun (k, v) => s!"      {k} {v.text}"
     match shown spec a.q (small ⟨e, h⟩).1 with
     | .broken x => (said "open" (x.write _), [])
     | .noMessage x => (said "no message was found" (x.write _), [])
@@ -103,13 +91,8 @@ def showIn (spec : Core.Spec) (large : Bool) (rule : String) (a : Answered) : Li
   | .gaveUp why => ([s!"  {a.q.move}: {rule}: {why.text}"], [])
   | .proved => ([], [])
 
-def showOpen (rule : String) (a : Answered) : List String := match a.how with
-  | .open e h => s!"  {a.q.move}: {rule}: open" :: (showState a.q.us (small ⟨e, h⟩).1).map ("      " ++ ·)
-  | .gaveUp why => [s!"  {a.q.move}: {rule}: {why.text}"]
-  | .proved => []
-
 /-- Runs one, and gives what was asked, what there is to say and what is not as foreseen. -/
-def Suite.run (c : Crew) (premises large : Bool) (beside : Nat) :
+def Suite.run (c : Crew) (premises : Bool) :
     Suite → IO (List (List Settled) × (RuleOf → String) × List String × List String)
   | .spec of breaks atStart rests => do
       let (judged, rounds) ← Keep.runPlan c (whole of)
@@ -133,7 +116,7 @@ def Suite.run (c : Crew) (premises large : Bool) (beside : Nat) :
         | .open as =>
             broken := broken ++ [name r]
             for a in as do
-              let (told, bad) := showIn of large (name r) a
+              let (told, bad) := showIn of (name r) a
               says := says ++ told
               wrong := wrong ++ bad
       wrong := wrong ++ (breaks.filter (!broken.contains ·)).map ("NOT FOUND " ++ ·) ++
@@ -142,28 +125,23 @@ def Suite.run (c : Crew) (premises large : Bool) (beside : Nat) :
       if resting != rests then wrong := wrong ++ [s!"NOT FORESEEN: {resting}"]
       let alone ← if premises && breaks.isEmpty then Keep.answers c (premisesAlone (allOf of)) else pure []
       return (rounds ++ [alone], name, says, wrong ++ vacuous alone)
-  | .byHand qs foreseen tooHard => do
-      let qs := qs.map fun q =>
-        let q := Stock.beside q beside
-        ({ cause := .command q.move, rule := ⟨.service 0, .always q.rule⟩, later := fun _ => q.goal
-           basis := { us := q.us, given := .mk fun _ => q.premises.map fun p => ⟨none, fun _ => p⟩ } } : Questions.Question)
-      let name := fun (r : RuleOf) => match r.target with | .always n => n | t => (t.parts "" []).text
-      let as ← Keep.answers c qs
+  | .small cases => do
+      let as ← Keep.answers c (cases.map (·.question))
+      let name := fun (r : RuleOf) => (r.target.parts "" []).text
       let mut says := []
       let mut wrong := []
-      for a in as do
-        let named := (a.q.move, name a.q.rule)
-        says := says ++ showOpen (name a.q.rule) a.toAnswered
-        let ok := match a.how with
-          | .proved => !foreseen.contains named
-          | .open .. => foreseen.contains named
-          | .gaveUp _ => tooHard.contains named
-        if !ok then wrong := wrong ++ [s!"NOT FORESEEN {named.1}: {named.2}: {Outcome.word a.how}"]
-      let alone ← if premises && tooHard.isEmpty then Keep.answers c (premisesAlone qs) else pure []
-      return ([as, alone], name, says, wrong ++ vacuous alone)
+      for (x, a) in cases.zip as do
+        match a.how with
+        | .proved => pure ()
+        | how => says := says ++ [s!"  {x.name}: {Outcome.word how}"]
+        let ok := match x.must, a.how with
+          | .hold, .proved | .vacuous, .proved | .break, .open .. | .giveUp, .gaveUp _ => true
+          | _, _ => false
+        if !ok then wrong := wrong ++ [s!"NOT FORESEEN {x.name}: {Outcome.word a.how}"]
+      return ([as], name, says, wrong)
 
 def main (args : List String) : IO UInt32 := do
-  let words := args.filter fun a => !(["-v", "no-premises", "keep", "large"].contains a || a.contains '=')
+  let words := args.filter fun a => !(["-v", "no-premises", "keep"].contains a || a.contains '=')
   let number := fun (name : String) (usual : Nat) => ((option args name).bind (·.toNat?)).elim usual id
   let texts ← match option args "texts" with
     | some path => fromText path
@@ -175,7 +153,7 @@ def main (args : List String) : IO UInt32 := do
     for (name, make) in texts ++ suites do
       if !(words.isEmpty || words.any fun w => (name.splitOn w).length > 1) then continue
       let t0 ← IO.monoNanosNow
-      let (rounds, ruleName, says, bad) ← (make ()).run c (!args.contains "no-premises") (args.contains "large") (number "beside" 0)
+      let (rounds, ruleName, says, bad) ← (make ()).run c (!args.contains "no-premises")
       let took := (← IO.monoNanosNow) - t0
       let all := rounds.flatten
       let new := all.countP (·.note.source == .asked)

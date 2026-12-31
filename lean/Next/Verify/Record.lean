@@ -1,8 +1,8 @@
 import Next.Verify.Run
 
 /-! The trace that a service of the spec itself would leave: each `in` line is played, and the lines of what
-the spec does are written after it. New ids are named in the order they appear: `id1`, `id2` and so on, or
-`task1`, `task2` and `user1` by the label that the spec made each under. -/
+the spec does are written after it. New ids are named in the order they appear, by the label that the spec made
+each under: `task1`, `task2` and `user1`. -/
 
 namespace Tazuna.Verify
 
@@ -14,31 +14,24 @@ structure Recorder (ts : Topics) where
   names : Names := .none_
   seen : Seen ts := {}
   view : View ts
-  count : Nat := 0
-  byLabel : Bool := false
+  /-- the number that the last id of a label got -/
+  last : Std.HashMap String Nat := {}
 
-/-- What the next id is called. -/
-def Recorder.called (r : Recorder ts) (i : MadeId) : String :=
-  if r.byLabel then
-    -- one of so many names is free
-    ((List.range (r.count + 1)).findSome? fun k =>
-      let name := s!"{i.2.1}{k + 1}"
-      if r.names.ids.contains name then none else some name).elim s!"id{r.count + 1}" id
-  else s!"id{r.count + 1}"
+/-- The next free number of this label. `a1` under `a` may be taken by an id under `a1`, and one of so many is free. -/
+def Recorder.next (r : Recorder ts) (label : String) : Nat :=
+  let first := (r.last[label]?).elim 1 (· + 1)
+  ((List.range (r.names.ids.size + 1)).find? fun k => !r.names.ids.contains s!"{label}{first + k}").elim first (first + ·)
 
 /-- The next names go to these ids, where they have none. -/
 def Recorder.name (r : Recorder ts) (ids : List MadeId) : Recorder ts :=
   ids.foldl (fun r i =>
     if r.names.names.contains i then r
-    else match (Names.More.refl r.names).give (r.called i) i with
-      | some m => { r with names := m.1, count := r.count + 1 }
+    else
+      let label := i.2.1
+      let n := r.next label
+      match (Names.More.refl r.names).give s!"{label}{n}" i with
+      | some m => { r with names := m.1, last := r.last.insert label n }
       | none => r) r
-
-/-- What there is after a turn, where it can happen. -/
-def Turn.next (v : View ts) : Turn s others → Option (View ts)
-  | .own a => if can v (.own a) then some (after v (.own a)) else none
-  | .other p ms => let m : Move s := .other others[p] ms; if can v m then some (after v m) else none
-  | .wait n => if mayWait s v n then some (v.wait n) else none
 
 /-- What comes out after this line. -/
 def Recorder.play (s : Service ts) (others : List (Party ts)) (r : Recorder ts) (i : InLine) :

@@ -368,7 +368,7 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
 
 private theorem run_ofOwn {ctx : List Ty} {e : Env Run ctx} {st : Term ctx (StateTy ts s.data s.event)}
     (h : run st e = v.value) : ∀ a : Option ts.One, run (ofOwn st a) e =
-      .bag ((match a with | none => v.events | some t => v.on t : List Timed).map (·.val))
+      .bag ((v.about a).map (·.val))
   | none => run_field (k := 2) h rfl
   | some t => by
       have : run (Term.history (State.past st) t) e = .bag ((v.sent.filter (·.topic == t)).map (·.toTimed.val)) :=

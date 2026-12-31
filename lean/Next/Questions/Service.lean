@@ -1,6 +1,5 @@
 import Next.Questions.Branch
 import Next.Questions.Goal
-import Next.Questions.Known
 import Next.Questions.Question
 
 /-! **Every question of a service**, made from the spec: each input, each leaf of what it answers with
@@ -112,11 +111,6 @@ def Acts.said {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.S
     (stated : Written (base s) (baseFacts s around)) (extra : Option Ty) : Written _ (a.known around labels extra) :=
   stated.over (r := inFront s a.unknown extra) (by cases extra <;> exact fun _ => rfl) (front extra a.unknown).eachFacts
     (by cases extra <;> exact fun _ _ h => facts_append (us := base s) (front := front _ a.unknown) h) (a.own around labels extra)
-
-theorem mem_sharing {leaf : List Ty → Type} {a : Acts s leaf} {labels : List Gleam.Str} {around : Around ts}
-    {plain : { ps : Thunk _ // ps.get = a.known around labels none }} {extra : Option Ty} {p}
-    (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
-  (a.sharing around labels plain extra).2 ▸ h
 
 /-- One question for each goal and each leaf with events. A refusal changes nothing. -/
 def Acts.questions {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str)

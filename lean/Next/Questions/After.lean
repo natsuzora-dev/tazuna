@@ -264,7 +264,7 @@ theorem Did.Means.data (h : d.Means e v a) : run d.data e = (a.own v).data := by
   exact (this _ _ _ (State.run_data h.st)).trans (by rw [h.events]; rfl)
 
 theorem Did.Means.says (h : d.Means e v a) : d.sources.flatMap (·.vals e) = a.says v := by
-  unfold Did.sources Act.says
+  unfold Did.sources Act.says Act.told
   rw [← h.events, List.flatMap_map, List.flatMap_assoc]
   refine flatMap_congr fun x _ => ?_
   rw [List.flatMap_map]

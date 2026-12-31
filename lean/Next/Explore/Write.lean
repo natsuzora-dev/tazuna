@@ -72,7 +72,7 @@ private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine ×
 
 /-- The run in lines, from time 0 on, where a trace starts; `none` where a line cannot say what a step is. -/
 def written (steps : List (Step s others)) : Option (Written s others) := do
-  let mut w : Writer ts := { base := { view := start s 0, byLabel := true } }
+  let mut w : Writer ts := { base := { view := start s 0 } }
   let mut lines : List Line := []
   let mut turns := []
   for st in nameIds steps do
@@ -93,7 +93,7 @@ def Written.text (w : Written s others) : String := String.join (w.json.map fun 
 def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Turn s others)) := do
   let (service, lines) ← (readTrace text).toOption
   if service != s.name then none
-  let mut r : Recorder ts := { view := start s 0, byLabel := true }
+  let mut r : Recorder ts := { view := start s 0 }
   let mut turns := []
   for (_, l) in lines do
     if let .in_ i := l then

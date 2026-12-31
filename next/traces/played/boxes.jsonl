@@ -1,6 +1,6 @@
 {"format":2,"service":"packing"}
 {"in":"command","name":"pack","id":"p@","caller":{"Packer":{}},"payload":null}
 {"in":"query","name":"front","id":"f@","caller":{"Packer":{}},"payload":null}
-{"in":"command","name":"open","id":"o@","caller":{"Packer":{}},"payload":{"made":"id%1"}}
+{"in":"command","name":"open","id":"o@","caller":{"Packer":{}},"payload":{"made":"a%1"}}
 {"in":"command","name":"tie","id":"t@","caller":{"Packer":{}},"payload":null}
-{"in":"query","name":"tied_to","id":"q@","caller":{"Packer":{}},"payload":{"made":"id%20"}}
+{"in":"query","name":"tied_to","id":"q@","caller":{"Packer":{}},"payload":{"made":"j%2"}}

@@ -208,9 +208,6 @@ def at1 (s : Search C) (level body : Nat) (thing : SVal × List Nat) (m : Found)
 
 /-! ## What is broken -/
 
-/-- The first part that is worth each value. -/
-def firsts (xs : Array (SVal × List Nat)) : List Nat := xs.toList.filterMap (·.2.head?)
-
 structure Review (C : Interp → Asn → Prop) where
   search : Search C
   found : Found

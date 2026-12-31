@@ -191,9 +191,9 @@ def info : Kind → Info
       name := "Rule.holds", exit := .ok, about := .rule
       claims := everyRun ++ " the rule is never broken, whatever happens to the other rules of the spec. For a name with \
         `can_keep`: whenever this deadline of the company is due, there is something it can say that keeps the deadline and \
-        breaks none of its promises."
+        breaks none of its promises. Where every rule of the spec holds, time can also go on from each moment of such a run."
       next := "Nothing."
-      basis := .theorems [``Prove.holds_always, ``Prove.holds_in_step_if, ``Prove.word_if] believed
+      basis := .theorems [``Prove.holds_always, ``Prove.holds_in_step_if, ``Prove.word_if, ``Prove.all_hold] believed
       fields := [rule] }
   | .holdsIf => {
       name := "Rule.holdsIf", exit := .undecided, about := .rule

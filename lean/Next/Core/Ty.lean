@@ -74,12 +74,6 @@ def count : Fields → Nat
   | .nil => 0
   | .cons _ _ r => r.count + 1
 
-/-- The label of field `k`, where it has one. -/
-def labelOf : Fields → Nat → Option String
-  | .nil, _ => none
-  | .cons l _ _, 0 => l
-  | .cons _ _ r, n + 1 => r.labelOf n
-
 end Fields
 
 namespace Ctors
@@ -157,28 +151,6 @@ def Fields.simple : Fields → Bool
   | .cons _ t r => Ty.simple t && Fields.simple r
 
 end
-
-theorem Fields.simple_tys : ∀ {fs : Fields} {k : Nat} {t : Ty},
-    fs.simple = true → fs.tys[k]? = some t → t.simple = true
-  | .cons _ u _, 0, t, h, hk => by
-      simp only [Fields.tys, List.getElem?_cons_zero, Option.some.injEq] at hk
-      subst hk
-      exact (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).1
-  | .cons _ _ r, n + 1, t, h, hk => by
-      simp only [Fields.tys, List.getElem?_cons_succ] at hk
-      have h2 : Fields.simple r = true := (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).2
-      exact Fields.simple_tys (fs := r) (k := n) h2 hk
-
-theorem Ctors.simple_at? : ∀ {cs : Ctors} {k : Nat} {fs : Fields},
-    cs.simple = true → cs.at? k = some fs → fs.simple = true
-  | .cons _ gs _, 0, fs, h, hk => by
-      simp only [Ctors.at?, Option.some.injEq] at hk
-      subst hk
-      exact (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).1
-  | .cons _ _ r, n + 1, fs, h, hk => by
-      simp only [Ctors.at?] at hk
-      have h2 : Ctors.simple r = true := (by simpa [Ctors.simple, Bool.and_eq_true] using h : _ ∧ _).2
-      exact Ctors.simple_at? (cs := r) (k := n) h2 hk
 
 /-! ## One text for one type
 

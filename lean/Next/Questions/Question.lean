@@ -6,7 +6,7 @@ import Next.Ask.Question
 
 namespace Tazuna.Questions
 
-open Tazuna.Core Tazuna.Ask
+open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
 /-- What is given, said in one graph, where it is first looked at. -/
 abbrev Written (us : Unknowns) (premises : List (Given us.tys)) : Type :=
@@ -133,23 +133,6 @@ theorem true_iff {q : Question} : q.True ↔ ∀ e : Env Run q.us.tys, EnvHas e 
 def TrueOf (kept : RuleOf → Prop) (q : Question) : Prop :=
   ∀ e : Env Run q.us.tys, EnvHas e → (∀ p, p ∈ q.premises → p.of kept → run p.says e = .b true) →
     run q.goal e = .b true
-
-/-- **Given less, it says more**: a question that is true without some of what is given is true with it. -/
-theorem TrueOf.mono {kept more : RuleOf → Prop} {q : Question} (sub : ∀ r, kept r → more r)
-    (h : q.TrueOf kept) : q.TrueOf more := fun e he hp => h e he fun p hm hk => hp p hm fun r hr => sub r (hk r hr)
-
-theorem TrueOf.full {kept : RuleOf → Prop} {q : Question} (h : q.TrueOf kept) : q.True :=
-  fun e he hp => h e he fun p hm _ => hp p hm
-
-/-- Asked without some rules, it is true of the others alone. -/
-theorem trueOf_without {q : Question} {leftOut : RuleOf → Bool} (h : (q.without leftOut).True) :
-    q.TrueOf (leftOut · = false) := fun e he hp => h e he fun p hm => by
-  obtain ⟨hm, hs⟩ := List.mem_filter.1 hm
-  exact hp p hm fun r hr => by simpa [hr] using hs
-
-/-- And so it is true as it was asked first. -/
-theorem true_of_without {q : Question} {leftOut : RuleOf → Bool} (h : (q.without leftOut).True) : q.True :=
-  (trueOf_without h).full
 
 end Question
 

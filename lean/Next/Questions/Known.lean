@@ -48,11 +48,6 @@ theorem mem_leaving {sh : Shared ts} {ms : List (ts.One × Val)} {e : Entry ts}
   obtain ⟨⟨⟨t, m⟩, i⟩, hm, rfl⟩ := List.mem_map.1 h
   exact ⟨List.fst_mem_of_mem_zipIdx hm, rfl, rfl⟩
 
-theorem not_failed {takes : List Ty} {rules : List (Rule takes)} {args : Env Run takes}
-    (h : fail rules args = []) : ∀ r, r ∈ rules → holds r.holds args = true := fun r hr => by
-  simp only [fail, List.map_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false] at h
-  exact h r hr
-
 /-- What one party promises of the messages that it says. -/
 theorem said_keeps {p : Party ts} {sh : Shared ts} {ms : List (ts.One × Val)} {x : Sends ts}
     (hx : x ∈ p.sends) {r} (hr : r ∈ x.promises)
@@ -222,7 +217,7 @@ theorem Known.step (h : Known kept s around v) {m : Move s} (hc : can v m = true
       hb t hk (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ ht)))
     have more : ∀ k, v.heard.contains k = true → (a.own v).heard.contains k = true := fun k hk => by
       cases a with
-      | hear i key => simp only [Act.own, Std.HashSet.contains_insert, hk, Bool.or_true]
+      | hear i key => simp only [Act.own, Act.left, Std.HashSet.contains_insert, hk, Bool.or_true]
       | _ => exact hk
     refine ⟨h.shared.say (q := ⟨s.party, around.me⟩) (by simp) (says_canSay h.fits hc) keeps, fits.data,
       fits.events, fun k hk => ?_, fun i hi n hn e he ht => ?_, now⟩

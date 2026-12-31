@@ -20,15 +20,6 @@ structure Held where
 
 namespace Held
 
-def and (a b : Held) : Held where
-  ints := a.ints ++ b.ints
-  texts := a.texts ++ b.texts
-  dates := a.dates ++ b.dates
-  durations := a.durations ++ b.durations
-  instants := a.instants ++ b.instants
-  ids := a.ids ++ b.ids
-  wholes := a.wholes ++ b.wholes
-
 /-- Each once. -/
 def once (h : Held) : Held where
   ints := h.ints.toList.eraseDups.toArray

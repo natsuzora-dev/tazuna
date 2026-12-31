@@ -39,7 +39,14 @@ pub fn service() -> Service {
     apply: apply,
     inputs: [deliver(), order()],
     outputs: [tell_reserved()],
-    always: [never_less_than_nothing()],
+    always: [
+      never_less_than_nothing(),
+      no_order_holds_less_than_one(),
+      each_order_taken_is_held(),
+      each_item_told_of_has_a_row(),
+      left_is_what_came_less_what_went(),
+      what_is_told_adds_up(),
+    ],
     deadlines: [],
     own_deadlines: [],
   )
@@ -61,6 +68,12 @@ fn apply(data: Data, event: Event) -> Data {
         })
       Data(left:, orders: table.insert(data.orders, order, lines))
     }
+  }
+}
+
+fn lines_of(event: Event) -> List(Line) {
+  case event {
+    Delivered(lines:) | OrderTaken(lines:, ..) -> lines
   }
 }
 
@@ -137,5 +150,80 @@ fn tell_reserved() -> Output(Data, Event) {
 fn never_less_than_nothing() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
     table.all(data.left, satisfying: fn(_item, left) { left >= 0 })
+  })
+}
+
+fn no_order_holds_less_than_one() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, _own) {
+    table.all(data.orders, satisfying: fn(_order, lines) {
+      list.all(lines, fn(line: Line) { line.amount >= 1 })
+    })
+  })
+}
+
+fn each_order_taken_is_held() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
+    bag.all(own.events, satisfying: fn(event) {
+      case event.message {
+        OrderTaken(order:, lines:) -> table.get(data.orders, order) == Ok(lines)
+        Delivered(..) -> True
+      }
+    })
+  })
+}
+
+fn each_item_told_of_has_a_row() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
+    bag.all(own.events, satisfying: fn(event) {
+      list.all(lines_of(event.message), fn(line: Line) {
+        table.get(data.left, line.item) != Error(Nil)
+      })
+    })
+  })
+}
+
+fn left_is_what_came_less_what_went() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
+    table.all(data.left, satisfying: fn(item, left) {
+      let came =
+        bag.sum(own.events, of: fn(event) {
+          case event.message {
+            Delivered(lines:) -> amount_of(lines, item)
+            OrderTaken(..) -> 0
+          }
+        })
+      let went =
+        bag.sum(own.events, of: fn(event) {
+          case event.message {
+            Delivered(..) -> 0
+            OrderTaken(lines:, ..) -> amount_of(lines, item)
+          }
+        })
+      left == came - went
+    })
+  })
+}
+
+/// Of each item of an order, the messages have as many as its lines.
+fn what_is_told_adds_up() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(_data, own: OwnPast(Event)) {
+    let told = tazuna.history(own.shared, topics.reservations())
+    bag.all(own.events, satisfying: fn(event) {
+      case event.message {
+        OrderTaken(order:, lines:) ->
+          list.all(lines, fn(line: Line) {
+            amount_of(lines, line.item)
+            == bag.sum(told, of: fn(sent) {
+              case
+                sent.message.order == order && sent.message.item == line.item
+              {
+                True -> sent.message.amount
+                False -> 0
+              }
+            })
+          })
+        Delivered(..) -> True
+      }
+    })
   })
 }

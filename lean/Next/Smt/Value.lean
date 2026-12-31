@@ -69,10 +69,6 @@ def toList : Alts → List Srts
   | .one fs => [fs]
   | .more fs r => fs :: r.toList
 
-theorem at?_eq : ∀ {cs : Alts} {k : Nat}, cs.at? k = cs.toList[k]?
-  | .one _, 0 | .one _, _ + 1 | .more _ _, 0 => rfl
-  | .more _ r, k + 1 => at?_eq (cs := r) (k := k)
-
 end Alts
 
 /-- A value. It holds no function: what a table, a list or a bag holds is read through function
@@ -156,7 +152,6 @@ end
 
 theorem has_int {v : SVal} (h : v.Has .int) : ∃ n, v = .num n := by cases v <;> simp_all [Has]
 theorem has_bool {v : SVal} (h : v.Has .bool) : ∃ b, v = .tf b := by cases v <;> simp_all [Has]
-theorem has_str {v : SVal} (h : v.Has .str) : ∃ s, v = .txt s := by cases v <;> simp_all [Has]
 theorem has_dt {v : SVal} {cs : Alts} (h : v.Has (.dt cs)) :
     ∃ k fs ss, v = .dat k fs ∧ cs.at? k = some ss ∧ HasL fs ss.toList := by
   cases v <;> simp only [Has] at h

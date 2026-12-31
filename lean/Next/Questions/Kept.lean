@@ -1,4 +1,5 @@
 import Next.Questions.After
+import Next.Questions.Came
 import Next.Questions.Service
 
 /-! **The questions of a service are enough**: in a state in which nothing was broken yet, a step breaks no
@@ -56,10 +57,12 @@ theorem base_at : (baseClock s).At (baseEnv (s := s) v) v.toShared := ⟨rfl, rf
 theorem Follows.comp {a b c : List Ty} {r : Ren a b} {q : Ren b c} {x : Env Run a} {y : Env Run b} {z : Env Run c}
     (h : Follows r x y) (g : Follows q y z) : Follows (fun v => q (r v)) x z := fun v => (g (r v)).trans (h v)
 
-theorem Term.give_has {ctx : List Ty} {us : List Ty} {xs : Terms ctx us} {e : Env Run ctx} (he : EnvHas e) :
-    EnvHas (evalArgs (V := Run) xs () e) := args_has xs he
-
 /-! ## One goal at the leaf that a run comes to -/
+
+private theorem mem_sharing {leaf : List Ty → Type} {a : Acts s leaf} {labels : List Gleam.Str} {around : Around ts}
+    {plain : { ps : Thunk _ // ps.get = a.known around labels none }} {extra : Option Ty} {p}
+    (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
+  (a.sharing around labels plain extra).2 ▸ h
 
 /-- What a true question says of the act that happens: some terms stand for it, and of them the goal holds. -/
 def Answers (v : View ts) (a : Act s) {x : String × Ty} (xv : Val) (g : Goal s x) : Prop :=

@@ -74,8 +74,6 @@ theorem AllAre.same : ∀ {ls : List Look} {os ns : List Val}, AllAre x ls os ns
 
 end
 
-theorem Is.any_nobody (v : Val) : Is x (.any .nobody) v v := fun _ => rfl
-
 theorem Is.yes (h : Is x l o n) (hc : l.changes.has x = false) (ht : n.toBool = true) : l.yes.has x = true := by
   cases l with
   | val v => simp [Look.yes, ← h.2, ht]
@@ -317,12 +315,6 @@ private theorem touched_none {α : Type} {c g : Which} {side : Look → Which} {
   refine ⟨hc.1, hc.2.1, fun e he => ?_⟩
   have := hc.2.2 _ ⟨_, ⟨e, he, rfl⟩, rfl⟩
   simpa only [Which.has_or, Bool.or_eq_false_iff] using this
-
-private theorem any_congr_of {α : Type} {p q : α → Bool} {xs : List α} (h : ∀ e, e ∈ xs → p e = q e) :
-    xs.any p = xs.any q := by
-  induction xs with
-  | nil => rfl
-  | cons y ys ih => simp only [List.any_cons]; rw [h y (by simp), ih fun e he => h e (by simp [he])]
 
 private theorem any_filter_self {α : Type} (p : α → Bool) (xs : List α) : (xs.filter p).any p = xs.any p := by
   induction xs with

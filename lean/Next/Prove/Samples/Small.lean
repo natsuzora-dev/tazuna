@@ -1,5 +1,5 @@
 import Next.Core
-import Next.Prove.Question
+import Next.Questions.Question
 
 /-! Small questions, one for each thing a rule may be about, each with the answer it must get. They are
 of no service: a search that only fits the services would show here. -/
@@ -20,10 +20,12 @@ inductive Must where
 structure Case where
   name : String
   must : Must
-  question : Question
+  question : Questions.Question
 
 private def q (name : String) (must : Must) (us : Unknowns) (premises : List (Term us.tys .bool))
-    (goal : Term us.tys .bool) : Case := ⟨name, must, ⟨"small", name, us, premises, goal⟩⟩
+    (goal : Term us.tys .bool) : Case :=
+  ⟨name, must, { cause := .command "small", rule := ⟨.service 0, .always name⟩, later := fun _ => goal
+                 basis := { us, given := .mk fun _ => Questions.inEveryRun premises } }⟩
 
 variable {ctx : List Ty}
 
@@ -42,8 +44,6 @@ private def some_ (x : Term ctx Nums) (f : Term (.int :: ctx) .bool) : Term ctx 
   Term.op1 (.listAny .int) (Term.args1 x) f
 private def cons (a : Term ctx .int) (x : Term ctx Nums) : Term ctx Nums :=
   Term.op (.listCons .int) (Term.args2 a x)
-private def bsum (x : Term ctx Bag) (f : Term (.int :: ctx) .int) : Term ctx .int :=
-  Term.op1 (.bagSum .int) (Term.args1 x) f
 private def bcount (x : Term ctx Bag) (f : Term (.int :: ctx) .bool) : Term ctx .int :=
   Term.op1 (.bagCount .int) (Term.args1 x) f
 private def bsize (x : Term ctx Bag) : Term ctx .int := Term.op (.bagSize .int) (Term.args1 x)

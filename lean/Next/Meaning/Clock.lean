@@ -51,7 +51,7 @@ theorem missed_iff {p : Party ts} {sh : Shared ts} {n : Nat} {x : Target} :
 
 theorem missedOwn_iff {n : Nat} {x : Target} :
     x ∈ missedOwn s v n ↔ ∃ k, k < n ∧ x ∈ missedOwn s (v.wait k) 1 := by
-  simp only [missedOwn, List.mem_map, List.mem_filter, Bool.not_eq_true']
+  simp only [missedOwn, missedAmong, List.mem_map, List.mem_filter, Bool.not_eq_true']
   constructor
   · rintro ⟨d, ⟨hd, h⟩, rfl⟩
     obtain ⟨k, hk, h⟩ := unmet_split.1 h

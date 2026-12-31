@@ -1,41 +1,31 @@
 import Next.Meaning.Kept
 
 /-! **Time can always go on.** The clock waits for what must happen in an instant. If that never ended,
-no later moment would be reached and every deadline would hold for nothing. In a service that is right
-alone it ends: from any state of a run, finitely many of its own acts let the clock move.
+no later moment would be reached and every deadline would hold for nothing. In a service that keeps the rule
+`time_goes_on` it ends: finitely many of its own acts let the clock move.
 
 Two things carry it. No message has to arrive in the instant it was sent, so hearing does not feed
 hearing in one instant. And each firing takes one row away and puts only rows that are due later: that is
-`goesOn`, which a service that is right alone never breaks. -/
+`goesOn`. -/
 
 namespace Tazuna.Meaning
 
 open Tazuna.Core
 
-variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
+variable {ts : Topics} {s : Service ts}
 
 /-- A limit on when messages arrive is never zero. `Check` refuses one that is. -/
 def Delays (s : Service ts) : Prop := ∀ h, h ∈ s.hears → h.lateBy ≠ .atMost 0
 
-/-- What a service does while the clock stands still. -/
-inductive Acts (s : Service ts) : View ts → View ts → Prop where
-  | none {v} : Acts s v v
-  | act {v w : View ts} (a : Act s) : a.can v = true → Acts s (after v (.own a)) w → Acts s v w
+/-- Of these states what a run needs is known, their own acts lead to such states, and no firing in them puts a
+row that is due at once. -/
+structure Moves (s : Service ts) (I : View ts → Prop) : Prop where
+  fits : ∀ v, I v → Fits s v
+  act : ∀ v (a : Act s), I v → a.can v = true → I (after v (.own a))
+  goes : ∀ v j k, I v → (Act.fire (s := s) j k).can v = true → isLimited s.timers[j] = true →
+    goesOn s v.data (after v (.own (.fire (s := s) j k))).data v.now j k = true
 
-theorem Acts.trans {u v w : View ts} (h : Acts s u v) (h' : Acts s v w) : Acts s u w := by
-  induction h with
-  | none => exact h'
-  | act a hc _ ih => exact .act a hc (ih h')
-
-theorem Acts.now {v w : View ts} (h : Acts s v w) : w.now = v.now := by
-  induction h with
-  | none => rfl
-  | act _ _ _ ih => exact ih
-
-theorem Acts.reached {v w : View ts} (h : Acts s v w) (r : Reached s others v) : Reached s others w := by
-  induction h with
-  | none => exact r
-  | act a hc _ ih => exact ih (.step r ⟨hc, trivial, trivial⟩ trivial)
+variable {I : View ts → Prop}
 
 /-! ## Messages first -/
 
@@ -78,14 +68,14 @@ private theorem find_mem {v : View ts} (hf : Fits s v) {e : Entry ts} (he : e �
       rw [List.find?_cons_of_neg (by simpa using this)]
       exact ih he (List.pairwise_cons.1 hp).2
 
-private theorem hear_all (hd : Delays s) : ∀ (n : Nat) {v : View ts}, Reached s others v →
-    (toHear s v).length = n → ∃ w, Acts s v w ∧ toHear s w = [] := by
+private theorem hear_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v : View ts}, I v →
+    (toHear s v).length = n → ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] := by
   intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
     intro v r hn
     cases hl : toHear s v with
-    | nil => exact ⟨v, .none, hl⟩
+    | nil => exact ⟨v, r, rfl, hl⟩
     | cons e es =>
       have he : e ∈ toHear s v := by rw [hl]; simp
       obtain ⟨hs, hdue⟩ := List.mem_filter.1 he
@@ -93,7 +83,7 @@ private theorem hear_all (hd : Delays s) : ∀ (n : Nat) {v : View ts}, Reached 
       obtain ⟨hnew, h, hh, ht, _⟩ := hdue
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hh
       let a : Act s := .hear ⟨i, hi⟩ e.key
-      have hc : a.can v = true := by simp only [a, Act.can, find_mem r.fits hs]; exact ht
+      have hc : a.can v = true := by simp only [a, Act.can, find_mem (moves.fits v r) hs]; exact ht
       have less : (toHear s (after v (.own a))).length < n := by
         have rest : toHear s (after v (.own a)) = (toHear s v).filter fun x => !(e.key == x.key) := by
           show ((v.toShared.leaving _) ++ v.sent).filter _ = _
@@ -101,12 +91,12 @@ private theorem hear_all (hd : Delays s) : ∀ (n : Nat) {v : View ts}, Reached 
             List.nil_append, toHear,
             List.filter_filter]
           refine List.filter_congr fun x _ => ?_
-          simp only [dueToHear, after, a, Act.own, Std.HashSet.contains_insert, Bool.not_or, Bool.and_assoc]
+          simp only [dueToHear, after, a, Act.own, Act.left, Std.HashSet.contains_insert, Bool.not_or, Bool.and_assoc]
           rfl
         rw [rest, ← hn]
         exact List.length_filter_lt_length_iff_exists.2 ⟨e, he, by simp⟩
-      obtain ⟨w, hw, hw'⟩ := ih _ less (.step (m := .own a) r ⟨hc, trivial, trivial⟩ trivial) rfl
-      exact ⟨w, .act a hc hw, hw'⟩
+      obtain ⟨w, h⟩ := ih _ less (moves.act v a r hc) rfl
+      exact ⟨w, h⟩
 
 /-! ## Then timers -/
 
@@ -242,28 +232,17 @@ private theorem toHear_fire (hd : Delays s) {v : View ts} {j : Fin s.timers.leng
     List.nil_append]
   exact h
 
-private theorem goes_of_right (right : RightAlone s others) {v : View ts} (r : Reached s others v)
-    {j : Fin s.timers.length} {k : Val} (hc : (Act.fire (s := s) j k).can v = true)
-    (hl : isLimited s.timers[j] = true) :
-    goesOn s v.data (after v (.own (.fire (s := s) j k))).data v.now j k = true := by
-  have := right.step v (.own (.fire j k)) r ⟨hc, trivial, trivial⟩
-  simp only [broken, List.append_eq_nil_iff, brokenTime, hl, Bool.not_true, Bool.false_or] at this
-  have := this.2.2
-  split at this
-  · assumption
-  · cases this
-
 /-- With nothing due before `time`, the rows of `time` can all be fired. -/
-private theorem fire_at (right : RightAlone s others) (hd : Delays s) (time : Int) : ∀ (n : Nat)
-    {v : View ts}, Reached s others v → toHear s v = [] → time ≤ v.now → rowsBy s v.data (time - 1) = [] →
+private theorem fire_at (moves : Moves s I) (hd : Delays s) (time : Int) : ∀ (n : Nat)
+    {v : View ts}, I v → toHear s v = [] → time ≤ v.now → rowsBy s v.data (time - 1) = [] →
     (rowsBy s v.data time).length = n →
-    ∃ w, Acts s v w ∧ toHear s w = [] ∧ rowsBy s w.data time = [] := by
+    ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] ∧ rowsBy s w.data time = [] := by
   intro n
   induction n using Nat.strongRecOn with
   | _ n ih =>
     intro v r hh ht hb hn
     cases hl : rowsBy s v.data time with
-    | nil => exact ⟨v, .none, hh, hl⟩
+    | nil => exact ⟨v, r, rfl, hh, hl⟩
     | cons x xs =>
       obtain ⟨j, k⟩ := x
       obtain ⟨hj, f, hf, hft, rfl⟩ := mem_rowsBy.1 (show (j, k) ∈ rowsBy s v.data time by rw [hl]; simp)
@@ -272,13 +251,14 @@ private theorem fire_at (right : RightAlone s others) (hd : Delays s) (time : In
         · have := mem_rowsBy.2 ⟨hj, f, hf, h, rfl⟩
           rw [hb] at this; cases this
         · omega
-      have typed := r.fits.data.has
+      have typed := (moves.fits v r).data.has
       have hc : (Act.fire (s := s) j f.key).can v = true := by
         simp only [Act.can, (dueRow_iff typed (key_has typed hf)).2 ⟨hf, rfl⟩, Option.any_some]
         exact decide_eq_true (by omega)
-      have r' : Reached s others (after v (.own (.fire j f.key))) := .step r ⟨hc, trivial, trivial⟩ trivial
-      have go := goes_of_right right r hc hj
-      have less := firings_less typed r'.fits.data.has hj hf (by omega) go
+      have r' := moves.act v (.fire j f.key) r hc
+      have typed' := (moves.fits _ r').data.has
+      have go := moves.goes v j f.key r hc hj
+      have less := firings_less typed typed' hj hf (by omega) go
       rw [hat, hn] at less
       have below : rowsBy s (after v (.own (.fire (s := s) j f.key))).data (time - 1) = [] := by
         refine List.eq_nil_iff_forall_not_mem.2 fun (i, k) hm => ?_
@@ -293,25 +273,25 @@ private theorem fire_at (right : RightAlone s others) (hd : Delays s) (time : In
         rcases this with (h | h) | ⟨_, b, hb', hbt⟩
         · omega
         · omega
-        · obtain ⟨hb', hk⟩ := (dueRow_iff typed (key_has r'.fits.data.has hq)).1 hb'
+        · obtain ⟨hb', hk⟩ := (dueRow_iff typed (key_has typed' hq)).1 hb'
           have hbt := eq_of_beq hbt
           have := mem_rowsBy.2 ⟨hi, b, hb', (by omega : b.time ≤ time - 1), hk⟩
           rw [hb] at this; cases this
-      obtain ⟨w, hw, h⟩ := ih _ less r' (toHear_fire hd hh) ht below rfl
-      exact ⟨w, .act _ hc hw, h⟩
+      obtain ⟨w, h⟩ := ih _ less r' (toHear_fire hd hh) ht below rfl
+      exact ⟨w, h⟩
 
-private theorem fire_all (right : RightAlone s others) (hd : Delays s) : ∀ (n : Nat) {v : View ts},
-    Reached s others v → toHear s v = [] → rowsBy s v.data (v.now - n) = [] →
-    ∃ w, Acts s v w ∧ toHear s w = [] ∧ rowsBy s w.data w.now = [] := by
+private theorem fire_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v : View ts},
+    I v → toHear s v = [] → rowsBy s v.data (v.now - n) = [] →
+    ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] ∧ rowsBy s w.data w.now = [] := by
   intro n
   induction n with
-  | zero => exact fun {v} _ hh hb => ⟨v, .none, hh, by simpa using hb⟩
+  | zero => exact fun {v} r hh hb => ⟨v, r, rfl, hh, by simpa using hb⟩
   | succ n ih =>
     intro v r hh hb
-    obtain ⟨w, hw, hh', hb'⟩ := fire_at right hd (v.now - n) _ r hh (by omega)
+    obtain ⟨w, r', hn, hh', hb'⟩ := fire_at moves hd (v.now - n) _ r hh (by omega)
       (by rw [← hb]; congr 1; omega) rfl
-    obtain ⟨u, hu, h⟩ := ih (hw.reached r) hh' (by rw [hw.now]; exact hb')
-    exact ⟨u, hw.trans hu, h⟩
+    obtain ⟨u, r', hn', h⟩ := ih r' hh' (by rw [hn]; exact hb')
+    exact ⟨u, r', hn'.trans hn, h⟩
 
 /-- There is a time before which nothing is due. -/
 private theorem nothing_before (d : Val) (now : Int) : ∃ n : Nat, rowsBy s d (now - n) = [] := by
@@ -332,14 +312,14 @@ private theorem nothing_before (d : Val) (now : Int) : ∃ n : Nat, rowsBy s d (
   have := h r.time (List.mem_flatMap.2 ⟨j, List.mem_finRange _, List.mem_map.2 ⟨r, hr, rfl⟩⟩)
   omega
 
-/-- **From any state of a run, a service that is right alone can let the clock go on**, by finitely many
-acts of its own in that instant. -/
-theorem time_goes_on (right : RightAlone s others) (delays : Delays s) {v : View ts}
-    (r : Reached s others v) : ∃ w, Acts s v w ∧ can w (.clock (s := s)) = true := by
-  obtain ⟨u, hu, hh⟩ := hear_all delays _ r rfl
+/-- **From any of such states a service can let the clock go on**, by finitely many acts of its own in that
+instant. -/
+theorem time_goes_on (moves : Moves s I) (delays : Delays s) {v : View ts} (r : I v) :
+    ∃ w, I w ∧ w.now = v.now ∧ can w (.clock (s := s)) = true := by
+  obtain ⟨u, r, hu, hh⟩ := hear_all moves delays _ r rfl
   obtain ⟨n, hn⟩ := nothing_before (s := s) u.data u.now
-  obtain ⟨w, hw, hh, hb⟩ := fire_all right delays n (hu.reached r) hh hn
-  refine ⟨w, hu.trans hw, List.all_eq_true.2 fun x hx => decide_eq_true ?_⟩
+  obtain ⟨w, r, hw, hh, hb⟩ := fire_all moves delays n r hh hn
+  refine ⟨w, r, hw.trans hu, List.all_eq_true.2 fun x hx => decide_eq_true ?_⟩
   rcases List.mem_append.1 hx with hx | hx
   · obtain ⟨h, hm, hx⟩ := List.mem_flatMap.1 hx
     unfold lastArrivals at hx

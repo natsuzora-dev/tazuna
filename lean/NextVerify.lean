@@ -10,7 +10,8 @@ import Lean.Data.Json.Parser
                                                            until there are about `n`, recorded by the spec, and the time
     next-verify <programs.jsonl> plain=<n> <root> <trace>  the same with each rule asked as `Meaning` says
 
-`@` in a line is the number of the round, and `id%<k>` the `k`th id made in it. A first round of lines that stand
+`@` in a line is the number of the round, and `task%<k>` the `k`th id made in it under the label `task`. A round makes
+equally many under each label. A first round of lines that stand
 before a line `---` is done once. -/
 
 open Tazuna Tazuna.Check Tazuna.Syntax Tazuna.Core Tazuna.Trace Tazuna.Verify Tazuna.Meaning
@@ -43,15 +44,15 @@ variable {ts : Topics}
 
 def ms (ns : Nat) : String := s!"{ns / 1000000} ms"
 
-/-- The `in` lines of round `k`, where each round before made `made` ids. -/
+/-- The `in` lines of round `k`, where each round before made `made` ids of each label. -/
 def roundOf (k made : Nat) (line : String) : String :=
   let line := line.replace "@" (toString k)
-  match line.splitOn "id%" with
+  match line.splitOn "%" with
   | [] => line
   | first :: rest => first ++ String.join (rest.map fun part =>
       let ds := part.toList.takeWhile (·.isDigit)
       let n := (String.ofList ds).toNat?.elim 0 id
-      s!"id{k * made + n}" ++ String.ofList (part.toList.drop ds.length))
+      toString (k * made + n) ++ String.ofList (part.toList.drop ds.length))
 
 def long (spec : Spec) (n : Nat) (text : String) : Except String String := do
   let ls := (text.splitOn "\n").filter (!·.isEmpty)
@@ -59,8 +60,8 @@ def long (spec : Spec) (n : Nat) (text : String) : Except String String := do
   let (once, body) := if body.contains "---" then (body.takeWhile (· != "---"), (body.dropWhile (· != "---")).drop 1) else ([], body)
   let sample ← recorded spec ("\n".intercalate (header ++ once ++ body.map (roundOf 0 0)))
   let size := (sample.splitOn "\n").length
-  -- The labels of a round are those of its new ids: as many as the largest `id%<k>` that it speaks of.
-  let made := (body.flatMap fun l => ((l.splitOn "id%").drop 1).filterMap fun p =>
+  -- A round makes as many as the largest `%<k>` that it speaks of.
+  let made := (body.flatMap fun l => ((l.splitOn "%").drop 1).filterMap fun p =>
     (String.ofList (p.toList.takeWhile (·.isDigit))).toNat?).foldl max 0
   let rounds := max 1 (n / (size - 2))
   let all := header ++ once ++ (List.range rounds).flatMap fun k => body.map (roundOf k made)

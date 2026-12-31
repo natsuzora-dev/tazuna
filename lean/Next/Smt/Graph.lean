@@ -73,9 +73,6 @@ theorem Asn.set_self (ρ : Asn) (l : Nat) (v : SVal) : ρ.set l v l = v := by si
 theorem Asn.set_set (ρ : Asn) (l : Nat) (v u : SVal) : (ρ.set l v).set l u = ρ.set l u := by
   funext m; simp only [Asn.set]; split <;> rfl
 
-theorem Asn.set_same (ρ : Asn) (l : Nat) : ρ.set l (ρ l) = ρ := by
-  funext m; simp only [Asn.set]; split <;> simp_all
-
 theorem Asn.set_other (ρ : Asn) {l m : Nat} (v : SVal) (h : m ≠ l) : ρ.set l v m = ρ m := by
   simp [Asn.set, h]
 

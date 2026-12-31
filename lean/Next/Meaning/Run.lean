@@ -8,13 +8,33 @@ namespace Tazuna.Meaning
 
 open Tazuna.Core
 
-variable {ts : Topics}
+variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
 inductive Turn (s : Service ts) (others : List (Party ts)) where
   | own (a : Act s)
   | other (p : Fin others.length) (messages : List (ts.One × Val))
   /-- So many milliseconds go by. -/
   | wait (n : Nat)
+
+/-- What there is after a turn; `none` where it cannot happen now. -/
+def Turn.next (v : View ts) : Turn s others → Option (View ts)
+  | .own a => if can v (.own a) then some (after v (.own a)) else none
+  | .other p messages =>
+      let m : Move s := .other others[p] messages
+      if can v m then some (after v m) else none
+  | .wait n => if mayWait s v n then some (v.wait n) else none
+
+/-- What the service breaks in it. -/
+def Turn.mine (v : View ts) : Turn s others → List Target
+  | .own a => broken s v (.own a)
+  | .other p messages => broken s v (.other others[p] messages)
+  | .wait n => brokenByWaiting s v n
+
+/-- What the others break in it. -/
+def Turn.theirs (v : View ts) : Turn s others → List Target
+  | .own _ => []
+  | .other p messages => brokenBySaying others[p] v.toShared messages
+  | .wait n => others.flatMap (missed · v.toShared n)
 
 /-- What a turn leaves, and what was broken in it, by the service and by the others. -/
 structure After (ts : Topics) where
@@ -23,19 +43,11 @@ structure After (ts : Topics) where
   theirs : List Target := []
 
 /-- One turn; `none` where it cannot happen now. -/
-def Turn.play {s : Service ts} {others : List (Party ts)} (v : View ts) : Turn s others → Option (After ts)
-  | .own a =>
-      if can v (.own a) then some { view := after v (.own a), mine := broken s v (.own a) } else none
-  | .other p messages =>
-      let m : Move s := .other others[p] messages
-      if can v m then some { view := after v m, mine := broken s v m,
-                             theirs := brokenBySaying others[p] v.toShared messages } else none
-  | .wait n =>
-      if mayWait s v n then some { view := v.wait n, mine := brokenByWaiting s v n,
-                                   theirs := others.flatMap (missed · v.toShared n) } else none
+def Turn.play (v : View ts) (t : Turn s others) : Option (After ts) :=
+  (t.next v).map fun view => { view, mine := t.mine v, theirs := t.theirs v }
 
 /-- The turns one after the other, with all that was broken on the way. -/
-def play {s : Service ts} {others : List (Party ts)} : After ts → List (Turn s others) → Option (After ts)
+def play : After ts → List (Turn s others) → Option (After ts)
   | a, [] => some a
   | a, t :: turns => do
       let b ← t.play a.view
@@ -45,24 +57,21 @@ def play {s : Service ts} {others : List (Party ts)} : After ts → List (Turn s
 def runFrom (s : Service ts) (others : List (Party ts)) (now : Int) (turns : List (Turn s others)) :
     Option (After ts) := play { view := start s now, mine := brokenNow s (start s now) } turns
 
-private theorem turn_reached {s : Service ts} {others : List (Party ts)} {v : View ts}
-    (h : Reached s others v) {t : Turn s others} {b : After ts} (hb : t.play v = some b)
+private theorem turn_reached {v : View ts} (h : Reached s others v) {t : Turn s others} {b : After ts} (hb : t.play v = some b)
     (kept : b.theirs = []) : Reached s others b.view := by
+  obtain ⟨_, hn, rfl⟩ := Option.map_eq_some_iff.1 hb
   cases t with
   | own a =>
-    simp only [Turn.play, Option.ite_none_right_eq_some, Option.some.injEq] at hb
-    obtain ⟨hc, rfl⟩ := hb
-    exact .step h ⟨hc, trivial, trivial⟩ trivial
+    obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
+    cases hn; exact .step h ⟨hc, trivial, trivial⟩ trivial
   | other p ms =>
-    simp only [Turn.play, Option.ite_none_right_eq_some, Option.some.injEq] at hb
-    obtain ⟨hc, rfl⟩ := hb
-    exact .step h ⟨hc, List.getElem_mem _, kept⟩ trivial
+    obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
+    cases hn; exact .step h ⟨hc, List.getElem_mem _, kept⟩ trivial
   | wait n =>
-    simp only [Turn.play, Option.ite_none_right_eq_some, Option.some.injEq] at hb
-    obtain ⟨hc, rfl⟩ := hb
-    exact h.wait hc fun p hp => List.flatMap_eq_nil_iff.1 kept p hp
+    obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
+    cases hn; exact h.wait hc fun p hp => List.flatMap_eq_nil_iff.1 kept p hp
 
-private theorem theirs_nil {s : Service ts} {others : List (Party ts)} :
+private theorem theirs_nil :
     ∀ {turns : List (Turn s others)} {a b : After ts}, play a turns = some b → b.theirs = [] → a.theirs = []
   | [], _, _, hb, kept => by cases hb; exact kept
   | _ :: _, _, _, hb, kept => by
@@ -70,7 +79,7 @@ private theorem theirs_nil {s : Service ts} {others : List (Party ts)} :
       obtain ⟨_, _, hb⟩ := hb
       exact (List.append_eq_nil_iff.1 (theirs_nil hb kept)).1
 
-private theorem play_reached {s : Service ts} {others : List (Party ts)} :
+private theorem play_reached :
     ∀ {turns : List (Turn s others)} {a b : After ts}, Reached s others a.view →
     play a turns = some b → b.theirs = [] → Reached s others b.view
   | [], _, _, h, hb, _ => by cases hb; exact h
@@ -83,33 +92,54 @@ private theorem play_reached {s : Service ts} {others : List (Party ts)} :
 
 /-- **What a played run shows of a service is about its meaning**: with the others keeping their word it
 leads to a state that `RightAlone` speaks of. -/
-theorem runFrom_reached {s : Service ts} {others : List (Party ts)} {now : Int}
-    {turns : List (Turn s others)} {b : After ts} (h : runFrom s others now turns = some b)
+theorem runFrom_reached {now : Int} {turns : List (Turn s others)} {b : After ts} (h : runFrom s others now turns = some b)
     (kept : b.theirs = []) : Reached s others b.view := play_reached (.start now) h kept
 
-/-- What the service breaks as it acts, or as one millisecond goes by, after a run in which the others
-kept their word. They need not meet what falls due in this last step. -/
-def brokenAfter (s : Service ts) (others : List (Party ts)) (now : Int) (turns : List (Turn s others))
-    (last : Option (Act s)) : List Target :=
-  let m : Move s := last.elim .clock .own
-  match runFrom s others now turns with
-  | some a => if a.theirs.isEmpty && can a.view m then broken s a.view m else []
-  | none => []
+/-- A turn as one step, where it is one. -/
+def Turn.move : Turn s others → Option (Move s)
+  | .own a => some (.own a)
+  | .other p messages => some (.other others[p] messages)
+  | .wait 1 => some .clock
+  | .wait _ => none
 
-/-- One such run is enough to say that the service is not right alone. -/
-theorem not_right {s : Service ts} {others : List (Party ts)} {now : Int} {turns : List (Turn s others)}
-    {last : Option (Act s)} (h : brokenAfter s others now turns last ≠ []) : ¬ RightAlone s others := by
+/-- Whoever acts in the turn keeps its promises, where that is another party. -/
+def Turn.promised (v : View ts) : Turn s others → Bool
+  | .other p messages => (brokenBySaying others[p] v.toShared messages).isEmpty
+  | _ => true
+
+/-- What the service breaks in the last turn of a run in which the others keep promises and deadlines until
+then, and their promises in that turn too. -/
+def brokenBy (s : Service ts) (others : List (Party ts)) (now : Int) (turns : List (Turn s others))
+    (last : Turn s others) : List Target :=
+  match runFrom s others now turns, Turn.move last with
+  | some a, some m =>
+      if a.theirs.isEmpty && can a.view m && Turn.promised a.view last then broken s a.view m else []
+  | _, _ => []
+
+/-- **A found run is a proof**: a service that breaks something so is not right alone. -/
+theorem not_right_of {now : Int} {turns : List (Turn s others)} {last : Turn s others} {t : Target}
+    (h : t ∈ brokenBy s others now turns last) : ¬ RightAlone s others := by
   intro right
-  apply h
-  unfold brokenAfter
-  split
-  · rename_i a ha
-    dsimp only
-    split
+  unfold brokenBy at h
+  split at h
+  · rename_i a m ha hm
+    split at h
     · rename_i hc
-      rw [Bool.and_eq_true, List.isEmpty_iff] at hc
-      refine right.step _ _ (runFrom_reached ha hc.1) ⟨hc.2, ?_, ?_⟩ <;> cases last <;> trivial
-    · rfl
-  · rfl
+      simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
+      obtain ⟨⟨kept, hcan⟩, hp⟩ := hc
+      have next : Next s others a.view m := by
+        cases last with
+        | own => cases hm; exact ⟨hcan, trivial, trivial⟩
+        | other p ms =>
+          cases hm
+          exact ⟨hcan, List.getElem_mem _, List.isEmpty_iff.1 hp⟩
+        | wait n =>
+          match n, hm with
+          | 1, hm => cases hm; exact ⟨hcan, trivial, trivial⟩
+          | 0, hm | _ + 2, hm => cases hm
+      rw [right.step _ _ (runFrom_reached ha kept) next] at h
+      cases h
+    · cases h
+  · cases h
 
 end Tazuna.Meaning

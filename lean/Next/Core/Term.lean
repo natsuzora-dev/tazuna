@@ -22,7 +22,7 @@ structure Arg where
   ty : Ty
 
 /-- **The built-ins.** One entry for each function of the library, with the types it takes and
-gives; `Bi.name` says what it is called and `Domain.bi` what it means. -/
+gives; `Domain.bi` says what it means. -/
 inductive Bi : List Ty → List Arg → Ty → Type where
   /-- `+`, `-`, `*`, `/`, `%` on whole numbers. -/
   | add : Bi [.int, .int] [] .int
@@ -96,73 +96,6 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | bagAll (a : Ty) : Bi [.bag a] [⟨[a], .bool⟩] .bool
   | bagMinBy (a : Ty) : Bi [.bag a] [⟨[a], .int⟩] (.res a .pickError)
   | bagMaxBy (a : Ty) : Bi [.bag a] [⟨[a], .int⟩] (.res a .pickError)
-
-namespace Bi
-
-/-- What the built-in is called where a spec writes it. -/
-def name {ins fns out} : Bi ins fns out → String
-  | .add => "+"
-  | .sub => "-"
-  | .mul => "*"
-  | .div => "/"
-  | .mod => "%"
-  | .lt => "<"
-  | .le => "<="
-  | .not => "!"
-  | .eq _ => "=="
-  | .strLength => "string.length"
-  | .strAppend => "<>"
-  | .newId _ => "new_id"
-  | .instantAdd => "instant.add"
-  | .instantDiff => "instant.diff"
-  | .instantIsBefore => "instant.is_before"
-  | .instantIsAfter => "instant.is_after"
-  | .durationMilliseconds => "duration.milliseconds"
-  | .durationSeconds => "duration.seconds"
-  | .durationMinutes => "duration.minutes"
-  | .durationHours => "duration.hours"
-  | .durationDays => "duration.days"
-  | .durationAdd => "duration.add"
-  | .dateFromEpochDay => "date.from_epoch_day"
-  | .dateAddDays => "date.add_days"
-  | .dateDaysBetween => "date.days_between"
-  | .listNil _ => "[]"
-  | .listCons _ => "[..]"
-  | .listLength _ => "list.length"
-  | .listContains _ => "list.contains"
-  | .listAny _ => "list.any"
-  | .listAll _ => "list.all"
-  | .listMap _ _ => "list.map"
-  | .listSum _ => "list.sum"
-  | .tableNew _ _ _ => "table.new"
-  | .tableFromList _ _ _ => "table.from_list"
-  | .tableInsert _ _ _ => "table.insert"
-  | .tableDelete _ _ _ => "table.delete"
-  | .tableGet _ _ _ => "table.get"
-  | .tableMerge _ _ _ => "table.merge"
-  | .tableSize _ _ _ => "table.size"
-  | .tableKeys _ _ _ => "table.keys"
-  | .tableValues _ _ _ => "table.values"
-  | .tableFilter _ _ _ => "table.filter"
-  | .tableMapValues _ _ _ _ => "table.map_values"
-  | .tableCount _ _ _ => "table.count"
-  | .tableAny _ _ _ => "table.any"
-  | .tableAll _ _ _ => "table.all"
-  | .bagFromList _ => "bag.from_list"
-  | .bagInsert _ => "bag.insert"
-  | .bagAppend _ => "bag.append"
-  | .bagSize _ => "bag.size"
-  | .bagContains _ => "bag.contains"
-  | .bagFilter _ => "bag.filter"
-  | .bagMap _ _ => "bag.map"
-  | .bagCount _ => "bag.count"
-  | .bagSum _ => "bag.sum"
-  | .bagAny _ => "bag.any"
-  | .bagAll _ => "bag.all"
-  | .bagMinBy _ => "bag.min_by"
-  | .bagMaxBy _ => "bag.max_by"
-
-end Bi
 
 mutual
 

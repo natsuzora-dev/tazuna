@@ -219,13 +219,6 @@ theorem RelItems.zip {a : Ty} {R : Reads a} {f : Shape a → Shape a → Shape a
           (fun e => (g e).2)⟩
   | _, .nil, .cons .., hl, _, _, _ | _, .cons .., .nil, hl, _, _, _ => by simp [Items.len] at hl
 
-theorem RelParts.perm {a : Ty} {R : Reads a} : ∀ {xs ys : List Val} {ps : Parts a},
-    RelParts I R w xs ps → xs.Perm ys → RelParts I R w ys ps
-  | _, _, .nil, h, hp => by cases (h : _ = []); exact List.nil_perm.1 hp
-  | _, _, .cons _ _, h, hp => by
-      obtain ⟨ys, zs, hq, h⟩ := h
-      exact ⟨ys, zs, hp.symm.trans hq, h⟩
-
 theorem RelParts.app {a : Ty} {R : Reads a} : ∀ {xs ys : List Val} {ps qs : Parts a},
     RelParts I R w xs ps → RelParts I R w ys qs → RelParts I R w (xs ++ ys) (ps.app qs)
   | _, _, .nil, _, h, g => by cases (h : _ = []); exact g

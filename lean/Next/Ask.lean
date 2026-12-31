@@ -3,6 +3,18 @@ import Next.Ask.Shape
 /-! **The language, read as a question.** The same `eval` that runs a spec over values reads it over
 shapes; this file gives the one entry each form and each built-in needs for that.
 
+In the order to read:
+
+- `Shape`: what is known of a value when the state is not. This file: each form and each built-in over shapes, `ask`.
+- `Unknown`: the shape of a value that nobody wrote down.
+- `Den` and `Rel`: when a shape stands for a value.
+- `EvalSound`: **what is asked is what running does**, `eval_sound`. What it is made of: `Sound`, `Sorted` and `Typed`
+  for keys and `==`, `Laid` for two shapes in one, `Reading`, `Same`, `Pick` and `Tables` for lists, bags and tables,
+  and `BuiltIns` for each built-in.
+- `Exists`: there is a reading for every state, so none is left out.
+- `Valid` and `Question`: **from `unsat` to every state**, `unsat_runs_true`.
+- `Size`: how large what is asked is.
+
 A term is read at a place, the number of binders outside, and a quantifier a built-in writes names
 its variable by it. A shape made at one place holds at every deeper one, since nothing written later
 binds a variable it reads. -/

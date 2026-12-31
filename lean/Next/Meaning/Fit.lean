@@ -1,8 +1,8 @@
 import Next.Meaning.Goes
 
 /-! What the types of a `Spec` cannot rule out and `Check` has to refuse, each with why the meaning
-needs it. `together` holds without any of this: these keep what it says from being about less than an
-author thinks. -/
+needs it. What `Prove.Spec` says holds without any of this, but for time that goes on: these keep it from being
+about less than an author thinks. -/
 
 namespace Tazuna.Core
 

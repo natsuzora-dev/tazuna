@@ -170,18 +170,6 @@ end
 
 namespace Exp
 
-def ands : List Exp → Exp
-  | [] => .bool true
-  | [a] => a
-  | a :: r => .app .and [a, ands r]
-
-def ors : List Exp → Exp
-  | [] => .bool false
-  | [a] => a
-  | a :: r => .app .or [a, ors r]
-
-@[inline] def imp (a b : Exp) : Exp := .app .imp [a, b]
-@[inline] def neg (a : Exp) : Exp := .app .not [a]
 @[inline] def eq (a b : Exp) : Exp := .app .eq [a, b]
 @[inline] def le (a b : Exp) : Exp := .app .le [a, b]
 @[inline] def lt (a b : Exp) : Exp := .app .lt [a, b]
@@ -297,19 +285,6 @@ theorem evalE_andS (I : Interp) (ρ : Asn) (a b : Exp) :
     rcases h' with h' | h' <;> rw [toBool_of_isLit h' I ρ] <;> simp [evalE_bool, SVal.toBool]
   · simp [evalE_app2, sop, SVal.toBool]
 
-theorem evalE_orS (I : Interp) (ρ : Asn) (a b : Exp) :
-    (evalE I ρ (Exp.orS a b)).toBool = ((evalE I ρ a).toBool || (evalE I ρ b).toBool) := by
-  unfold Exp.orS
-  split
-  · rename_i h; rw [toBool_of_isLit h I ρ]; simp
-  split
-  · rename_i _ h; rw [toBool_of_isLit h I ρ]; simp
-  split
-  · rename_i _ _ h
-    have h' : Exp.isLit true a = true ∨ Exp.isLit true b = true := by simpa using h
-    rcases h' with h' | h' <;> rw [toBool_of_isLit h' I ρ] <;> simp [evalE_bool, SVal.toBool]
-  · simp [evalE_app2, sop, SVal.toBool]
-
 /-- What `isCond` tells is so: the value is a truth value. -/
 theorem isCond_tf {I : Interp} {d : Nat → Worth} {n : Node} (h : n.isCond = true) (ρ : Asn) :
     ∃ b, n.worth I d ρ = .tf b := by
@@ -358,38 +333,6 @@ theorem evalE_negS (I : Interp) (ρ : Asn) (a : Exp) :
     obtain ⟨b, hx, ha⟩ := denied_tf h I ρ
     simp [hx, ha, SVal.toBool]
   · simp [evalE_app1, sop, SVal.toBool]
-
-theorem evalE_impS (I : Interp) (ρ : Asn) (a b : Exp) :
-    (evalE I ρ (Exp.impS a b)).toBool = (!(evalE I ρ a).toBool || (evalE I ρ b).toBool) := by
-  unfold Exp.impS
-  split
-  · rename_i h
-    have h' : Exp.isLit false a = true ∨ Exp.isLit true b = true := by simpa using h
-    rcases h' with h' | h' <;> rw [toBool_of_isLit h' I ρ] <;> simp [evalE_bool, SVal.toBool]
-  split
-  · rename_i _ h; rw [toBool_of_isLit h I ρ]; simp
-  split
-  · rename_i _ _ h; rw [evalE_negS, toBool_of_isLit h I ρ]; simp
-  · simp [evalE_app2, sop, SVal.toBool]
-
-theorem evalE_iteS_toBool (I : Interp) (ρ : Asn) (c a b : Exp) :
-    (evalE I ρ (Exp.iteS c a b)).toBool =
-      (if (evalE I ρ c).toBool then (evalE I ρ a).toBool else (evalE I ρ b).toBool) := by
-  unfold Exp.iteS
-  split
-  · rename_i h; rw [toBool_of_isLit h I ρ]; simp
-  split
-  · rename_i _ h; rw [toBool_of_isLit h I ρ]; simp
-  split
-  · rename_i _ _ h
-    rw [evalE_andS, toBool_of_isLit h I ρ]
-    cases hc : (evalE I ρ c).toBool <;> simp
-  split
-  · rename_i _ _ _ h
-    rw [evalE_orS, toBool_of_isLit h I ρ]
-    cases hc : (evalE I ρ c).toBool <;> simp
-  · rw [evalE_app3]
-    cases hc : (evalE I ρ c).toBool <;> simp_all [sop]
 
 theorem evalE_iteV (I : Interp) (ρ : Asn) (c a b : Exp) :
     evalE I ρ (Exp.iteV c a b) =
