@@ -27,6 +27,8 @@ structure Search (s : Service ts) (others : List (Party ts)) where
   placeOf : Std.HashMap UInt64 Nat := {}
   keeperOf : Std.HashMap Sight Nat := {}
   reached : Array (Aim × List (Turn s others)) := #[]
+  /-- shown so far only by a turn that broke a rule -/
+  reachedBroken : Array (Aim × List (Turn s others)) := #[]
   /-- how many walks there were when each was found -/
   reachedAt : Array Nat := #[]
   walks : Nat := 0
@@ -77,6 +79,8 @@ private def join (S : Search s others) (t : Trip s others) : Search s others :=
     after := t.after.foldl (fun xs i => xs.modify i (· + 1)) S.known.after
     outcomes := t.outcomes.foldl (fun m o => m.insert o ((m[o]?).elim 0 id + 1)) S.known.outcomes }
   let S := { S with known, walks := S.walks + 1, steps := S.steps + t.steps }
+  let S := t.reachedBroken.foldl (fun S x => if S.reachedBroken.any (·.1 == x.1) then S
+    else { S with reachedBroken := S.reachedBroken.push x }) S
   let S := t.nodes.foldl (fun S (n, xs) => xs.foldl (fun S x => keep S n x) S) S
   t.reached.foldl (fun S (x, path) => match S.reached.findIdx? (·.1 == x) with
     | none => { S with reached := S.reached.push (x, path), reachedAt := S.reachedAt.push S.walks }
@@ -93,6 +97,10 @@ structure Effort where
   walksForKind : Nat := 20
   /-- Where something is found late, more may be: the search goes on for this many times as long. -/
   goOn : Nat := 3
+
+/-- How it was reached, best by a run that breaks nothing. -/
+def Search.path (S : Search s others) (a : Aim) : Option (List (Turn s others)) :=
+  ((S.reached.find? (·.1 == a)).or (S.reachedBroken.find? (·.1 == a))).map (·.2)
 
 def search (S : Setting s others) (effort : Effort) (now : Int) (wanted : List Aim) (seed : UInt64) : Search s others := Id.run do
   let first := S.start now

@@ -1,0 +1,9 @@
+# Not a file of its own: `gleam format` would take the comma away that the parser does not read.
+cat >src/m.gleam <<'END'
+import tazuna
+
+pub fn spec() -> tazuna.Spec {
+  let _numbers = [1, ..[2],]
+  tazuna.spec(services: [], externals: [])
+}
+END

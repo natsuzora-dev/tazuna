@@ -1,20 +1,17 @@
 import Next.Check
+import Next.Lines
 import Next.Verify
 import Next.Verify.Record
 import Lean.Data.Json.Parser
 
-/-! Holds traces against the specs of `next/gleam`. A spec is named by its root module, as `read` writes it.
+/-! Long traces of the specs of `next/gleam`, whose root modules name them, as `read` writes them.
 
-    next-verify lines                                      the table of the lines of a trace, for the documents
-    next-verify <programs.jsonl> rules                     which rules one log of each service can judge
-    next-verify <programs.jsonl> verify <root> <trace>..   what `verify` says of each trace
-    next-verify <programs.jsonl> record <root> <trace>     the trace with the `out` lines that the spec gives
-    next-verify <programs.jsonl> long=<n> <root> <trace>   the time that `verify` takes for the trace's lines after
-                                                           each other until there are about `n`, recorded by the spec
+    next-verify <programs.jsonl> long=<n> <root> <trace>   whether `verify` passes the trace's lines after each other
+                                                           until there are about `n`, recorded by the spec, and the time
     next-verify <programs.jsonl> plain=<n> <root> <trace>  the same with each rule asked as `Meaning` says
 
-For `long`, `@` in a line is the number of the round, and `id%<k>` the `k`th id made in it. A first round of
-lines that stand before a line `---` is done once. -/
+`@` in a line is the number of the round, and `id%<k>` the `k`th id made in it. A first round of lines that stand
+before a line `---` is done once. -/
 
 open Tazuna Tazuna.Check Tazuna.Syntax Tazuna.Core Tazuna.Trace Tazuna.Verify Tazuna.Meaning
 
@@ -31,7 +28,7 @@ def nameOf (path : String) : String := (path.splitOn "/").getLast?.elim path id
 /-- The service that a trace names, and its `in` lines. -/
 def inLines (spec : Spec) (text : String) : Except String (Fin spec.services.length × List InLine) :=
   match readTrace text with
-  | .error (l, b) => .error s!"line {l}: {b.json.text}"
+  | .error (l, b) => .error s!"line {l}: {b.message}"
   | .ok (name, ls) => match place? Service.name spec.services name with
     | none => .error s!"no service {name}"
     | some i => .ok (i, ls.filterMap fun | (_, .in_ i) => some i | _ => none)
@@ -40,7 +37,7 @@ def recorded (spec : Spec) (text : String) : Except String String := do
   let (i, ins) ← inLines spec text
   match record spec.services[i] (spec.others i) ins with
   | .ok ls => return traceText spec.services[i].name ls
-  | .error (n, b) => .error s!"in line {n} cannot happen {b.elim "" (·.json.text)}"
+  | .error (n, b) => .error s!"in line {n} cannot happen {b.elim "" (·.message)}"
 
 variable {ts : Topics}
 
@@ -80,50 +77,28 @@ def plainly (s : Service ts) (others : List (Party ts)) (r : Recorder ts) : List
     | _, _ => broken
 
 def main (args : List String) : IO UInt32 := do
-  let usage := do IO.eprintln "next-verify lines | <programs.jsonl> (rules | verify | record | long=<n> | plain=<n>) .."; return 2
-  match args with
-  | ["lines"] =>
-      for l in table do IO.println l
-      return 0
-  | [path, "rules"] =>
-      for (root, spec) in ← specs path do
-        for i in List.finRange spec.services.length do
-          let (s, others) := (spec.services[i], spec.others i)
-          let show_ (what : String) (ts : List Target) : IO Unit := do
-            for t in ts do IO.println s!"{root} {s.name}: {what} {(Target.json t).text}"
-          show_ "judged" (judged s others)
-          show_ "judged of what is logged" (judgedPartly s others)
-          show_ "not judged" (notJudged s others)
-      return 0
-  | path :: what :: root :: files =>
-      let some (_, spec) := (← specs path).find? (·.1 == root) | IO.eprintln s!"no spec {root}"; return 2
-      for file in files do
-        let text ← IO.FS.readFile file
-        if what == "verify" then IO.println s!"{nameOf file}: {(verify spec text).json.text}"
-        else if what == "record" then
-          match recorded spec text with
-          | .ok t => IO.print t
-          | .error e => IO.println s!"{nameOf file}: {e}"
-        else if what.startsWith "plain=" then
-          match (long spec ((what.drop 6).toString.toNat?.elim 0 id) text).bind (inLines spec) with
-          | .error e => IO.println s!"{nameOf file}: {e}"
-          | .ok (i, ins) =>
-            let t0 ← IO.monoNanosNow
-            let v := start spec.services[i] 0
-            IO.println s!"{root}, {(plainly spec.services[i] (spec.others i) { view := v } ins []).length} broken"
-            let t1 ← IO.monoNanosNow
-            IO.eprintln s!"  {ms (t1 - t0)}"
-        else if what.startsWith "long=" then
-          match long spec ((what.drop 5).toString.toNat?.elim 0 id) text with
-          | .error e => IO.println s!"{nameOf file}: {e}"
-          | .ok t =>
-            let t0 ← IO.monoNanosNow
-            let a := match verify spec t with
-              | .passed _ => "passed"
-              | a => a.json.text
-            IO.println s!"{root}, {(t.splitOn "\n").length - 1} lines: {a}"
-            let t1 ← IO.monoNanosNow
-            IO.eprintln s!"  {ms (t1 - t0)}"
-        else return ← usage
-      return 0
-  | _ => usage
+  let usage := do IO.eprintln "next-verify <programs.jsonl> (long=<n> | plain=<n>) <root> <trace>.."; return 2
+  let path :: what :: root :: files := args | usage
+  let some n := ((what.splitOn "=")[1]?).bind (·.toNat?) | usage
+  let some (_, spec) := (← specs path).find? (·.1 == root) | IO.eprintln s!"no spec {root}"; return 2
+  for file in files do
+    let text ← IO.FS.readFile file
+    if what.startsWith "plain=" then
+      match (long spec n text).bind (inLines spec) with
+      | .error e => IO.println s!"{nameOf file}: {e}"
+      | .ok (i, ins) =>
+        let t0 ← IO.monoNanosNow
+        let v := start spec.services[i] 0
+        IO.println s!"{root}, {(plainly spec.services[i] (spec.others i) { view := v } ins []).length} broken"
+        let t1 ← IO.monoNanosNow
+        IO.eprintln s!"  {ms (t1 - t0)}"
+    else
+      match long spec n text with
+      | .error e => IO.println s!"{nameOf file}: {e}"
+      | .ok t =>
+        let t0 ← IO.monoNanosNow
+        let a := (Lines.judgedTrace spec (nameOf file) (verify spec t)).json.text
+        IO.println s!"{root}, {(t.splitOn "\n").length - 1} lines: {a}"
+        let t1 ← IO.monoNanosNow
+        IO.eprintln s!"  {ms (t1 - t0)}"
+  return 0

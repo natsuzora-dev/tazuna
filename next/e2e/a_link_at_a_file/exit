@@ -1,0 +1,1 @@
+3 explore specs/to_do/spec --model small --only todo.events.Added

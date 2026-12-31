@@ -1,4 +1,5 @@
 import Next.Meaning.Fit
+import Next.Meaning.Name
 import Next.Check.Answers
 
 /-! The parts of a spec as `Core.Spec` has them, and what `Meaning.unfit` says of the whole, with its place. -/
@@ -164,6 +165,11 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
   let sents := services.flatMap (fun s => s.2.outputs.map (s.1, ·)) ++ externals.flatMap fun x => x.2.outputs.map (x.1, ·)
   let ruleAt (rs : List NamedRule) (n : String) := last rs (·.1.name == n) (·.2.at_)
   let twoRules := "A verdict names a rule by it, so nobody could tell which of them it speaks of."
+  let placeOf : Within → Option Place
+    | .data s | .event s => (service s).bind (·.at_)
+    | .asks s i => last (inputs s) (·.1.name == i) (·.2.1)
+    | .message t => topicAt t
+    | _ => none
   match u with
   | .twoSenders t => ⟨.duplicateSender, last sents (·.2.topic.name == t) (·.2.at_), s!"`{t}` is sent by more than one output. Who \
       hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic \
@@ -176,21 +182,29 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
   | .noDelay s i => ⟨.noDelay, last (inputs s) (·.1.name == i) (·.2.1), s!"`{i}` hears a message in the instant it is sent. Two \
       services that answer each other so would never let time go on. Write a duration above zero for `late_by`."⟩
   | .keepsStep w =>
-    let (at_, what) := match w with
-      | .data s | .event s => ((service s).bind (·.at_), if let .data _ := w then "the data" else "an event")
-      | .asks s i => (last (inputs s) (·.1.name == i) (·.2.1), "an ask")
-      | .message t => (topicAt t, "a message")
-      | _ => (none, "a value")
-    ⟨.notPlain, at_, s!"A `Step` is kept in {what} here. Ids made from it later would be those of the step it came from, and not new. \
+    let what := match w with
+      | .data _ => "the data"
+      | .event _ => "an event"
+      | .asks .. => "an ask"
+      | .message _ => "a message"
+      | _ => "a value"
+    ⟨.notPlain, placeOf w, s!"A `Step` is kept in {what} here. Ids made from it later would be those of the step it came from, and not new. \
       Keep the id itself, made with `new_id` in the step, or the instant `step.now`."⟩
   | .startBreaks s t =>
-    let (at_, what) := match t with
-      | .always r => (((service s).bind fun p => ruleAt p.always r), s!"`{r}`")
-      | .rowTooLate i => (last (inputs s) (·.1.name == i) (·.2.1), s!"that a row of `{i}` fires in time")
-      | .promise _ r | .ensures _ r | .deadline r => ((service s).bind (·.at_), s!"`{r}`")
-      | .timeStands => ((service s).bind (·.at_), "that time can go on")
-    ⟨.startBreaks, at_, s!"What `{s}` starts with breaks a rule before anything has happened: {what}. Start with other data, or let \
-      the rule hold of this."⟩
+    let at_ := match t with
+      | .always r => (service s).bind fun p => ruleAt p.always r
+      | .rowTooLate i => last (inputs s) (·.1.name == i) (·.2.1)
+      | _ => (service s).bind (·.at_)
+    ⟨.startBreaks, at_, s!"What `{s}` starts with breaks a rule before anything has happened: `{(t.parts s []).text}`. Start with \
+      other data, or let the rule hold of this."⟩
+  | .alikeName w one other =>
+    let whose := match w with
+      | .event s => s!"events of `{s}`"
+      | .asks _ c => s!"refusals of `{c}`"
+      | .message t => s!"messages of `{t}`"
+      | _ => "values"
+    ⟨.duplicateName, placeOf w, s!"Two of the {whose} are `{one}` and `{other}`, which differ only in capital letters. `explore` keeps a \
+      file for each, and some disks take the two names for one. Rename one of them."⟩
   | .sameName w n =>
     let (at_, what, why) := match w with
       | .topics => (topicAt n, "Two topics", "A verdict names a topic by it, so nobody could tell which of them it speaks of.")

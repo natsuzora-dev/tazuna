@@ -1,7 +1,7 @@
 import Next.Ask.Question
 import Next.Prove.Search
 
-/-! A state in words, written much as the values of the spec are. -/
+/-! A state in words, as it was found, for whoever works on the engine. What a user reads is made in `Prove.Shown`. -/
 
 namespace Tazuna.Prove
 
@@ -41,15 +41,5 @@ end
 def showState : (us : Unknowns) → Env Run us.tys → List String
   | [], _ => []
   | (n, t) :: us, e => s!"{n} = {showVal t e.1}" :: showState us e.2
-
-/-- What is said of a deadline of a company outside that stays open. It does not say that there is no such message. -/
-def noMessage (party : String) : String := s!"tazuna found no message with which `{party}` could keep this deadline"
-
-def Why.text : Why → String
-  | .rounds most => s!"no proof and no state after {most} rounds, the most that tazuna tries"
-  | .things most => s!"no proof and no state with {most} things said, the most that tazuna says"
-  | .items most => s!"a state here has a list or a bag of more than {most} items, the most that tazuna writes"
-  | .noAnswer work => s!"z3 gives no answer within its limit of {work}"
-  | .unconfirmed => "z3 has a state, and run it is none"
 
 end Tazuna.Prove

@@ -1,0 +1,3 @@
+generate specs/to_do/spec --model small
+generate specs/to_do/spec --model small --seed 2
+verify specs/to_do/spec examples/generated_runs/todo

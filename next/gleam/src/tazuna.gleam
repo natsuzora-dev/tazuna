@@ -10,6 +10,12 @@ import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
+// Named and not imported: a spec's modules are read with all that they import.
+
+/// What `gleam run -m tazuna -- <command>` runs: tazuna itself, and no part of a spec.
+@external(erlang, "tazuna@internal@launch", "main")
+pub fn main() -> Nil
+
 // What the functions of a spec are given
 
 /// Names one thing, and is unique in the whole spec. Two ids are equal or not, never earlier or later.

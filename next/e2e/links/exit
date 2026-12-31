@@ -1,0 +1,4 @@
+0 explore specs/to_do/spec --model small
+0 explore specs/to_do/spec --model small --only todo.events.Added
+0 generate specs/to_do/spec --model small
+0 prove specs/to_do/spec

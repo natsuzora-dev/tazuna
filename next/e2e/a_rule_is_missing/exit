@@ -1,0 +1,2 @@
+2 prove specs/library/spec
+2 explore specs/library/spec --model small --only lending.deadlines

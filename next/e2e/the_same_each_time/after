@@ -1,0 +1,7 @@
+# With nothing known yet, no number of jobs changes a line or a file.
+mv examples .examples
+for jobs in 1 3 4; do
+  rm -rf examples build/tazuna
+  tazuna explore specs/library/spec --model small --jobs $jobs >.again 2>/dev/null || [ $? = 1 ]
+  cmp .out .again && diff -r .examples examples || exit 1
+done

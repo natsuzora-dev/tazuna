@@ -62,16 +62,6 @@ def judgedPartly : List Target :=
   (s.ownDeadlines.filter fun d => ownDoneLogged s others d.done && !d.after.all (ownOnly s others)).map
     (.deadline ·.name)
 
-/-- All that is judged in whole: every other rule of the service. -/
-def judged : List Target :=
-  let all := (s.outputs.flatMap fun o => o.promises.map fun r => .promise (ts.get o.topic).name r.name) ++
-    s.commands.flatMap (fun c => c.ensures.map fun r => .ensures c.name r.name) ++
-    s.always.map (.always ·.name) ++ s.deadlines.map (.deadline ·.name) ++
-    s.ownDeadlines.map (.deadline ·.name) ++
-    (s.timers.filter isLimited).flatMap fun t => [.rowTooLate t.name]
-  let all := if s.timers.any isLimited then all ++ [.timeStands] else all
-  all.filter fun x => !(notJudged s others ++ judgedPartly s others).contains x
-
 /-! ## Why that is right -/
 
 variable {s others}

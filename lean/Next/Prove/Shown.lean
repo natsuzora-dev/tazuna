@@ -1,28 +1,34 @@
 import Next.Prove.Plan
 import Next.Prove.Small
 import Next.Questions.Rules
-import Next.Trace.Line
+import Next.Say.Step
 
-/-! What a found state says to a person: what there is, the one move from there as a line of a trace, what the
-service does at it, and whether that breaks the rule. The move is played by what the spec means, not by the
-question. -/
+/-! What a found state says to a person: the step from there that breaks the rule. The move is played by what the spec
+means, not by the question. -/
 
 namespace Tazuna.Prove
 
-open Tazuna.Core Tazuna.Meaning Tazuna.Questions Tazuna.Trace Tazuna.Ask Tazuna.Plain
+open Tazuna.Core Tazuna.Meaning Tazuna.Questions Tazuna.Trace Tazuna.Ask Tazuna.Plain Tazuna.Say
 
-/-- Each sent message is called `message1` and so on, in the order they were sent. -/
-structure Shown where
-  /-- `now`, `data`, `sent` by topic, and the own `events` -/
-  state : Json
-  /-- None where the question is what a company outside can say. -/
-  move : Option Json
-  /-- the events and messages of the move -/
-  does : List Json := []
-  /-- the messages of this state that a deadline is missed for -/
-  missed : List String := []
-  /-- the move, played, can happen and breaks the rule -/
-  breaks : Bool
+/-- What a company outside owes at this moment, and no message was found with which it could keep its word. -/
+def noMessageFields : List Part := [
+  field "state" "what the company sees: the time, and all that was sent" (.object outsideFields),
+  field "due" "what is due now by this deadline" (.list (.object lateFields))]
+
+/-- The limit that was reached. -/
+def Why.text : Why → String
+  | .rounds most => s!"neither a proof nor a state after {most} rounds, the most that tazuna makes for one question"
+  | .things most => s!"neither a proof nor a state after {most} facts were given to z3, the most that tazuna gives for one question"
+  | .items most => s!"a state here has a list or a bag of more than {most} items, the most that tazuna looks at"
+  | .noAnswer work => s!"z3 gave no answer within its limit of {work}"
+  | .unconfirmed => "z3 gave a state, and from it the step breaks nothing"
+
+inductive Shown where
+  /-- The step was played, can happen, and breaks the rule. -/
+  | broken (step : Step)
+  | noMessage (at_ : Row noMessageFields)
+  /-- The state is not what the question took it for, which is a mistake of tazuna. -/
+  | wrong
 
 private def entriesOf {ts : Topics} (us : Unknowns) (e : Env Run us.tys) : List (Entry ts × Bool) :=
   let all := ((List.finRange ts.length).zip (bagsOf us e)).flatMap fun (topic, bag) => bag.filterMap fun
@@ -43,20 +49,20 @@ private def showMade (taken : List String) (label : Gleam.Str) : String :=
   let free := ((List.range (taken.length + 1)).map fun k => s!"{label.1}{k + 1}").find? (!taken.contains ·)
   free.elim label.1 id
 
-private def ownShown {ts : Topics} (s : Service ts) (everyone : List (Peer ts)) (cause : Cause) (target : Target)
+private def ownShown (spec : Spec) (i : Fin spec.services.length) (cause : Cause) (target : Target)
     (us : Unknowns) (e : Env Run us.tys) (ident : Ident → Json) : Option Shown := do
+  let s := spec.services[i]
   let .con _ [data, _, .bag events] ← unknown "state" us e | none
   let now := (← unknown "now" us e).toInt
   let step := (← unknown "step" us e).toInt
-  let all : List (Entry ts × Bool) := entriesOf us e
-  let (before, new) : List (Entry ts × Bool) × List (Entry ts × Bool) := match cause with
+  let all : List (Entry spec.topics × Bool) := entriesOf us e
+  let (before, new) : List (Entry spec.topics × Bool) × List (Entry spec.topics × Bool) := match cause with
     | .says _ => all.partition fun x => x.1.step < step
     | _ => (all, [])
-  let v : View ts :=
+  let v : View spec.topics :=
     { now, step, data, sent := before.map (·.1), heard := .ofList ((before.filter (·.2)).map (·.1.key))
       events := events.filterMap fun | .con _ [m, .n at_] => some ⟨m, at_⟩ | _ => none }
-  let id := fun (i : Nat) => s!"message{i + 1}"
-  let idOf := fun (k : Key ts) => (all.findIdx? (·.1.key == k)).map id
+  let idOf := fun (k : Key spec.topics) => ((all.findIdx? (·.1.key == k)).map messageName)
   let show_ := writeVal ident
   let (move, line) ← (match cause with
     | .command name => do
@@ -74,65 +80,34 @@ private def ownShown {ts : Topics} (s : Service ts) (everyone : List (Peer ts)) 
         let .con _ [key, _] ← unknown "row" us e | none
         return (.own (.fire t key), .timer name (show_ s.timers[t].key key))
     | .says name => do
-        let p ← everyone.find? (·.party.name == name)
+        let p ← (everyone spec).find? (·.party.name == name)
         return (.other p.party (new.map fun x => (x.1.topic, x.1.message)), .sent name (some 0) (new.map fun x =>
-          ⟨(idOf x.1.key).elim "" (·), (ts.get x.1.topic).name, show_ (ts.message x.1.topic) x.1.message⟩))
+          ⟨(idOf x.1.key).elim "" (·), (spec.topics.get x.1.topic).name, show_ (spec.topics.message x.1.topic) x.1.message⟩))
     | .clock => some (.clock, .clock 1)
     | .answers _ => none : Option (Meaning.Move s × InLine))
-  let does : List OutLine := match move with
-    | .own a => (a.outcome v).events.map (fun x => .event (show_ s.event x)) ++
-        (a.says v).map fun (t, m) => .message (ts.get t).name (show_ (ts.message t) m)
-    | _ => []
-  let missed := match target with
-    | .deadline name => (s.deadlines.filter (·.name == name)).flatMap fun d =>
-        let late := unmetOf d v.toShared 1
-        before.filterMap fun (x, _) =>
-          if x.topic == d.after && late.any fun l => l.time == x.time && Val.eqvAt (ts.message d.after) l.message x.message
-            then idOf x.key else none
-    | _ => []
-  return {
-    state := .obj [("now", .num now), ("data", show_ s.data data), sentJson show_ idOf s before,
-      ("events", .arr (v.events.map fun x => .obj [("at", .num x.time), ("value", show_ s.event x.message)]))]
-    move := some (Line.write (.in_ line)), does := does.map fun l => Line.write (.out l), missed
-    breaks := can v move && (broken s v move).contains target }
-where
-  /-- Only the topics on which something was sent. `heard` is there where the service hears the topic. -/
-  sentJson (show_ : Ty → Val → Json) (idOf : Key ts → Option String) (s : Service ts) (all : List (Entry ts × Bool)) :
-      String × Json :=
-    ("sent", .obj ((List.finRange ts.length).filterMap fun t =>
-      let mine := all.filter (·.1.topic == t)
-      if mine.isEmpty then none else some ((ts.get t).name, .arr (mine.map fun (x, heard) => .obj (
-        [("id", .str ((idOf x.key).elim "" (·))), ("at", .num x.time), ("value", show_ (ts.message t) x.message)] ++
-          if s.hears.any (·.topic == t) then [("heard", .bool heard)] else [])))))
+  return if can v move && (broken s v move).contains target then
+    .broken (stepOf ident s (spec.others i) v move line target) else .wrong
 
-/-- What was sent as the deadline of a company outside is due, and the message that it is about. -/
-private def outsideShown {ts : Topics} (us : Unknowns) (e : Env Run us.tys) (ident : Ident → Json) : Option Shown := do
-  let now := (← unknown "now" us e).toInt
-  let .con _ [_, _, .n step, .n nth, _] ← unknown "entry" us e | none
-  let all : List (Entry ts) := (entriesOf us e).map (·.1)
-  let ids := all.zipIdx.map fun (x, i) => (x, s!"message{i + 1}")
-  return {
-    state := .obj [("now", .num now), ("sent", .obj ((List.finRange ts.length).filterMap fun t =>
-      let mine := ids.filter (·.1.topic == t)
-      if mine.isEmpty then none else some ((ts.get t).name, .arr (mine.map fun (x, id) =>
-        .obj [("id", .str id), ("at", .num x.time), ("value", writeVal ident (ts.message t) x.message)]))))]
-    move := none
-    missed := (ids.filter fun (x, _) => x.step == step && x.nth == nth.toNat).map (·.2)
-    breaks := true }
+/-- What was sent as the deadline of a company outside is due, and what is owed by it. -/
+private def outsideShown {ts : Topics} (p : Party ts) (target : Target) (us : Unknowns) (e : Env Run us.tys)
+    (ident : Ident → Json) : Option Shown := do
+  let sh : Shared ts :=
+    { now := (← unknown "now" us e).toInt, step := (unknown "step" us e).elim 0 Val.toInt, sent := (entriesOf us e).map (·.1) }
+  let .deadline name := target | none
+  let d ← p.deadlines.find? (·.name == name)
+  let due := (owedFrom (.shared ident sh) d sh).filter (·.2.1 == sh.now)
+  return if due.isEmpty then .wrong else .noMessage (outsideOf ident sh, due, ())
 
-/-- What a state that breaks this question says. None where the question is not one of this spec. -/
-def shown (spec : Spec) (q : Questions.Question) (e : Env Run q.us.tys) : Option Shown :=
+/-- What a state that breaks this question says. -/
+def shown (spec : Spec) (q : Questions.Question) (e : Env Run q.us.tys) : Shown :=
   let e := named q.us e
   let taken := (calledIn q.us e).map fun (n, _) => textOf n.toNat
   let ident := showIdent fun _ label => showMade taken label
-  match q.rule.who with
-  | .service i => if h : i < spec.services.length then
-      ownShown spec.services[i] (everyone spec) q.cause q.rule.target q.us e ident else none
-  | .outside _ => outsideShown (ts := spec.topics) q.us e ident
-
-/-- The state of an open answer, small. -/
-def Answered.shown (a : Answered) (spec : Spec) : Option Shown := match a.how with
-  | .open e h => Prove.shown spec a.q (small ⟨e, h⟩).1
-  | _ => none
+  let found := match q.rule.who with
+    | .service i => if h : i < spec.services.length then ownShown spec ⟨i, h⟩ q.cause q.rule.target q.us e ident else none
+    | .outside x => (spec.externals[x]?).bind fun x => outsideShown x.toParty q.rule.target q.us e ident
+  match found with
+  | some x => x
+  | none => .wrong
 
 end Tazuna.Prove

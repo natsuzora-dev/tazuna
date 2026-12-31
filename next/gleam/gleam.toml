@@ -6,6 +6,10 @@ repository = { type = "github", user = "natsuzora-dev", repo = "tazuna" }
 target = "erlang"
 gleam = ">= 1.19.2 and < 2.0.0"
 
+# The engine is fetched over TLS and its SHA-256 is checked.
+[erlang]
+extra_applications = ["crypto", "inets", "ssl"]
+
 [dependencies]
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 glance = ">= 7.0.0 and < 8.0.0"

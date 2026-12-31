@@ -19,3 +19,7 @@ test/fetch/check "$engine"
 test/stopped/check "$engine" "$PWD/gleam/build/dev"
 # A line depends on the spec, model, engine and Z3 build alone, and --only only picks lines (pillar 1).
 test/determinism/check "$engine" "$PWD/gleam/build/dev"
+# The same of 0.10.0.
+next=$PWD/lean/.lake/build/bin/next-engine
+next/fetch/check "$next"
+next/stopped/check "$next" "$PWD/next/gleam/build/dev"

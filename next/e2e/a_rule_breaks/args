@@ -1,0 +1,5 @@
+prove specs/library/spec
+explore specs/library/spec --model small
+explore specs/library/spec --model small --only lending.always
+explore specs/library/spec --model small --only lending.ensures.borrow.the_book_is_out
+verify specs/library/spec examples/generated

@@ -1,0 +1,3 @@
+0 prove m
+3 explore m --model small
+0 generate m --model small

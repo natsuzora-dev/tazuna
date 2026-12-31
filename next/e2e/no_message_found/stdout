@@ -1,0 +1,11 @@
+{"kind":"External.assumed","external":"devices","rules":["devices.promises.renewals.numbers_go_up","devices.promises.renewals.numbers_stay_below_ten","devices.deadlines.renewed_within_a_minute"]}
+{"kind":"Rule.holds","rule":"leases.always.what_was_heard_is_known"}
+{"kind":"Rule.holds","rule":"leases.always.what_is_known_was_heard"}
+{"kind":"Rule.holds","rule":"leases.always.a_renewal_heard_is_over_or_ends_in_time"}
+{"kind":"Rule.holds","rule":"leases.promises.endings.no_renewed_lease_ends"}
+{"kind":"Rule.holds","rule":"leases.deadlines.a_silent_lease_ends_in_seven_minutes"}
+{"kind":"Rule.holds","rule":"leases.late_by.lease_ran_out"}
+{"kind":"Rule.holds","rule":"leases.time_goes_on"}
+{"kind":"Rule.undecided","rule":"devices.can_keep.renewed_within_a_minute","noMessageFound":[{"state":{"now":60000,"sent":{"renewals":[{"id":"message1","at":0,"value":{"Renewal":{"lease":"lease1","number":9}}}]}},"due":[{"of":"message1","by":60000}]}]}
+{"kind":"External.assumed","external":"devices","rules":["devices.promises.renewals.numbers_go_up","devices.promises.renewals.numbers_stay_below_ten","devices.deadlines.renewed_within_a_minute"]}
+{"kind":"Rule.undecided","rule":"devices.can_keep.renewed_within_a_minute","noMessageFound":[{"state":{"now":60000,"sent":{"renewals":[{"id":"message1","at":0,"value":{"Renewal":{"lease":"lease1","number":9}}}]}},"due":[{"of":"message1","by":60000}]}]}

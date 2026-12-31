@@ -1,0 +1,1 @@
+{"kind":"System.error","message":"the z3 beside the engine is not an official Z3 5.4.2 build that tazuna is checked with: put that build there, or, where tazuna fetched the engine, delete tazuna/<version>/<platform>/ in the user cache directory, and the next run fetches both again"}

@@ -140,7 +140,7 @@ fn ledger() {
 }
 
 fn commands() {
-  [open(), transfer(), freeze()]
+  [open(), deposit(), transfer(), freeze()]
 }
 
 fn update(state: State, id: Id, change: fn(Account) -> Account) -> State {
@@ -240,6 +240,24 @@ fn open_balance(state: State, id: Id) -> Result(Int, Denied) {
     Frozen(reason:, ..) -> Error(Blocked(reason))
     Closed -> Error(NotFound)
   }
+}
+
+fn deposit() {
+  tazuna.on_command(
+    allows: fn(ask: tazuna.Ask(Who, #(Id, Int))) { ask.who == System },
+    requires: [something_is_paid_in()],
+    events: fn(state: State, ask, _) {
+      let #(account, amount) = ask.what
+      use _balance <- result.map(open_balance(state, account))
+      [Deposited(account:, amount:)]
+    },
+    ensures: [],
+  )
+}
+
+fn something_is_paid_in() {
+  use paid: #(Id, Int) <- tazuna.rule
+  paid.1 > 0
 }
 
 fn total(order: Order) -> Int {

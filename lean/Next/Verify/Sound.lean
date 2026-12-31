@@ -15,8 +15,8 @@ def GoesOn (w : Way s others) (items : List Item) : Prop :=
     ∀ a : After ts, a.view = w.view → ∃ b, play a turns = some b ∧
       ∀ x, x ∈ b.mine → x ∈ a.mine ∨ x ∈ notJudged s others
 
-private theorem fits_answers {n : Names} {i : Item} {e : Expected ts s.event} {data : Unit → Val}
-    {ns : List n.More} {g : Bool} (h : fits (s := s) n i e data = .ok (ns, g)) {m : n.More} (hm : m ∈ ns) :
+private theorem fits_answers {n : Names} {now : Int} {i : Item} {e : Expected ts s.event} {data : Unit → Val}
+    {ns : List n.More} {g : Bool} (h : fits (s := s) n now i e data = .ok (ns, g)) {m : n.More} (hm : m ∈ ns) :
     answers m.1.made e (i.outs.map (·.2)) = true := by
   unfold fits at h
   dsimp only at h

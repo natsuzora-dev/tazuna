@@ -7,7 +7,7 @@ namespace Tazuna.Check
 
 open Syntax (Span Program)
 
-/-- The kinds of finding. A tool reads their names, so 0.9.0's stay where they still say something. -/
+/-- The kinds of finding. -/
 inductive Kind where
   /-- a fault of tazuna and not of the spec -/
   | bug
@@ -61,6 +61,20 @@ def name : Kind → String
   | .startBreaks => "Illegal.startBreaks"
   | .limit => "Illegal.limit"
   | .pastBounds => "Illegal.pastBounds"
+
+/-- All that a spec can be refused for. -/
+def all : List { k : Kind // k ≠ .bug } :=
+  [⟨.float, nofun⟩, ⟨.highCodePoint, nofun⟩, ⟨.bitArray, nofun⟩, ⟨.panic, nofun⟩, ⟨.todo, nofun⟩,
+    ⟨.echo, nofun⟩, ⟨.letAssert, nofun⟩, ⟨.assert, nofun⟩, ⟨.listPattern, nofun⟩, ⟨.stringPrefixPattern, nofun⟩,
+    ⟨.external, nofun⟩, ⟨.foreignFunction, nofun⟩, ⟨.foreignType, nofun⟩, ⟨.recursion, nofun⟩, ⟨.recursiveType, nofun⟩,
+    ⟨.incomparable, nofun⟩, ⟨.functionInData, nofun⟩, ⟨.structureValue, nofun⟩, ⟨.annotationNeeded, nofun⟩, ⟨.unwrittenEvents, nofun⟩,
+    ⟨.noSpec, nofun⟩, ⟨.notFunctionBody, nofun⟩, ⟨.nameNotLiteral, nofun⟩, ⟨.nameCharacters, nofun⟩, ⟨.duplicateName, nofun⟩,
+    ⟨.tableKey, nofun⟩, ⟨.notPlain, nofun⟩, ⟨.duplicateSender, nofun⟩, ⟨.heardTwice, nofun⟩, ⟨.hearsItself, nofun⟩,
+    ⟨.unheard, nofun⟩, ⟨.noDelay, nofun⟩, ⟨.minimum, nofun⟩, ⟨.startBreaks, nofun⟩, ⟨.limit, nofun⟩,
+    ⟨.pastBounds, nofun⟩]
+
+theorem mem_all (k : Kind) (h : k ≠ .bug) : ⟨k, h⟩ ∈ all := by
+  cases k <;> first | exact absurd rfl h | simp [all]
 
 end Kind
 

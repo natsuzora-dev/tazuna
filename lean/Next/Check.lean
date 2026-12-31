@@ -105,7 +105,7 @@ def check (p : Program) : Except (Array Finding) Checked :=
   let models := modelsIn p
   let w := walked p (root :: models)
   if !w.world.defs.contains root then
-    .error #[⟨.noSpec, none, s!"The module `{p.root}` has no function `spec`. Write one that returns the whole: \
+    .error #[⟨.noSpec, (p.modules.find? (·.name == p.root)).map fun m => ⟨m.path, ⟨0, 0⟩⟩, s!"The module `{p.root}` has no function `spec`. Write one that returns the whole: \
       `pub fn spec() -> tazuna.Spec`."⟩]
   else
     let plain := w.world.typesOf none

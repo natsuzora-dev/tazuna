@@ -1,14 +1,16 @@
 import Next.Check
 import Lean.Data.Json.Parser
 
-/-! Reads programs as `next/gleam/dev/read.gleam` writes them, a line for each, and says of each whether it is a spec
-or what is wrong with it. `values` gives instead what each public function of a program's root module gives, in the
-form that Erlang's `runs:main` writes, and the functions with a meaning of their own that no program uses.
-`unlike=<file>` gives for each program those of its functions that give something else than the file says. -/
+/-! Runs functions of Gleam as the engine understands them, for the comparison with Erlang. The programs are those that
+`next/gleam/dev/meaning.gleam` writes, a line for each.
+
+    next-check <programs.jsonl> values          what each public function of a program's root module gives, in the form
+                                                that Erlang's `runs:main` writes, and the functions with a meaning of
+                                                their own that no program uses
+    next-check <programs.jsonl> unlike=<file>   for each program, those of its functions that give something else than
+                                                the file says -/
 
 open Tazuna Tazuna.Check Tazuna.Syntax Tazuna.Core
-
-def ms (ns : Nat) : String := s!"{ns / 1000000}.{(ns / 100000) % 10} ms"
 
 /-- The atom that Gleam makes of a constructor's name. -/
 def atomOf (name : String) : String :=
@@ -75,9 +77,9 @@ def tellAll (p : Program) (fs : Array Finding) : IO Unit := do
   for f in fs do IO.println s!"  {f.show p}"
 
 def main (args : List String) : IO UInt32 := do
-  let some path := args.head? | IO.eprintln "next-check <programs.jsonl> [times | values | unlike=<file>]"; return 2
-  if args.contains "values" then
-    let ps ← programs path
+  let [path, what] := args | IO.eprintln "next-check <programs.jsonl> values | unlike=<file>"; return 2
+  let ps ← programs path
+  if what == "values" then
     for p in ps do
       match values p with
       | .ok vs => for (_, name, v) in vs do IO.println s!"{name}: {v}"
@@ -85,27 +87,13 @@ def main (args : List String) : IO UInt32 := do
     let used := ps.flatMap fun p => usedBy p (publicOf p)
     for (n, _) in builtins.toList do
       if n.module != "tazuna" && !used.contains n then IO.println s!"{n.module}.{n.name} is never used"
-    return 0
-  if let some a := args.find? (·.startsWith "unlike=") then
-    let right := (← IO.FS.readFile (a.drop 7).toString).splitOn "\n"
-    for p in ← programs path do
+  else
+    let right := (← IO.FS.readFile (what.drop "unlike=".length).toString).splitOn "\n"
+    for p in ps do
       match values p with
       | .ok vs =>
         let other := vs.filterMap fun (n, name, v) =>
           if right.contains s!"{name}: {v}" then none else some s!"{n.module}.{n.name}"
         IO.println (" ".intercalate other.eraseDups)
       | .error fs => tellAll p fs
-    return 0
-  for line in (← IO.FS.readFile path).splitOn "\n" do
-    if line.isEmpty then continue
-    let t0 ← IO.monoNanosNow
-    let p ← IO.ofExcept ((Lean.Json.parse line).bind Program.ofJson)
-    let t1 ← IO.monoNanosNow
-    match check p with
-    | .ok ⟨spec, models⟩ =>
-      IO.println s!"{p.root}: a spec of {spec.services.length} services and {spec.topics.length} topics, {models.length} models"
-    | .error fs => tellAll p fs
-    if args.contains "times" then
-      let t2 ← IO.monoNanosNow
-      IO.println s!"  read {ms (t1 - t0)}, checked {ms (t2 - t1)}"
   return 0

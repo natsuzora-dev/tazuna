@@ -1,0 +1,8 @@
+# An engine with another program in the place of z3.
+mkdir -p src/specs
+cp -R "$next/gleam/test/specs/to_do" src/specs/
+mkdir "$E2E_WORK/no_z3.engine"
+ln "$engine" "$E2E_WORK/no_z3.engine/" 2>/dev/null || cp "$engine" "$E2E_WORK/no_z3.engine/"
+engine=$E2E_WORK/no_z3.engine/$(basename "$engine")
+printf '#!/bin/sh\necho sat\n' >"$(dirname "$engine")/z3"
+chmod +x "$(dirname "$engine")/z3"

@@ -7,14 +7,14 @@
 # this repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
 # checked against the working tree. The changelog's first versioned entry, below any [Unreleased], is the package's
 # version, and any other x.y.z in Markdown is that version, the Gleam floor, or one the docs name on purpose: the last
-# TypeScript release.
+# TypeScript release. The tables in next/ are of the engine of 0.10.0, which prints them: scripts/check compares them.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
 kinds=$("$1" explain | sed 's/.*"explained":"\([^"]*\)".*/\1/')
 usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
-docs=$(git ls-files '*.md')
-current=$(git ls-files '*.md' ':!gleam/CHANGELOG.md')
+docs=$(git ls-files '*.md' ':!next')
+current=$(git ls-files '*.md' ':!next' ':!gleam/CHANGELOG.md')
 [ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$current" ] ||
   { echo "check-doc-names: $1 printed no kinds or no usage, or git lists no Markdown file"; exit 1; }
 bad=""
@@ -108,11 +108,11 @@ first=$(sed -n '/^## \[Unreleased\]$/d; s/^## \[\([^]]*\)\].*/\1/p' gleam/CHANGE
 [ "$first" = "$version" ] || bad="$bad
 changelog: its first versioned entry is $first, not $version"
 gleam_floor=$(scripts/toolchain gleam)
-for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!gleam/CHANGELOG.md' | sort -u); do
+for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!next' ':!gleam/CHANGELOG.md' | sort -u); do
   case $v in
     "$version" | "$gleam_floor" | 0.6.1) ;;
     *) bad="$bad
-version $v: $(git grep -lF "$v" -- '*.md' ':!gleam/CHANGELOG.md' | paste -sd' ' -) name it, but tazuna is $version" ;;
+version $v: $(git grep -lF "$v" -- '*.md' ':!next' ':!gleam/CHANGELOG.md' | paste -sd' ' -) name it, but tazuna is $version" ;;
   esac
 done
 

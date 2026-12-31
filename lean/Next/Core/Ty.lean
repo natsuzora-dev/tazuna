@@ -94,6 +94,10 @@ def at? : Ctors → Nat → Option Fields
   | .cons _ fs _, 0 => some fs
   | .cons _ _ r, n + 1 => r.at? n
 
+def names : Ctors → List String
+  | .nil => []
+  | .cons n _ r => n :: r.names
+
 /-- The name of constructor `k`. -/
 def nameOf? : Ctors → Nat → Option String
   | .nil, _ => none

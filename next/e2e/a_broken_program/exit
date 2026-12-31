@@ -1,0 +1,4 @@
+4 --program broken.json check m
+1 --program empty.json check m
+3 --program nowhere.json check m
+4 check m

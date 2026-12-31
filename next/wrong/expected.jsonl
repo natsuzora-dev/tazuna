@@ -1,0 +1,100 @@
+== alike_names
+{"kind":"Illegal.duplicateName","file":"alike_names.gleam","line":13,"column":5,"message":"Two of the events of `payments` are `PaidOut` and `Paidout`, which differ only in capital letters. `explore` keeps a file for each, and some disks take the two names for one. Rename one of them."}
+== annotation_needed
+{"kind":"Restricted.annotationNeeded","file":"annotation_needed.gleam","line":9,"column":3,"message":"Nothing says what type the caller of this command has. Write the type of the parameter in one of the functions that are given it."}
+== annotation_needed_topic
+{"kind":"Restricted.annotationNeeded","file":"annotation_needed_topic.gleam","line":15,"column":1,"message":"Nothing says what the messages of `news` are. Write the type that the function returns, such as `tazuna.Topic(Order)`."}
+== assert_
+{"kind":"Restricted.assert","file":"assert_.gleam","line":11,"column":5,"message":"`assert` stops the program where it is not true, and a spec never stops. Write what must hold as a rule."}
+== bit_array
+{"kind":"Restricted.bitArray","file":"bit_array.gleam","line":11,"column":39,"message":"A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type."}
+{"kind":"Restricted.bitArray","file":"bit_array.gleam","line":11,"column":48,"message":"A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type."}
+== duplicate_name
+{"kind":"Illegal.duplicateName","file":"duplicate_name.gleam","line":11,"column":3,"message":"Two rules in `always` of `counts` are called `at_least`. A verdict names a rule by it, so nobody could tell which of them it speaks of. Rename one of them."}
+{"kind":"Illegal.duplicateName","file":"base.gleam","line":48,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
+== duplicate_sender
+{"kind":"Illegal.duplicateSender","file":"duplicate_sender.gleam","line":11,"column":17,"message":"`counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own."}
+== echo_
+{"kind":"Restricted.echo","file":"echo_.gleam","line":11,"column":39,"message":"`echo` prints, and a spec does nothing but give a value. Take it away."}
+== external
+{"kind":"Restricted.external","file":"external.gleam","line":11,"column":39,"message":"`is_prime` is written in another language, so nothing here says what it gives. Write in Gleam what a proof needs to know of it."}
+== float
+{"kind":"Restricted.float","file":"float.gleam","line":12,"column":39,"message":"A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds."}
+{"kind":"Restricted.foreignFunction","file":"float.gleam","line":17,"column":3,"message":"`int.to_float` is written in another language, so nothing here says what it gives. Work out what is needed with `+`, `-`, `*`, `/`, `%` and comparisons of Ints."}
+{"kind":"Restricted.float","file":"float.gleam","line":17,"column":3,"message":"A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds."}
+== float_type
+{"kind":"Restricted.float","file":"float_type.gleam","line":10,"column":74,"message":"A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds."}
+== foreign_function
+{"kind":"Restricted.foreignFunction","file":"foreign_function.gleam","line":13,"column":39,"message":"`list.fold` goes through its input step by step, or uses something that does, and a proof cannot follow it for every length. Ask of all items with `list.any`, `list.all` or `list.count`, add up with `int.sum`, or change each with `list.map`. A `Table` or a `Bag` has more such functions."}
+== foreign_function_string
+{"kind":"Restricted.foreignFunction","file":"foreign_function_string.gleam","line":13,"column":39,"message":"`string.length` is written in another language, so nothing here says what it gives. It counts what a reader sees as one character. `tazuna/string.length` counts code points, and has a meaning."}
+{"kind":"Restricted.foreignFunction","file":"foreign_function_string.gleam","line":18,"column":10,"message":"`int.to_string` is written in another language, so nothing here says what it gives. A spec has no text of a number. Keep the number itself, and leave how it is written to what shows it."}
+== foreign_type
+{"kind":"Restricted.foreignType","file":"foreign_type.gleam","line":14,"column":54,"message":"`dynamic.Dynamic` says nothing of what it holds, so it has no meaning in a spec. Define a type of your own that does."}
+== function_in_data
+{"kind":"Restricted.functionInData","file":"function_in_data.gleam","line":12,"column":18,"message":"A function is kept in a value here. A function can be given to another function, or be named with `let`, but not be put in a list, a tuple, a table or a custom type. Keep a value that says which function is meant, and choose it with `case` where it is used."}
+== heard_twice
+{"kind":"Illegal.heardTwice","file":"heard_twice.gleam","line":23,"column":3,"message":"`counts` hears `counts` in two inputs. A message reaches a service once, so one of them would wait for ever. Do both in one input."}
+== hears_itself
+{"kind":"Illegal.hearsItself","file":"hears_itself.gleam","line":11,"column":3,"message":"`counts` hears `counts`, which it sends itself. Do in the step that sends it what it is to do, or, where that has to wait, let a timer do it later."}
+== high_code_point
+{"kind":"Restricted.highCodePoint","file":"high_code_point.gleam","line":11,"column":50,"message":"A text here has a character above U+2FFFF, which the solver has no text for. Write another."}
+== incomparable
+{"kind":"Restricted.incomparable","file":"incomparable.gleam","line":12,"column":19,"message":"Two functions are compared. No proof can tell whether two functions are the same: compare what they give."}
+== let_assert
+{"kind":"Restricted.letAssert","file":"let_assert.gleam","line":12,"column":7,"message":"`let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too."}
+== limit
+{"kind":"Illegal.limit","file":"limit.gleam","line":17,"column":7,"message":"A limit is on one table, bag or list that the data has in a field. Read that field and do nothing else with it, such as `fn(data: Data) { data.orders }`."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":26,"column":14,"message":"This limit is on the data of no service of the spec, so it limits nothing. Give `limit` a function of the data that one of the services keeps."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":36,"column":7,"message":"Two limits are on this collection. Keep one of them."}
+== list_pattern
+{"kind":"Restricted.listPattern","file":"list_pattern.gleam","line":14,"column":9,"message":"A list is taken apart here. How many items a list has shows only when the spec runs, so a proof cannot follow them one by one. Ask of all items with `list.any`, `list.all` or `list.map`, or keep them in a `Table` or a `Bag`. Only `[]` and `[_, ..]`, whether there is an item, can be told apart."}
+== loose_list
+{"kind":"Restricted.foreignFunction","file":"loose_list.gleam","line":17,"column":3,"message":"A list made this way can only be looked at in the same function, with `list.any`, `list.all`, `list.length` or a sum, or be put in a bag. It cannot be kept or compared: how long it is and in which order shows only when it runs. Keep a `Bag` instead: `bag.filter` and `bag.map` give bags that can be kept."}
+== minimum
+{"kind":"Illegal.minimum","file":"minimum.gleam","line":11,"column":3,"message":"`late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`."}
+== minimum_model
+{"kind":"Illegal.minimum","file":"minimum_model.gleam","line":9,"column":3,"message":"`at_most` is less than nothing. Write 0 or more."}
+{"kind":"Illegal.minimum","file":"minimum_model.gleam","line":9,"column":3,"message":"`OutsideIds` is less than nothing. Write 0 or more."}
+== name_characters
+{"kind":"Illegal.nameCharacters","file":"name_characters.gleam","line":6,"column":5,"message":"The name `Card Company` is not in snake case. A finding and a verdict write it beside the names of functions, so give it a small letter first and then small letters, digits and `_`."}
+== name_not_literal
+{"kind":"Illegal.nameNotLiteral","file":"name_not_literal.gleam","line":13,"column":19,"message":"The label of `new_id` is computed. Write it as a text between quotes, one for each new thing that the step makes, such as `new_id(step, \"order\")`: the same label gives the same id."}
+== no_delay
+{"kind":"Illegal.noDelay","file":"no_delay.gleam","line":11,"column":3,"message":"`hear` hears a message in the instant it is sent. Two services that answer each other so would never let time go on. Write a duration above zero for `late_by`."}
+== no_spec
+{"kind":"Illegal.noSpec","file":"no_spec.gleam","line":1,"column":1,"message":"The module `no_spec` has no function `spec`. Write one that returns the whole: `pub fn spec() -> tazuna.Spec`."}
+== not_function_body
+{"kind":"Illegal.notFunctionBody","file":"not_function_body.gleam","line":7,"column":5,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
+== not_function_body_topic
+{"kind":"Illegal.notFunctionBody","file":"not_function_body_topic.gleam","line":17,"column":3,"message":"A topic is written in place here, so it has no name. Write a function that returns it, such as `pub fn orders() -> tazuna.Topic(Order) { tazuna.topic() }`, and call that function here: the function's name is what a finding and a verdict call it. The function takes nothing."}
+== not_plain
+{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in the data here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
+{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
+== panic_
+{"kind":"Restricted.panic","file":"panic_.gleam","line":18,"column":14,"message":"`panic` gives no value, so there is nothing to prove of what follows. Give an answer for this case too, such as an `Error` with a refusal of its own."}
+== past_bounds
+{"kind":"Illegal.pastBounds","file":"past_bounds.gleam","line":20,"column":3,"message":"What `names` starts with holds more than the model `small` lets it, so no run could begin. Raise `at_most`, or give that collection a `limit` of its own."}
+== recursion
+{"kind":"Restricted.recursion","file":"recursion.gleam","line":19,"column":1,"message":"`is_odd` calls `is_even`, which calls `is_odd`, so it may go on for ever, and a proof cannot follow it to an end. Ask of all items of a collection at once, with `list.any`, `list.map`, `bag.sum` or `table.filter`."}
+== recursive_type
+{"kind":"Restricted.recursiveType","file":"recursive_type.gleam","line":14,"column":39,"message":"`Tree` holds a `Tree`, so a value of it can be of any depth, which has no meaning in a spec. Keep the items in a `Table` by id, and let one name another by its id."}
+== several
+{"kind":"Illegal.notFunctionBody","file":"several.gleam","line":17,"column":9,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
+{"kind":"Illegal.minimum","file":"several.gleam","line":36,"column":3,"message":"`late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`."}
+{"kind":"Restricted.unwrittenEvents","file":"several.gleam","line":48,"column":10,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}
+{"kind":"Restricted.letAssert","file":"several.gleam","line":69,"column":3,"message":"`let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too."}
+== start_breaks
+{"kind":"Illegal.startBreaks","file":"start_breaks.gleam","line":10,"column":3,"message":"What `counts` starts with breaks a rule before anything has happened: `counts.always.something_is_counted`. Start with other data, or let the rule hold of this."}
+== string_prefix_pattern
+{"kind":"Restricted.stringPrefixPattern","file":"string_prefix_pattern.gleam","line":13,"column":9,"message":"A text is taken apart here, which a proof cannot follow. Hold what the text says as a custom type, such as `Email(user: String, domain: String)`, and match that."}
+== structure_value
+{"kind":"Restricted.structureValue","file":"structure_value.gleam","line":9,"column":25,"message":"A part of the spec stands here where a value is wanted, or is chosen with `case`. The parts of a spec are not values, and which parts it has cannot depend on anything. Return each from a function of its own, and write that function's call in the list where the part belongs."}
+== table_key
+{"kind":"Illegal.tableKey","file":"table_key.gleam","line":11,"column":40,"message":"A table's key is `List(Id)`, which holds a list, a table or a bag. Two such keys can be equal without being alike, so no row could be found by one. Use an id for the key, or a custom type or a tuple without them."}
+== todo_
+{"kind":"Restricted.todo","file":"todo_.gleam","line":16,"column":3,"message":"`todo` gives no value. Write this part before it is proved."}
+== unheard
+{"kind":"Illegal.unheard","file":"unheard.gleam","line":19,"column":14,"message":"`heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask what was sent with `history`."}
+== unwritten_events
+{"kind":"Restricted.unwrittenEvents","file":"unwritten_events.gleam","line":24,"column":3,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}

@@ -1,0 +1,4 @@
+--program broken.json check m
+--program empty.json check m
+--program nowhere.json check m
+check m

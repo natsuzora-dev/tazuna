@@ -1,3 +1,4 @@
+import Next.Meaning.Name
 import Next.Questions.Word
 
 /-! All that is asked about a spec, and about which rules. -/
@@ -19,6 +20,12 @@ def rulesOf (spec : Spec) : List RuleOf :=
     targets.map (⟨.service i, ·⟩)) ++
   (List.finRange spec.externals.length).flatMap fun (x : Fin _) =>
     spec.externals[x].toParty.deadlines.map fun d => ⟨.outside x, .deadline d.name⟩
+
+/-- What it is called. Of a company outside, `prove` asks only whether it can keep its deadlines. -/
+def RuleOf.parts (spec : Spec) (r : RuleOf) : Parts := match r.who, r.target with
+  | .service i, t => (spec.services[i]?).elim [] (ruleOf · t)
+  | .outside x, .deadline d => (spec.externals[x]?).elim [] (canKeep ·.name d)
+  | .outside x, t => (spec.externals[x]?).elim [] (ruleOfParty ·.toParty t)
 
 theorem questions_who {spec : Spec} {i : Fin spec.services.length} :
     ∀ q, q ∈ questionsOf spec i → q.rule.who = .service i := fun q hq => by

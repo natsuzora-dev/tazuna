@@ -16,17 +16,45 @@ inductive LongKind (s : Service ts) (others : List (Party ts)) where
   | turn (k : Fin s.commands.length ⊕ Kind s others)
   | query (q : Fin s.queries.length)
 
-private def LongKind.name : LongKind s others → Json
-  | .turn (.inl c) => .obj [("turnedAway", .str s.commands[c].name)]
-  | .query q => .obj [("query", .str s.queries[q].name)]
-  | .turn (.inr k) =>
-    let message (t : ts.One) (k : Nat) : Json := (kindName (ts.message t) k).elim (.str (ts.get t).name) fun n => .str s!"{(ts.get t).name}.{n}"
-    match k with
-    | .command c => .obj [("command", .str s.commands[c].name)]
-    | .hear h k again => .obj [(if again then "copy" else "arrival", message s.hears[h].topic k)]
-    | .fire t => .obj [("timer", .str s.timers[t].name)]
-    | .say p t k => .obj [("sent", message t k), ("by", .str others[p].name)]
-    | .wait => .obj [("clock", .null)]
+/-! ## What happens in it -/
+
+/-- What an implementation may do well or badly, of which a long run may have nothing. -/
+inductive Happening where
+  | shows (what : Aim)
+  /-- a command that `allows` or `requires` turns away -/
+  | turnedAway (command : Nat)
+  /-- a message that reaches an input again -/
+  | copy (hear : Nat)
+  | query (query : Nat)
+  deriving DecidableEq
+
+def Happening.parts (s : Service ts) : Happening → Parts
+  | .shows a => a.parts s
+  | .turnedAway c => s.name :: "on_command" :: ((s.commands[c]?).map (·.name)).toList ++ ["invalid"]
+  | .copy h => s.name :: "on_message" :: ((s.hears[h]?).map (·.name)).toList ++ ["copy"]
+  | .query q => s.name :: "on_query" :: ((s.queries[q]?).map (·.name)).toList
+
+/-- Whether the text itself says that every ask is let in. -/
+private def letsAllIn {caller payload : Ty} (allows : Term [.ask caller payload] .bool)
+    (rules : List (Rule [payload])) : Bool :=
+  rules.isEmpty && match allows with
+    | .bool b => b
+    | _ => false
+
+/-- All that can happen in a run, as far as the text says. -/
+def happenings (s : Service ts) : List Happening :=
+  (shows s).map .shows ++
+  ((List.finRange s.commands.length).filter fun c => !letsAllIn s.commands[c].allows s.commands[c].requires).map (.turnedAway ·.1) ++
+  (List.range s.hears.length).map .copy ++ (List.range s.queries.length).map .query
+
+private def Step.happenings (v : View ts) : Step s others → List Happening
+  | .turn t => (Turn.shows v t).map .shows ++ match t with
+    | .own (.hear h key) => if v.heard.contains key then [.copy h] else []
+    | _ => []
+  | .turnedAway c _ => [.turnedAway c]
+  | .query q _ => [.query q]
+
+/-! ## Making it -/
 
 private def LongKind.isOpen (v : View ts) : LongKind s others → Bool
   | .turn (.inr k) => k.isOpen v
@@ -43,18 +71,11 @@ private def LongKind.draw (S : Setting s others) (n : Node s others) (late : Boo
     return none
   | .query q => do return some (.query q (← n.around.one (.ask s.queries[q].caller s.queries[q].payload)), hash i)
 
-/-- Whether the text itself says that every ask is let in. -/
-private def letsAllIn {caller payload : Ty} (allows : Term [.ask caller payload] .bool)
-    (rules : List (Rule [payload])) : Bool :=
-  rules.isEmpty && match allows with
-    | .bool b => b
-    | _ => false
-
 structure Long (s : Service ts) (others : List (Party ts)) where
   runs : List (Written s others) := []
-  /-- how often each kind was tried after each, and those pairs that stand in a run -/
+  /-- how often each kind was tried after each -/
   after : Array Nat
-  pairs : Std.HashSet Nat := {}
+  happened : List Happening := []
   known : Known := { after := #[] }
 
 private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (steps : Nat) (l : Long s others) :
@@ -65,6 +86,7 @@ private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (
   let mut last := count
   let mut run : List (Step s others) := []
   let mut taken := 0
+  let mut happened := l.happened
   let late ← Draw.often 25
   for _ in [0:4 * steps] do
     if taken = steps then break
@@ -82,26 +104,27 @@ private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (
     let some k := kinds[kind]? | break
     l := { l with after := l.after.modify (last * count + kind) (· + 1) }
     let some (step, o) ← k.draw S n late l.known kind | continue
+    let new := (step.happenings n.view).filter (!happened.contains ·)
     if let .turn t := step then
       let some a := t.play n.view | continue
       if !a.theirs.isEmpty || !a.mine.isEmpty || !S.model.fits s.data a.view.data then continue
       let next := S.goOn n t a.view
       if !next.around.held.all (isSmall · S) then continue
       n := next
+    happened := new ++ happened
     l := { l with
-      pairs := l.pairs.insert (last * count + kind)
       known := { l.known with outcomes := l.known.outcomes.insert o ((l.known.outcomes[o]?).elim 0 id + 1) } }
     run := step :: run
     last := kind
     taken := taken + 1
-  return { l with runs := (written run.reverse).toList ++ l.runs }
+  return match written run.reverse with
+    | some w => { l with runs := w :: l.runs, happened }
+    | none => l
 
-/-- What was made for one service, and which kinds of steps are in no run. -/
+/-- What was made for one service, and what happens in none of its runs. -/
 structure Generated (s : Service ts) (others : List (Party ts)) where
   runs : List (Written s others)
-  pairs : Nat
-  kinds : Nat
-  missing : List Json
+  notTaken : List Happening
 
 def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed : Nat := 1) (runs : Nat := 50)
     (steps : Nat := 40) : Generated s others := Id.run do
@@ -113,13 +136,6 @@ def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed :
   let count := kinds.size
   let mut l : Long s others := { after := .replicate ((count + 1) * count) 0 }
   for i in [0:runs] do l := ((longRun S kinds steps l).run (seedOf seed.toUInt64 i)).1
-  let there (k : Nat) : Bool := (List.range (count + 1)).any fun j => l.pairs.contains (j * count + k)
-  return { runs := l.runs.reverse, pairs := l.pairs.size, kinds := count
-           missing := (List.range count).filterMap fun k => if there k then none else kinds[k]?.map LongKind.name }
-
-def Generated.json (g : Generated s others) : Json := .obj [
-  ("kind", .str "Generate.runs"), ("service", .str s.name), ("runs", .num g.runs.length),
-  ("inputs", .num (g.runs.foldl (fun n r => n + r.lines.countP fun | .in_ _ => true | _ => false) 0)),
-  ("kinds", .num g.kinds), ("pairs", .num g.pairs), ("kindsNotTaken", .arr g.missing)]
+  return { runs := l.runs.reverse, notTaken := (happenings s).filter (!l.happened.contains ·) }
 
 end Tazuna.Explore

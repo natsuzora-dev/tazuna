@@ -1,0 +1,5 @@
+0 check specs/charge/spec
+0 prove specs/charge/spec
+0 explore specs/charge/spec --model small
+0 explore specs/charge/spec --model small
+0 verify specs/charge/spec examples/generated

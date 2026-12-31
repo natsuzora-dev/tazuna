@@ -41,37 +41,35 @@ def readTrace (text : String) : Except (Nat × Bad) (String × List (Nat × Line
 /-! ## The answer -/
 
 structure Passed where
-  /-- Rules that were asked wherever `Meaning` asks them, and held. -/
-  judged : List Target
+  service : String
   /-- Deadlines asked after each message of another that the trace has. -/
   judgedPartly : List Target
   /-- Rules that ask for what the trace may lack. Nothing is said of them. -/
   notJudged : List Target
-  /-- Parties whose promises and deadlines were not looked at. -/
-  others : List String
-  /-- `sent` lines without `ago`: how late their messages were is not known, only that they were not late
+  /-- The numbers of the `sent` lines without `ago`: how late their messages were is not known, only that they were not late
   counted from the line. -/
   noAgo : List Nat
 
-inductive Answer where
+inductive Answer (spec : Spec) where
   | passed (what : Passed)
-  | stopped (why : Stop)
+  /-- The line is none of a trace of this spec. -/
+  | malformed (line : Nat) (why : Bad)
+  | stopped (service : Fin spec.services.length) (why : Stop)
 
 /-- **`verify`.** -/
-def verify (spec : Spec) (text : String) : Answer := match readTrace text with
-  | .error (l, b) => .stopped (.bad l b)
+def verify (spec : Spec) (text : String) : Answer spec := match readTrace text with
+  | .error (l, b) => .malformed l b
   | .ok (name, lines) => match place? Service.name spec.services name with
-    | none => .stopped (.bad 1 (.noService name))
+    | none => .malformed 1 (.noService name)
     | some i => match plan lines with
-      | .error (l, b) => .stopped (.bad l (.order b))
+      | .error (l, b) => .malformed l (.order b)
       | .ok (now, items) =>
           let s := spec.services[i]
           let others := spec.others i
           match followAll s others now items with
-          | some why => .stopped why
+          | some why => .stopped i why
           | none => .passed {
-              judged := judged s others, judgedPartly := judgedPartly s others, notJudged := notJudged s others
-              others := others.map (·.name)
+              service := s.name, judgedPartly := judgedPartly s others, notJudged := notJudged s others
               noAgo := lines.filterMap fun | (n, .in_ (.sent _ none _)) => some n | _ => none }
 
 /-- **What `passed` says.** The text is a trace of one service of the spec. There is a run of that service,
@@ -109,62 +107,21 @@ theorem verify_passed {spec : Spec} {text : String} {p : Passed} (h : verify spe
           have hn : spec.services[i].name = name := by simpa using List.find?_some hi
           exact ⟨lines, i, now, items, made, turns, b, by rw [hn]; exact hr, hp, one, tells, run, broken⟩
 
-/-! ## As a line of JSON -/
+/-! ## What is wrong with a line, in words -/
 
-def Target.json : Target → Json
-  | .promise topic rule => .obj [("tag", .str "promise"), ("topic", .str topic), ("rule", .str rule)]
-  | .ensures command rule => .obj [("tag", .str "ensures"), ("command", .str command), ("rule", .str rule)]
-  | .always rule => .obj [("tag", .str "always"), ("rule", .str rule)]
-  | .deadline rule => .obj [("tag", .str "deadline"), ("rule", .str rule)]
-  | .rowTooLate timer => .obj [("tag", .str "rowTooLate"), ("timer", .str timer)]
-  | .timeStands => .obj [("tag", .str "timeStands")]
-
-private def why (tag : String) (fields : List (String × Json)) : Json := .obj (("tag", .str tag) :: fields)
-
-def Bad.json : Bad → Json
-  | .notJson w => why "notJson" [("why", .str w)]
-  | .notALine w => why "notALine" [("why", .str w)]
-  | .otherFormat n => why "otherFormat" [("found", .num n), ("known", .num format)]
-  | .noService n => why "noSuch" [("kind", .str "service"), ("name", .str n)]
-  | .noSuch k n => why "noSuch" [("kind", .str k), ("name", .str n)]
-  | .value w e => why "value" [("of", .str w), ("why", .str e)]
-  | .notMade n => why "idNotShown" [("id", .str n)]
-  | .order .nothingIn => why "nothingIn" []
-  | .order .outFirst => why "outFirst" []
-  | .order (.idTwice i) => why "idTwice" [("id", .str i)]
-  | .order (.arrivalNotSent i) => why "arrivalNotSent" [("id", .str i)]
-
-def Differs.json : Differs → Json
-  | .outs missing extra =>
-      let lines (os : List OutLine) : Json := .arr (os.map fun o => (Line.out o).write)
-      why "outs" [("missing", lines missing), ("extra", lines extra)]
-  | .timerNotDue due => why "timerNotDue" [("due", due.elim .null .num)]
-  | .late timers messages => why "late" [
-      ("timers", .arr (timers.map fun (n, k, t) => .obj [("name", .str n), ("key", k), ("latest", .num t)])),
-      ("messages", .arr (messages.map fun (i, t) => .obj [("id", .str i), ("latest", .num t)]))]
-  | .notPossible => why "notPossible" []
-
-private def told (kind : String) (line : Nat) (fields : List (String × Json)) : Json :=
-  .obj (("kind", .str s!"Verify.{kind}") :: ("line", .num line) :: fields)
-
-def Stop.json : Stop → Json
-  | .bad l b => told "malformed" l [("cause", b.json)]
-  | .differs l d => told "differs" l [("cause", d.json)]
-  | .broken l rules => told "broken" l [("rules", .arr (rules.map Target.json))]
-  | .undecided l => told "undecided" l []
-
-/-- What the recorder has to keep, since no trace can show it. -/
-def ofRecorder : List String := ["traceFaithful", "inputsOneAtATime", "timeOnClockLines", "stateDurable"]
-
-def Passed.json (p : Passed) : Json := .obj [
-  ("kind", .str "Verify.passed"), ("judged", .arr (p.judged.map Target.json)),
-  ("judgedOfWhatIsLogged", .arr (p.judgedPartly.map Target.json)), ("notJudged", .arr (p.notJudged.map Target.json)),
-  ("assumes", .arr (ofRecorder.map (fun t => .obj [("tag", .str t), ("checkedBy", .str "recorder")]) ++
-    p.others.map (fun n => .obj [("tag", .str "keepsItsWord"), ("party", .str n), ("checkedBy", .null)]) ++
-    p.noAgo.map fun n => .obj [("tag", .str "messageNotLate"), ("line", .num n), ("checkedBy", .null)]))]
-
-def Answer.json : Answer → Json
-  | .passed p => p.json
-  | .stopped w => w.json
+def Bad.message : Bad → String
+  | .notJson why => s!"This line is no JSON: {why}. Write one JSON object on each line."
+  | .notALine why => s!"This is no line of a trace: {why}. Write it as the trace format says."
+  | .otherFormat n => s!"The trace is of format {n}, and this tazuna reads format {format}. Record it again."
+  | .noService n => s!"`{n}` is no service of this spec. Write the name of the service that was recorded."
+  | .noSuch kind n => s!"`{n}` is no {kind}. Write its name as it is in the spec."
+  | .value what why => s!"In {what} {why}. Write the value as its type in the spec says."
+  | .notMade n => s!"The id `{n}` stands here as one that the service made, and no line before has an event or a message \
+      that made it. Write an id from outside as a text."
+  | .order .nothingIn => "The trace ends after its header. Record at least one input."
+  | .order .outFirst => "The service does something before anything reached it. Write the input that it answers before it."
+  | .order (.idTwice i) => s!"The id `{i}` was given to another line before. Give each ask and each message an id of its own."
+  | .order (.arrivalNotSent i) => s!"A message `{i}` arrives, and no `sent` line before has it. Write what was sent, and by \
+      whom, before it arrives."
 
 end Tazuna.Verify

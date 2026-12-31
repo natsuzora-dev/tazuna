@@ -1,0 +1,2 @@
+2 prove specs/lease/spec
+2 explore specs/lease/spec --model small --only devices

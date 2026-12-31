@@ -1,0 +1,3 @@
+prove m
+explore m --model small
+generate m --model small

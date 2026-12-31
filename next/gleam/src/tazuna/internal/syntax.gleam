@@ -172,6 +172,11 @@ fn quote(name: String) -> StringTree {
   string_tree.from_strings(["\"", name, "\""])
 }
 
+/// Any text as JSON writes it.
+pub fn json(text: String) -> String {
+  string_tree.to_string(escaped(text))
+}
+
 /// What an author may have written anything in.
 fn escaped(text: String) -> StringTree {
   let plain =

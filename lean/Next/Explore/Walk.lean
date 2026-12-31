@@ -209,6 +209,8 @@ structure Trip (s : Service ts) (others : List (Party ts)) where
   nodes : Array (Node s others × Array Sight) := #[]
   /-- what the runs show, the last turn first -/
   reached : Array (Aim × List (Turn s others)) := #[]
+  /-- the same of what was shown only by a turn that broke a rule -/
+  reachedBroken : Array (Aim × List (Turn s others)) := #[]
   steps : Nat := 0
 
 /-- The rules that are the first to break as these milliseconds go by, and the turns up to the instant they do. -/
@@ -366,6 +368,8 @@ def walk (S : Setting s others) (known : Known) (isWanted : Aim → Bool) (from_
         | _ => mine.map (·, path)
       for (x, path) in found do
         if isWanted (.breaks x) then trip := { trip with reached := trip.reached.push (.breaks x, path) }
+      for x in d.shows n.view do
+        if isWanted x then trip := { trip with reachedBroken := trip.reachedBroken.push (x, path) }
       return trip
     for x in d.shows n.view do
       if isWanted x && !trip.reached.any (·.1 == x) then trip := { trip with reached := trip.reached.push (x, path) }

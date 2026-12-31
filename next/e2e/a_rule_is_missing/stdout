@@ -1,0 +1,15 @@
+{"kind":"Rule.holds","rule":"lending.always.a_book_that_is_out_was_told_as_lent"}
+{"kind":"Rule.holds","rule":"lending.always.found_overdue_means_told"}
+{"kind":"Rule.holds","rule":"lending.always.a_loan_is_of_one_book"}
+{"kind":"Rule.holds","rule":"lending.ensures.borrow.the_book_is_out"}
+{"kind":"Rule.holds","rule":"lending.promises.news.returned_only_after_lent"}
+{"kind":"Rule.holds","rule":"lending.promises.news.once_for_each_loan"}
+{"kind":"Rule.undecided","rule":"lending.deadlines.overdue_within_a_day_unless_returned","brokenFrom":[{"state":{"now":1296000000,"data":{"Data":{"loans":[]}},"sent":{"news":[{"id":"message1","at":0,"value":{"BookLent":{"loan":"loan1","book":"book1","member":"member1"}}}]},"events":[]},"input":{"in":"clock","advance":1},"late":[{"of":"message1","by":1296000000}],"waitingFor":[]}]}
+{"kind":"Rule.holds","rule":"lending.late_by.book_is_due"}
+{"kind":"Rule.holds","rule":"lending.time_goes_on"}
+{"kind":"Rule.holds","rule":"mail.always.overdue_heard_means_a_letter"}
+{"kind":"Rule.holds","rule":"mail.always.a_loan_is_remembered_when_its_letter_left"}
+{"kind":"Rule.holds","rule":"mail.promises.letters.only_for_an_overdue_book"}
+{"kind":"Rule.holds","rule":"mail.promises.letters.one_letter_for_a_loan"}
+{"kind":"Rule.holds","rule":"mail.deadlines.a_letter_within_five_minutes_of_overdue"}
+{"kind":"Rule.undecided","rule":"lending.deadlines.overdue_within_a_day_unless_returned","brokenFrom":[{"state":{"now":1296000000,"data":{"Data":{"loans":[]}},"sent":{"news":[{"id":"message1","at":0,"value":{"BookLent":{"loan":"loan1","book":"book1","member":"member1"}}}]},"events":[]},"input":{"in":"clock","advance":1},"late":[{"of":"message1","by":1296000000}],"waitingFor":[]}],"noRunFound":true}

@@ -1,4 +1,5 @@
 import Next.Explore.Shorten
+import Next.Verify
 import Next.Verify.Record
 
 /-! A run as a trace, which is how all of tazuna writes one: a person reads it line by line, a test of the
@@ -9,7 +10,7 @@ What is said of a run is said of the lines: the turns that `written` gives back 
 
 namespace Tazuna.Explore
 
-open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify Tazuna.Plain
+open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify Tazuna.Plain Tazuna.Say
 
 /-- What reaches the service, with those asks that change nothing. -/
 inductive Step {ts : Topics} (s : Service ts) (others : List (Party ts)) where
@@ -47,12 +48,13 @@ private def nameIds (steps : List (Step s others)) : List (Step s others) :=
 /-- A run in lines, and the turns that these lines are. -/
 structure Written (s : Service ts) (others : List (Party ts)) where
   lines : List Line
+  /-- how the lines name ids -/
+  names : Names
   turns : List (Turn s others)
 
 private structure Writer (ts : Topics) where
   base : Recorder ts
   asks : Nat := 0
-  messages : Nat := 0
 
 private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine × Writer ts) :=
   let show_ (t : Ty) (v : Val) : Json := writeVal (w.base.names.show (Reader.of w.base.names [])) t v
@@ -65,7 +67,7 @@ private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine ×
   | .turn (.own (.hear _ key)) => (w.base.seen.toList.find? (·.2 == key)).map fun x => (.arrival x.1, w)
   | .turn (.own (.fire t key)) => some (.timer s.timers[t].name (show_ s.timers[t].key key), w)
   | .turn (.other p ms) => some (.sent others[p].name (some 0) (ms.zipIdx.map fun ((t, m), i) =>
-      ⟨s!"message{w.messages + i + 1}", (ts.get t).name, show_ (ts.message t) m⟩), { w with messages := w.messages + ms.length })
+      ⟨messageName (w.base.view.sent.length + i), (ts.get t).name, show_ (ts.message t) m⟩), w)
   | .turn (.wait n) => some (.clock n, w)
 
 /-- The run in lines, from time 0 on, where a trace starts; `none` where a line cannot say what a step is. -/
@@ -80,13 +82,25 @@ def written (steps : List (Step s others)) : Option (Written s others) := do
     w := { w' with base := r }
     lines := (outs.map Line.out).reverse ++ .in_ i :: lines
     turns := t.toList ++ turns
-  return { lines := lines.reverse, turns := turns.reverse }
+  return { lines := lines.reverse, names := w.base.names, turns := turns.reverse }
 
 /-- The lines of a file, the header first. -/
 def Written.json (w : Written s others) : List Json := header s.name :: w.lines.map Line.write
 
-/-- The parties that say something in it. -/
-def speakers (turns : List (Turn s others)) : List String :=
-  (turns.filterMap fun | .other p _ => some others[p].name | _ => none).eraseDups
+def Written.text (w : Written s others) : String := String.join (w.json.map fun j => j.text ++ "\n")
+
+/-- The turns of a run that was written before, as its lines read now; `none` where they are no run of this service. -/
+def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Turn s others)) := do
+  let (service, lines) ← (readTrace text).toOption
+  if service != s.name then none
+  let mut r : Recorder ts := { view := start s 0, byLabel := true }
+  let mut turns := []
+  for (_, l) in lines do
+    if let .in_ i := l then
+      let (t, _) ← (meansOf r.names.made s others r.seen r.view i).toOption
+      let (_, next) ← (r.play s others i).toOption
+      r := next
+      turns := t.toList ++ turns
+  return turns.reverse
 
 end Tazuna.Explore

@@ -1,0 +1,11 @@
+0 explain Rule.holds
+0 explain Rule.holdsIf
+0 explain Rule.undecided
+0 explain Rule.violated
+0 explain External.assumed
+0 explain Explore.tried
+0 explain Generate.written
+0 explain Verify.passed
+0 explain Illegal.startBreaks
+0 explain Internal.error
+0 explain Explain.kind

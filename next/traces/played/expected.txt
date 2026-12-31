@@ -1,0 +1,6 @@
+specs/boxes/spec, 989 lines: {"kind":"Verify.passed","trace":"boxes.jsonl","service":"packing"}
+specs/charge/spec, 989 lines: {"kind":"Verify.passed","trace":"charge.jsonl","service":"payments","notJudged":["payments.promises.card_orders.only_what_orders_asked_for","payments.promises.charge_replies.only_what_was_asked"],"judgedOnlyForLoggedMessages":["payments.deadlines.each_charge_is_answered_in_ten_minutes"]}
+specs/clinic/spec, 987 lines: {"kind":"Verify.passed","trace":"clinic.jsonl","service":"appointments","delayNotKnown":[15,49,83,117,151,185,219,253,287,321,355,389,423,457,491,525,559,593,627,661,695,729,763,797,831,865,899,933,967]}
+specs/lease/spec, 989 lines: {"kind":"Verify.passed","trace":"lease.jsonl","service":"leases","notJudged":["leases.promises.endings.no_renewed_lease_ends","leases.always.a_renewal_heard_is_over_or_ends_in_time","leases.deadlines.a_silent_lease_ends_in_seven_minutes"]}
+specs/library/spec, 1001 lines: {"kind":"Verify.passed","trace":"library.jsonl","service":"lending"}
+specs/to_do/spec, 987 lines: {"kind":"Verify.passed","trace":"to_do.jsonl","service":"todo"}

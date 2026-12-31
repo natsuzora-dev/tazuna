@@ -16,7 +16,7 @@ def plainer (n : Int) : List Int :=
     fun m => plainness m < plainness n).mergeSort fun a b => plainness a ≤ plainness b
 
 /-- Whole numbers nearer to 0. -/
-def nearer (n : Int) : List Int := ([0, 1, 2, 3, n / 10 * 10, n - 1] : List Int).filter (·.natAbs < n.natAbs)
+def nearer (n : Int) : List Int := ([0, 1, -1, 2, -2, 3, -3, n.tdiv 10 * 10, n - n.sign] : List Int).filter (·.natAbs < n.natAbs)
 
 /-- What may stand for this part, the plainest first. -/
 def plainAtom : Atom → Val → List Val

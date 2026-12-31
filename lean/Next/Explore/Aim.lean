@@ -1,8 +1,9 @@
 import Next.Explore.Place
+import Next.Meaning.Name
 import Next.Meaning.Run
 
 /-! What `explore` looks for: a run that breaks a rule, for each rule, and a run that shows each kind of
-answer, event and message, each kind of message acted on, and each deadline owed once and met. The last ones
+answer, event and message, each kind of message acted on, each timer, and each deadline owed once and met. The last ones
 are for a spec whose rules hold because nothing ever happens. -/
 
 namespace Tazuna.Explore
@@ -18,8 +19,7 @@ inductive Aim where
   | says (topic kind : Nat)
   /-- an input that hears a message of this kind, and something happens -/
   | acts (hear kind : Nat)
-  /-- a deadline of another party, by its number among the others -/
-  | othersMeet (party deadline : Nat)
+  | fires (timer : Nat)
   | meets (deadline : Nat)
   | meetsOwn (deadline : Nat)
   deriving DecidableEq, Repr
@@ -128,45 +128,29 @@ private def canAct {ts : Topics} {data event : Ty} (h : Hear ts data event) (k :
 variable {ts : Topics}
 
 /-- What a run of the service can show. -/
-def shows (s : Service ts) (others : List (Party ts)) : List Aim :=
+def shows (s : Service ts) : List Aim :=
   s.commands.zipIdx.flatMap (fun (c, i) =>
     (if accepted c then [.accepts i] else []) ++ (refusals c).map (.refuses i)) ++
   (List.range (kindsOf s.event)).map .event ++
   s.outputs.flatMap (fun o => (List.range (kindsOf (ts.message o.topic))).map (.says o.topic)) ++
   s.hears.zipIdx.flatMap (fun (h, i) => ((List.range (kindsOf (ts.message h.topic))).filter (canAct h)).map (.acts i)) ++
-  (List.range s.deadlines.length).map .meets ++ (List.range s.ownDeadlines.length).map .meetsOwn ++
-  others.zipIdx.flatMap fun (p, i) => (List.range p.deadlines.length).map (.othersMeet i)
+  (List.range s.timers.length).map .fires ++
+  (List.range s.deadlines.length).map .meets ++ (List.range s.ownDeadlines.length).map .meetsOwn
 
-/-- Every rule of the service. -/
-def rules (s : Service ts) : List Target :=
-  s.outputs.flatMap (fun o => o.promises.map fun r => .promise (ts.get o.topic).name r.name) ++
-  s.commands.flatMap (fun c => c.ensures.map fun r => .ensures c.name r.name) ++
-  s.always.map (.always ·.name) ++ s.deadlines.map (.deadline ·.name) ++ s.ownDeadlines.map (.deadline ·.name) ++
-  (s.timers.filter isLimited).map (.rowTooLate ·.name) ++
-  (if s.timers.any isLimited then [.timeStands] else [])
-
-private def kindText (t : Ty) (k : Nat) : String := (kindName t k).elim "" ("." ++ ·)
-
-/-- What a person calls it. The parts of an aim that the service does not have are left out. -/
-def Aim.text (s : Service ts) (others : List (Party ts)) : Aim → String
-  | .breaks what => match what with
-    | .promise topic rule => s!"promise {topic}.{rule}"
-    | .ensures command rule => s!"ensures {command}.{rule}"
-    | .always rule => s!"always {rule}"
-    | .deadline rule => s!"deadline {rule}"
-    | .rowTooLate timer => s!"{timer} is too late"
-    | .timeStands => "time can go on"
-  | .accepts c => s!"answer {command c}: Ok"
-  | .refuses c why => s!"answer {command c}: Error({((s.commands[c]?).bind fun c => kindName c.refusal why).elim "" id})"
-  | .event k => s!"event {(kindName s.event k).elim "" id}"
-  | .says t k => s!"message {topic t k}"
-  | .acts h k => s!"acts on {(s.hears[h]?).elim "" fun h => topic h.topic k}"
-  | .othersMeet p d => (others[p]?).elim "" fun p => s!"deadline {p.name}.{(p.deadlines[d]?).elim "" (·.name)} is met"
-  | .meets d => s!"deadline {(s.deadlines[d]?).elim "" (·.name)} is met"
-  | .meetsOwn d => s!"deadline {(s.ownDeadlines[d]?).elim "" (·.name)} is met"
+/-- What it is called: a rule by its name, and what can happen by where it stands in the service and its constructor. -/
+def Aim.parts (s : Service ts) (a : Aim) : Parts := match a with
+  | .breaks what => ruleOf s what
+  | .accepts c => at_ "on_command" ((s.commands[c]?).map (·.name)) ["Ok"]
+  | .refuses c why => at_ "on_command" ((s.commands[c]?).map (·.name)) ("Error" :: ((s.commands[c]?).bind fun c => kindName c.refusal why).toList)
+  | .event k => [s.name, "events"] ++ (kindName s.event k).toList
+  | .says t k => [s.name, "messages"] ++ topic t k
+  | .acts h k => at_ "on_message" ((s.hears[h]?).map (·.name)) (((s.hears[h]?).bind fun h => kindName (ts.message h.topic) k).toList)
+  | .fires t => at_ "on_timer" ((s.timers[t]?).map (·.name)) []
+  | .meets d => at_ "met" ((s.deadlines[d]?).map (·.name)) []
+  | .meetsOwn d => at_ "met" ((s.ownDeadlines[d]?).map (·.name)) []
 where
-  command (c : Nat) : String := (s.commands[c]?).elim "" (·.name)
-  topic (t k : Nat) : String := (ts[t]?).elim "" fun t => t.name ++ kindText t.message k
+  at_ (place : String) (name : Option String) (rest : Parts) : Parts := s.name :: place :: name.toList ++ rest
+  topic (t k : Nat) : Parts := (ts[t]?).elim [] fun t => t.name :: (kindName t.message k).toList
 
 /-! ## What a turn shows -/
 
@@ -183,6 +167,7 @@ def Act.showsBy {s : Service ts} (v : View ts) (a : Act s) (out : Outcome) (says
     | .command c _, .refused why => [.refuses c (ctorOf why)]
     | .command c _, .done _ => [.accepts c]
     | .hear h key, .done (_ :: _) => (v.find key).toList.map fun e => .acts h (ctorOf e.message)
+    | .fire t _, .done _ => [.fires t]
     | _, _ => []) ++
   out.events.map (.event <| ctorOf ·) ++ says.map fun (t, m) => .says t (ctorOf m)
 
@@ -198,7 +183,6 @@ def Turn.shows {s : Service ts} {others : List (Party ts)} (v : View ts) : Turn 
       let after := match d.after with
         | none => v.events
         | some t => v.on t
-      if met d.due d.done after v.ownPast v.now n then some (.meetsOwn i) else none) ++
-    others.zipIdx.flatMap fun (p, i) => metAmong p.deadlines v.toShared n (.othersMeet i)
+      if met d.due d.done after v.ownPast v.now n then some (.meetsOwn i) else none)
 
 end Tazuna.Explore

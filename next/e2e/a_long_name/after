@@ -1,0 +1,2 @@
+# Refused before anything is asked or written.
+[ ! -e examples/generated ]

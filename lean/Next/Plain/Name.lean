@@ -9,19 +9,27 @@ namespace Tazuna.Plain
 open Tazuna.Core Tazuna.Trace
 
 private def isGeneral (ctor : String) : Bool :=
-  isTuple ctor || ["Ok", "Error", "Some", "None", "Ask", "Nil"].contains ctor
+  isTuple ctor || ["Ok", "Error", "Some", "None", "Ask", "Row", "Nil"].contains ctor
 
 private def lowerWords (s : String) : String :=
   String.ofList (s.toList.zipIdx.flatMap fun (c, i) => if c.isUpper then (if i = 0 then [c.toLower] else ['_', c.toLower]) else [c])
-
-private def wordOf (near : String) (label : Option String) : String :=
-  label.elim near fun l => if l == "id" then near else l
 
 /-- The key of a row is the id of what stands there, in most tables. No label has a space, so it is told apart from
 an id that is labelled so. -/
 private def keyWord (near : String) : Ty → String
   | .data name _ => (if isGeneral name then near else lowerWords name) ++ " key"
   | _ => near ++ " key"
+
+/-- The word for a field of this constructor, from its label. The labels of an `Ask` and of a `Row` are the language's and
+say nothing of an id: what is asked with has none, and the parts of a row are called as in their table. `rest` are the
+fields after it. -/
+private def wordOf (ctor near : String) (label : Option String) (rest : Fields) : String :=
+  match ctor, label, rest with
+  | "Ask", some "who", _ => "caller"
+  | "Ask", some "what", _ => "id"
+  | "Row", some "key", .cons _ value _ => keyWord near value
+  | "Row", some "value", _ | _, some "id", _ | _, none, _ => near
+  | _, some l, _ => l
 
 /-- Says little of what an id is: the key of a table, or an ask that is an id and no more. -/
 def isVague (word : String) : Bool := word.endsWith " key" || word == "id"
@@ -39,12 +47,12 @@ def atoms (near : String) : Ty → Val → List (String × Atom × Val)
 
 private def atomsCtor (near : String) : Ctors → Nat → List Val → List (String × Atom × Val)
   | .nil, _, _ => []
-  | .cons name fs _, 0, xs => atomsFields (if isGeneral name then near else lowerWords name) fs xs
+  | .cons name fs _, 0, xs => atomsFields name (if isGeneral name then near else lowerWords name) fs xs
   | .cons _ _ r, k + 1, xs => atomsCtor near r k xs
   termination_by cs _ _ => sizeOf cs
 
-private def atomsFields (near : String) : Fields → List Val → List (String × Atom × Val)
-  | .cons label t r, x :: xs => atoms (wordOf near label) t x ++ atomsFields near r xs
+private def atomsFields (ctor near : String) : Fields → List Val → List (String × Atom × Val)
+  | .cons label t r, x :: xs => atoms (wordOf ctor near label r) t x ++ atomsFields ctor near r xs
   | _, _ => []
   termination_by fs _ => sizeOf fs
 
@@ -64,12 +72,12 @@ def mapAtoms (f : String → Atom → Val → Val) (near : String) : Ty → Val 
 
 private def mapCtor (f : String → Atom → Val → Val) (near : String) : Ctors → Nat → List Val → List Val
   | .nil, _, xs => xs
-  | .cons name fs _, 0, xs => mapFields f (if isGeneral name then near else lowerWords name) fs xs
+  | .cons name fs _, 0, xs => mapFields f name (if isGeneral name then near else lowerWords name) fs xs
   | .cons _ _ r, k + 1, xs => mapCtor f near r k xs
   termination_by cs _ _ => sizeOf cs
 
-private def mapFields (f : String → Atom → Val → Val) (near : String) : Fields → List Val → List Val
-  | .cons label t r, x :: xs => mapAtoms f (wordOf near label) t x :: mapFields f near r xs
+private def mapFields (f : String → Atom → Val → Val) (ctor near : String) : Fields → List Val → List Val
+  | .cons label t r, x :: xs => mapAtoms f (wordOf ctor near label r) t x :: mapFields f ctor near r xs
   | _, xs => xs
   termination_by fs _ => sizeOf fs
 

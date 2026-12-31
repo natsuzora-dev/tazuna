@@ -7,20 +7,22 @@
 # again on a package's first build, which does, so a test would fail whenever the network did. It has no src/: a test
 # copies the package's files beside a spec's src/ (`cp -R <directory>/. <spec directory>`), where `gleam build` then
 # compiles only the spec, as the dependencies are already built.
-# Usage: test/spec-package <directory> (after gleam/ has built, so gleam/build/packages holds the locked versions)
+# Usage: test/spec-package <directory> [<package>], where <package> is gleam, or next/gleam for 0.10.0 (after it has
+# built, so its build/packages holds the locked versions)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$1
-toml=$root/gleam/gleam.toml
+package=$root/${2:-gleam}
+toml=$package/gleam.toml
 section() { sed -n "/^\[$1\]$/,/^\[/s/^\([a-z_]*\) = .*/\1/p" "$toml"; }
-version=$("$root/scripts/toolchain" version)
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$toml")
 needs=$(section dependencies | sort | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')
 mkdir -p "$dir/src" "$dir/build/packages/tazuna"
 printf '%s\n' 'name = "spec"' 'version = "1.0.0"' '' '[dependencies]' \
   'gleam_stdlib = ">= 1.0.0 and < 2.0.0"' "tazuna = \"$version\"" >"$dir/gleam.toml"
 {
   echo 'packages = ['
-  grep '^  { name = ' "$root/gleam/manifest.toml" | grep -vF "$(section dev-dependencies | sed 's/.*/{ name = "&"/')"
+  grep '^  { name = ' "$package/manifest.toml" | grep -vF "$(section dev-dependencies | sed 's/.*/{ name = "&"/')"
   # gleam checks a package's checksum only when it downloads it.
   echo "  { name = \"tazuna\", version = \"$version\", build_tools = [\"gleam\"], requirements = [$needs], otp_app = \"tazuna\", source = \"hex\", outer_checksum = \"00\" },"
   echo ']'
@@ -31,9 +33,11 @@ printf '%s\n' 'name = "spec"' 'version = "1.0.0"' '' '[dependencies]' \
 } >"$dir/manifest.toml"
 locked=$(sed -n 's/^  { name = "\([^"]*\)", version = "\([^"]*\)".*/\1 = "\2"/p' "$dir/manifest.toml")
 for name in $(printf '%s\n' "$locked" | sed 's/ .*//'); do
-  [ "$name" = tazuna ] || cp -R "$root/gleam/build/packages/$name" "$dir/build/packages/"
+  [ "$name" = tazuna ] || cp -R "$package/build/packages/$name" "$dir/build/packages/"
 done
-cp -R "$root/gleam/gleam.toml" "$root/gleam/src" "$root/gleam/priv" "$dir/build/packages/tazuna/"
+for part in gleam.toml src priv; do
+  [ ! -e "$package/$part" ] || cp -R "$package/$part" "$dir/build/packages/tazuna/"
+done
 printf '%s\n' '[packages]' "$locked" '' '[git]' >"$dir/build/packages/packages.toml"
 out=$(cd "$dir" && gleam build 2>&1) || { printf '%s\n' "$out"; exit 1; }
 rmdir "$dir/src"

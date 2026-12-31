@@ -2,7 +2,6 @@
 ////
 ////     gleam run -m read -- build/specs.jsonl specs/charge/spec ..
 
-import gleam/io
 import gleam/list
 import gleam/string
 import simplifile
@@ -20,16 +19,13 @@ fn text(of: Charlist) -> String
 pub fn main() -> Nil {
   let assert [out, ..roots] = list.map(arguments(), text)
   let find = project.find(["src", "test", "dev", "../wrong/src"])
-  let lines =
-    list.filter_map(roots, fn(root) {
+  let programs =
+    list.map(roots, fn(root) {
       case syntax.read(find, root) {
-        Ok(program) -> Ok(program <> "\n")
-        Error(findings) -> {
-          io.println_error(root <> ": " <> string.inspect(findings))
-          Error(Nil)
-        }
+        Ok(program) -> program <> "\n"
+        Error(findings) -> panic as { root <> ": " <> string.inspect(findings) }
       }
     })
-  let assert Ok(Nil) = simplifile.write(out, string.concat(lines))
+  let assert Ok(Nil) = simplifile.write(out, string.concat(programs))
   Nil
 }

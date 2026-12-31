@@ -1,0 +1,21 @@
+3 chek
+3 check
+3 
+3 check a b
+3 verify
+3 check specs/to_do/spec --jobs 3
+3 check nothing
+3 prove specs/to_do/spec --jobs
+3 prove specs/to_do/spec --jobs 0
+3 prove specs/to_do/spec --jobs 2 --jobs 3
+3 prove specs/to_do/spec --only todo
+3 explore specs/to_do/spec
+3 explore specs/to_do/spec --model large
+3 explore specs/to_do/spec --model small --only todo.always.no_title_is_emty
+3 explore specs/to_do/spec --model small --only todo.alw
+3 generate specs/to_do/spec --model small --seed 18446744073709551616
+3 verify specs/to_do/spec
+3 verify specs/to_do/spec nowhere
+3 verify specs/to_do/spec src
+3 explain Rule.hold
+3 explain a b

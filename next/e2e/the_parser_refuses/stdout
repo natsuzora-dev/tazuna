@@ -1,0 +1,1 @@
+{"kind":"Restricted.unreadSyntax","file":"src/m.gleam","line":4,"column":27,"message":"tazuna's parser does not read this code, though Gleam does. Write it in another way, as older Gleam takes it."}

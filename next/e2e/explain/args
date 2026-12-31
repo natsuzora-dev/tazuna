@@ -1,0 +1,11 @@
+explain Rule.holds
+explain Rule.holdsIf
+explain Rule.undecided
+explain Rule.violated
+explain External.assumed
+explain Explore.tried
+explain Generate.written
+explain Verify.passed
+explain Illegal.startBreaks
+explain Internal.error
+explain Explain.kind

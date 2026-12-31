@@ -67,6 +67,9 @@ inductive Unfit where
   | startBreaks (service : String) (what : Target)
   /-- One name for two things that a verdict names: nobody could tell which of them was proved. -/
   | sameName (what : Within) (name : String)
+  /-- Two constructors that differ in capital letters only. What can happen is named by them, and each such name is a
+  file, which some disks could not tell apart. -/
+  | alikeName (what : Within) (one other : String)
   deriving DecidableEq, Repr
 
 private def twice : List String → List String
@@ -79,6 +82,14 @@ private def topicsTwice (ts : Topics) (on : List ts.One) : List String :=
   (List.finRange ts.length).filterMap fun t => if on.count t > 1 then some (ts.get t).name else none
 
 private def sameNames (what : Within) (names : List String) : List Unfit := (twice names).map (.sameName what)
+
+private def alikeNames (what : Within) : Ty → List Unfit
+  | .data _ cs =>
+    let rec go : List String → List Unfit
+      | [] => []
+      | n :: ns => ((ns.filter (·.toLower == n.toLower)).map (.alikeName what n)) ++ go ns
+    go cs.names
+  | _ => []
 
 private def unfitParty (p : Party ts) : List Unfit :=
   p.sends.flatMap fun (s : Sends ts) =>
@@ -97,14 +108,15 @@ def unfitService (s : Service ts) : List Unfit :=
     s.timers.map (·.name)) ++
   sameNames (.always s.name) (s.always.map (·.name)) ++
   sameNames (.deadlines s.name) (s.deadlines.map (·.name) ++ s.ownDeadlines.map (·.name)) ++
-  s.commands.flatMap (fun c => sameNames (.ensures s.name c.name) (c.ensures.map (·.name)))
+  s.commands.flatMap (fun c => sameNames (.ensures s.name c.name) (c.ensures.map (·.name))) ++
+  alikeNames (.event s.name) s.event ++ s.commands.flatMap fun c => alikeNames (.asks s.name c.name) c.refusal
 
 /-- All that is wrong with a spec before any question is asked. -/
 def unfit (spec : Spec) : List Unfit :=
   let parties := spec.parties
   (topicsTwice spec.topics (parties.flatMap fun p => p.sends.map (·.topic))).map .twoSenders ++
   (spec.topics.filter (·.message.hasFresh)).map (fun t => .keepsStep (.message t.name)) ++
-  sameNames .topics (spec.topics.map (·.name)) ++ sameNames .parties (parties.map (·.name)) ++
+  sameNames .topics (spec.topics.map (·.name)) ++ spec.topics.flatMap (fun t => alikeNames (.message t.name) t.message) ++ sameNames .parties (parties.map (·.name)) ++
   parties.flatMap unfitParty ++ spec.externals.flatMap (fun x =>
     sameNames (.deadlines x.name) (x.deadlines.map (·.name))) ++
   spec.services.flatMap unfitService
@@ -116,6 +128,6 @@ theorem delays_of_fit {spec : Spec} (h : unfit spec = []) {s : Service spec.topi
   have := (List.append_eq_nil_iff.1 h).2
   have := List.flatMap_eq_nil_iff.1 this s hs
   simp only [unfitService, List.append_eq_nil_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff] at this
-  exact this.1.1.1.1.1.1.2 i hi (by rw [h0]; rfl)
+  exact this.1.1.1.1.1.1.1.1.2 i hi (by rw [h0]; rfl)
 
 end Tazuna.Meaning

@@ -27,6 +27,7 @@ Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
 # The engine of 0.10.0. A reader who wants only what a spec means reads Core and Meaning: they see nothing else.
 # Of the engine that it replaces it takes only modules that know nothing of either, and only where a row says so.
 next_layers='
+Version Linter
 Z3     Linter Sha256 Toolchain
 Gleam  Linter
 Core   Linter Gleam
@@ -34,16 +35,21 @@ Meaning Core
 Smt    Gleam
 Ask    Core Smt
 Questions Core Meaning Ask
-Prove  Ask Core Smt Gleam Questions Meaning Trace Plain
+Say    Core Meaning Trace
+Prove  Ask Core Smt Gleam Questions Meaning Trace Plain Say
 Keep   Core Smt Ask Questions Prove Z3 Sha256 Dir Version
 Syntax Linter
 Check  Syntax Core Meaning Gleam
 Change Core
 Trace  Core Gleam
 Plain  Core Trace
-Verify Core Meaning Change Trace
-Explore Core Meaning Gleam Trace Verify Plain
-All    Plain Core Meaning Smt Ask Questions Prove Z3 Keep Gleam Syntax Check Verify Explore
+Verify Core Meaning Change Trace Say
+Explore Core Meaning Gleam Trace Verify Plain Say
+Kinds  Say Check Prove Verify Explore
+Lines  Kinds Explore Questions
+CommandLine Linter
+Commands CommandLine Lines Prove Keep Dir Version
+All    Plain Core Meaning Smt Ask Questions Prove Z3 Keep Gleam Syntax Check Verify Explore Say Commands
 Axioms All Trust
 '
 

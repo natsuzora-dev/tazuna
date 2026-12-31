@@ -34,18 +34,6 @@ def tinyOnes : Suite :=
     (Small.cases.filter (·.must == m)).map fun c => (c.question.move, c.question.rule)
   .byHand (Small.cases.map (·.question)) (named .break) (named .giveUp)
 
-def told : Target → String
-  | .promise topic rule => s!"promise {topic}.{rule}"
-  | .ensures command rule => s!"ensures {command}.{rule}"
-  | .always rule => s!"always {rule}"
-  | .deadline rule => s!"deadline {rule}"
-  | .rowTooLate timer => s!"{timer} is too late"
-  | .timeStands => "time can go on"
-
-def ruleName (spec : Core.Spec) (r : RuleOf) : String :=
-  let who := (Questions.everyone spec).find? (·.who == r.who)
-  s!"{who.elim "nobody" (·.party.name)}: {told r.target}"
-
 /-- The specs that `next/gleam/dev/tries.gleam` wrote, each on a line with the rules that have to break. -/
 def fromText (path : String) : IO (List (String × (Unit → Suite))) := do
   ((← IO.FS.readFile path).splitOn "\n").filter (!·.isEmpty) |>.mapM fun line => do
@@ -62,7 +50,7 @@ open Tazuna.Meaning in
 /-- What a start breaks is refused by `Check`, so no text comes to this. -/
 def alwaysATask : Suite :=
   let tasks := Core.Term.op (.tableSize .id ToDo.Task rfl) (Core.Term.args1 (ToDo.tasksOf .v0))
-  let breaks := ["todo: always there_is_a_task"]
+  let breaks := ["todo.always.there_is_a_task"]
   .spec (atStart := breaks) (breaks := breaks) (rests := [])
     { ToDo.spec with services := [{ ToDo.service with
         data := ToDo.Data, event := ToDo.Event
@@ -104,14 +92,14 @@ def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.h
 
 /-- An open answer, and what in it is not as it has to be: the move, played, has to break the rule. -/
 def showIn (spec : Core.Spec) (large : Bool) (rule : String) (a : Answered) : List String × List String := match a.how with
-  | .open e _ => match a.shown spec with
-    | none => ([], [s!"NOT SHOWN {a.q.move}: {rule}"])
-    | some x =>
-      let how := match a.q.cause with | .answers p => noMessage p | _ => "open"
-      ((s!"  {a.q.move}: {rule}: {how}" :: (if large then (showState a.q.us e).map ("      was " ++ ·) else []) ++
-        (x.state :: x.move.toList ++ x.does).map ("      " ++ ·.text)) ++
-        (if x.missed.isEmpty then [] else [s!"      not done: {", ".intercalate x.missed}"]),
-        if x.breaks then [] else [s!"NOT BROKEN as it is played: {a.q.move}: {rule}"])
+  | .open e h =>
+    let was := if large then (showState a.q.us e).map ("      was " ++ ·) else []
+    let said (what : String) (step : List (String × Trace.Json)) : List String :=
+      s!"  {a.q.move}: {rule}: {what}" :: was ++ step.map fun (k, v) => s!"      {k} {v.text}"
+    match shown spec a.q (small ⟨e, h⟩).1 with
+    | .broken x => (said "open" (x.write _), [])
+    | .noMessage x => (said "no message was found" (x.write _), [])
+    | .wrong => ([], [s!"NOT BROKEN as it is played: {a.q.move}: {rule}"])
   | .gaveUp why => ([s!"  {a.q.move}: {rule}: {why.text}"], [])
   | .proved => ([], [])
 
@@ -125,7 +113,7 @@ def Suite.run (c : Crew) (premises large : Bool) (beside : Nat) :
     Suite → IO (List (List Settled) × (RuleOf → String) × List String × List String)
   | .spec of breaks atStart rests => do
       let (judged, rounds) ← Keep.runPlan c (whole of)
-      let name := ruleName of
+      let name := fun (r : RuleOf) => (r.parts of).text
       let mut says := []
       let mut wrong := []
       let mut broken := []
@@ -159,7 +147,7 @@ def Suite.run (c : Crew) (premises large : Bool) (beside : Nat) :
         let q := Stock.beside q beside
         ({ cause := .command q.move, rule := ⟨.service 0, .always q.rule⟩, later := fun _ => q.goal
            basis := { us := q.us, given := .mk fun _ => q.premises.map fun p => ⟨none, fun _ => p⟩ } } : Questions.Question)
-      let name := fun (r : RuleOf) => match r.target with | .always n => n | t => told t
+      let name := fun (r : RuleOf) => match r.target with | .always n => n | t => (t.parts "" []).text
       let as ← Keep.answers c qs
       let mut says := []
       let mut wrong := []

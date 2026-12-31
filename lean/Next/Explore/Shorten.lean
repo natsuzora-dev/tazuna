@@ -27,7 +27,7 @@ private def without (turns : List (Turn s others)) (i n : Nat) : List (Turn s ot
   let step (k : Int) : Int := if k < first then k else if k < first + count then -1 else k - count
   before ++ (turns.drop (i + n)).map (Turn.map id step)
 
-/-- The last turn of the run is the first to show this, and nothing breaks before it. -/
+/-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
 def reaches (now : Int) (aim : Aim) (turns : List (Turn s others)) : Bool := match turns.getLast? with
   | none => false
   | some last =>
@@ -35,10 +35,11 @@ def reaches (now : Int) (aim : Aim) (turns : List (Turn s others)) : Bool := mat
     | none => false
     | some v => (match aim with
       | .breaks what => what ∈ brokenBy s others now turns.dropLast last
-      | aim => (next v last).isSome && (Turn.shows v last).contains aim && (broken_ v last).isEmpty) &&
+      | aim => (next v last).isSome && (Turn.shows v last).contains aim) &&
       (runFrom s others now turns.dropLast).any (·.mine.isEmpty)
-where
-  broken_ (v : View ts) (t : Turn s others) : List Target := (t.play v).elim [] (·.mine)
+
+/-- Nothing is broken in it. -/
+def isClean (now : Int) (turns : List (Turn s others)) : Bool := (runFrom s others now turns).any (·.mine.isEmpty)
 
 /-! ## Smaller values -/
 
@@ -130,7 +131,8 @@ private def drops (good : List (Turn s others) → Bool) (run : List (Turn s oth
 
 /-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
 def shorten (now : Int) (aim : Aim) (run : List (Turn s others)) : List (Turn s others) := Id.run do
-  let good := reaches now aim
+  let clean := isClean now run
+  let good := fun turns => reaches now aim turns && (!clean || isClean now turns)
   let mut run := run
   -- the waits before a last one stay apart where it is the one that breaks a rule
   let whole := match aim with

@@ -1,3 +1,4 @@
+import Next.Say.Step
 import Next.Verify.Match
 import Next.Verify.Judge
 
@@ -7,25 +8,38 @@ fit and leave different data, all of them go on: the trace passes where one of t
 
 namespace Tazuna.Verify
 
-open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Change
+open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Change Tazuna.Say
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
+/-- What had to happen by an instant and did not, and the rule that says so. -/
+structure TooLate where
+  rule : Parts
+  late : Late
+
 /-- What only the spec shows. -/
 inductive Differs where
-  /-- `missing` had to come out and did not, `extra` came out and had not to. -/
-  | outs (missing extra : List OutLine)
+  /-- What had to come out and did not, and what came out and had not to. -/
+  | outs (onlyInSpec onlyInTrace : List OutLine)
   /-- The timer has no such row, or the row is due only then. -/
   | timerNotDue (due : Option Int)
   /-- The clock went past the last instant at which these had to happen. -/
-  | late (timers : List (String × Json × Int)) (messages : List (String × Int))
+  | late (what : List TooLate)
   /-- The spec cannot take this line now. -/
   | notPossible
 
+/-- An `in` line, and the time before it. -/
+structure At where
+  line : Nat
+  now : Int
+  input : InLine
+
+def At.of (now : Int) (i : Item) : At := ⟨i.line, now, i.what⟩
+
 inductive Stop where
   | bad (line : Nat) (why : Bad)
-  | differs (line : Nat) (why : Differs)
-  | broken (line : Nat) (rules : List Target)
+  | differs (at_ : At) (why : Differs)
+  | broken (at_ : At) (rules : List Target) (late : List TooLate)
   /-- The search for names gave up before this line. -/
   | undecided (line : Nat)
 
@@ -69,7 +83,7 @@ def normal (r : Reader) (ident : Ident → Json) (event : Ty) (want : Option Wan
   let again (what : String) (t : Ty) (j : Json) : Except Bad Json := (readAt r.made what t j).map (writeVal ident t)
   match o, want with
   | .event j, _ => (again "an event" event j).map .event
-  | .message topic j, _ => (named "topic" topic (place? Topic.name ts topic)).bind fun t =>
+  | .message topic j, _ => (named "topic of this spec" topic (place? Topic.name ts topic)).bind fun t =>
       (again s!"a message on `{topic}`" (ts.message t) j).map (.message topic)
   | .response to (.resolved j), some (.resolved t _) => (again "the result" t j).map fun j => .response to (.resolved j)
   | .response to (.rejected j), some (.rejected t _) => (again "the rejection" t j).map fun j => .response to (.rejected j)
@@ -77,7 +91,7 @@ def normal (r : Reader) (ident : Ident → Json) (event : Ty) (want : Option Wan
 
 /-- Why the lines do not fit. New ids are alike here, so that a pair which differs only in them is not told,
 unless nothing else differs. -/
-def whyNot {event : Ty} (n : Names) (line : Nat) (e : Expected ts event) (outs : List (Nat × OutLine)) : Stop :=
+def whyNot {event : Ty} (n : Names) (at_ : At) (e : Expected ts event) (outs : List (Nat × OutLine)) : Stop :=
   let r := Reader.of n (outs.map fun o => (Line.out o.2).write)
   let blank : Ident → Json
     | .made step label => match n.names[(step, label)]? with
@@ -99,11 +113,11 @@ def whyNot {event : Ty} (n : Names) (line : Nat) (e : Expected ts event) (outs :
         if i < b.length then (kept, b.eraseIdx i) else (x.1 :: kept, b))
         (([], b.map (·.2)) : List OutLine × List String)).1.reverse
     match less a b, less b a with
-    | [], [] => .differs line (.outs (a.map (·.1)) (b.map (·.1)))
-    | missing, extra => .differs line (.outs missing extra)
+    | [], [] => .differs at_ (.outs (a.map (·.1)) (b.map (·.1)))
+    | missing, extra => .differs at_ (.outs missing extra)
 
 /-- The ways to name the new ids of a step with which the `out` lines are what the spec does. -/
-def fits (n : Names) (i : Item) (e : Expected ts s.event) (data : Unit → Val) : Except Stop (List n.More × Bool) :=
+def fits (n : Names) (now : Int) (i : Item) (e : Expected ts s.event) (data : Unit → Val) : Except Stop (List n.More × Bool) :=
   let outs := i.outs.map (·.2)
   let events := eventsOf outs
   let whys := match replies outs, e.reply with
@@ -114,30 +128,33 @@ def fits (n : Names) (i : Item) (e : Expected ts s.event) (data : Unit → Val) 
     (events.map (s.event, ·) ++ (whys.map fun (t, _, j) => (t, j)).toList))
   let spec := e.events.map (s.event, ·) ++ (whys.map fun (t, v, _) => (t, v)).toList
   match trace with
-  | .error _ => .error (whyNot n i.line e i.outs)
+  | .error _ => .error (whyNot n (.of now i) e i.outs)
   | .ok trace =>
     let w := ways n r trace spec fun _ => (s.data, data ())
     match w.ways.filter fun m => answers m.1.made e outs with
-    | [] => .error (if w.gaveUp then .undecided i.line else whyNot n i.line e i.outs)
+    | [] => .error (if w.gaveUp then .undecided i.line else whyNot n (.of now i) e i.outs)
     | ns => .ok (ns, w.gaveUp)
 
 /-! ## One line -/
 
+/-- As the trace names things. What it gives no name is told by what it is. -/
+def Way.calls (w : Way s others) : Calls ts :=
+  let ident := w.names.show (Reader.of w.names [])
+  let ids := w.seen.toList
+  { ident
+    message := fun e => (ids.find? (·.2 == e.key)).elim (writeVal ident (ts.message e.topic) e.message) fun x => .str x.1
+    event := fun _ e => writeVal ident s.event e.message }
+
 /-- What was late when the clock went on by `n`. -/
 def whyLate (w : Way s others) (n : Nat) : Differs :=
-  let r := Reader.of w.names []
-  let ids := w.seen.toList
-  .late (s.timers.flatMap fun t => match t.lateBy with
-      | .noLimit => []
-      | .atMost ms => (dueRows t w.view.data).filterMap fun row =>
-          if row.time + ms < w.view.now + n then some (t.name, writeVal (w.names.show r) t.key row.key, row.time + ms)
-          else none)
-    (s.hears.flatMap fun h => match h.lateBy with
-      | .noLimit => []
-      | .atMost ms => w.view.sent.filterMap fun e =>
-          if e.topic == h.topic && !w.view.heard.contains e.key && e.time + ms < w.view.now + n then
-            (ids.find? (·.2 == e.key)).map fun x => (x.1, e.time + ms)
-          else none)
+  let until_ := w.view.now + n
+  .late ((openIn w.calls s w.view until_).filterMap fun (rule, of, last) => match last with
+    | some t => if t < until_ then some ⟨rule, of, t, ()⟩ else none
+    | none => none)
+
+/-- What was not done in time, for each of these rules that is about time. -/
+def Way.late (w : Way s others) (v' : View ts) (n : Nat) (rules : List Target) : List TooLate :=
+  rules.flatMap fun r => (lateIn w.calls s w.view v' n r).map (⟨ruleOf s r, ·⟩)
 
 def whyNotNow (w : Way s others) : Turn s others → Differs
   | .wait n => whyLate w n
@@ -152,7 +169,7 @@ def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s 
   | .own a =>
       if can w.view (.own a) then
         let v := after w.view (.own a)
-        match fits (s := s) w.names i e fun _ => v.data with
+        match fits (s := s) w.names w.view.now i e fun _ => v.data with
         | .error x => .error x
         | .ok (ns, gaveUp) =>
           let kept := w.kept.next (own_grows a)
@@ -160,13 +177,13 @@ def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s 
           if h : broken = [] then
             .ok (ns.map fun n => ⟨n.1, seen, v, kept, own_holds rules w.holds a
               (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h)⟩, gaveUp)
-          else .error (.broken i.line broken)
-      else .error (.differs i.line (whyNotNow w (.own a)))
+          else .error (.broken (.of w.view.now i) broken (w.late v 0 broken))
+      else .error (.differs (.of w.view.now i) (whyNotNow w (.own a)))
   | .other p ms =>
       let m : Move s := .other others[p] ms
       if can w.view m then
         let v := after w.view m
-        match fits (s := s) w.names i e fun _ => v.data with
+        match fits (s := s) w.names w.view.now i e fun _ => v.data with
         | .error x => .error x
         | .ok (ns, gaveUp) =>
           let kept := w.kept.next (other_grows (s := s) others[p] ms)
@@ -174,23 +191,23 @@ def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s 
           if h : broken = [] then
             .ok (ns.map fun n => ⟨n.1, seen, v, kept, other_holds rules w.holds others[p] ms
               (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h)⟩, gaveUp)
-          else .error (.broken i.line broken)
-      else .error (.differs i.line (whyNotNow w (.other p ms)))
+          else .error (.broken (.of w.view.now i) broken (w.late v 0 broken))
+      else .error (.differs (.of w.view.now i) (whyNotNow w (.other p ms)))
   | .wait n =>
       if mayWait s w.view n then
-        match fits (s := s) w.names i e fun _ => w.view.data with
+        match fits (s := s) w.names w.view.now i e fun _ => w.view.data with
         | .error x => .error x
         | .ok (ns, gaveUp) =>
           match brokenWait rules n w.view w.kept.val with
           | [] => .ok (ns.map fun m => ⟨m.1, seen, w.view.wait n, w.kept.wait n, w.holds⟩, gaveUp)
-          | broken => .error (.broken i.line broken)
-      else .error (.differs i.line (whyNotNow w (.wait n)))
+          | broken => .error (.broken (.of w.view.now i) broken (w.late (w.view.wait n) n broken))
+      else .error (.differs (.of w.view.now i) (whyNotNow w (.wait n)))
 
 /-- One line. The `Bool` says that there may be more ways. -/
 def Way.step (rules : Rules s others) (w : Way s others) (i : Item) : Except Stop (List (Way s others) × Bool) :=
   match meansOf w.names.made s others w.seen w.view i.what with
   | .error b => .error (.bad i.line b)
-  | .ok (none, e) => match fits (s := s) w.names i e fun _ => w.view.data with
+  | .ok (none, e) => match fits (s := s) w.names w.view.now i e fun _ => w.view.data with
       | .error x => .error x
       | .ok (ns, gaveUp) => .ok (ns.map fun n => { w with names := n.1 }, gaveUp)
   | .ok (some t, e) => w.take rules i t e
@@ -244,6 +261,8 @@ def followAll (s : Service ts) (others : List (Party ts)) (now : Int) (items : L
   let kept := Kept.of v
   match h : brokenStart rules v kept.val with
   | [] => follow rules false [⟨.none_, {}, v, kept, start_holds rules (by rw [← kept.val_eq]; exact h)⟩] items
-  | broken => some (.broken 1 broken)
+  | broken => some (match items with
+      | i :: _ => .broken (.of now i) broken []
+      | [] => .undecided 1)
 
 end Tazuna.Verify

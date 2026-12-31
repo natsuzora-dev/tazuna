@@ -1,0 +1,4 @@
+{"kind":"Internal.error","message":"the engine does not read what the launcher wrote: offset 2: unexpected end of input"}
+{"kind":"Illegal.noSpec","file":"m","line":1,"column":1,"message":"The module `m` has no function `spec`. Write one that returns the whole: `pub fn spec() -> tazuna.Spec`."}
+{"kind":"System.error","message":"no such file or directory (error code: 2)\n  file: nowhere.json"}
+{"kind":"Internal.error","message":"the launcher gave no program with a line about a spec"}

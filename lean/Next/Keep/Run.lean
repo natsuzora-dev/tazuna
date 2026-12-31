@@ -3,7 +3,7 @@ import Next.Keep.Store
 import Next.Prove.Plan
 import Next.Prove.Run
 import Next.Z3
-import Tazuna.Version
+import Next.Version
 
 /-! Runs a plan on several z3 at once. Each takes the next question that nobody has taken. A question that has the
 formulas of another waits for that one's answer. Which z3 is given a question, and which is done first, changes

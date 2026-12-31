@@ -23,7 +23,7 @@ inductive Bad where
   /-- The spec has no service of this name. -/
   | noService (name : String)
   | order (why : BadOrder)
-  /-- The service has nothing of this name: a command, a topic, a party that speaks, a timer. -/
+  /-- What is named so is none of these: a command of the service, a topic that a party sends on. -/
   | noSuch (kind name : String)
   | value (of_ why : String)
   /-- No `out` line has shown an id of this name yet. -/
@@ -94,7 +94,7 @@ def named (kind n : String) {α : Type} : Option α → Except Bad α
 def readAt (what : String) (t : Ty) (j : Json) : Except Bad Val := (readVal made t j).mapError (Bad.of what)
 
 def readSent (m : Sent) : Except Bad (ts.One × Val) :=
-  (named "topic" m.topic (place? Topic.name ts m.topic)).bind fun t =>
+  (named "topic of this spec" m.topic (place? Topic.name ts m.topic)).bind fun t =>
     (readAt made s!"message `{m.id}`" (ts.message t) m.value).map fun v => (t, v)
 
 /-- Which sent message a trace speaks of by this id. -/
@@ -124,22 +124,22 @@ query, nor by an ask that the service does not let in. -/
 def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : View ts) :
     InLine → Except Bad (Option (Turn s others) × Expected ts s.event)
   | .clock n => .ok (some (.wait n), {})
-  | .sent party _ ms => (named "party" party (place? Party.name others party)).bind fun p =>
+  | .sent party _ ms => (named "other party of this spec" party (place? Party.name others party)).bind fun p =>
       (mapOk (readSent made) ms).bind fun vs =>
         match vs.find? fun m => !others[p].sends.any (·.topic == m.1) with
         | some m => .error (.noSuch s!"topic that `{party}` sends on" (ts.get m.1).name)
         | none => .ok (some (.other p vs), {})
   | .arrival of_ => match seen[of_]? with
       | none => .error (.order (.arrivalNotSent of_))
-      | some key => (named "topic that the service hears" (ts.get key.1).name
+      | some key => (named "topic that this service hears" (ts.get key.1).name
           ((List.finRange s.hears.length).find? fun h => s.hears[h].topic == key.1)).map fun h =>
             let a : Act s := .hear h key
             (some (.own a), actOuts v a "")
-  | .timer name key => (named "timer" name (place? Timer.name s.timers name)).bind fun t =>
+  | .timer name key => (named "timer of this service" name (place? Timer.name s.timers name)).bind fun t =>
       (readAt made "the key" s.timers[t].key key).map fun k =>
         let a : Act s := .fire t k
         (some (.own a), actOuts v a "")
-  | .ask .command name id who what => (named "command" name (place? Command.name s.commands name)).bind fun c =>
+  | .ask .command name id who what => (named "command of this service" name (place? Command.name s.commands name)).bind fun c =>
       (readAt made "the caller" s.commands[c].caller who).bind fun who =>
         (readAt made "the payload" s.commands[c].payload what).map fun what =>
           let ask := Val.con 0 [who, what]
@@ -147,7 +147,7 @@ def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : Vi
             let a : Act s := .command c ask
             (some (.own a), actOuts v a id)
           else (none, { reply := some (id, turnedAway s.commands[c].allows s.commands[c].requires who what) })
-  | .ask .query name id who what => (named "query" name (place? Query.name s.queries name)).bind fun q =>
+  | .ask .query name id who what => (named "query of this service" name (place? Query.name s.queries name)).bind fun q =>
       (readAt made "the caller" s.queries[q].caller who).bind fun who =>
         (readAt made "the payload" s.queries[q].payload what).map fun what =>
           (none, { reply := some (id, match answer s.queries[q] v (.con 0 [who, what]) with

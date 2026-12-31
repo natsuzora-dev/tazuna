@@ -28,6 +28,8 @@ jobs:
       - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
       - run: test/stopped/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
       - run: test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
+      - run: next/fetch/check "$PWD/lean/.lake/build/bin/next-engine"
+      - run: next/stopped/check "$PWD/lean/.lake/build/bin/next-engine" "$PWD/next/gleam/build/dev"
 
   samples:
     runs-on: ubuntu-24.04

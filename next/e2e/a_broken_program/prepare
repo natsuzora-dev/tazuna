@@ -1,0 +1,2 @@
+echo '{' >broken.json
+echo '{"modules":[],"root":"m"}' >empty.json
