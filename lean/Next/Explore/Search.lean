@@ -22,15 +22,15 @@ structure Place (s : Service ts) (others : List (Party ts)) where
   uses : Nat := 0
 
 structure Search (s : Service ts) (others : List (Party ts)) where
-  known : Known
+  known : Tally
   places : Array (Place s others) := #[]
   placeOf : Std.HashMap UInt64 Nat := {}
   keeperOf : Std.HashMap Sight Nat := {}
-  reached : Array (Aim × List (Turn s others)) := #[]
+  reached : Array (Aim s × List (Turn s others)) := #[]
   /-- shown so far only by a turn that broke a rule -/
-  reachedBroken : Array (Aim × List (Turn s others)) := #[]
-  /-- how many walks there were when each was found -/
-  reachedAt : Array Nat := #[]
+  reachedBroken : Array (Aim s × List (Turn s others)) := #[]
+  /-- how many walks there were when the last of `reached` was found -/
+  reachedAt : Nat := 0
   walks : Nat := 0
   steps : Nat := 0
 
@@ -83,7 +83,7 @@ private def join (S : Search s others) (t : Trip s others) : Search s others :=
     else { S with reachedBroken := S.reachedBroken.push x }) S
   let S := t.nodes.foldl (fun S (n, xs) => xs.foldl (fun S x => keep S n x) S) S
   t.reached.foldl (fun S (x, path) => match S.reached.findIdx? (·.1 == x) with
-    | none => { S with reached := S.reached.push (x, path), reachedAt := S.reachedAt.push S.walks }
+    | none => { S with reached := S.reached.push (x, path), reachedAt := S.walks }
     | some _ => S) S
 
 /-- How long to look, counted in walks so that no clock decides what is found. -/
@@ -99,16 +99,16 @@ structure Effort where
   goOn : Nat := 3
 
 /-- How it was reached, best by a run that breaks nothing. -/
-def Search.path (S : Search s others) (a : Aim) : Option (List (Turn s others)) :=
+def Search.path (S : Search s others) (a : Aim s) : Option (List (Turn s others)) :=
   ((S.reached.find? (·.1 == a)).or (S.reachedBroken.find? (·.1 == a))).map (·.2)
 
-def search (S : Setting s others) (effort : Effort) (now : Int) (wanted : List Aim) (seed : UInt64) : Search s others := Id.run do
+def search (S : Setting s others) (effort : Effort) (now : Int) (wanted : List (Aim s)) (seed : UInt64) : Search s others := Id.run do
   let first := S.start now
   let count := S.kinds.size
   let mut found : Search s others := { known := { after := .replicate ((count + 1) * count) 0 } }
   -- Nothing is broken at the start: `Check` refuses such a spec.
   for x in sights s S.written first.view [] do found := keep found first x
-  while found.walks < max effort.walks (max (count * effort.walksForKind) ((found.reachedAt.back?).elim 0 (· * effort.goOn))) &&
+  while found.walks < max effort.walks (max (count * effort.walksForKind) (found.reachedAt * effort.goOn)) &&
       wanted.any (fun a => !found.reached.any (·.1 == a)) do
     let mut starts : Array (Node s others) := #[]
     for _ in [0:effort.round] do
@@ -117,7 +117,7 @@ def search (S : Setting s others) (effort : Effort) (now : Int) (wanted : List A
       found := next
     let known := found.known
     let reached := found.reached
-    let isWanted (a : Aim) : Bool := wanted.contains a && !reached.any (·.1 == a)
+    let isWanted (a : Aim s) : Bool := wanted.contains a && !reached.any (·.1 == a)
     let walks := found.walks
     let trips := starts.mapIdx fun i n => Task.spawn fun _ =>
       ((walk S known isWanted n effort.turns).run (seedOf seed (walks + i))).1

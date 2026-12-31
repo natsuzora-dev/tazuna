@@ -244,7 +244,7 @@ structure Did.Means (d : Did s ctx) (e : Env Run ctx) (v : View ts) (a : Act s) 
   st : run d.st e = v.value
   clock : d.clock.At e v.toShared
   arrives : match a with
-    | .hear _ key => ∃ x, d.arrives = some x ∧ x.topic = key.1 ∧ run x.step e = .n key.2.1 ∧ run x.nth e = .n key.2.2
+    | .arrival _ key => ∃ x, d.arrives = some x ∧ x.topic = key.1 ∧ run x.step e = .n key.2.1 ∧ run x.nth e = .n key.2.2
     | _ => d.arrives = none
   events : d.events.map (run · e) = (a.outcome v).events
 
@@ -291,7 +291,7 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
     have no : v.heard.contains x.key = true → False := fun hc => by
       have := known _ hc; change x.step < _ at this; omega
     cases a with
-    | hear i key =>
+    | arrival i key =>
       change (v.heard.insert key).contains x.key = true at hc
       rw [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at hc
       rcases hc with rfl | hc
@@ -303,7 +303,7 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
         omega
       · exact no hc
     | command => exact no hc
-    | fire => exact no hc
+    | timer => exact no hc
   rw [old]
   refine State.run_pastWhere hs fun x => ?_
   rw [Bool.eq_iff_iff]
@@ -311,7 +311,7 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
       v.heard.contains x.key = true := is_heard rfl
   have harr := h.arrives
   cases a with
-  | hear i key =>
+  | arrival i key =>
     obtain ⟨y, hy, ht, hs, hn⟩ := harr
     simp only [hy]
     change _ ↔ (v.heard.insert key).contains x.key = true
@@ -334,7 +334,7 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
       rintro rfl
       exact hx ht.symm
   | command => simp only [harr]; exact was
-  | fire => simp only [harr]; exact was
+  | timer => simp only [harr]; exact was
 
 /-- **What the rules of the service are given after the act.** -/
 theorem Did.Means.own (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)

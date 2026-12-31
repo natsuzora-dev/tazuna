@@ -11,7 +11,7 @@ namespace Tazuna.Prove
 open Tazuna.Core Tazuna.Ask Tazuna.Plain
 
 /-- A state that breaks the question. -/
-def Broken (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) := { e : Env Run us.tys // Breaks us ps g e }
+def BreakingState (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) := { e : Env Run us.tys // Breaks us ps g e }
 
 /-! ## Changes to a state -/
 
@@ -193,15 +193,15 @@ where
 
 variable {us : Unknowns} {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
 
-private def tried (e : Env Run us.tys) : Option (Broken us ps g) := (breaks? us ps g e).map fun h => ⟨e, h.down⟩
+private def tried (e : Env Run us.tys) : Option (BreakingState us ps g) := (breaks? us ps g e).map fun h => ⟨e, h.down⟩
 
 /-- The first of these that still breaks it. -/
-private def step (tries : Tries us) (e : Broken us ps g) : Option (Broken us ps g) := (tries e.1).findSome? tried
+private def step (tries : Tries us) (e : BreakingState us ps g) : Option (BreakingState us ps g) := (tries e.1).findSome? tried
 
-private def orSame (f : Env Run us.tys → Env Run us.tys) (e : Broken us ps g) : Broken us ps g := (tried (f e.1)).elim e id
+private def orSame (f : Env Run us.tys → Env Run us.tys) (e : BreakingState us ps g) : BreakingState us ps g := (tried (f e.1)).elim e id
 
 /-- As long as there is one, and whether there was. -/
-private def often (tries : Tries us) : Nat → Broken us ps g → Broken us ps g × Bool
+private def often (tries : Tries us) : Nat → BreakingState us ps g → BreakingState us ps g × Bool
   | 0, e => (e, false)
   | n + 1, e => (step tries e).elim (e, false) fun e => ((often tries n e).1, true)
 
@@ -216,7 +216,7 @@ private def fromOutside (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
     | i => i) us e
 
 /-- The state as small as these tries make it. Their number is bounded by how much there is in it. -/
-def small (e : Broken us ps g) : Broken us ps g := Id.run do
+def small (e : BreakingState us ps g) : BreakingState us ps g := Id.run do
   let counting : Int := 1000000000
   let mut e := orSame (counted counting us) (orSame (fromOutside us) e)
   for _ in [0:8] do

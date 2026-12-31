@@ -474,11 +474,15 @@ def breaks? (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bo
     some ⟨has_of_allBelong h.1, List.all_eq_true.1 h.2.1, h.2.2⟩
   else none
 
+/-- An answer that is no proof. -/
+inductive NoProof (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) where
+  | «open» (state : Env Run us.tys) (h : Breaks us ps g state)
+  | gaveUp (why : Why)
+
 inductive End (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) where
   /-- the solver says `unsat` with these picks -/
   | unsat
-  | «open» (state : Env Run us.tys) (h : Breaks us ps g state)
-  | gaveUp (why : Why)
+  | noProof (how : NoProof us ps g)
 
 /-- How much it took. -/
 structure Cost where
@@ -540,9 +544,9 @@ def next {C : Interp → Asn → Prop} (s : Search C) (T : Search.Things) : Opti
           if r.picks.isEmpty then none else some (Search.made r)
 
 def rounds : Nat → Search (All (us.question ps g)) → Talk (Ended us ps g)
-  | 0, s => return ended s (.gaveUp (.rounds limits.rounds))
+  | 0, s => return ended s (.noProof <| .gaveUp (.rounds limits.rounds))
   | fuel + 1, s => do
-      if s.picks.size > limits.picks then return ended s (.gaveUp (.things limits.picks))
+      if s.picks.size > limits.picks then return ended s (.noProof <| .gaveUp (.things limits.picks))
       let (s, v) ← verdict (s.guesses.length + 1) s
       match v with
       | some .unsat => return ended s .unsat
@@ -550,16 +554,16 @@ def rounds : Nat → Search (All (us.question ps g)) → Talk (Ended us ps g)
           let names := " ".intercalate (s.told.shown.toList.map fun i => s!"s{i}")
           let printed ← .ask (if names.isEmpty then "" else s!"(get-value ({names}))\n") .done
           let some vals := if names.isEmpty then some [] else values? printed
-            | return ended s (.gaveUp (.noAnswer limits.work))
+            | return ended s (.noProof <| .gaveUp (.noAnswer limits.work))
           let T := s.things vals
           let state := stateOf s.told.number T.found limits.items us
           match state.bind fun e =>
               (breaks? us ps g e).map fun h => (⟨e, h⟩ : Σ e, PLift (Breaks us ps g e)) with
-          | some ⟨e, h⟩ => return ended s (.open e h.down)
+          | some ⟨e, h⟩ => return ended s (.noProof <| .open e h.down)
           | none => match next s T with
             | some s' => rounds fuel s'
-            | none => return ended s (.gaveUp (if state.isSome then .unconfirmed else .items limits.items))
-      | _ => return ended s (.gaveUp (.noAnswer limits.work))
+            | none => return ended s (.noProof <| .gaveUp (if state.isSome then .unconfirmed else .items limits.items))
+      | _ => return ended s (.noProof <| .gaveUp (.noAnswer limits.work))
 where
   ended (s : Search (All (us.question ps g))) (how : End us ps g) : Ended us ps g :=
     ⟨how, s.said, ⟨s.rounds, s.picks.toList, s.work.graph.size⟩⟩
@@ -567,18 +571,16 @@ where
 /-- How a question ends. -/
 inductive Outcome where
   | proved
-  | «open» (state : Env Run us.tys) (h : Breaks us ps g state)
-  | gaveUp (why : Why)
+  | noProof (how : NoProof us ps g)
 
 /-- **The answer to a question**, as a function of what the solver says. -/
 def prove (said : Said (All (us.question ps g))) : Talk (Outcome us ps g × Cost) := do
   if said.clash then return (.proved, {})
   let e ← rounds limits us ps g limits.rounds (Search.start said)
   match e.how with
-  | .open state h => return (.open state h, e.cost)
-  | .gaveUp why => return (.gaveUp why, e.cost)
+  | .noProof how => return (.noProof how, e.cost)
   | .unsat =>
-    let no : Outcome us ps g := .gaveUp (.noAnswer limits.work)
+    let no : Outcome us ps g := .noProof <| .gaveUp (.noAnswer limits.work)
     match h : text e.said.script with
     | none => return (no, e.cost)
     | some t => .settle _ t h fun yes => return (if yes then .proved else no, e.cost)

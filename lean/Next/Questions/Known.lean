@@ -217,14 +217,14 @@ theorem Known.step (h : Known kept s around v) {m : Move s} (hc : can v m = true
       hb t hk (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ ht)))
     have more : ∀ k, v.heard.contains k = true → (a.own v).heard.contains k = true := fun k hk => by
       cases a with
-      | hear i key => simp only [Act.own, Act.left, Std.HashSet.contains_insert, hk, Bool.or_true]
+      | arrival i key => simp only [Act.own, Act.left, Std.HashSet.contains_insert, hk, Bool.or_true]
       | _ => exact hk
     refine ⟨h.shared.say (q := ⟨s.party, around.me⟩) (by simp) (says_canSay h.fits hc) keeps, fits.data,
       fits.events, fun k hk => ?_, fun i hi n hn e he ht => ?_, now⟩
     · change k.2.1 < v.step + 1
       have old : v.heard.contains k = true → k.2.1 < v.step + 1 := fun hk => by have := h.heard k hk; omega
       cases a with
-      | hear i key =>
+      | arrival i key =>
         change (v.heard.insert key).contains k = true at hk
         rw [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at hk
         rcases hk with rfl | hk
@@ -236,7 +236,7 @@ theorem Known.step (h : Known kept s around v) {m : Move s} (hc : can v m = true
           rw [← hk]; change e.step < _; omega
         · exact old hk
       | command => exact old hk
-      | fire => exact old hk
+      | timer => exact old hk
     · change (a.own v).heard.contains e.key = true ∨ v.now ≤ e.time + n
       rcases List.mem_append.1 he with he | he
       · right; have := (mem_leaving he).2.1; omega

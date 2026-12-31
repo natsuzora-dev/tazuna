@@ -15,6 +15,11 @@ structure Answered where
   q : Questions.Question
   how : Outcome q.us q.given q.goal
 
+/-- A question of a spec that has no proof, and what was found instead. -/
+structure Unproved where
+  q : Questions.Question
+  how : NoProof q.us q.given q.goal
+
 /-- Where the answer is that it is proved, there is a proof: see `proof_of_proved`. -/
 def Answered.Given (a : Answered) : Prop := a.how matches .proved → Proved a.q
 

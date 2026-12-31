@@ -2,11 +2,13 @@
 # What is left of a run that is stopped.
 #
 # No process: with the launcher gone, by SIGTERM or killed, the engine ends itself and its z3, and with the engine
-# killed, the launcher ends the z3. Each z3 is suspended first, so none ends by answering. A SIGTERM exits with 143 and
-# not 0, which a script would read as a pass. Not on Windows, where Erlang has no signals and no process groups.
+# killed, the launcher ends the z3. z3 works on src/specs/powers for many seconds, one question after another, so it is
+# there to be stopped on any machine, and it is suspended first, so it does not end by answering. A SIGTERM exits with
+# 143 and not 0, which a script would read as a pass. Not on Windows, where Erlang has no signals and no process groups.
 #
 # No half: an engine that is killed while it writes leaves each directory of runs whole, as before or as after, and the
-# next run is as if nothing had happened.
+# next run is as if nothing had happened. It is killed at files that are there only while it writes. Where a machine is
+# too slow to see one of them, that run ends by itself, and is looked at just the same.
 # Usage: next/stopped/check <engine> <next/gleam's build/dev directory>
 set -eu
 next=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,7 +28,7 @@ cp "$engine" "$work/bin/engine"
 cp "$(dirname "$engine")/z3" "$work/bin/z3"
 "$next/../test/spec-package" "$work/spec" next/gleam
 mkdir -p "$work/spec/src/specs"
-cp -R "$next/gleam/test/specs/to_do" "$work/spec/src/specs/"
+cp -R "$next/gleam/test/specs/to_do" "$next/stopped/src/specs/powers" "$work/spec/src/specs/"
 export TAZUNA_ENGINE="$work/bin/engine"
 cd "$work/spec"
 # Waits up to 30 s for <condition>.
@@ -35,7 +37,7 @@ await() { i=0; until eval "$1"; do i=$((i + 1)); [ $i -lt 300 ] || return 1; sle
 # stopped <who gets the signal> <signal> <the launcher's exit code>
 stopped() {
   rm -rf build/tazuna/prove-cache
-  erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra prove specs/to_do/spec </dev/null >"$work/out" 2>&1 &
+  erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra prove specs/powers/spec --jobs 1 </dev/null >"$work/out" 2>&1 &
   launcher=$!
   await '[ -n "$(running z3)" ]' || { echo "stopped: z3 did not start:"; cat "$work/out"; exit 1; }
   # shellcheck disable=SC2046 # one word for each pid
@@ -51,31 +53,46 @@ stopped launcher TERM 143
 stopped launcher KILL 137
 stopped engine KILL 4
 
-# The launcher leaves the program where it was, so the engine is run alone from here on.
+# The launcher writes the program, and the engine is run alone from there on.
+rm -rf build/tazuna
+erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra check specs/to_do/spec </dev/null >"$work/out" 2>&1 ||
+  { cat "$work/out"; exit 1; }
 program=$(ls "$PWD"/build/tazuna/*.json)
-runs() { "$work/bin/engine" --program "$program" "$@" specs/to_do/spec --model small >/dev/null 2>&1; }
+runs() { "$work/bin/engine" --program "$program" "$1" specs/to_do/spec --model small >/dev/null 2>&1; }
 sums() { find examples -name '*.jsonl' -exec cksum {} + | LC_ALL=C sort -k 3; }
-runs explore
-runs generate
+both() { runs explore; runs generate; }
+both
 sums >"$work/whole"
-for ms in 5 10 20 40 60 80 100 130 160 200 250 300; do
-  for command in explore generate; do
-    # Every other time there is nothing yet.
-    [ $((ms % 20)) = 0 ] || rm -rf examples
-    sums 2>/dev/null >"$work/before" || :
-    "$work/bin/engine" --program "$program" "$command" specs/to_do/spec --model small >/dev/null 2>&1 &
-    pid=$!
-    sleep "$(printf '0.%03d' $ms)"
-    kill -KILL $pid 2>/dev/null || :
-    wait $pid 2>/dev/null || :
-    for dir in examples/generated examples/generated_runs/todo; do
-      [ ! -e $dir ] || { sums | grep " $dir/" >"$work/now" || :; grep " $dir/" "$work/whole" | cmp -s - "$work/now"; } ||
-        { echo "stopped: $command, killed after $ms ms, left a part of $dir:"; cat "$work/now"; exit 1; }
-    done
+# killed <command> <file>: ends the engine as soon as the file is there, which it is only while the runs are written.
+some() { [ -e "$1" ]; }
+killed() {
+  rm -rf build/tazuna/staged
+  "$work/bin/engine" --program "$program" "$1" specs/to_do/spec --model small >/dev/null 2>&1 &
+  pid=$!
+  # shellcheck disable=SC2086 # a pattern
+  until some build/tazuna/staged/$2 || ! kill -0 $pid 2>/dev/null; do :; done
+  kill -KILL $pid 2>/dev/null || :
+  code=0
+  wait $pid 2>/dev/null || code=$?
+  [ $code = 0 ] || [ $code = 137 ] || { echo "stopped: $1 ended with $code"; exit 1; }
+  for dir in examples/generated examples/generated_runs/todo; do
+    [ ! -e $dir ] || { sums | grep " $dir/" >"$work/now" || :; grep " $dir/" "$work/whole" | cmp -s - "$work/now"; } ||
+      { echo "stopped: $1, killed at $2, left a part of $dir:"; cat "$work/now"; exit 1; }
   done
-done
-runs explore
-runs generate
+}
+rm -rf examples
+killed explore '*.new/*'
+killed generate '*.new/*/25.jsonl'
+# With runs of before to put aside.
+both
+killed explore '*.new/*'
+both
+killed generate '*.new/*/25.jsonl'
+both
+killed explore '*.old'
+both
+killed generate '*.old'
+both
 sums | cmp -s - "$work/whole" || { echo "stopped: a run after those that were killed writes something else:"; sums; exit 1; }
 [ "$(cd examples && echo *)" = "generated generated_runs" ] && [ "$(ls examples/generated_runs)" = todo ] ||
   { echo "stopped: these are left:"; find examples -maxdepth 2; exit 1; }

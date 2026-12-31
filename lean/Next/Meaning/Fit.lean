@@ -1,8 +1,8 @@
 import Next.Meaning.Goes
 
 /-! What the types of a `Spec` cannot rule out and `Check` has to refuse, each with why the meaning
-needs it. What `Prove.Spec` says holds without any of this, but for time that goes on: these keep it from being
-about less than an author thinks. -/
+needs it. What `Prove.Spec` says holds without any of this: these keep it from being about less than an author
+thinks. -/
 
 namespace Tazuna.Core
 
@@ -48,6 +48,9 @@ inductive Within where
   deriving DecidableEq, Repr
 
 inductive Unfit where
+  /-- A topic is sent on, and no service and no company outside hears it. No step shows that: most often an
+  `on_message` was forgotten, and what it had to do is never done. -/
+  | nobodyHears (topic : String)
   /-- Two outputs send on one topic. The others may rest on what is promised of a topic's messages, and
   with two senders a message would have only the promises of the one it came from. -/
   | twoSenders (topic : String)
@@ -56,9 +59,6 @@ inductive Unfit where
   | heardTwice (service topic : String)
   /-- A service hears a topic that it sends on. What a service does later by itself is a timer. -/
   | hearsItself (service topic : String)
-  /-- A message must arrive in the instant it was sent. Two services that answer each other would then
-  never let the clock go on; see `time_goes_on`. -/
-  | noDelay (service input : String)
   /-- A `Step` is kept in data, an event, a message or an ask. Ids made of it in a later step would be
   those of the step it came from, so a new id would not be new. -/
   | keepsStep (what : Within)
@@ -99,7 +99,6 @@ private def unfitParty (p : Party ts) : List Unfit :=
 def unfitService (s : Service ts) : List Unfit :=
   (s.hears.filter fun h => s.outputs.any (·.topic == h.topic)).map (fun h => .hearsItself s.name (ts.get h.topic).name) ++
   (topicsTwice ts (s.hears.map (·.topic))).map (.heardTwice s.name) ++
-  (s.hears.filter fun h => match h.lateBy with | .atMost 0 => true | _ => false).map (.noDelay s.name ·.name) ++
   ((s.data, .data s.name) :: (s.event, .event s.name) ::
       s.commands.flatMap (fun c => [(c.caller, .asks s.name c.name), (c.payload, .asks s.name c.name)])
     |>.filter (·.1.hasFresh)).map (fun x => .keepsStep x.2) ++
@@ -114,20 +113,15 @@ def unfitService (s : Service ts) : List Unfit :=
 /-- All that is wrong with a spec before any question is asked. -/
 def unfit (spec : Spec) : List Unfit :=
   let parties := spec.parties
-  (topicsTwice spec.topics (parties.flatMap fun p => p.sends.map (·.topic))).map .twoSenders ++
+  let sent := parties.flatMap fun p => p.sends.map (·.topic)
+  let heard := spec.services.flatMap (·.hears.map (·.topic)) ++ spec.externals.flatMap (·.receives)
+  ((List.finRange spec.topics.length).filter fun t => sent.contains t && !heard.contains t).map
+    (fun t => .nobodyHears (spec.topics.get t).name) ++
+  (topicsTwice spec.topics sent).map .twoSenders ++
   (spec.topics.filter (·.message.hasFresh)).map (fun t => .keepsStep (.message t.name)) ++
   sameNames .topics (spec.topics.map (·.name)) ++ spec.topics.flatMap (fun t => alikeNames (.message t.name) t.message) ++ sameNames .parties (parties.map (·.name)) ++
   parties.flatMap unfitParty ++ spec.externals.flatMap (fun x =>
     sameNames (.deadlines x.name) (x.deadlines.map (·.name))) ++
   spec.services.flatMap unfitService
-
-/-- What `time_goes_on` asks for is on the list. -/
-theorem delays_of_fit {spec : Spec} (h : unfit spec = []) {s : Service spec.topics} (hs : s ∈ spec.services) :
-    Delays s := by
-  intro i hi h0
-  have := (List.append_eq_nil_iff.1 h).2
-  have := List.flatMap_eq_nil_iff.1 this s hs
-  simp only [unfitService, List.append_eq_nil_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff] at this
-  exact this.1.1.1.1.1.1.1.1.2 i hi (by rw [h0]; rfl)
 
 end Tazuna.Meaning

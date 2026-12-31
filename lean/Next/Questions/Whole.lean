@@ -19,20 +19,20 @@ variable {ts : Topics} {kept : RuleOf → Prop} {s : Service ts} {around : Aroun
 rules was that those questions take as given. -/
 theorem step_kept (known : Known kept s around v) {m : Move s} (hc : can v m = true)
     (fair : Fair kept around.others v m) {t : Target} (was : t ∉ brokenNow s v)
-    (shown : Shown kept (questions s around) t) : t ∉ broken s v m := by
-  have part : ∀ {qs : List Question}, (∀ q, q ∈ qs → q ∈ questions s around) → Shown kept qs t := shown.of_sub
+    (shown : AllTrue kept (questions s around) t) : t ∉ broken s v m := by
+  have part : ∀ {qs : List Question}, (∀ q, q ∈ qs → q ∈ questions s around) → AllTrue kept qs t := shown.of_sub
   cases m with
   | own a =>
     cases a with
     | command i ask =>
       exact command_kept known hc was (part fun q h => by
         simp only [questions, List.mem_append, List.mem_flatMap]
-        exact .inl (.inl (.inl (.inl ⟨_, List.getElem_mem _, h⟩))))
-    | hear i key =>
+        exact .inl (.inl (.inl (.inl ⟨i, List.mem_finRange _, h⟩))))
+    | arrival i key =>
       exact hear_kept known hc (part fun q h => by
         simp only [questions, List.mem_append, List.mem_flatMap]
-        exact .inl (.inl (.inl (.inr ⟨_, List.getElem_mem _, h⟩))))
-    | fire f key =>
+        exact .inl (.inl (.inl (.inr ⟨i, List.mem_finRange _, h⟩))))
+    | timer f key =>
       exact fire_kept known hc (part fun q h => by
         simp only [questions, List.mem_append, List.mem_flatMap]
         exact .inl (.inl (.inr ⟨f, List.mem_finRange _, h⟩)))
@@ -66,7 +66,7 @@ theorem start_sub (now : Int) : ∀ t, t ∈ brokenNow s (start s now) → t ∈
 /-- **One service.** Rules of it that are not broken at its start, and whose questions are true where only these
 rules are given, are never broken in a run of the service alone while the others keep promises and deadlines.
 Who the others are is not asked: it need not be what is written of them. -/
-theorem alone_kept (shown : ∀ t, kept ⟨around.me, t⟩ → t ∉ brokenStart s ∧ Shown kept (questions s around) t)
+theorem alone_kept (shown : ∀ t, kept ⟨around.me, t⟩ → t ∉ brokenStart s ∧ AllTrue kept (questions s around) t)
     (h : Reached s (around.others.map (·.party)) v) :
     Known kept s around v ∧ ∀ m, Next s (around.others.map (·.party)) v m → ∀ t, kept ⟨around.me, t⟩ → t ∉ broken s v m := by
   have fair : ∀ {v m}, Next s (around.others.map (·.party)) v m → Fair kept around.others v m := fun {v m} next => by
@@ -100,8 +100,8 @@ variable {spec : Spec}
 
 theorem questions_who {spec : Spec} {i : Fin spec.services.length} :
     ∀ q, q ∈ questionsOf spec i → q.rule.who = .service i := fun q hq => by
-  have acts : ∀ {leaf : List Ty → Type} {a : Acts spec.services[i] leaf} {labels stated},
-      ∀ q, q ∈ a.questions (Questions.around spec i) labels stated → q.rule.who = .service i := fun q hq => by
+  have acts : ∀ {leaf : List Ty → Type} {a : Input spec.services[i] leaf} {what labels stated},
+      ∀ q, q ∈ a.questions (Questions.around spec i) what labels stated → q.rule.who = .service i := fun q hq => by
     obtain ⟨g, _, hq⟩ := List.mem_flatMap.1 hq
     obtain ⟨n, _, rfl⟩ := List.mem_map.1 hq; rfl
   simp only [questionsOf, questions, List.mem_append, List.mem_flatMap] at hq
@@ -204,7 +204,7 @@ private theorem all_known {w : World spec} (h : Without these w) : ∀ i : Fin s
 the service starts, and all questions about it are true. -/
 def ShownBy (spec : Spec) (these : RuleOf → Prop) (r : RuleOf) : Prop :=
   ¬ r.Outside ∧ ∀ i : Fin spec.services.length, r.who = .service i →
-    r.target ∉ brokenStart spec.services[i] ∧ Shown these (questionsOf spec i) r.target
+    r.target ∉ brokenStart spec.services[i] ∧ AllTrue these (questionsOf spec i) r.target
 
 /-- **One step.** Take rules of which each is assumed or is shown by the others of them. Where none was broken
 yet, a step breaks one that is not assumed only if it breaks an assumed promise too: that a deadline is

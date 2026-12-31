@@ -16,7 +16,7 @@ private abbrev waits (w : World spec) (t : Fin spec.services.length) : Prop :=
   mayWait spec.services[t] (w.view t) 1 = true
 
 /-- What others say holds up no service in the instant they say it. -/
-private theorem waits_said {ts : Topics} {s : Service ts} (hd : Delays s) {v : View ts}
+private theorem waits_said {ts : Topics} {s : Service ts} {v : View ts}
     {ms : List (ts.One × Val)} (h : mayWait s v 1 = true) :
     mayWait s { v with toShared := v.toShared.say ms } 1 = true := by
   have all := List.all_eq_true.1 h
@@ -25,7 +25,7 @@ private theorem waits_said {ts : Topics} {s : Service ts} (hd : Delays s) {v : V
   · obtain ⟨i, hi, hx⟩ := List.mem_flatMap.1 hx
     have old := fun y (hy : y ∈ lastArrivals i v) =>
       all y (List.mem_append_left _ (List.mem_flatMap.2 ⟨i, hi, hy⟩))
-    have := hd i hi
+    have := i.later
     unfold lastArrivals at hx old
     generalize i.lateBy = late at hx old this
     cases late with
@@ -43,13 +43,13 @@ private theorem waits_said {ts : Topics} {s : Service ts} (hd : Delays s) {v : V
   · exact all x (List.mem_append_right _ hx)
 
 /-- What a service does while the clock stands holds up no other. -/
-private theorem waits_act (delays : ∀ t : Fin spec.services.length, Delays spec.services[t]) {w : World spec}
+private theorem waits_act {w : World spec}
     {s : Fin spec.services.length} (a : Act spec.services[s]) {t : Fin spec.services.length} (ht : t ≠ s)
     (h : waits w t) : waits (w.after (.act s a)) t := by
   unfold waits
   rw [seen_after]
   simp only [Event.seenBy, Ne.symm ht, ↓reduceDIte]
-  exact waits_said (delays t) h
+  exact waits_said h
 
 /-- What time needs of the runs in which nothing was broken: a step breaks nothing of a service, unless a
 company outside breaks a promise in it; and whenever a deadline of a company is due, the company can meet it. -/
@@ -69,12 +69,12 @@ private theorem Endless.act (endless : Endless spec) {w : World spec} (r : w.Unb
   rintro ⟨_, t⟩ ⟨x, rfl⟩ ⟨_, hb⟩; exact hb)
 
 private theorem services_done (endless : Endless spec)
-    (delays : ∀ t : Fin spec.services.length, Delays spec.services[t]) :
+    :
     ∀ (todo : List (Fin spec.services.length)) {w : World spec}, w.Unbroken →
       ∃ w' : World spec, w'.Unbroken ∧ w'.now = w.now ∧ ∀ t, t ∈ todo → waits w' t
   | [], w, r => ⟨w, r, rfl, nofun⟩
   | s :: todo, w, r => by
-      obtain ⟨w₁, r₁, h₁, done⟩ := services_done endless delays todo r
+      obtain ⟨w₁, r₁, h₁, done⟩ := services_done endless todo r
       have seen : ∀ (w : World spec) (a : Act spec.services[s]), (w.after (.act s a)).view s = after (w.view s) (.own a) :=
         fun w a => by rw [seen_after]; simp [Event.seenBy]
       let I : View spec.topics → Prop := fun v => ∃ w : World spec, w.view s = v ∧ w.Unbroken ∧ ∀ t, t ∈ todo → t ≠ s → waits w t
@@ -83,18 +83,18 @@ private theorem services_done (endless : Endless spec)
           act := fun _ a ⟨w, hv, r, done⟩ hc => by
             subst hv
             exact ⟨w.after (.act s a), seen w a, .step (e := .act s a) r hc (endless.act r hc),
-              fun t ht hs => waits_act delays a hs (done t ht hs)⟩
+              fun t ht hs => waits_act a hs (done t ht hs)⟩
           goes := fun _ j k ⟨w, hv, r, _⟩ hc hl => by
             subst hv
             refine Classical.byContradiction fun hg => ?_
-            refine endless.act r (a := .fire j k) hc ⟨.service s, .timeStands⟩ trivial ⟨s.isLt, ?_⟩
-            have : (Event.act s (.fire j k)).seenBy w s = .own (.fire j k) := by simp [Event.seenBy]
-            change _ ∈ broken spec.services[s] (w.view s) ((Event.act s (.fire j k)).seenBy w s)
+            refine endless.act r (a := .timer j k) hc ⟨.service s, .timeStands⟩ trivial ⟨s.isLt, ?_⟩
+            have : (Event.act s (.timer j k)).seenBy w s = .own (.timer j k) := by simp [Event.seenBy]
+            change _ ∈ broken spec.services[s] (w.view s) ((Event.act s (.timer j k)).seenBy w s)
             rw [this]
             refine List.mem_append_right _ (List.mem_append_right _ ?_)
             simp only [brokenTime, hl, Bool.not_true, Bool.false_or, hg]
             exact List.mem_singleton.2 rfl }
-      obtain ⟨u, ⟨w₂, rfl, r₂, others⟩, h₂, hc⟩ := time_goes_on moves (delays s) (v := w₁.view s)
+      obtain ⟨u, ⟨w₂, rfl, r₂, others⟩, h₂, hc⟩ := time_goes_on moves (v := w₁.view s)
         ⟨w₁, rfl, r₁, fun t ht _ => done t ht⟩
       refine ⟨w₂, r₂, Eq.trans h₂ h₁, fun t ht => ?_⟩
       by_cases h : t = s
@@ -109,7 +109,7 @@ private def OwedIn (w : World spec) (l : List (Deadline spec.topics × Timed)) :
   ∀ x, x ∈ spec.externals → ∀ d, d ∈ x.deadlines → ∀ e, e ∈ unmetOf d w.toShared 1 → (d, e) ∈ l
 
 private theorem outside_done (endless : Endless spec)
-    (delays : ∀ t : Fin spec.services.length, Delays spec.services[t]) : ∀ (n : Nat)
+    : ∀ (n : Nat)
     (l : List (Deadline spec.topics × Timed)) {w : World spec}, l.length = n → w.Unbroken → OwedIn w l →
     (∀ t, waits w t) → ∃ w' : World spec, w'.Unbroken ∧ w'.now = w.now ∧ (∀ t, waits w' t) ∧ Met w' := by
   classical
@@ -137,15 +137,15 @@ private theorem outside_done (endless : Endless spec)
         List.length_filter_lt_length_iff_exists.2 ⟨(d, e), owed _ hmem d hd e he, by simp⟩
       have r' : (w.after (.external x ms)).Unbroken := .step (e := .external x ms) r hc (endless.step r hc (by
         rintro ⟨_, t⟩ ⟨y, rfl⟩ ⟨_, rfl, hb⟩; exact List.not_mem_nil (Eq.subst (motive := (t ∈ ·)) hp hb)))
-      have ready' : ∀ t, waits (w.after (.external x ms)) t := fun t => waits_said (v := w.view t) (delays t) (ready t)
+      have ready' : ∀ t, waits (w.after (.external x ms)) t := fun t => waits_said (v := w.view t) (ready t)
       exact ih _ less _ (w := w.after (.external x ms)) rfl r' owed' ready'
 
 /-- **From any such world the clock can be made to go on**, in the same instant, and nothing is broken as it does. -/
 theorem time_never_stops (endless : Endless spec)
-    (delays : ∀ t : Fin spec.services.length, Delays spec.services[t]) {w : World spec} (r : w.Unbroken) :
+    {w : World spec} (r : w.Unbroken) :
     ∃ w' : World spec, w'.Unbroken ∧ w'.now = w.now ∧ w'.can .clock ∧ ∀ r, ¬ brokenIn w' .clock r := by
-  obtain ⟨w₁, r₁, h₁, ready⟩ := services_done endless delays (List.finRange _) r
-  obtain ⟨w₂, r₂, h₂, ready, meet⟩ := outside_done endless delays _
+  obtain ⟨w₁, r₁, h₁, ready⟩ := services_done endless (List.finRange _) r
+  obtain ⟨w₂, r₂, h₂, ready, meet⟩ := outside_done endless _
     (spec.externals.flatMap fun x => x.deadlines.flatMap fun d => (unmetOf d w₁.toShared 1).map (d, ·)) rfl r₁
     (fun x hx d hd e he => List.mem_flatMap.2 ⟨x, hx, List.mem_flatMap.2 ⟨d, hd, List.mem_map.2 ⟨e, he, rfl⟩⟩⟩)
     fun t => ready t (List.mem_finRange t)

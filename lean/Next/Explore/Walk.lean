@@ -14,11 +14,11 @@ open Tazuna.Core Tazuna.Meaning
 variable {ts : Topics}
 
 /-- The kinds of turns, which a walk mixes. -/
-inductive Kind (s : Service ts) (others : List (Party ts)) where
+inductive TurnKind (s : Service ts) (others : List (Party ts)) where
   | command (c : Fin s.commands.length)
   /-- A message of this constructor arrives, for the first time or once more. -/
-  | hear (h : Fin s.hears.length) (ctor : Nat) (again : Bool)
-  | fire (t : Fin s.timers.length)
+  | arrival (h : Fin s.hears.length) (ctor : Nat) (again : Bool)
+  | timer (t : Fin s.timers.length)
   | say (p : Fin others.length) (topic : ts.One) (ctor : Nat)
   /-- The clock goes on, or another party does what it owes before that. -/
   | wait
@@ -27,7 +27,7 @@ inductive Kind (s : Service ts) (others : List (Party ts)) where
 structure Setting (s : Service ts) (others : List (Party ts)) where
   model : Model
   written : Held
-  kinds : Array (Kind s others)
+  kinds : Array (TurnKind s others)
 
 def Setting.of (model : Model) (s : Service ts) (others : List (Party ts)) : Setting s others where
   model
@@ -39,12 +39,12 @@ def Setting.of (model : Model) (s : Service ts) (others : List (Party ts)) : Set
              dates := (h.dates ++ model.dates).toList.eraseDups.toArray }
   kinds :=
     let ctors (t : ts.One) := List.range (kindsOf (ts.message t))
-    let acts : List (Kind s others) := (List.finRange s.commands.length).map .command ++
+    let acts : List (TurnKind s others) := (List.finRange s.commands.length).map .command ++
       (List.finRange s.hears.length).flatMap (fun h => (ctors s.hears[h].topic).flatMap fun k =>
-        [.hear h k false, .hear h k true]) ++ (List.finRange s.timers.length).map .fire
-    let says : List (Kind s others) := (List.finRange others.length).flatMap fun p =>
+        [.arrival h k false, .arrival h k true]) ++ (List.finRange s.timers.length).map .timer
+    let says : List (TurnKind s others) := (List.finRange others.length).flatMap fun p =>
       others[p].sends.flatMap fun (x : Sends ts) => (ctors x.topic).map (.say p x.topic)
-    (acts ++ says ++ [Kind.wait]).toArray
+    (acts ++ says ++ [TurnKind.wait]).toArray
 
 /-- A state, and how a run comes to it. -/
 structure Node (s : Service ts) (others : List (Party ts)) where
@@ -85,7 +85,7 @@ def Setting.goOn (S : Setting s others) (n : Node s others) (t : Turn s others) 
   let past := n.past ++ new
   { view := v', path := t :: n.path, length := n.length + 1, past, around := S.around v' past
     again := match t with
-      | .own (.hear _ key) => if n.view.heard.contains key then key :: n.again else n.again
+      | .own (.arrival _ key) => if n.view.heard.contains key then key :: n.again else n.again
       | _ => n.again }
 
 /-! ## The turns of a kind -/
@@ -97,10 +97,10 @@ private def dueNow (v : View ts) (t : Fin s.timers.length) : List Due :=
   (dueRows s.timers[t] v.data).filter (·.time ≤ v.now)
 
 /-- Whether there may be such a turn at all. -/
-def Kind.isOpen (v : View ts) : Kind s others → Bool
+def TurnKind.isOpen (v : View ts) : TurnKind s others → Bool
   | .command _ | .say .. | .wait => true
-  | .hear h k again => !(heardOf v h k again).isEmpty
-  | .fire t => !(dueNow v t).isEmpty
+  | .arrival h k again => !(heardOf v h k again).isEmpty
+  | .timer t => !(dueNow v t).isEmpty
 
 /-- What another party owes: until when, the message it is about and the deadline. -/
 structure Owed (others : List (Party ts)) where
@@ -173,29 +173,29 @@ private def drawWait (S : Setting s others) (n : Node s others) (late : Bool) : 
   return pick.map fun t => .wait (t - v.now).toNat
 
 /-- One turn of the kind, where one is found at once. -/
-def Kind.draw (S : Setting s others) (n : Node s others) (late : Bool) : Kind s others → Draw (Option (Turn s others))
+def TurnKind.draw (S : Setting s others) (n : Node s others) (late : Bool) : TurnKind s others → Draw (Option (Turn s others))
   | .command c => do
     let a : Act s := .command c (← n.around.one (.ask s.commands[c].caller s.commands[c].payload))
     return if a.can n.view then some (.own a) else none
-  | .hear h k again => do return (← Draw.oneIn (heardOf n.view h k again)).map fun e => .own (.hear h e.key)
-  | .fire t => do return (← Draw.oneIn (dueNow n.view t)).map fun r => .own (.fire t r.key)
+  | .arrival h k again => do return (← Draw.oneIn (heardOf n.view h k again)).map fun e => .own (.arrival h e.key)
+  | .timer t => do return (← Draw.oneIn (dueNow n.view t)).map fun r => .own (.timer t r.key)
   | .say p topic k => do
     let focus ← Draw.among n.around.held {}
     return (← oneSaid n p focus topic k).map (.other p)
   | .wait => drawWait S n late
 
 /-- How many are drawn of a kind before one is taken. -/
-private def Kind.draws : Kind s others → Nat
+private def TurnKind.draws : TurnKind s others → Nat
   | .command _ => 8
-  | .hear .. => 3
-  | .fire _ => 2
+  | .arrival .. => 3
+  | .timer _ => 2
   | .say .. => 6
   | .wait => 1
 
 /-! ## A walk -/
 
 /-- What was seen so far, as far as a walk asks for it. -/
-structure Known where
+structure Tally where
   /-- how often each kind was taken after each -/
   after : Array Nat
   outcomes : Std.HashMap UInt64 Nat := {}
@@ -208,9 +208,9 @@ structure Trip (s : Service ts) (others : List (Party ts)) where
   /-- the states with something new, and what -/
   nodes : Array (Node s others × Array Sight) := #[]
   /-- what the runs show, the last turn first -/
-  reached : Array (Aim × List (Turn s others)) := #[]
+  reached : Array (Aim s × List (Turn s others)) := #[]
   /-- the same of what was shown only by a turn that broke a rule -/
-  reachedBroken : Array (Aim × List (Turn s others)) := #[]
+  reachedBroken : Array (Aim s × List (Turn s others)) := #[]
   steps : Nat := 0
 
 /-- The rules that are the first to break as these milliseconds go by, and the turns up to the instant they do. -/
@@ -287,13 +287,13 @@ def Drawn.play (d : Drawn s others) (v : View ts) : Option (View ts × List Targ
   | .own a, some did => some (did.view, brokenByAct v a did)
   | t, _ => (next v t).map fun v' => (v', brokenBesides v v' t)
 
-def Drawn.shows (d : Drawn s others) (v : View ts) : List Aim := match d.turn, d.did with
+def Drawn.shows (d : Drawn s others) (v : View ts) : List (Aim s) := match d.turn, d.did with
   | .own a, some did => Act.showsBy v a did.outcome did.says
   | t, _ => Turn.shows v t
 
 /-- The act leaves all as it was. -/
 private def Drawn.isIdle (d : Drawn s others) (v : View ts) : Bool := match d.turn, d.did with
-  | .own (.hear _ key), some did => did.outcome.events.isEmpty && v.heard.contains key
+  | .own (.arrival _ key), some did => did.outcome.events.isEmpty && v.heard.contains key
   | .own _, some did => did.outcome.events.isEmpty
   | _, _ => false
 
@@ -305,8 +305,8 @@ private def Drawn.isDone (d : Drawn s others) : Bool := match d.turn, d.did with
 private def Drawn.breaks (d : Drawn s others) (v : View ts) : Bool := (d.play v).any (!·.2.isEmpty)
 
 /-- Draws of this kind, and of what can happen what was seen least, or what breaks a rule. -/
-def best (S : Setting s others) (known : Known) (trip : Trip s others) (n : Node s others) (late : Bool) (i : Nat)
-    (kind : Kind s others) : Draw (Option (Drawn s others)) := do
+def best (S : Setting s others) (known : Tally) (trip : Trip s others) (n : Node s others) (late : Bool) (i : Nat)
+    (kind : TurnKind s others) : Draw (Option (Drawn s others)) := do
   let mut best : Option (Drawn s others × Nat) := none
   let mut asked := 0
   for _ in [0:kind.draws] do
@@ -321,7 +321,23 @@ def best (S : Setting s others) (known : Known) (trip : Trip s others) (n : Node
         if d.breaks n.view then return some d
   return best.map (·.1)
 
-def walk (S : Setting s others) (known : Known) (isWanted : Aim → Bool) (from_ : Node s others) (steps : Nat) :
+/-- Of the open kinds the place of the one that was taken least, by chance where several are; the number of kinds
+where none is open. -/
+def takenLeast {κ : Type} (kinds : Array κ) (isOpen : κ → Bool) (times : Nat → Nat) : Draw Nat := do
+  let mut kind := kinds.size
+  let mut fewest := 0
+  let mut ties := 0
+  for h : i in [0:kinds.size] do
+    if isOpen kinds[i] then
+      let n := times i
+      if kind = kinds.size || n < fewest then
+        kind := i; fewest := n; ties := 1
+      else if n = fewest then
+        ties := ties + 1
+        if (← Draw.below ties) = 0 then kind := i
+  return kind
+
+def walk (S : Setting s others) (known : Tally) (isWanted : Aim s → Bool) (from_ : Node s others) (steps : Nat) :
     Draw (Trip s others) := do
   let count := S.kinds.size
   let mut trip : Trip s others := {}
@@ -331,19 +347,10 @@ def walk (S : Setting s others) (known : Known) (isWanted : Aim → Bool) (from_
   -- What takes too long shows where all wait as long as they may.
   let late ← Draw.often 25
   for _ in [0:steps] do
-    -- the kind taken least after the last one, by chance where several are
-    let mut kind := count
-    let mut fewest := 0
-    let mut ties := 0
-    for h : i in [0:count] do
-      if S.kinds[i].isOpen n.view then
-        let pair := last * count + i
-        let times := (known.after[pair]?).elim 0 id + trip.after.count pair
-        if kind = count || times < fewest then
-          kind := i; fewest := times; ties := 1
-        else if times = fewest then
-          ties := ties + 1
-          if (← Draw.below ties) = 0 then kind := i
+    let sofar := trip.after
+    let mut kind ← takenLeast S.kinds (·.isOpen n.view) fun i =>
+      let pair := last * count + i
+      (known.after[pair]?).elim 0 id + sofar.count pair
     if late && (← Draw.often 60) then kind := count - 1
     let some k := S.kinds[kind]? | return trip
     trip := { trip with after := trip.after.push (last * count + kind), steps := trip.steps + 1 }
@@ -365,7 +372,7 @@ def walk (S : Setting s others) (known : Known) (isWanted : Aim → Bool) (from_
       if isWanted x && !trip.reached.any (·.1 == x) then trip := { trip with reached := trip.reached.push (x, path) }
     last := kind
     if d.isIdle n.view then continue
-    if !S.model.fits s.data view.data then continue
+    if !S.model.fits s.name view.data then continue
     let on := S.goOn n t view
     if !on.around.held.all (isSmall · S) then continue
     n := on

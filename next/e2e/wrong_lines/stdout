@@ -4,6 +4,7 @@
 {"kind":"Usage.arguments","message":"`check` does not take 2 words after it. Write `check <root>`."}
 {"kind":"Usage.arguments","message":"`verify` needs something after it. Write `verify <root> <directory>`."}
 {"kind":"Usage.arguments","message":"`check` takes no `--jobs`. Write `check <root>`."}
+{"kind":"Usage.arguments","message":"`check` needs the name of a module for `<root>`. Write `check <root>`."}
 {"kind":"Usage.arguments","message":"There is no module `nothing`: src/nothing.gleam is not there. Name the module with the function `spec`, without `src/` and `.gleam`."}
 {"kind":"Usage.arguments","message":"`--jobs` needs a value after it. Write `prove <root> [--jobs <number>]`."}
 {"kind":"Usage.arguments","message":"`--jobs` cannot be `0`. Write `prove <root> [--jobs <number>]`."}
@@ -12,10 +13,12 @@
 {"kind":"Usage.arguments","message":"`explore` needs `--model`. Write `explore <root> --model <name> [--only <name>] [--jobs <number>]`."}
 {"kind":"Usage.arguments","message":"`specs/to_do/spec` has no model `large`. It has `small`."}
 {"kind":"Usage.arguments","message":"Nothing in `specs/to_do/spec` is named `todo.always.no_title_is_emty`: `--only` takes the whole name of a rule or of something that can happen, or its first parts up to a dot. The nearest is `todo.always.no_title_is_empty`."}
+{"kind":"Usage.arguments","message":"Nothing in `specs/to_do/spec` is named `payments`: `--only` takes the whole name of a rule or of something that can happen, or its first parts up to a dot."}
 {"kind":"Usage.arguments","message":"Nothing in `specs/to_do/spec` is named `todo.alw`: `--only` takes the whole name of a rule or of something that can happen, or its first parts up to a dot. The nearest is `todo.always`."}
 {"kind":"Usage.arguments","message":"`--seed` cannot be `18446744073709551616`. Write `generate <root> --model <name> [--seed <number>]`."}
 {"kind":"Usage.arguments","message":"`verify` needs more than one word after it. Write `verify <root> <directory>`."}
 {"kind":"Usage.arguments","message":"There is no directory `nowhere` with traces in it."}
 {"kind":"Usage.arguments","message":"There is no trace in `src`: no file there ends in `.jsonl`."}
 {"kind":"Usage.arguments","message":"No line has the kind `Rule.hold`. The nearest is `Rule.holds`."}
+{"kind":"Usage.arguments","message":"No line has the kind `Theorem`."}
 {"kind":"Usage.arguments","message":"`explain` does not take 2 words after it. Write `explain` or `explain <kind>`."}

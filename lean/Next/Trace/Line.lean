@@ -129,7 +129,7 @@ end Keys
 /-! ## The kinds of lines -/
 
 /-- A kind of line: what it always says, the keys that differ from line to line, and which lines it is. -/
-structure Kind where
+structure LineKind where
   {Holds : Type}
   says : List (String × String)
   keys : Keys Holds
@@ -145,7 +145,7 @@ def messageForm : Form Sent :=
   { f with read := fun j => (f.read j).map fun (id, topic, value) => { id, topic, value }
            write := fun s => f.write (s.id, s.topic, s.value) }
 
-private def askKind (k : AskKind) (means : String) : Kind where
+private def askKind (k : AskKind) (means : String) : LineKind where
   says := [("in", k.name)]
   keys := key "name" text &&& key "id" text &&& key "caller" json &&& key "payload" json
   make := fun (name, id, caller, payload) => .in_ (.ask k name id caller payload)
@@ -155,7 +155,7 @@ private def askKind (k : AskKind) (means : String) : Kind where
   means
 
 /-- **The format.** A line is of the first kind that it says all of. -/
-def kinds : List Kind := [
+def kinds : List LineKind := [
   { says := [("in", "clock")], keys := key "advance" nat
     make := fun n => .in_ (.clock n), is := fun | .in_ (.clock n) => some n | _ => none
     means := "So many milliseconds go by. No other line moves time." },
@@ -243,7 +243,7 @@ private theorem and_read {α β : Type} {a : Keys α} {b : Keys β} {fields : Li
     (ha : a.read fields = .ok x) (hb : b.read fields = .ok y) : (a &&& b).read fields = .ok (x, y) := by
   simp only [Keys.and, ha, hb]; rfl
 
-private theorem read_as {k : Kind} {fields : List (String × Json)} {x : k.Holds}
+private theorem read_as {k : LineKind} {fields : List (String × Json)} {x : k.Holds}
     (hk : (kinds.find? fun k => k.says.all (says fields)) = some k)
     (known : (fields.find? fun f => !(k.says.map (·.1) ++ k.keys.keys.map (·.1)).contains f.1) = none)
     (hx : k.keys.read fields = .ok x) : Line.read (.obj fields) = .ok (k.make x) := by

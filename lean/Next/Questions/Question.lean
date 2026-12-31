@@ -39,37 +39,42 @@ def over (w : Written us premises) {us' : Unknowns} {r : Ren us.tys us'.tys} (fo
 end Written
 
 /-- What is not known, and what is given of it. The questions about one move share theirs. -/
-structure Basis where
+structure Setup where
   us : Unknowns
   given : Thunk (List (Given us.tys))
   written : Written us given.get := ⟨fun _ => .start _⟩
 
-namespace Basis
+namespace Setup
 
-abbrev premises (b : Basis) : List (Given b.us.tys) := b.given.get
+abbrev premises (b : Setup) : List (Given b.us.tys) := b.given.get
 
 /-- Without what these rules say. -/
-def without (b : Basis) (leftOut : RuleOf → Bool) : Basis :=
+def without (b : Setup) (leftOut : RuleOf → Bool) : Setup :=
   { us := b.us, given := .mk fun _ => b.premises.filter fun p => !p.rule.any leftOut }
 
-end Basis
+end Setup
 
-/-- What happens, by its name in the spec. -/
-inductive Cause where
-  | command (name : String)
-  | hear (input : String)
-  | fire (timer : String)
-  | says (party : String)
-  /-- what this party sent is due from it -/
-  | answers (party : String)
+/-- What happens to a service. -/
+inductive Happens {ts : Topics} (s : Service ts) where
+  | command (c : Fin s.commands.length)
+  | arrival (h : Fin s.hears.length)
+  | timer (t : Fin s.timers.length)
+  | says (p : Party ts)
   | clock
-  deriving BEq
+
+/-- What a question is about, with all that a state which answers it is played by. -/
+inductive Cause where
+  | step {ts : Topics} (s : Service ts) (others : List (Party ts)) (what : Happens s)
+  /-- this deadline of a company outside is due -/
+  | due {ts : Topics} (p : Party ts) (d : Deadline ts)
 
 def Cause.text : Cause → String
-  | .command n | .hear n | .fire n => n
-  | .says p => s!"{p} says"
-  | .answers p => s!"{p} answers"
-  | .clock => "clock"
+  | .step s _ (.command c) => s.commands[c].name
+  | .step s _ (.arrival h) => s.hears[h].name
+  | .step s _ (.timer t) => s.timers[t].name
+  | .step _ _ (.says p) => s!"{p.name} says"
+  | .step _ _ .clock => "clock"
+  | .due p _ => s!"{p.name} answers"
 
 structure Question where
   cause : Cause
@@ -77,19 +82,19 @@ structure Question where
   branch : Option Nat := none
   /-- what has to hold after it -/
   rule : RuleOf
-  basis : Basis
+  setup : Setup
   /-- what should follow, made each time it is asked for: kept, it would be most of what a run holds -/
-  later : Unit → Term basis.us.tys .bool
+  later : Unit → Term setup.us.tys .bool
   /-- of what is given, that which may well be enough: it is looked at before the rest is made -/
-  first : Thunk (List (Given basis.us.tys)) := .mk fun _ => []
-  isGiven : ∀ p, p ∈ first.get → p ∈ basis.premises := by exact fun _ h => nomatch h
+  first : Thunk (List (Given setup.us.tys)) := .mk fun _ => []
+  isGiven : ∀ p, p ∈ first.get → p ∈ setup.premises := by exact fun _ h => nomatch h
 
 namespace Question
 
 def move (q : Question) : String := q.cause.text ++ q.branch.elim "" (s!", branch {·}")
 
-abbrev us (q : Question) : Unknowns := q.basis.us
-abbrev premises (q : Question) : List (Given q.us.tys) := q.basis.premises
+abbrev us (q : Question) : Unknowns := q.setup.us
+abbrev premises (q : Question) : List (Given q.us.tys) := q.setup.premises
 abbrev goal (q : Question) : Term q.us.tys .bool := q.later ()
 
 /-- What it is given, whoever says it. -/
@@ -98,7 +103,7 @@ def given (q : Question) : List (Term q.us.tys .bool) := q.premises.map (·.says
 /-- The question without what these rules say. -/
 def without (q : Question) (leftOut : RuleOf → Bool) : Question :=
   { q with
-    basis := q.basis.without leftOut
+    setup := q.setup.without leftOut
     first := .mk fun _ => q.first.get.filter fun p => !p.rule.any leftOut
     isGiven := fun p hp => List.mem_filter.2 ⟨q.isGiven p (List.mem_filter.1 hp).1, (List.mem_filter.1 hp).2⟩ }
 
@@ -109,7 +114,7 @@ def denied (q : Question) : q.Denies := ⟨_, rfl⟩
 
 /-- All that is said to the solver: what is given, and that the goal does not hold. -/
 def asked (q : Question) (no : q.Denies) : Smt.Said (Smt.All (q.us.question q.given q.goal)) :=
-  (q.basis.written.get.also no.1).of fun _ _ h =>
+  (q.setup.written.get.also no.1).of fun _ _ h =>
     ⟨fun f hf => h f (List.mem_append_left _ hf), h _ (by rw [no.2]; simp [Unknowns.question])⟩
 
 /-- That the goal does not hold, and of what is given only what `first` holds. -/

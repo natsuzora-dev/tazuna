@@ -6,6 +6,12 @@ import topics.{Count}
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [base.counts([], [tell()], [])], externals: [
     tazuna.external(
+      "reader",
+      inputs: [tazuna.receives(from: topics.counts())],
+      outputs: [],
+      deadlines: [],
+    ),
+    tazuna.external(
       "other",
       inputs: [],
       outputs: [tazuna.sends(to: topics.counts(), promises: [])],

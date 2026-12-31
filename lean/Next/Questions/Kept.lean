@@ -12,11 +12,11 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 variable {ts : Topics} {kept : RuleOf → Prop} {s : Service ts} {around : Around ts} {v : View ts}
 
 /-- Every question about the rule is true, of these rules alone. -/
-def Shown (kept : RuleOf → Prop) (qs : List Question) (t : Target) : Prop :=
+def AllTrue (kept : RuleOf → Prop) (qs : List Question) (t : Target) : Prop :=
   ∀ q, q ∈ qs → q.rule.target = t → q.TrueOf kept
 
-theorem Shown.of_sub {qs qs' : List Question} {t : Target} (h : Shown kept qs t) (sub : ∀ q, q ∈ qs' → q ∈ qs) :
-    Shown kept qs' t := fun q hq => h q (sub q hq)
+theorem AllTrue.of_sub {qs qs' : List Question} {t : Target} (h : AllTrue kept qs t) (sub : ∀ q, q ∈ qs' → q ∈ qs) :
+    AllTrue kept qs' t := fun q hq => h q (sub q hq)
 
 /-! ## The values that a question is asked of -/
 
@@ -59,7 +59,7 @@ theorem Follows.comp {a b c : List Ty} {r : Ren a b} {q : Ren b c} {x : Env Run 
 
 /-! ## One goal at the leaf that a run comes to -/
 
-private theorem mem_sharing {leaf : List Ty → Type} {a : Acts s leaf} {labels : List Gleam.Str} {around : Around ts}
+private theorem mem_sharing {leaf : List Ty → Type} {a : Input s leaf} {labels : List Gleam.Str} {around : Around ts}
     {plain : { ps : Thunk _ // ps.get = a.known around labels none }} {extra : Option Ty} {p}
     (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
   (a.sharing around labels plain extra).2 ▸ h
@@ -73,12 +73,12 @@ def Answers (v : View ts) (a : Act s) {x : String × Ty} (xv : Val) (g : Goal s 
 /-- The arrival that an input tells of is the one of the act. -/
 def Arrives (v : View ts) (a : Act s) {x : String × Ty} (xv : Val)
     (arrives : Option (Arrival ts (x.2 :: (base s).tys))) : Prop := match a with
-  | .hear _ key => ∃ y, arrives = some y ∧ y.topic = key.1 ∧ run y.step (actEnv (s := s) x xv v) = .n key.2.1 ∧
+  | .arrival _ key => ∃ y, arrives = some y ∧ y.topic = key.1 ∧ run y.step (actEnv (s := s) x xv v) = .n key.2.1 ∧
       run y.nth (actEnv (s := s) x xv v) = .n key.2.2
   | _ => arrives = none
 
-theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List Gleam.Str} {g : Goal s i.unknown}
-    (hg : g ∈ i.goals) {stated} (shown : Shown kept (i.questions around labels stated) g.target)
+theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels} {g : Goal s i.unknown}
+    (hg : g ∈ i.goals) {stated} (shown : AllTrue kept (i.questions around what labels stated) g.target)
     (known : Known kept s around v) {a : Act s} {xv : Val} (hx : Val.Has i.unknown.2 xv)
     (given : ∀ p, p ∈ i.premises → p.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
     /- the events of the leaf, wherever it stands, are those of the act -/
@@ -120,7 +120,7 @@ theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List 
         exact (is_ren inside).2 (facts_true known (baseEnv_has known.fits) rfl base_at p hm hk)
   change run (i.at_ g (· == c.number)) _ = _ at q
   have q := (is_iff h1).2 q
-  unfold Term.Is Acts.at_ at q
+  unfold Term.Is Input.at_ at q
   rw [run_give] at q
   change (run _ (Env.append (evalArgs (V := Run) args () _) _)).toBool = true at q
   rw [hargs, c.goal] at q
@@ -131,11 +131,11 @@ theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List 
   refine ⟨(run_ren both _).trans state_run, clock_at.ren both, ?_, hev⟩
   unfold Arrives at harr
   cases a with
-  | hear j key =>
+  | arrival j key =>
     obtain ⟨y, hy, h1, h2, h3⟩ := harr
     exact ⟨_, congrArg (Option.map _) hy, h1, (run_ren both _).trans h2, (run_ren both _).trans h3⟩
   | command => exact congrArg (Option.map _) harr
-  | fire => exact congrArg (Option.map _) harr
+  | timer => exact congrArg (Option.map _) harr
 
 /-! ## The rules of every act -/
 

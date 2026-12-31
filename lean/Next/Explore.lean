@@ -13,24 +13,24 @@ variable {ts : Topics}
 
 inductive Finding (s : Service ts) (others : List (Party ts)) where
   /-- The last turn of the run breaks the rule. -/
-  | broken (run : Broken s others) (lines : Written s others)
+  | broken (run : Broken s others) (lines : WrittenRun s others)
   /-- The last turn of the run shows this. It may break a rule too, but none is broken before it. -/
-  | shown (what : Aim) (run : Shown s others) (shows : reaches run.now what run.turns = true) (lines : Written s others)
-  | notFound (what : Aim)
+  | shown (what : Aim s) (run : Shown s others) (shows : reaches run.now what run.turns = true) (lines : WrittenRun s others)
+  | notFound (what : Aim s)
   /-- A run was found, and what its lines say is not that run: a mistake of tazuna. -/
-  | notWritten (what : Aim)
+  | notWritten (what : Aim s)
 
 variable {s : Service ts} {others : List (Party ts)}
 
-def Finding.aim : Finding s others → Aim
+def Finding.aim : Finding s others → Aim s
   | .broken b _ => .breaks b.what
   | .shown a .. | .notFound a | .notWritten a => a
 
-def Finding.lines : Finding s others → Option (Written s others)
+def Finding.lines : Finding s others → Option (WrittenRun s others)
   | .broken _ w | .shown _ _ _ w => some w
   | _ => none
 
-private def told (what : Aim) (run : List (Turn s others)) : Finding s others :=
+private def told (what : Aim s) (run : List (Turn s others)) : Finding s others :=
   match written (run.map .turn) with
   | none => .notWritten what
   | some w => match what with
@@ -42,13 +42,13 @@ private def told (what : Aim) (run : List (Turn s others)) : Finding s others :=
       | none => .notWritten what
 
 /-- What a run that was written before still shows. The model has to let it be, as if it were found now. -/
-private def again (model : Model) (s : Service ts) (others : List (Party ts)) (what : Aim) (text : String) :
+private def again (model : Model) (s : Service ts) (others : List (Party ts)) (what : Aim s) (text : String) :
     Option (Finding s others) := do
   let f := told what (← reread s others text)
   let w ← f.lines
   let fits := (w.turns.foldlM (init := start s 0) fun v t => do
     let v ← next v t
-    if model.fits s.data v.data then some v else none).isSome
+    if model.fits s.name v.data then some v else none).isSome
   if fits then some f else none
 
 structure Explored (s : Service ts) (others : List (Party ts)) where
@@ -58,10 +58,11 @@ structure Explored (s : Service ts) (others : List (Party ts)) where
   runs : Nat
   steps : Nat
 
-/-- Looks for these. `before` is what the runs of an earlier `explore` say, by what they were kept for. -/
-def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted : List Aim) (seed : Nat := 1)
-    (effort : Effort := {}) (before : Aim → Option String := fun _ => none) : Explored s others :=
-  let known := (wanted.map fun a => (a, Task.spawn fun _ => (before a).bind (again model s others a))).map fun (a, t) => (a, t.get)
+/-- Looks for these, each with the run that an earlier `explore` kept for it. -/
+def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted : List (Aim s × Option String))
+    (seed : Nat := 1) (effort : Effort := {}) : Explored s others :=
+  let known := (wanted.map fun (a, before) => (a, Task.spawn fun _ => before.bind (again model s others a))).map
+    fun (a, t) => (a, t.get)
   let missing := known.filterMap fun (a, f) => if f.isNone then some a else none
   let found := search (.of model s others) effort 0 missing seed.toUInt64
   let tasks := known.map fun (a, f) => match f with
@@ -72,7 +73,7 @@ def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted 
   { findings := tasks.map Task.get, runs := found.walks, steps := found.steps }
 
 /-- The last step of a run that breaks a rule, as `prove` shows the step from a state. `none` is a mistake of tazuna. -/
-def lastStep (b : Broken s others) (w : Written s others) : Option Say.Step := do
+def lastStep (b : Broken s others) (w : WrittenRun s others) : Option Say.Step := do
   let a ← runFrom s others b.now b.turns
   let move ← Turn.move b.last
   let input ← w.lines.reverse.findSome? fun | .in_ i => some i | _ => none

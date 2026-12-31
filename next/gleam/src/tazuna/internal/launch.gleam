@@ -12,6 +12,7 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/agreed.{type Line}
+import tazuna/internal/digest
 import tazuna/internal/dir
 import tazuna/internal/engine
 import tazuna/internal/project
@@ -79,7 +80,7 @@ fn hand_over(
   root: String,
   program: String,
 ) -> Int {
-  let names = dir.program(root)
+  let names = program_file(root)
   let bits = bit_array.from_string(program)
   case dir.write(dir.Build, names, bits, executable: False) {
     Error(message) -> print([agreed.system(message)])
@@ -91,6 +92,19 @@ fn hand_over(
         ..args
       ])
   }
+}
+
+/// The names, below `Build`, of the program of the spec in this module: made
+/// of a digest, so they are of one length however long the module's name is.
+pub fn program_file(root: String) -> List(String) {
+  [
+    string.slice(
+      digest.sha256(bit_array.from_string(root)),
+      0,
+      agreed.digest_length,
+    )
+    <> agreed.program_suffix,
+  ]
 }
 
 /// A module that the parser does not read, though Gleam built it.

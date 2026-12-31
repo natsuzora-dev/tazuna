@@ -40,8 +40,8 @@ def readTrace (text : String) : Except (Nat × Bad) (String × List (Nat × Line
 
 /-! ## The answer -/
 
-structure Passed where
-  service : String
+structure Passed (spec : Spec) where
+  service : Fin spec.services.length
   /-- Deadlines asked after each message of another that the trace has. -/
   judgedPartly : List Target
   /-- Rules that ask for what the trace may lack. Nothing is said of them. -/
@@ -51,7 +51,7 @@ structure Passed where
   noAgo : List Nat
 
 inductive Answer (spec : Spec) where
-  | passed (what : Passed)
+  | passed (what : Passed spec)
   /-- The line is none of a trace of this spec. -/
   | malformed (line : Nat) (why : Bad)
   | stopped (service : Fin spec.services.length) (why : Stop)
@@ -69,10 +69,10 @@ def verify (spec : Spec) (text : String) : Answer spec := match readTrace text w
           match followAll s others now items with
           | some why => .stopped i why
           | none => .passed {
-              service := s.name, judgedPartly := judgedPartly s others, notJudged := notJudged s others
+              service := i, judgedPartly := judgedPartly s others, notJudged := notJudged s others
               noAgo := lines.filterMap fun | (n, .in_ (.sent _ none _)) => some n | _ => none }
 
-/-- **What `passed` says.** The text is a trace of one service of the spec. There is a run of that service,
+/-- **What `passed` says.** The text is a trace of `p.service`. There is a run of that service,
 as `Meaning` has it, from the start on, and one way to give the names of the trace to ids, no two names to one id,
 such that the trace tells of this run (`Tells`): each `in` line is the turn that the run takes next, and the
 `out` lines after it are what the spec does in that turn. Whatever the run breaks of the service's rules is told in
@@ -80,13 +80,13 @@ such that the trace tells of this run (`Tells`): each `in` line is the turn that
 
 What the others break in this run (`b.theirs`) is not looked at. Where that is nothing, the run ends in a
 state that `RightAlone` speaks of (`runFrom_reached`). -/
-theorem verify_passed {spec : Spec} {text : String} {p : Passed} (h : verify spec text = .passed p) :
-    ∃ (lines : List (Nat × Line)) (i : Fin spec.services.length) (now : Int) (items : List Item)
-      (made : String → Option Ident) (turns : List (Turn spec.services[i] (spec.others i))) (b : After spec.topics),
-      readTrace text = .ok (spec.services[i].name, lines) ∧ plan lines = .ok (now, items) ∧
+theorem verify_passed {spec : Spec} {text : String} {p : Passed spec} (h : verify spec text = .passed p) :
+    ∃ (lines : List (Nat × Line)) (now : Int) (items : List Item)
+      (made : String → Option Ident) (turns : List (Turn spec.services[p.service] (spec.others p.service))) (b : After spec.topics),
+      readTrace text = .ok (spec.services[p.service].name, lines) ∧ plan lines = .ok (now, items) ∧
       (∀ x y id, made x = some id → made y = some id → x = y) ∧
-      Tells made {} (start spec.services[i] now) items turns ∧
-      runFrom spec.services[i] (spec.others i) now turns = some b ∧
+      Tells made {} (start spec.services[p.service] now) items turns ∧
+      runFrom spec.services[p.service] (spec.others p.service) now turns = some b ∧
       ∀ x, x ∈ b.mine → x ∈ p.notJudged := by
   unfold verify at h
   split at h
@@ -105,7 +105,7 @@ theorem verify_passed {spec : Spec} {text : String} {p : Passed} (h : verify spe
           cases h
           obtain ⟨made, turns, b, one, tells, run, broken⟩ := followAll_passed hf
           have hn : spec.services[i].name = name := by simpa using List.find?_some hi
-          exact ⟨lines, i, now, items, made, turns, b, by rw [hn]; exact hr, hp, one, tells, run, broken⟩
+          exact ⟨lines, now, items, made, turns, b, by rw [hn]; exact hr, hp, one, tells, run, broken⟩
 
 /-! ## What is wrong with a line, in words -/
 

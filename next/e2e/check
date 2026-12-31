@@ -1,9 +1,10 @@
 #!/bin/sh
 # What a user sees of each command. Each directory is a case. The launcher runs each line of its `args`, one after
 # another, in a Gleam package that holds the case's src/ and traces/, and the lines that all of them print have to be
-# those in `stdout`, with their exit codes in `exit`. Where there is `prepare`, it is run in the package first, with the
-# path of next/ as $next and the engine's as $engine; where there is `after`, it has to succeed at the end, and `tazuna`
-# runs a line in it too. A case with `engine` runs the engine itself, for what no spec can bring about.
+# those in `stdout`, with their exit codes in `exit`. A line is read as a shell reads it, so `""` is an empty word.
+# Where there is `prepare`, it is run in the package first, with the path of next/ as $next and the engine's as
+# $engine; where there is `after`, it has to succeed at the end, and `tazuna` runs a line in it too. A case with
+# `engine` runs the engine itself, for what no spec can bring about.
 #
 # With --write, `stdout` and `exit` are written instead, to be read.
 # Usage: next/e2e/check <engine> [--write] [<case>..]
@@ -39,8 +40,7 @@ if [ -n "${E2E_WORK:-}" ]; then
   : >"$dir/.err"
   while IFS= read -r line || [ -n "$line" ]; do
     code=0
-    # shellcheck disable=SC2086 # each word of the line is an argument
-    tazuna $line >>.out 2>>.err || code=$?
+    eval "tazuna $line" >>.out 2>>.err || code=$?
     echo "$code $line" >>.exit
   done <"$case/args"
   if [ -n "$write" ]; then

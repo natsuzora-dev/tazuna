@@ -150,8 +150,8 @@ private def envOf : (ts : List Ty) → List Val → Option (Env Run ts)
 /-- What is kept of an answer. `script` is what was said to z3 last, of which it said `unsat`. -/
 def keep (o : Outcome us ps g) (picks : List Pick) (script : String) : Kept := match o with
   | .proved => .proof picks (hash script)
-  | .open e _ => .state (values e)
-  | .gaveUp why => .gaveUp why
+  | .noProof (.open e _) => .state (values e)
+  | .noProof (.gaveUp why) => .gaveUp why
 
 /-- The answer again. None where what is kept is no answer to this question: another script, or a state that is
 none of it. What is given is made only to run a state. -/
@@ -159,8 +159,8 @@ def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (All (q.us.ques
     Option (Outcome q.us q.given q.goal) := match k with
   | .proof picks script => (Smt.text (picks.foldl Said.pick said).script).bind fun t =>
       if hash t == script then some .proved else none
-  | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.given q.goal e).map fun h => .open e h.down
-  | .gaveUp why => some (.gaveUp why)
+  | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.given q.goal e).map fun h => .noProof <| .open e h.down
+  | .gaveUp why => some (.noProof <| .gaveUp why)
 
 /-- **What is read again as proved is a proof**, where z3 said `unsat` only of scripts that no model satisfies,
 and said it of the script of this hash. -/

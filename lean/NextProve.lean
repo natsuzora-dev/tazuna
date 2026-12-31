@@ -62,8 +62,8 @@ def option (args : List String) (name : String) : Option String :=
 def Outcome.word {us : Unknowns} {ps : List (Core.Term us.tys .bool)} {g : Core.Term us.tys .bool} :
     Outcome us ps g → String
   | .proved => "proved"
-  | .open .. => "open"
-  | .gaveUp why => s!"gave up: {why.text}"
+  | .noProof (.open ..) => "open"
+  | .noProof (.gaveUp why) => s!"gave up: {why.text}"
 
 def showNote (rule : String) (a : Settled) : String :=
   let source := match a.note.source with | .glance => "glance" | .kept => "kept" | .asked => "asked"
@@ -76,20 +76,19 @@ def premisesAlone (qs : List Questions.Question) : List Questions.Question :=
       { q with later := fun _ => .bool false } :: seen).reverse
 
 def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.how with
-  | .open .. => none
+  | .noProof (.open ..) => none
   | how => some s!"{a.q.move}: whether what is given has a state: {Outcome.word how}"
 
 /-- An open answer, and what in it is not as it has to be: the move, played, has to break the rule. -/
-def showIn (spec : Core.Spec) (rule : String) (a : Answered) : List String × List String := match a.how with
+def showIn (rule : String) (a : Unproved) : List String × List String := match a.how with
   | .open e h =>
     let said (what : String) (step : List (String × Trace.Json)) : List String :=
       s!"  {a.q.move}: {rule}: {what}" :: step.map fun (k, v) => s!"      {k} {v.text}"
-    match shown spec a.q (small ⟨e, h⟩).1 with
+    match shown a.q (small ⟨e, h⟩).1 with
     | .broken x => (said "open" (x.write _), [])
     | .noMessage x => (said "no message was found" (x.write _), [])
     | .wrong => ([], [s!"NOT BROKEN as it is played: {a.q.move}: {rule}"])
   | .gaveUp why => ([s!"  {a.q.move}: {rule}: {why.text}"], [])
-  | .proved => ([], [])
 
 /-- Runs one, and gives what was asked, what there is to say and what is not as foreseen. -/
 def Suite.run (c : Crew) (premises : Bool) :
@@ -113,10 +112,10 @@ def Suite.run (c : Crew) (premises : Bool) :
             broken := broken ++ [name r]
             started := started ++ [name r]
             says := says ++ [s!"  broken at the start: {name r}"]
-        | .open as =>
+        | .open a as =>
             broken := broken ++ [name r]
-            for a in as do
-              let (told, bad) := showIn of (name r) a
+            for a in a :: as do
+              let (told, bad) := showIn (name r) a
               says := says ++ told
               wrong := wrong ++ bad
       wrong := wrong ++ (breaks.filter (!broken.contains ·)).map ("NOT FOUND " ++ ·) ++
@@ -135,7 +134,7 @@ def Suite.run (c : Crew) (premises : Bool) :
         | .proved => pure ()
         | how => says := says ++ [s!"  {x.name}: {Outcome.word how}"]
         let ok := match x.must, a.how with
-          | .hold, .proved | .vacuous, .proved | .break, .open .. | .giveUp, .gaveUp _ => true
+          | .hold, .proved | .vacuous, .proved | .break, .noProof (.open ..) | .giveUp, .noProof (.gaveUp _) => true
           | _, _ => false
         if !ok then wrong := wrong ++ [s!"NOT FORESEEN {x.name}: {Outcome.word a.how}"]
       return ([as], name, says, wrong)

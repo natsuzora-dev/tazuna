@@ -13,7 +13,7 @@
 {"kind":"Illegal.duplicateName","file":"duplicate_name.gleam","line":11,"column":3,"message":"Two rules in `always` of `counts` are called `at_least`. A verdict names a rule by it, so nobody could tell which of them it speaks of. Rename one of them."}
 {"kind":"Illegal.duplicateName","file":"base.gleam","line":48,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
 == duplicate_sender
-{"kind":"Illegal.duplicateSender","file":"duplicate_sender.gleam","line":11,"column":17,"message":"`counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own."}
+{"kind":"Illegal.duplicateSender","file":"duplicate_sender.gleam","line":17,"column":17,"message":"`counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own."}
 == echo_
 {"kind":"Restricted.echo","file":"echo_.gleam","line":11,"column":39,"message":"`echo` prints, and a spec does nothing but give a value. Take it away."}
 == external
@@ -44,9 +44,11 @@
 == let_assert
 {"kind":"Restricted.letAssert","file":"let_assert.gleam","line":12,"column":7,"message":"`let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too."}
 == limit
-{"kind":"Illegal.limit","file":"limit.gleam","line":17,"column":7,"message":"A limit is on one table, bag or list that the data has in a field. Read that field and do nothing else with it, such as `fn(data: Data) { data.orders }`."}
-{"kind":"Illegal.limit","file":"limit.gleam","line":26,"column":14,"message":"This limit is on the data of no service of the spec, so it limits nothing. Give `limit` a function of the data that one of the services keeps."}
-{"kind":"Illegal.limit","file":"limit.gleam","line":36,"column":7,"message":"Two limits are on this collection. Keep one of them."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":22,"column":7,"message":"A limit is on one table, bag or list that the data has in a field. Read that field and do nothing else with it, such as `fn(data: Data) { data.orders }`."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":31,"column":14,"message":"This limit is on the data of no service of the spec, so it limits nothing. Give `limit` a function of the data that one of the services keeps."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":41,"column":7,"message":"Two limits are on this collection. Keep one of them."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":50,"column":14,"message":"This limit is on the data of no service of the spec, so it limits nothing. Give `limit` a function of the data that one of the services keeps."}
+{"kind":"Illegal.limit","file":"limit.gleam","line":56,"column":3,"message":"`OutsideIds` stands twice in `values`. Keep one, with how many more ids from outside there are."}
 == list_pattern
 {"kind":"Restricted.listPattern","file":"list_pattern.gleam","line":14,"column":9,"message":"A list is taken apart here. How many items a list has shows only when the spec runs, so a proof cannot follow them one by one. Ask of all items with `list.any`, `list.all` or `list.map`, or keep them in a `Table` or a `Bag`. Only `[]` and `[_, ..]`, whether there is an item, can be told apart."}
 == loose_list
@@ -64,6 +66,9 @@
 {"kind":"Illegal.noDelay","file":"no_delay.gleam","line":11,"column":3,"message":"`hear` hears a message in the instant it is sent. Two services that answer each other so would never let time go on. Write a duration above zero for `late_by`."}
 == no_spec
 {"kind":"Illegal.noSpec","file":"no_spec.gleam","line":1,"column":1,"message":"The module `no_spec` has no function `spec`. Write one that returns the whole: `pub fn spec() -> tazuna.Spec`."}
+== nobody_hears
+{"kind":"Illegal.nobodyHears","file":"nobody_hears.gleam","line":11,"column":17,"message":"`replies` is sent, and nobody hears it. If a service has to act on it, give that service an input with `tazuna.on_message(from: replies(), ..)`. If it is for someone outside, add `tazuna.receives(from: replies())` to the `inputs` of that external."}
+{"kind":"Illegal.nobodyHears","file":"nobody_hears.gleam","line":18,"column":3,"message":"`counts` is sent, and nobody hears it. If a service has to act on it, give that service an input with `tazuna.on_message(from: counts(), ..)`. If it is for someone outside, add `tazuna.receives(from: counts())` to the `inputs` of that external."}
 == not_function_body
 {"kind":"Illegal.notFunctionBody","file":"not_function_body.gleam","line":7,"column":5,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
 == not_function_body_topic
@@ -71,6 +76,12 @@
 == not_plain
 {"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in the data here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
 {"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
+== other_event
+{"kind":"Illegal.otherEvent","file":"other_event.gleam","line":25,"column":3,"message":"The events of this service are of the type `base.Event`, and this deadline takes them for `topics.Count`. Let `by` and `done` take a `base.Event`, or let `after` be a topic with such messages."}
+{"kind":"Restricted.annotationNeeded","file":"other_event.gleam","line":33,"column":3,"message":"Nothing says what type the event of this deadline has. Write the type of the parameter in one of the functions that are given it."}
+== own_events
+{"kind":"Restricted.structureValue","file":"own_events.gleam","line":10,"column":3,"message":"`own_events` stands where a topic is wanted. Only the `after` of an own deadline takes it: nobody else hears a service's events. Send a message for those that others need."}
+{"kind":"Restricted.structureValue","file":"own_events.gleam","line":18,"column":3,"message":"`own_events` stands where a topic is wanted. Only the `after` of an own deadline takes it: nobody else hears a service's events. Send a message for those that others need."}
 == panic_
 {"kind":"Restricted.panic","file":"panic_.gleam","line":18,"column":14,"message":"`panic` gives no value, so there is nothing to prove of what follows. Give an answer for this case too, such as an `Error` with a refusal of its own."}
 == past_bounds
@@ -95,6 +106,6 @@
 == todo_
 {"kind":"Restricted.todo","file":"todo_.gleam","line":16,"column":3,"message":"`todo` gives no value. Write this part before it is proved."}
 == unheard
-{"kind":"Illegal.unheard","file":"unheard.gleam","line":19,"column":14,"message":"`heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask what was sent with `history`."}
+{"kind":"Illegal.unheard","file":"unheard.gleam","line":25,"column":14,"message":"`heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask what was sent with `history`."}
 == unwritten_events
 {"kind":"Restricted.unwrittenEvents","file":"unwritten_events.gleam","line":24,"column":3,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}

@@ -2,7 +2,8 @@ import Next.Check.Match
 import Next.Check.World
 
 /-! What each expression is: its type is found while it is walked, and what builds it once all types
-are known comes back with it. So each function is walked once, however often it is put in place. -/
+are known comes back with it. So a function is walked twice, however often it is put in place: for what it uses, and
+once that is known for what it is. -/
 
 namespace Tazuna.Check
 
@@ -70,7 +71,7 @@ def holes (n : Nat) : E (List MTy) := (List.range n).mapM fun _ => hole
 def resolve (t : MTy) : E MTy := return (← get).holes.resolve t
 
 /-- Something that has no meaning. The rest is still walked. -/
-def say (kind : Kind) (at_ : Span) (message : String) : E Elab := do
+def say (kind : FindingKind) (at_ : Span) (message : String) : E Elab := do
   let place := (← read).own.map (⟨·, at_⟩)
   modify fun s => { s with findings := s.findings.push ⟨kind, place, message⟩ }
   return { ty := ← hole, build := fun _ => failure }
@@ -198,8 +199,9 @@ def readField (w : World) (at_ : Option Place) (t : MTy) (label : String) (x : R
   match places.mapM id with
   | some all =>
     let arms ← (all.zipIdx).mapM fun (i, k) => do
-      let ns ← B.freshes ((cs.at? k).elim 0 (·.tys.length))
-      return (ns, .var ((ns[i]?).elim 0 id))
+      let count := (cs.at? k).elim 0 (·.tys.length)
+      let n ← B.freshes count
+      return (List.range' n count, .var (n + i))
     return .code (.case name cs x arms)
   | none =>
     return .code (.field at_ label (places.zipIdx.filterMap fun (i, k) => i.map (k, ·)) x)
@@ -405,7 +407,7 @@ private def bindName (at_ : Span) (name : String) (t : MTy) : P Nat := do
     modify ((name, n, t) :: ·)
     return n
 
-private def sayP (kind : Kind) (at_ : Span) (message : String) : P (Frame → Pat) := do
+private def sayP (kind : FindingKind) (at_ : Span) (message : String) : P (Frame → Pat) := do
   discard (E.say kind at_ message)
   modifyThe Walk ({ · with lostNames := true })
   return fun _ => .any

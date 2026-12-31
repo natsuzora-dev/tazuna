@@ -163,6 +163,7 @@ whole milliseconds, never negative: a timer that has to fire before it may would
 inductive Delay where
   | atMost (ms : Nat)
   | noLimit
+  deriving DecidableEq
 
 structure Command (data event : Ty) where
   name : String
@@ -184,6 +185,8 @@ structure Hear (ts : Topics) (data event : Ty) where
   name : String
   topic : ts.One
   lateBy : Delay
+  /-- Were it heard in the instant it is sent, two services that answer each other would never let the clock go on. -/
+  later : lateBy ≠ .atMost 0 := by simp
   events : Tree (Events event) [data, ts.message topic, .step]
 
 structure Timer (data event : Ty) where
@@ -213,7 +216,7 @@ structure Party (ts : Topics) where
   sends : List (Sends ts)
   deadlines : List (Deadline ts)
 
-/-- `receives` tells a reader who hears what. No rule and no step reads it. -/
+/-- `receives` are the topics that it hears, so that one which nobody hears can be told. No step reads it. -/
 structure External (ts : Topics) extends Party ts where
   receives : List ts.One
 

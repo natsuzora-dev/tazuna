@@ -12,15 +12,24 @@ namespace Tazuna.Prove
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Questions
 
-/-- A question of the spec, and what is known of it so far. -/
+/-- What is known of a question so far. -/
+inductive State (q : Questions.Question) where
+  /-- it was proved, the last time without these rules -/
+  | proved (left : List RuleOf)
+  /-- it was not proved with all that it is given -/
+  | noProof (how : NoProof q.us q.given q.goal)
+
+/-- A question of the spec, and what is known of it. -/
 structure Cell where
   q : Questions.Question
-  /-- the rules without which it was proved as well, the last time it was -/
-  shown : Option (List RuleOf) := none
-  /-- how it ended, where it was not proved with all that it is given -/
-  ended : Option Answered := none
+  state : State q
 
 namespace Cell
+
+/-- What the first answer says, to the question with all that it is given. -/
+def first (a : Answered) : Cell := ⟨a.q, match a.how with
+  | .proved => .proved []
+  | .noProof how => .noProof how⟩
 
 def asked (c : Cell) (left : List RuleOf) : Questions.Question := if left.isEmpty then c.q else c.q.without left.contains
 
@@ -28,11 +37,18 @@ def asked (c : Cell) (left : List RuleOf) : Questions.Question := if left.isEmpt
 def given (c : Cell) (left : List RuleOf) : List RuleOf := ((c.asked left).premises.filterMap (·.rule)).eraseDups
 
 /-- What the proof of it is given. -/
-def takes (c : Cell) : List RuleOf := c.shown.elim [] c.given
+def takes (c : Cell) : List RuleOf := match c.state with
+  | .proved left => c.given left
+  | .noProof _ => []
 
+/-- Where there is no proof without these, the one there was, with more of them given, stays what is known. -/
 def answer (c : Cell) (left : List RuleOf) (a : Answered) : Cell := match a.how with
-  | .proved => { c with shown := some left }
-  | _ => if c.shown.isNone then { c with ended := some a } else c
+  | .proved => { c with state := .proved left }
+  | .noProof _ => c
+
+def unproved (c : Cell) : Option Unproved := match c.state with
+  | .proved _ => none
+  | .noProof how => some ⟨c.q, how⟩
 
 end Cell
 
@@ -60,7 +76,7 @@ def ruleOrder (spec : Spec) (cells : List Cell) : List RuleOf :=
 
 /-- The rules that are open: a start breaks them, or a question about them was not proved. -/
 def openRules (spec : Spec) (cells : List Cell) : List RuleOf :=
-  let missing := (cells.filter (·.shown.isNone)).map (·.q.rule)
+  let missing := (cells.filterMap Cell.unproved).map (·.q.rule)
   let start := atStart spec
   (ruleOrder spec cells).filter fun r => start.contains r || missing.contains r
 
@@ -79,10 +95,10 @@ def spread (order : List RuleOf) : Nat → List RuleOf → List Cell → Plan (L
 def leaveOut (open_ bad : List RuleOf) : List RuleOf → List Cell → Plan (List Cell)
   | [], cells => .done cells
   | b :: bs, cells => do
-      let cells ← round (fun c => match c.shown with
-        | some left => if bad.contains c.q.rule && !open_.contains c.q.rule && (c.given left).contains b
+      let cells ← round (fun c => match c.state with
+        | .proved left => if bad.contains c.q.rule && !open_.contains c.q.rule && (c.given left).contains b
             then some (left ++ [b]) else none
-        | none => none) cells
+        | .noProof _ => none) cells
       leaveOut open_ bad bs cells
 
 /-! ## The verdicts -/
@@ -123,8 +139,8 @@ inductive Judged where
   /-- it holds, if these do -/
   | holds (restsOn : List RuleOf)
   | brokenAtStart
-  /-- these questions about it were not proved -/
-  | «open» (questions : List Answered)
+  /-- these questions about it have no proof -/
+  | «open» (one : Unproved) (others : List Unproved)
 
 /-- Whether what is not in `bad` rests on nothing that is. -/
 def apartFrom (bad open_ : List RuleOf) (cells : List Cell) : Bool :=
@@ -137,14 +153,13 @@ def judge (spec : Spec) (bad : List RuleOf) (cells : List Cell) : List (RuleOf �
   let start := atStart spec
   order.map fun r =>
     (r, if start.contains r then .brokenAtStart
-      else if open_.contains r then .open (cells.filterMap fun c => if c.q.rule == r && c.shown.isNone then c.ended else none)
-      else if bad.contains r then .holds (open_.filter (reach (takesOf cells) open_ bad [r]).contains)
-      else .holds [])
+      else match (cells.filterMap Cell.unproved).filter (·.q.rule == r) with
+        | a :: as => .open a as
+        | [] => if bad.contains r then .holds (open_.filter (reach (takesOf cells) open_ bad [r]).contains) else .holds [])
 
 /-- **All questions of a spec, and what is said of each rule.** -/
 def whole (spec : Spec) : Plan (List (RuleOf × Judged)) := do
-  let cells := (allOf spec).map fun q => ({ q } : Cell)
-  let cells ← round (fun _ => some []) cells
+  let cells ← Plan.ask (allOf spec) fun as => .done (as.map Cell.first)
   let open_ := openRules spec cells
   if open_.isEmpty then return judge spec [] cells
   let order := ruleOrder spec cells

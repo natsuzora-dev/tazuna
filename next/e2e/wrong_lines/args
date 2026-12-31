@@ -4,6 +4,7 @@ check
 check a b
 verify
 check specs/to_do/spec --jobs 3
+check ""
 check nothing
 prove specs/to_do/spec --jobs
 prove specs/to_do/spec --jobs 0
@@ -12,10 +13,12 @@ prove specs/to_do/spec --only todo
 explore specs/to_do/spec
 explore specs/to_do/spec --model large
 explore specs/to_do/spec --model small --only todo.always.no_title_is_emty
+explore specs/to_do/spec --model small --only payments
 explore specs/to_do/spec --model small --only todo.alw
 generate specs/to_do/spec --model small --seed 18446744073709551616
 verify specs/to_do/spec
 verify specs/to_do/spec nowhere
 verify specs/to_do/spec src
 explain Rule.hold
+explain Theorem
 explain a b

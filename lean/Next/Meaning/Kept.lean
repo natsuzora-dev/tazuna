@@ -88,14 +88,14 @@ theorem events_fit (h : Fits s v) {a : Act s} (hc : a.can v = true) :
       · simpa [Val.old, Val.oldCtor, Val.oldFields] using hr.old
     · exact nofun
     · exact nofun
-  | hear i key =>
+  | arrival i key =>
     simp only [Act.can, Option.any_eq_true, beq_iff_eq] at hc
     obtain ⟨e, he, ht⟩ := hc
     have hm := (h.sent e (List.mem_of_find?_eq_some he)).1.mono (m := v.step + 1) (by omega)
     rw [ht] at hm
     simp only [Act.outcome, he]
     exact elems_fit (run_fits _ (.cons hd (.cons hm (.cons hs .nil))))
-  | fire i key =>
+  | timer i key =>
     simp only [Act.can, Option.any_eq_true] at hc
     obtain ⟨r, hr, _⟩ := hc
     have hf := dueRow_fits hd hr

@@ -30,7 +30,6 @@ theorem proof_of_proved {limits : Limits} {cost : Cost} {said : Said (All (us.qu
   revert h
   split
   · exact fun h => by cases h
-  · exact fun h => by cases h
   · dsimp only
     split
     · exact fun h => by cases h

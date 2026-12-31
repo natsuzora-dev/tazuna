@@ -1,5 +1,5 @@
 -module(tazuna_dir_ffi).
--export([write_new/2, random_hex/1, sha256_hex/1]).
+-export([write_new/2, random_hex/1]).
 
 %% Creates Path and writes Bits to it, failing where any file, a symbolic link included, is already there: the
 %% exclusive open never follows a link at Path.
@@ -19,6 +19,3 @@ write_new(Path, Bits) ->
 %% Digits random hex digits, Digits even.
 random_hex(Digits) ->
     binary:encode_hex(crypto:strong_rand_bytes(Digits div 2), lowercase).
-
-sha256_hex(Bits) ->
-    binary:encode_hex(crypto:hash(sha256, Bits), lowercase).

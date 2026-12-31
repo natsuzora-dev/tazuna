@@ -15,8 +15,8 @@ variable {ts : Topics}
 is not here, since it changes nothing: `answer` below. -/
 inductive Act (s : Service ts) where
   | command (c : Fin s.commands.length) (ask : Val)
-  | hear (h : Fin s.hears.length) (message : Key ts)
-  | fire (t : Fin s.timers.length) (key : Val)
+  | arrival (h : Fin s.hears.length) (message : Key ts)
+  | timer (t : Fin s.timers.length) (key : Val)
 
 /-- An ask that the service lets in: by who asks, and by what is asked for. One that it does not is
 turned away, and that is no step. -/
@@ -69,8 +69,8 @@ def can (v : View ts) : Act s → Bool
       let c := s.commands[c]
       let ty := Ty.ask c.caller c.payload
       Val.belongs ty ask && ask.old v.step ty && letsIn c.allows c.requires ask
-  | .hear h key => (v.find key).any (·.topic == s.hears[h].topic)
-  | .fire t key => (dueRow s.timers[t] v.data key).any (·.time ≤ v.now)
+  | .arrival h key => (v.find key).any (·.topic == s.hears[h].topic)
+  | .timer t key => (dueRow s.timers[t] v.data key).any (·.time ≤ v.now)
 
 def outcome (v : View ts) : Act s → Outcome
   | .command c ask =>
@@ -78,11 +78,11 @@ def outcome (v : View ts) : Act s → Outcome
       | .con 0 [events] => .done events.elems
       | .con _ [why] => .refused why
       | _ => .done []
-  | .hear h key =>
+  | .arrival h key =>
       match v.find key with
       | some e => .done (run (s.hears[h].events.term Term.listOf) (v.data, e.message, v.stepVal, ())).elems
       | none => .done []
-  | .fire t key =>
+  | .timer t key =>
       match dueRow s.timers[t] v.data key with
       | some r => .done
           (run (s.timers[t].events.term Term.listOf) (v.data, .con 0 [r.key, r.value], v.stepVal, ())).elems
@@ -97,7 +97,7 @@ def left (v : View ts) (a : Act s) (events : List Val) : Own ts where
   data := events.foldl (fun d e => run s.apply (d, e, ())) v.data
   events := events.map (⟨·, v.now⟩) ++ v.events
   heard := match a with
-    | .hear _ key => v.heard.insert key
+    | .arrival _ key => v.heard.insert key
     | _ => v.heard
 
 def says (v : View ts) (a : Act s) : List (ts.One × Val) := told s (a.outcome v).events

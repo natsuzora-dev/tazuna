@@ -15,7 +15,7 @@ pub fn small() -> tazuna.Model {
 fn devices() -> tazuna.External {
   tazuna.external(
     "devices",
-    inputs: [],
+    inputs: [tazuna.receives(from: topics.endings())],
     outputs: [tazuna.sends(to: topics.renewals(), promises: [numbers_go_up()])],
     deadlines: [],
   )

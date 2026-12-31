@@ -70,7 +70,7 @@ private def flatten (at_ : Option Place) (n : Nat) : Pat → Flat → Flatten Fl
       let ns ← match (← get).fields[(n, k)]? with
         | some ns => pure ns
         | none =>
-          let ns ← B.freshes tys.length
+          let ns := List.range' (← B.freshes tys.length) tys.length
           modify fun p => { tys := p.tys.insertMany (ns.zip tys), fields := p.fields.insert (n, k) ns }
           pure ns
       flattenAll at_ ns ps { f with facts := (n, k, ns) :: f.facts }
@@ -233,9 +233,9 @@ private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (n
         | .guard i _ no => .ite (guardOf i) (leaf i) (child no)
         | .ask n (.ctor _) yes no => .ite (.var n) (child yes) (child no)
         | .ask n (.int k) yes no => .ite (.eq .int (.var n) (.int k)) (child yes) (child no)
-        | .ask n (.str s) yes no => .ite (.eq .str (.var n) ((Gleam.Str.of? s).elim (.bool false) .str)) (child yes) (child no)
+        | .ask n (.str s) yes no => .ite (.eq .str (.var n) ((Gleam.Str.of? s).elim default .str)) (child yes) (child no)
         | .ask n (.empty _) yes no => .ite (.eq (tyOf n) (.var n)
-            (match tyOf n with | .list a => .listNil a | _ => .bool false)) (child yes) (child no)
+            (match tyOf n with | .list a => .listNil a | _ => default)) (child yes) (child no)
         | .switch n arms => match tyOf n with
           | .data name cs => .case name cs (.var n) (arms.map fun (ns, i) => (ns, child i))
           | _ => default
@@ -357,7 +357,7 @@ def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List 
       | some (.data _ cs) => (List.range cs.count).filterMap fun j => (cs.at? j).map (j, ·)
       | _ => []
     for (j, fs) in ctors do
-      if !fields.contains (n, j) then fields := fields.insert (n, j) (← B.freshes fs.tys.length)
+      if !fields.contains (n, j) then fields := fields.insert (n, j) (List.range' (← B.freshes fs.tys.length) fs.tys.length)
   let places := { places with fields }
   let built ← every (fun ((c : Clause), (rows : List Flat)) => do
     let one := match rows with | [f] => some f | _ => none
@@ -379,7 +379,7 @@ def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List 
           return (n, k, each)
         let alike ← alike.mapM fun (n, k, each) => do
           let first := (each.head?).elim [] id
-          let ns ← B.freshes first.length
+          let ns := List.range' (← B.freshes first.length) first.length
           let tys := first.map fun n => (places.tys[n]?).elim .bool id
           return ((n, k, ns), (ns.zip tys).zipIdx.map fun ((n, t), i) => (n, t, each.map fun ns => (ns[i]?).elim 0 id))
         -- what all of them say of a value that has a name around the `case`

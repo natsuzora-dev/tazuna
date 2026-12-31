@@ -52,10 +52,10 @@ def Reader.of (n : Names) (js : List Json) : Reader :=
       | none => numbers[name]?.map fun k => let (a, b) := unknownId k; .made a b }
 
 /-- Values with their types: what came out, or what has to. -/
-abbrev Shown := List (Ty × Val)
+abbrev TypedVals := List (Ty × Val)
 
 /-- The text of each, in one order. `sign` says how an id that was made is written. -/
-def said (sign : MadeId → Json) (xs : Shown) : List String :=
+def said (sign : MadeId → Json) (xs : TypedVals) : List String :=
   let ident : Ident → Json
     | .made a b => .obj [("made", sign (a, b))]
     | .outside n => .str (toString n)
@@ -85,7 +85,7 @@ def tries : Nat := 20000
 /-- `tag` is the sign of each id that is settled: the known ones have their own, and a new id has the one of
 its name. -/
 structure Side where
-  shown : Shown
+  shown : TypedVals
   open_ : List MadeId
   tag : Std.HashMap MadeId Int := {}
 
@@ -155,8 +155,8 @@ structure Ways (n : Names) where
   gaveUp : Bool := false
 
 /-- `trace` is what came out, read by `r`, and `spec` what has to. `data` is what the step leaves. -/
-def ways (n : Names) (r : Reader) (trace spec : Shown) (data : Unit → Ty × Val) : Ways n :=
-  let new (xs : Shown) (is : MadeId → Bool) := ((xs.flatMap fun x => madeIn x.2).filter is).eraseDups
+def ways (n : Names) (r : Reader) (trace spec : TypedVals) (data : Unit → Ty × Val) : Ways n :=
+  let new (xs : TypedVals) (is : MadeId → Bool) := ((xs.flatMap fun x => madeIn x.2).filter is).eraseDups
   let a : Side := { shown := trace, open_ := new trace (·.1 < 0) }
   let b : Side := { shown := spec, open_ := new spec fun i => 0 ≤ i.1 && !n.names.contains i }
   if a.open_.isEmpty && b.open_.isEmpty then { ways := [Names.More.refl n] }

@@ -16,13 +16,20 @@ inductive Turn (s : Service ts) (others : List (Party ts)) where
   /-- So many milliseconds go by. -/
   | wait (n : Nat)
 
+/-- Whether it can happen now. -/
+def Turn.can (v : View ts) : Turn s others → Bool
+  | .own a => Meaning.can v (.own a)
+  | .other p messages => Meaning.can (s := s) v (.other others[p] messages)
+  | .wait n => mayWait s v n
+
+/-- What there is after it. -/
+def Turn.after (v : View ts) : Turn s others → View ts
+  | .own a => Meaning.after v (.own a)
+  | .other p messages => Meaning.after (s := s) v (.other others[p] messages)
+  | .wait n => v.wait n
+
 /-- What there is after a turn; `none` where it cannot happen now. -/
-def Turn.next (v : View ts) : Turn s others → Option (View ts)
-  | .own a => if can v (.own a) then some (after v (.own a)) else none
-  | .other p messages =>
-      let m : Move s := .other others[p] messages
-      if can v m then some (after v m) else none
-  | .wait n => if mayWait s v n then some (v.wait n) else none
+def Turn.next (v : View ts) (t : Turn s others) : Option (View ts) := if t.can v then some (t.after v) else none
 
 /-- What the service breaks in it. -/
 def Turn.mine (v : View ts) : Turn s others → List Target
@@ -63,10 +70,10 @@ private theorem turn_reached {v : View ts} (h : Reached s others v) {t : Turn s 
   cases t with
   | own a =>
     obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
-    cases hn; exact .step h ⟨hc, trivial, trivial⟩ trivial
+    cases hn; exact .step h ⟨show can v (.own a) = true from hc, trivial, trivial⟩ trivial
   | other p ms =>
     obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
-    cases hn; exact .step h ⟨hc, List.getElem_mem _, kept⟩ trivial
+    cases hn; exact .step h ⟨show can v (.other others[p] ms) = true from hc, List.getElem_mem _, kept⟩ trivial
   | wait n =>
     obtain ⟨hc, hn⟩ := Option.ite_none_right_eq_some.1 hn
     cases hn; exact h.wait hc fun p hp => List.flatMap_eq_nil_iff.1 kept p hp

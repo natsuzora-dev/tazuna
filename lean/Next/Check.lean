@@ -13,7 +13,7 @@ In the order to read:
 - `Type`, `Unify`, `Order` and `World`: types while they are being found, what comes first, and the names of all modules.
 - `Rough`: a term before it is checked, and `Rough.term`, which checks it. `Value`: what an expression is with its
   helpers put in place.
-- `Match`: `case`, one constructor at a time. `Elab`: each expression, walked once.
+- `Match`: `case`, one constructor at a time. `Elab`: what each expression is.
 - `Library`: what `Core` has a meaning for, and what makes a part of a spec.
 - `Answers`: what an input answers with, as a tree.
 - `Parts`: the parts of a spec, and what `Meaning.unfit` says of the whole.
@@ -43,7 +43,7 @@ private def builtin (w : World) (m : Module) (d : Def) (b : Builtin) : Known :=
   { labels := d.takes.map (·.label), ty := .fn takes gives
     build := fun close at_ => b (takes.map close) (close gives) at_ }
 
-/-- Walks all that these use, each after what it uses. -/
+/-- Walks all that these use: first for what each uses, then each after that. -/
 def walked (p : Program) (roots : List Name) : Walked := Id.run do
   let world := worldOf p
   let readable (n : Name) : Option (Module × Def) := do
@@ -98,6 +98,7 @@ private def valueOf (w : Walked) (n : Name) : B Any := do
 /-- What a program says: its spec, and how far to look, by the functions of the root module. -/
 structure Checked where
   spec : Spec
+  fits : Meaning.unfit spec = []
   models : List Model
 
 /-- The functions of the root module that give a model. -/
@@ -136,11 +137,11 @@ def check (p : Program) : Except (Array Finding) Checked :=
       let (x, s) := values.run { types := w.world.typesOf (some ts), topics := w.topics.map (·.1) }
       let (spec, more) : Option Checked × Array Finding := match x with
         | some (some { shape := .data, val := .spec services externals }, ms) => Id.run (OptionT.run (do
-          let spec ← specOf s.next (w.topics.map fun t => (t.1, t.2.1)) ts services externals
+          let ⟨spec, fits⟩ ← specOf s.next (w.topics.map fun t => (t.1, t.2.1)) ts services externals
           let models ← every (fun
             | (n, some { shape := .data, val := .model m }) => modelOf s.next spec services n.name m
             | _ => failure) ms
-          return { spec, models }) #[])
+          return { spec, fits, models }) #[])
         | _ => (none, #[])
       let all := (w.findings ++ s.findings ++ more).toList.eraseDups
       let all := if s.lost && all.isEmpty then [⟨.bug, none, "A part of the spec was lost. This is a fault of tazuna; please \

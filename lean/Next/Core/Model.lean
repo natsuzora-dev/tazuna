@@ -8,7 +8,8 @@ namespace Tazuna.Core
 
 /-- What one collection of a service's data may hold. -/
 structure Limit where
-  data : Ty
+  /-- the name of the service -/
+  service : String
   /-- the field, and the field of that, until the collection -/
   place : List Nat
   atMost : Nat
@@ -29,8 +30,8 @@ structure Model where
 namespace Model
 
 /-- How much the collection at this place may hold. One within another collection has no place of its own. -/
-def most (m : Model) (data : Ty) (place : Option (List Nat)) : Nat :=
-  match place.bind fun p => m.except.find? fun l => l.data == data && l.place == p with
+def most (m : Model) (service : String) (place : Option (List Nat)) : Nat :=
+  match place.bind fun p => m.except.find? fun l => l.service == service && l.place == p with
   | some l => l.atMost
   | none => m.atMost
 
@@ -57,8 +58,8 @@ def withinRows (most : Option (List Nat) → Nat) : List (Val × Val) → Bool
 
 end
 
-/-- Whether the data of a service, of this type, is as small as the model wants it. -/
-def fits (m : Model) (data : Ty) (v : Val) : Bool := within (m.most data) (some []) v
+/-- Whether the data of the service of this name is as small as the model wants it. -/
+def fits (m : Model) (service : String) (v : Val) : Bool := within (m.most service) (some []) v
 
 end Model
 

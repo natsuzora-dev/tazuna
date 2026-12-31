@@ -133,7 +133,7 @@ private def swing (later : Int) (lateBy : Delay := .atMost 0) : Service topics w
 
 private def puts {n : Int} {d : Delay} (at_ : Int) : Act (swing n d) :=
   .command ⟨0, by simp [swing]⟩ (.con 0 [.con 0 [], .n at_])
-private def fires {n : Int} {d : Delay} : Act (swing n d) := .fire ⟨0, by simp [swing]⟩ (.id (.made 0 str!"row"))
+private def fires {n : Int} {d : Delay} : Act (swing n d) := .timer ⟨0, by simp [swing]⟩ (.id (.made 0 str!"row"))
 
 private def day : Int := 86400000
 
@@ -185,13 +185,13 @@ theorem mute_cannot {sh : Shared topics} (d : Deadline topics) (owed : unmetOf d
 /-! ## What `Check` refuses -/
 
 private def hasty : Service topics :=
-  { l 10 with hears := [{ name := "hear", topic := right, lateBy := .atMost 0, events := .leaf [] },
+  { l 10 with hears := [{ name := "hear", topic := right, lateBy := .atMost 1, events := .leaf [] },
                         { name := "again", topic := right, lateBy := .noLimit, events := .leaf [] }] }
 private def keeper : Service topics :=
   { name := "keeper", data := .bool, event := .step, start := .bool false, apply := Term.v0
     always := [⟨"is_true", Term.v0⟩, ⟨"is_true", .bool true⟩] }
 
-#guard unfitService hasty == [.heardTwice "waiter" "right", .noDelay "waiter" "hear"]
+#guard unfitService hasty == [.heardTwice "waiter" "right"]
 #guard unfitService keeper == [.keepsStep (.event "keeper"), .startBreaks "keeper" (.always "is_true"),
   .sameName (.always "keeper") "is_true"]
 

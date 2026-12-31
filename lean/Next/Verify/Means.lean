@@ -133,11 +133,11 @@ def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : Vi
       | none => .error (.order (.arrivalNotSent of_))
       | some key => (named "topic that this service hears" (ts.get key.1).name
           ((List.finRange s.hears.length).find? fun h => s.hears[h].topic == key.1)).map fun h =>
-            let a : Act s := .hear h key
+            let a : Act s := .arrival h key
             (some (.own a), actOuts v a "")
   | .timer name key => (named "timer of this service" name (place? Timer.name s.timers name)).bind fun t =>
       (readAt made "the key" s.timers[t].key key).map fun k =>
-        let a : Act s := .fire t k
+        let a : Act s := .timer t k
         (some (.own a), actOuts v a "")
   | .ask .command name id who what => (named "command of this service" name (place? Command.name s.commands name)).bind fun c =>
       (readAt made "the caller" s.commands[c].caller who).bind fun who =>

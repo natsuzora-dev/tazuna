@@ -48,7 +48,7 @@ structure Way (s : Service ts) (others : List (Party ts)) where
   names : Names
   seen : Seen ts := {}
   view : View ts
-  kept : Kept view
+  kept : Pasts view
   holds : Holds s others view
 
 /-! ## The `out` lines -/
@@ -149,59 +149,48 @@ def Way.calls (w : Way s others) : Calls ts :=
 def whyLate (w : Way s others) (n : Nat) : Differs :=
   let until_ := w.view.now + n
   .late ((openIn w.calls s w.view until_).filterMap fun (rule, of, last) => match last with
-    | some t => if t < until_ then some ⟨rule, of, t, ()⟩ else none
+    | some t => if t < until_ then some ⟨rule, "of" .= of, "by" .= t, ()⟩ else none
     | none => none)
 
-/-- What was not done in time, for each of these rules that is about time. -/
-def Way.late (w : Way s others) (v' : View ts) (n : Nat) (rules : List Target) : List TooLate :=
-  rules.flatMap fun r => (lateIn w.calls s w.view v' n r).map (⟨ruleOf s r, ·⟩)
+/-- What was not done in time as it came to `v'`, for each of these rules that is about time. -/
+def Way.late (w : Way s others) (v' : View ts) (rules : List Target) : List TooLate :=
+  rules.flatMap fun r => (lateIn w.calls s w.view v' (v'.now - w.view.now).toNat r).map (⟨ruleOf s r, ·⟩)
 
 def whyNotNow (w : Way s others) : Turn s others → Differs
   | .wait n => whyLate w n
-  | .own (.fire t key) => .timerNotDue ((dueRow s.timers[t] w.view.data key).map (·.time))
+  | .own (.timer t key) => .timerNotDue ((dueRow s.timers[t] w.view.data key).map (·.time))
   | _ => .notPossible
+
+/-- What the judged rules say of a turn that led to `v`. -/
+structure Asked (s : Service ts) (others : List (Party ts)) (v : View ts) where
+  kept : Pasts v
+  broken : List Target
+  holds : broken = [] → Holds s others v
+
+def Way.ask (rules : Rules s others) (w : Way s others) : (t : Turn s others) → Asked s others (t.after w.view)
+  | .own a =>
+    let kept := w.kept.next (own_grows a)
+    { kept, broken := brokenOwn rules a w.view _ w.kept.val kept.val
+      holds := fun h => own_holds rules w.holds a (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h) }
+  | .other p ms =>
+    let kept := w.kept.next (other_grows (s := s) others[p] ms)
+    { kept, broken := brokenOther rules ms w.view _ w.kept.val kept.val
+      holds := fun h => other_holds rules w.holds others[p] ms (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h) }
+  | .wait n => { kept := w.kept.wait n, broken := brokenWait rules n w.view w.kept.val, holds := fun _ => w.holds }
 
 /-- The turn is taken, and the judged rules are asked. -/
 def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s others) (e : Expected ts s.event) :
     Except Stop (List (Way s others) × Bool) :=
-  let seen := seeing w.seen w.view i.what t
-  match t with
-  | .own a =>
-      if can w.view (.own a) then
-        let v := after w.view (.own a)
-        match fits (s := s) w.names w.view.now i e fun _ => v.data with
-        | .error x => .error x
-        | .ok (ns, gaveUp) =>
-          let kept := w.kept.next (own_grows a)
-          let broken := brokenOwn rules a w.view v w.kept.val kept.val
-          if h : broken = [] then
-            .ok (ns.map fun n => ⟨n.1, seen, v, kept, own_holds rules w.holds a
-              (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h)⟩, gaveUp)
-          else .error (.broken (.of w.view.now i) broken (w.late v 0 broken))
-      else .error (.differs (.of w.view.now i) (whyNotNow w (.own a)))
-  | .other p ms =>
-      let m : Move s := .other others[p] ms
-      if can w.view m then
-        let v := after w.view m
-        match fits (s := s) w.names w.view.now i e fun _ => v.data with
-        | .error x => .error x
-        | .ok (ns, gaveUp) =>
-          let kept := w.kept.next (other_grows (s := s) others[p] ms)
-          let broken := brokenOther rules ms w.view v w.kept.val kept.val
-          if h : broken = [] then
-            .ok (ns.map fun n => ⟨n.1, seen, v, kept, other_holds rules w.holds others[p] ms
-              (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h)⟩, gaveUp)
-          else .error (.broken (.of w.view.now i) broken (w.late v 0 broken))
-      else .error (.differs (.of w.view.now i) (whyNotNow w (.other p ms)))
-  | .wait n =>
-      if mayWait s w.view n then
-        match fits (s := s) w.names w.view.now i e fun _ => w.view.data with
-        | .error x => .error x
-        | .ok (ns, gaveUp) =>
-          match brokenWait rules n w.view w.kept.val with
-          | [] => .ok (ns.map fun m => ⟨m.1, seen, w.view.wait n, w.kept.wait n, w.holds⟩, gaveUp)
-          | broken => .error (.broken (.of w.view.now i) broken (w.late (w.view.wait n) n broken))
-      else .error (.differs (.of w.view.now i) (whyNotNow w (.wait n)))
+  if t.can w.view then
+    let v := t.after w.view
+    match fits (s := s) w.names w.view.now i e fun _ => v.data with
+    | .error x => .error x
+    | .ok (ns, gaveUp) =>
+      let seen := seeing w.seen w.view i.what t
+      let asked := w.ask rules t
+      if h : asked.broken = [] then .ok (ns.map fun n => ⟨n.1, seen, v, asked.kept, asked.holds h⟩, gaveUp)
+      else .error (.broken (.of w.view.now i) asked.broken (w.late v asked.broken))
+  else .error (.differs (.of w.view.now i) (whyNotNow w t))
 
 /-- One line. The `Bool` says that there may be more ways. -/
 def Way.step (rules : Rules s others) (w : Way s others) (i : Item) : Except Stop (List (Way s others) × Bool) :=
@@ -258,7 +247,7 @@ def follow (rules : Rules s others) (lost : Bool) (ws : List (Way s others)) : L
 def followAll (s : Service ts) (others : List (Party ts)) (now : Int) (items : List Item) : Option Stop :=
   let rules : Rules s others := {}
   let v := start s now
-  let kept := Kept.of v
+  let kept := Pasts.of v
   match h : brokenStart rules v kept.val with
   | [] => follow rules false [⟨.none_, {}, v, kept, start_holds rules (by rw [← kept.val_eq]; exact h)⟩] items
   | broken => some (match items with

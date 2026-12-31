@@ -14,16 +14,13 @@ open Tazuna.Core
 
 variable {ts : Topics} {s : Service ts}
 
-/-- A limit on when messages arrive is never zero. `Check` refuses one that is. -/
-def Delays (s : Service ts) : Prop := ∀ h, h ∈ s.hears → h.lateBy ≠ .atMost 0
-
 /-- Of these states what a run needs is known, their own acts lead to such states, and no firing in them puts a
 row that is due at once. -/
 structure Moves (s : Service ts) (I : View ts → Prop) : Prop where
   fits : ∀ v, I v → Fits s v
   act : ∀ v (a : Act s), I v → a.can v = true → I (after v (.own a))
-  goes : ∀ v j k, I v → (Act.fire (s := s) j k).can v = true → isLimited s.timers[j] = true →
-    goesOn s v.data (after v (.own (.fire (s := s) j k))).data v.now j k = true
+  goes : ∀ v j k, I v → (Act.timer (s := s) j k).can v = true → isLimited s.timers[j] = true →
+    goesOn s v.data (after v (.own (.timer (s := s) j k))).data v.now j k = true
 
 variable {I : View ts → Prop}
 
@@ -37,14 +34,14 @@ private def dueToHear (s : Service ts) (v : View ts) (e : Entry ts) : Bool :=
 
 private def toHear (s : Service ts) (v : View ts) : List (Entry ts) := v.sent.filter (dueToHear s v)
 
-private theorem new_not_due (hd : Delays s) {v w : View ts} {ms : List (ts.One × Val)} (hn : w.now = v.now) :
+private theorem new_not_due {v w : View ts} {ms : List (ts.One × Val)} (hn : w.now = v.now) :
     (v.toShared.leaving ms).filter (dueToHear s w) = [] := by
   refine List.filter_eq_nil_iff.2 fun e he => ?_
   obtain ⟨x, _, rfl⟩ := List.mem_map.1 he
   intro h
   simp only [dueToHear, Bool.and_eq_true, List.any_eq_true] at h
-  obtain ⟨_, h, hh, _, ht⟩ := h
-  have := hd h hh
+  obtain ⟨_, h, _, _, ht⟩ := h
+  have := h.later
   generalize h.lateBy = late at ht this
   split at ht
   · rename_i ms
@@ -68,7 +65,7 @@ private theorem find_mem {v : View ts} (hf : Fits s v) {e : Entry ts} (he : e �
       rw [List.find?_cons_of_neg (by simpa using this)]
       exact ih he (List.pairwise_cons.1 hp).2
 
-private theorem hear_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v : View ts}, I v →
+private theorem hear_all (moves : Moves s I) : ∀ (n : Nat) {v : View ts}, I v →
     (toHear s v).length = n → ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] := by
   intro n
   induction n using Nat.strongRecOn with
@@ -82,12 +79,12 @@ private theorem hear_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v 
       simp only [dueToHear, Bool.and_eq_true, List.any_eq_true] at hdue
       obtain ⟨hnew, h, hh, ht, _⟩ := hdue
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hh
-      let a : Act s := .hear ⟨i, hi⟩ e.key
+      let a : Act s := .arrival ⟨i, hi⟩ e.key
       have hc : a.can v = true := by simp only [a, Act.can, find_mem (moves.fits v r) hs]; exact ht
       have less : (toHear s (after v (.own a))).length < n := by
         have rest : toHear s (after v (.own a)) = (toHear s v).filter fun x => !(e.key == x.key) := by
           show ((v.toShared.leaving _) ++ v.sent).filter _ = _
-          rw [List.filter_append, new_not_due hd (v := v) (w := after v (.own a)) rfl,
+          rw [List.filter_append, new_not_due (v := v) (w := after v (.own a)) rfl,
             List.nil_append, toHear,
             List.filter_filter]
           refine List.filter_congr fun x _ => ?_
@@ -225,15 +222,15 @@ private theorem firings_less {d d' : Val} (hd : Val.Has s.data d) (hd' : Val.Has
     rw [(eqvAt_iff (key_simple hd) (key_has hd hf) (key_has hd' hr)).2 hk'.symm] at hne
     simp at hne
 
-private theorem toHear_fire (hd : Delays s) {v : View ts} {j : Fin s.timers.length} {k : Val}
-    (h : toHear s v = []) : toHear s (after v (.own (.fire (s := s) j k))) = [] := by
+private theorem toHear_fire {v : View ts} {j : Fin s.timers.length} {k : Val}
+    (h : toHear s v = []) : toHear s (after v (.own (.timer (s := s) j k))) = [] := by
   show ((v.toShared.leaving _) ++ v.sent).filter _ = _
-  rw [List.filter_append, new_not_due hd (v := v) (w := after v (.own (.fire (s := s) j k))) rfl,
+  rw [List.filter_append, new_not_due (v := v) (w := after v (.own (.timer (s := s) j k))) rfl,
     List.nil_append]
   exact h
 
 /-- With nothing due before `time`, the rows of `time` can all be fired. -/
-private theorem fire_at (moves : Moves s I) (hd : Delays s) (time : Int) : ∀ (n : Nat)
+private theorem fire_at (moves : Moves s I) (time : Int) : ∀ (n : Nat)
     {v : View ts}, I v → toHear s v = [] → time ≤ v.now → rowsBy s v.data (time - 1) = [] →
     (rowsBy s v.data time).length = n →
     ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] ∧ rowsBy s w.data time = [] := by
@@ -252,15 +249,15 @@ private theorem fire_at (moves : Moves s I) (hd : Delays s) (time : Int) : ∀ (
           rw [hb] at this; cases this
         · omega
       have typed := (moves.fits v r).data.has
-      have hc : (Act.fire (s := s) j f.key).can v = true := by
+      have hc : (Act.timer (s := s) j f.key).can v = true := by
         simp only [Act.can, (dueRow_iff typed (key_has typed hf)).2 ⟨hf, rfl⟩, Option.any_some]
         exact decide_eq_true (by omega)
-      have r' := moves.act v (.fire j f.key) r hc
+      have r' := moves.act v (.timer j f.key) r hc
       have typed' := (moves.fits _ r').data.has
       have go := moves.goes v j f.key r hc hj
       have less := firings_less typed typed' hj hf (by omega) go
       rw [hat, hn] at less
-      have below : rowsBy s (after v (.own (.fire (s := s) j f.key))).data (time - 1) = [] := by
+      have below : rowsBy s (after v (.own (.timer (s := s) j f.key))).data (time - 1) = [] := by
         refine List.eq_nil_iff_forall_not_mem.2 fun (i, k) hm => ?_
         obtain ⟨hi, q, hq, hqt, rfl⟩ := mem_rowsBy.1 hm
         simp only [goesOn, (dueRow_iff typed (key_has typed hf)).2 ⟨hf, rfl⟩, Option.all_some,
@@ -277,10 +274,10 @@ private theorem fire_at (moves : Moves s I) (hd : Delays s) (time : Int) : ∀ (
           have hbt := eq_of_beq hbt
           have := mem_rowsBy.2 ⟨hi, b, hb', (by omega : b.time ≤ time - 1), hk⟩
           rw [hb] at this; cases this
-      obtain ⟨w, h⟩ := ih _ less r' (toHear_fire hd hh) ht below rfl
+      obtain ⟨w, h⟩ := ih _ less r' (toHear_fire hh) ht below rfl
       exact ⟨w, h⟩
 
-private theorem fire_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v : View ts},
+private theorem fire_all (moves : Moves s I) : ∀ (n : Nat) {v : View ts},
     I v → toHear s v = [] → rowsBy s v.data (v.now - n) = [] →
     ∃ w, I w ∧ w.now = v.now ∧ toHear s w = [] ∧ rowsBy s w.data w.now = [] := by
   intro n
@@ -288,7 +285,7 @@ private theorem fire_all (moves : Moves s I) (hd : Delays s) : ∀ (n : Nat) {v 
   | zero => exact fun {v} r hh hb => ⟨v, r, rfl, hh, by simpa using hb⟩
   | succ n ih =>
     intro v r hh hb
-    obtain ⟨w, r', hn, hh', hb'⟩ := fire_at moves hd (v.now - n) _ r hh (by omega)
+    obtain ⟨w, r', hn, hh', hb'⟩ := fire_at moves (v.now - n) _ r hh (by omega)
       (by rw [← hb]; congr 1; omega) rfl
     obtain ⟨u, r', hn', h⟩ := ih r' hh' (by rw [hn]; exact hb')
     exact ⟨u, r', hn'.trans hn, h⟩
@@ -314,11 +311,11 @@ private theorem nothing_before (d : Val) (now : Int) : ∃ n : Nat, rowsBy s d (
 
 /-- **From any of such states a service can let the clock go on**, by finitely many acts of its own in that
 instant. -/
-theorem time_goes_on (moves : Moves s I) (delays : Delays s) {v : View ts} (r : I v) :
+theorem time_goes_on (moves : Moves s I) {v : View ts} (r : I v) :
     ∃ w, I w ∧ w.now = v.now ∧ can w (.clock (s := s)) = true := by
-  obtain ⟨u, r, hu, hh⟩ := hear_all moves delays _ r rfl
+  obtain ⟨u, r, hu, hh⟩ := hear_all moves _ r rfl
   obtain ⟨n, hn⟩ := nothing_before (s := s) u.data u.now
-  obtain ⟨w, r, hw, hh, hb⟩ := fire_all moves delays n r hh hn
+  obtain ⟨w, r, hw, hh, hb⟩ := fire_all moves n r hh hn
   refine ⟨w, r, hw.trans hu, List.all_eq_true.2 fun x hx => decide_eq_true ?_⟩
   rcases List.mem_append.1 hx with hx | hx
   · obtain ⟨h, hm, hx⟩ := List.mem_flatMap.1 hx

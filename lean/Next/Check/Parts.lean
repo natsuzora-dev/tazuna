@@ -83,11 +83,14 @@ private def query (data : Ty) (name : String) (allows : Body) (needs : List Name
   return { name, caller, payload, answer, allows := ← allows.term free [.ask caller payload] .bool
            requires := ← rules free [payload] needs, result := ← result.term free [data, .ask caller payload, .instant] answer }
 
-private def hear (data event : Ty) (name : String) (on : Name) (lateBy events : Body) : Found (Hear ts data event) := do
+private def hear (data event : Ty) (name : String) (at_ : Option Place) (on : Name) (lateBy events : Body) : Found (Hear ts data event) := do
   let on ← topic names ts on
   let late ← attempt (delay free lateBy)
   let events ← events.tree free [data, ts.message on, .step] (Answers.ofList event events.at_)
-  return { name, topic := on, lateBy := ← the (pure late), events }
+  let late ← the (pure late)
+  if later : late ≠ .atMost 0 then return { name, topic := on, lateBy := late, later, events }
+  else .say .noDelay at_ s!"`{name}` hears a message in the instant it is sent. Two services that answer each other so would \
+    never let time go on. Write a duration above zero for `late_by`."
 
 private def timer (data event : Ty) (name : String) (key value : Ty) (rows due lateBy events : Body) :
     Found (Timer data event) := do
@@ -106,14 +109,16 @@ private def output (event : Ty) (s : Sent) : Found (Output ts event) := do
   return { x with messages := ← m.term free [event] (.bag (ts.message x.topic)) }
 
 private def deadline (n : Name) (d : Due) : Found (Deadline ts) := do
-  let some after := d.after | .say .structureValue d.due.at_ "`own_events` stands in one of the `deadlines`, which others rest on, \
+  let .topic after := d.after | .say .structureValue d.due.at_ "`own_events` stands in one of the `deadlines`, which others rest on, \
     and nobody else sees a service's events. Move this deadline to `own_deadlines`, or let it be after a message."
   let after ← topic names ts after
   return { name := n.name, after, due := ← d.due.term free [ts.message after, .instant] (.opt .instant)
            done := ← d.done.term free [ts.message after, .past ts] .bool }
 
 private def ownDeadline (event : Ty) (n : Name) (d : Due) : Found (OwnDeadline ts event) := do
-  let after ← d.after.mapM (topic names ts)
+  let after ← match d.after with
+    | .topic n => some <$> topic names ts n
+    | .ownEvents _ => pure none
   return { name := n.name, after, due := ← d.due.term free [ts.orEvents event after, .instant] (.opt .instant)
            done := ← d.done.term free [ts.orEvents event after, .ownPast ts event] .bool }
 
@@ -131,7 +136,7 @@ private def service (s : ServicePart) : Found (Service ts) := do
   let queries ← attempt (every (fun (n, x) => x n) (s.inputs.filterMap fun
     | (n, _, .query a b c t) => some (n.name, fun n => query free data n a b c t) | _ => none))
   let hears ← attempt (every (fun (n, x) => x n) (s.inputs.filterMap fun
-    | (n, _, .message _ t l e) => some (n.name, fun n => hear free names ts data event n t l e) | _ => none))
+    | (n, at_, .message _ t l e) => some (n.name, fun n => hear free names ts data event n at_ t l e) | _ => none))
   let timers ← attempt (every (fun (n, x) => x n) (s.inputs.filterMap fun
     | (n, _, .timer _ k v a b c d) => some (n.name, fun n => timer free data event n k v a b c d) | _ => none))
   let outputs ← attempt (every (output free names ts event) s.outputs)
@@ -170,8 +175,12 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
     | .asks s i => last (inputs s) (·.1.name == i) (·.2.1)
     | .message t => topicAt t
     | _ => none
+  let sentAt (t : String) := last sents (·.2.topic.name == t) (·.2.at_)
   match u with
-  | .twoSenders t => ⟨.duplicateSender, last sents (·.2.topic.name == t) (·.2.at_), s!"`{t}` is sent by more than one output. Who \
+  | .nobodyHears t => ⟨.nobodyHears, sentAt t, s!"`{t}` is sent, and nobody hears it. If a service has to act on it, give that \
+      service an input with `tazuna.on_message(from: {t}(), ..)`. If it is for someone outside, add `tazuna.receives(from: {t}())` \
+      to the `inputs` of that external."⟩
+  | .twoSenders t => ⟨.duplicateSender, sentAt t, s!"`{t}` is sent by more than one output. Who \
       hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic \
       of its own."⟩
   | .heardTwice s t => ⟨.heardTwice, last (inputs s) (fun i => match i.2.2 with | .message _ n _ _ => n.name == t | _ => false) (·.2.1),
@@ -179,8 +188,6 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
   | .hearsItself s t => ⟨.hearsItself, last (inputs s) (fun i => match i.2.2 with | .message _ n _ _ => n.name == t | _ => false) (·.2.1),
       s!"`{s}` hears `{t}`, which it sends itself. Do in the step that sends it what it is to do, or, where that has to wait, let \
       a timer do it later."⟩
-  | .noDelay s i => ⟨.noDelay, last (inputs s) (·.1.name == i) (·.2.1), s!"`{i}` hears a message in the instant it is sent. Two \
-      services that answer each other so would never let time go on. Write a duration above zero for `late_by`."⟩
   | .keepsStep w =>
     let what := match w with
       | .data _ => "the data"
@@ -224,16 +231,15 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
 
 /-- The spec, with all that is wrong with it. `topics` are the functions that make them. -/
 def specOf (free : Nat) (topics : List (Name × Option Place)) (ts : Topics) (services : List ServicePart)
-    (externals : List ExternalPart) : Found Core.Spec := do
+    (externals : List ExternalPart) : Found { spec : Core.Spec // unfit spec = [] } := do
   let names := topics.map (·.1)
   let ss ← attempt (every (fun s => return (← service free names ts s, s)) services)
   let xs ← attempt (every (fun x => return (← external free names ts x, x)) externals)
   let ss ← the (pure ss)
   let xs ← the (pure xs)
   let spec : Core.Spec := { topics := ts, services := ss.map (·.1), externals := xs.map (·.1) }
-  let findings := (unfit spec).map (findingOf topics (ss.map fun s => (s.1.name, s.2)) (xs.map fun x => (x.1.name, x.2)))
-  if findings.isEmpty then return spec
-  modify (· ++ findings.toArray)
+  if h : unfit spec = [] then return ⟨spec, h⟩
+  modify (· ++ ((unfit spec).map (findingOf topics (ss.map fun s => (s.1.name, s.2)) (xs.map fun x => (x.1.name, x.2)))).toArray)
   failure
 
 /-! ## Models -/
@@ -252,16 +258,19 @@ private def isCollection : Ty → Bool
   | .list _ | .table .. | .bag _ => true
   | _ => false
 
-private def limit (free : Free) (spec : Core.Spec) (x : LimitPart) : Found Limit := do
+/-- One for each service that keeps such data. -/
+private def limits (free : Free) (services : List (String × ServicePart)) (x : LimitPart) : Found (List Limit) := do
   let c := x.collection
   let read := (c.body.clean free).bare
   let ⟨t, _⟩ ← read.term (c.params.map (·.1)) (c.params.map (·.2))
   let some (_, place) := read.path | no
   unless isCollection t do no
-  unless spec.services.any (·.data == x.data) do
+  let services := services.filter (·.2.dataAs == x.dataAs)
+  if services.isEmpty then
     Found.say (α := Unit) .limit x.at_ "This limit is on the data of no service of the spec, so it limits nothing. Give `limit` \
       a function of the data that one of the services keeps."
-  return { data := x.data, place, atMost := ← countOf free x.atMost "`at_most`" }
+  let atMost ← countOf free x.atMost "`at_most`"
+  return services.map fun s => { service := s.1, place, atMost }
 where
   no {α : Type} : Found α := .say .limit x.at_ "A limit is on one table, bag or list that the data has in a field. Read that field and \
     do nothing else with it, such as `fn(data: Data) { data.orders }`."
@@ -269,25 +278,28 @@ where
 /-- A model of a spec. `named` are the services as the author wrote them. -/
 def modelOf (free : Nat) (spec : Core.Spec) (services : List ServicePart) (name : String) (x : ModelPart) : Found Model := do
   let atMost ← attempt (countOf free x.atMost "`at_most`")
-  let except ← attempt (every (fun l => return (l, ← limit free spec l)) x.except)
+  let except ← attempt (every (fun l => return (l, ← limits free (spec.services.map (·.name) |>.zip services) l)) x.except)
   let values ← attempt (constant free x.values (.list valuesTy))
   let except ← the (pure except)
   let values := (← the (pure values)).elems
   if values.any fun | .con 3 [.n n] => n < 0 | _ => false then
     Found.say (α := Unit) .minimum x.values.at_ "`OutsideIds` is less than nothing. Write 0 or more."
+  if (values.filter fun | .con 3 _ => true | _ => false).length > 1 then
+    Found.say (α := Unit) .limit x.values.at_ "`OutsideIds` stands twice in `values`. Keep one, with how many more ids from outside there are."
+  let all := except.flatMap (·.2)
   for (l, y) in except.reverse do
-    if (except.filter fun z => z.2.data == y.data && z.2.place == y.place).length > 1 then
+    if y.any fun x => (all.filter fun z => z.service == x.service && z.place == x.place).length > 1 then
       Found.say (α := Unit) .limit l.at_ "Two limits are on this collection. Keep one of them."
-  let mut m : Model := { name, atMost := ← the (pure atMost), except := except.map (·.2) }
+  let mut m : Model := { name, atMost := ← the (pure atMost), except := all }
   for v in values do
     match v with
     | .con 0 [.lst xs] => m := { m with ints := m.ints ++ xs.map (·.toInt) }
     | .con 1 [.lst xs] => m := { m with strings := m.strings ++ xs.map (·.toStr) }
     | .con 2 [.lst xs] => m := { m with dates := m.dates ++ xs.map (·.toInt) }
-    | .con 3 [.n n] => m := { m with outsideIds := m.outsideIds + n.toNat }
+    | .con 3 [.n n] => m := { m with outsideIds := n.toNat }
     | _ => Rough.bug "a model's values are not known"
   for (s, part) in spec.services.zip services do
-    unless m.fits s.data (run s.start ()) do
+    unless m.fits s.name (run s.start ()) do
       Found.say (α := Unit) .pastBounds part.at_ s!"What `{s.name}` starts with holds more than the model `{name}` lets it, so no \
         run could begin. Raise `at_most`, or give that collection a `limit` of its own."
   return m

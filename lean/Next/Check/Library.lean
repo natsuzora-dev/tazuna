@@ -104,7 +104,7 @@ private def held (at_ : Option Place) (t : Ty) (x : Rough) : B Rough := do
   match t with
   | .data name cs@(.cons _ (.cons _ b .nil) (.cons _ fs .nil)) =>
     let y ← B.fresh
-    return .case name cs x [([y], .listCons b (.var y) (.listNil b)), (← B.freshes fs.tys.length, .listNil b)]
+    return .case name cs x [([y], .listCons b (.var y) (.listNil b)), (List.range' (← B.freshes fs.tys.length) fs.tys.length, .listNil b)]
   | _ => B.bug at_ "a list of results is wanted"
 
 private def joined : Builtin := function fun _ gives at_ args => do
@@ -197,7 +197,7 @@ private def bagOf (at_ : Option Place) (topic : Name) (past : Rough) : B Rough :
   match s.types.topics.map Ty.past with
   | some (.data name cs) =>
     let count := s.topics.length
-    return (Rough.ofRecord name cs count k ((← B.freshes count).head?.elim 0 id) past)
+    return (Rough.ofRecord name cs count k (← B.freshes count) past)
   | _ => B.bug at_ "the topics are not known"
 
 private def ask (at_ : Option Place) (what : String) : MTy → B Unit
@@ -220,13 +220,13 @@ private def language : List (String × Builtin) :=
    ("limit", function fun takes _ at_ args => do
       match takes, args with
       | [.fn [data] _, _], [collection, most] =>
-        return .data (.limit { at_, data := ← B.ty at_ data, collection := ← collection.toBody at_ [data], atMost := ← constant at_ most })
+        return .data (.limit { at_, dataAs := data, collection := ← collection.toBody at_ [data], atMost := ← constant at_ most })
       | _, _ => B.bug at_ "a collection and a limit are wanted"),
    ("new_id", function fun _ _ at_ args => do
       match ← every (·.toCode at_) args with
       | [step, label] =>
         let .data name cs := Ty.step | B.bug at_ "a step is wanted"
-        return .code (.newId at_ (Rough.ofRecord name cs 2 1 ((← B.freshes 2).head?.elim 0 id) step) label)
+        return .code (.newId at_ (Rough.ofRecord name cs 2 1 (← B.freshes 2) step) label)
       | _ => B.bug at_ "a step and a label are wanted"),
    ("rule", function fun takes _ at_ args => do
       match takes, args with
@@ -235,10 +235,10 @@ private def language : List (String × Builtin) :=
           whether it holds."),
    ("deadline", function fun takes _ at_ args => do
       match takes, args with
-      | [_, .fn bys _, .fn dones _], [after, by_, done] =>
+      | [.con _ [of], .fn bys _, .fn dones _], [after, by_, done] =>
         let after ← match ← after.toData at_ with
-          | .ownEvents => pure none
-          | _ => some <$> topicOf at_ after
+          | .ownEvents => written_ at_ "the event of this deadline" of; pure (After.ownEvents of)
+          | _ => .topic <$> topicOf at_ after
         return .data (.named at_ none (.deadline { after, due := ← by_.toBody at_ bys, done := ← done.toBody at_ dones }))
       | _, _ => B.bug at_ "a deadline is wanted"),
    ("history", function fun _ _ at_ args => do
@@ -251,7 +251,7 @@ private def language : List (String × Builtin) :=
         let topic ← topicOf at_ topic
         modify fun s => { s with heard := (topic, at_) :: s.heard }
         let (name, cs) ← dataOf at_ t
-        bagOf at_ topic (Rough.ofRecord name cs 3 1 ((← B.freshes 3).head?.elim 0 id) (← own.toCode at_)) >>= (return .code ·)
+        bagOf at_ topic (Rough.ofRecord name cs 3 1 (← B.freshes 3) (← own.toCode at_)) >>= (return .code ·)
       | _, _ => B.bug at_ "a past and a topic are wanted"),
    ("on_command", function fun takes gives at_ args => do
       match takes, gives, args with
@@ -297,11 +297,15 @@ private def language : List (String × Builtin) :=
           | _ => B.say .structureValue at_ Any.partText) (← partsOf at_ outputs)
         let always ← rulesOf at_ always
         let deadlines ← duesOf at_ dues
-        let ownDeadlines ← duesOf at_ owns
+        let ownDeadlines ← B.parts (fun (n, a, d) => do
+          if let .ownEvents as := d.after then if as != event then
+            B.say .otherEvent a s!"The events of this service are of the type `{event.fullText}`, and this deadline takes them for \
+              `{as.fullText}`. Let `by` and `done` take a `{event.fullText}`, or let `after` be a topic with such messages."
+          return (n, a, d)) (← duesOf at_ owns)
         -- the functions of this service have all been walked by now, and none of the next one
         -- what a lost input hears is not known
         let heard ← modifyGet fun s => (if s.lost then [] else s.heard, { s with heard := [] })
-        return .data (.service { at_, name := ← constant at_ name, data := ← B.ty at_ data, event := ← B.ty at_ event
+        return .data (.service { at_, name := ← constant at_ name, data := ← B.ty at_ data, dataAs := data, event := ← B.ty at_ event
                                  start := ← constant at_ start, apply := ← apply.toBody at_ [data, event]
                                  inputs, outputs, always, deadlines, ownDeadlines, heard })
       | _, _ => B.bug at_ "a service is wanted"),

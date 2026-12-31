@@ -57,13 +57,14 @@ inductive Rough where
 /-- What was found, and the term where there is one. -/
 abbrev Found := OptionT (StateM (Array Finding))
 
-def Found.say {α : Type} (kind : Kind) (at_ : Option Place) (message : String) : Found α := do
+def Found.say {α : Type} (kind : FindingKind) (at_ : Option Place) (message : String) : Found α := do
   modify (·.push ⟨kind, at_, message⟩)
   failure
 
 namespace Rough
 
-instance : Inhabited Rough := ⟨.bool false⟩
+/-- No term, as the numbers of variables start at 1: where one is left, `term` says so. -/
+instance : Inhabited Rough := ⟨.var 0⟩
 
 def not (x : Rough) : Rough := .bi ⟨.not⟩ [x] []
 def eq (t : Ty) (x y : Rough) : Rough := .bi ⟨.eq t⟩ [x, y] []

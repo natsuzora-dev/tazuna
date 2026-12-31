@@ -24,28 +24,37 @@ theorem open_not_true {q : Questions.Question} {e : Env Run q.us.tys} (h : Break
 /-- The cells are of these questions, and what they say was proved was. -/
 structure Holds (qs : List Questions.Question) (cells : List Cell) : Prop where
   questions : cells.map (·.q) = qs
-  proved : ∀ c, c ∈ cells → ∀ left, c.shown = some left → Proved (c.asked left)
+  proved : ∀ c, c ∈ cells → ∀ left, c.state = .proved left → Proved (c.asked left)
 
 private theorem answer_q (c : Cell) (left : List RuleOf) (a : Answered) : (c.answer left a).q = c.q := by
-  unfold Cell.answer; split
-  · rfl
-  · split <;> rfl
+  unfold Cell.answer; split <;> rfl
 
 private theorem answer_ok {c : Cell} {left : List RuleOf} {a : Answered} (ha : a.Given) (hq : a.q = c.asked left)
-    (hc : ∀ l, c.shown = some l → Proved (c.asked l)) :
-    ∀ l, (c.answer left a).shown = some l → Proved ((c.answer left a).asked l) := by
+    (hc : ∀ l, c.state = .proved l → Proved (c.asked l)) :
+    ∀ l, (c.answer left a).state = .proved l → Proved ((c.answer left a).asked l) := by
   unfold Cell.answer
   split
   · rename_i how
     intro l hl
-    obtain rfl : left = l := Option.some.inj hl
+    obtain rfl : left = l := State.proved.inj hl
     exact hq ▸ ha (by rw [how])
-  · split
-    · exact hc
-    · exact hc
+  · exact hc
+
+/-- After the first answers. -/
+private theorem first_ok : ∀ {as : List Answered}, (∀ a, a ∈ as → a.Given) →
+    Holds (as.map (·.q)) (as.map Cell.first) := fun {as} ha =>
+  ⟨by rw [List.map_map]; rfl, fun c hc left h => by
+    obtain ⟨a, hm, rfl⟩ := List.mem_map.1 hc
+    unfold Cell.first at h ⊢
+    dsimp only at h ⊢
+    split at h
+    · rename_i how
+      obtain rfl := State.proved.inj h
+      exact ha a hm (by rw [how])
+    · cases h⟩
 
 private theorem Holds.cons {qs : List Questions.Question} {cells : List Cell} {c : Cell} (h : Holds qs cells)
-    (hc : ∀ left, c.shown = some left → Proved (c.asked left)) : Holds (c.q :: qs) (c :: cells) :=
+    (hc : ∀ left, c.state = .proved left → Proved (c.asked left)) : Holds (c.q :: qs) (c :: cells) :=
   ⟨congrArg (c.q :: ·) h.questions, fun d hd => by
     rcases List.mem_cons.1 hd with rfl | hd
     · exact hc
@@ -53,7 +62,7 @@ private theorem Holds.cons {qs : List Questions.Question} {cells : List Cell} {c
 
 private theorem merge_ok (tries : List (Cell × Option (List RuleOf))) : ∀ {as : List Answered},
     as.map (·.q) = tries.filterMap (fun x => x.2.map x.1.asked) → (∀ a, a ∈ as → a.Given) →
-    (∀ x, x ∈ tries → ∀ left, x.1.shown = some left → Proved (x.1.asked left)) →
+    (∀ x, x ∈ tries → ∀ left, x.1.state = .proved left → Proved (x.1.asked left)) →
     Holds (tries.map (·.1.q)) (merge tries as) := by
   induction tries with
   | nil =>
@@ -112,9 +121,9 @@ theorem leaveOut_ok {open_ bad : List RuleOf} {qs : List Questions.Question} : �
 
 theorem whole_ok {js : List (RuleOf × Judged)} (h : (whole spec).Gives js) :
     ∃ bad cells, js = judge spec bad cells ∧ Holds (allOf spec) cells := by
-  obtain ⟨cells, h1, h⟩ := Plan.gives_bind h
-  have hc : Holds (allOf spec) cells := round_ok ⟨by rw [List.map_map]; exact List.map_id _, fun c hc => by
-    obtain ⟨q, _, rfl⟩ := List.mem_map.1 hc; exact nofun⟩ h1
+  obtain ⟨cells, ⟨as, hq, ha, h1⟩, h⟩ := Plan.gives_bind h
+  obtain rfl : as.map Cell.first = cells := h1
+  have hc := hq ▸ first_ok ha
   dsimp only at h
   split at h
   · exact ⟨_, _, (show _ = _ from h).symm, hc⟩
@@ -144,7 +153,7 @@ private theorem reach_closed {takes : RuleOf → List RuleOf} {open_ bad : List 
     exact this (by simpa using hn) x hx (by simpa using ho) hb
 
 /-- What such a cell says: its question is true of these rules, where all are that its proof is given. -/
-private theorem cell_true {c : Cell} (hn : c.q.us.Named) {left : List RuleOf} (hs : c.shown = some left)
+private theorem cell_true {c : Cell} (hn : c.q.us.Named) {left : List RuleOf} (hs : c.state = .proved left)
     (hp : Proved (c.asked left)) {these : RuleOf → Prop} (sub : ∀ r, r ∈ c.takes → these r) : c.q.TrueOf these := by
   have sub : ∀ r, r ∈ (c.asked left).premises.filterMap (·.rule) → these r := fun r hr => sub r (by
     unfold Cell.takes; rw [hs]; exact List.mem_eraseDups.2 hr)
@@ -177,10 +186,10 @@ private theorem judged {bad : List RuleOf} {cells : List Cell} (hc : Holds (allO
     List.mem_eraseDups.2 (List.mem_append_right _ (List.mem_map.2 ⟨c, hm, rfl⟩))
   have started : ∀ x, x ∈ atStart spec → x ∈ openRules spec cells := fun x hx =>
     List.mem_filter.2 ⟨List.mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_right _ hx)), by simp [hx]⟩
-  have missing : ∀ c, c ∈ cells → c.shown = none → c.q.rule ∈ openRules spec cells := fun c hm hn =>
+  have missing : ∀ c, c ∈ cells → ∀ how, c.state = .noProof how → c.q.rule ∈ openRules spec cells := fun c hm how hn =>
     List.mem_filter.2 ⟨ordered c hm, by
       simp only [Bool.or_eq_true, List.contains_iff_mem]
-      exact .inr (List.mem_map.2 ⟨c, List.mem_filter.2 ⟨hm, by simp [hn]⟩, rfl⟩)⟩
+      exact .inr (List.mem_map.2 ⟨⟨c.q, how⟩, List.mem_filterMap.2 ⟨c, hm, by unfold Cell.unproved; rw [hn]⟩, rfl⟩)⟩
   have apart : (∀ x, x ∈ openRules spec cells → x ∈ b) ∧
       ∀ c, c ∈ cells → c.q.rule ∈ b ∨ ∀ x, x ∈ c.takes → x ∉ b := by
     subst hb
@@ -199,9 +208,9 @@ private theorem judged {bad : List RuleOf} {cells : List Cell} (hc : Holds (allO
     have hq' := hq
     rw [← hc.questions] at hq'
     obtain ⟨c, hm, rfl⟩ := List.mem_map.1 hq'
-    cases hs : c.shown with
-    | none => exact absurd (hr ▸ missing c hm hs) hx
-    | some left => exact cell_true (all_named hq) hs (hc.proved c hm left hs) (sub c hm hr)
+    cases hs : c.state with
+    | noProof how => exact absurd (hr ▸ missing c hm how hs) hx
+    | proved left => exact cell_true (all_named hq) hs (hc.proved c hm left hs) (sub c hm hr)
   obtain ⟨x, hx, he⟩ := List.mem_map.1 h
   clear h
   have h := (Prod.mk.inj he).2
@@ -209,10 +218,15 @@ private theorem judged {bad : List RuleOf} {cells : List Cell} (hc : Holds (allO
   clear he
   split at h
   · cases h
+  rename_i hs
   split at h
   · cases h
-  rename_i ho
-  have ho : x ∉ openRules spec cells := by simpa using ho
+  rename_i none
+  have ho : x ∉ openRules spec cells := fun h => by
+    have h := (List.mem_filter.1 h).2
+    simp only [Bool.or_eq_true, hs, Bool.false_eq_true, false_or, List.contains_iff_mem] at h
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 h
+    exact List.filter_eq_nil_iff.1 none u hu (beq_self_eq_true _)
   split at h
   · rename_i hbad
     let set := reach (takesOf cells) (openRules spec cells) b [x]
@@ -336,8 +350,7 @@ theorem all_hold (h : (whole spec).Gives js) (all : ∀ x, x ∈ js → x.2 = .h
     w.Unbroken ∧
     (∀ e, w.can e → (∀ r, r.Outside → r.IsPromise → ¬ brokenIn w e r) → ∀ r, ¬ r.Outside → ¬ brokenIn w e r) ∧
     (∀ x, x ∈ spec.externals → ∀ d, d ∈ x.deadlines → CanMeet x.toParty spec.outside w.toShared d) ∧
-    ((∀ s : Fin spec.services.length, Delays spec.services[s]) →
-      ∃ w' : World spec, w'.Unbroken ∧ w'.now = w.now ∧ w'.can .clock ∧ ∀ r, ¬ brokenIn w' .clock r) := by
+    ∃ w' : World spec, w'.Unbroken ∧ w'.now = w.now ∧ w'.can .clock ∧ ∀ r, ¬ brokenIn w' .clock r := by
   have shown : ∀ r : RuleOf, True → r.Outside ∨ ShownBy spec (fun _ => True) r := fun r _ =>
     (judged_shown (restsOn := []) (fun x _ => .inr (all_judged h all x)) r trivial).imp_left fun ha =>
       ha.resolve_right List.not_mem_nil
@@ -347,7 +360,7 @@ theorem all_hold (h : (whole spec).Gives js) (all : ∀ x, x ∈ js → x.2 = .h
         obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
         exact word_shown (x := ⟨i, hi⟩) hd (all_judged h all _).2 (all_shared r everyone_is) }
   have unbroken := hold_together shown run
-  exact ⟨unbroken, endless.keeps unbroken, endless.meets unbroken, (time_never_stops endless · unbroken)⟩
+  exact ⟨unbroken, endless.keeps unbroken, endless.meets unbroken, time_never_stops endless unbroken⟩
 
 /-! ## A party alone
 
@@ -359,7 +372,7 @@ private theorem alone {these : RuleOf → Prop} (shown : ∀ x, these x → Assu
     (∀ now, t ∉ brokenNow spec.services[i] (start spec.services[i] now)) ∧
     ∀ v (m : Move spec.services[i]), Reached spec.services[i] (spec.others i) v →
       Next spec.services[i] (spec.others i) v m → t ∉ broken spec.services[i] v m := by
-  have shown : ∀ t, these ⟨.service i, t⟩ → t ∉ brokenStart spec.services[i] ∧ Shown these (questionsOf spec i) t :=
+  have shown : ∀ t, these ⟨.service i, t⟩ → t ∉ brokenStart spec.services[i] ∧ AllTrue these (questionsOf spec i) t :=
     fun t ht => ((shown _ ht).resolve_left fun ha => ha.elim (fun ⟨_, hx⟩ => nomatch hx) List.not_mem_nil).2 i rfl
   refine ⟨fun now hb => (shown t ht).1 (start_sub now t hb), fun v m hv next => ?_⟩
   rw [← around_others] at hv next

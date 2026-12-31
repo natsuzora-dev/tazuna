@@ -44,9 +44,9 @@ private theorem with_named {n : String} {t : Ty} {extra : Option Ty} (hn : n = "
     refine named_of (?_ : ["message", "before", "after", "row", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["message", "before", "after", "row", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
 
-private theorem acts_named {leaf : List Ty → Type} {a : Acts s leaf} {labels : List Gleam.Str} {stated}
+private theorem input_named {leaf : List Ty → Type} {a : Input s leaf} {what labels stated}
     (hn : a.unknown.1 = "ask" ∨ a.unknown.1 = "entry" ∨ a.unknown.1 = "row") :
-    ∀ q, q ∈ a.questions around labels stated → q.us.Named := fun q hq => by
+    ∀ q, q ∈ a.questions around what labels stated → q.us.Named := fun q hq => by
   obtain ⟨g, _, hq⟩ := List.mem_flatMap.1 hq
   obtain ⟨n, _, rfl⟩ := List.mem_map.1 hq
   exact with_named (n := a.unknown.1) (t := a.unknown.2) hn
@@ -54,9 +54,9 @@ private theorem acts_named {leaf : List Ty → Type} {a : Acts s leaf} {labels :
 theorem questions_named : ∀ q, q ∈ questions s around → q.us.Named := fun q hq => by
   simp only [questions, List.mem_append, List.mem_flatMap] at hq
   rcases hq with (((⟨c, _, hq⟩ | ⟨h, _, hq⟩) | ⟨f, _, hq⟩) | ⟨p, _, hq⟩) | hq
-  · exact acts_named (a := commandActs c) (by simp [commandActs]) q hq
-  · exact acts_named (a := hearActs h) (by simp [hearActs]) q hq
-  · exact acts_named (a := fireActs f) (by simp [fireActs]) q hq
+  · exact input_named (a := commandInput s.commands[c]) (by simp [commandInput]) q hq
+  · exact input_named (a := messageInput s.hears[h]) (by simp [messageInput]) q hq
+  · exact input_named (a := timerInput f) (by simp [timerInput]) q hq
   · unfold other at hq
     dsimp only at hq; split at hq
     · cases hq

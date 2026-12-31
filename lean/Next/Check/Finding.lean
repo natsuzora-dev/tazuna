@@ -8,7 +8,7 @@ namespace Tazuna.Check
 open Syntax (Span Program)
 
 /-- The kinds of finding. -/
-inductive Kind where
+inductive FindingKind where
   /-- a fault of tazuna and not of the spec -/
   | bug
   -- Gleam that has no meaning in a spec
@@ -18,12 +18,12 @@ inductive Kind where
   | annotationNeeded | unwrittenEvents
   -- a spec that is not one
   | noSpec | notFunctionBody | nameNotLiteral | nameCharacters | duplicateName | tableKey | notPlain
-  | duplicateSender | heardTwice | hearsItself | unheard | noDelay | minimum | startBreaks | limit | pastBounds
+  | duplicateSender | heardTwice | hearsItself | nobodyHears | unheard | otherEvent | noDelay | minimum | startBreaks | limit | pastBounds
   deriving DecidableEq, Repr, Inhabited
 
-namespace Kind
+namespace FindingKind
 
-def name : Kind → String
+def name : FindingKind → String
   | .bug => "Internal.error"
   | .float => "Restricted.float"
   | .highCodePoint => "Restricted.highCodePoint"
@@ -55,7 +55,9 @@ def name : Kind → String
   | .duplicateSender => "Illegal.duplicateSender"
   | .heardTwice => "Illegal.heardTwice"
   | .hearsItself => "Illegal.hearsItself"
+  | .nobodyHears => "Illegal.nobodyHears"
   | .unheard => "Illegal.unheard"
+  | .otherEvent => "Illegal.otherEvent"
   | .noDelay => "Illegal.noDelay"
   | .minimum => "Illegal.minimum"
   | .startBreaks => "Illegal.startBreaks"
@@ -63,20 +65,20 @@ def name : Kind → String
   | .pastBounds => "Illegal.pastBounds"
 
 /-- All that a spec can be refused for. -/
-def all : List { k : Kind // k ≠ .bug } :=
+def all : List { k : FindingKind // k ≠ .bug } :=
   [⟨.float, nofun⟩, ⟨.highCodePoint, nofun⟩, ⟨.bitArray, nofun⟩, ⟨.panic, nofun⟩, ⟨.todo, nofun⟩,
     ⟨.echo, nofun⟩, ⟨.letAssert, nofun⟩, ⟨.assert, nofun⟩, ⟨.listPattern, nofun⟩, ⟨.stringPrefixPattern, nofun⟩,
     ⟨.external, nofun⟩, ⟨.foreignFunction, nofun⟩, ⟨.foreignType, nofun⟩, ⟨.recursion, nofun⟩, ⟨.recursiveType, nofun⟩,
     ⟨.incomparable, nofun⟩, ⟨.functionInData, nofun⟩, ⟨.structureValue, nofun⟩, ⟨.annotationNeeded, nofun⟩, ⟨.unwrittenEvents, nofun⟩,
     ⟨.noSpec, nofun⟩, ⟨.notFunctionBody, nofun⟩, ⟨.nameNotLiteral, nofun⟩, ⟨.nameCharacters, nofun⟩, ⟨.duplicateName, nofun⟩,
     ⟨.tableKey, nofun⟩, ⟨.notPlain, nofun⟩, ⟨.duplicateSender, nofun⟩, ⟨.heardTwice, nofun⟩, ⟨.hearsItself, nofun⟩,
-    ⟨.unheard, nofun⟩, ⟨.noDelay, nofun⟩, ⟨.minimum, nofun⟩, ⟨.startBreaks, nofun⟩, ⟨.limit, nofun⟩,
+    ⟨.nobodyHears, nofun⟩, ⟨.unheard, nofun⟩, ⟨.otherEvent, nofun⟩, ⟨.noDelay, nofun⟩, ⟨.minimum, nofun⟩, ⟨.startBreaks, nofun⟩, ⟨.limit, nofun⟩,
     ⟨.pastBounds, nofun⟩]
 
-theorem mem_all (k : Kind) (h : k ≠ .bug) : ⟨k, h⟩ ∈ all := by
+theorem mem_all (k : FindingKind) (h : k ≠ .bug) : ⟨k, h⟩ ∈ all := by
   cases k <;> first | exact absurd rfl h | simp [all]
 
-end Kind
+end FindingKind
 
 /-- A place in the author's text. -/
 structure Place where
@@ -85,7 +87,7 @@ structure Place where
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 structure Finding where
-  kind : Kind
+  kind : FindingKind
   at_ : Option Place
   message : String
   deriving DecidableEq, Repr, Inhabited

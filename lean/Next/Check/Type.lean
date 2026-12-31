@@ -116,20 +116,25 @@ def tuple (xs : List MTy) : MTy := prelude s!"#{xs.length}" xs
 
 mutual
 
-/-- As an author writes it. -/
-def text : MTy → String
+private def write (name : Name → String) : MTy → String
   | .hole _ => "_"
   | .var n => n
   | .con n xs =>
-    let head := if n.name.startsWith "#" then "#" else n.name
-    if xs.isEmpty && head != "#" then head else s!"{head}({", ".intercalate (texts xs)})"
-  | .fn xs x => s!"fn({", ".intercalate (texts xs)}) -> {text x}"
+    let head := if n.name.startsWith "#" then "#" else name n
+    if xs.isEmpty && head != "#" then head else s!"{head}({", ".intercalate (writeAll name xs)})"
+  | .fn xs x => s!"fn({", ".intercalate (writeAll name xs)}) -> {write name x}"
 
-def texts : List MTy → List String
+private def writeAll (name : Name → String) : List MTy → List String
   | [] => []
-  | x :: xs => text x :: texts xs
+  | x :: xs => write name x :: writeAll name xs
 
 end
+
+/-- As an author writes it. -/
+def text : MTy → String := write (·.name)
+
+/-- With the whole name of each type's module, so that no two types read the same. -/
+def fullText : MTy → String := write fun n => if n.module == "gleam" then n.name else s!"{n.module}.{n.name}"
 
 end MTy
 
@@ -137,7 +142,7 @@ end MTy
 
 /-- Why something has no meaning. -/
 structure Refusal where
-  kind : Kind
+  kind : FindingKind
   message : String
 
 /-- A type's definition: what it is with these for its parameters. -/
@@ -148,7 +153,7 @@ structure Types where
   topics : Option Topics
   defined : Std.HashMap Name Defined
 
-private def refuse {α : Type} (kind : Kind) (message : String) : Except Refusal α := .error ⟨kind, message⟩
+private def refuse {α : Type} (kind : FindingKind) (message : String) : Except Refusal α := .error ⟨kind, message⟩
 
 def keyRefusal (key : String) : Refusal :=
   ⟨.tableKey, s!"A table's key is `{key}`, which holds a list, a table or a bag. Two such keys can be equal without \

@@ -49,10 +49,24 @@ private theorem nil_judges {told broken : List Target} (h : Judges s others told
   · rw [h0] at h; cases h
   · exact h
 
-private theorem own_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
-    {a : Act s} {e : Expected ts s.event} {ws : List (Way s others)} {g : Bool}
-    (hm : meansOf w.names.made s others w.seen w.view i.what = .ok (some (.own a), e))
-    (h : w.take rules i (.own a) e = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) : GoesOn w (i :: is) := by
+/-- What the judged rules said of a turn is so. -/
+private theorem ask_judges (rules : Rules s others) (w : Way s others) (t : Turn s others) :
+    Judges s others (w.ask rules t).broken (t.mine w.view) := by
+  cases t with
+  | own a =>
+    have h := own_judges rules w.holds a
+    rwa [← w.kept.val_eq, ← (w.kept.next (own_grows a)).val_eq] at h
+  | other p ms =>
+    have h := other_judges rules w.holds others[p] ms
+    rwa [← w.kept.val_eq, ← (w.kept.next (other_grows (s := s) others[p] ms)).val_eq] at h
+  | wait n =>
+    have h := wait_judges rules w.holds n
+    rwa [← w.kept.val_eq] at h
+
+private theorem take_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
+    {t : Turn s others} {e : Expected ts s.event} {ws : List (Way s others)} {g : Bool}
+    (hm : meansOf w.names.made s others w.seen w.view i.what = .ok (some t, e))
+    (h : w.take rules i t e = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) : GoesOn w (i :: is) := by
   unfold Way.take at h
   dsimp only at h
   split at h
@@ -64,54 +78,8 @@ private theorem own_goesOn {rules : Rules s others} {w w' : Way s others} {i : I
       · rename_i hb
         cases h
         obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hw
-        exact goesOn_turn (b := { view := after w.view (.own a), mine := broken s w.view (.own a) }) hm n.2
-          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (own_judges rules w.holds a)
-            (by rw [← w.kept.val_eq, ← (w.kept.next (own_grows a)).val_eq]; exact hb)) on
-      · cases h
-  · cases h
-
-private theorem other_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
-    {p : Fin others.length} {ms : List (ts.One × Val)} {e : Expected ts s.event} {ws : List (Way s others)} {g : Bool}
-    (hm : meansOf w.names.made s others w.seen w.view i.what = .ok (some (.other p ms), e))
-    (h : w.take rules i (.other p ms) e = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) : GoesOn w (i :: is) := by
-  unfold Way.take at h
-  dsimp only at h
-  split at h
-  · rename_i hc
-    split at h
-    · cases h
-    · rename_i hf
-      split at h
-      · rename_i hb
-        cases h
-        obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hw
-        exact goesOn_turn (b := { view := after (s := s) w.view (.other others[p] ms)
-                                  mine := broken s w.view (.other others[p] ms)
-                                  theirs := brokenBySaying others[p] w.view.toShared ms }) hm n.2
-          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (other_judges rules w.holds others[p] ms)
-            (by rw [← w.kept.val_eq, ← (w.kept.next (other_grows (s := s) others[p] ms)).val_eq]; exact hb)) on
-      · cases h
-  · cases h
-
-private theorem wait_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
-    {n : Nat} {e : Expected ts s.event} {ws : List (Way s others)} {g : Bool}
-    (hm : meansOf w.names.made s others w.seen w.view i.what = .ok (some (.wait n), e))
-    (h : w.take rules i (.wait n) e = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) : GoesOn w (i :: is) := by
-  unfold Way.take at h
-  dsimp only at h
-  split at h
-  · rename_i hc
-    split at h
-    · cases h
-    · rename_i hf
-      split at h
-      · rename_i hb
-        cases h
-        obtain ⟨m, hn, rfl⟩ := List.mem_map.1 hw
-        exact goesOn_turn (b := { view := w.view.wait n, mine := brokenByWaiting s w.view n
-                                  theirs := others.flatMap (missed · w.view.toShared n) }) hm m.2
-          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (wait_judges rules w.holds n)
-            (by rw [← w.kept.val_eq]; exact hb)) on
+        exact goesOn_turn (b := { view := t.after w.view, mine := t.mine w.view, theirs := t.theirs w.view }) hm n.2
+          (fits_answers hf hn) (congrArg (Option.map _) (ite_eq_left hc)) rfl rfl (nil_judges (ask_judges rules w t) hb) on
       · cases h
   · cases h
 
@@ -132,11 +100,7 @@ private theorem step_goesOn {rules : Rules s others} {w w' : Way s others} {i : 
       exact ⟨⟨m.1, all⟩, turns,
         ⟨none, e, meansOf_more all hm, answers_more m.2 (fits_answers hf hn), tells⟩, plays⟩
   · rename_i hm
-    rename_i t _
-    cases t with
-    | own => exact own_goesOn hm h hw on
-    | other => exact other_goesOn hm h hw on
-    | wait => exact wait_goesOn hm h hw on
+    exact take_goesOn hm h hw on
 
 private theorem mem_stepAll {rules : Rules s others} {i : Item} {w' : Way s others} : ∀ {ws : List (Way s others)},
     w' ∈ (stepAll rules i ws).1 → ∃ w, w ∈ ws ∧ ∃ on g, w.step rules i = .ok (on, g) ∧ w' ∈ on
@@ -208,7 +172,7 @@ theorem followAll_passed {now : Int} {items : List Item} (h : followAll s others
     obtain ⟨b, hp, hx⟩ := plays { view := start s now, mine := brokenNow s (start s now) } rfl
     refine ⟨m.1.made, turns, b, fun _ _ _ => m.1.one_to_one, tells, hp, fun x hxb => ?_⟩
     rcases hx x hxb with h | h
-    · rw [Kept.val_eq] at hb
+    · rw [Pasts.val_eq] at hb
       exact nil_judges (start_judges {}) hb x h
     · exact h
   · cases h

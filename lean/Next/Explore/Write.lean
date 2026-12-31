@@ -34,7 +34,7 @@ private def Step.map (id : Ident → Ident) : Step s others → Step s others
 
 private def madeLabels : List (Step s others) → List String := fun steps => (steps.flatMap fun
   | .turn (.own (.command _ ask)) | .query _ ask | .turnedAway _ ask => madeIn ask
-  | .turn (.own (.fire _ key)) => madeIn key
+  | .turn (.own (.timer _ key)) => madeIn key
   | .turn (.other _ ms) => ms.flatMap fun (_, m) => madeIn m
   | _ => []).map (·.2.1)
 
@@ -46,7 +46,7 @@ private def nameIds (steps : List (Step s others)) : List (Step s others) :=
 /-! ## The lines -/
 
 /-- A run in lines, and the turns that these lines are. -/
-structure Written (s : Service ts) (others : List (Party ts)) where
+structure WrittenRun (s : Service ts) (others : List (Party ts)) where
   lines : List Line
   /-- how the lines name ids -/
   names : Names
@@ -64,14 +64,14 @@ private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine ×
   match st with
   | .turn (.own (.command c a)) | .turnedAway c a => ask .command s.commands[c].name s.commands[c].caller s.commands[c].payload a
   | .query q a => ask .query s.queries[q].name s.queries[q].caller s.queries[q].payload a
-  | .turn (.own (.hear _ key)) => (w.base.seen.toList.find? (·.2 == key)).map fun x => (.arrival x.1, w)
-  | .turn (.own (.fire t key)) => some (.timer s.timers[t].name (show_ s.timers[t].key key), w)
+  | .turn (.own (.arrival _ key)) => (w.base.seen.toList.find? (·.2 == key)).map fun x => (.arrival x.1, w)
+  | .turn (.own (.timer t key)) => some (.timer s.timers[t].name (show_ s.timers[t].key key), w)
   | .turn (.other p ms) => some (.sent others[p].name (some 0) (ms.zipIdx.map fun ((t, m), i) =>
       ⟨messageName (w.base.view.sent.length + i), (ts.get t).name, show_ (ts.message t) m⟩), w)
   | .turn (.wait n) => some (.clock n, w)
 
 /-- The run in lines, from time 0 on, where a trace starts; `none` where a line cannot say what a step is. -/
-def written (steps : List (Step s others)) : Option (Written s others) := do
+def written (steps : List (Step s others)) : Option (WrittenRun s others) := do
   let mut w : Writer ts := { base := { view := start s 0 } }
   let mut lines : List Line := []
   let mut turns := []
@@ -85,9 +85,9 @@ def written (steps : List (Step s others)) : Option (Written s others) := do
   return { lines := lines.reverse, names := w.base.names, turns := turns.reverse }
 
 /-- The lines of a file, the header first. -/
-def Written.json (w : Written s others) : List Json := header s.name :: w.lines.map Line.write
+def WrittenRun.json (w : WrittenRun s others) : List Json := header s.name :: w.lines.map Line.write
 
-def Written.text (w : Written s others) : String := String.join (w.json.map fun j => j.text ++ "\n")
+def WrittenRun.text (w : WrittenRun s others) : String := String.join (w.json.map fun j => j.text ++ "\n")
 
 /-- The turns of a run that was written before, as its lines read now; `none` where they are no run of this service. -/
 def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Turn s others)) := do

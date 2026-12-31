@@ -28,7 +28,7 @@ private def without (turns : List (Turn s others)) (i n : Nat) : List (Turn s ot
   before ++ (turns.drop (i + n)).map (Turn.map id step)
 
 /-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
-def reaches (now : Int) (aim : Aim) (turns : List (Turn s others)) : Bool := match turns.getLast? with
+def reaches (now : Int) (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
   | none => false
   | some last =>
     match turns.dropLast.foldlM next (start s now) with
@@ -130,7 +130,7 @@ private def drops (good : List (Turn s others) → Bool) (run : List (Turn s oth
   return run
 
 /-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
-def shorten (now : Int) (aim : Aim) (run : List (Turn s others)) : List (Turn s others) := Id.run do
+def shorten (now : Int) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
   let clean := isClean now run
   let good := fun turns => reaches now aim turns && (!clean || isClean now turns)
   let mut run := run

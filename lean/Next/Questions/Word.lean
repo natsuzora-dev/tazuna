@@ -196,7 +196,7 @@ is true of rules that were not broken before: there is something that the compan
 kept, that settles it and leaves nothing newly unmet. -/
 theorem can_settle {kept : RuleOf → Prop} {p : Peer ts} {outside : List (Party ts)} {peers : List (Peer ts)}
     {sh : Shared ts} (known : SharedKnown kept peers sh) {d : Deadline ts} (hd : d ∈ p.party.deadlines)
-    (shown : Shown kept (wordQuestions p outside peers) (.deadline d.name)) : CanMeet p.party outside sh d := by
+    (shown : AllTrue kept (wordQuestions p outside peers) (.deadline d.name)) : CanMeet p.party outside sh d := by
   intro x hx
   have hx' := hx
   simp only [unmetOf, unmet, List.mem_filter, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq,

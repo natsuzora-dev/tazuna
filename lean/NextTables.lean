@@ -6,7 +6,7 @@ import Next.Commands
     next-tables kinds       the table of the kinds of lines, for the documents
     next-tables trace       the table of the lines of a trace, for the documents -/
 
-open Tazuna Tazuna.Kinds Tazuna.CommandLine
+open Tazuna Tazuna.Kinds Tazuna.CommandLine Tazuna.Say
 
 /-! ## The launcher's lines -/
 
@@ -16,13 +16,13 @@ structure Own where
   name : String
   /-- each with its type and what stands for it -/
   fills : List (String × String × String)
-  line : Said
+  line : OutputLine
 
 private def message : String × String × String := ("message", "String", "\"MESSAGE\"")
 
 def owns : List Own := [
   ⟨"unread_syntax", [("file", "String", "\"FILE\""), ("line", "Int", "1111"), ("column", "Int", "2222"), message],
-    ⟨.unreadSyntax, "FILE", 1111, 2222, "MESSAGE", ()⟩⟩,
+    ⟨.unreadSyntax, "file" .= "FILE", "line" .= 1111, "column" .= 2222, "message" .= "MESSAGE", ()⟩⟩,
   ⟨"build_failed", [], ⟨.buildFailed, ()⟩⟩,
   ⟨"arguments", [message], Lines.arguments "MESSAGE"⟩,
   ⟨"system", [message], Lines.system "MESSAGE"⟩,
@@ -75,7 +75,7 @@ pub const program_flag = {gleamText programFlag}
 pub const watch_flag = {gleamText watchFlag}
 
 /// The codes that the engine ends with.
-pub const exit_codes = [{", ".intercalate (([.ok, .failure, .undecided, .cannotRun, .internal] : List Exit).map fun e => toString e.code)}]
+pub const exit_codes = [{", ".intercalate (Exit.all.map fun e => toString e.code)}]
 
 /// The longest path that each system opens, with the working directory: in
 /// UTF-16 units on Windows, in bytes elsewhere.

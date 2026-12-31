@@ -59,7 +59,7 @@ def newlyHeard (new : List (Entry ts)) (old : List (Entry ts)) (heard : Std.Hash
       old.filter fun e => e.key == key && !heard.contains e.key
 
 def Act.heardKey : Act s → Option (Key ts)
-  | .hear _ key => some key
+  | .arrival _ key => some key
   | _ => none
 
 def addedOwn (v : View ts) (a : Act s) : Added ts :=
@@ -140,7 +140,7 @@ private theorem grows_past {x : Val} {a : Added ts} {v' : View ts} (h : Grows a 
 /-! ## The past, kept from step to step -/
 
 /-- The `OwnPast` of a state, built once and added to. -/
-structure Kept (v : View ts) where
+structure Pasts (v : View ts) where
   sent : Val
   heard : Val
   events : List Val
@@ -148,12 +148,12 @@ structure Kept (v : View ts) where
   heard_eq : heard = asPast (v.sent.filter fun e => v.heard.contains e.key)
   events_eq : events = v.events.map (·.val)
 
-def Kept.val (k : Kept v) : Val := .con 0 [k.sent, k.heard, .bag k.events]
+def Pasts.val (k : Pasts v) : Val := .con 0 [k.sent, k.heard, .bag k.events]
 
-theorem Kept.val_eq (k : Kept v) : k.val = v.ownPast := by
-  rw [Kept.val, k.sent_eq, k.heard_eq, k.events_eq]; rfl
+theorem Pasts.val_eq (k : Pasts v) : k.val = v.ownPast := by
+  rw [Pasts.val, k.sent_eq, k.heard_eq, k.events_eq]; rfl
 
-def Kept.of (v : View ts) : Kept v := ⟨_, _, _, rfl, rfl, rfl⟩
+def Pasts.of (v : View ts) : Pasts v := ⟨_, _, _, rfl, rfl, rfl⟩
 
 /-- Each bag with what it got. -/
 def addPast (added : List (Entry ts)) : List ts.One → List Val → List Val
@@ -173,7 +173,7 @@ def bagsOf : Val → List Val
   | .con _ bags => bags
   | _ => []
 
-def Kept.next (k : Kept v) {a : Added ts} {v' : View ts} (h : Grows a v v') : Kept v' where
+def Pasts.next (k : Pasts v) {a : Added ts} {v' : View ts} (h : Grows a v v') : Pasts v' where
   sent := if a.sent.isEmpty then k.sent else .con 0 (addPast a.sent (List.finRange ts.length) (bagsOf k.sent))
   heard := if a.heard.isEmpty then k.heard else asPast (v'.sent.filter fun e => v'.heard.contains e.key)
   events := a.events.map (·.val) ++ k.events
@@ -192,7 +192,7 @@ def Kept.next (k : Kept v) {a : Added ts} {v' : View ts} (h : Grows a v v') : Ke
   events_eq := by rw [h.events, k.events_eq, List.map_append]
 
 /-- The same state at another time. -/
-def Kept.wait (k : Kept v) (n : Nat) : Kept (v.wait n) := ⟨k.sent, k.heard, k.events, k.sent_eq, k.heard_eq, k.events_eq⟩
+def Pasts.wait (k : Pasts v) (n : Nat) : Pasts (v.wait n) := ⟨k.sent, k.heard, k.events, k.sent_eq, k.heard_eq, k.events_eq⟩
 
 /-! ## The rules -/
 

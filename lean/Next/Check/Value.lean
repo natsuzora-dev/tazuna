@@ -27,9 +27,15 @@ inductive Input where
   | message (event : Ty) (topic : Name) (lateBy events : Body)
   | timer (event key value : Ty) (rows due lateBy events : Body)
 
-/-- A deadline; `after` is `none` for the service's own events. -/
+/-- What a deadline is after. -/
+inductive After where
+  | topic (name : Name)
+  /-- the service's own events, of the type that the deadline takes them for -/
+  | ownEvents (as : MTy)
+
+/-- A deadline. -/
 structure Due where
-  after : Option Name
+  after : After
   due : Body
   done : Body
 
@@ -50,6 +56,8 @@ structure ServicePart where
   at_ : Option Place
   name : Body
   data : Ty
+  /-- the type of the data as the author named it: two types may be alike and not the same -/
+  dataAs : MTy
   event : Ty
   start : Body
   apply : Body
@@ -71,7 +79,7 @@ structure ExternalPart where
 /-- What one collection may hold: the function that reads it, and how much. -/
 structure LimitPart where
   at_ : Option Place
-  data : Ty
+  dataAs : MTy
   collection : Body
   atMost : Body
 
@@ -181,7 +189,7 @@ abbrev B := OptionT (StateM Building)
 
 namespace B
 
-def say {α : Type} (kind : Kind) (at_ : Option Place) (message : String) : B α := do
+def say {α : Type} (kind : FindingKind) (at_ : Option Place) (message : String) : B α := do
   modify fun s => { s with findings := s.findings.push ⟨kind, at_, message⟩ }
   failure
 
@@ -203,7 +211,8 @@ def parts {α β : Type} (f : α → B β) (xs : List α) : B (List β) := do
 
 def fresh : B Nat := modifyGet fun s => (s.next, { s with next := s.next + 1 })
 
-def freshes (n : Nat) : B (List Nat) := modifyGet fun s => ((List.range n).map (s.next + ·), { s with next := s.next + n })
+/-- The first of so many numbers in a row. -/
+def freshes (n : Nat) : B Nat := modifyGet fun s => (s.next, { s with next := s.next + n })
 
 def ty (at_ : Option Place) (t : MTy) : B Ty := do
   match (← get).cache[t]? with
@@ -344,7 +353,7 @@ def namedAll (at_ : Option Place) : List (MTy × Any) → (List Any → B Any) �
 /-- The function's body, and the variables it stands under. -/
 def toBody (at_ : Option Place) (takes : List MTy) (f : Any) : B Body := do
   let tys ← every (B.ty at_) takes
-  let ns ← B.freshes tys.length
+  let ns := List.range' (← B.freshes tys.length) tys.length
   let body ← (← f.call at_ (ns.map fun n => code (.var n))).toCode at_
   return { params := ns.zip tys, body, at_ }
 

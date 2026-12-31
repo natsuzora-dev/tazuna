@@ -22,10 +22,13 @@ structure Case where
   must : Must
   question : Questions.Question
 
+private def nothing : Service [] :=
+  { name := "small", data := .bool, event := .bool, start := .bool false, apply := Term.v1 }
+
 private def q (name : String) (must : Must) (us : Unknowns) (premises : List (Term us.tys .bool))
     (goal : Term us.tys .bool) : Case :=
-  ⟨name, must, { cause := .command "small", rule := ⟨.service 0, .always name⟩, later := fun _ => goal
-                 basis := { us, given := .mk fun _ => Questions.inEveryRun premises } }⟩
+  ⟨name, must, { cause := .step nothing [] .clock, rule := ⟨.service 0, .always name⟩, later := fun _ => goal
+                 setup := { us, given := .mk fun _ => Questions.inEveryRun premises } }⟩
 
 variable {ctx : List Ty}
 

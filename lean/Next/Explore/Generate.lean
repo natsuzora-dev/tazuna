@@ -12,27 +12,29 @@ open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
 /-- The kinds of steps in a long run. -/
-inductive LongKind (s : Service ts) (others : List (Party ts)) where
-  | turn (k : Fin s.commands.length ⊕ Kind s others)
+inductive StepKind (s : Service ts) (others : List (Party ts)) where
+  | turn (k : TurnKind s others)
+  /-- a command that is not let in -/
+  | turnedAway (c : Fin s.commands.length)
   | query (q : Fin s.queries.length)
 
 /-! ## What happens in it -/
 
 /-- What an implementation may do well or badly, of which a long run may have nothing. -/
-inductive Happening where
-  | shows (what : Aim)
+inductive Happening (s : Service ts) where
+  | shows (what : Aim s)
   /-- a command that `allows` or `requires` turns away -/
-  | turnedAway (command : Nat)
+  | turnedAway (command : Fin s.commands.length)
   /-- a message that reaches an input again -/
-  | copy (hear : Nat)
-  | query (query : Nat)
+  | copy (hear : Fin s.hears.length)
+  | query (query : Fin s.queries.length)
   deriving DecidableEq
 
-def Happening.parts (s : Service ts) : Happening → Parts
-  | .shows a => a.parts s
-  | .turnedAway c => s.name :: "on_command" :: ((s.commands[c]?).map (·.name)).toList ++ ["invalid"]
-  | .copy h => s.name :: "on_message" :: ((s.hears[h]?).map (·.name)).toList ++ ["copy"]
-  | .query q => s.name :: "on_query" :: ((s.queries[q]?).map (·.name)).toList
+def Happening.parts : Happening s → Parts
+  | .shows a => a.parts
+  | .turnedAway c => [s.name, "on_command", s.commands[c].name, "invalid"]
+  | .copy h => [s.name, "on_message", s.hears[h].name, "copy"]
+  | .query q => [s.name, "on_query", s.queries[q].name]
 
 /-- Whether the text itself says that every ask is let in. -/
 private def letsAllIn {caller payload : Ty} (allows : Term [.ask caller payload] .bool)
@@ -42,29 +44,29 @@ private def letsAllIn {caller payload : Ty} (allows : Term [.ask caller payload]
     | _ => false
 
 /-- All that can happen in a run, as far as the text says. -/
-def happenings (s : Service ts) : List Happening :=
+def happenings (s : Service ts) : List (Happening s) :=
   (shows s).map .shows ++
-  ((List.finRange s.commands.length).filter fun c => !letsAllIn s.commands[c].allows s.commands[c].requires).map (.turnedAway ·.1) ++
-  (List.range s.hears.length).map .copy ++ (List.range s.queries.length).map .query
+  ((List.finRange s.commands.length).filter fun c => !letsAllIn s.commands[c].allows s.commands[c].requires).map .turnedAway ++
+  (List.finRange s.hears.length).map .copy ++ (List.finRange s.queries.length).map .query
 
-private def Step.happenings (v : View ts) : Step s others → List Happening
+private def Step.happenings (v : View ts) : Step s others → List (Happening s)
   | .turn t => (Turn.shows v t).map .shows ++ match t with
-    | .own (.hear h key) => if v.heard.contains key then [.copy h] else []
+    | .own (.arrival h key) => if v.heard.contains key then [.copy h] else []
     | _ => []
   | .turnedAway c _ => [.turnedAway c]
   | .query q _ => [.query q]
 
 /-! ## Making it -/
 
-private def LongKind.isOpen (v : View ts) : LongKind s others → Bool
-  | .turn (.inr k) => k.isOpen v
+private def StepKind.isOpen (v : View ts) : StepKind s others → Bool
+  | .turn k => k.isOpen v
   | _ => true
 
 /-- A step of the kind, where one is found at once. -/
-private def LongKind.draw (S : Setting s others) (n : Node s others) (late : Bool) (outcomes : Known) (i : Nat) :
-    LongKind s others → Draw (Option (Step s others × UInt64))
-  | .turn (.inr k) => do return (← best S outcomes {} n late i k).map fun d => (.turn d.turn, d.class_)
-  | .turn (.inl c) => do
+private def StepKind.draw (S : Setting s others) (n : Node s others) (late : Bool) (outcomes : Tally) (i : Nat) :
+    StepKind s others → Draw (Option (Step s others × UInt64))
+  | .turn k => do return (← best S outcomes {} n late i k).map fun d => (.turn d.turn, d.class_)
+  | .turnedAway c => do
     for _ in [0:8] do
       let ask ← n.around.one (.ask s.commands[c].caller s.commands[c].payload)
       if !letsIn s.commands[c].allows s.commands[c].requires ask then return some (.turnedAway c ask, hash i)
@@ -72,13 +74,13 @@ private def LongKind.draw (S : Setting s others) (n : Node s others) (late : Boo
   | .query q => do return some (.query q (← n.around.one (.ask s.queries[q].caller s.queries[q].payload)), hash i)
 
 structure Long (s : Service ts) (others : List (Party ts)) where
-  runs : List (Written s others) := []
+  runs : List (WrittenRun s others) := []
   /-- how often each kind was tried after each -/
   after : Array Nat
-  happened : List Happening := []
-  known : Known := { after := #[] }
+  happened : List (Happening s) := []
+  known : Tally := { after := #[] }
 
-private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (steps : Nat) (l : Long s others) :
+private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (steps : Nat) (l : Long s others) :
     Draw (Long s others) := do
   let count := kinds.size
   let mut l := l
@@ -90,24 +92,15 @@ private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (
   let late ← Draw.often 25
   for _ in [0:4 * steps] do
     if taken = steps then break
-    let mut kind := count
-    let mut fewest := 0
-    let mut ties := 0
-    for h : i in [0:count] do
-      if kinds[i].isOpen n.view then
-        let times := (l.after[last * count + i]?).elim 0 id
-        if kind = count || times < fewest then
-          kind := i; fewest := times; ties := 1
-        else if times = fewest then
-          ties := ties + 1
-          if (← Draw.below ties) = 0 then kind := i
+    let after := l.after
+    let kind ← takenLeast kinds (·.isOpen n.view) fun i => (after[last * count + i]?).elim 0 id
     let some k := kinds[kind]? | break
     l := { l with after := l.after.modify (last * count + kind) (· + 1) }
     let some (step, o) ← k.draw S n late l.known kind | continue
     let new := (step.happenings n.view).filter (!happened.contains ·)
     if let .turn t := step then
       let some a := t.play n.view | continue
-      if !a.theirs.isEmpty || !a.mine.isEmpty || !S.model.fits s.data a.view.data then continue
+      if !a.theirs.isEmpty || !a.mine.isEmpty || !S.model.fits s.name a.view.data then continue
       let next := S.goOn n t a.view
       if !next.around.held.all (isSmall · S) then continue
       n := next
@@ -123,15 +116,15 @@ private def longRun (S : Setting s others) (kinds : Array (LongKind s others)) (
 
 /-- What was made for one service, and what happens in none of its runs. -/
 structure Generated (s : Service ts) (others : List (Party ts)) where
-  runs : List (Written s others)
-  notTaken : List Happening
+  runs : List (WrittenRun s others)
+  notTaken : List (Happening s)
 
 def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed : Nat := 1) (runs : Nat := 50)
     (steps : Nat := 40) : Generated s others := Id.run do
   let S : Setting s others := .of model s others
-  let kinds : Array (LongKind s others) :=
-    S.kinds.map (.turn <| .inr ·) ++ (((List.finRange s.commands.length).filter fun c =>
-      !letsAllIn s.commands[c].allows s.commands[c].requires).map (.turn <| .inl ·)).toArray ++
+  let kinds : Array (StepKind s others) :=
+    S.kinds.map .turn ++ (((List.finRange s.commands.length).filter fun c =>
+      !letsAllIn s.commands[c].allows s.commands[c].requires).map .turnedAway).toArray ++
       ((List.finRange s.queries.length).map .query).toArray
   let count := kinds.size
   let mut l : Long s others := { after := .replicate ((count + 1) * count) 0 }

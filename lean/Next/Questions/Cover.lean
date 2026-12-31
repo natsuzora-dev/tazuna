@@ -30,14 +30,14 @@ private theorem moved {c c' : List Ty} {a : Ty} {r : Ren c c'} {e : Env Run c} {
   rw [List.map_map]; exact List.map_congr_left fun x _ => run_ren h x
 
 /-- What was so stays so where nothing happened. -/
-private theorem refused_nothing {a : Act s} (h : (a.outcome v).events = []) (hk : ∀ i k, a ≠ .hear i k) :
+private theorem refused_nothing {a : Act s} (h : (a.outcome v).events = []) (hk : ∀ i k, a ≠ .arrival i k) :
     brokenNow s (after v (.own a)) = brokenNow s v ∧ brokenBySaying s.party v.toShared (a.says v) = [] := by
   have says : a.says v = [] := by unfold Act.says; rw [h]; rfl
   have own : a.own v = v.toOwn := by
     unfold Act.own
     rw [h]
     cases a with
-    | hear i k => exact absurd rfl (hk i k)
+    | arrival i k => exact absurd rfl (hk i k)
     | _ => rfl
   constructor
   · unfold brokenNow
@@ -48,28 +48,29 @@ private theorem refused_nothing {a : Act s} (h : (a.outcome v).events = []) (hk 
 
 theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length} {ask : Val}
     (hc : can v (.own (s := s) (.command i ask)) = true) {t : Target} (was : t ∉ brokenNow s v)
-    {stated} (shown : Shown kept (command (s := s) around stated s.commands[i]) t) : t ∉ broken s v (.own (.command i ask)) := by
+    {stated} (shown : AllTrue kept (command (s := s) around stated i) t) : t ∉ broken s v (.own (.command i ask)) := by
   have hc' := hc
   change Act.can v (.command i ask) = true at hc'
   simp only [Act.can, Bool.and_eq_true, letsIn, List.all_eq_true] at hc'
   obtain ⟨⟨hb, hold⟩, hallow, hreq⟩ := hc'
   have hask := belongs_iff.1 hb
+  unfold command at shown
   generalize hci : s.commands[i] = c at shown hallow hreq hold hask
   have hout : (Act.command (s := s) i ask).outcome v =
       match run (c.events.term Answer.term) (v.data, ask, v.stepVal, ()) with
       | .con 0 [events] => .done events.elems
       | .con _ [why] => .refused why
       | _ => .done [] := by subst hci; rfl
-  have he : EnvHas (actEnv (s := s) (commandActs c).unknown ask v) := ⟨hask, baseEnv_has known.fits⟩
+  have he : EnvHas (actEnv (s := s) (commandInput c).unknown ask v) := ⟨hask, baseEnv_has known.fits⟩
   cases ho : (Act.command (s := s) i ask).outcome v with
   | refused why =>
     have h := refused_nothing (s := s) (v := v) (a := .command i ask) (by rw [ho]; rfl) nofun
     simpa only [broken, brokenEnsures, ho, brokenTime, h.1, h.2, List.append_nil] using was
   | done es =>
-    have answers : ∀ g, g ∈ (commandActs c).goals → g.target = t → Answers v (.command i ask) ask g :=
+    have answers : ∀ g, g ∈ (commandInput c).goals → g.target = t → Answers v (.command i ask) ask g :=
       fun g hg ht => by
       subst ht
-      refine Acts.answers hg shown known hask ?_ rfl ?_
+      refine Input.answers hg shown known hask ?_ rfl ?_
       · intro p hp
         rcases List.mem_append.1 hp with hp | hp
         · rcases List.mem_cons.1 hp with rfl | hp
@@ -120,17 +121,18 @@ theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length}
 /-! ## A message that arrives -/
 
 theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key : Key ts}
-    (hc : can v (.own (s := s) (.hear i key)) = true) {t : Target}
-    {stated} (shown : Shown kept (hear (s := s) around stated s.hears[i]) t) : t ∉ broken s v (.own (.hear i key)) := by
+    (hc : can v (.own (s := s) (.arrival i key)) = true) {t : Target}
+    {stated} (shown : AllTrue kept (arrival (s := s) around stated i) t) : t ∉ broken s v (.own (.arrival i key)) := by
   have hc' := hc
-  change Act.can v (.hear i key) = true at hc'
+  change Act.can v (.arrival i key) = true at hc'
   simp only [Act.can, Option.any_eq_true, beq_iff_eq] at hc'
   obtain ⟨a, ha, htopic⟩ := hc'
   have hm := List.mem_of_find?_eq_some ha
   have hkey : a.key = key := by simpa using List.find?_some ha
-  have hout : (Act.hear (s := s) i key).outcome v =
+  have hout : (Act.arrival (s := s) i key).outcome v =
       .done (run (s.hears[i].events.term Term.listOf) (v.data, a.message, v.stepVal, ())).elems := by
     simp only [Act.outcome, ha]
+  unfold arrival at shown
   generalize hci : s.hears[i] = h at shown htopic hout
   have hon := run_on (State.run_sent (state_run (s := s) (xv := a.val v.heard)
     (x := ("entry", EntryTy (ts.message h.topic))) (v := v))) h.topic
@@ -141,10 +143,10 @@ theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key 
     have := (known.shared.fits a hm).1.has
     rw [htopic] at this
     simpa [Entry.val, Val.Has, Val.HasCtors, Val.HasFields] using this
-  have answers : ∀ g, g ∈ goals (s := s) (hearActs h).unknown → g.target = t →
-      Answers v (.hear i key) (a.val v.heard) g := fun g hg ht => by
+  have answers : ∀ g, g ∈ goals (s := s) (messageInput h).unknown → g.target = t →
+      Answers v (.arrival i key) (a.val v.heard) g := fun g hg ht => by
     subst ht
-    refine Acts.answers (i := hearActs h) hg shown known hhas ?_ ?_ ?_
+    refine Input.answers (i := messageInput h) hg shown known hhas ?_ ?_ ?_
     · intro p hp
       obtain rfl := List.mem_singleton.1 hp
       exact is_anyOf.2 ⟨_, hin, is_same.2 (eqvAt_refl hhas)⟩
@@ -154,7 +156,7 @@ theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key 
         hl Term.listOf
       refine ⟨_, rfl, (moved hf l).trans ?_⟩
       rw [hout, hl]; exact (run_listOf l).symm
-  have h := goals_hold known (a := .hear i key) hc answers
+  have h := goals_hold known (a := .arrival i key) hc answers
   simp only [broken, brokenEnsures, brokenTime, List.append_nil, List.mem_append, not_or]
   exact h
 
@@ -200,34 +202,34 @@ private theorem row_there {ctx : List Ty} {e : Env Run ctx} {t : Timer s.data s.
   exact eqvAt_refl h3
 
 theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key : Val}
-    (hc : can v (.own (s := s) (.fire f key)) = true) {t : Target}
-    {stated} (shown : Shown kept (fire (s := s) around stated f) t) : t ∉ broken s v (.own (.fire f key)) := by
+    (hc : can v (.own (s := s) (.timer f key)) = true) {t : Target}
+    {stated} (shown : AllTrue kept (timer (s := s) around stated f) t) : t ∉ broken s v (.own (.timer f key)) := by
   have hc' := hc
-  change Act.can v (.fire f key) = true at hc'
+  change Act.can v (.timer f key) = true at hc'
   simp only [Act.can, Option.any_eq_true, decide_eq_true_eq] at hc'
   obtain ⟨r, hr, hdue⟩ := hc'
   obtain ⟨rfl, hrow, htime⟩ := dueRow_mem known.data.has hr
   have rows := table_rows s.timers[f] known.data.has
-  have hout : (Act.fire (s := s) f r.key).outcome v = .done
+  have hout : (Act.timer (s := s) f r.key).outcome v = .done
       (run (s.timers[f].events.term Term.listOf) (v.data, .con 0 [r.key, r.value], v.stepVal, ())).elems := by
     simp only [Act.outcome, hr]
   have hhas : Val.Has (.row s.timers[f].key s.timers[f].value) (.con 0 [r.key, r.value]) := by
     have h1 := rows.key _ hrow
     have h2 := rows.value _ hrow
     simpa [Val.Has, Val.HasCtors, Val.HasFields] using ⟨h1, h2⟩
-  have he : EnvHas (actEnv (s := s) (fireActs f).unknown (.con 0 [r.key, r.value]) v) :=
+  have he : EnvHas (actEnv (s := s) (timerInput f).unknown (.con 0 [r.key, r.value]) v) :=
     ⟨hhas, baseEnv_has known.fits⟩
-  have answers : ∀ g, g ∈ (fireActs f).goals → g.target = t →
-      Answers v (.fire f r.key) (.con 0 [r.key, r.value]) g := fun g hg ht => by
+  have answers : ∀ g, g ∈ (timerInput f).goals → g.target = t →
+      Answers v (.timer f r.key) (.con 0 [r.key, r.value]) g := fun g hg ht => by
     subst ht
-    refine Acts.answers (i := fireActs f) hg shown known hhas ?_ rfl ?_
+    refine Input.answers (i := timerInput f) hg shown known hhas ?_ rfl ?_
     · intro p hp
       rcases List.mem_append.1 hp with hp | hp
       · exact row_there (State.run_data (state_run (s := s))) rfl rows hrow p hp
       · obtain rfl := List.mem_singleton.1 hp
-        have due : ∀ {x : Term _ s.timers[f].value}, run x (actEnv (s := s) (fireActs f).unknown
+        have due : ∀ {x : Term _ s.timers[f].value}, run x (actEnv (s := s) (timerInput f).unknown
             (.con 0 [r.key, r.value]) v) = r.value → instantOf (run (s.timers[f].due.app (Term.args1 x))
-              (actEnv (s := s) (fireActs f).unknown (.con 0 [r.key, r.value]) v)) = some r.time := fun hx => by
+              (actEnv (s := s) (timerInput f).unknown (.con 0 [r.key, r.value]) v)) = some r.time := fun hx => by
           rw [run_app]
           change instantOf (run s.timers[f].due (run _ _, ())) = _
           rw [hx, htime]
@@ -243,7 +245,7 @@ theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key
         run (Term.listOf l) e₁ := hl Term.listOf
       refine ⟨_, rfl, (moved hf l).trans ?_⟩
       rw [hout, hl]; exact (run_listOf l).symm
-  have h := goals_hold known (a := .fire f r.key) hc fun g hg => answers g (List.mem_append_left _ hg)
+  have h := goals_hold known (a := .timer f r.key) hc fun g hg => answers g (List.mem_append_left _ hg)
   intro hm
   simp only [broken, brokenEnsures, List.append_nil, List.mem_append] at hm
   rcases hm with hm | hm | hm
@@ -276,7 +278,7 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
     {ms : List (ts.One × Val)} (hc : can v (.other (s := s) q.party ms) = true)
     (keeps : ∀ t, kept ⟨q.who, t⟩ → t ∉ brokenBySaying q.party v.toShared ms) {t : Target}
     (was : t ∉ brokenNow s v)
-    (shown : Shown kept (other (s := s) around q) t) : t ∉ broken s v (.other q.party ms) := by
+    (shown : AllTrue kept (other (s := s) around q) t) : t ∉ broken s v (.other q.party ms) := by
   change t ∉ (fail s.always (v.data, View.ownPast (after (s := s) v (.other q.party ms)), ())).map _ ++ tooLate s v
   intro ht
   rcases List.mem_append.1 ht with ht | ht
@@ -379,7 +381,7 @@ private theorem run_ofOwn {ctx : List Ty} {e : Env Run ctx} {st : Term ctx (Stat
 
 theorem tick_kept (known : Known kept s around v) (hc : can v (.clock (s := s)) = true) {t : Target}
     (was : t ∉ brokenNow s v)
-    {stated} (shown : Shown kept (tick (s := s) around stated) t) : t ∉ broken s v .clock := by
+    {stated} (shown : AllTrue kept (tick (s := s) around stated) t) : t ∉ broken s v .clock := by
   have wait : mayWait s v 1 = true := hc
   simp only [mayWait, List.all_eq_true, List.mem_append, List.mem_flatMap, decide_eq_true_eq] at wait
   have he := baseEnv_has known.fits

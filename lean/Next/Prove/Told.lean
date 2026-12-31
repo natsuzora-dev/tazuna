@@ -25,13 +25,13 @@ def walk {σ : Type} (G : Graph) (enter : σ → Nat → Node → σ × Bool) (i
   else s
   termination_by i
 
-inductive Kind where
+inductive BinderKind where
   | quant (q : Quant)
   | fold (g : Fold) (amount : Nat)
 
 structure Binder where
   node : Nat
-  kind : Kind
+  kind : BinderKind
   level : Nat
   srt : Srt
   /-- the condition, or what a quantifier is over -/
@@ -217,7 +217,7 @@ where
     if t.live[i]? == some true then (t, false)
     else
       let t := { t with live := t.live.setIfInBounds i true }
-      let bind := fun (kind : Kind) (l : Nat) (s : Srt) (b : Nat) =>
+      let bind := fun (kind : BinderKind) (l : Nat) (s : Srt) (b : Nat) =>
         let (p, t) := t.place
         { t with binders := t.binders.push ⟨i, kind, l, s, b, p⟩ }
       (match n with

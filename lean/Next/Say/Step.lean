@@ -99,7 +99,7 @@ private def openOf {α : Type} {m past : Ty} (due : Term [m, .instant] (.opt .in
     (pastVal : Val) (after : List α) (timed : α → Timed) (call : α → Json) (isMeant : Int → Bool) : List Late :=
   after.filterMap fun x =>
     match dueTime due (timed x) with
-    | some t => if isMeant t && !holds done ((timed x).message, pastVal, ()) then some (call x, t, ()) else none
+    | some t => if isMeant t && !holds done ((timed x).message, pastVal, ()) then some ("of" .= call x, "by" .= t, ()) else none
     | none => none
 
 private def openOfParty (d : Deadline ts) (sh : Shared ts) (isMeant : Int → Bool) : List Late :=
@@ -108,7 +108,7 @@ private def openOfParty (d : Deadline ts) (sh : Shared ts) (isMeant : Int → Bo
 private def tooLateRows {data event : Ty} (t : Timer data event) (d : Val) (now : Int) : List Late := match t.lateBy with
   | .noLimit => []
   | .atMost ms => (dueRows t d).filterMap fun r =>
-      if r.time + ms < now then some (writeVal calls.ident t.key r.key, (r.time + ms : Int), ()) else none
+      if r.time + ms < now then some ("of" .= writeVal calls.ident t.key r.key, "by" .= (r.time + ms : Int), ()) else none
 
 /-- What was not done in time, where this rule is broken as so many milliseconds go by from `v`, or by a step from `v`
 to `v'`. -/
@@ -140,9 +140,10 @@ def openIn (s : Service ts) (v : View ts) (by_ : Int) : List (Parts × Json × O
 
 /-- What may still happen in time: what the service waits for, and what others owe. -/
 def waitingIn (s : Service ts) (others : List (Party ts)) (v : View ts) : List Waiting :=
-  let mine : List Waiting := (openIn calls s v v.now).map fun (rule, of, t) => (rule.text, of, t.map (·, ()), ())
+  let mine : List Waiting := (openIn calls s v v.now).map fun (rule, of, t) =>
+    ("rule" .= rule.text, "of" .= of, t.map ("by" .= ·, ()), ())
   let owed : List Waiting := others.flatMap fun p => p.deadlines.flatMap fun d => (owedFrom calls d v.toShared).map fun (of, t, _) =>
-    ((ruleOfParty p (.deadline d.name)).text, of, some (t, ()), ())
+    ("rule" .= (ruleOfParty p (.deadline d.name)).text, "of" .= of.value, some ("by" .= t.value, ()), ())
   mine ++ owed
 
 /-! From here on all is called by its number. -/
@@ -153,15 +154,18 @@ private def sentRows (ident : Ident → Json) (sh : Shared ts) (heard : Entry ts
   (List.finRange ts.length).filterMap fun t =>
     let mine := (inOrder sh).filter (·.topic == t)
     if mine.isEmpty then none else some ((ts.get t).name, mine.map fun e =>
-      (nameIn sh e, e.time, writeVal ident (ts.message t) e.message, (heard e).map (·, ()), ()))
+      ("id" .= nameIn sh e, "at" .= e.time, "value" .= writeVal ident (ts.message t) e.message,
+        (heard e).map ("heard" .= ·, ()), ()))
 
 def stateOf (ident : Ident → Json) (s : Service ts) (v : View ts) : Row stateFields :=
-  (v.now, writeVal ident s.data v.data,
-    sentRows ident v.toShared (fun e => if s.hears.any (·.topic == e.topic) then some (v.heard.contains e.key) else none),
-    (eventsOf v).map (fun (e, i) => (eventName v i, e.time, writeVal ident s.event e.message, ())), ())
+  ("now" .= v.now, "data" .= writeVal ident s.data v.data,
+    "sent" .= sentRows ident v.toShared (fun e => if s.hears.any (·.topic == e.topic) then some (v.heard.contains e.key) else none),
+    "events" .= (eventsOf v).map (fun (e, i) =>
+      ("id" .= eventName v i, "at" .= e.time, "value" .= writeVal ident s.event e.message, ())), ())
 
 /-- The state as a company outside sees it. -/
-def outsideOf (ident : Ident → Json) (sh : Shared ts) : Row outsideFields := (sh.now, sentRows ident sh (fun _ => none), ())
+def outsideOf (ident : Ident → Json) (sh : Shared ts) : Row outsideFields := 
+  ("now" .= sh.now, "sent" .= sentRows ident sh (fun _ => none), ())
 
 /-- **The step of `move` from `v`, for someone who asks why it breaks this rule.** `input` is the move as a line. -/
 def stepOf (ident : Ident → Json) (s : Service ts) (others : List (Party ts)) (v : View ts) (move : Move s) (input : InLine) (target : Target) : Step :=
@@ -169,13 +173,13 @@ def stepOf (ident : Ident → Json) (s : Service ts) (others : List (Party ts)) 
   let v' := after v move
   let does := match move with
     | .own a => some (
-        (a.outcome v).events.map (fun x => .event (writeVal ident s.event x)) ++
+        "outputs" .= (a.outcome v).events.map (fun x => .event (writeVal ident s.event x)) ++
           (a.says v).map (fun (t, m) => .message (ts.get t).name (writeVal ident (ts.message t) m)),
-        writeVal ident s.data v'.data, ())
+        "dataAfter" .= writeVal ident s.data v'.data, ())
     | _ => none
   let waiting := match move, target with
-    | .clock, .deadline _ => some (waitingIn calls s others v, ())
+    | .clock, .deadline _ => some ("waitingFor" .= waitingIn calls s others v, ())
     | _, _ => none
-  (stateOf ident s v, input, does, lateIn calls s v v' 1 target, waiting, ())
+  ("state" .= stateOf ident s v, "input" .= input, does, "late" .= lateIn calls s v v' 1 target, waiting, ())
 
 end Tazuna.Say

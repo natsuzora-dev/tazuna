@@ -7,6 +7,7 @@ import gleam/string
 import simplifile
 import tazuna/internal/agreed
 import tazuna/internal/dir
+import tazuna/internal/launch
 
 /// A fresh user cache directory and, beside it, `outside` with one file, and
 /// a link `link` at the write target's root to `outside`.
@@ -110,8 +111,8 @@ pub fn a_name_of_250_characters_is_written_test() {
 }
 
 pub fn the_program_name_is_as_long_for_any_root_test() {
-  let assert [short] = dir.program("m")
-  let assert [long] = dir.program(string.repeat("m", 240))
+  let assert [short] = launch.program_file("m")
+  let assert [long] = launch.program_file(string.repeat("m", 240))
   let assert True = string.length(short) == string.length(long)
   let assert True = short != long
 }
@@ -142,7 +143,7 @@ const bindings = [
   #("binary", "replace", "src/tazuna/internal/syntax.gleam"),
   #("tazuna_dir_ffi", "write_new", dir_module),
   #("tazuna_dir_ffi", "random_hex", dir_module),
-  #("tazuna_dir_ffi", "sha256_hex", dir_module),
+  #("tazuna_launch_ffi", "sha256_hex", "src/tazuna/internal/digest.gleam"),
   #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "exit_on_sigterm", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
@@ -152,7 +153,7 @@ const bindings = [
   #("tazuna_launch_ffi", "exit", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "getenv", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "capture", "src/tazuna/internal/engine.gleam"),
-  #("tazuna_launch_ffi", "system_name", dir_module),
+  #("tazuna_launch_ffi", "system_name", "src/tazuna/internal/system.gleam"),
   #("tazuna_launch_ffi", "version", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "read_url", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "gunzip", "src/tazuna/internal/engine.gleam"),

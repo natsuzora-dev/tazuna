@@ -7,7 +7,7 @@ import Next.Verify
 
 /-! **Every kind of line that a command prints**, in one table: its name, its exit code, what it claims, what to do next,
 its fields, and which theorem says what it claims. A line is a kind and a value of the type that its fields give
-(`Said`), so it has each field of its kind and no other. `explain`, the exit code of a run and the tables of the documents
+(`OutputLine`), so it has each field of its kind and no other. `explain`, the exit code of a run and the tables of the documents
 are read from here. -/
 
 namespace Tazuna.Kinds
@@ -29,6 +29,11 @@ def Exit.code : Exit → UInt32
   | .undecided => 2
   | .cannotRun => 3
   | .internal => 4
+
+/-- By their codes. -/
+def Exit.all : List Exit := [.ok, .failure, .undecided, .cannotRun, .internal]
+
+theorem Exit.mem_all (e : Exit) : e ∈ all := by cases e <;> decide
 
 def Exit.worse (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 
@@ -75,7 +80,7 @@ inductive Kind where
   | checkPassed
   /-- Gleam that the launcher could not read. -/
   | unreadSyntax
-  | refused (why : Check.Kind) (isOne : why ≠ .bug)
+  | refused (why : Check.FindingKind) (isOne : why ≠ .bug)
   | buildFailed | arguments | system | internal
   | explain
   deriving DecidableEq
@@ -115,8 +120,8 @@ def gaveUpFields : List Part := [
     ⟨_, .object Prove.noMessageFields⟩),
   ("gaveUp", "steps of which tazuna found out nothing", ⟨_, .object gaveUpFields⟩)]
 
-/-- One reason, by its place in `openLists`. -/
-abbrev OpenEntry : Type := (i : Fin openLists.length) × openLists[i].2.2.1
+/-- One reason, by its place in `openLists` and its name. -/
+abbrev OpenEntry : Type := (i : Fin openLists.length) × Named openLists[i].1 openLists[i].2.2.1
 
 /-! ## The table -/
 
@@ -131,7 +136,7 @@ private def read := "The code was looked at, and no theorem says that this is so
 private def asItSays := "Do what `message` says."
 
 /-- What a finding about the code claims, and what helps most often. -/
-private def ofRefused : Check.Kind → String × String
+private def ofRefused : Check.FindingKind → String × String
   | .bug => ("", "")
   | .float => ("The spec uses a Float. Two machines can round one differently, so nothing exact can be proved of it.",
       "Count in an Int of the smallest unit, such as cents or milliseconds.")
@@ -176,13 +181,17 @@ private def ofRefused : Check.Kind → String × String
       "Give each sender a topic of its own.")
   | .heardTwice => ("A service hears one topic in two inputs. A message reaches a service once.", "Do both in one input.")
   | .hearsItself => ("A service hears a topic that it sends on.", "Do it in the step that sends, or later by a timer.")
+  | .nobodyHears => ("Messages are sent on a topic, and no service and no external hears them.",
+      "Add the missing `on_message` to a service, or write in an external that it `receives` them.")
+  | .otherEvent => ("An own deadline after `own_events` takes them for events of another type than those of its service.",
+      "Take the type of the service's events, or let the deadline be after a topic.")
   | .unheard => ("A rule asks what was heard on a topic that the service has no `on_message` for.", "Add the input, or ask `history`.")
   | .noDelay => ("A message has to be heard in the instant it is sent. Two services that answer each other would stop the clock.",
       "Give `late_by` a duration above zero.")
   | .minimum => ("A number is below the least that it can be.", "Write the number that `message` names, or more.")
   | .startBreaks => ("What a service starts with breaks a rule, before anything has happened.", "Start with other data, or change the rule.")
-  | .limit => ("A `limit` of a model is not on one collection of the data of a service, or two are on the same one.",
-      "Read one field in it and nothing else, and write one limit for each collection.")
+  | .limit => ("A `limit` of a model is not on one collection of the data of a service, two are on the same one, or `OutsideIds` stands twice.",
+      "Read one field in it and nothing else, and write one limit for each collection and one `OutsideIds`.")
   | .pastBounds => ("What a service starts with is more than the model lets it have.", "Raise `at_most`, or give that collection a `limit`.")
 
 /-- **The table.** -/
@@ -301,8 +310,7 @@ def info : Kind → Info
       name := "Check.passed", exit := .ok, about := .spec
       claims := "The spec can be read, and its parts fit together. Nothing is said of its rules."
       next := "Run `prove`."
-      basis := .theorems [``Meaning.delays_of_fit] "The theorem says only that no message has to be heard in the instant it is sent. That \
-        tazuna reads a spec as Gleam runs it is tested, not proved."
+      basis := .notProved "That tazuna reads a spec as Gleam runs it is tested."
       fields := [field "root" "the module with the function `spec`" .text, field "services" "the names of its services" (.list .text),
         field "externals" "the names of the companies and programs outside" (.list .text),
         field "models" "the names that `--model` takes" (.list .text)] }
@@ -347,29 +355,30 @@ def info : Kind → Info
 def all : List Kind :=
   [.holds, .holdsIf, .undecided, .violated, .assumed, .tried, .written, .passed, .differs, .broken, .malformed,
     .verifyUndecided, .checkPassed, .unreadSyntax] ++
-  Check.Kind.all.map (fun k => .refused k.1 k.2) ++ [.buildFailed, .arguments, .system, .internal, .explain]
+  Check.FindingKind.all.map (fun k => .refused k.1 k.2) ++ [.buildFailed, .arguments, .system, .internal, .explain]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
-  | refused k h => exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨⟨k, h⟩, Check.Kind.mem_all k h, rfl⟩))
+  | refused k h => exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨⟨k, h⟩, Check.FindingKind.mem_all k h, rfl⟩))
   | _ => simp [all]
 
 /-! ## A line -/
 
 /-- **A line**: its kind, and what its fields hold. -/
-structure Said where
+structure OutputLine where
   kind : Kind
   holds : Row (info kind).fields
 
-def Said.json (l : Said) : Json := .obj (("kind", .str (info l.kind).name) :: l.holds.write (info l.kind).fields)
+def OutputLine.json (l : OutputLine) : Json := .obj (("kind", .str (info l.kind).name) :: l.holds.write (info l.kind).fields)
 
 /-- What `explain` says of a kind. -/
-def explained (k : Kind) : Said :=
+def explained (k : Kind) : OutputLine :=
   let i : Info := info k
   let (theorems, notProved) : List String × Option String := match i.basis with
     | .theorems names besides => (names.map fun (n : Lean.Name) => toString n, besides)
     | .notProved why => ([], some why)
     | .claimsNothing => ([], none)
-  ⟨.explain, i.name, i.exit.code.toNat, i.about.name, i.claims, i.next, i.fields.flatMap (fun (p : Part) => p.fields), theorems, notProved.map (·, ()), ()⟩
+  ⟨.explain, "name" .= i.name, "exit" .= i.exit.code.toNat, "about" .= i.about.name, "claims" .= i.claims, "next" .= i.next,
+    "fields" .= i.fields.flatMap (fun (p : Part) => p.fields), "theorems" .= theorems, notProved.map ("notProved" .= ·, ()), ()⟩
 
 end Tazuna.Kinds

@@ -124,7 +124,7 @@ def brokenEnsures (s : Service ts) (v v' : View ts) : Act s → List Target
   | _ => []
 
 def brokenTime (s : Service ts) (v v' : View ts) : Act s → List Target
-  | .fire t key =>
+  | .timer t key =>
       if !isLimited s.timers[t] || goesOn s v.data v'.data v.now t key then [] else [.timeStands]
   | _ => []
 

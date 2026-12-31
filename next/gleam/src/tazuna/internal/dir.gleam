@@ -13,6 +13,7 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/agreed
+import tazuna/internal/system
 
 /// The working directory is the Gleam project's.
 pub type WriteTarget {
@@ -25,15 +26,6 @@ fn root(target: WriteTarget) -> String {
     Build -> "build/tazuna"
     UserCache(cache) -> cache <> "/tazuna"
   }
-}
-
-/// The names, below `Build`, of the program of the spec in this module: made
-/// of a digest, so they are of one length however long the module's name is.
-pub fn program(root: String) -> List(String) {
-  [
-    string.slice(sha256(bit_array.from_string(root)), 0, agreed.digest_length)
-    <> agreed.program_suffix,
-  ]
 }
 
 pub fn path(target: WriteTarget, names: List(String)) -> String {
@@ -82,24 +74,6 @@ pub fn write(
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
 }
 
-/// `Other` is every system that is neither Windows nor macOS, Linux among them.
-pub type System {
-  Windows
-  Macos
-  Other
-}
-
-/// The system, from Erlang's name of it, such as `darwin/aarch64`. The
-/// prefixes are Erlang's family names, not read from the toolchain file:
-/// a system no release ships, run with `TAZUNA_ENGINE`, still needs one.
-pub fn system() -> System {
-  case system_name() {
-    "darwin/" <> _ -> Macos
-    "nt/" <> _ -> Windows
-    _ -> Other
-  }
-}
-
 fn utf8_bytes(s: String) -> Int {
   bit_array.byte_size(bit_array.from_string(s))
 }
@@ -111,10 +85,10 @@ fn fits(
   paths: List(List(String)),
   shown: List(String),
 ) -> Result(Nil, String) {
-  let #(limit, units) = case system() {
-    Windows -> #(agreed.windows_path_limit, utf16_units)
-    Macos -> #(agreed.macos_path_limit, utf8_bytes)
-    Other -> #(agreed.other_path_limit, utf8_bytes)
+  let #(limit, units) = case system.this() {
+    system.Windows -> #(agreed.windows_path_limit, utf16_units)
+    system.Macos -> #(agreed.macos_path_limit, utf8_bytes)
+    system.Other -> #(agreed.other_path_limit, utf8_bytes)
   }
   use base <- result.try(case target {
     Build ->
@@ -200,20 +174,3 @@ fn write_new(path: String, bits: BitArray) -> Result(Nil, String)
 
 @external(erlang, "tazuna_dir_ffi", "random_hex")
 fn random_hex(digits: Int) -> String
-
-/// The SHA-256 of the bits, in lower-case hex digits.
-pub fn sha256(bits: BitArray) -> String {
-  sha256_hex(bits)
-}
-
-@external(erlang, "tazuna_dir_ffi", "sha256_hex")
-fn sha256_hex(bits: BitArray) -> String
-
-/// The system as Erlang names it, as the toolchain file writes it for each
-/// platform.
-pub fn system_name() -> String {
-  erlang_system_name()
-}
-
-@external(erlang, "tazuna_launch_ffi", "system_name")
-fn erlang_system_name() -> String

@@ -6,8 +6,10 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/agreed
+import tazuna/internal/digest
 import tazuna/internal/dir
 import tazuna/internal/engine_pin
+import tazuna/internal/system
 
 /// The engine for this package, and the root module that the command line
 /// `args` speaks of, as the engine reads it; none for a line that speaks of no
@@ -27,7 +29,7 @@ pub fn find(args: List(String)) -> Result(Engine, String) {
   )
   use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
-    Error(Nil) -> fetch(dir.system_name(), version)
+    Error(Nil) -> fetch(system.name(), version)
   })
   use #(status, out) <- result.try(
     result.map_error(capture(path, [agreed.ask_flag, ..args]), fn(e) {
@@ -47,10 +49,10 @@ pub fn find(args: List(String)) -> Result(Engine, String) {
   }
 }
 
-fn fetch(system: String, version: String) -> Result(String, String) {
-  let os = dir.system()
+fn fetch(name: String, version: String) -> Result(String, String) {
+  let os = system.this()
   case
-    list.find(engine_pin.pins, fn(pin) { pin.system == system }),
+    list.find(engine_pin.pins, fn(pin) { pin.system == name }),
     cache_root(os)
   {
     Error(Nil), _ ->
@@ -58,7 +60,7 @@ fn fetch(system: String, version: String) -> Result(String, String) {
         "tazuna "
         <> version
         <> " has no engine for "
-        <> system
+        <> name
         <> ", as Erlang names this system; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
       )
     _, Error(Nil) ->
@@ -68,8 +70,8 @@ fn fetch(system: String, version: String) -> Result(String, String) {
     Ok(pin), Ok(root) -> {
       let place = [version, pin.platform]
       let exe = case os {
-        dir.Windows -> ".exe"
-        dir.Macos | dir.Other -> ""
+        system.Windows -> ".exe"
+        system.Macos | system.Other -> ""
       }
       let cache = dir.UserCache(root)
       let z3 = list.append(place, ["z3" <> exe])
@@ -96,13 +98,13 @@ fn fetch(system: String, version: String) -> Result(String, String) {
   }
 }
 
-fn cache_root(os: dir.System) -> Result(String, Nil) {
+fn cache_root(os: system.System) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
   case os, getenv("XDG_CACHE_HOME") {
-    dir.Macos, _ -> home("/Library/Caches")
-    dir.Windows, _ -> getenv("LOCALAPPDATA")
-    dir.Other, Ok(xdg) if xdg != "" -> Ok(xdg)
-    dir.Other, _ -> home("/.cache")
+    system.Macos, _ -> home("/Library/Caches")
+    system.Windows, _ -> getenv("LOCALAPPDATA")
+    system.Other, Ok(xdg) if xdg != "" -> Ok(xdg)
+    system.Other, _ -> home("/.cache")
   }
 }
 
@@ -154,7 +156,7 @@ fn pinned(
   sha256: String,
   advice: String,
 ) -> Result(Nil, String) {
-  let sha = dir.sha256(bits)
+  let sha = digest.sha256(bits)
   use <- bool.guard(sha == sha256, Ok(Nil))
   Error(
     what
