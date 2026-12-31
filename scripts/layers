@@ -33,7 +33,9 @@ Smt    Gleam
 Ask    Core Smt
 Questions Core Meaning Ask
 Prove  Ask Core Smt Gleam Questions
-All    Core Meaning Smt Ask Questions Prove Gleam
+Syntax
+Check  Syntax Core Meaning Gleam
+All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check
 Axioms All
 '
 

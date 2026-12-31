@@ -192,7 +192,7 @@ private def keeper : Service topics :=
     always := [⟨"is_true", Term.v0⟩, ⟨"is_true", .bool true⟩] }
 
 #guard unfitService hasty == [.heardTwice "waiter" "right", .noDelay "waiter" "hear"]
-#guard unfitService keeper == [.keepsStep "keeper, event", .startBreaks "keeper" (.always "is_true"),
-  .sameName "keeper, always" "is_true"]
+#guard unfitService keeper == [.keepsStep (.event "keeper"), .startBreaks "keeper" (.always "is_true"),
+  .sameName (.always "keeper") "is_true"]
 
 end Tazuna.Meaning.Odd

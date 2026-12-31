@@ -11,6 +11,7 @@ scripts/check-toolchain
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')
 (cd gleam && gleam build --warnings-as-errors && gleam test && gleam run -m corpus_ir)
+(cd next/gleam && gleam build --warnings-as-errors && gleam test)
 scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 # Asked of the built checker, not its source, so a check that does not run (commented out, or under another root) fails.
@@ -43,10 +44,34 @@ diff gleam/build/meaning.beam.jsonl gleam/build/meaning.engine.jsonl ||
 
 lean/.lake/build/bin/smt-check "$PWD/lean/.lake/build/bin/z3" "$PWD/gleam/build/steps.ir.json" || { echo "The solver check failed."; exit 1; }
 
+# What the engine of 0.10.0 reads of Gleam is not proved to mean what Gleam means either: Erlang and the engine run the
+# functions of next/gleam/dev/corpus, and each planted wrong translation has to give something else.
+(cd next/gleam && gleam run -m meaning && cd build/meaning && gleam run >../meaning.gleam.txt)
+lean/.lake/build/bin/next-check next/gleam/build/meaning.jsonl values >next/gleam/build/meaning.lean.txt
+diff next/gleam/build/meaning.gleam.txt next/gleam/build/meaning.lean.txt ||
+  { echo "A function of next/gleam/dev/corpus means something else in Lean than in Gleam (<: Gleam, >: Lean)."; exit 1; }
+lean/.lake/build/bin/next-check next/gleam/build/meaning.wrong.jsonl unlike=next/gleam/build/meaning.gleam.txt |
+  diff next/gleam/build/meaning.wrong.txt - ||
+  { echo "The comparison with Gleam does not see a planted wrong translation (<: planted, >: seen)."; exit 1; }
+
+# Each kind of mistake that a spec may have, and what is said of it.
+(cd next/wrong && gleam build)
+# shellcheck disable=SC2046 # one word for each spec
+(cd next/gleam && gleam run -m read -- build/wrong.jsonl \
+  $(cd ../wrong/src && printf '%s\n' *.gleam | sed 's/\.gleam$//' | grep -v -x 'base\|topics'))
+lean/.lake/build/bin/next-check next/gleam/build/wrong.jsonl | sed 's/\.\.\/wrong\/src\///' |
+  diff next/wrong/expected.txt - ||
+  { echo "What is said of a spec in next/wrong changed (<: expected.txt, >: now)."; exit 1; }
+unshown=$(sed -n 's/^  | \.[a-zA-Z]* => "\([A-Za-z]*\.[A-Za-z]*\)"$/\1/p' lean/Next/Check/Finding.lean | grep -v '^Internal' |
+  while read -r kind; do grep -q " $kind: " next/wrong/expected.txt || echo "$kind"; done)
+[ -z "$unshown" ] || { echo "No spec in next/wrong has a finding of these kinds: $unshown"; exit 1; }
+
 # The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. The two write to each other.
+(cd next/gleam && gleam run -m tries -- build/tries.jsonl)
 talk=$(mktemp -d)
 mkfifo "$talk/questions"
-lean/.lake/build/bin/z3 -in <"$talk/questions" | lean/.lake/build/bin/next-prove >"$talk/questions" 2>"$talk/said" || {
+lean/.lake/build/bin/z3 -in <"$talk/questions" | lean/.lake/build/bin/next-prove texts=next/gleam/build/tries.jsonl \
+  >"$talk/questions" 2>"$talk/said" || {
   grep -E '^[a-z0-9]|GAVE UP|NOT F' "$talk/said"
   echo "The engine of 0.10.0 did not answer its sample questions as foreseen."
   exit 1

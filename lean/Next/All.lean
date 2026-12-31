@@ -30,13 +30,6 @@ import Next.Questions.Question
 import Next.Questions.Rests
 import Next.Questions.Run
 import Next.Questions.Same
-import Next.Questions.Samples.Clinic
-import Next.Questions.Samples.Lease
-import Next.Questions.Samples.Library
-import Next.Questions.Samples.Sign
-import Next.Questions.Samples.Stock
-import Next.Questions.Samples.Write
-import Next.Questions.Samples.Wrong
 import Next.Questions.Service
 import Next.Questions.Whole
 import Next.Questions.Word
@@ -47,6 +40,8 @@ import Next.Prove.Show
 import Next.Prove.Samples.Small
 import Next.Prove.Samples.Stock
 import Next.Prove.Samples.Refunds
+import Next.Syntax
+import Next.Check
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/

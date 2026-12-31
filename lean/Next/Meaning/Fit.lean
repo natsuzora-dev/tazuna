@@ -32,6 +32,21 @@ namespace Tazuna.Meaning
 
 open Tazuna.Core
 
+/-- What within a spec an `Unfit` is about, where it is more than a name. -/
+inductive Within where
+  | topics
+  | parties
+  | promises (party topic : String)
+  | inputs (service : String)
+  | always (service : String)
+  | deadlines (party : String)
+  | ensures (service command : String)
+  | data (service : String)
+  | event (service : String)
+  | asks (service input : String)
+  | message (topic : String)
+  deriving DecidableEq, Repr
+
 inductive Unfit where
   /-- Two outputs send on one topic. The others may rest on what is promised of a topic's messages, and
   with two senders a message would have only the promises of the one it came from. -/
@@ -44,12 +59,12 @@ inductive Unfit where
   | noDelay (service input : String)
   /-- A `Step` is kept in data, an event, a message or an ask. Ids made of it in a later step would be
   those of the step it came from, so a new id would not be new. -/
-  | keepsStep (place : String)
+  | keepsStep (what : Within)
   /-- What a service starts with breaks a rule: then it is not right alone, and no question of a step has
   to be asked to see it. -/
   | startBreaks (service : String) (what : Target)
   /-- One name for two things that a verdict names: nobody could tell which of them was proved. -/
-  | sameName (place name : String)
+  | sameName (what : Within) (name : String)
   deriving DecidableEq, Repr
 
 private def twice : List String → List String
@@ -61,33 +76,34 @@ variable {ts : Topics}
 private def topicsTwice (ts : Topics) (on : List ts.One) : List String :=
   (List.finRange ts.length).filterMap fun t => if on.count t > 1 then some (ts.get t).name else none
 
-private def sameNames (place : String) (names : List String) : List Unfit := (twice names).map (.sameName place)
+private def sameNames (what : Within) (names : List String) : List Unfit := (twice names).map (.sameName what)
 
 private def unfitParty (p : Party ts) : List Unfit :=
   p.sends.flatMap fun (s : Sends ts) =>
     let topic := (ts.get s.topic).name
-    sameNames s!"{p.name}, promises on {topic}" (s.promises.map (·.name))
+    sameNames (.promises p.name topic) (s.promises.map (·.name))
 
 def unfitService (s : Service ts) : List Unfit :=
   (topicsTwice ts (s.hears.map (·.topic))).map (.heardTwice s.name) ++
   (s.hears.filter fun h => match h.lateBy with | .atMost 0 => true | _ => false).map (.noDelay s.name ·.name) ++
-  ((s.data, "data") :: (s.event, "event") :: s.commands.flatMap (fun c => [(c.caller, c.name), (c.payload, c.name)])
-    |>.filter (·.1.hasFresh)).map (fun x => .keepsStep s!"{s.name}, {x.2}") ++
+  ((s.data, .data s.name) :: (s.event, .event s.name) ::
+      s.commands.flatMap (fun c => [(c.caller, .asks s.name c.name), (c.payload, .asks s.name c.name)])
+    |>.filter (·.1.hasFresh)).map (fun x => .keepsStep x.2) ++
   (brokenNow s (start s 0)).map (.startBreaks s.name) ++
-  sameNames s!"{s.name}, inputs" (s.commands.map (·.name) ++ s.queries.map (·.name) ++ s.hears.map (·.name) ++
+  sameNames (.inputs s.name) (s.commands.map (·.name) ++ s.queries.map (·.name) ++ s.hears.map (·.name) ++
     s.timers.map (·.name)) ++
-  sameNames s!"{s.name}, always" (s.always.map (·.name)) ++
-  sameNames s!"{s.name}, deadlines" (s.deadlines.map (·.name) ++ s.ownDeadlines.map (·.name)) ++
-  s.commands.flatMap (fun c => sameNames s!"{s.name}, {c.name}" (c.ensures.map (·.name)))
+  sameNames (.always s.name) (s.always.map (·.name)) ++
+  sameNames (.deadlines s.name) (s.deadlines.map (·.name) ++ s.ownDeadlines.map (·.name)) ++
+  s.commands.flatMap (fun c => sameNames (.ensures s.name c.name) (c.ensures.map (·.name)))
 
 /-- All that is wrong with a spec before any question is asked. -/
 def unfit (spec : Spec) : List Unfit :=
   let parties := spec.parties
   (topicsTwice spec.topics (parties.flatMap fun p => p.sends.map (·.topic))).map .twoSenders ++
-  (spec.topics.filter (·.message.hasFresh)).map (.keepsStep ·.name) ++
-  sameNames "topics" (spec.topics.map (·.name)) ++ sameNames "parties" (parties.map (·.name)) ++
+  (spec.topics.filter (·.message.hasFresh)).map (fun t => .keepsStep (.message t.name)) ++
+  sameNames .topics (spec.topics.map (·.name)) ++ sameNames .parties (parties.map (·.name)) ++
   parties.flatMap unfitParty ++ spec.externals.flatMap (fun x =>
-    sameNames s!"{x.name}, deadlines" (x.deadlines.map (·.name))) ++
+    sameNames (.deadlines x.name) (x.deadlines.map (·.name))) ++
   spec.services.flatMap unfitService
 
 /-- What `time_goes_on` asks for is on the list. -/

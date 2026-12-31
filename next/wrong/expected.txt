@@ -1,0 +1,87 @@
+annotation_needed: 1 findings
+  annotation_needed.gleam:9:3 Restricted.annotationNeeded: Nothing says what type the caller of this command has. Write the type of the parameter in one of the functions that are given it.
+annotation_needed_topic: 1 findings
+  annotation_needed_topic.gleam:15:1 Restricted.annotationNeeded: Nothing says what the messages of `news` are. Write the type that the function returns, such as `tazuna.Topic(Order)`.
+assert_: 1 findings
+  assert_.gleam:11:5 Restricted.assert: `assert` stops the program where it is not true, and a spec never stops. Write what must hold as a rule.
+bit_array: 2 findings
+  bit_array.gleam:11:39 Restricted.bitArray: A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type.
+  bit_array.gleam:11:48 Restricted.bitArray: A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type.
+duplicate_name: 2 findings
+  duplicate_name.gleam:11:3 Illegal.duplicateName: Two rules in `always` of `counts` are called `at_least`. A verdict names a rule by it, so nobody could tell which of them it speaks of. Rename one of them.
+  base.gleam:48:3 Illegal.duplicateName: Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them.
+duplicate_sender: 1 findings
+  duplicate_sender.gleam:11:17 Illegal.duplicateSender: `counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own.
+echo_: 1 findings
+  echo_.gleam:11:39 Restricted.echo: `echo` prints, and a spec does nothing but give a value. Take it away.
+external: 1 findings
+  external.gleam:11:39 Restricted.external: `is_prime` is written in another language, so nothing here says what it gives. Write in Gleam what a proof needs to know of it.
+float: 3 findings
+  float.gleam:12:39 Restricted.float: A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds.
+  float.gleam:17:3 Restricted.foreignFunction: `int.to_float` is written in another language, so nothing here says what it gives. Work out what is needed with `+`, `-`, `*`, `/`, `%` and comparisons of Ints.
+  float.gleam:17:3 Restricted.float: A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds.
+float_type: 1 findings
+  float_type.gleam:10:74 Restricted.float: A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or milliseconds.
+foreign_function: 1 findings
+  foreign_function.gleam:13:39 Restricted.foreignFunction: `list.fold` goes through its input step by step, or uses something that does, and a proof cannot follow it for every length. Ask of all items with `list.any`, `list.all` or `list.count`, add up with `int.sum`, or change each with `list.map`. A `Table` or a `Bag` has more such functions.
+foreign_function_string: 2 findings
+  foreign_function_string.gleam:13:39 Restricted.foreignFunction: `string.length` is written in another language, so nothing here says what it gives. It counts what a reader sees as one character. `tazuna/string.length` counts code points, and has a meaning.
+  foreign_function_string.gleam:18:10 Restricted.foreignFunction: `int.to_string` is written in another language, so nothing here says what it gives. A spec has no text of a number. Keep the number itself, and leave how it is written to what shows it.
+foreign_type: 1 findings
+  foreign_type.gleam:14:54 Restricted.foreignType: `dynamic.Dynamic` says nothing of what it holds, so it has no meaning in a spec. Define a type of your own that does.
+function_in_data: 1 findings
+  function_in_data.gleam:12:18 Restricted.functionInData: A function is kept in a value here. A function can be given to another function, or be named with `let`, but not be put in a list, a tuple, a table or a custom type. Keep a value that says which function is meant, and choose it with `case` where it is used.
+heard_twice: 1 findings
+  heard_twice.gleam:23:3 Illegal.heardTwice: `counts` hears `counts` in two inputs. A message reaches a service once, so one of them would wait for ever. Do both in one input.
+high_code_point: 1 findings
+  high_code_point.gleam:11:50 Restricted.highCodePoint: A text here has a character above U+2FFFF, which the solver has no text for. Write another.
+incomparable: 1 findings
+  incomparable.gleam:12:19 Restricted.incomparable: Two functions are compared. No proof can tell whether two functions are the same: compare what they give.
+let_assert: 1 findings
+  let_assert.gleam:12:7 Restricted.letAssert: `let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too.
+list_pattern: 1 findings
+  list_pattern.gleam:14:9 Restricted.listPattern: A list is taken apart here. How many items a list has shows only when the spec runs, so a proof cannot follow them one by one. Ask of all items with `list.any`, `list.all` or `list.map`, or keep them in a `Table` or a `Bag`. Only `[]` and `[_, ..]`, whether there is an item, can be told apart.
+loose_list: 1 findings
+  loose_list.gleam:17:3 Restricted.foreignFunction: A list made this way can only be looked at in the same function, with `list.any`, `list.all`, `list.length` or a sum, or be put in a bag. It cannot be kept or compared: how long it is and in which order shows only when it runs. Keep a `Bag` instead: `bag.filter` and `bag.map` give bags that can be kept.
+minimum: 1 findings
+  minimum.gleam:11:3 Illegal.minimum: `late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`.
+name_characters: 1 findings
+  name_characters.gleam:6:5 Illegal.nameCharacters: The name `Card Company` is not in snake case. A finding and a verdict write it beside the names of functions, so give it a small letter first and then small letters, digits and `_`.
+name_not_literal: 1 findings
+  name_not_literal.gleam:13:19 Illegal.nameNotLiteral: The label of `new_id` is computed. Write it as a text between quotes, one for each new thing that the step makes, such as `new_id(step, "order")`: the same label gives the same id.
+no_delay: 1 findings
+  no_delay.gleam:11:3 Illegal.noDelay: `hear` hears a message in the instant it is sent. Two services that answer each other so would never let time go on. Write a duration above zero for `late_by`.
+no_spec: 1 findings
+  Illegal.noSpec: The module `no_spec` has no function `spec`. Write one that returns the whole: `pub fn spec() -> tazuna.Spec`.
+not_function_body: 1 findings
+  not_function_body.gleam:7:5 Illegal.notFunctionBody: A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it.
+not_function_body_topic: 1 findings
+  not_function_body_topic.gleam:17:3 Illegal.notFunctionBody: A topic is written in place here, so it has no name. Write a function that returns it, such as `pub fn orders() -> tazuna.Topic(Order) { tazuna.topic() }`, and call that function here: the function's name is what a finding and a verdict call it. The function takes nothing.
+not_plain: 2 findings
+  not_plain.gleam:12:7 Illegal.notPlain: A `Step` is kept in the data here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`.
+  not_plain.gleam:12:7 Illegal.notPlain: A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`.
+panic_: 1 findings
+  panic_.gleam:18:14 Restricted.panic: `panic` gives no value, so there is nothing to prove of what follows. Give an answer for this case too, such as an `Error` with a refusal of its own.
+recursion: 1 findings
+  recursion.gleam:19:1 Restricted.recursion: `is_odd` calls `is_even`, which calls `is_odd`, so it may go on for ever, and a proof cannot follow it to an end. Ask of all items of a collection at once, with `list.any`, `list.map`, `bag.sum` or `table.filter`.
+recursive_type: 1 findings
+  recursive_type.gleam:14:39 Restricted.recursiveType: `Tree` holds a `Tree`, so a value of it can be of any depth, which has no meaning in a spec. Keep the items in a `Table` by id, and let one name another by its id.
+several: 4 findings
+  several.gleam:17:9 Illegal.notFunctionBody: A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it.
+  several.gleam:36:3 Illegal.minimum: `late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`.
+  several.gleam:48:10 Restricted.unwrittenEvents: How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`.
+  several.gleam:69:3 Restricted.letAssert: `let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too.
+start_breaks: 1 findings
+  start_breaks.gleam:10:3 Illegal.startBreaks: What `counts` starts with breaks a rule before anything has happened: `something_is_counted`. Start with other data, or let the rule hold of this.
+string_prefix_pattern: 1 findings
+  string_prefix_pattern.gleam:13:9 Restricted.stringPrefixPattern: A text is taken apart here, which a proof cannot follow. Hold what the text says as a custom type, such as `Email(user: String, domain: String)`, and match that.
+structure_value: 1 findings
+  structure_value.gleam:9:25 Restricted.structureValue: A part of the spec stands here where a value is wanted, or is chosen with `case`. The parts of a spec are not values, and which parts it has cannot depend on anything. Return each from a function of its own, and write that function's call in the list where the part belongs.
+table_key: 1 findings
+  table_key.gleam:11:40 Illegal.tableKey: A table's key is `List(Id)`, which holds a list, a table or a bag. Two such keys can be equal without being alike, so no row could be found by one. Use an id for the key, or a custom type or a tuple without them.
+todo_: 1 findings
+  todo_.gleam:16:3 Restricted.todo: `todo` gives no value. Write this part before it is proved.
+unheard: 1 findings
+  unheard.gleam:19:14 Illegal.unheard: `heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask what was sent with `history`.
+unwritten_events: 1 findings
+  unwritten_events.gleam:24:3 Restricted.unwrittenEvents: How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`.

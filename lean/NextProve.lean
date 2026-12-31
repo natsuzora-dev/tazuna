@@ -1,3 +1,4 @@
+import Next.Check
 import Next.Prove.Run
 import Next.Prove.Show
 import Next.Prove.Samples.Small
@@ -5,11 +6,12 @@ import Next.Prove.Samples.Stock
 import Next.Prove.Samples.Refunds
 import Next.Questions.Rests
 import Next.Questions.Word
-import Next.Questions.Samples.Wrong
+import Next.Meaning.Samples.ToDo
 
-/-! Asks z3 every question that the engine makes of the sample specs, right and with each mistake, and a
-few made by hand, and says where an answer is not the one foreseen. It starts no process: z3 reads what this
-prints and this reads what z3 prints, and what it has to say goes to the standard error.
+/-! Asks z3 every question that the engine makes of the specs in `texts=<file>`, which
+`next/gleam/dev/tries.gleam` writes, and of a few made by hand, and says where an answer is not the one
+foreseen. It starts no process: z3 reads what this prints and this reads what z3 prints, and what it has to
+say goes to the standard error.
 
     mkfifo p; z3 -in < p | next-prove > p
 
@@ -19,8 +21,8 @@ the premises have a state, `all` takes the word of every other party, `rests` te
 on, `beside=3` puts three stocks beside each question, `=move: rule` asks just that; other words pick specs by
 a part of their names. -/
 
-open Tazuna.Prove Tazuna.Ask
-open Tazuna.Questions (Try tries askedOf wordsOf brokenStart restsOn Trust)
+open Tazuna Tazuna.Prove Tazuna.Ask
+open Tazuna.Questions (askedOf wordsOf brokenStart restsOn Trust)
 open Tazuna.Meaning (Target)
 
 /-- What a question asks, as formulas: whatever it is called. -/
@@ -60,25 +62,48 @@ def told : Target → String
   | .rowTooLate timer => s!"{timer} is too late"
   | .timeStands => "time can go on"
 
-def ofSpec (all : Bool) (t : Try) : Suite :=
-  let services := List.finRange t.spec.services.length
-  let trust := if all then Trust.all t.spec else Trust.near t.spec
-  let rule := fun (who, what) => s!"{who}: {told what}"
+def rule : String × Target → String := fun (who, what) => s!"{who}: {told what}"
+
+def ofSpec (all : Bool) (name : String) (spec : Tazuna.Core.Spec) (breaks : List String)
+    (atStart : List String := []) : Suite :=
+  let services := List.finRange spec.services.length
+  let trust := if all then Trust.all spec else Trust.near spec
   let made := fun who (q : Tazuna.Questions.Question) =>
     (({ move := s!"{who}, {q.move}", rule := rule (who, q.target), us := q.us, premises := q.premises, goal := q.goal } :
       Question), some (keyOf q.us (q.us.formula q.goal :: q.formulas.1)))
-  { name := t.name
-    questions := services.flatMap (fun i => (askedOf t.spec trust i).map (made t.spec.services[i].name)) ++
-      (wordsOf t.spec).map (made "outside")
-    foreseen := t.foreseen.map fun f => ("", rule f)
-    atStart := (services.flatMap fun i => (brokenStart t.spec.services[i]).map fun x =>
-      rule (t.spec.services[i].name, x), t.atStart.map rule)
+  { name := name
+    questions := services.flatMap (fun i => (askedOf spec trust i).map (made spec.services[i].name)) ++
+      (wordsOf spec).map (made "outside")
+    foreseen := breaks.map ("", ·)
+    atStart := (services.flatMap fun i => (brokenStart spec.services[i]).map fun x =>
+      rule (spec.services[i].name, x), atStart)
     byRule := true
-    rests := services.flatMap fun i => (restsOn t.spec trust i).map fun x => s!"{t.spec.services[i].name} on {rule x}"
-    premises := t.foreseen.isEmpty }
+    rests := services.flatMap fun i => (restsOn spec trust i).map fun x => s!"{spec.services[i].name} on {rule x}"
+    premises := breaks.isEmpty }
+
+/-- The specs that `next/gleam/dev/tries.gleam` wrote, each on a line with the rules that have to break. -/
+def fromText (all : Bool) (path : String) : IO (List (String × (Unit → Suite))) := do
+  ((← IO.FS.readFile path).splitOn "\n").filter (!·.isEmpty) |>.mapM fun line => do
+    let j ← IO.ofExcept (Lean.Json.parse line)
+    let name ← IO.ofExcept (j.getObjValAs? String "name")
+    let breaks ← IO.ofExcept (j.getObjValAs? (List String) "breaks")
+    let p ← IO.ofExcept (j.getObjVal? "program" >>= Tazuna.Syntax.Program.ofJson)
+    match Tazuna.Check.check p with
+    | .ok spec => return (name, fun _ => ofSpec all name spec breaks)
+    | .error fs => throw (IO.userError s!"{name}: {"\n".intercalate (fs.toList.map (·.show p))}")
+
+open Tazuna.Meaning in
+/-- What a start breaks is refused by `Check`, so no text comes to this. -/
+def alwaysATask (all : Bool) : Suite :=
+  let tasks := Core.Term.op (.tableSize .id ToDo.Task rfl) (Core.Term.args1 (ToDo.tasksOf .v0))
+  let breaks := [rule ("todo", .always "there_is_a_task")]
+  ofSpec all "to_do: there is always a task" (atStart := breaks) (breaks := breaks)
+    { ToDo.spec with services := [{ ToDo.service with
+        data := ToDo.Data, event := ToDo.Event
+        always := ⟨"there_is_a_task", .lt (.int 0) tasks⟩ :: ToDo.service.always }] }
 
 def suites (all : Bool) : List (String × (Unit → Suite)) := ("small", fun _ => small) ::
-  tries.map (fun t => (t.name, fun _ => ofSpec all t)) ++
+  ("to_do: there is always a task", fun _ => alwaysATask all) ::
   (({} : Stock.Spec) :: Stock.mistakes).map (fun s =>
     (s!"stock by hand: {s.name}", fun _ => { name := s!"stock by hand: {s.name}", questions := byHand (Stock.questions s), foreseen := s.foreseen })) ++
   (({} : Refunds.Spec) :: Refunds.mistakes).map
@@ -104,7 +129,7 @@ def main (args : List String) : IO UInt32 := do
   let dump := args.contains "dump"
   let only := (args.filter (·.startsWith "=")).map fun a => (a.drop 1).toString
   let words := args.filter fun a =>
-    !(["-v", "dump", "no-premises", "again", "all", "rests"].contains a || a.startsWith "=" || a.startsWith "beside=")
+    !(["-v", "dump", "no-premises", "again", "all", "rests"].contains a || a.startsWith "=" || a.startsWith "beside=" || a.startsWith "texts=")
   let beside := match (args.find? (·.startsWith "beside=")).bind fun a => (a.drop 7).toString.toNat? with
     | some n => n
     | none => 0
@@ -135,7 +160,11 @@ def main (args : List String) : IO UInt32 := do
   let start ← IO.monoNanosNow
   let mut asked := 0
   let mut known : Std.HashSet (Array Tazuna.Smt.Node × List Nat) := {}
-  for (name, make) in suites (args.contains "all") do
+  let all := args.contains "all"
+  let texts ← match args.find? (·.startsWith "texts=") with
+    | some a => fromText all (a.drop 6).toString
+    | none => pure []
+  for (name, make) in texts ++ suites all do
     if !(words.isEmpty || words.any fun w => (name.splitOn w).length > 1) then continue
     let t0 ← IO.monoNanosNow
     let s := make ()
