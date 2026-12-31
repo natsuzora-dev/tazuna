@@ -184,29 +184,54 @@ def noneNew (labels : List Gleam.Str) (fresh : Term ctx .fresh) {t : Ty} (x : Te
 no rule. So a question can be asked again without what one rule says. -/
 structure Given (ctx : List Ty) where
   rule : Option RuleOf
-  /-- made each time it is asked for, since most are looked at once or never -/
-  later : Unit → Term ctx .bool
+  term : Unit → Term ctx .bool
   /-- a proof can most often do without it, and it is long to look into -/
   aside : Bool := false
+  /-- whether it is so in a state -/
+  runs : (e : Env Run ctx) → { b // b = (run (term ()) e).toBool } := by exact fun _ => ⟨_, rfl⟩
 
-abbrev Given.says (g : Given ctx) : Term ctx .bool := g.later ()
+abbrev Given.says (g : Given ctx) : Term ctx .bool := g.term ()
 
+/-- The values of the variables that these are renamed from. -/
+def Env.along {V : Ty → Type} : {ctx ctx' : List Ty} → Ren ctx ctx' → Env V ctx' → Env V ctx
+  | [], _, _, _ => PUnit.unit
+  | _ :: _, _, r, e => (Env.lookup (r .here) e, Env.along (fun v => r (.there v)) e)
+
+theorem follows_along {V : Ty → Type} : ∀ {ctx ctx' : List Ty} (r : Ren ctx ctx') (e : Env V ctx'),
+    Follows r (Env.along r e) e
+  | _ :: _, _, _, _, _, .here => rfl
+  | _ :: _, _, r, e, _, .there v => follows_along (fun v => r (.there v)) e v
+
+/-- It is run where it was made, so that no more than one term of it is. -/
 def Given.ren {ctx' : List Ty} (g : Given ctx) (r : Ren ctx ctx') : Given ctx' :=
-  { g with later := fun _ => g.says.ren r }
+  { rule := g.rule, aside := g.aside, term := fun _ => g.says.ren r
+    runs := fun e => ⟨(g.runs (Env.along r e)).1, by
+      rw [(g.runs _).2]; exact congrArg Val.toBool (run_ren (follows_along r e) g.says).symm⟩ }
+
+/-- Its term is made once. That is for what many questions share: such terms are large. -/
+def Given.kept (g : Given ctx) : Given ctx :=
+  let term := Thunk.mk g.term
+  { g with term := fun _ => term.get, runs := fun e => ⟨(run term.get e).toBool, rfl⟩ }
+
+theorem map_kept (gs : List (Given ctx)) : gs.map Given.kept = gs := by
+  have (g : Given ctx) : g.kept = g := by
+    have : g.kept.runs = g.runs := funext fun e => Subtype.ext (g.runs e).2.symm
+    cases g; exact congrArg _ this
+  rw [funext this]; exact List.map_id gs
 
 /-- Of these rules, if of any. -/
 def Given.of (g : Given ctx) (kept : RuleOf → Prop) : Prop := ∀ r, g.rule = some r → kept r
 
 /-- What is so in every run. -/
-def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => { rule := none, later := fun _ => p }
+def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => { rule := none, term := fun _ => p }
 
 /-- The same of what is long to look into. -/
 def inEveryRunAside (ps : List (Term ctx .bool)) : List (Given ctx) :=
-  ps.map fun p => { rule := none, later := fun _ => p, aside := true }
+  ps.map fun p => { rule := none, term := fun _ => p, aside := true }
 
 /-- What this rule says. -/
 def ruleSays (who : Who) (target : Target) (later : Unit → Term ctx .bool) : List (Given ctx) :=
-  [{ rule := some ⟨who, target⟩, later }]
+  [{ rule := some ⟨who, target⟩, term := later }]
 
 /-! ## All of them -/
 

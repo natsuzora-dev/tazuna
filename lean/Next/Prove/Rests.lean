@@ -17,24 +17,27 @@ inductive State (q : Questions.Question) where
   /-- it was proved, the last time without these rules -/
   | proved (left : List RuleOf)
   /-- it was not proved with all that it is given -/
-  | noProof (how : NoProof q.us q.given q.goal)
+  | noProof (how : NoProof q.us q.breaks)
 
 /-- A question of the spec, and what is known of it. -/
 structure Cell where
   q : Questions.Question
   state : State q
+  /-- of the last proof -/
+  lead : Questions.Lead
 
 namespace Cell
 
 /-- What the first answer says, to the question with all that it is given. -/
 def first (a : Answered) : Cell := ⟨a.q, match a.how with
   | .proved => .proved []
-  | .noProof how => .noProof how⟩
+  | .noProof how => .noProof how, a.lead⟩
 
-def asked (c : Cell) (left : List RuleOf) : Questions.Question := if left.isEmpty then c.q else c.q.without left.contains
+def asked (c : Cell) (left : List RuleOf) : Questions.Question :=
+  if left.isEmpty then c.q else { c.q.without left.contains with lead := some c.lead }
 
 /-- The rules that it is given, where these are left out. -/
-def given (c : Cell) (left : List RuleOf) : List RuleOf := ((c.asked left).premises.filterMap (·.rule)).eraseDups
+def given (c : Cell) (left : List RuleOf) : List RuleOf := (c.asked left).setup.written.rules.get.1
 
 /-- What the proof of it is given. -/
 def takes (c : Cell) : List RuleOf := match c.state with
@@ -43,7 +46,7 @@ def takes (c : Cell) : List RuleOf := match c.state with
 
 /-- Where there is no proof without these, the one there was, with more of them given, stays what is known. -/
 def answer (c : Cell) (left : List RuleOf) (a : Answered) : Cell := match a.how with
-  | .proved => { c with state := .proved left }
+  | .proved => { c with state := .proved left, lead := a.lead }
   | .noProof _ => c
 
 def unproved (c : Cell) : Option Unproved := match c.state with

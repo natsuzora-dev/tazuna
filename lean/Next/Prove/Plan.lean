@@ -8,17 +8,19 @@ answers come in the order of the questions. -/
 namespace Tazuna.Prove
 
 /-- There is a proof of the question. -/
-def Proved (q : Questions.Question) : Prop := Proof q.us q.given q.goal
+def Proved (q : Questions.Question) : Prop := Proof q.us q.breaks
 
 /-- A question of a spec with how it ended. -/
 structure Answered where
   q : Questions.Question
-  how : Outcome q.us q.given q.goal
+  how : Outcome q.us q.breaks
+  /-- where it is proved, for whoever asks it with less given -/
+  lead : Questions.Lead := {}
 
 /-- A question of a spec that has no proof, and what was found instead. -/
 structure Unproved where
   q : Questions.Question
-  how : NoProof q.us q.given q.goal
+  how : NoProof q.us q.breaks
 
 /-- Where the answer is that it is proved, there is a proof: see `proof_of_proved`. -/
 def Answered.Given (a : Answered) : Prop := a.how matches .proved → Proved a.q

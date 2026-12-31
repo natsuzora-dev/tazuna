@@ -261,7 +261,9 @@ theorem can_settle {kept : RuleOf → Prop} {p : Peer ts} {outside : List (Party
       obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hx
       obtain ⟨hb, htb⟩ := List.mem_filter.1 hb
       exact beq_iff_eq.1 htb ▸ (entryFits b hb).old
-  obtain ⟨ctx', r, pool, e', he', hf, hdo⟩ := opened_is _ _ _ he ((is_iff he.has).2 goal)
+  dsimp only at goal
+  have goal := Claim.of_holds goal
+  obtain ⟨ctx', r, pool, e', he', hf, hdo⟩ := opened_is _ _ _ he goal
   obtain ⟨c, hc, hdo⟩ := is_oneOf hdo
   obtain ⟨t, ht, hc⟩ := List.mem_flatMap.1 hc
   obtain ⟨m, _, rfl⟩ := List.mem_map.1 hc

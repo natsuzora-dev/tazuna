@@ -29,6 +29,18 @@ private theorem lookup_fill {V : List Ty} {e : Env Run V} : ∀ (fs : Fields) (k
   | .cons _ _ _, 0, _, hk, y :: _, _, h => by cases hk; cases h; rfl
   | .cons _ _ r, k + 1, _, hk, _ :: xs, _, h => lookup_fill r k (xs := xs) hk h
 
+theorem run_fields {ctx : List Ty} {name c : String} {fs : Fields} {t : Ty} {r : Term ctx (.data name (.cons c fs .nil))}
+    {body : Term (fs.tys ++ ctx) t} {e : Env Run ctx} {xs : List Val} (hr : run r e = .con 0 xs) :
+    run (Term.fields r body) e = run body (Env.append (Run.fill fs xs) e) := by
+  change Domain.case (V := Run) (run r e) _ = _
+  rw [hr, ← Env.appendFields_eq]; rfl
+
+/-- One of the variables that the fields are. -/
+theorem run_fieldVar {ctx : List Ty} {fs : Fields} {k : Nat} {t : Ty} (hk : fs.tys[k]? = some t) {xs : List Val} {x : Val}
+    {e : Env Run ctx} (hx : xs[k]? = some x) :
+    run (.var (Var.ofIndex fs.tys k hk)) (Env.append (Run.fill fs xs) e) = x := by
+  rw [← Env.appendFields_eq]; exact lookup_fill fs k hk hx
+
 /-- Reading a field of a record gives the value in its place. -/
 theorem run_field {ctx : List Ty} {name c : String} {fs : Fields} {t : Ty} {k : Nat}
     {r : Term ctx (.data name (.cons c fs .nil))} {hk : fs.tys[k]? = some t} {e : Env Run ctx}
@@ -142,11 +154,17 @@ def sent (s : Term ctx (StateTy ts d event)) : Term ctx (EntriesTy ts) := Term.f
 /-- The entries that are to be kept, as a `Past`. -/
 def pastWhere (sent : Term ctx (EntriesTy ts))
     (keep : (t : ts.One) → Term (EntryTy (ts.message t) :: ctx) .bool) : Term ctx (.past ts) :=
-  Term.rcd (Terms.each ts fun t =>
-    Term.op1 (.bagMap (EntryTy (ts.message t)) (.timed (ts.message t)))
-      (Term.args1 (Term.op1 (.bagFilter (EntryTy (ts.message t)))
-        (Term.args1 (Term.field t.1 sent (entryBags_at ts t))) (keep t)))
-      (Term.rcd (Term.args2 (Term.field 0 Term.v0) (Term.field 1 Term.v0))))
+  each_ (entryBags ts) sent (entryBags_at ts)
+where
+  /-- The type of all topics is an argument, so that it is made once. -/
+  each_ (fs : Fields) (sent : Term ctx (.record "Entries" fs))
+      (at_ : ∀ t : ts.One, fs.tys[t.1]? = some (.bag (EntryTy (ts.message t)))) : Term ctx (.past ts) :=
+    let r : Ren ctx (fs.tys ++ ctx) := Ren.skip fs.tys
+    Term.fields sent (Term.rcd (Terms.each ts fun t =>
+      Term.op1 (.bagMap (EntryTy (ts.message t)) (.timed (ts.message t)))
+        (Term.args1 (Term.op1 (.bagFilter (EntryTy (ts.message t)))
+          (Term.args1 (.var (Var.ofIndex fs.tys t.1 (at_ t)))) ((keep t).ren (Ren.lift r))))
+        (Term.rcd (Term.args2 (Term.field 0 Term.v0) (Term.field 1 Term.v0)))))
 
 /-- What was sent, as a rule is given it. -/
 def past (s : Term ctx (StateTy ts d event)) : Term ctx (.past ts) :=
@@ -173,19 +191,19 @@ theorem run_pastWhere {r : Term ctx (EntriesTy ts)}
     (hr : run r e = entriesVal heard l)
     (hp : ∀ x, (run (keep x.topic) (x.val heard, e)).toBool = p x) :
     run (pastWhere r keep) e = asPast (l.filter p) := by
-  refine congrArg (Val.con 0) ((run_each ts _).trans (List.map_congr_left fun t _ => ?_))
-  have hf : run (Term.field t.1 r (entryBags_at ts t)) e =
-      .bag ((l.filter (·.topic == t)).map (·.val heard)) :=
-    run_field hr (by simp)
-  change Val.bag (List.map _ (List.filter _ (run (Term.field t.1 r (entryBags_at ts t)) e).items)) = _
+  refine (run_fields hr).trans (congrArg (Val.con 0) ((run_each ts _).trans (List.map_congr_left fun t _ => ?_)))
+  let xs := (List.finRange ts.length).map fun t => Val.bag ((l.filter (·.topic == t)).map (·.val heard))
+  have hf := run_fieldVar (e := e) (entryBags_at ts t) (xs := xs) (x := .bag ((l.filter (·.topic == t)).map (·.val heard))) (by simp [xs])
+  change Val.bag (List.map _ (List.filter _ (run (.var (Var.ofIndex _ t.1 (entryBags_at ts t))) _).items)) = _
   rw [hf]
   show Val.bag _ = Val.bag _
   rw [show ∀ xs, (Val.bag xs).items = xs from fun _ => rfl, List.filter_map, List.map_map, List.filter_filter]
   congr 1
-  have same : l.filter (fun x => (run (keep t) (x.val heard, e)).toBool && (x.topic == t)) =
+  have same : l.filter (fun x => (run ((keep t).ren (Ren.lift (Ren.skip (entryBags ts).tys))) (x.val heard, Env.append (Run.fill (entryBags ts) xs) e)).toBool &&
+      (x.topic == t)) =
       l.filter fun x => (x.topic == t) && p x := List.filter_congr fun x _ => by
     by_cases h : x.topic = t
-    · subst h; simp [hp]
+    · subst h; rw [run_ren (Follows.lift (follows_skip (Run.fill (entryBags ts) xs)) _)]; simp [hp]
     · rw [show (x.topic == t) = false from beq_false_of_ne h, Bool.and_false, Bool.false_and]
   exact (congrArg (List.map _) (same.trans List.filter_filter.symm)).trans rfl
 

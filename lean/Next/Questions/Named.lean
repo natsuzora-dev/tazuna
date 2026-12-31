@@ -11,7 +11,7 @@ section
 variable {ts : Topics} {s : Service ts} {around : Around ts}
 
 def allNames : List String :=
-  ["sent", "message", "before", "after", "ask", "entry", "row", "state", "now", "step", "fresh"]
+  ["sent", "said", "message", "before", "after", "ask", "entry", "row", "state", "now", "step", "fresh"]
 
 theorem named_of {us : Unknowns} (h : (us.map (·.1)).Nodup) (sub : ∀ n, n ∈ us.map (·.1) → n ∈ allNames) :
     us.Named := by
@@ -22,30 +22,36 @@ private theorem base_named : (base s).Named := by
   refine named_of (?_ : ["state", "now", "step", "fresh"].Nodup)
     (?_ : ∀ n, n ∈ ["state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
 
-private theorem with_named {n : String} {t : Ty} {extra : Option Ty} (hn : n = "ask" ∨ n = "entry" ∨ n = "row") :
+private theorem with_named {n : String} {t : Ty} {extra : Option Ty} (hn : n = "ask" ∨ n = "entry" ∨ n = "row" ∨ n = "said") :
     (with_ s extra (n, t)).Named := by
-  cases extra <;> rcases hn with rfl | rfl | rfl
+  cases extra <;> rcases hn with rfl | rfl | rfl | rfl
   case none.inl =>
     refine named_of (?_ : ["ask", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["ask", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
   case none.inr.inl =>
     refine named_of (?_ : ["entry", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["entry", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
-  case none.inr.inr =>
+  case none.inr.inr.inl =>
     refine named_of (?_ : ["row", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["row", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
+  case none.inr.inr.inr =>
+    refine named_of (?_ : ["said", "state", "now", "step", "fresh"].Nodup)
+      (?_ : ∀ n, n ∈ ["said", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
   case some.inl =>
     refine named_of (?_ : ["message", "before", "after", "ask", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["message", "before", "after", "ask", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
   case some.inr.inl =>
     refine named_of (?_ : ["message", "before", "after", "entry", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["message", "before", "after", "entry", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
-  case some.inr.inr =>
+  case some.inr.inr.inl =>
     refine named_of (?_ : ["message", "before", "after", "row", "state", "now", "step", "fresh"].Nodup)
       (?_ : ∀ n, n ∈ ["message", "before", "after", "row", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
+  case some.inr.inr.inr =>
+    refine named_of (?_ : ["message", "before", "after", "said", "state", "now", "step", "fresh"].Nodup)
+      (?_ : ∀ n, n ∈ ["message", "before", "after", "said", "state", "now", "step", "fresh"] → n ∈ allNames) <;> decide
 
 private theorem input_named {leaf : List Ty → Type} {a : Input s leaf} {what labels stated}
-    (hn : a.unknown.1 = "ask" ∨ a.unknown.1 = "entry" ∨ a.unknown.1 = "row") :
+    (hn : a.unknown.1 = "ask" ∨ a.unknown.1 = "entry" ∨ a.unknown.1 = "row" ∨ a.unknown.1 = "said") :
     ∀ q, q ∈ a.questions around what labels stated → q.us.Named := fun q hq => by
   obtain ⟨g, _, hq⟩ := List.mem_flatMap.1 hq
   obtain ⟨n, _, rfl⟩ := List.mem_map.1 hq
@@ -60,7 +66,8 @@ theorem questions_named : ∀ q, q ∈ questions s around → q.us.Named := fun 
   · unfold other at hq
     dsimp only at hq; split at hq
     · cases hq
-    · obtain ⟨r, _, rfl⟩ := List.mem_map.1 hq; exact base_named
+    · obtain ⟨r, _, rfl⟩ := List.mem_map.1 hq
+      exact with_named (n := "said") (extra := none) (.inr (.inr (.inr rfl)))
   · rcases List.mem_append.1 hq with hq | hq <;> obtain ⟨d, _, rfl⟩ := List.mem_map.1 hq <;> exact base_named
 
 end

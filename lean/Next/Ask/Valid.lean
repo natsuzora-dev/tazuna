@@ -1,8 +1,7 @@
 import Next.Ask.Exists
 
-/-! **What a solver's answer says of the spec.** Where the formula of a condition is true in every
-reading its facts and premises are true in, the condition runs to true on every state the premises
-run to true on. -/
+/-! **What the formulas say of the runs.** In a reading of a state, the facts of its unknowns hold, and the formula of
+a condition holds exactly where the condition runs to true. -/
 
 namespace Tazuna.Ask
 
@@ -182,33 +181,20 @@ theorem facts_append {I : Interp} {ρ : Asn} {us : Unknowns} : ∀ {front : Unkn
 theorem formula_ren {us us' : Unknowns} {r : Ren us.tys us'.tys} (h : Follows r us.shapes us'.shapes)
     (x : Term us.tys .bool) : us'.formula (x.ren r) = us.formula x := congrArg Shape.toExp (eval_ren x h)
 
-/-- In every reading, where the facts and the premises hold the goal does.
-That no reading makes the premises true and the goal false is what a solver answers. -/
-def Valid (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : Prop :=
-  ∀ (I : Interp) (ρ : Asn), Holds I ρ us.facts →
-    (∀ p, p ∈ ps → Holds I ρ (us.formula p)) → Holds I ρ (us.formula g)
-
-/-- In a reading of a state, a condition's formula holds exactly where the condition runs to true. -/
-theorem formula_iff {us : Unknowns} {e : Env Run us.tys} {ρ : Asn}
-    (he : EnvHas e) (h : EnvRel I ⟨0, ρ⟩ e us.shapes) (x : Term us.tys .bool) :
-    Holds I ρ (us.formula x) ↔ run x e = .b true := by
+/-- In a reading of the values of its variables, a condition's formula holds exactly where the condition runs to true. -/
+theorem holds_ask {ctx : List Ty} {e : Env Run ctx} {s : Env Shape ctx} {ρ : Asn}
+    (he : EnvHas e) (h : EnvRel I ⟨0, ρ⟩ e s) (x : Term ctx .bool) :
+    Holds I ρ (ask x 0 s).toExp ↔ run x e = .b true := by
   have hb := run_has x he
   have hx := ((eval_sound x he h).tf hb).here
-  unfold Holds Unknowns.formula
+  unfold Holds
   dsimp only at hx
   rw [hx]
   unfold run at hb ⊢
   cases hv : eval x () e <;> simp_all [Val.Has, SVal.toBool, Val.toBool]
 
-/-- **A valid question is a true one**: the goal runs to true on every state, of values of the
-unknowns' types, on which the premises do. -/
-theorem runs_true {us : Unknowns} (hn : us.Named) {ps : List (Term us.tys .bool)}
-    {g : Term us.tys .bool} (h : Valid us ps g) (e : Env Run us.tys) (he : EnvHas e)
-    (hp : ∀ p, p ∈ ps → run p e = .b true) : run g e = .b true := by
-  obtain ⟨I, hr⟩ := exists_reading hn he
-  have hr := hr ⟨0, fun _ => default⟩
-  refine (formula_iff he hr g).1 (h I _ ?_ fun p hm => (formula_iff he hr p).2 (hp p hm))
-  unfold Holds
-  rw [(unknowns_true hr).here]; rfl
+theorem formula_iff {us : Unknowns} {e : Env Run us.tys} {ρ : Asn}
+    (he : EnvHas e) (h : EnvRel I ⟨0, ρ⟩ e us.shapes) (x : Term us.tys .bool) :
+    Holds I ρ (us.formula x) ↔ run x e = .b true := holds_ask he h x
 
 end Tazuna.Ask

@@ -70,7 +70,7 @@ theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length}
     have answers : ∀ g, g ∈ (commandInput c).goals → g.target = t → Answers v (.command i ask) ask g :=
       fun g hg ht => by
       subst ht
-      refine Input.answers hg shown known hask ?_ rfl ?_
+      refine Input.answers hg shown known (a := .command i ask) hc hask ?_ rfl ?_
       · refine inEveryRun_true fun p hp => ?_
         rcases List.mem_append.1 hp with hp | hp
         · rcases List.mem_cons.1 hp with rfl | hp
@@ -146,7 +146,7 @@ theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key 
   have answers : ∀ g, g ∈ goals (s := s) (messageInput around h).unknown → g.target = t →
       Answers v (.arrival i key) (a.val v.heard) g := fun g hg ht => by
     subst ht
-    refine Input.answers (i := messageInput around h) hg shown known hhas ?_ ?_ ?_
+    refine Input.answers (i := messageInput around h) hg shown known (a := .arrival i key) hc hhas ?_ ?_ ?_
     · intro p hp hk
       rcases List.mem_append.1 hp with hp | hp
       · obtain ⟨q, hq, says⟩ : ∃ q, q ∈ [Term.anyOf (on (State.sent (state s ("entry", EntryTy (ts.message h.topic)))) h.topic)
@@ -228,7 +228,7 @@ theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key
   have answers : ∀ g, g ∈ (timerInput f).goals → g.target = t →
       Answers v (.timer f r.key) (.con 0 [r.key, r.value]) g := fun g hg ht => by
     subst ht
-    refine Input.answers (i := timerInput f) hg shown known hhas ?_ rfl ?_
+    refine Input.answers (i := timerInput f) hg shown known (a := .timer f r.key) hc hhas ?_ rfl ?_
     · refine inEveryRun_true fun p hp => ?_
       rcases List.mem_append.1 hp with hp | hp
       · exact row_there (State.run_data (state_run (s := s))) rfl rows hrow p hp
@@ -284,7 +284,7 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
     {ms : List (ts.One × Val)} (hc : can v (.other (s := s) q.party ms) = true)
     (keeps : ∀ t, kept ⟨q.who, t⟩ → t ∉ brokenBySaying q.party v.toShared ms) {t : Target}
     (was : t ∉ brokenNow s v)
-    (shown : AllTrue kept (other (s := s) around q) t) : t ∉ broken s v (.other q.party ms) := by
+    {based} (shown : AllTrue kept (other (s := s) around based q) t) : t ∉ broken s v (.other q.party ms) := by
   change t ∉ (fail s.always (v.data, View.ownPast (after (s := s) v (.other q.party ms)), ())).map _ ++ tooLate s v
   intro ht
   rcases List.mem_append.1 ht with ht | ht
@@ -309,66 +309,59 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
     simp only [hs, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at shown
     have fits := after_fits known.fits hc
     let w := after (s := s) v (.other q.party ms)
-    let e := baseEnv (s := s) { w with step := v.step }
-    have he : EnvHas e := by
-      refine ⟨value_has (v := w) fits, ?_, ?_, ?_, trivial⟩ <;> simp [e, baseEnv, Val.Has]
-    have hst : run (baseState s) e = w.value := rfl
-    have hsent := State.run_sent hst
-    have hcl : (baseClock s).At e v.toShared := ⟨rfl, rfl, rfl⟩
-    have all := (known.shared.say (List.mem_cons_of_mem _ hq) can' keeps)
-    have hold : run (beforeSaid q (baseState s)
-        (baseClock s).step) e = v.value := by
-      change Val.con 0 [run (State.data (baseState s)) e, .con 0 (Run.list (entryBags ts) (evalArgs (eachEntry ts _) () e)),
-        run (Term.field 2 (baseState s)) e] = _
-      rw [run_eachEntry, State.run_data hst, show run (Term.field 2 (baseState s)) e = _ from
+    let new : View ts := { w with sent := v.toShared.leaving ms }
+    let sent := entriesVal v.heard new.sent
+    let e := actEnv (s := s) (saying s) sent v
+    have hv := value_has (v := new) (s := s)
+      { fits with sent := fun a h => fits.sent a (List.mem_append_left _ h), apart := (List.pairwise_append.1 fits.apart).1 }
+    have he : EnvHas e := ⟨by
+      let one : Env Run [StateTy ts s.data s.event] := (new.value, PUnit.unit)
+      have h : Val.Has (EntriesTy ts) (run (State.sent Term.v0) one) := run_has _ ⟨hv, trivial⟩
+      rw [State.run_sent (e := one) (v := new) rfl] at h; exact h,
+      baseEnv_has known.fits⟩
+    have hsaid : run (Term.v0 (t := EntriesTy ts) (ctx := (base s).tys)) e = entriesVal v.heard new.sent := rfl
+    have hst : run (state s (saying s)) e = v.value := state_run
+    have hcl : (clock s (saying s)).At e v.toShared := clock_at
+    have hafter : run (afterSaid q (state s (saying s)) Term.v0) e = w.value := by
+      change Val.con 0 [run (State.data (state s (saying s))) e, .con 0 (Run.list (entryBags ts) (evalArgs (eachEntry ts _) () e)),
+        run (Term.field 2 (state s (saying s))) e] = _
+      rw [run_eachEntry, State.run_data hst, show run (Term.field 2 (state s (saying s))) e = _ from
         run_field (k := 2) hst rfl]
       refine congrArg (fun x => Val.con 0 [v.data, .con 0 x, _]) (List.map_congr_left fun t _ => ?_)
-      have hon := run_on hsent t
-      have leave : (v.toShared.leaving ms).filter (fun a => a.topic == t && decide (a.step < v.step)) = [] :=
-        List.filter_eq_nil_iff.2 fun a ha => by have := (mem_leaving ha).2.2; simp; omega
-      have there : v.sent.filter (fun a => a.topic == t && decide (a.step < v.step)) = v.sent.filter (·.topic == t) :=
-        List.filter_congr fun a ha => by have := (known.shared.fits a ha).2.2; simp; omega
+      have hold := run_on (State.run_sent hst) t
+      have hnew := run_on hsaid t
+      change _ = Val.bag (((new.sent ++ v.sent).filter _).map _)
+      rw [List.filter_append, List.map_append]
       split
-      · change Val.bag ((run (on _ t) e).items.filter _) = _
-        rw [hon]
-        change Val.bag (List.filter _ (List.map _ _)) = _
-        rw [List.filter_map, List.filter_filter]
-        refine congrArg (fun x => Val.bag (List.map _ x)) (Eq.trans ?_ there)
-        change (v.toShared.leaving ms ++ v.sent).filter _ = _
-        rw [← List.nil_append (List.filter _ v.sent), ← leave, ← List.filter_append]
-        refine List.filter_congr fun a _ => ?_
-        rw [Bool.and_comm]
-        refine congrArg (_ && ·) ?_
-        rw [Bool.eq_iff_iff, decide_eq_true_eq]
-        exact is_lt (ctx := EntryTy (ts.message t) :: (base s).tys) (e := (a.val v.heard, e))
-          (run_stepOf (x := Term.v0 (t := EntryTy (ts.message t)) (ctx := (base s).tys)) (heard := v.heard) (a := a) rfl)
-          (run_wk.trans hcl.step)
+      · change Val.bag ((run (on _ t) e).items ++ (run (on _ t) e).items) = _
+        rw [hnew, hold]; rfl
       · rename_i hno
-        rw [hon]
-        refine congrArg (fun x => Val.bag (List.map _ x)) ?_
-        change (v.toShared.leaving ms ++ v.sent).filter _ = _
-        rw [List.filter_append, List.filter_eq_nil_iff.2, List.nil_append]
-        intro a ha h
-        exact hno (by have := canSay_speaks can' ha; rwa [beq_iff_eq.1 h] at this)
-    have goal := shown _ (List.mem_map.2 ⟨⟨r, hr⟩, List.mem_attach _ _, rfl⟩) rfl e he fun p hp hk => by
+        have none : new.sent.filter (·.topic == t) = [] := List.filter_eq_nil_iff.2 fun a ha h => hno (by
+          have := canSay_speaks can' ha; rwa [beq_iff_eq.1 h] at this)
+        rw [hold, none]; rfl
+    have goal := shown _ (List.mem_map.2 ⟨r, hr, rfl⟩) rfl e he fun p hp hk => by
       refine (is_iff he).1 ?_
-      rcases (List.mem_append.1 hp).imp_left List.mem_append.1 with (hp | hp) | hp
-      · refine inEveryRun_true (fun p hp => ?_) p hp hk
-        obtain ⟨t, _, rfl⟩ := List.mem_map.1 hp
-        refine (is_eachOn hsent).2 fun a ha _ => is_or.2 ?_
-        rcases List.mem_append.1 ha with ha | ha
-        · obtain ⟨_, h1, h2⟩ := mem_leaving ha
-          refine .inr (is_and.2 ⟨is_and.2 ⟨(is_same_int (run_stepOf rfl) (run_wk.trans hcl.step)).2 h2,
-            (is_same_instant (run_sentAt rfl) (run_wk.trans hcl.now)).2 h1⟩, is_not.2 fun h => ?_⟩)
+      rcases List.mem_append.1 hp with hp | hp
+      · rcases List.mem_append.1 hp with hp | hp
+        · refine inEveryRun_true (fun p hp => ?_) p hp hk
+          obtain ⟨t, _, rfl⟩ := List.mem_map.1 hp
+          refine (is_eachOn hsaid).2 fun a ha _ => ?_
+          obtain ⟨_, h1, h2⟩ := mem_leaving ha
+          refine is_and.2 ⟨is_and.2 ⟨(is_same_int (run_stepOf rfl) (run_wk.trans hcl.step)).2 h2,
+            (is_same_instant (run_sentAt rfl) (run_wk.trans hcl.now)).2 h1⟩, is_not.2 fun h => ?_⟩
           have := known.heard _ ((is_heard rfl).1 h)
           change a.step < _ at this; omega
-        · exact .inl ((is_lt (run_stepOf rfl) (run_wk.trans hcl.step)).2 (known.shared.fits a ha).2.2)
-      · split at hp
-        · exact promisesKept_true all hsent (List.mem_cons_of_mem _ hq) p hp hk
-        · cases hp
-      · exact facts_true known he hold hcl p hp hk
-    have goal := is_app.1 ((is_iff he).2 goal)
-    have henv := congr (congrArg Prod.mk (State.run_data hst)) (congrArg (·, PUnit.unit) (State.run_ownPast hst))
+        · split at hp
+          · exact promisesKept_true (known.shared.say (List.mem_cons_of_mem _ hq) can' keeps) (State.run_sent hafter)
+              (List.mem_cons_of_mem _ hq) p hp hk
+          · cases hp
+      · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
+        exact (is_ren (Follows.there _ _)).2 (facts_true known (baseEnv_has known.fits) rfl base_at p (based.same ▸ hm) hk)
+    have goal : (r.holds.app (Term.args2 Term.v0 Term.v1)).Is
+      (ctx := s.data :: .ownPast ts s.event :: (saying s).2 :: (base s).tys)
+      (run (State.data (state s (saying s))) e, run (State.ownPast (afterSaid q (state s (saying s)) Term.v0)) e, e) := goal
+    have goal := is_app.1 goal
+    have henv := congr (congrArg Prod.mk (State.run_data hst)) (congrArg (·, PUnit.unit) (State.run_ownPast hafter))
     have goal := (congrArg (fun q => (run r.holds q).toBool = true) henv).mp goal
     exact absurd (goal.symm.trans hf) (by simp)
 
@@ -430,7 +423,9 @@ theorem tick_kept (known : Known kept s around v) (hc : can v (.clock (s := s)) 
     obtain ⟨ha, hta⟩ := List.mem_filter.1 ha
     have hn : n = v.now := by change v.now ≤ n at h1; change n < v.now + 1 at h2; omega
     subst hn
-    have goal := (is_iff he).2 (shown _ (List.mem_append_left _ (List.mem_map.2 ⟨d, hd, rfl⟩)) rfl (baseEnv v) he given)
+    have goal := shown _ (List.mem_append_left _ (List.mem_map.2 ⟨d, hd, rfl⟩)) rfl (baseEnv v) he given
+    dsimp only at goal
+    have goal := Claim.of_holds goal
     have goal := (is_eachDue he hsent).1 goal a ha (beq_iff_eq.1 hta) _ hdue
     have hw : ∀ {u : Ty} (x : Term (base s).tys u), run (x.wk2 (u := .instant) (w := EntryTy (ts.message d.after)))
         (.n v.now, a.val v.heard, baseEnv v) = run x (baseEnv v) := fun x => run_wk.trans run_wk
@@ -447,7 +442,9 @@ theorem tick_kept (known : Known kept s around v) (hc : can v (.clock (s := s)) 
     obtain ⟨m, hm, ⟨n, hdue, h1, h2⟩, hdone⟩ := hn
     have hn : n = v.now := by omega
     subst hn
-    have goal := (is_iff he).2 (shown _ (List.mem_append_right _ (List.mem_map.2 ⟨d, hd, rfl⟩)) rfl (baseEnv v) he given)
+    have goal := shown _ (List.mem_append_right _ (List.mem_map.2 ⟨d, hd, rfl⟩)) rfl (baseEnv v) he given
+    dsimp only at goal
+    have goal := Claim.of_holds goal
     have hbag := run_ofOwn hst d.after
     have hin : m.val ∈ (run (ofOwn (baseState s) d.after) (baseEnv v)).items := by
       rw [hbag]; exact List.mem_map.2 ⟨m, hm, rfl⟩

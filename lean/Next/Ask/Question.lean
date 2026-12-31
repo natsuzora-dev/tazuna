@@ -1,36 +1,30 @@
 import Next.Ask.Valid
 import Next.Smt.Script
 
-/-! **From a solver's answer to the spec.** A question asks whether some state makes the premises run
-to true and the goal not. Its script is what a solver is given, and its `unsat` is enough: this file
+/-! **From a solver's answer to the spec.** A question asks whether some state breaks something, which is a function that is
+run on it. Its script is what a solver is given, and its `unsat` is enough: this file
 joins the two halves, what a script says of its formulas and what the formulas say of the runs. -/
 
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-- The formulas that are all true just where the premises are and the goal is not. -/
-def Unknowns.question (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) :
-    List Exp := us.facts :: ps.map us.formula ++ [Exp.negS (us.formula g)]
+/-- This reading is one of a state that breaks what is asked. What a script says has to hold in each of these, whatever
+formulas it says it with. -/
+def Unknowns.question (us : Unknowns) (breaks : Env Run us.tys → Bool) (I : Interp) (ρ : Asn) : Prop :=
+  ∃ e : Env Run us.tys, EnvHas e ∧ EnvRel I ⟨0, ρ⟩ e us.shapes ∧ breaks e = true
 
-/-- Where in no reading all of them are true, the goal runs to true on every state, of values of the unknowns'
-types, on which the premises do. -/
-theorem none_runs_true {us : Unknowns} (hn : us.Named) {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
-    (h : ∀ (I : Interp) (ρ : Asn), ¬ All (us.question ps g) I ρ)
-    (e : Env Run us.tys) (he : EnvHas e) (hp : ∀ p, p ∈ ps → run p e = .b true) : run g e = .b true :=
-  runs_true hn (fun I ρ hf hp => Classical.byContradiction fun hg => h I ρ fun f hm => by
-    simp only [Unknowns.question, List.cons_append, List.mem_cons, List.mem_append, List.mem_map,
-      List.not_mem_nil, or_false] at hm
-    rcases hm with rfl | ⟨p, hm, rfl⟩ | rfl
-    · exact hf
-    · exact hp p hm
-    · unfold Holds at hg ⊢; rw [evalE_negS]; simpa using hg) e he hp
+/-- Where no reading is one, no state breaks it, of values of the unknowns' types. -/
+theorem none_breaks {us : Unknowns} (hn : us.Named) {breaks : Env Run us.tys → Bool}
+    (h : ∀ (I : Interp) (ρ : Asn), ¬ us.question breaks I ρ) (e : Env Run us.tys) (he : EnvHas e) : breaks e = false :=
+  Bool.eq_false_iff.2 fun hb => by
+    obtain ⟨I, hr⟩ := exists_reading hn he
+    exact h I _ ⟨e, he, hr ⟨0, fun _ => default⟩, hb⟩
 
-/-- **A solver's `unsat` is a proof**, for any unknowns, any premises and any goal, whatever was picked: where no
+/-- **A solver's `unsat` is a proof**, for any unknowns and whatever is asked of them, whatever was picked: where no
 model satisfies the script. -/
-theorem unsat_runs_true {us : Unknowns} (hn : us.Named) {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
-    (s : Said (All (us.question ps g))) (h : Unsat s.script) (e : Env Run us.tys) (he : EnvHas e)
-    (hp : ∀ p, p ∈ ps → run p e = .b true) : run g e = .b true :=
-  none_runs_true hn (s.script_sound h) e he hp
+theorem unsat_none_breaks {us : Unknowns} (hn : us.Named) {breaks : Env Run us.tys → Bool} (s : Said (us.question breaks))
+    (h : Unsat s.script) (e : Env Run us.tys) (he : EnvHas e) : breaks e = false :=
+  none_breaks hn (s.script_sound h) e he
 
 end Tazuna.Ask

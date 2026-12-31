@@ -29,8 +29,8 @@ inductive ShownStep where
   /-- The state is not what the question took it for, which is a mistake of tazuna. -/
   | wrong
 
-private def entriesOf {ts : Topics} (us : Unknowns) (e : Env Run us.tys) : List (Entry ts × Bool) :=
-  let all := ((List.finRange ts.length).zip (bagsOf us e)).flatMap fun (topic, bag) => bag.filterMap fun
+private def entriesOf {ts : Topics} (bags : List (List Val)) : List (Entry ts × Bool) :=
+  let all := ((List.finRange ts.length).zip bags).flatMap fun (topic, bag) => bag.filterMap fun
     | .con _ [message, .n time, .n step, .n nth, .b heard] => some ({ message, time, topic, step, nth := nth.toNat }, heard)
     | _ => none
   all.mergeSort fun a b => a.1.step < b.1.step || (a.1.step == b.1.step && a.1.nth ≤ b.1.nth)
@@ -54,14 +54,14 @@ private def ownShown {ts : Topics} (s : Service ts) (others : List (Party ts)) (
   let .con _ [data, _, .bag events] ← unknown "state" us e | none
   let now := (← unknown "now" us e).toInt
   let step := (← unknown "step" us e).toInt
-  let all : List (Entry ts × Bool) := entriesOf us e
-  let (before, new) : List (Entry ts × Bool) × List (Entry ts × Bool) := match what with
-    | .says _ => all.partition fun x => x.1.step < step
-    | _ => (all, [])
+  let before : List (Entry ts × Bool) := entriesOf (bagsOf us e)
+  let new : List (Entry ts × Bool) := match what with
+    | .says p => (entriesOf (saidOf us e)).filter fun x => p.sends.any (·.topic == x.1.topic)
+    | _ => []
   let v : View ts :=
     { now, step, data, sent := before.map (·.1), heard := .ofList ((before.filter (·.2)).map (·.1.key))
       events := events.filterMap fun | .con _ [m, .n at_] => some ⟨m, at_⟩ | _ => none }
-  let idOf := fun (k : Key ts) => ((all.findIdx? (·.1.key == k)).map messageName)
+  let idOf := fun (k : Key ts) => (((before ++ new).findIdx? (·.1.key == k)).map messageName)
   let show_ := writeVal ident
   let (move, line) ← (match what with
     | .command c => do
@@ -87,7 +87,7 @@ private def ownShown {ts : Topics} (s : Service ts) (others : List (Party ts)) (
 private def outsideShown {ts : Topics} (d : Deadline ts) (us : Unknowns) (e : Env Run us.tys)
     (ident : Ident → Json) : Option ShownStep := do
   let sh : Shared ts :=
-    { now := (← unknown "now" us e).toInt, step := (unknown "step" us e).elim 0 Val.toInt, sent := (entriesOf us e).map (·.1) }
+    { now := (← unknown "now" us e).toInt, step := (unknown "step" us e).elim 0 Val.toInt, sent := (entriesOf (bagsOf us e)).map (·.1) }
   let due := (owedFrom (.shared ident sh) d sh).filter (·.2.1.value == sh.now)
   return if due.isEmpty then .wrong else .noMessage ("state" .= outsideOf ident sh, "due" .= due, ())
 

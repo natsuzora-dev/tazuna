@@ -109,10 +109,13 @@ private def entries {cs : Ctors} : Entries cs → Nat
 
 private abbrev rowsU : Unknowns := [("t", Rows)]
 
+private def broken (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : List Exp :=
+  us.facts :: ps.map us.formula ++ [Exp.negS (us.formula g)]
+
 /-- The script that asks whether the look-ups end at `Ok(0)`: one line for each part used, however many ways
 lead to it. -/
 private def lookupScript (n : Nat) : List Command :=
-  Smt.script (rowsU.question [] (Term.same (lookup n) (Term.ok_ (.int 0)))) []
+  Smt.script (broken rowsU [] (Term.same (lookup n) (Term.ok_ (.int 0)))) []
 
 #guard [1, 2, 4, 8, 16].map (fun n => (lookupScript n).length) == [9, 13, 25, 49, 97]
 #guard (Smt.text (lookupScript 16)).any (·.length < 4000)
@@ -152,7 +155,7 @@ private def askedU {t : Ty} (e : Term U.tys t) : Shape t := ask e 0 U.shapes
 
 /-- A script's commands, once each `all` and each sum is reached twice, where it has a text. -/
 private def written (n : Nat) : Option Nat :=
-  let S := (Smt.Examples.after (U.question [neverBelow Term.v0] (neverBelow (after n)))
+  let S := (Smt.Examples.after (broken U [neverBelow Term.v0] (neverBelow (after n)))
     [Smt.Examples.reachAll, Smt.Examples.atReached, Smt.Examples.reachAll, Smt.Examples.atReached]).script
   (Smt.text S).map fun _ => S.length
 

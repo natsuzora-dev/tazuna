@@ -77,7 +77,14 @@ def Source.on (now : Term ctx .instant) (t : ts.One) (x : Source ts ctx) :
 /-- The past with these messages in it, sent now. -/
 def andNow (past : Term ctx (.past ts)) (now : Term ctx .instant) (new : List (Source ts ctx)) :
     Term ctx (.past ts) :=
-  Term.rcd (Terms.each ts fun t => joined (new.filterMap (·.on now t)) (Term.history past t))
+  onto (Ty.bags ts) past (Ty.bags_at ts)
+where
+  /-- The type of all topics is an argument, so that it is made once. -/
+  onto (fs : Fields) (past : Term ctx (.record "Past" fs))
+      (at_ : ∀ t : ts.One, fs.tys[t.1]? = some (.bag (.timed (ts.message t)))) : Term ctx (.past ts) :=
+    let r : Ren ctx (fs.tys ++ ctx) := Ren.skip fs.tys
+    Term.fields past (Term.rcd (Terms.each ts fun t =>
+      joined ((new.filterMap (·.on now t)).map (·.ren r)) (.var (Var.ofIndex fs.tys t.1 (at_ t)))))
 
 namespace Did
 
@@ -87,7 +94,8 @@ def sources : List (Source ts ctx) :=
   d.events.flatMap fun e => s.outputs.map fun (o : Output ts s.event) =>
     { topic := o.topic, few := o.messages.most.any (· ≤ 1), messages := o.messages.appAt (Term.args1 e) .here noItems }
 
-def data : Term ctx s.data := d.events.foldl (fun x e => s.apply.appAt (Term.args2 x e) (.there .here) Term.v0) (State.data d.st)
+/-- The data after the events. -/
+def nextData : Term ctx s.data := d.events.foldl (fun x e => s.apply.appAt (Term.args2 x e) (.there .here) Term.v0) (State.data d.st)
 
 /-- What had been heard, and now this. -/
 def heard : Term ctx (.past ts) :=
@@ -97,14 +105,13 @@ def heard : Term ctx (.past ts) :=
         Term.or (isHeard Term.v0) (Term.and (Term.same (stepOf Term.v0) a.step.wk) (Term.same (nthOf Term.v0) a.nth.wk))
       else isHeard Term.v0
 
-def own : Term ctx (.ownPast ts s.event) :=
+/-- And the past, with what now left, was heard and happened in it. -/
+def nextOwn : Term ctx (.ownPast ts s.event) :=
   Term.rcd (Term.args3 (andNow (State.past d.st) d.clock.now d.sources) d.heard
     (d.events.foldr (fun e acc => Term.op (.bagInsert (.timed s.event))
       (Term.args2 acc (Term.rcd (Term.args2 e d.clock.now)))) (Term.field 2 d.st)))
 
 /-! ## The goals -/
-
-def always (r : Rule [s.data, .ownPast ts s.event]) : Term ctx .bool := r.holds.app (Term.args2 d.data d.own)
 
 /-- One message of a bag, and those before and after it. -/
 abbrev Split (ctx : List Ty) (m : Ty) : Type := Term ctx m × Term ctx (.bag m) × Term ctx (.bag m)
@@ -131,6 +138,33 @@ where
                   (r.holds.app (Term.args3 one d.clock.now (andNow (State.past d.st) d.clock.now
                     (front ++ [⟨t, false, before⟩, ⟨t, false, after⟩] ++ rest))))]
         else []) ++ go (front ++ [x]) rest
+
+/-- The same act with these events. -/
+def write (events : List (Term ctx s.event)) : Did s ctx := { d with events }
+
+end Did
+
+/-- The same act where its variables have other places. -/
+def Did.ren {s : Service ts} {ctx' : List Ty} (d : Did s ctx) (r : Ren ctx ctx') : Did s ctx' :=
+  { st := d.st.ren r, clock := d.clock.ren r, events := d.events.map (·.ren r)
+    arrives := d.arrives.map fun a => ⟨a.topic, a.step.ren r, a.nth.ren r⟩ }
+
+/-- An act and what is so after it, which every goal reads. -/
+structure Done (s : Service ts) (ctx : List Ty) extends Did s ctx where
+  data : Term ctx s.data
+  own : Term ctx (.ownPast ts s.event)
+
+/-- What is so after it, by a name: it is made once. -/
+abbrev After (s : Service ts) (ctx : List Ty) : List Ty := s.data :: .ownPast ts s.event :: ctx
+
+def Did.done {s : Service ts} (d : Did s ctx) : Done s (After s ctx) :=
+  { d.ren fun v => .there (.there v) with data := Term.v0, own := Term.v1 }
+
+namespace Done
+
+variable {s : Service ts} (d : Done s ctx)
+
+def always (r : Rule [s.data, .ownPast ts s.event]) : Term ctx .bool := r.holds.app (Term.args2 d.data d.own)
 
 /-- The firing of this row takes its time away and puts only later ones; see `goesOn`. -/
 def goesOn (f : Fin s.timers.length) (key : Term ctx s.timers[f].key) (value : Term ctx s.timers[f].value) :
@@ -159,14 +193,6 @@ where
           (.cons (.bool false) .nil))
     else .bool false
 
-/-- The same act with these events. -/
-def write (events : List (Term ctx s.event)) : Did s ctx := { d with events }
-
-end Did
-
-/-- The same act where its variables have other places. -/
-def Did.ren {s : Service ts} {ctx' : List Ty} (d : Did s ctx) (r : Ren ctx ctx') : Did s ctx' :=
-  { st := d.st.ren r, clock := d.clock.ren r, events := d.events.map (·.ren r)
-    arrives := d.arrives.map fun a => ⟨a.topic, a.step.ren r, a.nth.ren r⟩ }
+end Done
 
 end Tazuna.Questions

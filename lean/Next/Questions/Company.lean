@@ -152,8 +152,8 @@ def owedGiven (peers : List (Peer ts)) (d : Deadline ts) : List (Given (owed ts 
 /-- For each deadline of the party: there is something that it can say. -/
 def wordQuestions (p : Peer ts) (outside : List (Party ts)) (peers : List (Peer ts)) : List Question :=
   p.party.deadlines.map fun d =>
-    { cause := .due p.party d, rule := ⟨p.who, .deadline d.name⟩, setup := { us := owed ts d, given := .mk fun _ => owedGiven peers d }
-      later := fun _ => opened (ts.message d.after) (message (owedEntry d)) fun r pool =>
+    { cause := .due p.party d, rule := ⟨p.who, .deadline d.name⟩, setup := { us := owed ts d, given := fun _ => owedGiven peers d }
+      claim := .of fun _ => opened (ts.message d.after) (message (owedEntry d)) fun r pool =>
         oneOf (((p.party.sends.map (·.topic)).eraseDups).flatMap fun t =>
           (made pool ((owedClock d).now.ren r) ((owedClock d).fresh.ren r) (ts.message t)).map
             (willDo p.party outside d ((owedEntry d).ren r) ((owedSent d).ren r) ((owedClock d).now.ren r) t)) }

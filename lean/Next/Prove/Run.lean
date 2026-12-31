@@ -50,7 +50,10 @@ where
   go : Talk α → String → IO (α × String)
     | .done a, script => return (a, script)
     | .ask lines k, script => do go (k (← z.answer lines)) script
-    | .settle _ t _ k, _ => do go (k ((← z.answer (header limits ++ t)) == "unsat\n")) t
+    | .settle _ t _ k, _ => do
+      let yes := (← z.answer (header limits ++ t)) == "unsat\n"
+      z.send (header limits)
+      go (k yes) t
 
 end Solver
 

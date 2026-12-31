@@ -59,8 +59,8 @@ def pad (n : Nat) (s : String) : String := s ++ "".pushn ' ' (n - s.length)
 def option (args : List String) (name : String) : Option String :=
   (args.find? (·.startsWith (name ++ "="))).map fun a => (a.drop (name.length + 1)).toString
 
-def Outcome.word {us : Unknowns} {ps : List (Core.Term us.tys .bool)} {g : Core.Term us.tys .bool} :
-    Outcome us ps g → String
+def Outcome.word {us : Unknowns} {breaks : Core.Env Core.Run us.tys → Bool} :
+    Outcome us breaks → String
   | .proved => "proved"
   | .noProof (.open ..) => "open"
   | .noProof (.gaveUp why) => s!"gave up: {why.text}"
@@ -73,7 +73,7 @@ def showNote (rule : String) (a : Settled) : String :=
 def premisesAlone (qs : List Questions.Question) : List Questions.Question :=
   (qs.foldl (init := ([] : List Questions.Question)) fun seen q =>
     if seen.any (fun s => s.move == q.move && s.rule.who == q.rule.who) then seen else
-      { q with later := fun _ => .bool false } :: seen).reverse
+      { q with claim := .of fun _ => .bool false } :: seen).reverse
 
 def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.how with
   | .noProof (.open ..) => none

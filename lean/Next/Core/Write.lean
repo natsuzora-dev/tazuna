@@ -161,6 +161,10 @@ def v4 {ctx t u w x y} : Term (t :: u :: w :: x :: y :: ctx) y :=
     (hk : fs.tys[k]? = some t := by rfl) : Term ctx t :=
   .case r (.cons (.var (Var.ofIndex fs.tys k hk)) .nil)
 
+/-- All fields of a record at once: in the body each is a variable. -/
+@[inline] def fields {ctx dname cname fs t} (r : Term ctx (.data dname (.cons cname fs .nil))) (body : Term (fs.tys ++ ctx) t) :
+    Term ctx t := .case r (.cons body .nil)
+
 /-- One constructor of a custom type. The proof says which one, so the fields are known before they
 are written. -/
 @[inline] def inj {ctx dname cs fs} (k : Nat) (h : cs.at? k = some fs) (args : Terms ctx fs.tys) :

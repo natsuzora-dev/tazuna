@@ -228,10 +228,11 @@ theorem run_andNow {past : Term ctx (.past ts)} {l l' : List (Entry ts)} (hp : r
     (h : l'.map Entry.shown = stamped n (xs.flatMap (·.vals e)) ++ l.map Entry.shown) :
     run (andNow past now xs) e = asPast l' := by
   rw [asPast_eq l']
-  refine congrArg (Val.con 0) ((run_each ts _).trans (List.map_congr_left fun t _ => ?_))
-  have old : run (Term.history past t) e = .bag ((l.filter (·.topic == t)).map (·.toTimed.val)) :=
-    run_field hp (by simp)
-  rw [run_joined old, on_items hn, h, List.filter_append, List.map_append]
+  refine (run_fields hp).trans (congrArg (Val.con 0) ((run_each ts _).trans (List.map_congr_left fun t _ => ?_)))
+  have old := run_fieldVar (e := e) (Ty.bags_at ts t) (xs := (List.finRange ts.length).map fun t =>
+    .bag ((l.filter (·.topic == t)).map (·.toTimed.val))) (x := .bag ((l.filter (·.topic == t)).map (·.toTimed.val))) (by simp)
+  rw [run_joined old, List.flatMap_map,
+    funext fun x => congrArg Val.items (run_ren (follows_skip _) x), on_items hn, h, List.filter_append, List.map_append]
   congr 2
   rw [List.filter_map, List.map_map]; rfl
 
@@ -250,7 +251,7 @@ structure Did.Means (d : Did s ctx) (e : Env Run ctx) (v : View ts) (a : Act s) 
 
 variable {d : Did s ctx} {v : View ts} {a : Act s}
 
-theorem Did.Means.data (h : d.Means e v a) : run d.data e = (a.own v).data := by
+theorem Did.Means.nextData (h : d.Means e v a) : run d.nextData e = (a.own v).data := by
   have : ∀ (es : List (Term ctx s.event)) (x : Term ctx s.data) (y : Val), run x e = y →
       run (es.foldl (fun x e => s.apply.appAt (Term.args2 x e) (.there .here) Term.v0) x) e =
         (es.map (run · e)).foldl (fun d e => run s.apply (d, e, ())) y := by
@@ -337,8 +338,8 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
   | timer => simp only [harr]; exact was
 
 /-- **What the rules of the service are given after the act.** -/
-theorem Did.Means.own (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)
-    (can : a.can v = true) (fits : Fits s v) : run d.own e = (after v (.own a)).ownPast := by
+theorem Did.Means.nextOwn (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)
+    (can : a.can v = true) (fits : Fits s v) : run d.nextOwn e = (after v (.own a)).ownPast := by
   have hev : ∀ es : List (Term ctx s.event), run (es.foldr (fun x acc => Term.op (.bagInsert (.timed s.event))
       (Term.args2 acc (Term.rcd (Term.args2 x d.clock.now)))) (Term.field 2 d.st)) e =
         .bag (es.map (fun x => (Timed.mk (run x e) v.now).val) ++ v.events.map (·.val)) := by
@@ -355,11 +356,36 @@ theorem Did.Means.own (h : d.Means e v a) (known : ∀ k, v.heard.contains k = t
 
 /-! ## The goals -/
 
-theorem Did.Means.always (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)
-    (can : a.can v = true) (fits : Fits s v) {r : Rule [s.data, .ownPast ts s.event]} :
+/-- What the terms of a finished act stand for. -/
+structure Done.Means (d : Done s ctx) (e : Env Run ctx) (v : View ts) (a : Act s) : Prop extends d.toDid.Means e v a where
+  data : run d.data e = (a.own v).data
+  own : run d.own e = (after v (.own a)).ownPast
+
+theorem Did.Means.done (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)
+    (can : a.can v = true) (fits : Fits s v) : d.done.Means (run d.nextData e, run d.nextOwn e, e) v a :=
+  have past : Follows (fun v => .there (.there v)) e (run d.nextData e, run d.nextOwn e, e) := fun _ => rfl
+  { st := (run_ren past _).trans h.st
+    clock := h.clock.ren past
+    arrives := by
+      have := h.arrives
+      cases a with
+      | arrival j key =>
+        obtain ⟨y, hy, h1, h2, h3⟩ := this
+        exact ⟨_, congrArg (Option.map _) hy, h1, (run_ren past _).trans h2, (run_ren past _).trans h3⟩
+      | command => exact congrArg (Option.map _) this
+      | timer => exact congrArg (Option.map _) this
+    events := by
+      rw [← h.events]
+      change (d.events.map _).map _ = _
+      rw [List.map_map]
+      exact List.map_congr_left fun x _ => run_ren past x
+    data := h.nextData
+    own := h.nextOwn known can fits }
+
+theorem Done.Means.always {d : Done s ctx} (h : d.Means e v a) {r : Rule [s.data, .ownPast ts s.event]} :
     (d.always r).Is e ↔ holds r.holds ((after v (.own a)).data, (after v (.own a)).ownPast, ()) = true := by
   refine is_app.trans (iff_of_eq (congrArg (fun x => (run r.holds x).toBool = true) ?_))
-  exact congr (congrArg _ h.data) (congrArg (·, ()) (h.own known can fits))
+  exact congr (congrArg _ h.data) (congrArg (·, ()) h.own)
 
 /-- Taking one out of what leaves. -/
 private theorem leaving_split {sh : Shared ts} {ms : List (ts.One × Val)} {x : Entry ts} (h : x ∈ sh.leaving ms) :
@@ -628,11 +654,11 @@ theorem dueRow_mem {data event : Ty} {t : Timer data event} {dv key : Val} {r : 
 
 private theorem is_was {t : Timer s.data s.event} {data : Term ctx s.data} {key : Term ctx t.key}
     {time : Term ctx .instant} {dv k : Val} {n : Int} (he : EnvHas e) (hd : run data e = dv)
-    (hk : run key e = k) (ht : run time e = .n n) (h : (Did.goesOn.was t data key time).Is e) :
+    (hk : run key e = k) (ht : run time e = .n n) (h : (Done.goesOn.was t data key time).Is e) :
     (dueRow t dv k).any (·.time == n) = true := by
   have hdv : Val.Has s.data dv := hd ▸ run_has _ he
   have rows := table_rows t hdv
-  unfold Did.goesOn.was at h
+  unfold Done.goesOn.was at h
   rw [dite_eq_left rows.simple] at h
   have hr : run (t.rows.app (Term.args1 data)) e = run t.rows (dv, ()) :=
     run_app.trans (congrArg (fun x => run t.rows (x, ())) hd)
@@ -665,13 +691,13 @@ private theorem is_was {t : Timer s.data s.event} {data : Term ctx s.data} {key 
       rw [dueRow_of hdv hmem hn]
       simp [h]
 
-private theorem Did.Means.data_has (h : d.Means e v a) (he : EnvHas e) :
+private theorem Done.Means.data_has {d : Done s ctx} (h : d.Means e v a) (he : EnvHas e) :
     Val.Has s.data (after v (.own a)).data := by
   have := run_has d.data he
   change Val.Has s.data (a.own v).data
   rw [← h.data]; exact this
 
-theorem Did.Means.goesOn (h : d.Means e v a) (he : EnvHas e) {f : Fin s.timers.length}
+theorem Done.Means.goesOn {d : Done s ctx} (h : d.Means e v a) (he : EnvHas e) {f : Fin s.timers.length}
     {key : Term ctx s.timers[f].key} {value : Term ctx s.timers[f].value} {k : Val} {r : Due}
     (hr : dueRow s.timers[f] v.data k = some r) (hd : Val.Has s.data v.data)
     (hk : run key e = r.key) (hv : run value e = r.value) (hg : (d.goesOn f key value).Is e) :
@@ -680,7 +706,7 @@ theorem Did.Means.goesOn (h : d.Means e v a) (he : EnvHas e) {f : Fin s.timers.l
   unfold Meaning.goesOn
   rw [hr]
   simp only [Option.all_some, List.all_eq_true, List.mem_finRange, forall_const]
-  unfold Did.goesOn at hg
+  unfold Done.goesOn at hg
   have hg := (is_ifSome he).1 hg
   rw [show run (s.timers[f].due.app (Term.args1 value)) e = run s.timers[f].due (r.value, ()) from
     run_app.trans (by change run s.timers[f].due (run value e, ()) = _; rw [hv]), hdue] at hg
@@ -711,7 +737,7 @@ theorem Did.Means.goesOn (h : d.Means e v a) (he : EnvHas e) {f : Fin s.timers.l
   · by_cases hj : j = f
     · subst hj
       have hne : ¬ Val.eqvAt s.timers[j].key r.key k' = true := by
-        simp only [Did.goesOn.notFired, ↓reduceDIte] at one
+        simp only [Done.goesOn.notFired, ↓reduceDIte] at one
         have := is_not.1 one
         have := fun h => this (is_same.2 h)
         have hk : run ((key.wk2 (u := s.timers[j].value) (w := .instant)).wk2 (u := .instant) (w := s.timers[j].key))

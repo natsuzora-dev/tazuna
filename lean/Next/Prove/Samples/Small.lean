@@ -27,8 +27,8 @@ private def nothing : Service [] :=
 
 private def q (name : String) (must : Must) (us : Unknowns) (premises : List (Term us.tys .bool))
     (goal : Term us.tys .bool) : Case :=
-  ⟨name, must, { cause := .step nothing [] .clock, rule := ⟨.service 0, .always name⟩, later := fun _ => goal
-                 setup := { us, given := .mk fun _ => Questions.inEveryRun premises } }⟩
+  ⟨name, must, { cause := .step nothing [] .clock, rule := ⟨.service 0, .always name⟩, claim := .of fun _ => goal
+                 setup := { us, given := fun _ => Questions.inEveryRun premises } }⟩
 
 variable {ctx : List Ty}
 

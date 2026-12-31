@@ -11,7 +11,7 @@ namespace Tazuna.Prove
 open Tazuna.Core Tazuna.Ask Tazuna.Plain
 
 /-- A state that breaks the question. -/
-def BreakingState (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) := { e : Env Run us.tys // Breaks us ps g e }
+def BreakingState (us : Unknowns) (breaks : Env Run us.tys → Bool) := { e : Env Run us.tys // Breaks us breaks e }
 
 /-! ## Changes to a state -/
 
@@ -84,11 +84,16 @@ where
 def unknown (name : String) (us : Unknowns) (e : Env Run us.tys) : Option Val :=
   (partsOf (fun n _ v => if n == name then [v] else []) us e).head?
 
-/-- The bags of what was sent, one for each topic. -/
-def bagsOf (us : Unknowns) (e : Env Run us.tys) : List (List Val) :=
-  match (unknown "sent" us e).or ((unknown "state" us e).bind fun | .con _ [_, sent, _] => some sent | _ => none) with
+private def bagsIn : Option Val → List (List Val)
   | some (.con _ bags) => bags.map (·.items)
   | _ => []
+
+/-- The bags of what was sent, one for each topic. -/
+def bagsOf (us : Unknowns) (e : Env Run us.tys) : List (List Val) :=
+  bagsIn ((unknown "sent" us e).or ((unknown "state" us e).bind fun | .con _ [_, sent, _] => some sent | _ => none))
+
+/-- The bags of what a party says now. -/
+def saidOf (us : Unknowns) (e : Env Run us.tys) : List (List Val) := bagsIn (unknown "said" us e)
 
 private def sorted (xs : List Int) : List Int := (xs.eraseDups).mergeSort fun a b => a ≤ b
 
@@ -96,7 +101,7 @@ private def rank (xs : List Int) (x : Int) : Int := (xs.findIdx (· == x) : Nat)
 
 /-- The steps and the places in them counted from `least` on. The ids of this step are made of its number. -/
 private def counted (least : Int) (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
-  let entries := (bagsOf us e).flatten
+  let entries := (bagsOf us e ++ saidOf us e).flatten
   let place : Val → Option (Int × Int) := fun | .con _ [_, _, .n s, .n i, _] => some (s, i) | _ => none
   let places := entries.filterMap place
   let step := (unknown "step" us e).elim 0 Val.toInt
@@ -191,17 +196,17 @@ where
     | .s a, .s b => a.1 == b.1
     | _, _ => false
 
-variable {us : Unknowns} {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
+variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
 
-private def tried (e : Env Run us.tys) : Option (BreakingState us ps g) := (breaks? us (.ofList us ps) g e).map fun h => ⟨e, h.down⟩
+private def tried (e : Env Run us.tys) : Option (BreakingState us breaks) := (breaks? us breaks e).map fun h => ⟨e, h.down⟩
 
 /-- The first of these that still breaks it. -/
-private def step (tries : Tries us) (e : BreakingState us ps g) : Option (BreakingState us ps g) := (tries e.1).findSome? tried
+private def step (tries : Tries us) (e : BreakingState us breaks) : Option (BreakingState us breaks) := (tries e.1).findSome? tried
 
-private def orSame (f : Env Run us.tys → Env Run us.tys) (e : BreakingState us ps g) : BreakingState us ps g := (tried (f e.1)).elim e id
+private def orSame (f : Env Run us.tys → Env Run us.tys) (e : BreakingState us breaks) : BreakingState us breaks := (tried (f e.1)).elim e id
 
 /-- As long as there is one, and whether there was. -/
-private def often (tries : Tries us) : Nat → BreakingState us ps g → BreakingState us ps g × Bool
+private def often (tries : Tries us) : Nat → BreakingState us breaks → BreakingState us breaks × Bool
   | 0, e => (e, false)
   | n + 1, e => (step tries e).elim (e, false) fun e => ((often tries n e).1, true)
 
@@ -216,7 +221,7 @@ private def fromOutside (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
     | i => i) us e
 
 /-- The state as small as these tries make it. Their number is bounded by how much there is in it. -/
-def small (e : BreakingState us ps g) : BreakingState us ps g := Id.run do
+def small (e : BreakingState us breaks) : BreakingState us breaks := Id.run do
   let counting : Int := 1000000000
   let mut e := orSame (counted counting us) (orSame (fromOutside us) e)
   for _ in [0:8] do

@@ -59,15 +59,42 @@ theorem Follows.comp {a b c : List Ty} {r : Ren a b} {q : Ren b c} {x : Env Run 
 
 /-! ## One goal at the leaf that a run comes to -/
 
-private theorem mem_sharing {leaf : List Ty → Type} {a : Input s leaf} {labels : List Gleam.Str} {around : Around ts}
-    {plain : { ps : Thunk _ // ps.get = a.known around labels none }} {extra : Option Ty} {p}
-    (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
-  (a.sharing around labels plain extra).2 ▸ h
+/-- Where a run comes to the leaf, what is claimed there is the goal, of the values that it has there. -/
+private theorem Input.holds_at {leaf : List Ty → Type} (a : Input s leaf) (g : Goal s a.unknown) {n : Nat} {l}
+    (reached : reach a.moves a.tree Ren.front (Ren.skip [s.data, a.arg, .step])
+      (a.root g.extra).values (a.root g.extra).shapes n = some l)
+    {e : Env Run (with_ s g.extra a.unknown).tys} {e' : Env Run l.ctx} (here : l.values e = some e')
+    {events} (hev : a.events l.leaf = some events)
+    (h : (g.claim (a.outcomeOf n (.mk fun _ => a.outcome (a.root none) n) g.extra)).holds e = true) :
+    (g.says (fun v => .there (.there (l.sees v))) (a.did l.sees events).done).Is
+      (ctx := After s l.ctx) (run (a.did l.sees events).nextData e', run (a.did l.sees events).nextOwn e', e') := by
+  have same : ∀ extra, (a.outcomeOf n (.mk fun _ => a.outcome (a.root none) n) extra).get = a.outcome (a.root extra) n
+    | none => rfl
+    | some _ => rfl
+  unfold Goal.claim Place.claim at h
+  dsimp only at h
+  rw [same] at h
+  unfold Input.outcome at h
+  split at h
+  · rename_i h'
+    dsimp only at h'
+    split at h'
+    · rename_i h''; cases h''.symm.trans reached
+    · rename_i h''; cases h''.symm.trans reached
+      rw [hev] at h'; cases h'
+  · rename_i h'
+    dsimp only at h'
+    split at h'
+    · cases h'
+    · rename_i h''; cases h''.symm.trans reached
+      rw [hev] at h'; cases h'
+      change Option.all _ (Option.map _ (l.values e)) = true at h
+      rw [here] at h; exact h
 
 /-- What a true question says of the act that happens: some terms stand for it, and of them the goal holds. -/
 def Answers (v : View ts) (a : Act s) {x : String × Ty} (xv : Val) (g : Goal s x) : Prop :=
   ∀ f : Env Run (frontTys g.extra), EnvHas f → ∃ (ctx : List Ty) (e : Env Run ctx)
-    (q : Ren (with_ s g.extra x).tys ctx) (d : Did s ctx), EnvHas e ∧
+    (q : Ren (with_ s g.extra x).tys ctx) (d : Done s ctx), EnvHas e ∧
       Follows q (fullEnv (s := s) (x := x) g.extra f (actEnv x xv v)) e ∧ d.Means e v a ∧ (g.says q d).Is e
 
 /-- The arrival that an input tells of is the one of the act. -/
@@ -79,7 +106,7 @@ def Arrives (v : View ts) (a : Act s) {x : String × Ty} (xv : Val)
 
 theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels} {g : Goal s i.unknown}
     (hg : g ∈ i.goals) {stated} (shown : AllTrue kept (i.questions around what labels stated) g.target)
-    (known : Known kept s around v) {a : Act s} {xv : Val} (hx : Val.Has i.unknown.2 xv)
+    (known : Known kept s around v) {a : Act s} (can : a.can v = true) {xv : Val} (hx : Val.Has i.unknown.2 xv)
     (given : ∀ p, p ∈ i.premises → p.of kept → p.says.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
     /- the events of the leaf, wherever it stands, are those of the act -/
     (events : ∀ {c c' : List Ty} (l : leaf c) (r : Ren c c') (e : Env Run c) (e' : Env Run c'), Follows r e e' →
@@ -104,9 +131,9 @@ theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels}
   obtain ⟨es, hes, hev⟩ := events c.x c.r' c.env c.env' c.follows fun f => c.term f
   have has : (ofLeaves (fun l => (i.events l).isSome) i.tree)[c.number]? = some true := by
     rw [c.stands, ← i.refuses c.r' c.x, hes]; rfl
-  have q := shown _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c.number, mem_leavesWhere has, rfl⟩⟩) rfl
+  have q := shown _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨_, List.mem_map.2 ⟨c.number, mem_leavesWhere has, rfl⟩, rfl⟩⟩) rfl
     (fullEnv g.extra f (actEnv i.unknown xv v)) h1 fun p hp hk => by
-      replace hp := mem_sharing hp
+      replace hp : p ∈ i.own around labels g.extra ++ stated.facts.get.map fun p => p.ren (inFront s i.unknown g.extra) := hp
       refine (is_iff h1).1 ?_
       rcases List.mem_append.1 hp with hp | hp
       · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
@@ -117,25 +144,22 @@ theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels}
       · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
         have inside : Follows (inFront s i.unknown g.extra) (baseEnv (s := s) v)
             (fullEnv (s := s) (x := i.unknown) g.extra f (actEnv i.unknown xv v)) := fun w => follow (.there w)
-        exact (is_ren inside).2 (facts_true known (baseEnv_has known.fits) rfl base_at p hm hk)
-  change run (i.at_ g (· == c.number)) _ = _ at q
-  have q := (is_iff h1).2 q
-  unfold Term.Is Input.at_ at q
-  rw [run_give] at q
-  change (run _ (Env.append (evalArgs (V := Run) args () _) _)).toBool = true at q
-  rw [hargs, c.goal] at q
-  simp only [BEq.rfl, ↓reduceIte] at q
-  rw [hes] at q
+        exact (is_ren inside).2 (facts_true known (baseEnv_has known.fits) rfl base_at p (stated.same ▸ hm) hk)
+  obtain ⟨values, shapes, reached, here⟩ := c.reached (i.root g.extra).values (i.root g.extra).shapes
+    (congrArg (fun x => some (Env.append x _)) hargs)
   have both : Follows (fun w => c.q' (r w)) (actEnv (s := s) i.unknown xv v) c.env' := Follows.comp follow c.sees
-  refine ⟨c.c', c.env', c.q', _, c.has', c.sees, ?_, q⟩
-  refine ⟨(run_ren both _).trans state_run, clock_at.ren both, ?_, hev⟩
-  unfold Arrives at harr
-  cases a with
-  | arrival j key =>
-    obtain ⟨y, hy, h1, h2, h3⟩ := harr
-    exact ⟨_, congrArg (Option.map _) hy, h1, (run_ren both _).trans h2, (run_ren both _).trans h3⟩
-  | command => exact congrArg (Option.map _) harr
-  | timer => exact congrArg (Option.map _) harr
+  have means : (i.did c.q' es).Means c.env' v a :=
+    { st := (run_ren both _).trans state_run, clock := clock_at.ren both, events := hev
+      arrives := by
+        unfold Arrives at harr
+        cases a with
+        | arrival j key =>
+          obtain ⟨y, hy, h1, h2, h3⟩ := harr
+          exact ⟨_, congrArg (Option.map _) hy, h1, (run_ren both _).trans h2, (run_ren both _).trans h3⟩
+        | command => exact congrArg (Option.map _) harr
+        | timer => exact congrArg (Option.map _) harr }
+  exact ⟨After s c.c', _, fun v => .there (.there (c.q' v)), _, ⟨run_has _ c.has', run_has _ c.has', c.has'⟩, c.sees,
+    means.done known.heard can known.fits, i.holds_at g reached here hes q⟩
 
 /-! ## The rules of every act -/
 
@@ -155,7 +179,7 @@ theorem goals_hold {a : Act s} {x : String × Ty} {xv : Val} {t : Target} (known
       obtain ⟨r, hr, hf, rfl⟩ := mem_fail.1 hn
       obtain ⟨ctx, e, q, d, he, _, hm, hs⟩ := answers _ (List.mem_append_left _ (List.mem_append_left _
         (List.mem_map.2 ⟨r, hr, rfl⟩))) rfl PUnit.unit trivial
-      exact absurd ((hm.always known.heard hc known.fits).1 hs) (by simp [hf])
+      exact absurd (hm.always.1 hs) (by simp [hf])
     · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 ht
       obtain ⟨hi, hl⟩ := List.mem_filter.1 hi
       cases hlate : i.lateBy with
@@ -184,13 +208,13 @@ theorem goals_hold {a : Act s} {x : String × Ty} {xv : Val} {t : Target} (known
         ⟨.promise (ts.get o.topic).name r.name, none, fun _ d => d.promise r none⟩
         (List.mem_append_right _ (List.mem_flatMap.2 ⟨o, ho, List.mem_map.2 ⟨r, hr, by simp only [few, ↓reduceIte]⟩⟩))
         rfl PUnit.unit trivial
-      exact absurd' (single.keeps he hm (split := none) nofun hs)
+      exact absurd' (single.keeps he hm.toMeans (split := none) nofun hs)
     · obtain ⟨ctx, e, q, d, he, hq, hm, hs⟩ := answers
         ⟨.promise (ts.get o.topic).name r.name, some (ts.message o.topic), fun q d => d.promise r
           (some (.var (q .here), .var (q (.there .here)), .var (q (.there (.there .here)))))⟩
         (List.mem_append_right _ (List.mem_flatMap.2 ⟨o, ho, List.mem_map.2 ⟨r, hr, by simp only [few]; rfl⟩⟩))
         rfl (single.one, .bag single.before, .bag single.after, PUnit.unit) ⟨typed.1, typed.2.1, typed.2.2, trivial⟩
-      exact absurd' (single.keeps he hm (split := some _) (fun y hy => by
+      exact absurd' (single.keeps he hm.toMeans (split := some _) (fun y hy => by
         cases hy; exact ⟨hq .here, hq (.there .here), hq (.there (.there .here))⟩) hs)
 
 end Tazuna.Questions

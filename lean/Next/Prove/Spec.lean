@@ -12,12 +12,12 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Questions
 variable {spec : Spec}
 
 theorem Proved.is_true {q : Questions.Question} (hn : q.us.Named) (h : Proved q) : q.True :=
-  q.true_iff.2 (h.runs_true hn)
+  q.true_iff.2 (h.none_breaks hn)
 
 /-- A question that ended as `open` is not true: the state shown is one with all that is given, and there the
 rule does not hold after the move. -/
-theorem open_not_true {q : Questions.Question} {e : Env Run q.us.tys} (h : Breaks q.us q.given q.goal e) :
-    ¬ q.True := fun ht => h.not_true (q.true_iff.1 ht)
+theorem open_not_true {q : Questions.Question} {e : Env Run q.us.tys} (h : Breaks q.us q.breaks e) :
+    ¬ q.True := fun ht => by have := q.true_iff.1 ht e h.1; rw [h.2] at this; cases this
 
 /-! ## The cells are what the rounds say -/
 
@@ -37,7 +37,8 @@ private theorem answer_ok {c : Cell} {left : List RuleOf} {a : Answered} (ha : a
   · rename_i how
     intro l hl
     obtain rfl : left = l := State.proved.inj hl
-    exact hq ▸ ha (by rw [how])
+    have h : Proved (c.asked left) := hq ▸ ha (by rw [how])
+    unfold Cell.asked at h ⊢; split at h <;> rename_i hl <;> simp only [hl] at h ⊢ <;> exact h
   · exact hc
 
 /-- After the first answers. -/
@@ -155,18 +156,20 @@ private theorem reach_closed {takes : RuleOf → List RuleOf} {open_ bad : List 
 /-- What such a cell says: its question is true of these rules, where all are that its proof is given. -/
 private theorem cell_true {c : Cell} (hn : c.q.us.Named) {left : List RuleOf} (hs : c.state = .proved left)
     (hp : Proved (c.asked left)) {these : RuleOf → Prop} (sub : ∀ r, r ∈ c.takes → these r) : c.q.TrueOf these := by
-  have sub : ∀ r, r ∈ (c.asked left).premises.filterMap (·.rule) → these r := fun r hr => sub r (by
-    unfold Cell.takes; rw [hs]; exact List.mem_eraseDups.2 hr)
-  have is : c.asked left = c.q ∨ c.asked left = c.q.without left.contains := by
-    unfold Cell.asked; split <;> simp
+  have sub : ∀ p, p ∈ (c.asked left).premises → ∀ r, p.rule = some r → these r := fun p hm r hr => sub r (by
+    unfold Cell.takes; rw [hs]; exact (c.asked left).setup.written.rules.get.2 p hm r hr)
+  have is : ∃ l, c.asked left = { c.q with lead := l } ∨ c.asked left = { c.q.without left.contains with lead := l } := by
+    unfold Cell.asked; split
+    · exact ⟨_, .inl rfl⟩
+    · exact ⟨_, .inr rfl⟩
   revert hp sub
   generalize c.asked left = q at is
-  rcases is with rfl | rfl
+  obtain ⟨l, rfl | rfl⟩ := is
   · exact fun hp sub e he hg => hp.is_true hn e he fun p hm => hg p hm fun r hr =>
-      sub r (List.mem_filterMap.2 ⟨p, hm, hr⟩)
+      sub p hm r hr
   · exact fun hp sub e he hg => (Proved.is_true (q := c.q.without left.contains) hn hp) e he fun p hm =>
       hg p (List.mem_filter.1 hm).1 fun r hr =>
-      sub r (List.mem_filterMap.2 ⟨p, hm, hr⟩)
+      sub p hm r hr
 
 private theorem all_named {q : Questions.Question} (h : q ∈ allOf spec) : q.us.Named := by
   rcases List.mem_append.1 h with h | h

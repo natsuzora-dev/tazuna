@@ -6,47 +6,45 @@ namespace Tazuna.Prove
 
 open Tazuna.Core Tazuna.Smt Tazuna.Ask
 
-variable {us : Unknowns} {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
+variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
 
-/-- **A proof**: all that is given and that the goal does not hold, with whatever was picked, and a glance shows
-that it cannot all be true, or no model satisfies the script. -/
-def Proof (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : Prop :=
-  ∃ said : Said (All (us.question ps g)), said.clash = true ∨ Unsat said.script
+/-- **A proof**: what holds wherever a state breaks what is asked, with whatever was picked, and a glance shows that
+it cannot all be true, or no model satisfies the script. -/
+def Proof (us : Unknowns) (breaks : Env Run us.tys → Bool) : Prop :=
+  ∃ said : Said (us.question breaks), said.clash = true ∨ Unsat said.script
 
-/-- Where there is one, the question is true: on every state, of values of the unknowns' types, on which the
-premises run to true, so does the goal. -/
-theorem Proof.runs_true (hn : us.Named) : Proof us ps g → ∀ e : Env Run us.tys, EnvHas e →
-    (∀ p, p ∈ ps → run p e = .b true) → run g e = .b true
-  | ⟨_, .inl h⟩ => none_runs_true hn (Said.clash_sound h)
-  | ⟨s, .inr h⟩ => unsat_runs_true hn s h
+/-- Where there is one, no state breaks it, of values of the unknowns' types. -/
+theorem Proof.none_breaks (hn : us.Named) : Proof us breaks → ∀ e : Env Run us.tys, EnvHas e → breaks e = false
+  | ⟨_, .inl h⟩ => Ask.none_breaks hn (Said.clash_sound h)
+  | ⟨s, .inr h⟩ => unsat_none_breaks hn s h
+
+private theorem proof_of_settle {said : Said (us.question breaks)} {cost cost' : Cost}
+    (otherwise : Unit → Talk (Outcome us breaks × Cost)) (h : (settle said cost otherwise).Gives (.proved, cost')) :
+    Proof us breaks ∨ (otherwise ()).Gives (.proved, cost') := by
+  unfold settle at h
+  split at h
+  · exact .inr h
+  · obtain ⟨yes, hu, h⟩ := h
+    cases yes with
+    | false => exact .inr h
+    | true => exact .inl ⟨_, .inr (hu rfl)⟩
+
+private theorem proof_of_looked {limits : Limits} {cost : Cost} {said : Said (us.question breaks)}
+    (h : (looked limits us breaks said).Gives (.proved, cost)) : Proof us breaks := by
+  obtain ⟨end_, _, h⟩ := Talk.gives_bind h
+  have no {how : NoProof us breaks} {c : Cost} (h : (Outcome.noProof how, c) = (Outcome.proved, cost)) : False := nomatch h
+  split at h
+  · exact (no h).elim
+  · exact (proof_of_settle _ h).elim id fun h => (no h).elim
 
 /-- **`proved` is a proof**, where the solver says `unsat` only of a script that no model satisfies. -/
-theorem proof_of_proved {limits : Limits} {test : Test us ps} {cost : Cost} {said : Said (All (us.question ps g))}
-    (h : (prove limits us test g said).Gives (.proved, cost)) : Proof us ps g := by
+theorem proof_of_proved {limits : Limits} {cost : Cost} {said : Said (us.question breaks)} {led : Bool}
+    (h : (prove limits us breaks said led).Gives (.proved, cost)) : Proof us breaks := by
   unfold prove at h
   split at h
   · rename_i hc; exact ⟨said, .inl hc⟩
-  obtain ⟨end_, _, h⟩ := Talk.gives_bind h
-  revert h
-  split
-  · exact fun h => by cases h
-  · dsimp only
-    split
-    · exact fun h => by cases h
-    · rintro ⟨yes, hu, h⟩
-      cases yes
-      · cases h
-      · exact ⟨_, .inr (hu rfl)⟩
-
-/-- **`open` is a counterexample**: the goal does not follow from the premises. -/
-theorem Breaks.not_true {e : Env Run us.tys} (h : Breaks us ps g e) :
-    ¬ ∀ e : Env Run us.tys, EnvHas e → (∀ p, p ∈ ps → run p e = .b true) → run g e = .b true :=
-  fun all => by
-    have hp := fun p hm => (h.2.1 p hm : (run p e).toBool = true)
-    have : run g e = .b true := all e h.1 fun p hm => by
-      have := hp p hm
-      cases hv : run p e <;> simp_all [Val.toBool]
-    have hg := h.2.2
-    rw [this] at hg; cases hg
+  · split at h
+    · exact (proof_of_settle _ h).elim id proof_of_looked
+    · exact proof_of_looked h
 
 end Tazuna.Prove
