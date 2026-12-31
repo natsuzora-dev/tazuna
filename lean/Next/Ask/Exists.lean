@@ -89,38 +89,53 @@ end
 variable {I : Interp} {w : World}
 
 /-- Below a site, given the values of its arguments, each symbol holds what `h` says of the rest of
-the way, where that is of the symbol's sort. -/
-def Below (I : Interp) (name : String) (vals : List SVal)
-    (h : List (List Char) → List SVal → SVal) : Prop :=
-  ∀ (path : List (List Char)) (full : String) (dom : List Srt) (cod : Srt) (more : List SVal),
-    (∀ p, p ∈ path → noDot p) → full.toList = name.toList ++ dotted path →
-    SVal.Has I.sig (h path more) cod → I.app ⟨full, dom, cod⟩ (vals ++ more) = h path more
+the way, where that is of the symbol's sort; and which keys a table holds, where those are few. -/
+structure Below (I : Interp) (name : String) (vals : List SVal)
+    (h : List (List Char) → List SVal → SVal) : Prop where
+  value : ∀ (path : List (List Char)) (full : String) (dom : List Srt) (cod : Srt)
+    (more : List SVal), (∀ p, p ∈ path → noDot p) → full.toList = name.toList ++ dotted path →
+    (h path more).Has cod → I.app (.fn full dom cod) (vals ++ more) = h path more
+  keys : ∀ (path : List (List Char)) (full : String) (outer : List Srt) (key : Srt)
+    (more : List SVal) (x : SVal), (∀ p, p ∈ path → noDot p) →
+    full.toList = name.toList ++ dotted path → (h path (more ++ [x])).Has .bool →
+    (Few fun v => (h path (more ++ [v])).toBool = true) →
+    I.app (.keys full outer key) (vals ++ more ++ [x]) = h path (more ++ [x])
 
 theorem Below.step {name : String} {vals ys : List SVal} {h g : List (List Char) → List SVal → SVal}
     (hb : Below I name vals h) (p : String) (hp : noDot p.toList)
     (hg : ∀ path more, h (p.toList :: path) (ys ++ more) = g path more) :
     Below I (name ++ "." ++ p) (vals ++ ys) g := by
-  intro path full dom cod more hn hf hh
-  have := hb (p.toList :: path) full dom cod (ys ++ more)
-    (fun q hq => (List.mem_cons.1 hq).elim (fun e => e ▸ hp) (hn q))
-    (by rw [hf]; simp [String.toList_append, dotted]) (by rw [hg]; exact hh)
-  rwa [hg, ← List.append_assoc] at this
+  have hn : ∀ {path : List (List Char)}, (∀ q, q ∈ path → noDot q) →
+      ∀ q, q ∈ p.toList :: path → noDot q := fun hn q hq =>
+    (List.mem_cons.1 hq).elim (fun e => e ▸ hp) (hn q)
+  have hf : ∀ {path : List (List Char)} {full : String},
+      full.toList = (name ++ "." ++ p).toList ++ dotted path →
+      full.toList = name.toList ++ dotted (p.toList :: path) := fun hf => by
+    rw [hf]; simp [String.toList_append, dotted]
+  constructor
+  · intro path full dom cod more h₁ h₂ hh
+    have := hb.value _ full dom cod (ys ++ more) (hn h₁) (hf h₂) (by rw [hg]; exact hh)
+    rwa [hg, ← List.append_assoc] at this
+  · intro path full outer key more x h₁ h₂ hh hk
+    simp only [← hg, ← List.append_assoc] at hh hk ⊢
+    rw [List.append_assoc vals ys more]
+    exact hb.keys _ full outer key (ys ++ more) x (hn h₁) (hf h₂) hh hk
 
-theorem Below.value {s : Site} {vals : List SVal} {h : List (List Char) → List SVal → SVal}
+theorem Below.den {s : Site} {vals : List SVal} {h : List (List Char) → List SVal → SVal}
     {srt : Srt} (hb : Below I s.name vals h) (hs : DenL I w s.args vals)
-    (hh : SVal.Has I.sig (h [] []) srt) : Den I w (s.value srt) (h [] []) := by
-  have := hb [] s.name s.srts srt [] (by simp) (by simp [dotted]) hh
+    (hh : SVal.Has (h [] []) srt) : Den I w (s.value srt) (h [] []) := by
+  have := hb.value [] s.name s.srts srt [] (by simp) (by simp [dotted]) hh
   rw [List.append_nil] at this
   exact this ▸ den_at hs
 
 /-- The same one name further on. -/
 theorem Below.part {s : Site} {vals : List SVal} {h : List (List Char) → List SVal → SVal}
     {srt : Srt} (hb : Below I s.name vals h) (hs : DenL I w s.args vals) (p : String)
-    (hp : noDot p.toList) (hh : SVal.Has I.sig (h [p.toList] []) srt) :
+    (hp : noDot p.toList) (hh : SVal.Has (h [p.toList] []) srt) :
     Den I w ((s.part p).value srt) (h [p.toList] []) := by
   have hb := hb.step (ys := []) (g := fun path => h (p.toList :: path)) p hp fun _ _ => rfl
   rw [List.append_nil] at hb
-  exact Below.value (s := s.part p) hb hs hh
+  exact Below.den (s := s.part p) hb hs hh
 
 /-- An entry of an unknown value holds where its place is the one the number tells. -/
 theorem entry_unknown {s : Site} {n j : Nat} {l : String} {fs : Fields} {r : Ctors}
@@ -175,13 +190,13 @@ private theorem not_ctor (i : Nat) : (toString i).toList ≠ "ctor".toList := fu
 mutual
 
 /-- **Where a reading holds a value at a site, `unknown` there stands for it.** -/
-theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {s : Site}
+theorem rel_unknown : ∀ {t : Ty} {w : World} {v : Val} {s : Site}
     {vals : List SVal}, Val.Has t v → DenL I w s.args vals → Below I s.name vals (held t v) →
     Rel I t w v (unknown s t)
   | .atom a, _, _, s, _, hv, hs, hb => by
       rw [unknown]
-      have := hb.value hs (srt := srtOf (.atom a))
-        (by rw [held]; exact toSVal_has hd (simple_atom a) hv)
+      have := hb.den hs (srt := srtOf (.atom a))
+        (by rw [held]; exact toSVal_has (simple_atom a) hv)
       rw [held] at this
       exact rel_opaque.2 this
   | .data dn cs, w, v, s, vals, hv, hs, hb => by
@@ -189,8 +204,8 @@ theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {
       by_cases hsimple : (Ty.data dn cs).simple = true
       · have he : held (.data dn cs) v [] [] = toSVal (.data dn cs) v := by
           unfold held; rw [ite_eq_left hsimple]
-        have := hb.value hs (srt := srtOf (.data dn cs))
-          (by rw [he]; exact toSVal_has hd hsimple hv)
+        have := hb.den hs (srt := srtOf (.data dn cs))
+          (by rw [he]; exact toSVal_has hsimple hv)
         rw [he] at this
         rw [dite_eq_left hsimple]
         exact rel_opaque.2 this
@@ -202,7 +217,7 @@ theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {
         have ht := hb.part hs (srt := .int) "ctor" (dot_word (by decide))
           (by rw [hh, ite_eq_left rfl]; trivial)
         rw [hh, ite_eq_left rfl] at ht
-        refine ⟨k, xs, rfl, relEntries_unknown hd (j := 0) hc hs (by simpa using ht) fun i => ?_⟩
+        refine ⟨k, xs, rfl, relEntries_unknown (j := 0) hc hs (by simpa using ht) fun i => ?_⟩
         have := hb.step (ys := []) (g := heldCtor cs k xs) (toString i) (noDot_toString i)
           fun path as => by rw [hh, ite_eq_right (not_ctor i)]; rfl
         rwa [List.append_nil] at this
@@ -213,7 +228,7 @@ theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {
       refine ⟨xs, rfl, relList_seq ▸ ⟨?_, fun w' x i u hw hi hx => ?_⟩⟩
       · have := hb.part hs (srt := .int) "len" (dot_word (by decide)) (by rw [held]; trivial)
         rw [held] at this; exact this
-      · refine rel_unknown hd (has_list hv u (List.mem_of_getElem? hi))
+      · refine rel_unknown (has_list hv u (List.mem_of_getElem? hi))
           ((hs.mono hw).append (.cons hx .nil)) (hb.step "item" (dot_word (by decide)) ?_)
         intro path as
         rw [List.singleton_append, held]
@@ -225,7 +240,7 @@ theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {
       refine ⟨xs, rfl, relParts_indexed (a := a) ⟨?_, fun w' x i u hw hi hx => ?_⟩⟩
       · have := hb.part hs (srt := .int) "size" (dot_word (by decide)) (by rw [held]; trivial)
         rw [held] at this; exact this
-      · refine rel_unknown hd (has_bag hv u (List.mem_of_getElem? hi))
+      · refine rel_unknown (has_bag hv u (List.mem_of_getElem? hi))
           ((hs.mono hw).append (.cons hx .nil)) (hb.step "item" (dot_word (by decide)) ?_)
         intro path as
         rw [List.singleton_append, held]
@@ -237,22 +252,27 @@ theorem rel_unknown (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {v : Val} {
       rw [unknown]
       refine rel_table ((relTable_iff hrow).2 fun w' x sv hw hx => ?_)
       have hs' := (hs.mono hw).append (.cons hx .nil)
-      have hh := (hb.step (ys := [sv]) (g := fun path as =>
-        held (.table k v) (.tbl rows) ("has".toList :: path) ([sv] ++ as)) "has"
-          (dot_word (by decide)) fun _ _ => rfl).value (s := s.inside "has" (srtOf k) x)
-        (srt := .bool) hs' (by rw [List.singleton_append, held, ite_eq_left rfl]; trivial)
-      rw [List.singleton_append, held, ite_eq_left rfl] at hh
-      simp only [Val.rows] at hh
+      have at_ : ∀ sv, held (.table k v) (.tbl rows) ["has".toList] [sv] =
+          .tf (rowAt k rows sv).isSome := fun sv => by rw [held, ite_eq_left rfl, Val.rows]
+      have hh : Den I w' (s.hasKey (srtOf k) x) (.tf (rowAt k rows sv).isSome) := by
+        have := hb.keys ["has".toList] (s.part "has").name s.srts (srtOf k) [] sv
+          (fun p hp => List.mem_singleton.1 hp ▸ dot_word (s := "has") (by decide)) (by simp [Site.part, String.toList_append, dotted])
+          (by rw [List.nil_append, at_]; trivial) ⟨rows.map (toSVal k ·.1), fun u hu => by
+            simp only [List.nil_append, at_] at hu
+            obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 hu
+            exact List.mem_map.2 ⟨e, mem_of_rowAt he⟩⟩
+        rw [List.nil_append, List.append_nil, at_] at this
+        exact this ▸ den_at hs'
       cases hf : rowAt k rows sv with
       | none => rw [hf] at hh; exact hh
       | some e =>
         rw [hf] at hh
-        refine ⟨hh, rel_unknown hd (hrow.value e (mem_of_rowAt hf).1) hs'
+        refine ⟨hh, rel_unknown (hrow.value e (mem_of_rowAt hf).1) hs'
           (hb.step "at" (dot_word (by decide)) fun path as => ?_)⟩
         rw [List.singleton_append, held, ite_eq_right (by decide)]
         simp only [Val.rows, hf]
 
-theorem relEntries_unknown (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} {k j : Nat}
+theorem relEntries_unknown : ∀ {cs : Ctors} {w : World} {k j : Nat}
     {xs : List Val} {s : Site} {vals : List SVal}, Val.HasCtors cs k xs → DenL I w s.args vals →
     Den I w ((s.part "ctor").value .int) (.num (j + k : Nat)) →
     (∀ i : Nat, Below I (s.part (toString i)).name vals (heldCtor cs k xs)) →
@@ -263,7 +283,7 @@ theorem relEntries_unknown (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} 
       rw [he]
       rw [show (j + 0 == j) = true by simp] at hd'
       rw [Val.HasCtors] at hc
-      refine ⟨hd', relFields_unknown hd (s := s.part (toString j)) hc hs fun i _ => ?_,
+      refine ⟨hd', relFields_unknown (s := s.part (toString j)) hc hs fun i _ => ?_,
         noEntry_unknown ht (by omega)⟩
       have := (hb j).step (ys := []) (g := fun path => heldFields fs 0 xs ((toString i).toList :: path))
         (toString i) (noDot_toString i) fun _ _ => by rw [heldCtor]; rfl
@@ -274,13 +294,13 @@ theorem relEntries_unknown (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} 
         subst h; simp [Val.HasCtors] at hc
       rw [he]
       rw [show (j + (k + 1) == j) = false from beq_eq_false_iff_ne.2 (by omega)] at hd'
-      refine ⟨hd', relEntries_unknown hd hc hs
+      refine ⟨hd', relEntries_unknown hc hs
         (by rwa [show j + 1 + k = j + (k + 1) by omega]) fun i => ?_⟩
       have := hb i
       rwa [show heldCtor (.cons l fs r) (k + 1) xs = heldCtor r k xs by
         funext path as; rw [heldCtor]] at this
 
-theorem relFields_unknown (hd : Declared I.sig) : ∀ {fs : Fields} {w : World} {j : Nat}
+theorem relFields_unknown : ∀ {fs : Fields} {w : World} {j : Nat}
     {xs : List Val} {s : Site} {vals : List SVal}, Val.HasFields fs xs → DenL I w s.args vals →
     (∀ i : Nat, j ≤ i → Below I (s.part (toString i)).name vals
       (fun path => heldFields fs j xs ((toString i).toList :: path))) →
@@ -291,7 +311,7 @@ theorem relFields_unknown (hd : Declared I.sig) : ∀ {fs : Fields} {w : World} 
   | .cons l t r, w, j, x :: xs, s, vals, h, hs, hb => by
       rw [Val.HasFields] at h
       rw [unknownFields]
-      refine ⟨rel_unknown hd (s := s.part (toString j)) h.1 hs ?_, relFields_unknown hd h.2 hs fun i hi => ?_⟩
+      refine ⟨rel_unknown (s := s.part (toString j)) h.1 hs ?_, relFields_unknown h.2 hs fun i hi => ?_⟩
       · have := hb j (Nat.le_refl _)
         rwa [show (fun path => heldFields (.cons l t r) j (x :: xs) ((toString j).toList :: path)) =
           held t x by funext path as; rw [heldFields, ite_eq_left rfl]] at this
@@ -329,29 +349,33 @@ end Unknowns
 
 open Classical in
 /-- The reading in which the unknowns are these values. A symbol asked for at a sort it does not
-hold a value of, as one of a part that is not there may be, is any value of the sort. -/
+hold a value of, as one of a part that is not there may be, is a
+fixed value of the sort. No table holds a key by it that is not among finitely many. -/
 noncomputable def readingOf (us : Unknowns) (e : Env Run us.tys) : Interp where
-  sig := sigOf
-  val y := if h : ∃ v, SVal.Has sigOf v y.srt then h.choose else default
-  app f xs :=
-    let v := us.held e (pieces f.name.toList) xs
-    if SVal.Has sigOf v f.cod then v
-    else if h : ∃ v, SVal.Has sigOf v f.cod then h.choose else default
-  wfVal y h := by simp only [dite_eq_left h]; exact h.choose_spec
-  wfApp f xs h := by
-    dsimp only
-    split
-    · assumption
-    · exact h.choose_spec
+  app
+    | .fn name _ cod, xs =>
+        let v := us.held e (pieces name.toList) xs
+        if v.Has cod then v else cod.junk
+    | .keys name _ _, xs =>
+        let has := fun xs => (us.held e (pieces name.toList) xs).toBool
+        .tf (has xs && decide (Few fun v => has (xs.dropLast ++ [v]) = true))
+  has f xs := by
+    cases f with
+    | fn _ _ cod => dsimp only; split; assumption; exact cod.junk_has
+    | keys _ _ _ => trivial
+  few name _ _ xs := by
+    by_cases h : Few fun v => (us.held e (pieces name.toList) (xs ++ [v])).toBool = true
+    · exact h.imp fun ys hy v hv => hy v (by simp_all [SVal.toBool])
+    · exact ⟨[], fun v hv => by simp_all [SVal.toBool]⟩
 
-theorem envRel_shapes (hd : Declared I.sig) : ∀ {us : Unknowns} {e : Env Run us.tys},
+theorem envRel_shapes : ∀ {us : Unknowns} {e : Env Run us.tys},
     us.Named → EnvHas e →
     (∀ u, u ∈ us → Below I u.1 [] (fun path => us.held e (u.1.toList :: path))) →
     EnvRel I w e us.shapes
   | [], _, _, _, _ => trivial
   | (n, t) :: us, e, hn, he, hb => by
-      refine ⟨rel_unknown hd (s := ⟨n, [], []⟩) he.1 .nil ?_,
-        envRel_shapes hd ⟨(List.nodup_cons.1 hn.1).2, fun u hu => hn.2 u (by simp [hu])⟩ he.2
+      refine ⟨rel_unknown (s := ⟨n, [], []⟩) he.1 .nil ?_,
+        envRel_shapes ⟨(List.nodup_cons.1 hn.1).2, fun u hu => hn.2 u (by simp [hu])⟩ he.2
           fun u hu => ?_⟩
       · have := hb (n, t) (by simp)
         rwa [show (fun path => Unknowns.held ((n, t) :: us) e (n.toList :: path)) = held t e.1 by
@@ -366,13 +390,24 @@ theorem envRel_shapes (hd : Declared I.sig) : ∀ {us : Unknowns} {e : Env Run u
 /-- **Every state has a reading**: for values of any types, each unknown under a name of its own,
 there is one reading in which `unknown` stands for all of them at once. -/
 theorem exists_reading {us : Unknowns} (hn : us.Named) {e : Env Run us.tys} (he : EnvHas e) :
-    ∃ I : Interp, Declared I.sig ∧ ∀ w, EnvRel I w e us.shapes := by
-  refine ⟨readingOf us e, declared_sigOf, fun w => envRel_shapes declared_sigOf hn he ?_⟩
-  intro u hu path full dom cod more hp hf hh
-  have hv : us.held e (pieces full.toList) more = us.held e (u.1.toList :: path) more := by
-    rw [hf, pieces_dotted (hn.2 u hu) hp]
-  simp only [readingOf, List.nil_append]
-  rw [hv]
-  exact ite_eq_left hh
+    ∃ I : Interp, ∀ w, EnvRel I w e us.shapes := by
+  refine ⟨readingOf us e, fun w => envRel_shapes hn he fun u hu => ?_⟩
+  have names : ∀ {path : List (List Char)} {full : String}, (∀ p, p ∈ path → noDot p) →
+      full.toList = u.1.toList ++ dotted path → pieces full.toList = u.1.toList :: path :=
+    fun hp hf => by rw [hf, pieces_dotted (hn.2 u hu) hp]
+  constructor
+  · intro path full dom cod more hp hf hh
+    dsimp only [readingOf]
+    rw [names hp hf, List.nil_append]
+    exact ite_eq_left hh
+  · intro path full outer key more x hp hf hh hk
+    dsimp only [readingOf]
+    rw [names hp hf, List.nil_append, List.dropLast_concat]
+    obtain ⟨b, hb⟩ := SVal.has_bool hh
+    rw [hb]
+    refine congrArg SVal.tf ?_
+    cases b
+    · rfl
+    · exact @decide_eq_true _ (Classical.propDecidable _) hk
 
 end Tazuna.Ask

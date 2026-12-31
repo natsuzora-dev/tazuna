@@ -65,7 +65,7 @@ private theorem where_ {c b : Exp} {x : Bool} (hc : Den I w c (.tf x))
   simpa using den_impS hc hb
 
 private theorem every {s : Srt} {pool : String} {body : Exp}
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) body (.tf true)) :
+    (h : ∀ v, SVal.Has v s → Den I (w.bind v) body (.tf true)) :
     Den I w (allS w.d s pool body) (.tf true) := by
   unfold allS
   split
@@ -116,7 +116,7 @@ theorem facts_true : ∀ {t : Ty} {w : World} {v : Val} {s : Shape t}, Rel I t w
       refine both ?_ (every fun v hv => ?_)
       · have := den_le (den_int 0) h.1
         rwa [show decide ((0 : Int) ≤ xs.length) = true from decide_eq_true (by omega)] at this
-      · obtain ⟨j, rfl⟩ := has_int hv
+      · obtain ⟨j, rfl⟩ := SVal.has_int hv
         have hb := den_bnd (I := I) (w := w) (.num j) .int
         refine where_ (den_inRange (h.1.mono (w.le_bind _)) hb) fun hj => ?_
         rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff] at hj
@@ -164,18 +164,18 @@ theorem unknowns_true {ρ : Asn} : ∀ {us : Unknowns} {e : Env Run us.tys},
 /-- The formula of a condition on the unknowns. -/
 def Unknowns.formula (us : Unknowns) (x : Term us.tys .bool) : Exp := (ask x 0 us.shapes).toExp
 
-/-- In every reading that declares the types, where the facts and the premises hold the goal does.
+/-- In every reading, where the facts and the premises hold the goal does.
 That no reading makes the premises true and the goal false is what a solver answers. -/
 def Valid (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : Prop :=
-  ∀ (I : Interp) (ρ : Asn), Declared I.sig → Holds I ρ us.facts →
+  ∀ (I : Interp) (ρ : Asn), Holds I ρ us.facts →
     (∀ p, p ∈ ps → Holds I ρ (us.formula p)) → Holds I ρ (us.formula g)
 
 /-- In a reading of a state, a condition's formula holds exactly where the condition runs to true. -/
-theorem formula_iff (hd : Declared I.sig) {us : Unknowns} {e : Env Run us.tys} {ρ : Asn}
+theorem formula_iff {us : Unknowns} {e : Env Run us.tys} {ρ : Asn}
     (he : EnvHas e) (h : EnvRel I ⟨0, ρ⟩ e us.shapes) (x : Term us.tys .bool) :
     Holds I ρ (us.formula x) ↔ run x e = .b true := by
   have hb := run_has x he
-  have hx := ((eval_sound hd x he h).tf hb).here
+  have hx := ((eval_sound x he h).tf hb).here
   unfold Holds Unknowns.formula
   dsimp only at hx
   rw [hx]
@@ -187,9 +187,9 @@ unknowns' types, on which the premises do. -/
 theorem runs_true {us : Unknowns} (hn : us.Named) {ps : List (Term us.tys .bool)}
     {g : Term us.tys .bool} (h : Valid us ps g) (e : Env Run us.tys) (he : EnvHas e)
     (hp : ∀ p, p ∈ ps → run p e = .b true) : run g e = .b true := by
-  obtain ⟨I, hd, hr⟩ := exists_reading hn he
+  obtain ⟨I, hr⟩ := exists_reading hn he
   have hr := hr ⟨0, fun _ => default⟩
-  refine (formula_iff hd he hr g).1 (h I _ hd ?_ fun p hm => (formula_iff hd he hr p).2 (hp p hm))
+  refine (formula_iff he hr g).1 (h I _ ?_ fun p hm => (formula_iff he hr p).2 (hp p hm))
   unfold Holds
   rw [(unknowns_true hr).here]; rfl
 

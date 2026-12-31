@@ -9,13 +9,13 @@ open Tazuna.Core Tazuna.Sample
 
 def rowsOf (n : Nat) : List (Val × Val) :=
   (List.range n).map fun i =>
-    (.id (.outside (Int.ofNat i)), .con 0 [.s s!"task {i}", .con 0 [.n (1000 * Int.ofNat i)]])
+    (.id (.outside (Int.ofNat i)), .con 0 [.s ((Tazuna.Gleam.Str.of? s!"task {i}").elim default id), .con 0 [.n (1000 * Int.ofNat i)]])
 
 def dataV (n : Nat) : Val := .con 0 [.tbl (rowsOf n)]
-def addedV : Val := .con 0 [.id (.outside 99), .s "milk", .n 5000]
+def addedV : Val := .con 0 [.id (.outside 99), .s str!"milk", .n 5000]
 def applyArgs (n : Nat) : Val := .con 0 [dataV n, addedV]
 def alwaysArgs (n : Nat) : Val := .con 0 [dataV n, .bag []]
-def taskV : Val := .con 0 [.s "milk", .con 0 [.n 5000]]
+def taskV : Val := .con 0 [.s str!"milk", .con 0 [.n 5000]]
 
 def fieldT : Term [Task] .str := titleOf Term.v0
 
@@ -38,10 +38,10 @@ def insertT : Term [.table Idt Task, Idt, Task] (.table Idt Task) :=
 @[noinline] def oneLit (x : Val) : Nat :=
   (run (.int 5 : Term [Task] .int) (x, PUnit.unit)).toInt.toNat
 
-@[noinline] def oneField (x : Val) : Nat := (run fieldT (x, PUnit.unit)).toStr.length
+@[noinline] def oneField (x : Val) : Nat := (run fieldT (x, PUnit.unit)).toStr.1.length
 
 @[noinline] def oneRaw (x : Val) : Nat :=
-  match x with | .con _ (t :: _) => t.toStr.length | _ => 0
+  match x with | .con _ (t :: _) => t.toStr.1.length | _ => 0
 
 @[noinline] def oneCase3 (x : Val) : Nat :=
   (run (evTask (Term.v0 : Term [Ev] Ev)) (x, PUnit.unit)).tagOf

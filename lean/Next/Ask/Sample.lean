@@ -123,7 +123,7 @@ theorem idSimple : Idt.simple = true := by simp [Ty.simple]
 
 /-- `new_id(step, "task")`. -/
 @[inline] def newTaskId {ctx} (st : Term ctx Step) : Term ctx Idt :=
-  Term.op (.newId "task") (Term.args1 (nthOf st))
+  Term.op (.newId str!"task") (Term.args1 (nthOf st))
 
 /-- `is_settled(past, task)`: some event of the past completed or reminded this task. -/
 def isSettled {ctx} (past : Term ctx Past) (task : Term ctx Idt) : Term ctx .bool :=
@@ -159,7 +159,7 @@ def applyT : Fn ApplyArgs Data :=
 def addAllows : Fn AddArgs .bool := Term.same (callerOf (adAsk Term.v0)) theUser
 
 /-- `add`: what it needs of the ask. -/
-def titleIsNotEmpty : Fn AddArgs .bool := Term.ne (bodyOf (adAsk Term.v0)) (.str "")
+def titleIsNotEmpty : Fn AddArgs .bool := Term.ne (bodyOf (adAsk Term.v0)) (.str str!"")
 
 /-- `add`: the one event it writes. -/
 def addEvent : Fn AddArgs Ev :=
@@ -201,7 +201,7 @@ def sendMails : Fn Ev (.bag Mail) :=
 
 def noTitleIsEmpty : Fn AlwaysArgs .bool :=
   Term.op1 (.tableAll Idt Task idSimple) (Term.args1 (tasksOf (alData Term.v0)))
-    (Term.ne (titleOf Term.v1) (.str ""))
+    (Term.ne (titleOf Term.v1) (.str str!""))
 
 /-- Each `Added` of the past is settled, or its row still waits as it was told to. -/
 def addedWaitsOrIsSettled : Fn AlwaysArgs .bool :=
@@ -235,10 +235,10 @@ instant, so the `case` cannot be lifted out of it. -/
 def threeEvents : List (Fn DoneArgs Ev) :=
   [ Term.inj 1 rfl (Term.args1 (bodyOf (dnAsk Term.v0))),
     Term.inj 0 rfl (Term.args3
-      (newTaskId (dnStep Term.v0)) (.str "follow up")
+      (newTaskId (dnStep Term.v0)) (.str str!"follow up")
       (later (nowOf (dnStep Term.v0)) anHour)),
     Term.inj 0 rfl (Term.args3
-      (newTaskId (dnStep Term.v0)) (.str "and again")
+      (newTaskId (dnStep Term.v0)) (.str str!"and again")
       (.case (gotTask (dnData Term.v0) (bodyOf (dnAsk Term.v0)))
         (.cons
           (.case (remOf Term.v0)

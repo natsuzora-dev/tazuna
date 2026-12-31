@@ -135,7 +135,7 @@ def pickItem {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (m : Exp) : Part
   | .cons (.over s pool c x) ps =>
       let hit : Exp :=
         Exp.andS (c (d + 1) (.bnd d s)) (Exp.eq (key (d + 1) (x (d + 1) (.bnd d s))) m)
-      Shape.merge (.ex d s pool hit) (x d (.theOne d s pool hit)) (pickItem d key m ps)
+      Shape.merge (.ex d s pool hit) (x d (.that d s pool hit)) (pickItem d key m ps)
 
 /-- `min_by` and `max_by`: the one item that holds the winning key, `Empty` where the bag holds
 none and `Tie` where more than one holds it. -/
@@ -146,6 +146,21 @@ def pickS {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (ps : Parts a) :
   Shape.merge (Exp.eq hits (.int 1)) (okS (pickItem d key m ps))
     (Shape.merge (Exp.eq (ps.size d) (.int 0)) (errS emptyS) (errS tieS))
 
+/-! ## Division
+
+The solver's division rounds so that the remainder is never negative, and says nothing of a division
+by zero; Gleam's rounds towards zero and is zero there. -/
+
+def divS (a b : Exp) : Exp :=
+  let q := fun x => Exp.app .div [x, b]
+  .ite (Exp.eq b (.int 0)) (.int 0)
+    (.ite (Exp.le (.int 0) a) (q a) (.app .sub [.int 0, q (.app .sub [.int 0, a])]))
+
+def modS (a b : Exp) : Exp :=
+  let r := fun x => Exp.app .mod [x, b]
+  .ite (Exp.eq b (.int 0)) (.int 0)
+    (.ite (Exp.le (.int 0) a) (r a) (.app .sub [.int 0, r (.app .sub [.int 0, a])]))
+
 /-! ## The built-ins -/
 
 /-- **One entry for each built-in, over shapes.** -/
@@ -154,15 +169,15 @@ def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
   | _, _, _, .add, _, a, _ => atomS (.app .add [a.1.toExp, a.2.1.toExp])
   | _, _, _, .sub, _, a, _ => atomS (.app .sub [a.1.toExp, a.2.1.toExp])
   | _, _, _, .mul, _, a, _ => atomS (.app .mul [a.1.toExp, a.2.1.toExp])
-  | _, _, _, .div, _, a, _ => atomS (.app .tdiv [a.1.toExp, a.2.1.toExp])
-  | _, _, _, .mod, _, a, _ => atomS (.app .tmod [a.1.toExp, a.2.1.toExp])
+  | _, _, _, .div, _, a, _ => atomS (divS a.1.toExp a.2.1.toExp)
+  | _, _, _, .mod, _, a, _ => atomS (modS a.1.toExp a.2.1.toExp)
   | _, _, _, .lt, _, a, _ => atomS (.app .lt [a.1.toExp, a.2.1.toExp])
   | _, _, _, .le, _, a, _ => atomS (.app .le [a.1.toExp, a.2.1.toExp])
   | _, _, _, .not, _, a, _ => atomS (Exp.negS a.1.toExp)
   | _, _, _, .eq _, d, a, _ => atomS (sameExp d a.1 a.2.1)
   | _, _, _, .strLength, _, a, _ => atomS (.app .strLen [a.1.toExp])
   | _, _, _, .strAppend, _, a, _ => atomS (.app .strApp [a.1.toExp, a.2.1.toExp])
-  | _, _, _, .newId l, _, a, _ => atomS (.app (.mk idName 0) [a.1.toExp, .txt l])
+  | _, _, _, .newId l, _, a, _ => atomS (.app (.mk idAlts 0) [a.1.toExp, .txt l])
   | _, _, _, .instantAdd, _, a, _ => atomS (.app .add [a.1.toExp, a.2.1.toExp])
   | _, _, _, .instantDiff, _, a, _ => atomS (.app .sub [a.2.1.toExp, a.1.toExp])
   | _, _, _, .instantIsBefore, _, a, _ => atomS (.app .lt [a.1.toExp, a.2.1.toExp])

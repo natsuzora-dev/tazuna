@@ -1,4 +1,5 @@
 import Next.Core.Ty
+import Next.Gleam
 
 /-! Terms, typed by construction: a term that has no meaning cannot be written.
 
@@ -42,7 +43,7 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | strAppend : Bi [.str, .str] [] .str
   /-- `tazuna.new_id(step, label)`: the id this step makes under this label. The argument is the
       step's number, which `Fresh` holds and no spec reads. -/
-  | newId (label : String) : Bi [.int] [] .id
+  | newId (label : Gleam.Str) : Bi [.int] [] .id
   | instantAdd : Bi [.instant, .duration] [] .instant
   | instantDiff : Bi [.instant, .instant] [] .duration
   | instantIsBefore : Bi [.instant, .instant] [] .bool
@@ -167,7 +168,7 @@ inductive Term : List Ty → Ty → Type where
   | var {ctx t} (v : Var ctx t) : Term ctx t
   | int {ctx} (n : Int) : Term ctx .int
   | bool {ctx} (x : Bool) : Term ctx .bool
-  | str {ctx} (s : String) : Term ctx .str
+  | str {ctx} (s : Gleam.Str) : Term ctx .str
   /-- A built-in: its values, then its functions. -/
   | bi {ctx ins fns out} (b : Bi ins fns out) (args : Terms ctx ins) (fs : Lams ctx fns) :
       Term ctx out

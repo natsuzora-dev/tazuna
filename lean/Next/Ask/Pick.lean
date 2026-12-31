@@ -221,7 +221,7 @@ theorem rel_pickItem {key : Nat → Shape a → Exp} {g : Val → Int} {e : Exp}
         obtain ⟨us, rfl, hn, hh, h⟩ := h
         obtain ⟨hl, hc, hr⟩ := over_bind hn hh h
         obtain ⟨f, hf'⟩ := ofSource hn fun u => g u == m
-        have hit : ∀ sv, SVal.Has I.sig sv s → Den I (w.bind sv)
+        have hit : ∀ sv, SVal.Has sv s → Den I (w.bind sv)
             (Exp.andS (c (w.d + 1) (.bnd w.d s))
               (Exp.eq (key (w.d + 1) (x (w.d + 1) (.bnd w.d s))) e))
             (.tf (decide (sv ∈ us.map (·.1)) && f sv)) := fun sv hv =>
@@ -254,7 +254,7 @@ theorem rel_pickItem {key : Nat → Shape a → Exp} {g : Val → Int} {e : Exp}
           refine Rel.merge hv (den_ex (b := true) hit ?_) (fun _ => ?_) nofun
           · simp only [true_iff]
             exact ⟨v.1, (only.mem v.1).2 (by simp)⟩
-          · have ht := den_theOne (pool := pool) only hit
+          · have ht := den_that (pool := pool) only hit
             rcases h w _ v.1 w.le_refl (hh v hvm.1) ht with ⟨z, hz, hzv, _, hr⟩ | ⟨hz, _⟩
             · cases over_bind.eq_of_fst hn hz hvm.1 hzv
               exact hvu ▸ hr

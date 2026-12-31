@@ -18,10 +18,10 @@ that does not belong to the type, which a typed term cannot write. -/
 def toSVal : Ty → Val → SVal
   | .atom .bool, .b x => .tf x
   | .atom .str, .s s => .txt s
-  | .atom .id, .id (.made st l) => .dat idName 0 [.num st, .txt l]
-  | .atom .id, .id (.outside n) => .dat idName 1 [.num n]
+  | .atom .id, .id (.made st l) => .dat 0 [.num st, .txt l]
+  | .atom .id, .id (.outside n) => .dat 1 [.num n]
   | .atom _, .n n => .num n
-  | .data dn cs, .con k xs => .dat (dtName (.data dn cs)) k (toSVals cs k xs)
+  | .data _ cs, .con k xs => .dat k (toSVals cs k xs)
   | _, _ => default
   termination_by t _ => sizeOf t
 
@@ -59,10 +59,10 @@ private theorem has_con {dn : String} {cs : Ctors} {v : Val} (h : Val.Has (.data
     ∃ k xs, v = .con k xs := by
   cases v <;> simp_all [Val.Has]
 
-private theorem made_beq (s₁ : Int) (l₁ : String) (s₂ : Int) (l₂ : String) :
-    (Ident.made s₁ l₁ == Ident.made s₂ l₂) = (s₁ == s₂ && l₁ == l₂) := by
-  cases hx : (s₁ == s₂) <;> cases hy : (l₁ == l₂) <;>
-    simp_all [Ident.made.injEq, beq_eq_false_iff_ne]
+private theorem made_beq (s₁ : Int) (l₁ : Gleam.Str) (s₂ : Int) (l₂ : Gleam.Str) :
+    (Ident.made s₁ l₁ == Ident.made s₂ l₂) = (s₁ == s₂ && l₁.1 == l₂.1) := by
+  cases hx : (s₁ == s₂) <;> cases hy : (l₁.1 == l₂.1) <;>
+    simp_all [Ident.made.injEq, Subtype.ext_iff, beq_eq_false_iff_ne]
 
 private theorem outside_beq (n₁ n₂ : Int) :
     (Ident.outside n₁ == Ident.outside n₂) = (n₁ == n₂) := by
@@ -116,7 +116,7 @@ theorem eqv_toSVal : ∀ {t : Ty} {a b : Val}, t.simple = true → Val.Has t a �
       have hcs : cs.simple = true := by simpa [Ty.simple] using hs
       have ha₂ : Val.HasCtors cs k xs := by simpa [Val.Has] using ha
       have hb₂ : Val.HasCtors cs j ys := by simpa [Val.Has] using hb
-      simp only [Val.eqvAt, toSVal, SVal.eqv, beq_self_eq_true, Bool.true_and]
+      simp only [Val.eqvAt, toSVal, SVal.eqv]
       by_cases hkj : k = j
       · subst hkj
         simp only [beq_self_eq_true, Bool.true_and]

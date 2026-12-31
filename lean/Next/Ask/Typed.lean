@@ -12,7 +12,7 @@ open Tazuna.Core Tazuna.Smt
 /-- Two keys are equal where they are one value to the solver. -/
 theorem eqvAt_key {k : Ty} {a b : Val} (hk : k.simple = true) (ha : Val.Has k a)
     (hb : Val.Has k b) : Val.eqvAt k a b = true ↔ toSVal k a = toSVal k b := by
-  rw [eqv_toSVal hk ha hb, eqv_iff]
+  rw [eqv_toSVal hk ha hb, SVal.eqv_iff]
 
 theorem eqvAt_key_false {k : Ty} {a b : Val} (hk : k.simple = true) (ha : Val.Has k a)
     (hb : Val.Has k b) : Val.eqvAt k a b = false ↔ toSVal k a ≠ toSVal k b := by

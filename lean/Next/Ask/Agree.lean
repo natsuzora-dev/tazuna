@@ -13,46 +13,41 @@ namespace Agree
 open Tazuna.Core Tazuna.Smt
 
 def ids : List Val :=
-  [.id (.outside 0), .id (.outside 1), .id (.outside 2), .id (.made 7 "order"), .id (.made 7 "task")]
+  [.id (.outside 0), .id (.outside 1), .id (.outside 2), .id (.made 7 str!"order"), .id (.made 7 str!"task")]
 
 /-- The values a quantifier is read over: every index, whole number and id tried here. -/
 def few : Srt → List SVal
   | .int => (List.range 12).map fun i => .num (Int.ofNat i - 5)
   | .bool => [.tf false, .tf true]
-  | .str => [.txt "", .txt "a", .txt "b"]
+  | .str => [.txt str!"", .txt str!"a", .txt str!"b"]
   | .dt _ => ids.map (toSVal .id)
 
-mutual
-
-/-- A formula, with `few` in place of all values. -/
-def read (at_ : String → List SVal → SVal) (ρ : Asn) : Exp → SVal
+/-- One part of a formula, with `few` in place of all values. -/
+def readNode (at_ : String → List SVal → SVal) (d : Nat → Asn → SVal) (ρ : Asn) : Node → SVal
   | .bnd l _ => ρ l
-  | .sym y => at_ y.name []
   | .int n => .num n
   | .bool b => .tf b
   | .txt s => .txt s
-  | .at f as => at_ f.name (readL at_ ρ as)
-  | .app o as => sop o (readL at_ ρ as)
-  | .all l s _ b => .tf ((few s).all fun v => (read at_ (ρ.set l v) b).toBool)
-  | .ex l s _ b => .tf ((few s).any fun v => (read at_ (ρ.set l v) b).toBool)
-  | .agg l s _ c a =>
-      .num (((few s).filter fun v => (read at_ (ρ.set l v) c).toBool).map
-        fun v => (read at_ (ρ.set l v) a).toInt).sum
-  | .least l s _ c k =>
-      match (((few s).filter fun v => (read at_ (ρ.set l v) c).toBool).map
-        fun v => (read at_ (ρ.set l v) k).toInt).min? with
-      | some m => .num m
-      | none => .num 0
-  | .theOne l s _ c =>
-      match (few s).filter fun v => (read at_ (ρ.set l v) c).toBool with
-      | [v] => v
-      | _ => default
+  | .at f as => at_ f.name (as.map (d · ρ))
+  | .app o as => sop o (as.map (d · ρ))
+  | .quant q l s _ b =>
+      let hits := (few s).filter fun v => (d b (ρ.set l v)).toBool
+      match q with
+      | .all => .tf (hits.length == (few s).length)
+      | .ex => .tf !hits.isEmpty
+      | .that => hits.head?.elim s.junk id
+  | .fold g l s _ c a =>
+      let amounts := ((few s).filter fun v => (d c (ρ.set l v)).toBool).map
+        fun v => (d a (ρ.set l v)).toInt
+      match g with
+      | .sum => .num amounts.sum
+      | .least => .num (amounts.min?.elim 0 id)
 
-def readL (at_ : String → List SVal → SVal) (ρ : Asn) : List Exp → List SVal
-  | [] => []
-  | a :: as => read at_ ρ a :: readL at_ ρ as
-
-end
+/-- A formula, with `few` in place of all values. -/
+def read (at_ : String → List SVal → SVal) (ρ : Asn) (e : Exp) : SVal :=
+  let parts := e.graph.nodes.foldl (init := #[]) fun (acc : Array (Asn → SVal)) n =>
+    acc.push fun ρ => readNode at_ (fun j ρ => acc[j]?.elim default (· ρ)) ρ n
+  parts[e.root]?.elim default (· ρ)
 
 mutual
 

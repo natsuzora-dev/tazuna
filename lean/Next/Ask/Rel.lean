@@ -41,8 +41,8 @@ the source each is at: the values the condition holds for, each once. -/
 def RelPart (w : World) (xs : List Val) : Part a → Prop
   | .one c x => (∃ u, xs = [u] ∧ Den I w c (.tf true) ∧ R w u x) ∨ (xs = [] ∧ Den I w c (.tf false))
   | .over s _ c x => ∃ us : List (SVal × Val), xs = us.map (·.2) ∧ (us.map (·.1)).Nodup ∧
-      (∀ u, u ∈ us → SVal.Has I.sig u.1 s) ∧
-      ∀ w' y sv, w ≤ w' → SVal.Has I.sig sv s → Den I w' y sv →
+      (∀ u, u ∈ us → SVal.Has u.1 s) ∧
+      ∀ w' y sv, w ≤ w' → SVal.Has sv s → Den I w' y sv →
         (∃ u, u ∈ us ∧ u.1 = sv ∧ Den I w' (c w'.d y) (.tf true) ∧ R w' u.2 (x w'.d y)) ∨
         ((∀ u, u ∈ us → u.1 ≠ sv) ∧ Den I w' (c w'.d y) (.tf false))
 

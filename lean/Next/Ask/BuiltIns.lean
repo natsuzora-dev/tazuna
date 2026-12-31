@@ -185,12 +185,12 @@ theorem rel_lastPairs (hk : k.simple = true) {ps : List Val} {len : Exp}
     have hv := hp _ (List.mem_of_getElem? hi)
     obtain ⟨a, b, he, ha, hb⟩ := has_pair hv
     exact ⟨a, b, he, ha, hb, hv, hr.2 _ _ _ _ hw hi hd⟩
-  have holds : ∀ j, SVal.Has I.sig j .int → Den I (w'.bind j)
+  have holds : ∀ j, SVal.Has j .int → Den I (w'.bind j)
       (Exp.andS (inRange len (.bnd w'.d .int))
         (Exp.eq x (withPair (fun key _ => key) (at_ (w'.d + 1) (.bnd w'.d .int))).toExp))
       (.tf (decide (0 ≤ j.toInt) && decide (j.toInt < ps.length) && at? j.toInt.toNat)) := by
     intro sj hj
-    obtain ⟨j, rfl⟩ := has_int hj
+    obtain ⟨j, rfl⟩ := SVal.has_int hj
     have hb := den_bnd (I := I) (w := w') (.num j) .int
     have hw' := World.le_trans hw (w'.le_bind (.num j))
     refine den_andS (den_inRange (hr.1.mono hw') hb) fun hin => ?_
@@ -276,8 +276,28 @@ theorem rel_num {a : Atom} {e : Exp} {n : Int} (ha : Num a) (h : Den I w e (.num
 theorem rel_tf {e : Exp} {x : Bool} (h : Den I w e (.tf x)) : Rel I .bool w (.b x) (atomS e) :=
   rel_opaque.2 (by simpa only [toSVal] using h)
 
-theorem rel_txt {e : Exp} {x : String} (h : Den I w e (.txt x)) : Rel I .str w (.s x) (atomS e) :=
+theorem rel_txt {e : Exp} {x : Gleam.Str} (h : Den I w e (.txt x)) : Rel I .str w (.s x) (atomS e) :=
   rel_opaque.2 (by simpa only [toSVal] using h)
+
+private theorem den_guarded {a b q r : Exp} {x y m n : Int} (ha : Den I w a (.num x))
+    (hb : Den I w b (.num y)) (hq : Den I w q (.num m)) (hr : Den I w r (.num n)) :
+    Den I w (.ite (Exp.eq b (.int 0)) (.int 0) (.ite (Exp.le (.int 0) a) q (.app .sub [.int 0, r])))
+      (.num (if y = 0 then 0 else if 0 ≤ x then m else 0 - n)) := fun ρ hρ => by
+  rw [Exp.ite, evalE_app3, den_eq (r := decide (y = 0)) hb (den_int 0) (by simp) ρ hρ, Exp.ite,
+    evalE_app3, den_le (den_int 0) ha ρ hρ, hq ρ hρ, den_sub (den_int 0) hr ρ hρ, evalE_int]
+  by_cases h₁ : y = 0 <;> by_cases h₂ : 0 ≤ x <;> simp [sop, SVal.toBool, h₁, h₂]
+
+theorem den_divS {a b : Exp} {x y : Int} (ha : Den I w a (.num x)) (hb : Den I w b (.num y)) :
+    Den I w (divS a b) (.num (Gleam.div x y)) := by
+  rw [Gleam.div_eq]
+  exact den_guarded ha hb (den_app2 (o := .div) ha hb)
+    (den_app2 (o := .div) (den_sub (den_int 0) ha) hb)
+
+theorem den_modS {a b : Exp} {x y : Int} (ha : Den I w a (.num x)) (hb : Den I w b (.num y)) :
+    Den I w (modS a b) (.num (Gleam.mod x y)) := by
+  rw [Gleam.mod_eq]
+  exact den_guarded ha hb (den_app2 (o := .mod) ha hb)
+    (den_app2 (o := .mod) (den_sub (den_int 0) ha) hb)
 
 theorem foldl_sum (xs : List Int) : ∀ i, xs.foldl (· + ·) i = i + xs.sum := by
   induction xs with
@@ -329,10 +349,10 @@ private theorem says_num {f : Funs Unit Run [⟨[a], .int⟩]} {g : Funs Nat Sha
       (fun u => .num (f.1 () (u, PUnit.unit)).toInt) :=
   fun w' u s hw hu hr => (gives hx h w' u s hw hu hr).num (.inl rfl) (hf.1 _ ⟨hx _ hu, trivial⟩)
 
-private theorem says_same (hd : Declared I.sig) {x : Val} {s : Shape a} {xs : List Val}
+private theorem says_same {x : Val} {s : Shape a} {xs : List Val}
     (hx : ∀ u, u ∈ xs → Val.Has a u) (hv : Val.Has a x) (h : Rel I a w x s) :
     Says I w (Rel I a) xs (fun n z => sameExp n s z) (fun u => .tf (Val.eqvAt a x u)) :=
-  fun _ _ _ hw hu hr => Rel.same hd hv (hx _ hu) (h.mono hw) hr
+  fun _ _ _ hw hu hr => Rel.same hv (hx _ hu) (h.mono hw) hr
 
 private theorem gives_row {t : Ty} (hk : k.simple = true) {f : Funs Unit Run [⟨[k, v], t⟩]}
     {g : Funs Nat Shape [⟨[k, v], t⟩]} {rows : List (Val × Val)} {at_ : Nat → Exp → Shape v}
@@ -354,7 +374,7 @@ private theorem says_row (hk : k.simple = true) {f : Funs Unit Run [⟨[k, v], .
     (hf.1 _ ⟨hr.key e he, hr.value e he, trivial⟩)
 
 /-- **Every built-in asked stands for the built-in run.** -/
-theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
+theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     (b : Bi ins fns out) {e : Env Run ins} {s : Env Shape ins} {f : Funs Unit Run fns}
     {g : Funs Nat Shape fns}, EnvHas e → EnvRel I w e s → FunsHas f → FunsRel I w f g →
     Rel I out w (Run.bi b e f) (biS b w.d s g) := by
@@ -377,21 +397,21 @@ theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out
   case mul =>
     exact rel_num int (den_app2 (o := .mul) (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case div =>
-    exact rel_num int (den_app2 (o := .tdiv) (hr.1.num int he.1) (hr.2.1.num int he.2.1))
+    exact rel_num int (den_divS (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case mod =>
-    exact rel_num int (den_app2 (o := .tmod) (hr.1.num int he.1) (hr.2.1.num int he.2.1))
+    exact rel_num int (den_modS (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case lt => exact rel_tf (den_lt (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case le => exact rel_tf (den_le (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case instantIsBefore => exact rel_tf (den_lt (hr.1.num inst he.1) (hr.2.1.num inst he.2.1))
   case instantIsAfter => exact rel_tf (den_lt (hr.2.1.num inst he.2.1) (hr.1.num inst he.1))
   case not => exact rel_tf (den_negS (hr.1.tf he.1))
-  case eq t => exact rel_tf (Rel.same hd he.1 he.2.1 hr.1 hr.2.1)
+  case eq t => exact rel_tf (Rel.same he.1 he.2.1 hr.1 hr.2.1)
   case strLength => exact rel_num int (den_app1 (o := .strLen) (hr.1.txt he.1))
   case strAppend =>
     exact rel_txt (den_app2 (o := .strApp) (hr.1.txt he.1) (hr.2.1.txt he.2.1))
   case newId l =>
     refine rel_opaque.2 ?_
-    have := den_app2 (o := .mk idName 0) (hr.1.num int he.1) (den_txt l)
+    have := den_app2 (o := .mk idAlts 0) (hr.1.num int he.1) (den_txt l)
     simp only [Run.bi, toSVal]; exact this
   case durationMilliseconds => exact rel_num dur (hr.1.num int he.1)
   case dateFromEpochDay => exact rel_num date (hr.1.num int he.1)
@@ -408,7 +428,7 @@ theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out
     rw [← hi.len]; exact rel_num int (den_int _)
   case listContains a =>
     obtain ⟨hx, h⟩ := lst_of he.1 hr.1
-    exact rel_onParts hv h fun ps hp => rel_tf (den_anyBy hp (says_same hd hx he.2.1 hr.2.1))
+    exact rel_onParts hv h fun ps hp => rel_tf (den_anyBy hp (says_same hx he.2.1 hr.2.1))
   case listAny a =>
     obtain ⟨hx, h⟩ := lst_of he.1 hr.1
     exact rel_onParts hv h fun ps hp => rel_tf (den_anyBy hp (says_tf hx hf hg))
@@ -461,15 +481,15 @@ theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out
   case tableSize k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_num int (den_tableSize hd hk hrow h)
+    exact rel_num int (den_tableSize hk hrow h)
   case tableKeys k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_bag (relParts_table hd hk hrow h fun _ _ _ _ _ hx _ => rel_opaque.2 hx)
+    exact rel_bag (relParts_table hk hrow h fun _ _ _ _ _ hx _ => rel_opaque.2 hx)
   case tableValues k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_bag (relParts_table hd hk hrow h fun _ _ _ _ _ _ hx => hx)
+    exact rel_bag (relParts_table hk hrow h fun _ _ _ _ _ _ hx => hx)
   case tableFilter k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
@@ -483,15 +503,15 @@ theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out
   case tableCount k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_num int (den_tableCount hd hk hrow h (says_row hk hrow hf hg))
+    exact rel_num int (den_tableCount hk hrow h (says_row hk hrow hf hg))
   case tableAny k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_tf (den_tableAny hd hk hrow h (says_row hk hrow hf hg))
+    exact rel_tf (den_tableAny hk hrow h (says_row hk hrow hf hg))
   case tableAll k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_tf (den_tableAll hd hk hrow h (says_row hk hrow hf hg))
+    exact rel_tf (den_tableAll hk hrow h (says_row hk hrow hf hg))
   case bagFromList a =>
     obtain ⟨hx, h⟩ := lst_of he.1 hr.1
     exact rel_onParts hv h fun ps hp => rel_bag hp
@@ -506,7 +526,7 @@ theorem bi_rel (hd : Declared I.sig) : ∀ {ins : List Ty} {fns : List Arg} {out
   case bagContains a =>
     obtain ⟨x, y, _⟩ := s
     obtain ⟨ps, rfl, hx, h⟩ := bag_of he.1 hr.1
-    exact rel_tf (den_anyBy h (says_same hd hx he.2.1 hr.2.1))
+    exact rel_tf (den_anyBy h (says_same hx he.2.1 hr.2.1))
   case bagFilter a =>
     obtain ⟨x, _⟩ := s
     obtain ⟨ps, rfl, hx, h⟩ := bag_of he.1 hr.1

@@ -1,6 +1,7 @@
 import Next.Core
 import Next.Core.Examples
 import Next.Smt
+import Next.Smt.Examples
 import Next.Ask
 import Next.Ask.Unknown
 import Next.Ask.Size
@@ -12,6 +13,7 @@ import Next.Ask.Stock
 import Next.Ask.EvalSound
 import Next.Ask.Exists
 import Next.Ask.Valid
+import Next.Ask.Question
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/

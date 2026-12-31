@@ -55,7 +55,7 @@ class Domain (V : Ty → Type) where
   Place : Type
   int : Int → V .int
   bool : Bool → V .bool
-  str : String → V .str
+  str : Gleam.Str → V .str
   bi {ins fns out} : Bi ins fns out → Place → Env V ins → Funs Place V fns → V out
   con {name cs fs} (k : Nat) : cs.at? k = some fs → Env V fs.tys → V (.data name cs)
   case {name cs t} : V (.data name cs) → Arms V cs t → V t

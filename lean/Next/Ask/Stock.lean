@@ -1,4 +1,6 @@
 import Next.Ask.Agree
+import Next.Ask.Question
+import Next.Smt.Examples
 import Next.Ask.Size
 
 /-! A service that holds lists of any length: `Table(Id, List(Line))` in its state and `List(Line)`
@@ -108,7 +110,7 @@ def ordersAreHeld : Fn (Two Data (.bag Ev)) .bool :=
 private def i0 : Val := .id (.outside 0)
 private def i1 : Val := .id (.outside 1)
 private def o0 : Val := .id (.outside 2)
-private def o1 : Val := .id (.made 7 "order")
+private def o1 : Val := .id (.made 7 str!"order")
 private def line (i : Val) (n : Int) : Val := .con 0 [i, .n n]
 private def data (l : List (Val × Int)) (o : List (Val × List Val)) : Val :=
   .con 0 [.tbl (l.map fun e => (e.1, .n e.2)), .tbl (o.map fun e => (e.1, .lst e.2))]
@@ -143,7 +145,7 @@ private def someEvents : List Val :=
 #guard someLines.all fun ls => someEvents.all fun e =>
   agrees (Term.same (.ite (Term.lt (Term.op (.listLength Line) (Term.args1 (fst Term.v0))) (.int 2))
       (Term.inj 0 rfl (Term.args1 (fst Term.v0)))
-      (Term.inj 1 rfl (Term.args2 (Term.op (.newId "order") (Term.args1 (.int 7))) (fst Term.v0))))
+      (Term.inj 1 rfl (Term.args2 (Term.op (.newId str!"order") (Term.args1 (.int 7))) (fst Term.v0))))
     (snd Term.v0) : Fn (Two Lines Ev) _) (two (.lst ls) e)
 
 /-! ## What a question costs -/
@@ -168,6 +170,38 @@ private def cost (e : Exp) : Nat × Nat := (e.nodes, e.shared)
 #guard cost (asked neverLessThanNothing afterTaken).toExp == (29, 20)
 #guard cost (asked noEmptyOrder afterTaken).toExp == (45, 25)
 #guard cost (asked ordersAreHeld (unknown ⟨"x", [], []⟩ _)).toExp == (44, 27)
+
+-- What a sum here is over is seen to be finite.
+#guard [asked neverLessThanNothing afterDelivered, asked neverLessThanNothing afterTaken,
+  asked isEnough (pairS dataS linesS)].all (Smt.Examples.finite ·.toExp == (1, 1))
+
+/-! ## A question answered
+
+A delivery of any number of lines leaves no item below zero. Its sum has no bound, and the picks say
+of it only that a sum below zero is over something below zero. -/
+
+private abbrev unknowns : Unknowns := [("data", Data), ("lines", Lines)]
+private def dataV : Term unknowns.tys Data := Term.v0
+private def linesV : Term unknowns.tys Lines := Term.v1
+private def delivery : Term unknowns.tys Data := Term.at1 applyT
+  (Term.rcd (Term.args2 dataV (Term.inj 0 rfl (Term.args1 linesV))))
+
+private def linesAreMore : Term unknowns.tys .bool := Term.at1 noAmountBelowOne linesV
+
+private def neverBelow (ps : List (Term unknowns.tys .bool)) : List Exp :=
+  unknowns.question (Term.at1 neverLessThanNothing dataV :: ps)
+    (Term.at1 neverLessThanNothing delivery)
+
+private def steps : List (Work → List Pick) :=
+  [Smt.Examples.reachAll, Smt.Examples.atReached, Smt.Examples.reachAll, Smt.Examples.atReached]
+
+/-- How many commands a script has, where it has a text. -/
+private def written (cs : List Command) : Option Nat := (text cs).map fun _ => cs.length
+
+-- z3 answers `unsat`. Without the last step, or where the lines may hold less than nothing, `sat`.
+#guard written (Smt.Examples.after (neverBelow [linesAreMore]) steps).script == some 173
+#guard written (Smt.Examples.after (neverBelow [linesAreMore]) (steps.take 3)).script == some 161
+#guard written (Smt.Examples.after (neverBelow []) steps).script == some 147
 
 end Stock
 end Tazuna.Ask

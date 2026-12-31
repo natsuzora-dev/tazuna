@@ -1,5 +1,5 @@
 import Next.Core
-import Next.Smt
+import Next.Smt.Exp
 
 /-! **What is known about a value when the state is not known.**
 
@@ -21,17 +21,16 @@ open Tazuna.Core Tazuna.Smt
 
 /-! ## From a type to a sort -/
 
-/-- The datatype a custom type becomes. One text for one type. -/
-def dtName (t : Ty) : String := "D" ++ t.key
-
-/-- The datatype an `Id` becomes: made by this service in a step under a label, or from outside. -/
-def idName : String := dtName (.atom .id)
+/-- An `Id`: made by this service in a step under a label, or from outside. -/
+def idAlts : Alts := .more (.cons .int (.cons .str .nil)) (.one (.cons .int .nil))
 
 /-- Where the search draws instances of this type from. -/
 def poolOf (t : Ty) : String := t.key
 
-/-- The sort of a value of this type. A list, a table and a bag have a sort with no constructor: no
-value of one is a single expression, and no shape of one is `opaque`. -/
+mutual
+
+/-- The sort of a value of this type. For a list, a table and a bag, and for a custom type that holds
+one, it says nothing: no shape of one is `opaque`. -/
 def srtOf : Ty → Srt
   | .atom .bool => .bool
   | .atom .int => .int
@@ -39,17 +38,23 @@ def srtOf : Ty → Srt
   | .atom .duration => .int
   | .atom .date => .int
   | .atom .str => .str
-  | t => .dt (dtName t)
+  | .atom .id => .dt idAlts
+  | .data _ cs => .dt (altsOf cs)
+  | .list _ | .table _ _ | .bag _ => .int
 
 /-- The sorts of one constructor's fields. -/
-def fieldSrts : Fields → List Srt
-  | .nil => []
-  | .cons _ t r => srtOf t :: fieldSrts r
+def fieldSrts : Fields → Srts
+  | .nil => .nil
+  | .cons _ t r => .cons (srtOf t) (fieldSrts r)
 
-/-- The constructors of the datatype a custom type becomes. -/
-def ctorSrts : Ctors → List (List Srt)
-  | .nil => []
-  | .cons _ fs r => fieldSrts fs :: ctorSrts r
+/-- The constructors of a custom type. A type without one has no value; its sort has one that stands
+for nothing, since every sort has a value. -/
+def altsOf : Ctors → Alts
+  | .nil => .one .nil
+  | .cons _ fs .nil => .one (fieldSrts fs)
+  | .cons _ fs r => .more (fieldSrts fs) (altsOf r)
+
+end
 
 theorem simple_atom (a : Atom) : (Ty.atom a).simple = true := by simp [Ty.simple]
 
@@ -206,8 +211,8 @@ mutual
 at a list, a table and a bag, which no such type holds. -/
 def Shape.toExp : {t : Ty} → Shape t → Exp
   | _, .opaque _ e => e
-  | _, .data (dname := dn) (cs := cs) es =>
-      choose Exp.iteV (.int 0) (Entries.toExps (dtName (.data dn cs)) 0 es)
+  | _, .data (cs := cs) es =>
+      choose Exp.iteV (.int 0) (Entries.toExps (altsOf cs) 0 es)
   | _, .list _ => .int 0
   | _, .seq _ _ => .int 0
   | _, .table _ _ => .int 0
@@ -215,7 +220,7 @@ def Shape.toExp : {t : Ty} → Shape t → Exp
   | _, .either _ _ _ => .int 0
 
 /-- Each constructor the value may be, applied to its fields. `k` is the place of the first. -/
-def Entries.toExps (d : String) (k : Nat) : {cs : Ctors} → Entries cs → List (Exp × Exp)
+def Entries.toExps (d : Alts) (k : Nat) : {cs : Ctors} → Entries cs → List (Exp × Exp)
   | _, .nil => []
   | _, .absent es => es.toExps d (k + 1)
   | _, .present c args es => (c, .app (.mk d k) args.toExps) :: es.toExps d (k + 1)
@@ -234,8 +239,8 @@ question depends on it, since the key's `has` says false. -/
 /-- A fixed expression of a sort, for a value that is not there. -/
 def junkExp : Ty → Exp
   | .atom .bool => .bool false
-  | .atom .str => .txt ""
-  | .atom .id => .app (.mk idName 1) [.int 0]
+  | .atom .str => .txt default
+  | .atom .id => .app (.mk idAlts 1) [.int 0]
   | _ => .int 0
 
 mutual
@@ -276,8 +281,8 @@ theorem restSimple {l : Option String} {t : Ty} {r : Fields}
     (h : (Fields.cons l t r).simple = true) : r.simple = true :=
   (by simpa [Fields.simple, Bool.and_eq_true] using h : _ ∧ _).2
 
-/-- The fields of constructor `k` of datatype `d`, read off an expression, from field `j` on. -/
-def fieldsOfExp (d : String) (e : Exp) (k : Nat) :
+/-- The fields of constructor `k` of a datatype, read off an expression, from field `j` on. -/
+def fieldsOfExp (d : Alts) (e : Exp) (k : Nat) :
     (fs : Fields) → fs.simple = true → (j : Nat) → FieldShapes fs
   | .nil, _, _ => .nil
   | .cons _ _ r, h, j =>
@@ -285,7 +290,7 @@ def fieldsOfExp (d : String) (e : Exp) (k : Nat) :
         (fieldsOfExp d e k r (restSimple h) (j + 1))
 
 /-- One entry for each of these constructors, `k` the place of the first in the type. -/
-def entriesFrom (d : String) (e : Exp) (test : Nat → Exp) :
+def entriesFrom (d : Alts) (e : Exp) (test : Nat → Exp) :
     (cs : Ctors) → cs.simple = true → (k : Nat) → Entries cs
   | .nil, _, _ => .nil
   | .cons _ fs r, h, k =>
@@ -296,7 +301,7 @@ def entriesFrom (d : String) (e : Exp) (test : Nat → Exp) :
 def entriesOf {dn : String} {cs : Ctors} : Shape (.data dn cs) → Entries cs
   | .data es => es
   | .opaque h e =>
-      let d := dtName (.data dn cs)
+      let d := altsOf cs
       entriesFrom d e (fun k => if cs.count == 1 then .bool true else .app (.tst d k) [e])
         cs (dataSimple h) 0
 

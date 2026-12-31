@@ -32,12 +32,12 @@ private def point (x y : Int) : Term [] Point := Term.rcd (Term.args2 (.int x) (
 /-! ## Text: code points, not graphemes -/
 
 -- "e" and U+0301 COMBINING ACUTE ACCENT are one grapheme and two code points.
-#guard gives (Term.op .strLength (Term.args1 (.str "e\u0301"))) (.n 2)
-#guard gives (Term.op .strLength (Term.args1 (.str "😀"))) (.n 1)
-#guard gives (Term.op .strLength (Term.args1 (.str ""))) (.n 0)
-#guard gives (Term.op .strAppend (Term.args2 (.str "ab") (.str "c"))) (.s "abc")
-#guard gives (Term.same (.str "a") (.str "a")) (.b true)
-#guard gives (Term.same (.str "a") (.str "b")) (.b false)
+#guard gives (Term.op .strLength (Term.args1 (.str str!"e\u0301"))) (.n 2)
+#guard gives (Term.op .strLength (Term.args1 (.str str!"😀"))) (.n 1)
+#guard gives (Term.op .strLength (Term.args1 (.str str!""))) (.n 0)
+#guard gives (Term.op .strAppend (Term.args2 (.str str!"ab") (.str str!"c"))) (.s str!"abc")
+#guard gives (Term.same (.str str!"a") (.str str!"a")) (.b true)
+#guard gives (Term.same (.str str!"a") (.str str!"b")) (.b false)
 
 /-! ## Time and dates: which way round the difference runs -/
 
@@ -60,17 +60,17 @@ private def point (x y : Int) : Term [] Point := Term.rcd (Term.args2 (.int x) (
 
 /-! ## Ids: where one comes from, and nothing else -/
 
-#guard gives (Term.op (.newId "task") (Term.args1 (.int 3))) (.id (.made 3 "task"))
-#guard gives (Term.same (Term.op (.newId "task") (Term.args1 (.int 3)))
-  (Term.op (.newId "task") (Term.args1 (.int 3)))) (.b true)
-#guard gives (Term.same (Term.op (.newId "task") (Term.args1 (.int 3)))
-  (Term.op (.newId "mail") (Term.args1 (.int 3)))) (.b false)
+#guard gives (Term.op (.newId str!"task") (Term.args1 (.int 3))) (.id (.made 3 str!"task"))
+#guard gives (Term.same (Term.op (.newId str!"task") (Term.args1 (.int 3)))
+  (Term.op (.newId str!"task") (Term.args1 (.int 3)))) (.b true)
+#guard gives (Term.same (Term.op (.newId str!"task") (Term.args1 (.int 3)))
+  (Term.op (.newId str!"mail") (Term.args1 (.int 3)))) (.b false)
 
 /-! ## Tables -/
 
 private def empt : Term [] (.table .int .str) := Term.op (.tableNew .int .str rfl) .nil
 
-private def ins (t : Term [] (.table .int .str)) (k : Int) (v : String) :
+private def ins (t : Term [] (.table .int .str)) (k : Int) (v : Gleam.Str) :
     Term [] (.table .int .str) :=
   Term.op (.tableInsert .int .str rfl) (Term.args3 t (.int k) (.str v))
 
@@ -81,27 +81,27 @@ private def get (t : Term [] (.table .int .str)) (k : Int) : Term [] (.res .str 
   Term.op (.tableGet .int .str rfl) (Term.args2 t (.int k))
 
 -- A key written twice keeps one row, and the later value wins.
-#guard gives (size (ins (ins empt 1 "a") 1 "b")) (.n 1)
-#guard gives (get (ins (ins empt 1 "a") 1 "b") 1) (.con 0 [.s "b"])
+#guard gives (size (ins (ins empt 1 str!"a") 1 str!"b")) (.n 1)
+#guard gives (get (ins (ins empt 1 str!"a") 1 str!"b") 1) (.con 0 [.s str!"b"])
 #guard gives (get empt 1) (.con 1 [.con 0 []])
-#guard gives (size (Term.op (.tableDelete .int .str rfl) (Term.args2 (ins empt 1 "a") (.int 1)))) (.n 0)
+#guard gives (size (Term.op (.tableDelete .int .str rfl) (Term.args2 (ins empt 1 str!"a") (.int 1)))) (.n 0)
 
 -- `from_list`: a later pair replaces the value of an earlier one.
 #guard gives (size (Term.op (.tableFromList .int .str rfl) (Term.args1 (Term.listOf
-  [Term.pair_ (.int 1) (.str "a"), Term.pair_ (.int 1) (.str "b")])))) (.n 1)
+  [Term.pair_ (.int 1) (.str str!"a"), Term.pair_ (.int 1) (.str str!"b")])))) (.n 1)
 #guard gives (get (Term.op (.tableFromList .int .str rfl) (Term.args1 (Term.listOf
-  [Term.pair_ (.int 1) (.str "a"), Term.pair_ (.int 1) (.str "b")]))) 1) (.con 0 [.s "b"])
+  [Term.pair_ (.int 1) (.str str!"a"), Term.pair_ (.int 1) (.str str!"b")]))) 1) (.con 0 [.s str!"b"])
 
 -- `merge`: the second table's value wins, and the keys of both are there.
 #guard gives (size (Term.op (.tableMerge .int .str rfl)
-  (Term.args2 (ins (ins empt 1 "a") 2 "b") (ins empt 2 "c")))) (.n 2)
+  (Term.args2 (ins (ins empt 1 str!"a") 2 str!"b") (ins empt 2 str!"c")))) (.n 2)
 #guard gives (get (Term.op (.tableMerge .int .str rfl)
-  (Term.args2 (ins (ins empt 1 "a") 2 "b") (ins empt 2 "c"))) 2) (.con 0 [.s "c"])
+  (Term.args2 (ins (ins empt 1 str!"a") 2 str!"b") (ins empt 2 str!"c"))) 2) (.con 0 [.s str!"c"])
 
 -- Two tables with the same rows are equal, whichever order they were written in.
-#guard gives (Term.same (ins (ins empt 1 "a") 2 "b") (ins (ins empt 2 "b") 1 "a")) (.b true)
-#guard gives (Term.same (ins empt 1 "a") (ins empt 1 "b")) (.b false)
-#guard gives (Term.same (ins empt 1 "a") empt) (.b false)
+#guard gives (Term.same (ins (ins empt 1 str!"a") 2 str!"b") (ins (ins empt 2 str!"b") 1 str!"a")) (.b true)
+#guard gives (Term.same (ins empt 1 str!"a") (ins empt 1 str!"b")) (.b false)
+#guard gives (Term.same (ins empt 1 str!"a") empt) (.b false)
 
 -- A table keyed by a custom type.
 private def pointTable : Term [] (.table Point .int) :=
@@ -115,23 +115,23 @@ private def pointTable : Term [] (.table Point .int) :=
 #guard gives (Term.op (.tableGet Point .int rfl) (Term.args2 pointTable (point 2 1))) (.con 1 [.con 0 []])
 
 -- The walking built-ins.
-private def three : Term [] (.table .int .str) := ins (ins (ins empt 1 "a") 2 "") 3 "c"
+private def three : Term [] (.table .int .str) := ins (ins (ins empt 1 str!"a") 2 str!"") 3 str!"c"
 
 #guard gives (Term.op1 (.tableAll .int .str rfl) (Term.args1 three)
-  (Term.ne Term.v1 (.str ""))) (.b false)
+  (Term.ne Term.v1 (.str str!""))) (.b false)
 #guard gives (Term.op1 (.tableAny .int .str rfl) (Term.args1 three)
-  (Term.same Term.v1 (.str ""))) (.b true)
+  (Term.same Term.v1 (.str str!""))) (.b true)
 #guard gives (Term.op1 (.tableCount .int .str rfl) (Term.args1 three)
-  (Term.ne Term.v1 (.str ""))) (.n 2)
+  (Term.ne Term.v1 (.str str!""))) (.n 2)
 #guard gives (Term.op (.tableSize .int .str rfl) (Term.args1
-  (Term.op1 (.tableFilter .int .str rfl) (Term.args1 three) (Term.ne Term.v1 (.str ""))))) (.n 2)
+  (Term.op1 (.tableFilter .int .str rfl) (Term.args1 three) (Term.ne Term.v1 (.str str!""))))) (.n 2)
 #guard gives (Term.op (.tableGet .int .int rfl) (Term.args2
   (Term.op1 (.tableMapValues .int .str .int rfl) (Term.args1 three)
     (Term.op .strLength (Term.args1 Term.v1))) (.int 3))) (.con 0 [.n 1])
 #guard gives (Term.op (.bagSize .int) (Term.args1
   (Term.op (.tableKeys .int .str rfl) (Term.args1 three)))) (.n 3)
 #guard gives (Term.op (.bagContains .str) (Term.args2
-  (Term.op (.tableValues .int .str rfl) (Term.args1 three)) (.str "c"))) (.b true)
+  (Term.op (.tableValues .int .str rfl) (Term.args1 three)) (.str str!"c"))) (.b true)
 
 /-! ## Bags: how often an item is there, and no order -/
 
@@ -170,7 +170,7 @@ private def bagOf (xs : List Int) : Term [] (.bag .int) :=
 #guard gives (Term.op1 (.listAny .int) (Term.args1 (Term.listOf ([] : List (Term [] .int))))
   (.bool true)) (.b false)
 #guard gives (Term.op (.listLength .str) (Term.args1
-  (Term.op1 (.listMap .int .str) (Term.args1 (Term.listOf [Term.int 1])) (.str "x")))) (.n 1)
+  (Term.op1 (.listMap .int .str) (Term.args1 (Term.listOf [Term.int 1])) (.str str!"x")))) (.n 1)
 
 /-! ## The forms -/
 

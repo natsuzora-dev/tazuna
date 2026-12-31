@@ -1,5 +1,5 @@
 import Next.Ask.Reading
-import Next.Ask.Declared
+import Next.Ask.Sorted
 
 /-! `==` asked is `==` run, at every type. -/
 
@@ -114,7 +114,7 @@ theorem den_all_int {pool : String} {body : Exp} {q : Int → Bool} {b : Bool}
     (h : ∀ j, Den I (w.bind (.num j)) body (.tf (q j))) (hb : b = true ↔ ∀ j, q j = true) :
     Den I w (.all w.d .int pool body) (.tf b) := by
   refine den_all (q := fun sv => q sv.toInt) (fun sv hv => ?_) (hb.trans ⟨fun h _ _ => h _, fun h j => h (.num j) trivial⟩)
-  obtain ⟨j, rfl⟩ := has_int hv
+  obtain ⟨j, rfl⟩ := SVal.has_int hv
   exact h j
 
 theorem den_sameLists {a : Ty} {R : Reads a} {same : Nat → Shape a → Shape a → Exp}
@@ -254,10 +254,10 @@ private def sameAt (k : Ty) (eq : Val → Val → Bool) (xs ys : List (Val × Va
   | none, none => true
   | some _, none | none, some _ => false
 
-theorem table_same_iff (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true)
+theorem table_same_iff {k v : Ty} (hk : k.simple = true)
     {eq : Val → Val → Bool} {xs ys : List (Val × Val)} (hx : Rows k v xs) (hy : Rows k v ys) :
     (xs.length == ys.length && rowsIncluded (Val.eqvAt k) eq xs ys) = true ↔
-      ∀ sv, SVal.Has I.sig sv (srtOf k) → sameAt k eq xs ys sv = true := by
+      ∀ sv, SVal.Has sv (srtOf k) → sameAt k eq xs ys sv = true := by
   have hlen : ∀ rows : List (Val × Val), rows.length = (keysOf k rows).length := fun _ => by
     simp [keysOf]
   have hmem : ∀ {rows : List (Val × Val)} {e}, e ∈ rows → toSVal k e.1 ∈ keysOf k rows :=
@@ -291,7 +291,7 @@ theorem table_same_iff (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true)
   · intro h
     have row : ∀ e, e ∈ xs → ∃ g, g ∈ ys ∧ toSVal k e.1 = toSVal k g.1 ∧ eq e.2 g.2 = true := by
       intro e he
-      have := h _ (toSVal_has hd hk (hx.key e he))
+      have := h _ (toSVal_has hk (hx.key e he))
       unfold sameAt at this
       rw [rowAt_some hx he] at this
       cases h₂ : rowAt k ys (toSVal k e.1) with
@@ -301,7 +301,7 @@ theorem table_same_iff (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true)
         exact ⟨g, hg, hkg.symm, by simpa [h₂] using this⟩
     have back : ∀ g, g ∈ ys → toSVal k g.1 ∈ keysOf k xs := by
       intro g hg
-      have := h _ (toSVal_has hd hk (hy.key g hg))
+      have := h _ (toSVal_has hk (hy.key g hg))
       unfold sameAt at this
       rw [rowAt_some hy hg] at this
       cases h₁ : rowAt k xs (toSVal k g.1) with
@@ -320,7 +320,7 @@ theorem table_same_iff (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true)
     · obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hz
       exact back g hg
 
-theorem den_sameTable (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true) {R : Reads v}
+theorem den_sameTable {k v : Ty} (hk : k.simple = true) {R : Reads v}
     {eq : Val → Val → Bool} {xs ys : List (Val × Val)} {h₁ h₂ : Nat → Exp → Exp}
     {a₁ a₂ : Nat → Exp → Shape v} {same : Shape v → Shape v → Exp} {pool : String}
     (hx : Rows k v xs) (hy : Rows k v ys)
@@ -332,7 +332,7 @@ theorem den_sameTable (hd : Declared I.sig) {k v : Ty} (hk : k.simple = true) {R
         (Exp.impS (h₁ (w.d + 1) (.bnd w.d (srtOf k)))
           (same (a₁ (w.d + 1) (.bnd w.d (srtOf k))) (a₂ (w.d + 1) (.bnd w.d (srtOf k)))))))
       (.tf (xs.length == ys.length && rowsIncluded (Val.eqvAt k) eq xs ys)) := by
-  refine den_all (fun sv hv => ?_) (table_same_iff hd hk hx hy)
+  refine den_all (fun sv hv => ?_) (table_same_iff hk hx hy)
   have hw := w.le_bind sv
   have hb := den_bnd (I := I) (w := w) sv (srtOf k)
   unfold sameAt
@@ -410,7 +410,7 @@ private theorem den_sameEntries_none : ∀ {cs : Ctors} {es gs : Entries cs},
 mutual
 
 /-- **`==` asked is `==` run.** -/
-theorem Rel.same (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {u v : Val} {x y : Shape t},
+theorem Rel.same : ∀ {t : Ty} {w : World} {u v : Val} {x y : Shape t},
     Val.Has t u → Val.Has t v → Rel I t w u x → Rel I t w v y →
     Den I w (sameExp w.d x y) (.tf (Val.eqvAt t u v))
   | .atom a, _, _, _, _, _, hu, hv, h, g => by
@@ -431,13 +431,13 @@ theorem Rel.same (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {u v : Val} {x
           obtain ⟨k, xs, rfl, hx⟩ := has_data hu
           obtain ⟨j, ys, rfl, hy⟩ := has_data hv
           rw [Val.eqvAt]
-          exact RelEntries.same hd hx hy (h.entriesOf hx) (g.entriesOf hy)
+          exact RelEntries.same hx hy (h.entriesOf hx) (g.entriesOf hy)
   | .list a, w, _, _, x, y, hu, hv, h, g => by
       obtain ⟨xs, rfl, h⟩ := h
       obtain ⟨ys, rfl, g⟩ := g
       rw [sameExp, Val.eqvAt]
       exact den_sameLists h g fun w' u v s t _ hm hn =>
-        Rel.same hd (has_list hu u hm) (has_list hv v hn)
+        Rel.same (has_list hu u hm) (has_list hv v hn)
   | .table k v, w, _, _, x, y, hu, hv, h, g => by
       obtain ⟨xs, rfl, h⟩ := h
       obtain ⟨ys, rfl, g⟩ := g
@@ -445,9 +445,9 @@ theorem Rel.same (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {u v : Val} {x
       cases y with | «opaque» hs _ => exact absurd hs (simple_table k v) | table h₂ a₂ =>
       rw [sameExp, Val.eqvAt]
       obtain ⟨hk, hx⟩ := has_rows hu
-      exact den_sameTable (same := sameExp (w.d + 1)) hd hk hx (has_rows hv).2 h g
+      exact den_sameTable (same := sameExp (w.d + 1)) hk hx (has_rows hv).2 h g
         fun w' u v s t hw hm hn hs ht => hw ▸
-          Rel.same hd (hx.value u hm) ((has_rows hv).2.value v hn) hs ht
+          Rel.same (hx.value u hm) ((has_rows hv).2.value v hn) hs ht
   | .bag a, w, _, _, x, y, hu, hv, h, g => by
       obtain ⟨xs, rfl, h⟩ := h
       obtain ⟨ys, rfl, g⟩ := g
@@ -456,10 +456,10 @@ theorem Rel.same (hd : Declared I.sig) : ∀ {t : Ty} {w : World} {u v : Val} {x
       rw [sameExp, Val.eqvAt]
       refine den_andS (den_eq (den_size h) (den_size g) ?_) fun _ =>
         den_bagAgree Rel.mono' h g h fun w' u v s t _ hm hn =>
-          Rel.same hd (has_bag hu u hm) (hn.elim (has_bag hu v) (has_bag hv v))
+          Rel.same (has_bag hu u hm) (hn.elim (has_bag hu v) (has_bag hv v))
       rw [beq_iff_eq, SVal.num.injEq]; omega
 
-theorem RelEntries.same (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} {k j : Nat}
+theorem RelEntries.same : ∀ {cs : Ctors} {w : World} {k j : Nat}
     {xs ys : List Val} {es gs : Entries cs}, Val.HasCtors cs k xs → Val.HasCtors cs j ys →
     RelEntries I cs w k xs es → RelEntries I cs w j ys gs →
     Den I w (sameEntries w.d es gs) (.tf (k == j && Val.eqvCtors cs k xs ys))
@@ -468,7 +468,7 @@ theorem RelEntries.same (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} {k 
       rw [Val.HasCtors] at hx hy
       rw [sameEntries, Val.eqvCtors]
       have := den_orS (y := false) (den_sameHead h.1 g.1 fun _ _ =>
-        RelFields.same hd hx hy h.2.1 g.2.1) fun _ =>
+        RelFields.same hx hy h.2.1 g.2.1) fun _ =>
         den_sameEntries_none (es := es) (gs := gs) (.inl ⟨h.2.2, NoEntry.settled g.2.2⟩)
       simpa using this
   | .cons .., _, 0, j + 1, _, _, .present _ _ es, .present _ _ gs, _, _, h, g => by
@@ -489,23 +489,23 @@ theorem RelEntries.same (hd : Declared I.sig) : ∀ {cs : Ctors} {w : World} {k 
       rw [Val.HasCtors] at hx hy
       rw [sameEntries, Val.eqvCtors, succ_beq]
       exact den_orS (den_sameHead (r := false) h.1 g.1 nofun) fun _ =>
-        RelEntries.same hd hx hy h.2 g.2
+        RelEntries.same hx hy h.2 g.2
   | .cons .., _, k + 1, j + 1, _, _, .present _ _ es, .absent gs, hx, hy, h, g => by
       rw [Val.HasCtors] at hx hy
       rw [sameEntries, Val.eqvCtors, succ_beq]
-      exact RelEntries.same hd hx hy h.2 g
+      exact RelEntries.same hx hy h.2 g
   | .cons .., _, k + 1, j + 1, _, _, .absent es, .present _ _ gs, hx, hy, h, g => by
       rw [Val.HasCtors] at hx hy
       rw [sameEntries, Val.eqvCtors, succ_beq]
-      exact RelEntries.same hd hx hy h g.2
+      exact RelEntries.same hx hy h g.2
   | .cons .., _, k + 1, j + 1, _, _, .absent es, .absent gs, hx, hy, h, g => by
       rw [Val.HasCtors] at hx hy
       rw [sameEntries, Val.eqvCtors, succ_beq]
-      exact RelEntries.same (es := es) (gs := gs) hd hx hy h g
+      exact RelEntries.same (es := es) (gs := gs) hx hy h g
   | .cons .., _, 0, _, _, _, .absent _, _, _, _, h, _ => h.elim
   | .cons .., _, _, 0, _, _, _, .absent _, _, _, _, g => g.elim
 
-theorem RelFields.same (hd : Declared I.sig) : ∀ {fs : Fields} {w : World} {xs ys : List Val}
+theorem RelFields.same : ∀ {fs : Fields} {w : World} {xs ys : List Val}
     {ss ts : FieldShapes fs}, Val.HasFields fs xs → Val.HasFields fs ys →
     RelFields I fs w xs ss → RelFields I fs w ys ts →
     Den I w (sameFields w.d ss ts) (.tf (Val.eqvFields fs xs ys))
@@ -514,7 +514,7 @@ theorem RelFields.same (hd : Declared I.sig) : ∀ {fs : Fields} {w : World} {xs
   | .cons _ _ _, _, _ :: _, _ :: _, .cons _ _, .cons _ _, hx, hy, h, g => by
       rw [Val.HasFields] at hx hy
       rw [sameFields, Val.eqvFields]
-      exact den_andS (Rel.same hd hx.1 hy.1 h.1 g.1) fun _ => RelFields.same hd hx.2 hy.2 h.2 g.2
+      exact den_andS (Rel.same hx.1 hy.1 h.1 g.1) fun _ => RelFields.same hx.2 hy.2 h.2 g.2
   | .cons _ _ _, _, [], _, _, _, _, _, h, _ => h.elim
   | .cons _ _ _, _, _, [], _, _, _, _, _, g => g.elim
 

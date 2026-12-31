@@ -44,43 +44,19 @@ theorem Den.mono {w' : World} {e : Exp} {v : SVal} (h : Den I w e v) (hw : w ≤
 
 theorem Den.here {e : Exp} {v : SVal} (h : Den I w e v) : evalE I w.ρ e = v := h _ fun _ _ => rfl
 
-/-! ## Equality of values -/
-
-mutual
-
-theorem eqv_iff : ∀ {a b : SVal}, a.eqv b = true ↔ a = b
-  | .num _, b => by cases b <;> simp [SVal.eqv]
-  | .tf _, b => by cases b <;> simp [SVal.eqv]
-  | .txt _, b => by cases b <;> simp [SVal.eqv]
-  | .dat _ _ fs, b => by
-      cases b with
-      | dat _ _ gs => simp [SVal.eqv, eqvL_iff (a := fs) (b := gs), and_assoc]
-      | num _ | tf _ | txt _ => simp [SVal.eqv]
-
-theorem eqvL_iff : ∀ {a b : List SVal}, SVal.eqvL a b = true ↔ a = b
-  | [], b => by cases b <;> simp [SVal.eqvL]
-  | x :: xs, b => by
-      cases b with
-      | nil => simp [SVal.eqvL]
-      | cons y ys => simp [SVal.eqvL, eqv_iff (a := x) (b := y), eqvL_iff (a := xs) (b := ys)]
-
-end
-
-instance : DecidableEq SVal := fun _ _ => decidable_of_iff _ eqv_iff
-
 /-! ## One lemma for each node -/
 
-theorem den_int (n : Int) : Den I w (.int n) (.num n) := fun _ _ => by simp [evalE]
-theorem den_bool (b : Bool) : Den I w (.bool b) (.tf b) := fun _ _ => by simp [evalE]
-theorem den_txt (s : String) : Den I w (.txt s) (.txt s) := fun _ _ => by simp [evalE]
+theorem den_int (n : Int) : Den I w (.int n) (.num n) := fun _ _ => evalE_int ..
+theorem den_bool (b : Bool) : Den I w (.bool b) (.tf b) := fun _ _ => evalE_bool ..
+theorem den_txt (s : Gleam.Str) : Den I w (.txt s) (.txt s) := fun _ _ => evalE_txt ..
 
 theorem den_bnd (v : SVal) (s : Srt) : Den I (w.bind v) (.bnd w.d s) v := fun ρ hρ => by
-  rw [evalE, hρ _ (Nat.lt_succ_self _)]; exact Asn.set_self ..
+  rw [evalE_bnd, hρ _ (Nat.lt_succ_self _)]; exact Asn.set_self ..
 
-theorem den_app1 {o : SOp} {a : Exp} {x : SVal} (ha : Den I w a x) :
+theorem den_app1 {o : SOp Alts} {a : Exp} {x : SVal} (ha : Den I w a x) :
     Den I w (.app o [a]) (sop o [x]) := fun ρ hρ => by rw [evalE_app1, ha ρ hρ]
 
-theorem den_app2 {o : SOp} {a b : Exp} {x y : SVal} (ha : Den I w a x) (hb : Den I w b y) :
+theorem den_app2 {o : SOp Alts} {a b : Exp} {x y : SVal} (ha : Den I w a x) (hb : Den I w b y) :
     Den I w (.app o [a, b]) (sop o [x, y]) := fun ρ hρ => by rw [evalE_app2, ha ρ hρ, hb ρ hρ]
 
 /-- Each expression has its value. -/
@@ -103,21 +79,21 @@ theorem DenL.append {es fs : List Exp} {vs us : List SVal} (h : DenL I w es vs)
 theorem DenL.eval {es : List Exp} {vs : List SVal} (h : DenL I w es vs) {ρ : Asn}
     (hρ : ∀ m, m < w.d → ρ m = w.ρ m) : evalEL I ρ es = vs := by
   induction h with
-  | nil => simp [evalEL]
-  | cons h _ ih => rw [evalEL, h ρ hρ, ih]
+  | nil => rfl
+  | cons h _ ih => rw [evalEL, List.map_cons, h ρ hρ, ← evalEL, ih]
 
-theorem den_app {o : SOp} {es : List Exp} {vs : List SVal} (h : DenL I w es vs) :
-    Den I w (.app o es) (sop o vs) := fun ρ hρ => by rw [evalE, h.eval hρ]
+theorem den_app {o : SOp Alts} {es : List Exp} {vs : List SVal} (h : DenL I w es vs) :
+    Den I w (.app o es) (sop o vs) := fun ρ hρ => by rw [evalE_app, h.eval hρ]
 
 theorem den_at {f : FSym} {es : List Exp} {vs : List SVal} (h : DenL I w es vs) :
-    Den I w (.at f es) (I.app f vs) := fun ρ hρ => by rw [evalE, h.eval hρ]
+    Den I w (.at f es) (I.app f vs) := fun ρ hρ => by rw [evalE_at, h.eval hρ]
 
 /-! Arithmetic and comparison, where the arguments are the numbers they should be. -/
 
 theorem den_eq {a b : Exp} {x y : SVal} {r : Bool} (ha : Den I w a x) (hb : Den I w b y)
     (hr : r = true ↔ x = y) : Den I w (Exp.eq a b) (.tf r) := by
   have h := den_app2 (o := .eq) ha hb
-  have : x.eqv y = r := Bool.eq_iff_iff.2 (eqv_iff.trans hr.symm)
+  have : x.eqv y = r := Bool.eq_iff_iff.2 (SVal.eqv_iff.trans hr.symm)
   simpa [sop, this, Exp.eq] using h
 
 theorem den_le {a b : Exp} {x y : Int} (ha : Den I w a (.num x)) (hb : Den I w b (.num y)) :
@@ -195,15 +171,11 @@ theorem den_negS {a : Exp} {x : Bool} (ha : Den I w a (.tf x)) :
   split
   · rename_i _ h; cases ha.lit h; exact den_bool _
   split
-  · split
-    · rename_i e _ _ h
-      intro ρ hρ
-      obtain ⟨b, hb⟩ := isCond_tf I ρ h
-      have := ha ρ hρ
-      rw [evalE_app1, hb] at this
-      simp only [sop, SVal.toBool, SVal.tf.injEq] at this
-      rw [hb, ← this, Bool.not_not]
-    · exact hn
+  · rename_i h
+    intro ρ hρ
+    obtain ⟨b, hb, hn⟩ := denied_tf h I ρ
+    rw [ha ρ hρ, SVal.tf.injEq] at hn
+    rw [hb, hn, Bool.not_not]
   · exact hn
 
 theorem den_impS {a b : Exp} {x y : Bool} (ha : Den I w a (.tf x))
@@ -276,52 +248,52 @@ theorem boolVal_eq {P : Prop} {b : Bool} (h : b = true ↔ P) : boolVal P = .tf 
   cases b <;> simp_all [boolVal]
 
 theorem den_all {s : Srt} {pool : String} {body : Exp} {q : SVal → Bool} {b : Bool}
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) body (.tf (q v)))
-    (hb : b = true ↔ ∀ v, SVal.Has I.sig v s → q v = true) :
+    (h : ∀ v, v.Has s → Den I (w.bind v) body (.tf (q v)))
+    (hb : b = true ↔ ∀ v, v.Has s → q v = true) :
     Den I w (.all w.d s pool body) (.tf b) := fun ρ hρ => by
-  rw [evalE]
+  rw [evalE_all]
   refine boolVal_eq (hb.trans (forall_congr' fun v => forall_congr' fun hv => ?_))
   rw [h v hv _ (bind_agree hρ v)]; simp [SVal.toBool]
 
 theorem den_ex {s : Srt} {pool : String} {body : Exp} {q : SVal → Bool} {b : Bool}
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) body (.tf (q v)))
-    (hb : b = true ↔ ∃ v, SVal.Has I.sig v s ∧ q v = true) :
+    (h : ∀ v, v.Has s → Den I (w.bind v) body (.tf (q v)))
+    (hb : b = true ↔ ∃ v, v.Has s ∧ q v = true) :
     Den I w (.ex w.d s pool body) (.tf b) := fun ρ hρ => by
-  rw [evalE]
+  rw [evalE_ex]
   refine boolVal_eq (hb.trans (exists_congr fun v => and_congr_right fun hv => ?_))
   rw [h v hv _ (bind_agree hρ v)]; simp [SVal.toBool]
 
 /-- These are the values of the sort that a condition holds for, each once. -/
 structure Lists (I : Interp) (s : Srt) (q : SVal → Bool) (xs : List SVal) : Prop where
   nodup : xs.Nodup
-  mem : ∀ v, (SVal.Has I.sig v s ∧ q v = true) ↔ v ∈ xs
+  mem : ∀ v, (v.Has s ∧ q v = true) ↔ v ∈ xs
 
 theorem Lists.enumerates {s : Srt} {q : SVal → Bool} {xs : List SVal} {cond : Exp}
-    (hx : Lists I s q xs) (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) cond (.tf (q v)))
+    (hx : Lists I s q xs) (h : ∀ v, v.Has s → Den I (w.bind v) cond (.tf (q v)))
     {ρ : Asn} (hρ : ∀ m, m < w.d → ρ m = w.ρ m) :
-    Enumerates (fun v => SVal.Has I.sig v s ∧ (evalE I (ρ.set w.d v) cond).toBool = true) xs :=
+    Enumerates (fun v => v.Has s ∧ (evalE I (ρ.set w.d v) cond).toBool = true) xs :=
   ⟨hx.nodup, fun v => (and_congr_right fun hv => by
     rw [h v hv _ (bind_agree hρ v)]; simp [SVal.toBool]).trans (hx.mem v)⟩
 
 theorem den_agg {s : Srt} {pool : String} {cond amount : Exp} {q : SVal → Bool} {f : SVal → Int}
     {xs : List SVal} (hx : Lists I s q xs)
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) cond (.tf (q v)))
+    (h : ∀ v, v.Has s → Den I (w.bind v) cond (.tf (q v)))
     (ha : ∀ v, v ∈ xs → Den I (w.bind v) amount (.num (f v))) :
     Den I w (.agg w.d s pool cond amount) (.num (xs.map f).sum) := fun ρ hρ => by
-  rw [evalE, sumOver_eq (hx.enumerates h hρ)]
+  rw [evalE_agg, sumOver_eq (hx.enumerates h hρ)]
   congr 2
   exact List.map_congr_left fun v hv => by rw [ha v hv _ (bind_agree hρ v)]; rfl
 
 theorem den_least {s : Srt} {pool : String} {cond key : Exp} {q : SVal → Bool} {f : SVal → Int}
     {xs : List SVal} {m : Int} (hx : Lists I s q xs)
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) cond (.tf (q v)))
+    (h : ∀ v, v.Has s → Den I (w.bind v) cond (.tf (q v)))
     (ha : ∀ v, v ∈ xs → Den I (w.bind v) key (.num (f v)))
     (hm : ∃ v, v ∈ xs ∧ f v = m) (hl : ∀ v, v ∈ xs → m ≤ f v) :
     Den I w (.least w.d s pool cond key) (.num m) := fun ρ hρ => by
   have he := hx.enumerates h hρ
   have hk : ∀ v, v ∈ xs → (evalE I (ρ.set w.d v) key).toInt = f v := fun v hv => by
     rw [ha v hv _ (bind_agree hρ v)]; rfl
-  rw [evalE]
+  rw [evalE_least]
   congr 1
   refine leastOver_eq ⟨?_, fun v hv => ?_⟩
   · obtain ⟨v, hv, rfl⟩ := hm
@@ -329,13 +301,15 @@ theorem den_least {s : Srt} {pool : String} {cond key : Exp} {q : SVal → Bool}
   · have hv := (he.2 v).1 hv
     rw [hk v hv]; exact hl v hv
 
-theorem den_theOne {s : Srt} {pool : String} {cond : Exp} {q : SVal → Bool} {u : SVal}
+theorem den_that {s : Srt} {pool : String} {cond : Exp} {q : SVal → Bool} {u : SVal}
     (hx : Lists I s q [u])
-    (h : ∀ v, SVal.Has I.sig v s → Den I (w.bind v) cond (.tf (q v))) :
-    Den I w (.theOne w.d s pool cond) u := fun ρ hρ => by
+    (h : ∀ v, v.Has s → Den I (w.bind v) cond (.tf (q v))) :
+    Den I w (.that w.d s pool cond) u := fun ρ hρ => by
   have he := hx.enumerates h hρ
-  rw [evalE]
-  exact theOnly_eq ((he.2 u).2 (by simp)) fun v hv => by simpa using (he.2 v).1 hv
+  rw [evalE_that]
+  have hu : ∃ v : SVal, v.Has s ∧ (evalE I (ρ.set w.d v) cond).toBool = true :=
+    ⟨u, (he.2 u).2 (by simp)⟩
+  simpa using (he.2 _).1 (thatOver_spec hu)
 
 /-! ## The one condition that holds -/
 

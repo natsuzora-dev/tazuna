@@ -20,13 +20,17 @@ structure Site where
 namespace Site
 
 /-- The symbol that holds the value here. -/
-def value (s : Site) (srt : Srt) : Exp := .at ⟨s.name, s.srts, srt⟩ s.args
+def value (s : Site) (srt : Srt) : Exp := .at (.fn s.name s.srts srt) s.args
 
 def part (s : Site) (p : String) : Site := { s with name := s.name ++ "." ++ p }
 
 /-- One container further in. -/
 def inside (s : Site) (p : String) (srt : Srt) (x : Exp) : Site :=
   ⟨s.name ++ "." ++ p, s.srts ++ [srt], s.args ++ [x]⟩
+
+/-- Whether the table here holds this key. -/
+def hasKey (s : Site) (srt : Srt) (x : Exp) : Exp :=
+  .at (.keys (s.part "has").name s.srts srt) (s.args ++ [x])
 
 end Site
 
@@ -41,7 +45,7 @@ def unknown (s : Site) : (t : Ty) → Shape t
       else .data (unknownEntries s cs 0)
   | .list a => .seq ((s.part "len").value .int) (fun _ i => unknown (s.inside "item" .int i) a)
   | .table k v =>
-      .table (fun _ x => (s.inside "has" (srtOf k) x).value .bool)
+      .table (fun _ x => s.hasKey (srtOf k) x)
         (fun _ x => unknown (s.inside "at" (srtOf k) x) v)
   | .bag a =>
       .bag (.cons (.over .int (poolOf (.bag a)) (fun _ i => inRange ((s.part "size").value .int) i)

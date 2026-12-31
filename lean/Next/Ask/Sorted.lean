@@ -2,8 +2,8 @@ import Next.Ask.Den
 import Next.Ask.Sound
 import Std.Data.String.ToNat
 
-/-! The signature a question is read under declares the datatype of every type, and there is one such
-signature: `Ty.key` gives two types two texts, so no two declarations meet under one name. -/
+/-! A value of a type is, to the solver, a value of the type's sort. And two types have two texts, so
+what is kept under a type's text is kept for that type alone. -/
 
 namespace Tazuna.Ask
 
@@ -120,56 +120,31 @@ end
 theorem Ty.key_inj {t u : Ty} (h : t.key = u.key) : t = u :=
   (Ty.key_app (r := []) (s := []) (by rw [h])).1
 
-theorem dtName_inj {t u : Ty} (h : dtName t = dtName u) : t = u := by
-  refine Ty.key_inj (String.toList_inj.1 ?_)
-  have := congrArg String.toList h
-  simpa [dtName, String.toList_append] using this
+/-! ## The sort of a value -/
 
-/-! ## The signature -/
-
-/-- The signature gives the datatype of an id, and of every custom type a solver compares with its
-own equality, the constructors they have. -/
-structure Declared (sig : Sig) : Prop where
-  id : sig idName = [[.int, .str], [.int]]
-  data : ∀ dn cs, (Ty.data dn cs).simple = true → sig (dtName (.data dn cs)) = ctorSrts cs
-
-open Classical in
-/-- The one signature that declares every type. -/
-noncomputable def sigOf : Sig := fun name =>
-  if name = idName then [[.int, .str], [.int]]
-  else if h : ∃ dn cs, name = dtName (.data dn cs) then ctorSrts h.choose_spec.choose else []
-
-theorem declared_sigOf : Declared sigOf where
-  id := by simp [sigOf]
-  data dn cs _ := by
-    have hid : dtName (.data dn cs) ≠ idName := fun h => by cases dtName_inj h
-    have h : ∃ dn' cs', dtName (.data dn cs) = dtName (.data dn' cs') := ⟨dn, cs, rfl⟩
-    have hc := dtName_inj h.choose_spec.choose_spec
-    simp only [Ty.data.injEq] at hc
-    rw [sigOf, ite_eq_right hid, dite_eq_left h]
-    exact congrArg ctorSrts hc.2.symm
+theorem altsOf_at : ∀ {cs : Ctors} {k : Nat} {fs : Fields}, cs.at? k = some fs →
+    (altsOf cs).at? k = some (fieldSrts fs)
+  | .cons _ _ .nil, 0, _, rfl | .cons _ _ (.cons ..), 0, _, rfl => rfl
+  | .cons _ _ (.cons _ _ _), k + 1, _, h => by
+      rw [altsOf, Alts.at?]; exact altsOf_at (k := k) h
+      exact nofun
 
 mutual
 
 /-- What a value of a type is to the solver belongs to the type's sort. -/
-theorem toSVal_has {sig : Sig} (hd : Declared sig) : ∀ {t : Ty} {v : Val}, t.simple = true →
-    Val.Has t v → SVal.Has sig (toSVal t v) (srtOf t)
+theorem toSVal_has : ∀ {t : Ty} {v : Val}, t.simple = true → Val.Has t v →
+    (toSVal t v).Has (srtOf t)
   | .atom a, v, _, h => by
       cases a <;> cases v <;> simp only [Val.Has] at h <;>
         try (simp only [toSVal, srtOf, SVal.Has])
       rename_i i
-      cases i
-      · rw [toSVal]
-        show _ ∧ _
-        exact ⟨rfl, _, by rw [hd.id]; rfl, by simp [SVal.HasL, SVal.Has]⟩
-      · rw [toSVal]
-        show _ ∧ _
-        exact ⟨rfl, _, by rw [hd.id]; rfl, by simp [SVal.HasL, SVal.Has]⟩
-  | .data dn cs, .con k xs, hs, h => by
+      cases i <;> rw [toSVal, SVal.Has] <;>
+        exact ⟨_, rfl, by simp [Srts.toList, SVal.HasL, SVal.Has]⟩
+  | .data _ cs, .con k xs, hs, h => by
       rw [Val.Has] at h
-      obtain ⟨ss, hk, hss⟩ := toSVals_has hd (dataSimple hs) h
-      rw [toSVal]
-      exact ⟨rfl, ss, by rw [hd.data dn cs hs]; exact hk, hss⟩
+      obtain ⟨fs, hk, hf⟩ := toSVals_has (dataSimple hs) h
+      rw [toSVal, srtOf, SVal.Has]
+      exact ⟨_, altsOf_at hk, hf⟩
   | .data _ _, .b _, _, h | .data _ _, .n _, _, h | .data _ _, .s _, _, h | .data _ _, .id _, _, h
   | .data _ _, .lst _, _, h | .data _ _, .tbl _, _, h | .data _ _, .bag _, _, h => by
       simp [Val.Has] at h
@@ -177,28 +152,28 @@ theorem toSVal_has {sig : Sig} (hd : Declared sig) : ∀ {t : Ty} {v : Val}, t.s
   | .table k v, _, hs, _ => absurd hs (simple_table k v)
   | .bag a, _, hs, _ => absurd hs (simple_bag a)
 
-theorem toSVals_has {sig : Sig} (hd : Declared sig) : ∀ {cs : Ctors} {k : Nat} {xs : List Val},
-    cs.simple = true → Val.HasCtors cs k xs →
-    ∃ ss, (ctorSrts cs)[k]? = some ss ∧ SVal.HasL sig (toSVals cs k xs) ss
+theorem toSVals_has : ∀ {cs : Ctors} {k : Nat} {xs : List Val}, cs.simple = true →
+    Val.HasCtors cs k xs →
+    ∃ fs, cs.at? k = some fs ∧ SVal.HasL (toSVals cs k xs) (fieldSrts fs).toList
   | .nil, _, _, _, h => by simp [Val.HasCtors] at h
   | .cons _ fs _, 0, _, hs, h => by
       rw [Val.HasCtors] at h
       rw [toSVals]
-      exact ⟨fieldSrts fs, rfl, toFields_has hd (headSimple hs) h⟩
+      exact ⟨fs, rfl, toFields_has (headSimple hs) h⟩
   | .cons _ _ _, _ + 1, _, hs, h => by
       rw [Val.HasCtors] at h
       rw [toSVals]
-      exact toSVals_has hd (tailSimple hs) h
+      exact toSVals_has (tailSimple hs) h
 
-theorem toFields_has {sig : Sig} (hd : Declared sig) : ∀ {fs : Fields} {xs : List Val},
-    fs.simple = true → Val.HasFields fs xs → SVal.HasL sig (toFields fs xs) (fieldSrts fs)
+theorem toFields_has : ∀ {fs : Fields} {xs : List Val}, fs.simple = true → Val.HasFields fs xs →
+    SVal.HasL (toFields fs xs) (fieldSrts fs).toList
   | .nil, [], _, _ => by rw [toFields, fieldSrts]; trivial
   | .nil, _ :: _, _, h => by simp [Val.HasFields] at h
   | .cons _ _ _, [], _, h => by simp [Val.HasFields] at h
   | .cons _ _ _, _ :: _, hs, h => by
       rw [Val.HasFields] at h
-      rw [toFields, fieldSrts]
-      exact ⟨toSVal_has hd (fieldSimple hs) h.1, toFields_has hd (restSimple hs) h.2⟩
+      rw [toFields, fieldSrts, Srts.toList]
+      exact ⟨toSVal_has (fieldSimple hs) h.1, toFields_has (restSimple hs) h.2⟩
 
 end
 

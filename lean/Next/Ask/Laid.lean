@@ -49,7 +49,7 @@ theorem Rel.toExp : ∀ {t : Ty} {v : Val} {s : Shape t}, t.simple = true → Va
       obtain ⟨k, xs, rfl, hc⟩ := has_data hv
       obtain ⟨_, _, hk, h⟩ := h
       cases hk
-      have := RelEntries.toExps (d := dtName (.data dn cs)) (j := 0) (dataSimple hs) hc h
+      have := RelEntries.toExps (d := altsOf cs) (j := 0) (dataSimple hs) hc h
       rw [Nat.zero_add] at this
       rw [Shape.toExp, toSVal]
       exact this.choose den_iteV
@@ -57,9 +57,9 @@ theorem Rel.toExp : ∀ {t : Ty} {v : Val} {s : Shape t}, t.simple = true → Va
   | .table k v, _, _, hs, _, _ => absurd hs (simple_table k v)
   | .bag a, _, _, hs, _, _ => absurd hs (simple_bag a)
 
-theorem RelEntries.toExps {d : String} : ∀ {cs : Ctors} {k j : Nat} {xs : List Val}
+theorem RelEntries.toExps {d : Alts} : ∀ {cs : Ctors} {k j : Nat} {xs : List Val}
     {es : Entries cs}, cs.simple = true → Val.HasCtors cs k xs → RelEntries I cs w k xs es →
-    Picks I w (fun e => Den I w e (.dat d (j + k) (toSVals cs k xs))) (es.toExps d j)
+    Picks I w (fun e => Den I w e (.dat (j + k) (toSVals cs k xs))) (es.toExps d j)
   | .nil, _, _, _, _, _, _, h => h.elim
   | .cons _ _ _, 0, _, _, .present _ _ _, hs, hv, h => by
       rw [Entries.toExps, toSVals]
@@ -99,9 +99,9 @@ private theorem field_append : ∀ (pre : List SVal) (x : SVal) (post : List SVa
   | [], _, _ => rfl
   | _ :: pre, x, post => field_append pre x post
 
-theorem relFields_ofExp {d : String} {e : Exp} {k : Nat} : ∀ {fs : Fields} {xs : List Val}
+theorem relFields_ofExp {d : Alts} {e : Exp} {k : Nat} : ∀ {fs : Fields} {xs : List Val}
     {pre : List SVal} (hs : fs.simple = true), Val.HasFields fs xs →
-    Den I w e (.dat d k (pre ++ toFields fs xs)) →
+    Den I w e (.dat k (pre ++ toFields fs xs)) →
     RelFields I fs w xs (fieldsOfExp d e k fs hs pre.length)
   | .nil, [], _, _, _, _ => rfl
   | .nil, _ :: _, _, _, hv, _ => by simp [Val.HasFields] at hv
@@ -112,11 +112,11 @@ theorem relFields_ofExp {d : String} {e : Exp} {k : Nat} : ∀ {fs : Fields} {xs
       refine ⟨rel_opaque.2 ?_, ?_⟩
       · have := den_app1 (o := .fld d k pre.length) h
         simpa only [sop, beq_self_eq_true, ite_true, field_append] using this
-      · have := relFields_ofExp (pre := pre ++ [toSVal t x]) (restSimple hs) hv.2
+      · have := relFields_ofExp (d := d) (pre := pre ++ [toSVal t x]) (restSimple hs) hv.2
           (by simpa using h)
         simpa using this
 
-theorem noEntry_ofExp {d : String} {e : Exp} {test : Nat → Exp} : ∀ {cs : Ctors} {j : Nat}
+theorem noEntry_ofExp {d : Alts} {e : Exp} {test : Nat → Exp} : ∀ {cs : Ctors} {j : Nat}
     (hs : cs.simple = true), (∀ m, j ≤ m → m < j + cs.count → Den I w (test m) (.tf false)) →
     NoEntry I w (entriesFrom d e test cs hs j)
   | .nil, _, _, _ => trivial
@@ -124,9 +124,9 @@ theorem noEntry_ofExp {d : String} {e : Exp} {test : Nat → Exp} : ∀ {cs : Ct
       ⟨h j (Nat.le_refl _) (by simp [Ctors.count]),
         noEntry_ofExp (tailSimple hs) fun m h₁ h₂ => h m (by omega) (by simp [Ctors.count]; omega)⟩
 
-theorem relEntries_ofExp {d : String} {e : Exp} {test : Nat → Exp} : ∀ {cs : Ctors} {j k : Nat}
+theorem relEntries_ofExp {d : Alts} {e : Exp} {test : Nat → Exp} : ∀ {cs : Ctors} {j k : Nat}
     {xs : List Val} (hs : cs.simple = true), Val.HasCtors cs k xs →
-    Den I w e (.dat d (j + k) (toSVals cs k xs)) →
+    Den I w e (.dat (j + k) (toSVals cs k xs)) →
     (∀ m, j ≤ m → m < j + cs.count → Den I w (test m) (.tf (m == j + k))) →
     RelEntries I cs w k xs (entriesFrom d e test cs hs j)
   | .nil, _, _, _, _, hv, _, _ => by simp [Val.HasCtors] at hv
@@ -169,7 +169,7 @@ theorem Rel.entriesOf {dn : String} {cs : Ctors} {k : Nat} {xs : List Val} :
       · rename_i hc
         have hc : cs.count = 1 := by simpa using hc
         rw [show m = k by omega, beq_self_eq_true]; exact den_bool _
-      · have := den_app1 (o := .tst (dtName (.data dn cs)) m) h
+      · have := den_app1 (o := .tst (altsOf cs) m) h
         simpa only [sop, beq_self_eq_true, Bool.true_and] using this
 
 /-! ## Laying two shapes over each other -/

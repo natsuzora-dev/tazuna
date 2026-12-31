@@ -229,7 +229,7 @@ theorem table_get (hk : k.simple = true) {key : Val} (hx : Val.Has k key) :
         simp [hs']
 
 /-- A table as one part of a bag: for each key that is there, one item. -/
-theorem relParts_table {b : Ty} {R' : Reads b} (hd : Declared I.sig) (hk : k.simple = true)
+theorem relParts_table {b : Ty} {R' : Reads b} (hk : k.simple = true)
     (h : Rows k v rows) {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v} {g : Val × Val → Val}
     {item : Nat → Exp → Shape b} {pool : String} (hr : RelTable I R k w rows has at_)
     (hg : ∀ w' x e, w ≤ w' → e ∈ rows → Den I w' x (toSVal k e.1) → R w' e.2 (at_ w'.d x) →
@@ -242,7 +242,7 @@ theorem relParts_table {b : Ty} {R' : Reads b} (hd : Declared I.sig) (hk : k.sim
   · rw [hf]; exact h.nodup
   · intro u hu
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hu
-    exact toSVal_has hd hk (h.key e he)
+    exact toSVal_has hk (h.key e he)
   · intro w' x sv hw _ hx
     rcases hr w' x sv hw hx with ⟨e, he, rfl, hh, hr⟩ | ⟨hn, hh⟩
     · exact .inl ⟨_, List.mem_map_of_mem he, rfl, hh, hg w' x e hw he hx hr⟩
@@ -287,16 +287,16 @@ theorem den_rowAnd (h : Rows k v rows) (hr : RelTable I R k w rows has at_)
   · unfold saysAt; rw [rowAt_none hn]
     exact den_andS (y := false) hh nofun
 
-theorem den_tableAny (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k v rows)
+theorem den_tableAny (hk : k.simple = true) (h : Rows k v rows)
     (hr : RelTable I R k w rows has at_) (hf : SaysRow I w R k rows at_ f q) {pool : String} :
     Den I w (.ex w.d (srtOf k) pool (Exp.andS (has (w.d + 1) (.bnd w.d (srtOf k))) f))
       (.tf (rows.any q)) := by
   refine den_ex (fun sv _ => den_rowAnd h hr hf sv) ?_
   rw [List.any_eq_true]
-  exact ⟨fun ⟨e, he, hq⟩ => ⟨_, toSVal_has hd hk (h.key e he), (saysAt_iff h).2 ⟨e, he, rfl, hq⟩⟩,
+  exact ⟨fun ⟨e, he, hq⟩ => ⟨_, toSVal_has hk (h.key e he), (saysAt_iff h).2 ⟨e, he, rfl, hq⟩⟩,
     fun ⟨_, _, hs⟩ => ((saysAt_iff h).1 hs).imp fun _ h => ⟨h.1, h.2.2⟩⟩
 
-theorem den_tableAll (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k v rows)
+theorem den_tableAll (hk : k.simple = true) (h : Rows k v rows)
     (hr : RelTable I R k w rows has at_) (hf : SaysRow I w R k rows at_ f q) {pool : String} :
     Den I w (.all w.d (srtOf k) pool (Exp.impS (has (w.d + 1) (.bnd w.d (srtOf k))) f))
       (.tf (rows.all q)) := by
@@ -313,11 +313,11 @@ theorem den_tableAll (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k v 
       rintro ⟨e, he, _, hq⟩
       simp [ha e he] at hq
     · intro ha e he
-      have := ha _ (toSVal_has hd hk (h.key e he))
+      have := ha _ (toSVal_has hk (h.key e he))
       rw [saysAt_mem h he, Bool.not_not] at this
       exact this
 
-theorem den_tableCount (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k v rows)
+theorem den_tableCount (hk : k.simple = true) (h : Rows k v rows)
     (hr : RelTable I R k w rows has at_) (hf : SaysRow I w R k rows at_ f q) {pool : String} :
     Den I w (.agg w.d (srtOf k) pool (Exp.andS (has (w.d + 1) (.bnd w.d (srtOf k))) f) (.int 1))
       (.num (rows.filter q).length) := by
@@ -329,7 +329,7 @@ theorem den_tableCount (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k 
     · rintro ⟨_, e, he, hs, hq⟩; exact ⟨e, List.mem_filter.2 ⟨he, hq⟩, hs⟩
     · rintro ⟨e, he, rfl⟩
       obtain ⟨he, hq⟩ := List.mem_filter.1 he
-      exact ⟨toSVal_has hd hk (h.key e he), e, he, rfl, hq⟩
+      exact ⟨toSVal_has hk (h.key e he), e, he, rfl, hq⟩
   have := den_agg (pool := pool) (f := fun _ => 1) hl (fun sv _ => den_rowAnd h hr hf sv)
     fun _ _ => den_int 1
   have hsum : ((keysOf k (rows.filter q)).map fun _ => (1 : Int)).sum = (rows.filter q).length := by
@@ -340,17 +340,17 @@ theorem den_tableCount (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k 
     | cons _ _ ih => simp only [List.map_cons, List.sum_cons, ih, List.length_cons, Function.comp]; omega
   rwa [hsum] at this
 
-theorem den_tableSize (hd : Declared I.sig) (hk : k.simple = true) (h : Rows k v rows)
+theorem den_tableSize (hk : k.simple = true) (h : Rows k v rows)
     (hr : RelTable I R k w rows has at_) {pool : String} :
     Den I w (.agg w.d (srtOf k) pool (has (w.d + 1) (.bnd w.d (srtOf k))) (.int 1))
       (.num rows.length) := by
   have := den_size (relParts_table (R' := fun _ _ _ => True) (g := fun e => e.2) (item := at_)
-    (pool := pool) hd hk h hr fun _ _ _ _ _ _ _ => trivial)
+    (pool := pool) hk h hr fun _ _ _ _ _ _ _ => trivial)
   rw [List.length_map] at this
   intro ρ hρ
   have := this ρ hρ
-  simpa [Parts.size, Parts.countBy, Parts.sumBy, Exp.add, evalE_app2, sop, Exp.iteV, Exp.isLit,
-    evalE, SVal.toInt] using this
+  simpa [Parts.size, Parts.countBy, Parts.sumBy, Exp.add, evalE_app2, evalE_agg, evalE_int, sop,
+    Exp.iteV, Exp.isLit_bool, SVal.toInt] using this
 
 /-! ## `table.from_list` of a list read by index -/
 
@@ -388,7 +388,7 @@ theorem lists_indexes (n : Nat) (q : Nat → Bool) : Lists I .int
   · intro sv
     constructor
     · rintro ⟨hv, h⟩
-      obtain ⟨j, rfl⟩ := has_int hv
+      obtain ⟨j, rfl⟩ := SVal.has_int hv
       rw [Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff] at h
       have h₁ : 0 ≤ j := h.1.1
       have h₂ : j < n := h.1.2

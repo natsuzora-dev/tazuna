@@ -14,7 +14,7 @@ namespace Tazuna.Core
 /-- An id: made by this service in a step under a label, or from outside. A recorder can know no
 more about where one comes from. -/
 inductive Ident where
-  | made (step : Int) (label : String)
+  | made (step : Int) (label : Gleam.Str)
   | outside (n : Int)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
@@ -23,7 +23,7 @@ inductive Val where
   | b (x : Bool)
   /-- `Int`, and the whole numbers `Instant`, `Duration` and `Date` are held as. -/
   | n (i : Int)
-  | s (t : String)
+  | s (t : Gleam.Str)
   | id (i : Ident)
   | con (k : Nat) (fields : List Val)
   | lst (items : List Val)
@@ -154,7 +154,7 @@ namespace Val
 
 def toInt : Val → Int | .n i => i | _ => 0
 def toBool : Val → Bool | .b x => x | _ => false
-def toStr : Val → String | .s t => t | _ => ""
+def toStr : Val → Gleam.Str | .s t => t | _ => default
 def rows : Val → List (Val × Val) | .tbl es => es | _ => []
 def items : Val → List Val | .bag es => es | _ => []
 def elems : Val → List Val | .lst es => es | _ => []

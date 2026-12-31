@@ -26,12 +26,12 @@ theorem Says.mono {w' : World} {xs ys : List Val} {p : Nat → Shape a → Exp} 
 /-- A part over a source, read under a binder: the values its condition holds for, and what stands
 at each. -/
 theorem over_bind {s : Srt} {c : Nat → Exp → Exp} {x : Nat → Exp → Shape a}
-    {us : List (SVal × Val)} (hn : (us.map (·.1)).Nodup) (hs : ∀ u, u ∈ us → SVal.Has I.sig u.1 s)
-    (h : ∀ w' y sv, w ≤ w' → SVal.Has I.sig sv s → Den I w' y sv →
+    {us : List (SVal × Val)} (hn : (us.map (·.1)).Nodup) (hs : ∀ u, u ∈ us → SVal.Has u.1 s)
+    (h : ∀ w' y sv, w ≤ w' → SVal.Has sv s → Den I w' y sv →
       (∃ u, u ∈ us ∧ u.1 = sv ∧ Den I w' (c w'.d y) (.tf true) ∧ R w' u.2 (x w'.d y)) ∨
       ((∀ u, u ∈ us → u.1 ≠ sv) ∧ Den I w' (c w'.d y) (.tf false))) :
     Lists I s (fun sv => decide (sv ∈ us.map (·.1))) (us.map (·.1)) ∧
-    (∀ sv, SVal.Has I.sig sv s →
+    (∀ sv, SVal.Has sv s →
       Den I (w.bind sv) (c (w.d + 1) (.bnd w.d s)) (.tf (decide (sv ∈ us.map (·.1))))) ∧
     ∀ u, u ∈ us → R (w.bind u.1) u.2 (x (w.d + 1) (.bnd w.d s)) := by
   refine ⟨⟨hn, fun v => ⟨fun h => by simpa using h.2, fun hv => ⟨?_, by simpa using hv⟩⟩⟩, ?_, ?_⟩
@@ -346,9 +346,6 @@ theorem den_inRange {len i : Exp} {n j : Int} (hn : Den I w len (.num n))
     (hi : Den I w i (.num j)) : Den I w (inRange len i) (.tf (decide (0 ≤ j) && decide (j < n))) :=
   den_andS (den_le (den_int 0) hi) fun _ => den_lt hi hn
 
-theorem has_int {v : SVal} {sig : Sig} (h : SVal.Has sig v .int) : ∃ n, v = .num n := by
-  cases v <;> simp_all [SVal.Has]
-
 theorem relParts_indexed {xs : List Val} {len : Exp} {at_ : Nat → Exp → Shape a} {pool : String}
     (h : RelSeq I R w xs len at_) :
     RelParts I R w xs (.cons (.over .int pool (fun _ i => inRange len i) at_) .nil) := by
@@ -365,7 +362,7 @@ theorem relParts_indexed {xs : List Val} {len : Exp} {at_ : Nat → Exp → Shap
     obtain ⟨p, _, rfl⟩ := List.mem_map.1 hu
     simp [SVal.Has]
   · intro w' y sv hw hv hy
-    obtain ⟨j, rfl⟩ := has_int hv
+    obtain ⟨j, rfl⟩ := SVal.has_int hv
     have hr := den_inRange (h.1.mono hw) hy
     by_cases hj : 0 ≤ j ∧ j < xs.length
     · obtain ⟨i, rfl⟩ := Int.eq_ofNat_of_zero_le hj.1
