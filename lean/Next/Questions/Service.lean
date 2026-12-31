@@ -47,6 +47,7 @@ structure Acts (leaf : List Ty → Type) where
   tree : Tree leaf [s.data, arg, .step]
   moves : Moves leaf
   events : {ctx : List Ty} → leaf ctx → Option (List (Term ctx s.event))
+  refuses {c c' : List Ty} (r : Ren c c') (l : leaf c) : (events (moves r l)).isSome = (events l).isSome
   given : Term (unknown.2 :: (base s).tys) arg
   premises : List (Term (unknown.2 :: (base s).tys) .bool)
   arrives : Option (Arrival ts (unknown.2 :: (base s).tys))
@@ -117,7 +118,7 @@ theorem mem_sharing {leaf : List Ty → Type} {a : Acts s leaf} {labels : List G
     (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
   (a.sharing around labels plain extra).2 ▸ h
 
-/-- One question for each leaf and each goal. -/
+/-- One question for each goal and each leaf with events. A refusal changes nothing. -/
 def Acts.questions {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str)
     (stated : Written (base s) (baseFacts s around)) : List Question :=
   let given := a.sharing around labels ⟨.mk fun _ => _, rfl⟩
@@ -127,7 +128,7 @@ def Acts.questions {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gl
     | some _ => a.said around labels stated _
   a.goals.flatMap fun g =>
     let basis : Basis := { us := with_ s g.extra a.unknown, given := (given g.extra).1, written := written g.extra }
-    (List.range (leaves a.tree)).map fun n =>
+    (leavesWhere (fun l => (a.events l).isSome) a.tree).map fun n =>
       { cause := a.cause, branch := if leaves a.tree == 1 then none else some (n + 1)
         rule := ⟨around.me, g.target⟩
         basis
@@ -171,6 +172,7 @@ def commandActs (c : Command s.data s.event) : Acts s (Answer c.refusal s.event)
   tree := c.events
   moves := movesAnswer
   events := refusedOr
+  refuses := fun _ l => by cases l <;> rfl
   given := Term.v0
   arrives := none
   premises := c.allows.app (Term.args1 Term.v0) ::
@@ -188,6 +190,7 @@ def hearActs (h : Hear ts s.data s.event) : Acts s (Events s.event) where
   tree := h.events
   moves := movesEvents
   events := some
+  refuses := fun _ _ => rfl
   given := message Term.v0
   premises := [Term.anyOf (on (State.sent (state s ("entry", EntryTy (ts.message h.topic)))) h.topic)
     (Term.same Term.v0 Term.v1)]
@@ -216,6 +219,7 @@ def fireActs (f : Fin s.timers.length) : Acts s (Events s.event) where
   tree := s.timers[f].events
   moves := movesEvents
   events := some
+  refuses := fun _ _ => rfl
   given := Term.v0
   arrives := none
   premises := rowThere s.timers[f] (State.data (state s ("row", .row s.timers[f].key s.timers[f].value))) Term.v0 ++
@@ -266,9 +270,12 @@ def other (p : Peer ts) : List Question :=
     (if around.near.party p.who then promisesKept (withSelf s around) p (State.sent st) else []) ++
     facts s around (beforeSaid p st (baseClock s).step) (baseClock s)
   let basis : Basis := { us := base s, given }
-  if p.party.sends.isEmpty then [] else s.always.map fun r =>
+  if p.party.sends.isEmpty then [] else s.always.attach.map fun ⟨r, hr⟩ =>
     { cause := .says p.party.name, rule := ⟨around.me, .always r.name⟩, basis
-      later := fun _ => r.holds.app (Term.args2 (State.data st) (State.ownPast st)) }
+      later := fun _ => r.holds.app (Term.args2 (State.data st) (State.ownPast st))
+      first := .mk fun _ => ruleKept around r (beforeSaid p st (baseClock s).step)
+      isGiven := fun _ h => List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_left _ (List.mem_flatMap.2 ⟨r, hr, h⟩)))) }
 
 /-- What a service's own deadline is after. -/
 def ofOwn {ctx : List Ty} (st : Term ctx (StateTy ts s.data s.event)) :

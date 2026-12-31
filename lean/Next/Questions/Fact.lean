@@ -258,11 +258,15 @@ def factsNew (s : Service ts) (around : Around ts) (labels : List Gleam.Str)
   inEveryRun (noneNew labels c.fresh (State.data st) ++ noneNew labels c.fresh (Term.field 2 st) ++
     ((List.finRange ts.length).filter around.near.topic).flatMap fun t => noneNew labels c.fresh (on (State.sent st) t))
 
+/-- What a rule says of the state of its service. -/
+def ruleKept {data event : Ty} (around : Around ts) (r : Rule [data, .ownPast ts event])
+    (st : Term ctx (StateTy ts data event)) : List (Given ctx) :=
+  ruleSays around.me (.always r.name) [r.holds.app (Term.args2 (State.data st) (State.ownPast st))]
+
 /-- What else is known of the state of a service. -/
 def facts (s : Service ts) (around : Around ts)
     (st : Term ctx (StateTy ts s.data s.event)) (c : Clock ctx) : List (Given ctx) :=
-  (s.always.flatMap fun r => ruleSays around.me (.always r.name)
-    [r.holds.app (Term.args2 (State.data st) (State.ownPast st))]) ++
+  s.always.flatMap (ruleKept around · st) ++
   (s.timers.flatMap fun t => ruleSays around.me (.rowTooLate t.name) (rowsBy (State.data st) c.now false t)) ++
   inEveryRun (s.hears.flatMap (heardBy (State.sent st) c.now false)) ++
   factsShared around.near (withSelf s around) (State.sent st) c

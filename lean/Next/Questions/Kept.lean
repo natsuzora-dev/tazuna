@@ -99,7 +99,9 @@ theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List 
   obtain ⟨c⟩ := came (us := (with_ s g.extra i.unknown).tys) i.moves i.tree ha (EnvHas.append ha h1)
     (follows_front _) (follows_skip _)
   obtain ⟨es, hes, hev⟩ := events c.x c.r' c.env c.env' c.follows fun f => c.term f
-  have q := shown _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c.number, List.mem_range.2 c.lt, rfl⟩⟩) rfl
+  have has : (ofLeaves (fun l => (i.events l).isSome) i.tree)[c.number]? = some true := by
+    rw [c.stands, ← i.refuses c.r' c.x, hes]; rfl
+  have q := shown _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c.number, mem_leavesWhere has, rfl⟩⟩) rfl
     (fullEnv g.extra f (actEnv i.unknown xv v)) h1 fun p hp hk => by
       replace hp := mem_sharing hp
       refine (is_iff h1).1 ?_

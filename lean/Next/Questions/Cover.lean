@@ -342,7 +342,7 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
         rw [List.filter_append, List.filter_eq_nil_iff.2, List.nil_append]
         intro a ha h
         exact hno (by have := canSay_speaks can' ha; rwa [beq_iff_eq.1 h] at this)
-    have goal := shown _ (List.mem_map.2 ⟨r, hr, rfl⟩) rfl e he fun p hp hk => by
+    have goal := shown _ (List.mem_map.2 ⟨⟨r, hr⟩, List.mem_attach _ _, rfl⟩) rfl e he fun p hp hk => by
       refine (is_iff he).1 ?_
       rcases (List.mem_append.1 hp).imp_left List.mem_append.1 with (hp | hp) | hp
       · refine inEveryRun_true (fun p hp => ?_) p hp hk

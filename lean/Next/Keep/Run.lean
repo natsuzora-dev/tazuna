@@ -69,8 +69,7 @@ structure Crew where
 private def askThese (c : Crew) (w : Worker) (us : Ask.Unknowns) (ps : List (Core.Term us.tys .bool))
     (g : Core.Term us.tys .bool) (said : Smt.Said (Smt.All (us.question ps g))) :
     IO (Outcome us ps g × Cost × Kept) := do
-  let ((how, cost), script) ← w.solver.run c.limits (prove c.limits us ps g said)
-  w.since.set none
+  let ((how, cost), script) ← try w.solver.run c.limits (prove c.limits us ps g said) finally w.since.set none
   return (how, cost, keep how cost.picks script)
 
 def ask (c : Crew) (w : Worker) (q : Question) (said : Smt.Said (Smt.All (q.us.question q.given q.goal))) :
@@ -90,7 +89,9 @@ private def answer (c : Crew) (w : Worker) (q : Question) (said : Smt.Said (Smt.
 private def settle (c : Crew) (w : Worker) (q : Question) : IO (Settled ⊕ Task (Option Kept)) := do
   let start ← IO.monoNanosNow
   let waited ← w.waited.get
-  let said := q.asked
+  let no := q.denied
+  if (q.glance no).clash then return .inl { q, how := .proved, note := { source := .glance } }
+  let said := q.asked no
   if said.clash then return .inl { q, how := .proved, note := { source := .glance } }
   let key := key c.under said
   match ← c.store.turn key with
@@ -114,11 +115,12 @@ private def work (c : Crew) (w : Worker) (qs : Array Question) (next : IO.Ref Na
     | .inl a => done := done.push (i, a)
     | .inr t => later := later.push (i, q, t)
   for (i, q, t) in later do
-    let (a, _) ← answer c w q q.asked (← IO.wait t)
+    let (a, _) ← answer c w q (q.asked q.denied) (← IO.wait t)
     done := done.push (i, a)
   return done
 
-/-- Ends each z3 that works for too long, until told that all is done. -/
+/-- Ends each z3 that works for too long, until told that all is done. Nobody waits for it: from then on it ends
+nothing. -/
 private def watch (c : Crew) (over : IO.Ref Bool) : IO Unit := do
   repeat
     if ← over.get then return
@@ -161,9 +163,7 @@ def withCrew {α : Type} (jobs : Nat) (files : Bool) (limits : Limits) (f : Crew
       { workers := ← zs.mapM Worker.of, limits, store
         under := s!"{version} {z3.digest} {repr limits} {Solver.header limits}" }
     let over ← IO.mkRef false
-    let watching ← IO.asTask (prio := .dedicated) (watch c over)
-    try f c finally
-      over.set true
-      let _ ← IO.wait watching
+    let _ ← IO.asTask (prio := .dedicated) (watch c over)
+    try f c finally over.set true
 
 end Tazuna.Keep

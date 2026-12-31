@@ -80,6 +80,9 @@ structure Question where
   basis : Basis
   /-- what should follow, made each time it is asked for: kept, it would be most of what a run holds -/
   later : Unit → Term basis.us.tys .bool
+  /-- of what is given, that which may well be enough: it is looked at before the rest is made -/
+  first : Thunk (List (Given basis.us.tys)) := .mk fun _ => []
+  isGiven : ∀ p, p ∈ first.get → p ∈ basis.premises := by exact fun _ h => nomatch h
 
 namespace Question
 
@@ -93,12 +96,29 @@ abbrev goal (q : Question) : Term q.us.tys .bool := q.later ()
 def given (q : Question) : List (Term q.us.tys .bool) := q.premises.map (·.says)
 
 /-- The question without what these rules say. -/
-def without (q : Question) (leftOut : RuleOf → Bool) : Question := { q with basis := q.basis.without leftOut }
+def without (q : Question) (leftOut : RuleOf → Bool) : Question :=
+  { q with
+    basis := q.basis.without leftOut
+    first := .mk fun _ => q.first.get.filter fun p => !p.rule.any leftOut
+    isGiven := fun p hp => List.mem_filter.2 ⟨q.isGiven p (List.mem_filter.1 hp).1, (List.mem_filter.1 hp).2⟩ }
+
+/-- That the goal does not hold. -/
+def Denies (q : Question) : Type := { e : Smt.Exp // e = Smt.Exp.negS (q.us.formula q.goal) }
+
+def denied (q : Question) : q.Denies := ⟨_, rfl⟩
 
 /-- All that is said to the solver: what is given, and that the goal does not hold. -/
-def asked (q : Question) : Smt.Said (Smt.All (q.us.question q.given q.goal)) :=
-  (q.basis.written.get.also (Smt.Exp.negS (q.us.formula q.goal))).of fun _ _ h =>
-    ⟨fun f hf => h f (List.mem_append_left _ hf), h _ (by simp [Unknowns.question])⟩
+def asked (q : Question) (no : q.Denies) : Smt.Said (Smt.All (q.us.question q.given q.goal)) :=
+  (q.basis.written.get.also no.1).of fun _ _ h =>
+    ⟨fun f hf => h f (List.mem_append_left _ hf), h _ (by rw [no.2]; simp [Unknowns.question])⟩
+
+/-- That the goal does not hold, and of what is given only what `first` holds. -/
+def glance (q : Question) (no : q.Denies) : Smt.Said (Smt.All (q.us.question q.given q.goal)) :=
+  ((Smt.Said.start (q.first.get.map fun p => q.us.formula p.says)).also no.1).of fun _ _ h => by
+    refine ⟨fun f hf => ?_, h _ (by rw [no.2]; simp [Unknowns.question])⟩
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hf
+    refine h _ (List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_map_of_mem ?_)))
+    exact List.mem_map.2 ⟨p, q.isGiven p hp, rfl⟩
 
 /-- **The question is true**: on every state, of values of the unknowns' types, on which all that is given
 runs to true, so does the goal. -/

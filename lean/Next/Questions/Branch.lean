@@ -31,6 +31,56 @@ def armLeaves : {ctx : List Ty} → {cs : Ctors} → TreeArms leaf ctx cs → Na
 
 end
 
+section
+
+variable {β : Type} (f : {ctx : List Ty} → leaf ctx → β)
+
+mutual
+
+/-- What is said of each leaf, in the order of their numbers. -/
+def ofLeaves : {ctx : List Ty} → Tree leaf ctx → List β
+  | _, .leaf x => [f x]
+  | _, .case _ arms => ofArms arms
+  | _, .ite _ a b => ofLeaves a ++ ofLeaves b
+  | _, .let_ _ b => ofLeaves b
+
+def ofArms : {ctx : List Ty} → {cs : Ctors} → TreeArms leaf ctx cs → List β
+  | _, _, .nil => []
+  | _, _, .cons a as => ofLeaves a ++ ofArms as
+
+end
+
+mutual
+
+theorem length_ofLeaves : ∀ {ctx : List Ty} (t : Tree leaf ctx), (ofLeaves f t).length = leaves t
+  | _, .leaf _ => rfl
+  | _, .case _ arms => length_ofArms arms
+  | _, .ite _ a b => by simp [ofLeaves, leaves, length_ofLeaves a, length_ofLeaves b]
+  | _, .let_ _ b => length_ofLeaves b
+
+theorem length_ofArms : ∀ {ctx : List Ty} {cs : Ctors} (as : TreeArms leaf ctx cs), (ofArms f as).length = armLeaves as
+  | _, _, .nil => rfl
+  | _, _, .cons a as => by simp [ofArms, armLeaves, length_ofLeaves a, length_ofArms as]
+
+end
+
+/-- The numbers of the leaves that something is asked about. -/
+def leavesWhere (f : {ctx : List Ty} → leaf ctx → Bool) {ctx : List Ty} (t : Tree leaf ctx) : List Nat :=
+  ((ofLeaves f t).zipIdx.filter (·.1)).map (·.2)
+
+theorem mem_leavesWhere {f : {ctx : List Ty} → leaf ctx → Bool} {ctx : List Ty} {t : Tree leaf ctx} {n : Nat}
+    (h : (ofLeaves f t)[n]? = some true) : n ∈ leavesWhere f t :=
+  List.mem_map.2 ⟨(true, n), List.mem_filter.2 ⟨List.mem_zipIdx_iff_getElem?.2 h, rfl⟩, rfl⟩
+
+private theorem before_app {β : Type} {a b : List β} {n : Nat} {y : β} (h : a[n]? = some y) : (a ++ b)[n]? = some y := by
+  rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1, h]
+
+private theorem after_app {β : Type} {a b : List β} {n k : Nat} {y : β} (hk : a.length = k) (h : b[n]? = some y) :
+    (a ++ b)[n + k]? = some y := by
+  rw [List.getElem?_append_right (by omega), show n + k - a.length = n by omega, h]
+
+end
+
 variable {us : List Ty} (moves : Moves leaf) (asks : Asks us leaf)
 
 mutual
@@ -69,6 +119,8 @@ structure Came (us : List Ty) {ctx ctx' : List Ty} (tree : Tree leaf ctx) (r : R
   has' : EnvHas env'
   follows : Follows r' env env'
   sees : Follows q' u env'
+  /-- it is the leaf of that number -/
+  stands {β : Type} (f : {ctx : List Ty} → leaf ctx → β) : (ofLeaves f tree)[number]? = some (f x)
   /-- the tree runs to it -/
   term {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t) : run (tree.term f) e = run (f x) env
   /-- and the question to what is asked of it, where it is asked about -/
@@ -91,6 +143,7 @@ structure CameArm (us : List Ty) {ctx ctx' : List Ty} {cs : Ctors} (arms : TreeA
   has' : EnvHas env'
   follows : Follows r' env env'
   sees : Follows q' u env'
+  stands {β : Type} (f : {ctx : List Ty} → leaf ctx → β) : (ofArms f arms)[number]? = some (f x)
   term {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t) :
     evalArm (V := Run) (TreeArms.term f arms) () e k hk xs = run (f x) env
   goal (asks : Asks us leaf) (pick : Nat → Bool) :
@@ -105,7 +158,7 @@ theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'
     Follows r e e' → Follows q u e' → Nonempty (Came moves us tree r q u e e')
   | _, _, .leaf x, r, q, _, e, e', he, he', hr, hq =>
       ⟨{ number := 0, lt := by simp [leaves], x, r' := r, q' := q, env := e, env' := e', has := he, has' := he'
-         follows := hr, sees := hq, term := fun _ => rfl
+         follows := hr, sees := hq, stands := fun _ => rfl, term := fun _ => rfl
          goal := fun _ pick => (by
            show run (if pick 0 then _ else _) _ = _
            split; rfl; rfl) }⟩
@@ -115,7 +168,8 @@ theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'
       have hxs := has_fill ((hasCtors_at hk).1 hf)
       obtain ⟨c⟩ := cameArm arms he he' hr hq k hk (Run.fill fs xs) hxs
       refine ⟨{ number := c.number, lt := c.lt, x := c.x, r' := c.r', q' := c.q', env := c.env, env' := c.env'
-                has := c.has, has' := c.has', follows := c.follows, sees := c.sees, term := fun f => ?_, goal := fun asks pick => ?_ }⟩
+                has := c.has, has' := c.has', follows := c.follows, sees := c.sees
+                stands := fun f => c.stands f, term := fun f => ?_, goal := fun asks pick => ?_ }⟩
       · refine Eq.trans ?_ (c.term f)
         show Domain.case (V := Run) (run x e) _ = _
         rw [show run x e = _ from hv, run_case hk]
@@ -129,6 +183,7 @@ theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'
         obtain ⟨c⟩ := came a he he' hr hq
         exact ⟨{ c with
           lt := by have := c.lt; simp only [leaves]; omega
+          stands := fun f => before_app (c.stands f)
           term := fun f => (by
             show (if (run p e).toBool then _ else _) = _
             rw [h]; exact c.term f)
@@ -140,6 +195,7 @@ theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'
         exact ⟨{ c with
           number := c.number + leaves a
           lt := by have := c.lt; simp only [leaves]; omega
+          stands := fun f => after_app (length_ofLeaves f a) (c.stands f)
           term := fun f => (by
             show (if (run p e).toBool then _ else _) = _
             rw [h]; exact c.term f)
@@ -153,6 +209,7 @@ theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'
         (q := fun v => .there (q v)) (fun v => hq v)
       exact ⟨{ c with
         lt := c.lt
+        stands := fun f => c.stands f
         term := fun f => c.term f
         goal := fun asks pick => (by
           refine Eq.trans ?_ (c.goal asks pick)
@@ -168,6 +225,7 @@ theorem cameArm : ∀ {ctx ctx' : List Ty} {cs : Ctors} (arms : TreeArms leaf ct
         (q := fun v => Ren.skip fs.tys (q v)) (fun v => (follows_skip xs _).trans (hq v))
       exact ⟨{ c with
         lt := by have := c.lt; simp only [armLeaves]; omega
+        stands := fun f => before_app (c.stands f)
         term := fun f => (by
           simp only [TreeArms.term, evalArm, Env.appendFields_eq]; exact c.term f)
         goal := fun asks pick => (by
@@ -177,6 +235,7 @@ theorem cameArm : ∀ {ctx ctx' : List Ty} {cs : Ctors} (arms : TreeArms leaf ct
       exact ⟨{ c with
         number := c.number + leaves a
         lt := by have := c.lt; simp only [armLeaves]; omega
+        stands := fun f => after_app (length_ofLeaves f a) (c.stands f)
         term := fun f => c.term f
         goal := fun asks pick => c.goal asks fun n => pick (n + leaves a) }⟩
 

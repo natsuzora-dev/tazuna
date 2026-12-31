@@ -35,9 +35,11 @@ abbrev Stop := IO.Ref (IO Unit)
 
 /-- Every rule with what is said of it, in the order of the spec. -/
 def proved (stop : Stop) (jobs : Nat) (spec : Spec) : IO (List (RuleOf × Option Prove.Judged)) := do
-  let (judged, _) ← Keep.withCrew jobs true {} fun c => do
+  let (judged, asked) ← Keep.withCrew jobs true {} fun c => do
     stop.set (c.workers.forM (·.stop))
     Keep.runPlan c (Prove.whole spec)
+  -- To free all that was asked takes long, so it is freed beside what follows, which may end the process before.
+  let _ ← IO.asTask (prio := .dedicated) (IO.lazyPure fun _ => asked.length)
   return (rulesOf spec).map fun r => (r, (judged.find? (·.1 == r)).map (·.2))
 
 def sayVerdict (spec : Spec) (lookedFor : Bool) (r : RuleOf) : Option Prove.Judged → Out Unit
