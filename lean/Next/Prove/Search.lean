@@ -1,4 +1,5 @@
 import Next.Prove.Answer
+import Next.Smt.Clash
 import Next.Prove.State
 import Next.Prove.Talk
 import Next.Prove.Told
@@ -24,18 +25,22 @@ structure Limits where
   picks : Nat := 2000
   /-- the most items a list or a bag of a state may have -/
   items : Nat := 50
+  /-- how much the solver may work on one answer, by its own count -/
+  work : Nat := 10000000
+  deriving Repr
 
+/-- Why there is neither a proof nor a state, with the limit that was reached. -/
 inductive Why where
-  | rounds
-  | picks
-  /-- the solver gives no verdict within its own limit, or complains -/
-  | noAnswer
+  /-- so many times was more said and the solver asked again -/
+  | rounds (most : Nat)
+  /-- so many things were said -/
+  | things (most : Nat)
+  /-- every state has a list or a bag with more items than this -/
+  | items (most : Nat)
+  /-- the solver gives no verdict within so much work of its own, or complains -/
+  | noAnswer (work : Nat)
   /-- the solver has a state in which nothing is broken, and run it is none -/
   | unconfirmed
-  /-- so has it, with a list or bag longer than any that is made -/
-  | long
-  /-- with all that was picked and nothing else the solver does not say what it said on the way -/
-  | notAgain
   deriving Repr, BEq
 
 /-- What is guessed so that a state is small, and never part of a proof: that these sums, each so many
@@ -45,8 +50,8 @@ structure Guess where
   values : List Nat
   deriving BEq, Hashable
 
-structure Search (fs : List Exp) where
-  said : Said fs := .start fs
+structure Search (C : Interp → Asn → Prop) where
+  said : Said C
   picks : Array Pick := #[]
   told : Told := {}
   /-- the binders said at a part -/
@@ -66,12 +71,12 @@ structure Search (fs : List Exp) where
 
 namespace Search
 
-variable {fs : List Exp}
+variable {C : Interp → Asn → Prop}
 
-def work (s : Search fs) : Work := s.said.work
+def work (s : Search C) : Work := s.said.work
 
 /-- A pick that says that a part is another one, left out where it says nothing. -/
-def rename (s : Search fs) (p : Pick) (i : Nat) : Search fs :=
+def rename (s : Search C) (p : Pick) (i : Nat) : Search C :=
   let said := s.said.pick p
   if said.said.length == s.said.said.length then s
   else
@@ -83,9 +88,9 @@ def rename (s : Search fs) (p : Pick) (i : Nat) : Search fs :=
 
 /-- Says what is new of what is said. A closed binder further in goes by the name of the same one at the
 outermost level, so that sums can be held against each other. -/
-def tell (s : Search fs) (old : Nat) : Search fs := go 100 old s
+def tell (s : Search C) (old : Nat) : Search C := go 100 old s
 where
-  go : Nat → Nat → Search fs → Search fs
+  go : Nat → Nat → Search C → Search C
     | 0, _, s => s
     | fuel + 1, old, s =>
       let W := s.work
@@ -100,15 +105,15 @@ where
         let old := s.said.said.length
         go fuel old (inner.foldl (fun s i => s.rename (.outermost i) i) s)
 
-def start (fs : List Exp) : Search fs := tell {} 0
+def start (said : Said C) : Search C := tell { said } 0
 
 /-- One more pick. -/
-def pick (s : Search fs) (p : Pick) : Search fs :=
+def pick (s : Search C) (p : Pick) : Search C :=
   let old := s.said.said.length
   tell { s with said := s.said.pick p, picks := s.picks.push p } old
 
 /-- One more pick, which says that a part is another one. -/
-def renamed (s : Search fs) (p : Pick) (i : Nat) : Search fs :=
+def renamed (s : Search C) (p : Pick) (i : Nat) : Search C :=
   tell (s.rename p i) s.said.said.length
 
 /-! ## The state found -/
@@ -136,7 +141,7 @@ private def worthOf (v : SVal) (i : Nat) (xs : Option (Array (SVal × List Nat))
     | some k => xs.modify k fun (v, is) => (v, if is.contains i then is else is ++ [i])
     | none => xs.push (v, [i])
 
-def things (s : Search fs) (vals : List (Nat × SVal)) : Things :=
+def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
   let t := s.told
   let W := s.work
   let N := s.said.said.reverse.foldl (init := { found := { given := .ofList vals } })
@@ -182,7 +187,7 @@ def things (s : Search fs) (vals : List (Nat × SVal)) : Things :=
       m.insert b.node ((T.of t b).map (·.1)) }
 
 /-- Finds the bodies that were said at a thing since they were last looked for. -/
-def look (s : Search fs) (T : Things) : Search fs :=
+def look (s : Search C) (T : Things) : Search C :=
   s.told.binders.foldl (init := s) fun s b =>
     if s.alias.contains b.node then s
     else
@@ -196,7 +201,7 @@ def look (s : Search fs) (T : Things) : Search fs :=
             | none => s
 
 /-- What a body is worth at a thing: as the solver has it where it was said there. -/
-def at1 (s : Search fs) (level body : Nat) (thing : SVal × List Nat) (m : Found) : SVal × Found :=
+def at1 (s : Search C) (level body : Nat) (thing : SVal × List Nat) (m : Found) : SVal × Found :=
   match thing.2.findSome? fun t => s.images[(body, t)]? with
   | some i => worth s.work s.told.number i [] m
   | none => worth s.work s.told.number body [(level, thing.1)] m
@@ -206,14 +211,14 @@ def at1 (s : Search fs) (level body : Nat) (thing : SVal × List Nat) (m : Found
 /-- The first part that is worth each value. -/
 def firsts (xs : Array (SVal × List Nat)) : List Nat := xs.toList.filterMap (·.2.head?)
 
-structure Review (fs : List Exp) where
-  search : Search fs
+structure Review (C : Interp → Asn → Prop) where
+  search : Search C
   found : Found
   /-- what to pick, from the last -/
   picks : List Pick := []
 
 /-- Reads a binder the solver gave a value to over the things. -/
-def review (T : Things) (r : Review fs) (b : Binder) : Review fs :=
+def review (T : Things) (r : Review C) (b : Binder) : Review C :=
   let s := r.search
   let xs := T.of s.told b
   match r.found.given[b.node]? with
@@ -295,7 +300,7 @@ structure Rest where
   /-- what the sum is and the things named do not add -/
   rest : Int
 
-def rests (s : Search fs) (T : Things) (m : Found) : List Rest :=
+def rests (s : Search C) (T : Things) (m : Found) : List Rest :=
   (s.told.binders.foldl (init := ([], m)) fun (rs, m) b =>
     match b.kind, m.given[b.node]? with
     | .fold .sum a, some value =>
@@ -315,12 +320,12 @@ def adding (T : Things) (place : Nat) (adds : List Int) : List Nat :=
   (xs.zip adds).flatMap fun ((_, is), n) => if n == 0 then [] else is.take 1
 
 /-- The condition a `differ` holds its other value for: that the sums are less. -/
-def lessOf (s : Search fs) : Option Nat := match s.said.said.head?.bind (s.work.graph.nodes[·]?) with
+def lessOf (s : Search C) : Option Nat := match s.said.said.head?.bind (s.work.graph.nodes[·]?) with
   | some (.app .imp [x, _]) => some x
   | _ => none
 
 /-- A number as so many times each of the parts no operator makes, in the state found. -/
-def linear (s : Search fs) (i : Nat) (times : Int) (m : Found) (acc : List (Int × Nat)) :
+def linear (s : Search C) (i : Nat) (times : Int) (m : Found) (acc : List (Int × Nat)) :
     List (Int × Nat) × Found :=
   if h : i < s.work.graph.size then
     let n := s.work.graph.nodes[i]
@@ -356,7 +361,7 @@ def linear (s : Search fs) (i : Nat) (times : Int) (m : Found) (acc : List (Int 
   else (acc, m)
   termination_by i
 where
-  goesBy (s : Search fs) : Nat → Nat → Nat
+  goesBy (s : Search C) : Nat → Nat → Nat
     | 0, i => i
     | fuel + 1, i => match s.alias[i]? with
       | some j => goesBy s fuel j
@@ -374,7 +379,7 @@ def Mix.adds (x : Mix) : List Int := match x.sums with
 def Mix.rest (x : Mix) : Int := (x.sums.map fun (k, r) => k * r.rest).sum
 
 /-- The sums that something said compares, as it compares them. -/
-def compared (s : Search fs) (T : Things) (rs : List Rest) (m : Found) : List Mix × Found :=
+def compared (s : Search C) (T : Things) (rs : List Rest) (m : Found) : List Mix × Found :=
   T.numbers.foldl (init := ([], m)) fun (xs, m) (a, b) =>
     let (l, m) := s.linear a 1 m []
     let (l, m) := s.linear b (-1) m l
@@ -388,7 +393,7 @@ def compared (s : Search fs) (T : Things) (rs : List Rest) (m : Found) : List Mi
 
 /-- Says when sums together are not what the things named add, that there is one more thing then, and
 guesses that they are. -/
-def hold (T : Things) (s : Search fs) (x : Mix) : Search fs :=
+def hold (T : Things) (s : Search C) (x : Mix) : Search C :=
   let g : Guess := ⟨x.sums.map fun (k, r) => (k, r.sum), adding T x.place x.adds⟩
   if s.tried.contains g then s
   else
@@ -406,7 +411,7 @@ def hold (T : Things) (s : Search fs) (x : Mix) : Search fs :=
 
 /-- The sums whose rests differ, two and two: those that are akin, and those the solver cannot have
 whole together. Each goes with the one the things add most alike to. -/
-def pairs (s : Search fs) (rs : List Rest) : List Mix :=
+def pairs (s : Search C) (rs : List Rest) : List Mix :=
   rs.filterMap fun a =>
     let best := rs.foldl (init := (none : Option (Nat × Rest))) fun best b =>
       if b.sum ≥ a.sum || a.place != b.place || a.rest == b.rest then best
@@ -422,7 +427,7 @@ def pairs (s : Search fs) (rs : List Rest) : List Mix :=
     best.map fun (_, b) => ⟨[(1, a), (-1, b)], a.place⟩
 
 /-- What is said of lengths and of sums over indexes, once, where the things named are not all. -/
-def lengths (s : Search fs) (T : Things) (rs : List Rest) (m : Found) : Search fs :=
+def lengths (s : Search C) (T : Things) (rs : List Rest) (m : Found) : Search C :=
   let s := rs.foldl (init := s) fun s r =>
     if r.rest != 0 && s.told.behind.contains r.sum then s.renamed (.shift r.sum) r.sum else s
   s.told.bounds.foldl (init := s) fun s b =>
@@ -435,7 +440,7 @@ def lengths (s : Search fs) (T : Things) (rs : List Rest) (m : Found) : Search f
 
 /-- A value the solver took for one that a condition holds for, and that is not, where a thing named
 is; and an index or a key for a binder that has none. -/
-def last (T : Things) (r : Review fs) (b : Binder) : Review fs :=
+def last (T : Things) (r : Review C) (b : Binder) : Review C :=
   let s := r.search
   match b.kind, r.found.given[b.node]? with
   | .quant .that, some w =>
@@ -455,7 +460,7 @@ def last (T : Things) (r : Review fs) (b : Binder) : Review fs :=
                     picks := .reached b.node :: r.picks }
   | _, _ => r
 
-def made (r : Review fs) : Search fs := r.picks.reverse.foldl pick r.search
+def made (r : Review C) : Search C := r.picks.reverse.foldl pick r.search
 
 end Search
 
@@ -480,22 +485,21 @@ inductive End (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .
 
 /-- How much it took. -/
 structure Cost where
-  rounds : Nat
-  picks : Nat
-  parts : Nat
+  rounds : Nat := 0
+  picks : List Pick := []
+  parts : Nat := 0
 
 structure Ended (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) where
   how : End us ps g
-  picks : List Pick
+  said : Said (All (us.question ps g))
   cost : Cost
 
 section
 
 variable (limits : Limits) (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool)
-variable {fs : List Exp}
 
 /-- Asks for a verdict under the guesses that are not known to be wrong. -/
-def verdict : Nat → Search fs → Talk (Search fs × Option Verdict)
+def verdict {C : Interp → Asn → Prop} : Nat → Search C → Talk (Search C × Option Verdict)
   | 0, s => return (s, none)
   | fuel + 1, s => do
       let names := " ".intercalate (s.guesses.map fun (n, _) => s!"g{n}")
@@ -515,7 +519,7 @@ def verdict : Nat → Search fs → Talk (Search fs × Option Verdict)
       | v => return (s, v)
 
 /-- What to say next, in a state where something is broken: none where nothing is left to say. -/
-def next (s : Search fs) (T : Search.Things) : Option (Search fs) :=
+def next {C : Interp → Asn → Prop} (s : Search C) (T : Search.Things) : Option (Search C) :=
   let s := s.look T
   let bs := s.told.binders
   let r := bs.foldl (Search.review T) ⟨s, T.found, []⟩
@@ -538,10 +542,10 @@ def next (s : Search fs) (T : Search.Things) : Option (Search fs) :=
           let r := bs.foldl (Search.last T) ⟨s, m, []⟩
           if r.picks.isEmpty then none else some (Search.made r)
 
-def rounds : Nat → Search fs → Talk (Ended us ps g)
-  | 0, s => return ended s (.gaveUp .rounds)
+def rounds : Nat → Search (All (us.question ps g)) → Talk (Ended us ps g)
+  | 0, s => return ended s (.gaveUp (.rounds limits.rounds))
   | fuel + 1, s => do
-      if s.picks.size > limits.picks then return ended s (.gaveUp .picks)
+      if s.picks.size > limits.picks then return ended s (.gaveUp (.things limits.picks))
       let (s, v) ← verdict (s.guesses.length + 1) s
       match v with
       | some .unsat => return ended s .unsat
@@ -549,7 +553,7 @@ def rounds : Nat → Search fs → Talk (Ended us ps g)
           let names := " ".intercalate (s.told.shown.toList.map fun i => s!"s{i}")
           let printed ← .ask (if names.isEmpty then "" else s!"(get-value ({names}))\n") .done
           let some vals := if names.isEmpty then some [] else values? printed
-            | return ended s (.gaveUp .noAnswer)
+            | return ended s (.gaveUp (.noAnswer limits.work))
           let T := s.things vals
           let state := stateOf s.told.number T.found limits.items us
           match state.bind fun e =>
@@ -557,11 +561,11 @@ def rounds : Nat → Search fs → Talk (Ended us ps g)
           | some ⟨e, h⟩ => return ended s (.open e h.down)
           | none => match next s T with
             | some s' => rounds fuel s'
-            | none => return ended s (.gaveUp (if state.isSome then .unconfirmed else .long))
-      | _ => return ended s (.gaveUp .noAnswer)
+            | none => return ended s (.gaveUp (if state.isSome then .unconfirmed else .items limits.items))
+      | _ => return ended s (.gaveUp (.noAnswer limits.work))
 where
-  ended (s : Search fs) (how : End us ps g) : Ended us ps g :=
-    ⟨how, s.picks.toList, s.rounds, s.picks.size, s.work.graph.size⟩
+  ended (s : Search (All (us.question ps g))) (how : End us ps g) : Ended us ps g :=
+    ⟨how, s.said, ⟨s.rounds, s.picks.toList, s.work.graph.size⟩⟩
 
 /-- How a question ends. -/
 inductive Outcome where
@@ -569,19 +573,18 @@ inductive Outcome where
   | «open» (state : Env Run us.tys) (h : Breaks us ps g state)
   | gaveUp (why : Why)
 
-/-- **The answer to a question**, as a function of what the solver says. The formulas are made once: all
-of the search, and the script asked last, are of these. -/
-def prove : Talk (Outcome us ps g × Cost) := go (us.question ps g)
-where
-  go (fs : List Exp) : Talk (Outcome us ps g × Cost) := do
-    let e ← rounds limits us ps g limits.rounds (Search.start fs)
-    match e.how with
-    | .open state h => return (.open state h, e.cost)
-    | .gaveUp why => return (.gaveUp why, e.cost)
-    | .unsat =>
-      match h : text (script fs e.picks) with
-      | none => return (.gaveUp .notAgain, e.cost)
-      | some t => .settle _ t h fun yes => return (if yes then .proved else .gaveUp .notAgain, e.cost)
+/-- **The answer to a question**, as a function of what the solver says. -/
+def prove (said : Said (All (us.question ps g))) : Talk (Outcome us ps g × Cost) := do
+  if said.clash then return (.proved, {})
+  let e ← rounds limits us ps g limits.rounds (Search.start said)
+  match e.how with
+  | .open state h => return (.open state h, e.cost)
+  | .gaveUp why => return (.gaveUp why, e.cost)
+  | .unsat =>
+    let no : Outcome us ps g := .gaveUp (.noAnswer limits.work)
+    match h : text e.said.script with
+    | none => return (no, e.cost)
+    | some t => .settle _ t h fun yes => return (if yes then .proved else no, e.cost)
 
 end
 

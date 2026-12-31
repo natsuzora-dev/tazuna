@@ -9,7 +9,7 @@ What is said of a run is said of the lines: the turns that `written` gives back 
 
 namespace Tazuna.Explore
 
-open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify
+open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify Tazuna.Plain
 
 /-- What reaches the service, with those asks that change nothing. -/
 inductive Step {ts : Topics} (s : Service ts) (others : List (Party ts)) where
@@ -40,13 +40,7 @@ private def madeLabels : List (Step s others) → List String := fun steps => (s
 /-- Each id from outside gets a text, so that none reads as one that the service made. -/
 private def nameIds (steps : List (Step s others)) : List (Step s others) :=
   let made := madeLabels steps
-  let (names, _) := (steps.flatMap Step.called).foldl (fun (names, count) (n, word) =>
-    if names.contains n then (names, count) else
-      let word := if made.contains word then s!"other_{word}" else word
-      let k := (count[word]?).elim 1 (· + 1)
-      (names.insert n (numberOf s!"{word}{k}" : Int), count.insert word k))
-    (({}, {}) : Std.HashMap Int Int × Std.HashMap String Nat)
-  steps.map (Step.map fun | .outside n => .outside ((names[n]?).elim n id) | i => i)
+  steps.map (Step.map (namesOf made (steps.flatMap Step.called)))
 
 /-! ## The lines -/
 

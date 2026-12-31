@@ -9,7 +9,8 @@ linter.extra = true
 name = "Tazuna"
 globs = ["Tazuna.+"]
 
-# The engine of 0.10.0, beside the one it replaces. The two meet in no module: each has its own trusted-base check.
+# The engine of 0.10.0, beside the one it replaces. What they share knows nothing of either (scripts/layers says which
+# modules), and each has its own trusted-base check.
 [[lean_lib]]
 name = "Next"
 globs = ["Next.+"]

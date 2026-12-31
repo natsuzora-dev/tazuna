@@ -174,38 +174,97 @@ def noneNew (labels : List Gleam.Str) (fresh : Term ctx .fresh) {t : Ty} (x : Te
     List (Term ctx .bool) :=
   if t.hasId then labels.map fun l => absent t x (Term.op (.newId l) (Term.args1 fresh)) else []
 
+/-! ## Whose rule says it -/
+
+/-- A party of a spec, by its place there. -/
+inductive Who where
+  | service (i : Nat)
+  | outside (x : Nat)
+  deriving DecidableEq, Repr, Hashable
+
+/-- A rule of a party of the spec. -/
+structure RuleOf where
+  who : Who
+  target : Target
+  deriving DecidableEq, Repr
+
+/-- What a question is given, and the rule that says it. What is so in every run, whatever is broken, has
+no rule. So a question can be asked again without what one rule says. -/
+structure Given (ctx : List Ty) where
+  rule : Option RuleOf
+  /-- made each time it is asked for, since most are looked at once or never -/
+  later : Unit → Term ctx .bool
+
+abbrev Given.says (g : Given ctx) : Term ctx .bool := g.later ()
+
+def Given.ren {ctx' : List Ty} (g : Given ctx) (r : Ren ctx ctx') : Given ctx' := ⟨g.rule, fun _ => g.says.ren r⟩
+
+/-- Of these rules, if of any. -/
+def Given.of (g : Given ctx) (kept : RuleOf → Prop) : Prop := ∀ r, g.rule = some r → kept r
+
+/-- What is so in every run. -/
+def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => ⟨none, fun _ => p⟩
+
+/-- What this rule says. -/
+def ruleSays (who : Who) (target : Target) (ps : List (Term ctx .bool)) : List (Given ctx) :=
+  ps.map fun p => ⟨some ⟨who, target⟩, fun _ => p⟩
+
 /-! ## All of them -/
 
-/-- A party of the spec as one service sees it. Of one that keeps its word its promises and deadlines
-are taken; of the others, that they may say anything. -/
+/-- A party of the spec as another sees it. -/
 structure Peer (ts : Topics) where
   party : Party ts
-  keeps : Bool
+  who : Who
+
+/-- What a question is given a word of: these topics, and what these parties say. A question that is true of less is
+true, so this may leave out anything. -/
+structure Near (ts : Topics) where
+  topic : ts.One → Bool := fun _ => true
+  party : Who → Bool := fun _ => true
+
+/-- Those around a service, and which one it is itself. -/
+structure Around (ts : Topics) where
+  me : Who
+  others : List (Peer ts)
+  near : Near ts := {}
+
+/-- The service among the parties. -/
+abbrev withSelf (s : Service ts) (around : Around ts) : List (Peer ts) := ⟨s.party, around.me⟩ :: around.others
 
 def Peer.speaks (p : Peer ts) (t : ts.One) : Bool := p.party.sends.any (·.topic == t)
 
 /-- Who sends on a topic is known where only one party does. `Check` refuses a topic with two. -/
 def onlyOne (peers : List (Peer ts)) (t : ts.One) : Bool := (peers.filter (·.speaks t)).length == 1
 
-/-- What is known of what was sent: the promises, and the deadlines that are over. -/
-def factsShared (peers : List (Peer ts)) (sent : Term ctx (EntriesTy ts)) (c : Clock ctx) :
-    List (Term ctx .bool) :=
-  (List.finRange ts.length).map (sentBefore sent c) ++ (List.finRange ts.length).map (apart sent) ++
-  ((List.finRange ts.length).flatMap fun t => (List.finRange ts.length).map (inOrder sent t)) ++
-  (peers.filter (·.keeps)).flatMap fun p =>
-    (p.party.sends.flatMap fun s =>
-      if onlyOne peers s.topic then s.promises.map (promiseKept sent s.topic) else []) ++
-    p.party.deadlines.map (deadlineMet sent c.now)
+/-- What a party promised of all that was sent. -/
+def promisesKept (peers : List (Peer ts)) (p : Peer ts) (sent : Term ctx (EntriesTy ts)) : List (Given ctx) :=
+  p.party.sends.flatMap fun s =>
+    if onlyOne peers s.topic then s.promises.flatMap fun r =>
+      ruleSays p.who (.promise (ts.get s.topic).name r.name) [promiseKept sent s.topic r]
+    else []
 
-/-- What is known of the state of a service. -/
-def facts (s : Service ts) (peers : List (Peer ts)) (labels : List Gleam.Str)
-    (st : Term ctx (StateTy ts s.data s.event)) (c : Clock ctx) : List (Term ctx .bool) :=
-  s.always.map (fun r => r.holds.app (Term.args2 (State.data st) (State.ownPast st))) ++
-  s.timers.flatMap (rowsBy (State.data st) c.now false) ++
-  s.hears.flatMap (heardBy (State.sent st) c.now false) ++
-  factsShared peers (State.sent st) c ++
-  noneNew labels c.fresh (State.data st) ++
-  noneNew labels c.fresh (Term.field 2 st) ++
-  (List.finRange ts.length).flatMap fun t => noneNew labels c.fresh (on (State.sent st) t)
+/-- What is known of what was sent: the promises, and the deadlines that are over. -/
+def factsShared (near : Near ts) (peers : List (Peer ts)) (sent : Term ctx (EntriesTy ts)) (c : Clock ctx) :
+    List (Given ctx) :=
+  let topics := (List.finRange ts.length).filter near.topic
+  inEveryRun (topics.map (sentBefore sent c) ++ topics.map (apart sent) ++
+    topics.flatMap fun t => topics.map (inOrder sent t)) ++
+  (peers.filter (near.party ·.who)).flatMap fun p => promisesKept peers p sent ++
+    p.party.deadlines.flatMap fun d => ruleSays p.who (.deadline d.name) [deadlineMet sent c.now d]
+
+/-- No id that this step makes is in the state yet. -/
+def factsNew (s : Service ts) (around : Around ts) (labels : List Gleam.Str)
+    (st : Term ctx (StateTy ts s.data s.event)) (c : Clock ctx) : List (Given ctx) :=
+  inEveryRun (noneNew labels c.fresh (State.data st) ++ noneNew labels c.fresh (Term.field 2 st) ++
+    ((List.finRange ts.length).filter around.near.topic).flatMap fun t => noneNew labels c.fresh (on (State.sent st) t))
+
+/-- What else is known of the state of a service. -/
+def facts (s : Service ts) (around : Around ts)
+    (st : Term ctx (StateTy ts s.data s.event)) (c : Clock ctx) : List (Given ctx) :=
+  (s.always.flatMap fun r => ruleSays around.me (.always r.name)
+    [r.holds.app (Term.args2 (State.data st) (State.ownPast st))]) ++
+  (s.timers.flatMap fun t => ruleSays around.me (.rowTooLate t.name) (rowsBy (State.data st) c.now false t)) ++
+  inEveryRun (s.hears.flatMap (heardBy (State.sent st) c.now false)) ++
+  factsShared around.near (withSelf s around) (State.sent st) c
 
 end Tazuna.Questions

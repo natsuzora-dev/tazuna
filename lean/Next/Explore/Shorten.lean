@@ -1,5 +1,6 @@
 import Next.Explore.Name
 import Next.Explore.Walk
+import Next.Plain.Small
 
 /-! A found run as short as it gets: turns that it does not need are left out, and the values in it are made
 small. What is left is there because the run needs it, so a party that speaks in it is one that the finding
@@ -7,7 +8,7 @@ rests on. -/
 
 namespace Tazuna.Explore
 
-open Tazuna.Core Tazuna.Meaning
+open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
@@ -40,48 +41,6 @@ where
   broken_ (v : View ts) (t : Turn s others) : List Target := (t.play v).elim [] (·.mine)
 
 /-! ## Smaller values -/
-
-private def smallerItems (f : Val → List Val) (xs : List Val) : List (List Val) :=
-  (List.range xs.length).map xs.eraseIdx ++ xs.zipIdx.flatMap fun (x, i) => (f x).map (xs.set i)
-
-/-- How plain a time is to read: whole days before whole hours, and so on. -/
-private def plainness (n : Int) : Nat := ((units.takeWhile fun u => n % u != 0).length) * 2 ^ 60 + n.natAbs
-where units : List Int := [Run.day, Run.hour, Run.minute, 1000]
-
-/-- Times that are plainer than this one, the plainest first. -/
-private def plainer (n : Int) : List Int :=
-  (([0, Run.minute, Run.hour, Run.day] ++ plainness.units.flatMap fun u => [n / u * u, (n / u + 1) * u]).filter
-    fun m => plainness m < plainness n).mergeSort fun a b => plainness a ≤ plainness b
-
-mutual
-
-/-- Values that are a little smaller, each in one place. -/
-private def smaller : Ty → Val → List Val
-  | .atom .int, .n n => if n = 0 then [] else
-    ([0, 1, 2, 3, n / 10 * 10, n - 1] : List Int).filterMap fun m => if m.natAbs < n.natAbs then some (.n m) else none
-  | .atom .instant, .n n | .atom .duration, .n n => (plainer n).map .n
-  | .atom .str, .s t => if t.1 == "" || t.1 == "a" then [] else [.s (str! "a")]
-  | .data _ cs, .con k xs => (smallerCtor cs k xs).map (.con k)
-  | .list a, .lst xs => (smallerItems (smaller a) xs).map .lst
-  | .bag a, .bag xs => (smallerItems (smaller a) xs).map .bag
-  | .table k v, .tbl rows =>
-    (List.range rows.length).map (fun i => .tbl (rows.eraseIdx i)) ++
-      (rows.zipIdx.flatMap fun (r, i) => (smaller v r.2).map fun w => .tbl (rows.set i (r.1, w)))
-  | _, _ => []
-  termination_by t _ => sizeOf t
-
-private def smallerCtor : Ctors → Nat → List Val → List (List Val)
-  | .nil, _, _ => []
-  | .cons _ fs _, 0, xs => smallerFields fs xs
-  | .cons _ _ r, k + 1, xs => smallerCtor r k xs
-  termination_by cs _ _ => sizeOf cs
-
-private def smallerFields : Fields → List Val → List (List Val)
-  | .cons _ t r, x :: xs => (smaller t x).map (· :: xs) ++ (smallerFields r xs).map (x :: ·)
-  | _, _ => []
-  termination_by fs _ => sizeOf fs
-
-end
 
 mutual
 
@@ -117,10 +76,10 @@ private def summed (run : List (Turn s others)) (i j : Nat) : Option (List (Turn
   | _, _ => none
 
 private def smallerTurn : Turn s others → List (Turn s others)
-  | .own (.command c ask) => (smaller (.ask s.commands[c].caller s.commands[c].payload) ask).map fun x => .own (.command c x)
+  | .own (.command c ask) => (smaller plainAtom (.ask s.commands[c].caller s.commands[c].payload) ask).map fun x => .own (.command c x)
   | .other p ms =>
     (if ms.length > 1 then (List.range ms.length).map fun i => .other p (ms.eraseIdx i) else []) ++
-      ms.zipIdx.flatMap fun ((t, m), i) => (smaller (ts.message t) m).map fun x => .other p (ms.set i (t, x))
+      ms.zipIdx.flatMap fun ((t, m), i) => (smaller plainAtom (ts.message t) m).map fun x => .other p (ms.set i (t, x))
   | .wait n => (plainer n).filterMap fun m => if 0 < m then some (.wait m.toNat) else none
   | _ => []
 

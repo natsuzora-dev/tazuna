@@ -6,7 +6,7 @@ namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
-variable {ts : Topics} {s : Service ts} {others : List (Peer ts)} {v : View ts}
+variable {ts : Topics} {kept : RuleOf → Prop} {s : Service ts} {around : Around ts} {v : View ts}
 
 private theorem run_listOf {ctx : List Ty} {e : Env Run ctx} {a : Ty} : ∀ (xs : List (Term ctx a)),
     (run (Term.listOf xs) e).elems = xs.map (run · e)
@@ -30,9 +30,8 @@ private theorem moved {c c' : List Ty} {a : Ty} {r : Ren c c'} {e : Env Run c} {
   rw [List.map_map]; exact List.map_congr_left fun x _ => run_ren h x
 
 /-- What was so stays so where nothing happened. -/
-private theorem refused_nothing {a : Act s} (known : Known s (withSelf s others) v)
-    (h : (a.outcome v).events = []) (hk : ∀ i k, a ≠ .hear i k) :
-    brokenNow s (after v (.own a)) = [] ∧ brokenBySaying s.party v.toShared (a.says v) = [] := by
+private theorem refused_nothing {a : Act s} (h : (a.outcome v).events = []) (hk : ∀ i k, a ≠ .hear i k) :
+    brokenNow s (after v (.own a)) = brokenNow s v ∧ brokenBySaying s.party v.toShared (a.says v) = [] := by
   have says : a.says v = [] := by unfold Act.says; rw [h]; rfl
   have own : a.own v = v.toOwn := by
     unfold Act.own
@@ -43,15 +42,13 @@ private theorem refused_nothing {a : Act s} (known : Known s (withSelf s others)
   constructor
   · unfold brokenNow
     change (fail s.always ((a.own v).data, View.ownPast ⟨v.toShared.say (a.says v), a.own v⟩, ())).map _ ++
-      tooLate s ⟨v.toShared.say (a.says v), a.own v⟩ = []
-    rw [says, own]
-    change (fail s.always (v.data, v.ownPast, ())).map _ ++ tooLate s v = []
-    rw [known.always, known.rows]; rfl
+      tooLate s ⟨v.toShared.say (a.says v), a.own v⟩ = _
+    rw [says, own]; rfl
   · rw [says]; rfl
 
-theorem command_kept (known : Known s (withSelf s others) v) {i : Fin s.commands.length} {ask : Val}
-    (hc : can v (.own (s := s) (.command i ask)) = true) {t : Target}
-    (shown : Shown (command (s := s) others s.commands[i]) t) : t ∉ broken s v (.own (.command i ask)) := by
+theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length} {ask : Val}
+    (hc : can v (.own (s := s) (.command i ask)) = true) {t : Target} (was : t ∉ brokenNow s v)
+    {stated} (shown : Shown kept (command (s := s) around stated s.commands[i]) t) : t ∉ broken s v (.own (.command i ask)) := by
   have hc' := hc
   change Act.can v (.command i ask) = true at hc'
   simp only [Act.can, Bool.and_eq_true, letsIn, List.all_eq_true] at hc'
@@ -66,8 +63,8 @@ theorem command_kept (known : Known s (withSelf s others) v) {i : Fin s.commands
   have he : EnvHas (actEnv (s := s) (commandActs c).unknown ask v) := ⟨hask, baseEnv_has known.fits⟩
   cases ho : (Act.command (s := s) i ask).outcome v with
   | refused why =>
-    have h := refused_nothing known (a := .command i ask) (by rw [ho]; rfl) nofun
-    simp only [broken, brokenEnsures, ho, brokenTime, h.1, h.2]; exact nofun
+    have h := refused_nothing (s := s) (v := v) (a := .command i ask) (by rw [ho]; rfl) nofun
+    simpa only [broken, brokenEnsures, ho, brokenTime, h.1, h.2, List.append_nil] using was
   | done es =>
     have answers : ∀ g, g ∈ (commandActs c).goals → g.target = t → Answers v (.command i ask) ask g :=
       fun g hg ht => by
@@ -122,9 +119,9 @@ theorem command_kept (known : Known s (withSelf s others) v) {i : Fin s.commands
 
 /-! ## A message that arrives -/
 
-theorem hear_kept (known : Known s (withSelf s others) v) {i : Fin s.hears.length} {key : Key ts}
+theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key : Key ts}
     (hc : can v (.own (s := s) (.hear i key)) = true) {t : Target}
-    (shown : Shown (hear (s := s) others s.hears[i]) t) : t ∉ broken s v (.own (.hear i key)) := by
+    {stated} (shown : Shown kept (hear (s := s) around stated s.hears[i]) t) : t ∉ broken s v (.own (.hear i key)) := by
   have hc' := hc
   change Act.can v (.hear i key) = true at hc'
   simp only [Act.can, Option.any_eq_true, beq_iff_eq] at hc'
@@ -202,9 +199,9 @@ private theorem row_there {ctx : List Ty} {e : Env Run ctx} {t : Timer s.data s.
   rw [h1, h2]
   exact eqvAt_refl h3
 
-theorem fire_kept (known : Known s (withSelf s others) v) {f : Fin s.timers.length} {key : Val}
+theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key : Val}
     (hc : can v (.own (s := s) (.fire f key)) = true) {t : Target}
-    (shown : Shown (fire (s := s) others f) t) : t ∉ broken s v (.own (.fire f key)) := by
+    {stated} (shown : Shown kept (fire (s := s) around stated f) t) : t ∉ broken s v (.own (.fire f key)) := by
   have hc' := hc
   change Act.can v (.fire f key) = true at hc'
   simp only [Act.can, Option.any_eq_true, decide_eq_true_eq] at hc'
@@ -275,16 +272,16 @@ private theorem run_eachEntry {ctx : List Ty} {e : Env Run ctx} : ∀ (ts : Topi
       simp only [List.length_cons, List.finRange_succ, List.map_cons, List.map_map]
       exact congrArg (run (f ⟨0, Nat.succ_pos _⟩) e :: ·) (run_eachEntry ts fun t => f t.succ)
 
-private theorem base_at (s : Service ts) (v : View ts) : (baseClock s).At (baseEnv (s := s) v) v.toShared := ⟨rfl, rfl, rfl⟩
-
-theorem other_kept (known : Known s (withSelf s others) v) {q : Peer ts} (hq : q ∈ others)
+theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ around.others)
     {ms : List (ts.One × Val)} (hc : can v (.other (s := s) q.party ms) = true)
-    (kept : q.keeps = true → brokenBySaying q.party v.toShared ms = []) {t : Target}
-    (shown : Shown (other (s := s) others q) t) : t ∉ broken s v (.other q.party ms) := by
-  have rows : tooLate s (after (s := s) v (.other q.party ms)) = [] := known.rows
-  change t ∉ (fail s.always (v.data, View.ownPast (after (s := s) v (.other q.party ms)), ())).map _ ++ _
-  rw [rows, List.append_nil]
+    (keeps : ∀ t, kept ⟨q.who, t⟩ → t ∉ brokenBySaying q.party v.toShared ms) {t : Target}
+    (was : t ∉ brokenNow s v)
+    (shown : Shown kept (other (s := s) around q) t) : t ∉ broken s v (.other q.party ms) := by
+  change t ∉ (fail s.always (v.data, View.ownPast (after (s := s) v (.other q.party ms)), ())).map _ ++ tooLate s v
   intro ht
+  rcases List.mem_append.1 ht with ht | ht
+  rotate_left
+  · exact was (List.mem_append_right _ ht)
   obtain ⟨n, hn, rfl⟩ := List.mem_map.1 ht
   simp only [fail, List.mem_map, List.mem_filter, Bool.not_eq_true'] at hn
   obtain ⟨r, ⟨hr, hf⟩, rfl⟩ := hn
@@ -297,8 +294,9 @@ theorem other_kept (known : Known s (withSelf s others) v) {q : Peer ts} (hq : q
       | nil => rfl
       | cons m ms => simp [canSay, hs] at can'
     subst this
-    have := not_failed known.always r hr
-    exact absurd (this.symm.trans hf) (by simp)
+    exact was (List.mem_append_left _ (List.mem_map.2 ⟨_, List.mem_map.2 ⟨r, List.mem_filter.2 ⟨hr, by
+      have hf : holds r.holds (v.data, v.ownPast, ()) = false := hf
+      rw [hf]; rfl⟩, rfl⟩, rfl⟩))
   | cons x xs =>
     simp only [hs, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte] at shown
     have fits := after_fits known.fits hc
@@ -309,7 +307,7 @@ theorem other_kept (known : Known s (withSelf s others) v) {q : Peer ts} (hq : q
     have hst : run (baseState s) e = w.value := rfl
     have hsent := State.run_sent hst
     have hcl : (baseClock s).At e v.toShared := ⟨rfl, rfl, rfl⟩
-    have all := (known.shared.say (List.mem_cons_of_mem _ hq) can' kept)
+    have all := (known.shared.say (List.mem_cons_of_mem _ hq) can' keeps)
     have hold : run (beforeSaid q (baseState s)
         (baseClock s).step) e = v.value := by
       change Val.con 0 [run (State.data (baseState s)) e, .con 0 (Run.list (entryBags ts) (evalArgs (eachEntry ts _) () e)),
@@ -344,11 +342,11 @@ theorem other_kept (known : Known s (withSelf s others) v) {q : Peer ts} (hq : q
         rw [List.filter_append, List.filter_eq_nil_iff.2, List.nil_append]
         intro a ha h
         exact hno (by have := canSay_speaks can' ha; rwa [beq_iff_eq.1 h] at this)
-    have goal := shown _ (List.mem_map.2 ⟨r, hr, rfl⟩) rfl e he fun p hp => by
+    have goal := shown _ (List.mem_map.2 ⟨r, hr, rfl⟩) rfl e he fun p hp hk => by
       refine (is_iff he).1 ?_
-      simp only [List.mem_append] at hp
-      rcases hp with (hp | hp) | hp
-      · obtain ⟨t, _, rfl⟩ := List.mem_map.1 hp
+      rcases (List.mem_append.1 hp).imp_left List.mem_append.1 with (hp | hp) | hp
+      · refine inEveryRun_true (fun p hp => ?_) p hp hk
+        obtain ⟨t, _, rfl⟩ := List.mem_map.1 hp
         refine (is_eachOn hsent).2 fun a ha _ => is_or.2 ?_
         rcases List.mem_append.1 ha with ha | ha
         · obtain ⟨_, h1, h2⟩ := mem_leaving ha
@@ -357,17 +355,10 @@ theorem other_kept (known : Known s (withSelf s others) v) {q : Peer ts} (hq : q
           have := known.heard _ ((is_heard rfl).1 h)
           change a.step < _ at this; omega
         · exact .inl ((is_lt (run_stepOf rfl) (run_wk.trans hcl.step)).2 (known.shared.fits a ha).2.2)
-      · unfold promisedNow at hp
-        split at hp
-        · rename_i hk
-          obtain ⟨x, hx, hp⟩ := List.mem_flatMap.1 hp
-          split at hp
-          · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hp
-            exact (is_promiseKept hsent).2 fun a ha hta =>
-              all.promises q (List.mem_cons_of_mem _ hq) hk x hx (by assumption) r hr a ha hta
-          · cases hp
+      · split at hp
+        · exact promisesKept_true all hsent (List.mem_cons_of_mem _ hq) p hp hk
         · cases hp
-      · exact facts_true known he hold hcl [] p hp
+      · exact facts_true known he hold hcl p hp hk
     have goal := is_app.1 ((is_iff he).2 goal)
     have henv := congr (congrArg Prod.mk (State.run_data hst)) (congrArg (·, PUnit.unit) (State.run_ownPast hst))
     have goal := (congrArg (fun q => (run r.holds q).toBool = true) henv).mp goal
@@ -386,18 +377,24 @@ private theorem run_ofOwn {ctx : List Ty} {e : Env Run ctx} {st : Term ctx (Stat
       exact congrArg Val.bag ((List.map_map (l := v.sent.filter (·.topic == t))
         (f := fun x : Entry ts => x.toTimed) (g := Timed.val)).symm)
 
-theorem tick_kept (known : Known s (withSelf s others) v) (hc : can v (.clock (s := s)) = true) {t : Target}
-    (shown : Shown (tick (s := s) others) t) : t ∉ broken s v .clock := by
+theorem tick_kept (known : Known kept s around v) (hc : can v (.clock (s := s)) = true) {t : Target}
+    (was : t ∉ brokenNow s v)
+    {stated} (shown : Shown kept (tick (s := s) around stated) t) : t ∉ broken s v .clock := by
   have wait : mayWait s v 1 = true := hc
   simp only [mayWait, List.all_eq_true, List.mem_append, List.mem_flatMap, decide_eq_true_eq] at wait
   have he := baseEnv_has known.fits
   have hst : run (baseState s) (baseEnv v) = v.value := rfl
   have hsent := State.run_sent hst
-  have hcl := base_at s v
-  have given : ∀ p, p ∈ beforeTick (s := s) others → run p (baseEnv v) = .b true := fun p hp => by
+  have hcl := base_at (s := s) (v := v)
+  have given : ∀ p, p ∈ waited (s := s) ++ (baseFacts s around).map (·.ren fun v => v) → p.of kept →
+      run p.says (baseEnv v) = .b true := fun p hp hk => by
     refine (is_iff he).1 ?_
-    simp only [beforeTick, List.mem_append] at hp
-    rcases hp with (hp | hp) | hp
+    rcases List.mem_append.1 hp with hp | hp
+    rotate_left
+    · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
+      exact (is_ren fun _ => rfl).2 (facts_true known he hst hcl p hm hk)
+    refine inEveryRun_true (fun p hp => ?_) p hp hk
+    rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨i, hi, hp⟩ := List.mem_flatMap.1 hp
       refine (is_heardBy hsent hcl.now true i).2 (fun n hn a ha hta => ?_) p hp
       refine Classical.or_iff_not_imp_left.2 fun hno => ?_
@@ -406,17 +403,16 @@ theorem tick_kept (known : Known s (withSelf s others) v) (hc : can v (.clock (s
       exact ⟨a, ⟨ha, by simp [hta, hno]⟩, rfl⟩
     · obtain ⟨i, hi, hp⟩ := List.mem_flatMap.1 hp
       exact (is_rowsBy he (State.run_data hst) hcl.now true).2 (fun x hx => wait x (.inr ⟨i, hi, hx⟩)) p hp
-    · exact facts_true known he hst hcl [] p hp
   intro ht
   simp only [broken, brokenByWaiting, List.mem_append] at ht
   rcases ht with ht | ht | ht
-  · have a : fail s.always (v.data, v.ownPast, ()) = [] := known.always
-    have b : tooLate s (v.wait 1) = [] := by
+  · have b : tooLate s (v.wait 1) = [] := by
       simp only [tooLate, List.map_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false,
         List.all_eq_true, decide_eq_true_eq]
       exact fun i hi x hx => wait x (.inr ⟨i, hi, hx⟩)
     change t ∈ (fail s.always (v.data, v.ownPast, ())).map _ ++ tooLate s (v.wait 1) at ht
-    rw [a, b] at ht; cases ht
+    rw [b, List.append_nil] at ht
+    exact was (List.mem_append_left _ ht)
   · obtain ⟨d, hd, rfl⟩ := List.mem_map.1 ht
     obtain ⟨hd, hn⟩ := List.mem_filter.1 hd
     simp only [Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem, unmetOf, unmet, List.mem_filter,

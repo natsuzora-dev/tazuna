@@ -164,6 +164,24 @@ theorem unknowns_true {ρ : Asn} : ∀ {us : Unknowns} {e : Env Run us.tys},
 /-- The formula of a condition on the unknowns. -/
 def Unknowns.formula (us : Unknowns) (x : Term us.tys .bool) : Exp := (ask x 0 us.shapes).toExp
 
+/-- What each of these is, and no more. -/
+def Unknowns.eachFacts (us : Unknowns) : List Exp := us.map fun (n, t) => Ask.facts t 0 (unknown ⟨n, [], []⟩ t)
+
+theorem facts_append {I : Interp} {ρ : Asn} {us : Unknowns} : ∀ {front : Unknowns}, Holds I ρ (front ++ us).facts →
+    Holds I ρ us.facts ∧ ∀ f, f ∈ front.eachFacts → Holds I ρ f
+  | [], h => ⟨h, fun _ hf => nomatch hf⟩
+  | (n, t) :: front, h => by
+      have h : Holds I ρ (Exp.andS _ (Unknowns.facts (front ++ us))) := h
+      unfold Holds at h
+      rw [evalE_andS] at h
+      replace h := (Bool.and_eq_true _ _).mp h
+      have ih := facts_append h.2
+      exact ⟨ih.1, fun f hf => (List.mem_cons.1 hf).elim (fun e => e ▸ h.1) (ih.2 f)⟩
+
+/-- An unknown has the name of its symbols wherever it stands, so a renamed condition has the formula that it had. -/
+theorem formula_ren {us us' : Unknowns} {r : Ren us.tys us'.tys} (h : Follows r us.shapes us'.shapes)
+    (x : Term us.tys .bool) : us'.formula (x.ren r) = us.formula x := congrArg Shape.toExp (eval_ren x h)
+
 /-- In every reading, where the facts and the premises hold the goal does.
 That no reading makes the premises true and the goal false is what a solver answers. -/
 def Valid (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : Prop :=

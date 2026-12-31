@@ -1,7 +1,7 @@
-import Next.Questions.Whole
+import Next.Questions.Fact
 
-/-! Whose word a service needs, and so what a verdict about it rests on. A guess that is always sound:
-whatever is chosen here, the theorems of `Whole` hold. -/
+/-! Whose word a service needs. The questions about it are asked without what the others say, which makes them
+smaller. -/
 
 namespace Tazuna.Questions
 
@@ -60,23 +60,18 @@ def spread (parties : List (Party ts)) : Nat → List Nat → List Nat
   | n + 1, topics =>
     spread parties n (topics ++ (parties.filter (speaksOf · topics)).flatMap wordAbout).eraseDups
 
-/-- **The word of those who speak on what a service looks at.** -/
-def Trust.near (spec : Spec) : Trust spec :=
-  let topics := fun (i : Fin spec.services.length) =>
-    spread spec.parties spec.topics.length (looksAt spec.services[i])
-  { service := fun i j => speaksOf spec.services[j].party (topics i)
-    external := fun i x => speaksOf spec.externals[x].toParty (topics i) }
+/-- The companies outside. -/
+def outsidePeers (spec : Spec) : List (Peer spec.topics) :=
+  (List.finRange spec.externals.length).map fun (x : Fin _) => ⟨spec.externals[x].toParty, .outside x⟩
 
-/-- **What the verdicts about a service rest on**, by party: the promises and deadlines that its questions
-take as kept so far, and the rules of its own. -/
-def restsOn (spec : Spec) (trust : Trust spec) (i : Fin spec.services.length) : List (String × Target) :=
-  let s := spec.services[i]
-  let peers := withSelf s (peersOf spec trust i)
-  (peers.filter (·.keeps)).flatMap (fun p =>
-    p.party.sends.flatMap (fun x => if onlyOne peers x.topic then
-        x.promises.map fun r => (p.party.name, .promise (spec.topics.get x.topic).name r.name) else []) ++
-      p.party.deadlines.map fun d => (p.party.name, .deadline d.name)) ++
-  s.always.map (fun r => (s.name, .always r.name)) ++
-  (s.timers.filter fun t => isLimited t).map fun t => (s.name, .rowTooLate t.name)
+/-- Everyone in the spec. -/
+def everyone (spec : Spec) : List (Peer spec.topics) :=
+  (List.finRange spec.services.length).map (fun (j : Fin _) => ⟨spec.services[j].party, .service j⟩) ++ outsidePeers spec
+
+/-- What a service looks at, and whoever speaks on that. -/
+def nearOf (spec : Spec) (i : Fin spec.services.length) : Near spec.topics :=
+  let topics := spread spec.parties spec.topics.length (looksAt spec.services[i])
+  let near := .service i :: ((everyone spec).filter (speaksOf ·.party topics)).map (·.who)
+  { topic := fun t => topics.contains t.1, party := near.contains }
 
 end Tazuna.Questions

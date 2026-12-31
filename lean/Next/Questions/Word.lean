@@ -1,4 +1,4 @@
-import Next.Questions.Same
+import Next.Questions.Named
 
 /-! **Whether a company outside can keep its word.** It has no code, so tazuna looks for a message that it
 could send as a deadline is due: one made of what is at hand. One question for each deadline asks whether,
@@ -140,26 +140,26 @@ def owedSent (d : Deadline ts) : Term (owed ts d).tys (EntriesTy ts) := Term.v1
 def owedEntry (d : Deadline ts) : Term (owed ts d).tys (EntryTy (ts.message d.after)) := Term.v0
 
 /-- What is known then: it was sent, it is due now and is not settled, and all kept their word so far. -/
-def owedGiven (parties : List (Party ts)) (d : Deadline ts) : List (Term (owed ts d).tys .bool) :=
-  [ Term.anyOf (on (owedSent d) d.after) (Term.same Term.v0 (owedEntry d).wk)
+def owedGiven (peers : List (Peer ts)) (d : Deadline ts) : List (Given (owed ts d).tys) :=
+  inEveryRun ([ Term.anyOf (on (owedSent d) d.after) (Term.same Term.v0 (owedEntry d).wk)
   , ifSome (d.due.app (Term.args2 (message (owedEntry d)) (sentAt (owedEntry d))))
       (Term.same (latest Term.v0 (sentAt (owedEntry d).wk)) (owedClock d).now.wk) (.bool false)
   , Term.not (d.done.app (Term.args2 (message (owedEntry d)) (allSent (owedSent d)))) ] ++
-  factsShared (parties.map (⟨·, true⟩)) (owedSent d) (owedClock d) ++
-  (List.finRange ts.length).flatMap fun t => noneNew [str!"new"] (owedClock d).fresh (on (owedSent d) t)
+    (List.finRange ts.length).flatMap fun t => noneNew [str!"new"] (owedClock d).fresh (on (owedSent d) t)) ++
+  factsShared {} peers (owedSent d) (owedClock d)
 
 /-- For each deadline of the party: there is something that it can say. -/
-def wordQuestions (p : Party ts) (outside parties : List (Party ts)) : List Question :=
-  p.deadlines.map fun d =>
-    { move := s!"{p.name} answers", target := .deadline d.name, us := owed ts d, premises := owedGiven parties d
-      goal := opened (ts.message d.after) (message (owedEntry d)) fun r pool =>
-        oneOf (((p.sends.map (·.topic)).eraseDups).flatMap fun t =>
+def wordQuestions (p : Peer ts) (outside : List (Party ts)) (peers : List (Peer ts)) : List Question :=
+  p.party.deadlines.map fun d =>
+    { cause := .answers p.party.name, rule := ⟨p.who, .deadline d.name⟩, basis := { us := owed ts d, given := .mk fun _ => owedGiven peers d }
+      later := fun _ => opened (ts.message d.after) (message (owedEntry d)) fun r pool =>
+        oneOf (((p.party.sends.map (·.topic)).eraseDups).flatMap fun t =>
           (made pool ((owedClock d).now.ren r) ((owedClock d).fresh.ren r) (ts.message t)).map
-            (willDo p outside d ((owedEntry d).ren r) ((owedSent d).ren r) ((owedClock d).now.ren r) t)) }
+            (willDo p.party outside d ((owedEntry d).ren r) ((owedSent d).ren r) ((owedClock d).now.ren r) t)) }
 
 /-- The questions about every company outside of the spec. -/
 def wordsOf (spec : Spec) : List Question :=
-  spec.externals.flatMap fun x => wordQuestions x.toParty spec.outside spec.parties
+  (outsidePeers spec).flatMap fun x => wordQuestions x spec.outside (everyone spec)
 
 /-! ## They are enough -/
 
@@ -321,13 +321,15 @@ private theorem willDo_is {p : Party ts} {outside : List (Party ts)} {d : Deadli
       exact absurd (hdone.symm.trans one) (by simp)
 
 /-- In a run of parties that keep their word, what is known of what was sent holds. -/
-theorem shared_known {parties : List (Party ts)} {sh : Shared ts} (h : SharedReached parties sh) :
-    SharedKnown (parties.map (⟨·, true⟩)) sh := by
+theorem shared_known {peers : List (Peer ts)} {sh : Shared ts} (h : SharedReached (peers.map (·.party)) sh) :
+    SharedKnown (fun _ => True) peers sh := by
   induction h with
   | start now => exact .start _ now
-  | say _ hp can kept ih => exact ih.say (q := ⟨_, true⟩) (List.mem_map.2 ⟨_, hp, rfl⟩) can fun _ => kept
+  | say _ hp can kept ih =>
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
+    exact ih.say hq can fun t _ ht => by rw [kept] at ht; cases ht
   | clock _ met ih =>
-    exact ih.wait fun q hq _ => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact met p hp
+    exact ih.wait fun q hq t _ ht => by rw [met _ (List.mem_map.2 ⟨q, hq, rfl⟩)] at ht; cases ht
 
 private theorem bags_fields {n : Int} : ∀ (ts : Topics) {f : ts.One → Val},
     (∀ t, (f t).Fits n (.bag (EntryTy (ts.message t)))) →
@@ -345,11 +347,16 @@ private theorem bags_fit {n : Int} {f : ts.One → Val} (h : ∀ t, (f t).Fits n
   have := bags_fields ts h
   exact ⟨by simpa only [Val.Has, Val.HasCtors] using this.1, by simpa only [Val.old, Val.oldCtor] using this.2⟩
 
-/-- **A company outside can keep its word** where the questions about it are true. -/
-theorem word_kept {p : Party ts} {outside parties : List (Party ts)}
-    (all : ∀ q, q ∈ wordQuestions p outside parties → q.True) : CanKeepWord p outside parties := by
-  intro sh hsh d hd x hx
-  have known := shared_known hsh
+/-- **A deadline of a company outside can be met** in the instant when it is due, where the question about it
+is true of rules that were not broken before: there is something that the company can say, with its promises
+kept, that settles it and leaves nothing newly unmet. -/
+theorem can_settle {kept : RuleOf → Prop} {p : Peer ts} {outside : List (Party ts)} {peers : List (Peer ts)}
+    {sh : Shared ts} (known : SharedKnown kept peers sh) {d : Deadline ts} (hd : d ∈ p.party.deadlines)
+    (shown : Shown kept (wordQuestions p outside peers) (.deadline d.name)) {x : Timed} (hx : x ∈ unmetOf d sh 1) :
+    ∃ messages, canSay p.party sh messages = true ∧ brokenBySaying p.party sh messages = [] ∧
+      x ∉ unmetOf d (sh.say messages) 1 ∧
+      ∀ q, q ∈ outside → ∀ d', d' ∈ q.deadlines →
+        ∀ e', e' ∈ unmetOf d' (sh.say messages) 1 → e' ∈ unmetOf d' sh 1 := by
   have hx' := hx
   simp only [unmetOf, unmet, List.mem_filter, Bool.and_eq_true, Option.any_eq_true, decide_eq_true_eq,
     Bool.not_eq_true'] at hx
@@ -382,10 +389,14 @@ theorem word_kept {p : Party ts} {outside parties : List (Party ts)}
     · exact ⟨by simp [Val.Has], by simp [Val.old]⟩
     · exact ⟨by simp [Val.Has], by simp [Val.old]⟩
     · exact ⟨by simp [Val.Has], by simp [Val.old]; omega⟩
-  have goal := all _ (List.mem_map.2 ⟨d, hd, rfl⟩) e he.has fun q hq => by
+  have goal := shown _ (List.mem_map.2 ⟨d, hd, rfl⟩) rfl e he.has fun q hq hk => by
     refine (is_iff he.has).1 ?_
-    simp only [owedGiven, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hq
-    rcases hq with ((rfl | rfl | rfl) | hq) | hq
+    rcases List.mem_append.1 hq with hq | hq
+    rotate_left
+    · exact factsShared_true known he.has hsent hcl q hq hk
+    refine inEveryRun_true (fun q hq => ?_) q hq hk
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hq
+    rcases hq with (rfl | rfl | rfl) | hq
     · refine (is_someOn hsent).2 ⟨a, ha, hta, is_same.2 ?_⟩
       exact eqvAt_refl (hta ▸ (entryFits a ha).has)
     · refine (is_ifSome he.has).2 ?_
@@ -402,7 +413,6 @@ theorem word_kept {p : Party ts} {outside parties : List (Party ts)}
       change (run d.done (run (message (owedEntry d)) e, run (allSent (owedSent d)) e, PUnit.unit)).toBool = true at h
       rw [run_message hent, hp] at h
       exact absurd (hdone.symm.trans h) (by simp)
-    · exact factsShared_true known he.has hsent hcl q hq
     · obtain ⟨t, _, hq⟩ := List.mem_flatMap.1 hq
       refine is_noneNew he.has hcl.fresh ⟨run_has _ he.has, ?_⟩ q hq
       rw [run_on hsent, Val.old]
@@ -414,7 +424,7 @@ theorem word_kept {p : Party ts} {outside parties : List (Party ts)}
   obtain ⟨c, hc, hdo⟩ := is_oneOf hdo
   obtain ⟨t, ht, hc⟩ := List.mem_flatMap.1 hc
   obtain ⟨m, _, rfl⟩ := List.mem_map.1 hc
-  have ht : p.sends.any (·.topic == t) = true := by
+  have ht : p.party.sends.any (·.topic == t) = true := by
     obtain ⟨s, hs, rfl⟩ := List.mem_map.1 (List.mem_eraseDups.1 ht)
     exact List.any_eq_true.2 ⟨s, hs, by simp⟩
   obtain ⟨w1, w2, w3, w4⟩ := willDo_is (sh := sh) (heard := heard) he' ((run_ren hf _).trans hent)
@@ -423,19 +433,31 @@ theorem word_kept {p : Party ts} {outside parties : List (Party ts)}
   simp only [unmetOf, unmet, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true'] at hu
   exact absurd (hu.2.2.symm.trans w3) (by simp)
 
-theorem words_named {p : Party ts} {outside parties : List (Party ts)} :
-    ∀ q, q ∈ wordQuestions p outside parties → q.us.Named := fun q hq => by
+/-- **A company outside can keep its word** where the questions about it are true. -/
+theorem word_kept {p : Peer ts} {outside : List (Party ts)} {peers : List (Peer ts)}
+    (all : ∀ q, q ∈ wordQuestions p outside peers → q.True) : CanKeepWord p.party outside (peers.map (·.party)) :=
+  fun _ hsh _ hd _ hx => can_settle (shared_known hsh) hd (fun q hq _ e he hp =>
+    all q hq e he fun g hg => hp g hg fun _ _ => trivial) hx
+
+theorem words_named {p : Peer ts} {outside : List (Party ts)} {peers : List (Peer ts)} :
+    ∀ q, q ∈ wordQuestions p outside peers → q.us.Named := fun q hq => by
   obtain ⟨d, _, rfl⟩ := List.mem_map.1 hq
   refine named_of (?_ : ["entry", "sent", "now", "step", "fresh"].Nodup)
     (?_ : ∀ n, n ∈ ["entry", "sent", "now", "step", "fresh"] → n ∈ allNames) <;> decide
 
-/-- **A spec is right** where nothing is broken at a start, and all that is asked is true: of each service,
+/-- **A spec is right** where nothing is broken at a start, and all questions are true: of each service,
 and of each company outside. -/
-theorem right_of_asked {spec : Spec} {trust : Trust spec}
+theorem right_of_all {spec : Spec}
     (start : ∀ i : Fin spec.services.length, brokenStart spec.services[i] = [])
-    (asked : ∀ i, ∀ q, q ∈ askedOf spec trust i → q.True) (words : ∀ q, q ∈ wordsOf spec → q.True) :
+    (services : ∀ i, ∀ q, q ∈ questionsOf spec i → q.True) (words : ∀ q, q ∈ wordsOf spec → q.True) :
     Right spec :=
-  right_of_questions start (fun i _ hq => true_of_asked hq (asked i _)) fun x hx =>
-    word_kept fun q hq => words q (List.mem_flatMap.2 ⟨x, hx, hq⟩)
+  right_of_questions start services fun x hx => by
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have := word_kept fun q hq => words q (List.mem_flatMap.2
+      ⟨⟨spec.externals[i].toParty, .outside i⟩, List.mem_map.2 ⟨⟨i, hi⟩, List.mem_finRange _, rfl⟩, hq⟩)
+    have all : (everyone spec).map (·.party) = spec.parties := by
+      rw [everyone, List.map_append, outsidePeers_parties, List.map_map, Spec.parties]
+      exact congrArg (· ++ _) (List.ext_getElem (by simp) fun n h1 h2 => by simp)
+    exact all ▸ this
 
 end Tazuna.Questions

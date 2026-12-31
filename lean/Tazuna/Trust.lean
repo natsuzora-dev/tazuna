@@ -29,6 +29,12 @@ directories it makes the working directory. Their compiled code may reach a nati
 may not. -/
 def writers : List Name := [`Tazuna.Dir, `GenDsl, `SmtCheck]
 
+/-- The module of the engine of 0.10.0 that starts z3, and the native actions its own code may call: it starts a
+process, writes to its pipe and reads a line from it. It may do nothing else, so what else it reaches is refused as in
+any other module. That it starts one file only is said by its text, as what `Tazuna.Dir` writes is. -/
+def starter : Name × List Name :=
+  (`Next.Z3, [``IO.Process.spawn, ``IO.FS.Handle.putStr, ``IO.FS.Handle.flush, ``IO.FS.Handle.getLine])
+
 /-- The declaration the compiler made the compiled function `n` from: `n` without the components it adds to its copies
 and specializations, such as `f._redArg`, `f._boxed` or `f._at_.g.spec_1`. Only for naming `n` in a message: the
 module `n`'s compiled code is in says what it is. -/
@@ -112,7 +118,8 @@ or a function no one module's compiled code defines, the action and the calls to
 follows every call and every function a closure is made of. A function is the module whose compiled code defines it,
 whatever its name, and an `@[extern]` whose C name a toolchain `@[export]` gives is that Lean code, walked on. The
 walk goes on through the `writers`' code, but no path goes through it, and each function outside them and the
-toolchain that the writers call is answered for, as each root outside the writers is. The paths are found backwards,
+toolchain that the writers call is answered for, as each root outside the writers is. What the `starter` may call
+leads nowhere from its own code. The paths are found backwards,
 so a cycle of calls costs nothing extra, and each path is a shortest one. -/
 def nativePaths (env : Environment) (toolchain : NameSet) (code : Std.HashMap Name (Array (Name × IR.Decl)))
     (roots : List Name) : List Name × NameMap (Name × List Name) := Id.run do
@@ -140,6 +147,7 @@ def nativePaths (env : Environment) (toolchain : NameSet) (code : Std.HashMap Na
       next := IR.collectUsedDecls env [d]
     else
       actions := m :: actions
+    if module m == some starter.1 then next := next.filter (!starter.2.contains ·)
     if written m then
       answered := next.toList.filter (fun n => !written n && !(module n).any toolchain.contains) ++ answered
     calls := calls.insert m next
@@ -213,10 +221,10 @@ elab_rules : command
     throwError "these modules do not import Tazuna.Linter, so its linters skip them: {unlinted.toList}"
 
 /-- No compiled code that runs when the executable `root` runs, outside the `writers`, reaches a native action that may
-change files, start a process or load code, but through `Tazuna.Dir`; none is an `@[export]`, which the walk would not
-see called; and no two modules' compiled code defines one name. What runs is the `main` of whichever module `root`
-links defines it and, at startup, each initializer and each constant of a module `root` links, and what they reach: an elaborator or a macro the root's
-modules declare runs only while they build. The toolchain's own initializers and constants are the trusted base's.
+change files, start a process or load code, but through `Tazuna.Dir`, or `Next.Z3` to start z3; none is an
+`@[export]`, which the walk would not see called; and no two modules' compiled code defines one name. What runs is the
+`main` of whichever module `root` links defines it and, at startup, each initializer and each constant of a module
+`root` links, and what they reach: an elaborator or a macro the root's modules declare runs only while they build. The toolchain's own initializers and constants are the trusted base's.
 Without a root, it is all of this module's compiled code. It reads the code that runs, after macros, elaborators and
 the compiler, so no spelling of the source hides a call. A root it passes is recorded, for
 `#tazuna_writes_checked`. -/
@@ -265,7 +273,8 @@ elab_rules : command
     named := named.insert (compiledBase n)
     writing := writing.push <| m!"{n} reaches {a}" ++ if p.length > 1 then m!" through {p.dropLast}" else m!""
   unless writing.isEmpty do
-    throwError "only Tazuna.Dir changes files, starts a process or loads code, but this compiled code may too: \
+    throwError "only Tazuna.Dir changes files, starts a process or loads code, and Next.Z3 starts z3, but this \
+      compiled code may too: \
       {MessageData.joinSep writing.toList ", "}"
   if let some r := root then modifyEnv (writesChecked.addEntry · r.getId)
 

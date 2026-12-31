@@ -6,74 +6,76 @@ named by `let` in front of the body, so nothing is written twice. -/
 
 namespace Tazuna.Core
 
-/-! ## Renaming keeps what a term runs to -/
+/-! ## Renaming keeps what a term means -/
 
 /-- The renamed variables hold what the old ones hold. -/
-def Follows {ctx ctx' : List Ty} (r : Ren ctx ctx') (e : Env Run ctx) (e' : Env Run ctx') : Prop :=
+def Follows {V : Ty → Type} {ctx ctx' : List Ty} (r : Ren ctx ctx') (e : Env V ctx) (e' : Env V ctx') : Prop :=
   ∀ {t : Ty} (v : Var ctx t), Env.lookup (r v) e' = Env.lookup v e
 
 section
 
-variable {ctx ctx' : List Ty} {r : Ren ctx ctx'} {e : Env Run ctx} {e' : Env Run ctx'}
+variable {V : Ty → Type} {ctx ctx' : List Ty} {r : Ren ctx ctx'} {e : Env V ctx} {e' : Env V ctx'}
 
-theorem Follows.lift (h : Follows r e e') {u : Ty} (x : Val) :
+theorem Follows.lift (h : Follows r e e') {u : Ty} (x : V u) :
     Follows (Ren.lift r (u := u)) (ctx := u :: ctx) (x, e) (x, e') := fun v => by
   cases v with
   | here => rfl
   | there v => exact h v
 
-theorem Follows.lifts (h : Follows r e e') : ∀ {bs : List Ty} (x : Env Run bs),
+theorem Follows.lifts (h : Follows r e e') : ∀ {bs : List Ty} (x : Env V bs),
     Follows (Ren.lifts bs r) (Env.append x e) (Env.append x e')
   | [], _ => h
-  | _ :: _, x => Follows.lift (Follows.lifts h x.2) x.1
+  | _ :: _, x => fun v => match v with
+    | .here => rfl
+    | .there v => Follows.lifts h x.2 v
 
-theorem Follows.there (e : Env Run ctx) {u : Ty} (x : Val) :
+theorem Follows.there (e : Env V ctx) {u : Ty} (x : V u) :
     Follows (ctx' := u :: ctx) (fun v => .there v) e (x, e) := fun _ => rfl
 
 end
 
 mutual
 
-theorem eval_ren : ∀ {ctx ctx' : List Ty} {t : Ty} {r : Ren ctx ctx'} {e : Env Run ctx}
-    {e' : Env Run ctx'} (x : Term ctx t), Follows r e e' →
-    eval (V := Run) (x.ren r) () e' = eval (V := Run) x () e
-  | _, _, _, _, _, _, .var v, h => h v
-  | _, _, _, _, _, _, .int _, _ => rfl
-  | _, _, _, _, _, _, .bool _, _ => rfl
-  | _, _, _, _, _, _, .str _, _ => rfl
-  | _, _, _, _, _, _, .bi b args fs, h => by
+theorem eval_ren {V : Ty → Type} [Domain V] : ∀ {ctx ctx' : List Ty} {t : Ty} {r : Ren ctx ctx'} {p : Domain.Place V} {e : Env V ctx}
+    {e' : Env V ctx'} (x : Term ctx t), Follows r e e' →
+    eval (V := V) (x.ren r) p e' = eval (V := V) x p e
+  | _, _, _, _, _, _, _, .var v, h => h v
+  | _, _, _, _, _, _, _, .int _, _ => rfl
+  | _, _, _, _, _, _, _, .bool _, _ => rfl
+  | _, _, _, _, _, _, _, .str _, _ => rfl
+  | _, _, _, _, _, _, _, .bi b args fs, h => by
       simp only [Term.ren, eval, args_ren args h, lams_ren fs h]
-  | _, _, _, _, _, _, .con k _ args, h => by simp only [Term.ren, eval, args_ren args h]
-  | _, _, _, _, _, _, .case scr bs, h => by
+  | _, _, _, _, _, _, _, .con k _ args, h => by simp only [Term.ren, eval, args_ren args h]
+  | _, _, _, _, _, _, _, .case scr bs, h => by
       simp only [Term.ren, eval, eval_ren scr h]
       congr 1
       funext k fs hk xs
       exact arm_ren bs h k hk xs
-  | _, _, _, _, _, _, .ite c a b, h => by
+  | _, _, _, _, _, _, _, .ite c a b, h => by
       simp only [Term.ren, eval, eval_ren c h, eval_ren a h, eval_ren b h]
-  | _, _, _, _, _, _, .let_ x b, h => by
+  | _, _, _, _, _, _, _, .let_ x b, h => by
       simp only [Term.ren, eval, eval_ren x h]
       exact eval_ren b (h.lift _)
 
-theorem args_ren : ∀ {ctx ctx' ts : List Ty} {r : Ren ctx ctx'} {e : Env Run ctx} {e' : Env Run ctx'}
+theorem args_ren {V : Ty → Type} [Domain V] : ∀ {ctx ctx' ts : List Ty} {r : Ren ctx ctx'} {p : Domain.Place V} {e : Env V ctx} {e' : Env V ctx'}
     (xs : Terms ctx ts), Follows r e e' →
-    evalArgs (V := Run) (xs.ren r) () e' = evalArgs (V := Run) xs () e
-  | _, _, _, _, _, _, .nil, _ => rfl
-  | _, _, _, _, _, _, .cons x xs, h => by
+    evalArgs (V := V) (xs.ren r) p e' = evalArgs (V := V) xs p e
+  | _, _, _, _, _, _, _, .nil, _ => rfl
+  | _, _, _, _, _, _, _, .cons x xs, h => by
       simp only [Terms.ren, evalArgs, eval_ren x h, args_ren xs h]; rfl
 
-theorem arm_ren : ∀ {ctx ctx' : List Ty} {cs : Ctors} {t : Ty} {r : Ren ctx ctx'} {e : Env Run ctx}
-    {e' : Env Run ctx'} (bs : Branches ctx cs t), Follows r e e' → ∀ (k : Nat) {fs : Fields}
-    (hk : cs.at? k = some fs) (xs : Env Run fs.tys),
-    evalArm (V := Run) (bs.ren r) () e' k hk xs = evalArm (V := Run) bs () e k hk xs
-  | _, _, _, _, _, _, _, .cons b _, h, 0, _, rfl, xs => by
+theorem arm_ren {V : Ty → Type} [Domain V] : ∀ {ctx ctx' : List Ty} {cs : Ctors} {t : Ty} {r : Ren ctx ctx'} {p : Domain.Place V} {e : Env V ctx}
+    {e' : Env V ctx'} (bs : Branches ctx cs t), Follows r e e' → ∀ (k : Nat) {fs : Fields}
+    (hk : cs.at? k = some fs) (xs : Env V fs.tys),
+    evalArm (V := V) (bs.ren r) p e' k hk xs = evalArm (V := V) bs p e k hk xs
+  | _, _, _, _, _, _, _, _, .cons b _, h, 0, _, rfl, xs => by
       simp only [Branches.ren, evalArm, Env.appendFields_eq]
       exact eval_ren b (h.lifts xs)
-  | _, _, _, _, _, _, _, .cons _ bs, h, k + 1, _, hk, xs => arm_ren bs h k hk xs
+  | _, _, _, _, _, _, _, _, .cons _ bs, h, k + 1, _, hk, xs => arm_ren bs h k hk xs
 
-theorem lams_ren : ∀ {ctx ctx' : List Ty} {as : List Arg} {r : Ren ctx ctx'} {e : Env Run ctx}
-    {e' : Env Run ctx'} (fs : Lams ctx as), Follows r e e' →
-    evalLams (V := Run) (fs.ren r) e' = evalLams (V := Run) fs e
+theorem lams_ren {V : Ty → Type} [Domain V] : ∀ {ctx ctx' : List Ty} {as : List Arg} {r : Ren ctx ctx'} {e : Env V ctx}
+    {e' : Env V ctx'} (fs : Lams ctx as), Follows r e e' →
+    evalLams (V := V) (fs.ren r) e' = evalLams (V := V) fs e
   | _, _, _, _, _, _, .nil, _ => rfl
   | _, _, _, _, _, _, .cons f fs, h => by
       simp only [Lams.ren, evalLams, lams_ren fs h]

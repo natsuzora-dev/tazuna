@@ -76,17 +76,22 @@ def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .count hi => W.countPick hi
   | .shift i => W.shiftPick i
 
-/-- The formulas and the picks so far in one graph, and which parts of it are said. -/
-structure Said (fs : List Exp) where
+/-- All of these formulas are true. -/
+def All (fs : List Exp) (I : Interp) (ρ : Asn) : Prop := ∀ f, f ∈ fs → Holds I ρ f
+
+/-- What is said, `T`, and the picks so far, in one graph, and which parts of it are said. `T` is a proposition,
+so that a run carries no formula beside the graph. -/
+structure Said (T : Interp → Asn → Prop) where
   work : Work
   said : List Nat
   lt : ∀ i, i ∈ said → i < work.graph.size
-  holds : ∀ I ρ, (∀ f, f ∈ fs → Holds I ρ f) →
-    ∀ i, i ∈ said → (work.graph.worth I i ρ).toBool = true
+  holds : ∀ I ρ, T I ρ → ∀ i, i ∈ said → (work.graph.worth I i ρ).toBool = true
 
 namespace Said
 
-def start (fs : List Exp) : Said fs :=
+variable {T : Interp → Asn → Prop}
+
+def start (fs : List Exp) : Said (All fs) :=
   let j := join fs
   { work := ⟨j.graph, .of j.graph⟩
     said := j.roots
@@ -97,8 +102,34 @@ def start (fs : List Exp) : Said fs :=
       obtain ⟨f, hf, he⟩ := List.mem_map.1 this
       exact he ▸ h f hf }
 
+/-- The same, of what says as much. -/
+def of {T' : Interp → Asn → Prop} (s : Said T) (h : ∀ I ρ, T' I ρ → T I ρ) : Said T' :=
+  { s with holds := fun I ρ t => s.holds I ρ (h I ρ t) }
+
+/-- One more formula. -/
+def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
+  let c := e.graph.copyTo s.work.graph
+  { work := s.work.onto c.ext
+    said := c.at_ e.root :: s.said
+    lt := fun i hi => by
+      rcases List.mem_cons.1 hi with rfl | hi
+      · exact c.lt e.inside
+      · exact c.ext.size (s.lt i hi)
+    holds := fun I ρ h i hi => by
+      rcases List.mem_cons.1 hi with rfl | hi
+      · show (c.graph.worth I _ ρ).toBool = true
+        rw [c.worth e.inside]; exact h.2
+      · show (c.graph.worth I i ρ).toBool = true
+        rw [c.ext.worth (s.lt i hi)]
+        exact s.holds I ρ h.1 i hi }
+
+def alsoAll {T : Interp → Asn → Prop} (s : Said T) : (fs : List Exp) → Said fun I ρ => T I ρ ∧ All fs I ρ
+  | [] => s.of fun _ _ h => h.1
+  | f :: fs => ((s.also f).alsoAll fs).of fun _ _ h =>
+      ⟨⟨h.1, h.2 f (List.mem_cons_self ..)⟩, fun g hg => h.2 g (List.mem_cons_of_mem _ hg)⟩
+
 /-- What one pick adds. One that does not fit adds nothing. -/
-def pick {fs : List Exp} (s : Said fs) (p : Pick) : Said fs :=
+def pick (s : Said T) (p : Pick) : Said T :=
   match s.work.fact p with
   | none => s
   | some f =>
@@ -185,7 +216,7 @@ def Work.functions (W : Work) (is : List Nat) : Array FSym × Std.HashMap FSym N
     | _ => acc
 
 /-- **The script** of what is said. -/
-def Said.script {fs : List Exp} (s : Said fs) : List Command :=
+def Said.script {T : Interp → Asn → Prop} (s : Said T) : List Command :=
   let W := s.work
   let is := W.written s.said
   let (fns, number) := W.functions is
@@ -247,8 +278,9 @@ theorem command_ok {fs : Array FSym} {number : Std.HashMap FSym Nat} {i : Nat} {
 
 end Work
 
-theorem Said.script_sound {fs : List Exp} (s : Said fs) (h : Unsat s.script) (I : Interp) (ρ : Asn) :
-    ¬ ∀ f, f ∈ fs → Holds I ρ f := fun hf => by
+/-- **A solver's `unsat` on the script is so of what is said**: whatever the picks, in no reading is it true. -/
+theorem Said.script_sound {T : Interp → Asn → Prop} (s : Said T) (h : Unsat s.script) (I : Interp) (ρ : Asn) :
+    ¬ T I ρ := fun hf => by
   refine h ⟨s.work.model (s.work.functions (s.work.written s.said)).1 I ρ, fun c hc => ?_⟩
   simp only [script, List.mem_append] at hc
   rcases hc with ((hc | hc) | hc) | hc
@@ -266,8 +298,7 @@ theorem Said.script_sound {fs : List Exp} (s : Said fs) (h : Unsat s.script) (I 
     rw [Work.arg_worth]; exact s.holds I ρ hf i (by
       simpa [Std.HashSet.contains_ofList] using (List.mem_filter.1 hi).2)
 
-/-- **A solver's `unsat` on the script is so of the formulas**: whatever the picks, in no reading are
-all of them true. -/
+/-- And so of the formulas: in no reading are all of them true. -/
 theorem script_sound (fs : List Exp) (ps : List Pick) (h : Unsat (script fs ps)) (I : Interp)
     (ρ : Asn) : ¬ ∀ f, f ∈ fs → Holds I ρ f := Said.script_sound _ h I ρ
 

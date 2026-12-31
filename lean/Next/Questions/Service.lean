@@ -10,13 +10,21 @@ namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
-variable {ts : Topics} (s : Service ts) (others : List (Peer ts))
+variable {ts : Topics} (s : Service ts) (around : Around ts)
 
 /-! ## Acts of its own -/
 
 /-- What is not known of a service, whatever happens. -/
 abbrev base : Unknowns :=
   [("state", StateTy ts s.data s.event), ("now", .instant), ("step", .int), ("fresh", .fresh)]
+
+/-- The clock beside a state, with nothing in front. -/
+def baseClock (s : Service ts) : Clock (base s).tys := ⟨Term.v1, Term.v2, Term.v3⟩
+
+def baseState (s : Service ts) : Term (base s).tys (StateTy ts s.data s.event) := Term.v0
+
+/-- What most questions of a service are given. -/
+abbrev baseFacts : List (Given (base s).tys) := facts s around (baseState s) (baseClock s)
 
 /-- What every question about an act has, and what is singled out for one goal in front. -/
 abbrev with_ (extra : Option Ty) (x : String × Ty) : Unknowns := match extra with
@@ -32,7 +40,7 @@ structure Goal (x : String × Ty) where
 
 /-- An input, made alike: its answer as a tree, what it is given, and what is known when it happens. -/
 structure Acts (leaf : List Ty → Type) where
-  name : String
+  cause : Cause
   /-- what is asked, heard or due -/
   unknown : String × Ty
   {arg : Ty}
@@ -71,27 +79,59 @@ def Acts.at_ {leaf : List Ty → Type} (a : Acts s leaf) (g : Goal s a.unknown) 
             ((did.ren fun v => q (r v)).write events))
       a.tree Ren.front (Ren.skip [s.data, a.arg, .step]) pick)
 
-/-- What is given of an act. -/
-def Acts.known {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str) (extra : Option Ty) :
-    List (Term (with_ s extra a.unknown).tys .bool) :=
-  (a.premises ++ facts s (withSelf s others) labels (state s a.unknown) (clock s a.unknown)).map
+/-- Past all that an act has besides `base`. -/
+def inFront (s : Service ts) (x : String × Ty) (extra : Option Ty) : Ren (base s).tys (with_ s extra x).tys :=
+  fun v => past s x extra (.there v)
+
+/-- What is given of this act alone. -/
+def Acts.own {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str) (extra : Option Ty) :
+    List (Given (with_ s extra a.unknown).tys) :=
+  (inEveryRun a.premises ++ factsNew s around labels (state s a.unknown) (clock s a.unknown)).map
     fun p => p.ren (past s a.unknown extra)
 
+/-- What is given of an act. -/
+def Acts.known {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str) (extra : Option Ty) :
+    List (Given (with_ s extra a.unknown).tys) :=
+  a.own around labels extra ++ (baseFacts s around).map fun p => p.ren (inFront s a.unknown extra)
+
+/-- What is given where nothing more is singled out, which is most often, is made once. -/
+def Acts.sharing {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str)
+    (plain : { ps : Thunk _ // ps.get = a.known around labels none }) :
+    (extra : Option Ty) → { ps : Thunk _ // ps.get = a.known around labels extra }
+  | none => plain
+  | some _ => ⟨.mk fun _ => _, rfl⟩
+
+/-- What an act has besides `base`. -/
+def front (extra : Option Ty) (x : String × Ty) : Unknowns := match extra with
+  | none => [x]
+  | some m => [("message", m), ("before", .bag m), ("after", .bag m), x]
+
+/-- What is given, said after what every act of the service is given. -/
+def Acts.said {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str)
+    (stated : Written (base s) (baseFacts s around)) (extra : Option Ty) : Written _ (a.known around labels extra) :=
+  stated.over (r := inFront s a.unknown extra) (by cases extra <;> exact fun _ => rfl) (front extra a.unknown).eachFacts
+    (by cases extra <;> exact fun _ _ h => facts_append (us := base s) (front := front _ a.unknown) h) (a.own around labels extra)
+
+theorem mem_sharing {leaf : List Ty → Type} {a : Acts s leaf} {labels : List Gleam.Str} {around : Around ts}
+    {plain : { ps : Thunk _ // ps.get = a.known around labels none }} {extra : Option Ty} {p}
+    (h : p ∈ (a.sharing around labels plain extra).1.get) : p ∈ a.known around labels extra :=
+  (a.sharing around labels plain extra).2 ▸ h
+
 /-- One question for each leaf and each goal. -/
-def Acts.questions {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str) : List Question :=
-  let plain : Formulas _ (a.known others labels none) := ⟨_, rfl⟩
-  let formulas : (extra : Option Ty) → Formulas _ (a.known others labels extra) := fun
+def Acts.questions {leaf : List Ty → Type} (a : Acts s leaf) (labels : List Gleam.Str)
+    (stated : Written (base s) (baseFacts s around)) : List Question :=
+  let given := a.sharing around labels ⟨.mk fun _ => _, rfl⟩
+  let plain : Written _ (given none).1.get := a.said around labels stated none
+  let written : (extra : Option Ty) → Written _ (given extra).1.get := fun
     | none => plain
-    | some _ => ⟨_, rfl⟩
+    | some _ => a.said around labels stated _
   a.goals.flatMap fun g =>
-    let formulas := formulas g.extra
+    let basis : Basis := { us := with_ s g.extra a.unknown, given := (given g.extra).1, written := written g.extra }
     (List.range (leaves a.tree)).map fun n =>
-      { move := if leaves a.tree == 1 then a.name else s!"{a.name}, branch {n + 1}"
-        target := g.target
-        us := with_ s g.extra a.unknown
-        premises := a.known others labels g.extra
-        goal := a.at_ g (· == n)
-        formulas }
+      { cause := a.cause, branch := if leaves a.tree == 1 then none else some (n + 1)
+        rule := ⟨around.me, g.target⟩
+        basis
+        later := fun _ => a.at_ g (· == n) }
 
 /-- The rules that every act is asked about. -/
 def goals (x : String × Ty) : List (Goal s x) :=
@@ -126,7 +166,7 @@ def commandLabels (c : Command s.data s.event) : List Gleam.Str :=
   labelsOf c.events fun | .error _ => [] | .ok es => es
 
 def commandActs (c : Command s.data s.event) : Acts s (Answer c.refusal s.event) where
-  name := c.name
+  cause := .command c.name
   unknown := ("ask", .ask c.caller c.payload)
   tree := c.events
   moves := movesAnswer
@@ -143,7 +183,7 @@ def commandActs (c : Command s.data s.event) : Acts s (Answer c.refusal s.event)
       (.var (q .here)) d.clock.val) }
 
 def hearActs (h : Hear ts s.data s.event) : Acts s (Events s.event) where
-  name := h.name
+  cause := .hear h.name
   unknown := ("entry", EntryTy (ts.message h.topic))
   tree := h.events
   moves := movesEvents
@@ -171,7 +211,7 @@ def timeGoal (f : Fin s.timers.length) : Goal s ("row", .row s.timers[f].key s.t
     d.goesOn f (Term.field 0 row) (Term.field 1 row)
 
 def fireActs (f : Fin s.timers.length) : Acts s (Events s.event) where
-  name := s.timers[f].name
+  cause := .fire s.timers[f].name
   unknown := ("row", .row s.timers[f].key s.timers[f].value)
   tree := s.timers[f].events
   moves := movesEvents
@@ -184,10 +224,16 @@ def fireActs (f : Fin s.timers.length) : Acts s (Events s.event) where
       (notAfter Term.v0 (clock s ("row", .row s.timers[f].key s.timers[f].value)).now.wk) (.bool false)]
   goals := goals _ ++ if isLimited s.timers[f] then [timeGoal f] else []
 
-def command (c : Command s.data s.event) : List Question := (commandActs c).questions others (commandLabels c)
-def hear (h : Hear ts s.data s.event) : List Question := (hearActs h).questions others (labelsOf h.events id)
+section
+
+variable (stated : Written (base s) (baseFacts s around))
+
+def command (c : Command s.data s.event) : List Question := (commandActs c).questions around (commandLabels c) stated
+def hear (h : Hear ts s.data s.event) : List Question := (hearActs h).questions around (labelsOf h.events id) stated
 def fire (f : Fin s.timers.length) : List Question :=
-  (fireActs f).questions others (labelsOf s.timers[f].events id)
+  (fireActs f).questions around (labelsOf s.timers[f].events id) stated
+
+end
 
 /-! ## The others, and the clock -/
 
@@ -212,28 +258,17 @@ def justSaid {ctx : List Ty} (p : Peer ts) (sent : Term ctx (EntriesTy ts)) (c :
       (Term.and (Term.and (Term.same (stepOf Term.v0) c.step.wk) (Term.same (sentAt Term.v0) c.now.wk))
         (Term.not (isHeard Term.v0))))
 
-/-- With what it says it keeps its promises. -/
-def promisedNow {ctx : List Ty} (peers : List (Peer ts)) (p : Peer ts) (sent : Term ctx (EntriesTy ts)) :
-    List (Term ctx .bool) :=
-  if p.keeps then p.party.sends.flatMap fun x =>
-    if onlyOne peers x.topic then x.promises.map (promiseKept sent x.topic) else []
-  else []
-
-/-- The clock beside a state, with nothing in front. -/
-def baseClock (s : Service ts) : Clock (base s).tys := ⟨Term.v1, Term.v2, Term.v3⟩
-
-def baseState (s : Service ts) : Term (base s).tys (StateTy ts s.data s.event) := Term.v0
-
 /-- What another party says. The unknown state is the one after it: what has this step's number is new.
 So any number of messages has left, on any of its topics. -/
 def other (p : Peer ts) : List Question :=
   let st := baseState s
-  let premises := justSaid p (State.sent st) (baseClock s) ++ promisedNow (withSelf s others) p (State.sent st) ++
-    facts s (withSelf s others) [] (beforeSaid p st (baseClock s).step) (baseClock s)
-  let formulas : Formulas _ premises := ⟨_, rfl⟩
+  let given := .mk fun _ => inEveryRun (justSaid p (State.sent st) (baseClock s)) ++
+    (if around.near.party p.who then promisesKept (withSelf s around) p (State.sent st) else []) ++
+    facts s around (beforeSaid p st (baseClock s).step) (baseClock s)
+  let basis : Basis := { us := base s, given }
   if p.party.sends.isEmpty then [] else s.always.map fun r =>
-    { move := s!"{p.party.name} says", target := .always r.name, us := base s, premises, formulas
-      goal := r.holds.app (Term.args2 (State.data st) (State.ownPast st)) }
+    { cause := .says p.party.name, rule := ⟨around.me, .always r.name⟩, basis
+      later := fun _ => r.holds.app (Term.args2 (State.data st) (State.ownPast st)) }
 
 /-- What a service's own deadline is after. -/
 def ofOwn {ctx : List Ty} (st : Term ctx (StateTy ts s.data s.event)) :
@@ -249,30 +284,31 @@ def ownDue {ctx : List Ty} (st : Term ctx (StateTy ts s.data s.event)) (now : Te
       (d.done.app (Term.args2 (Term.message Term.v1) (State.ownPast st).wk2))) (.bool true))
 
 /-- What the clock waits for is there. -/
-def beforeTick : List (Term (base s).tys .bool) :=
-  s.hears.flatMap (heardBy (State.sent (baseState s)) (baseClock s).now true) ++
-  s.timers.flatMap (rowsBy (State.data (baseState s)) (baseClock s).now true) ++
-  facts s (withSelf s others) [] (baseState s) (baseClock s)
+def waited : List (Given (base s).tys) :=
+  inEveryRun (s.hears.flatMap (heardBy (State.sent (baseState s)) (baseClock s).now true) ++
+    s.timers.flatMap (rowsBy (State.data (baseState s)) (baseClock s).now true))
 
 /-- The clock is about to leave this instant: what falls due in it is met. -/
-def tick : List Question :=
+def tick (stated : Written (base s) (baseFacts s around)) : List Question :=
   let st := baseState s
-  let premises := beforeTick others
+  let basis : Basis := { us := base s, given := .mk fun _ => waited ++ (baseFacts s around).map (·.ren fun v => v)
+                         written := stated.over (fun _ => rfl) [] (fun _ _ h => ⟨h, fun _ hf => nomatch hf⟩) waited }
   s.deadlines.map (fun d =>
-    { move := "clock", target := .deadline d.name, us := base s, premises
-      goal := eachDue (State.sent st) d (Term.imp (Term.same Term.v0 (baseClock s).now.wk2)
+    { cause := .clock, rule := ⟨around.me, .deadline d.name⟩, basis
+      later := fun _ => eachDue (State.sent st) d (Term.imp (Term.same Term.v0 (baseClock s).now.wk2)
         (d.done.app (Term.args2 (message Term.v1) (State.past st).wk2))) }) ++
   s.ownDeadlines.map fun d =>
-    { move := "clock", target := .deadline d.name, us := base s, premises
-      goal := ownDue st (baseClock s).now d }
+    { cause := .clock, rule := ⟨around.me, .deadline d.name⟩, basis
+      later := fun _ => ownDue st (baseClock s).now d }
 
 end
 
-/-- **Every question of the service**, against these others. -/
+/-- **Every question of the service**, among these others. -/
 def questions : List Question :=
-  s.commands.flatMap (command others) ++ s.hears.flatMap (hear others) ++
-  (List.finRange s.timers.length).flatMap (fire others) ++
-  others.flatMap (other (s := s) others) ++ tick (s := s) others
+  let stated := .of _ _
+  s.commands.flatMap (command around stated) ++ s.hears.flatMap (hear around stated) ++
+  (List.finRange s.timers.length).flatMap (fire around stated) ++
+  around.others.flatMap (other (s := s) around) ++ tick (s := s) around stated
 
 /-- What a service breaks as it starts, at whatever time. A row with a time is too late at some start. -/
 def brokenStart : List Target :=

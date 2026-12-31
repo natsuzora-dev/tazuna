@@ -34,7 +34,7 @@ def atReached (W : Work) : List Pick := (binders W).flatMap fun
   | _ => []
 
 /-- The formulas with these steps, each step chosen from what those before it made. -/
-def after (fs : List Exp) (steps : List (Work → List Pick)) : Said fs :=
+def after (fs : List Exp) (steps : List (Work → List Pick)) : Said (All fs) :=
   steps.foldl (fun s step => (step s.work).foldl Said.pick s) (.start fs)
 
 /-- The parts that are such nodes. -/

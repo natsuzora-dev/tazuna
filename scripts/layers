@@ -25,22 +25,26 @@ Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
 '
 
 # The engine of 0.10.0. A reader who wants only what a spec means reads Core and Meaning: they see nothing else.
+# Of the engine that it replaces it takes only modules that know nothing of either, and only where a row says so.
 next_layers='
-Gleam
-Core   Gleam
+Z3     Linter Sha256 Toolchain
+Gleam  Linter
+Core   Linter Gleam
 Meaning Core
 Smt    Gleam
 Ask    Core Smt
 Questions Core Meaning Ask
-Prove  Ask Core Smt Gleam Questions
-Syntax
+Prove  Ask Core Smt Gleam Questions Meaning Trace Plain
+Keep   Core Smt Ask Questions Prove Z3 Sha256 Dir Version
+Syntax Linter
 Check  Syntax Core Meaning Gleam
 Change Core
 Trace  Core Gleam
+Plain  Core Trace
 Verify Core Meaning Change Trace
-Explore Core Meaning Gleam Trace Verify
-All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check Verify Explore
-Axioms All
+Explore Core Meaning Gleam Trace Verify Plain
+All    Plain Core Meaning Smt Ask Questions Prove Z3 Keep Gleam Syntax Check Verify Explore
+Axioms All Trust
 '
 
 program='
@@ -79,7 +83,7 @@ END {
 '
 
 pass() {
-  find "$1" -name '*.lean' | sort | xargs grep -H "^import $1\\." |
+  find "$1" -name '*.lean' | sort | xargs grep -HE "^import ($1|Tazuna)\\." |
     LAYERS="$3" ROOT="$2" awk "$program"
 }
 

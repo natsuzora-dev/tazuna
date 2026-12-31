@@ -28,23 +28,21 @@ end
 
 deriving instance DecidableEq for Srt, Alts, Srts
 
-mutual
+/-- A hash of the outside of a sort: how many constructors it has, and of what each field is without looking
+into it. A graph hashes the sorts of its parts again and again, and few of a spec look the same from there. -/
+def Alts.toHash : Alts → UInt64
+  | .one fs => mixHash 13 (fields fs)
+  | .more fs r => mixHash (fields fs) r.toHash
+where
+  fields : Srts → UInt64
+    | .nil => 17
+    | .cons s r => mixHash (match s with | .int => 3 | .bool => 5 | .str => 7 | .dt _ => 11) (fields r)
 
 def Srt.toHash : Srt → UInt64
   | .int => 3
   | .bool => 5
   | .str => 7
   | .dt cs => mixHash 11 cs.toHash
-
-def Alts.toHash : Alts → UInt64
-  | .one fs => mixHash 13 fs.toHash
-  | .more fs r => mixHash fs.toHash r.toHash
-
-def Srts.toHash : Srts → UInt64
-  | .nil => 17
-  | .cons s r => mixHash s.toHash r.toHash
-
-end
 
 instance : Hashable Srt := ⟨Srt.toHash⟩
 instance : Hashable Alts := ⟨Alts.toHash⟩

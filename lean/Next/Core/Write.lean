@@ -20,14 +20,19 @@ def Var.ofIndex {ctx : List Ty} {t : Ty} :
 
 def Ren (ctx ctx' : List Ty) : Type := {t : Ty} → Var ctx t → Var ctx' t
 
-def Ren.lift {ctx ctx'} (r : Ren ctx ctx') {u : Ty} : Ren (u :: ctx) (u :: ctx') :=
+@[inline] def Ren.lift {ctx ctx'} (r : Ren ctx ctx') {u : Ty} : Ren (u :: ctx) (u :: ctx') :=
   fun v => match v with
     | .here => .here
     | .there v => .there (r v)
 
-def Ren.lifts {ctx ctx'} : (bs : List Ty) → Ren ctx ctx' → Ren (bs ++ ctx) (bs ++ ctx')
-  | [], r => r
-  | _ :: bs, r => Ren.lift (Ren.lifts bs r)
+def Ren.liftsAt {ctx ctx' : List Ty} {t : Ty} : (bs : List Ty) → Ren ctx ctx' → Var (bs ++ ctx) t → Var (bs ++ ctx') t
+  | [], r, v => r v
+  | _ :: _, _, .here => .here
+  | _ :: bs, r, .there v => .there (Ren.liftsAt bs r v)
+
+/-- Inlined, so that a run keeps no context, which it would have to make first. -/
+@[inline] def Ren.lifts {ctx ctx'} (bs : List Ty) (r : Ren ctx ctx') : Ren (bs ++ ctx) (bs ++ ctx') :=
+  fun v => Ren.liftsAt bs r v
 
 mutual
 

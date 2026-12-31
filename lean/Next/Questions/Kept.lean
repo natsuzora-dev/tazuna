@@ -8,13 +8,14 @@ namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
-variable {ts : Topics} {s : Service ts} {others : List (Peer ts)} {v : View ts}
+variable {ts : Topics} {kept : RuleOf → Prop} {s : Service ts} {around : Around ts} {v : View ts}
 
-/-- Every question about the rule is true. -/
-def Shown (qs : List Question) (t : Target) : Prop := ∀ q, q ∈ qs → q.target = t → q.True
+/-- Every question about the rule is true, of these rules alone. -/
+def Shown (kept : RuleOf → Prop) (qs : List Question) (t : Target) : Prop :=
+  ∀ q, q ∈ qs → q.rule.target = t → q.TrueOf kept
 
-theorem Shown.of_sub {qs qs' : List Question} {t : Target} (h : Shown qs t) (sub : ∀ q, q ∈ qs' → q ∈ qs) :
-    Shown qs' t := fun q hq => h q (sub q hq)
+theorem Shown.of_sub {qs qs' : List Question} {t : Target} (h : Shown kept qs t) (sub : ∀ q, q ∈ qs' → q ∈ qs) :
+    Shown kept qs' t := fun q hq => h q (sub q hq)
 
 /-! ## The values that a question is asked of -/
 
@@ -50,6 +51,8 @@ theorem follows_past {x : String × Ty} : ∀ {extra : Option Ty} {f : Env Run (
 theorem state_run {x : String × Ty} {xv : Val} : run (state s x) (actEnv (s := s) x xv v) = v.value := rfl
 theorem clock_at {x : String × Ty} {xv : Val} : (clock s x).At (actEnv (s := s) x xv v) v.toShared := ⟨rfl, rfl, rfl⟩
 
+theorem base_at : (baseClock s).At (baseEnv (s := s) v) v.toShared := ⟨rfl, rfl, rfl⟩
+
 theorem Follows.comp {a b c : List Ty} {r : Ren a b} {q : Ren b c} {x : Env Run a} {y : Env Run b} {z : Env Run c}
     (h : Follows r x y) (g : Follows q y z) : Follows (fun v => q (r v)) x z := fun v => (g (r v)).trans (h v)
 
@@ -72,8 +75,8 @@ def Arrives (v : View ts) (a : Act s) {x : String × Ty} (xv : Val)
   | _ => arrives = none
 
 theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List Gleam.Str} {g : Goal s i.unknown}
-    (hg : g ∈ i.goals) (shown : Shown (i.questions others labels) g.target)
-    (known : Known s (withSelf s others) v) {a : Act s} {xv : Val} (hx : Val.Has i.unknown.2 xv)
+    (hg : g ∈ i.goals) {stated} (shown : Shown kept (i.questions around labels stated) g.target)
+    (known : Known kept s around v) {a : Act s} {xv : Val} (hx : Val.Has i.unknown.2 xv)
     (given : ∀ p, p ∈ i.premises → p.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
     /- the events of the leaf, wherever it stands, are those of the act -/
     (events : ∀ {c c' : List Ty} (l : leaf c) (r : Ren c c') (e : Env Run c) (e' : Env Run c'), Follows r e e' →
@@ -97,14 +100,20 @@ theorem Acts.answers {leaf : List Ty → Type} {i : Acts s leaf} {labels : List 
     (follows_front _) (follows_skip _)
   obtain ⟨es, hes, hev⟩ := events c.x c.r' c.env c.env' c.follows fun f => c.term f
   have q := shown _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c.number, List.mem_range.2 c.lt, rfl⟩⟩) rfl
-    (fullEnv g.extra f (actEnv i.unknown xv v)) h1 fun p hp => by
-      change p ∈ List.map _ (i.premises ++ facts s (withSelf s others) labels (state s i.unknown)
-        (clock s i.unknown)) at hp
-      obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
-      refine (is_iff h1).1 ((is_ren follow).2 ?_)
-      rcases List.mem_append.1 hm with hp | hp
-      · exact given p hp
-      · exact facts_true known h0 state_run clock_at labels p hp
+    (fullEnv g.extra f (actEnv i.unknown xv v)) h1 fun p hp hk => by
+      replace hp := mem_sharing hp
+      refine (is_iff h1).1 ?_
+      rcases List.mem_append.1 hp with hp | hp
+      · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
+        refine (is_ren follow).2 ?_
+        rcases List.mem_append.1 hm with hp | hp
+        · exact inEveryRun_true given p hp hk
+        · exact factsNew_true known h0 state_run clock_at labels p hp hk
+      · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
+        have inside : Follows (inFront s i.unknown g.extra) (baseEnv (s := s) v)
+            (fullEnv (s := s) (x := i.unknown) g.extra f (actEnv i.unknown xv v)) := fun w => follow (.there w)
+        exact (is_ren inside).2 (facts_true known (baseEnv_has known.fits) rfl base_at p hm hk)
+  change run (i.at_ g (· == c.number)) _ = _ at q
   have q := (is_iff h1).2 q
   unfold Term.Is Acts.at_ at q
   rw [run_give] at q
@@ -131,7 +140,7 @@ private theorem mem_fail {takes : List Ty} {rules : List (Rule takes)} {args : E
 
 /-- **After an act** no `always` is broken, no row is too late and no promise is broken, of those whose
 questions are true. -/
-theorem goals_hold {a : Act s} {x : String × Ty} {xv : Val} {t : Target} (known : Known s (withSelf s others) v)
+theorem goals_hold {a : Act s} {x : String × Ty} {xv : Val} {t : Target} (known : Known kept s around v)
     (hc : a.can v = true) (answers : ∀ g, g ∈ goals (s := s) x → g.target = t → Answers v a xv g) :
     t ∉ brokenNow s (after v (.own a)) ∧ t ∉ brokenBySaying s.party v.toShared (a.says v) := by
   constructor

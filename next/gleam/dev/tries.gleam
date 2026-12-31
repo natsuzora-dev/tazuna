@@ -33,6 +33,8 @@ type Try {
     holds: List(String),
     /// What no run shows, as the spec gives it to nobody.
     unshown: List(String),
+    /// Which rules hold only if one that breaks does, as `next-prove` says it.
+    rests: List(String),
   )
 }
 
@@ -52,7 +54,23 @@ fn planted(
   breaks breaks: List(String),
 ) -> Try {
   let at = "specs/" <> spec <> "/"
-  Try(name:, at:, root: "spec", changes:, breaks:, holds: [], unshown: [])
+  Try(
+    name:,
+    at:,
+    root: "spec",
+    changes:,
+    breaks:,
+    holds: [],
+    unshown: [],
+    rests: [],
+  )
+}
+
+/// What holds only if other rules do, each with those.
+fn resting(try: Try, rests: List(#(String, List(String)))) -> Try {
+  let rests =
+    list.map(rests, fn(r) { r.0 <> " rests on " <> string.join(r.1, ", ") })
+  Try(..try, rests:)
 }
 
 fn but_true(try: Try, holds: List(String)) -> Try {
@@ -99,13 +117,23 @@ fn to_do() -> List(Try) {
       due_in,
       "remind_at: instant.add(step.now, duration.hours(2))",
       [waits, is_open],
-    ),
+    )
+      |> resting([
+        #("todo: deadline an_added_task_is_reminded_or_done_in_time", [
+          "todo: always an_added_task_waits_or_is_settled",
+        ]),
+      ]),
     change(
       "the reminder was due an hour ago",
       due_in,
       "remind_at: instant.add(step.now, duration.hours(-1))",
       [waits, is_open, "todo: remind is too late"],
-    ),
+    )
+      |> resting([
+        #("todo: deadline an_added_task_is_reminded_or_done_in_time", [
+          "todo: always an_added_task_waits_or_is_settled",
+        ]),
+      ]),
     change(
       "complete leaves the row",
       "Completed(task:) -> Data(tasks: table.delete(data.tasks, task))",
@@ -159,14 +187,41 @@ fn charge() -> List(Try) {
       Data(orders: table.insert(data.orders, order, Settled))",
       "ChargeSettled(..) -> data",
       [stands, heard],
-    ),
+    )
+      |> resting([
+        #("payments: always a_charge_heard_is_answered_or_waits_in_time", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: promise charge_replies.only_what_was_asked", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: promise charge_replies.one_reply_for_a_charge", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: deadline each_charge_is_answered_in_ten_minutes", [
+          "payments: always each_order_stands_as_was_told",
+          "payments: always a_card_reply_heard_settled_its_order",
+        ]),
+      ]),
     change(
       "a charge heard again is asked again",
       "Ok(_) -> []
         Error(Nil) -> [ChargeAsked(",
       "_ -> [ChargeAsked(",
       [once, stands, heard],
-    ),
+    )
+      |> resting([
+        #("payments: promise charge_replies.only_what_was_asked", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: promise charge_replies.one_reply_for_a_charge", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: deadline each_charge_is_answered_in_ten_minutes", [
+          "payments: always each_order_stands_as_was_told",
+          "payments: always a_card_reply_heard_settled_its_order",
+        ]),
+      ]),
     try(
       "orders asks twice",
       [
@@ -177,7 +232,15 @@ fn charge() -> List(Try) {
         ),
       ],
       ["orders: promise charges.one_charge_for_an_order"],
-    ),
+    )
+      |> resting([
+        #("payments: always a_charge_heard_is_answered_or_waits_in_time", [
+          "orders: promise charges.one_charge_for_an_order",
+        ]),
+        #("payments: deadline each_charge_is_answered_in_ten_minutes", [
+          "orders: promise charges.one_charge_for_an_order",
+        ]),
+      ]),
     try(
       "no rule says that a charge waits",
       [without("payments", "a_charge_heard_is_answered_or_waits_in_time")],
@@ -191,7 +254,22 @@ fn charge() -> List(Try) {
       [without("payments", "each_order_told_of_is_known")],
       [once, stands, heard],
     )
-      |> but_true([once, stands, heard]),
+      |> but_true([once, stands, heard])
+      |> resting([
+        #("payments: always a_charge_heard_is_answered_or_waits_in_time", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: promise charge_replies.only_what_was_asked", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: promise charge_replies.one_reply_for_a_charge", [
+          "payments: always each_order_stands_as_was_told",
+        ]),
+        #("payments: deadline each_charge_is_answered_in_ten_minutes", [
+          "payments: always each_order_stands_as_was_told",
+          "payments: always a_card_reply_heard_settled_its_order",
+        ]),
+      ]),
     // Wrong first: with the promise of the card company replaced, it may also
     // reply to what nobody asked.
     try(
@@ -218,8 +296,14 @@ fn charge() -> List(Try) {
 fn answers_in_five_minutes() ->",
         ),
       ],
-      [heard, "outside: deadline answers_in_five_minutes"],
-    ),
+      [heard, "card_company: deadline answers_in_five_minutes"],
+    )
+      |> resting([
+        #("payments: deadline each_charge_is_answered_in_ten_minutes", [
+          "payments: always a_card_reply_heard_settled_its_order",
+          "card_company: deadline answers_in_five_minutes",
+        ]),
+      ]),
   ]
 }
 
@@ -244,14 +328,27 @@ fn library() -> List(Try) {
       "Returned(book:, ..) -> Data(loans: table.delete(data.loans, book))",
       "Returned(..) -> data",
       [told_as_lent],
-    ),
+    )
+      |> resting([
+        #("lending: promise news.returned_only_after_lent", [
+          "lending: always a_book_that_is_out_was_told_as_lent",
+        ]),
+        #("lending: promise news.once_for_each_loan", [
+          "lending: always a_book_that_is_out_was_told_as_lent",
+        ]),
+      ]),
     lending(
       "an overdue book is not marked",
       "BecameOverdue(book:, ..) ->
       change_loan(data, book, fn(loan) { Loan(..loan, due: FoundOverdue) })",
       "BecameOverdue(..) -> data",
       ["lending: time can go on", "lending: always found_overdue_means_told"],
-    ),
+    )
+      |> resting([
+        #("lending: promise news.once_for_each_loan", [
+          "lending: always found_overdue_means_told",
+        ]),
+      ]),
     lending(
       "overdue is said twice",
       "BecameOverdue(loan:, book:, member:) -> [",
@@ -265,13 +362,23 @@ fn library() -> List(Try) {
         Error(Nil) ->",
       "_ ->",
       [is_out, "lending: ensures borrow.the_book_is_out"],
-    ),
+    )
+      |> resting([
+        #("lending: deadline overdue_within_a_day_unless_returned", [
+          "lending: always a_loan_told_and_not_over_is_out",
+        ]),
+      ]),
     lending(
       "a loan is of sixteen days",
       "due: instant.add(step.now, time_to_read())",
       "due: instant.add(step.now, duration.days(16))",
       [is_out],
-    ),
+    )
+      |> resting([
+        #("lending: deadline overdue_within_a_day_unless_returned", [
+          "lending: always a_loan_told_and_not_over_is_out",
+        ]),
+      ]),
     lending("overdue within no time", "duration.days(15)", "duration.days(14)", [
       in_time,
     ]),
@@ -312,7 +419,15 @@ fn was_lent(",
       without("lending", "a_loan_is_of_one_book"),
       [told_as_lent],
     )
-      |> but_true([told_as_lent]),
+      |> but_true([told_as_lent])
+      |> resting([
+        #("lending: promise news.returned_only_after_lent", [
+          "lending: always a_book_that_is_out_was_told_as_lent",
+        ]),
+        #("lending: promise news.once_for_each_loan", [
+          "lending: always a_book_that_is_out_was_told_as_lent",
+        ]),
+      ]),
     mail(
       "a letter for each time it is heard",
       "Ok(Nil) -> []
@@ -327,7 +442,18 @@ fn was_lent(",
       "let LetterNeeded(..) = event
   data",
       ["mail: always a_loan_is_remembered_when_its_letter_left"],
-    ),
+    )
+      |> resting([
+        #("mail: always overdue_heard_means_a_letter", [
+          "mail: always a_loan_is_remembered_when_its_letter_left",
+        ]),
+        #("mail: promise letters.one_letter_for_a_loan", [
+          "mail: always a_loan_is_remembered_when_its_letter_left",
+        ]),
+        #("mail: deadline a_letter_within_five_minutes_of_overdue", [
+          "mail: always a_loan_is_remembered_when_its_letter_left",
+        ]),
+      ]),
     mail(
       "news is heard six minutes late",
       "AtMost(duration.minutes(5))",
@@ -362,7 +488,12 @@ fn sign() -> List(Try) {
       "let Turned(..) = event
   data",
       ["branches: always " <> count],
-    ),
+    )
+      |> resting([
+        #("branches: promise signs.numbers_go_up", [
+          "branches: always no_number_told_is_above_the_count",
+        ]),
+      ]),
   ]
 }
 
@@ -429,7 +560,15 @@ fn numbers_go_up() ->",
       "instant.add(step.now, duration.minutes(5))",
       "instant.add(step.now, duration.minutes(4))",
       [waits],
-    ),
+    )
+      |> resting([
+        #("leases: promise endings.no_renewed_lease_ends", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+        #("leases: deadline a_silent_lease_ends_in_seven_minutes", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+      ]),
     change(
       ": six minutes to end",
       "duration.minutes(7)",
@@ -447,14 +586,30 @@ fn numbers_go_up() ->",
       "        Ok(known) if known >= renewal.number -> []\n",
       "",
       ["leases: always " <> known, waits],
-    ),
+    )
+      |> resting([
+        #("leases: promise endings.no_renewed_lease_ends", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+        #("leases: deadline a_silent_lease_ends_in_seven_minutes", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+      ]),
     planted(
       "lease: no rule says that what was heard is known",
       "lease",
       [without("leases", known)],
       [waits],
     )
-      |> but_true([waits]),
+      |> but_true([waits])
+      |> resting([
+        #("leases: promise endings.no_renewed_lease_ends", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+        #("leases: deadline a_silent_lease_ends_in_seven_minutes", [
+          "leases: always a_renewal_heard_is_over_or_ends_in_time",
+        ]),
+      ]),
     // Wrong first: no message was found, since no pick made a renewal with the
     // next number.
     // They owe it for ever, so no lease is ever silent: all rules hold, and what
@@ -473,7 +628,7 @@ fn numbers_go_up() ->",
     devices(
       "devices owe the next renewal and run out of numbers",
       "promises: [numbers_go_up(), numbers_stay_below_ten()]",
-      ["outside: deadline renewed_within_a_minute"],
+      ["devices: deadline renewed_within_a_minute"],
     ),
   ]
 }
@@ -642,13 +797,23 @@ fn clinic() -> List(Try) {
       Data(..data, seen: table.insert(data.seen, appointment, Nil))",
       "TextNeeded(..) | TextSkipped(..) -> data",
       ["reminders: always an_appointment_with_a_text_was_seen"],
-    ),
+    )
+      |> resting([
+        #("reminders: promise texts.one_text_for_an_appointment", [
+          "reminders: always an_appointment_with_a_text_was_seen",
+        ]),
+      ]),
     try(
       ": no rule says that one seen is settled",
       [without("reminders", "an_appointment_seen_is_settled")],
       ["reminders: always a_missed_one_heard_is_settled"],
     )
-      |> but_true(["reminders: always a_missed_one_heard_is_settled"]),
+      |> but_true(["reminders: always a_missed_one_heard_is_settled"])
+      |> resting([
+        #("reminders: deadline a_missed_patient_is_texted_or_skipped_in_time", [
+          "reminders: always a_missed_one_heard_is_settled",
+        ]),
+      ]),
   ]
 }
 
@@ -683,7 +848,12 @@ fn ledger() -> List(Try) {
         "ledger: always each_transfer_moves_something",
         "ledger: promise bank_orders.amounts_are_positive",
       ],
-    ),
+    )
+      |> resting([
+        #("ledger: always no_balance_is_negative", [
+          "ledger: always each_transfer_moves_something",
+        ]),
+      ]),
   ]
 }
 
@@ -693,7 +863,16 @@ fn ledger() -> List(Try) {
 fn deep() -> List(Try) {
   let right = fn(name) {
     let at = "deep/"
-    Try(name:, at:, root: name, changes: [], breaks: [], holds: [], unshown: [])
+    Try(
+      name:,
+      at:,
+      root: name,
+      changes: [],
+      breaks: [],
+      holds: [],
+      unshown: [],
+      rests: [],
+    )
   }
   let wrong = fn(name, what, old, new, breaks) {
     let try = right(name)
@@ -787,6 +966,54 @@ fn deep() -> List(Try) {
   ]
 }
 
+/// One spec with edits that change no question, and with one that changes a few.
+fn kept() -> List(Try) {
+  let try = fn(name, module, old, new) {
+    planted("kept: " <> name, "charge", [Change(module, old, new)], [])
+  }
+  [
+    planted("kept: at first", "charge", [], []),
+    try(
+      "a comment",
+      "orders",
+      "// Inputs\n",
+      "// Inputs, of which\n\n// more\n",
+    ),
+    try(
+      "a function moved",
+      "spec",
+      "fn only_what_was_asked() ->",
+      "pub fn nobody_calls_it() -> Nil {
+  Nil
+}
+
+fn only_what_was_asked() ->",
+    ),
+    try(
+      "a variable renamed",
+      "orders",
+      "fn(_data, ask: Ask(Caller, Int), step: Step) {
+      Ok([Placed(tazuna.new_id(step, \"order\"), ask.what)])",
+      "fn(_data, asked: Ask(Caller, Int), at: Step) {
+      Ok([Placed(tazuna.new_id(at, \"order\"), asked.what)])",
+    ),
+    planted(
+      "kept: a function renamed",
+      "charge",
+      [
+        Change(
+          "spec",
+          "        only_what_was_asked(),",
+          "        only_asked(),",
+        ),
+        Change("spec", "fn only_what_was_asked() ->", "fn only_asked() ->"),
+      ],
+      [],
+    ),
+    try("another amount", "orders", "amount > 0", "amount > 1"),
+  ]
+}
+
 /// The module with each change made in the one place that it names.
 fn changed(source: Source, try: Try) -> Source {
   use source, change <- list.fold(try.changes, source)
@@ -818,6 +1045,8 @@ fn written(try: Try) -> String {
       <> texts(try.holds)
       <> ",\"unshown\":"
       <> texts(try.unshown)
+      <> ",\"rests\":"
+      <> texts(try.rests)
       <> ",\"program\":"
       <> program
       <> "}\n"
@@ -840,6 +1069,7 @@ fn text(of: Charlist) -> String
 pub fn main() -> Nil {
   let assert #(tries, [out]) = case list.map(arguments(), text) {
     ["deep", ..rest] -> #(deep(), rest)
+    ["kept", ..rest] -> #(kept(), rest)
     rest -> #(all(), rest)
   }
   let assert Ok(Nil) =

@@ -81,17 +81,65 @@ done) >next/gleam/build/verify.txt
 diff next/traces/expected.txt next/gleam/build/verify.txt ||
   { echo "What is said of a trace in next/traces changed (<: expected.txt, >: now)."; exit 1; }
 
-# The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. The two write to each other.
-(cd next/gleam && gleam run -m tries -- build/tries.jsonl)
-talk=$(mktemp -d)
-mkfifo "$talk/questions"
-lean/.lake/build/bin/z3 -in <"$talk/questions" | lean/.lake/build/bin/next-prove texts=next/gleam/build/tries.jsonl \
-  >"$talk/questions" 2>"$talk/said" || {
-  grep -E '^[a-z0-9]|GAVE UP|NOT F' "$talk/said"
+# The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. How many z3 it starts
+# changes no word of what it says.
+(cd next/gleam && gleam run -m tries -- build/tries.jsonl && gleam run -m tries -- kept build/kept.jsonl)
+prove=$PWD/lean/.lake/build/bin/next-prove
+"$prove" texts=next/gleam/build/tries.jsonl jobs=4 >next/gleam/build/prove.4.txt 2>/dev/null || {
+  grep -E '^[a-z0-9]|^  NOT' next/gleam/build/prove.4.txt
   echo "The engine of 0.10.0 did not answer its sample questions as foreseen."
   exit 1
 }
-rm -r "$talk"
+for jobs in 1 3; do
+  "$prove" texts=next/gleam/build/tries.jsonl charge: jobs="$jobs" 2>/dev/null
+done >next/gleam/build/prove.txt
+"$prove" texts=next/gleam/build/tries.jsonl charge: jobs=4 >next/gleam/build/prove.once.txt 2>/dev/null
+cat next/gleam/build/prove.once.txt next/gleam/build/prove.once.txt | cmp - next/gleam/build/prove.txt ||
+  { echo "The number of z3 changes what the engine of 0.10.0 says."; exit 1; }
+
+# Answers that it keeps. An edit asks only what it changes. A file that is cut off, that is of another question, or
+# that says of an open one that it is proved, counts as none. (One that says that the engine gave up is believed, since
+# it proves nothing.)
+kept=$("$prove" texts=next/gleam/build/kept.jsonl kept: 2>/dev/null | sed 's/ questions, / /; s/, [0-9]* known//')
+[ "$kept" = "kept: at first: 65 28 asked
+kept: a comment: 65 0 asked
+kept: a function moved: 65 0 asked
+kept: a variable renamed: 65 0 asked
+kept: a function renamed: 65 0 asked
+kept: another amount: 65 2 asked
+30 questions asked, 0 specs not as foreseen" ] || {
+  echo "$kept"
+  echo "An edit of a spec asks other questions than those that it changes."
+  exit 1
+}
+(cd next/gleam/build && rm -rf kept && mkdir kept && cd kept && again() {
+  "$prove" texts=../tries.jsonl keep no-premises asks 2>/dev/null | sed 's/ [0-9]* asked, [0-9]* known//; s/^\([0-9]*\) questions asked, .*/\1/'
+}
+  again >new.txt
+  files=$(find build/tazuna/prove-cache -name '*.answer' | LC_ALL=C sort)
+  again >kept.txt
+  [ "$(tail -1 kept.txt)" = 0 ] || { echo "Kept answers were asked again."; exit 1; }
+  for wrong in cut foreign proved refused; do
+    last=$(echo "$files" | tail -1)
+    before=$(cat "$last")
+    for file in $files; do
+      now=$(cat "$file")
+      case $wrong in
+        cut) echo "$now" | cut -c 1-20 ;;
+        foreign) echo "$before" ;;
+        proved) echo '(proof () e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)' ;;
+        refused) echo '(state)' ;;
+      esac >"$file.new"
+      before=$now
+      mv "$file.new" "$file"
+    done
+    again >"$wrong.txt"
+    [ "$(tail -1 new.txt)" = "$(tail -1 "$wrong.txt")" ] && cmp new.txt "$wrong.txt" || {
+      echo "Kept answers that are $wrong change what the engine of 0.10.0 says."
+      exit 1
+    }
+  done
+  sed '$d' new.txt >new.said && sed '$d' kept.txt | cmp new.said -)
 
 # Its runs: for each planted mistake that a run can show, one is found, also where it sits many steps deep; none is
 # claimed for a right spec; `verify` says the same of each; long runs pass it; and no number of workers changes a line.

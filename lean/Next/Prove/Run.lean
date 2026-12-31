@@ -1,4 +1,4 @@
-import Next.Prove.Talk
+import Next.Prove.Search
 
 /-! Talking to a z3 process, given its two ends. Nothing here starts one.
 
@@ -16,9 +16,9 @@ namespace Solver
 
 /-- z3's own limit counts its work and not its time, and its seeds are fixed, so a question has one
 answer on every machine. Values are printed whole, without names for their parts. -/
-def header : String := "\
+def header (limits : Limits) : String := s!"\
 (reset)
-(set-option :rlimit 10000000)
+(set-option :rlimit {limits.work})
 (set-option :smt.random_seed 0)
 (set-option :sat.random_seed 0)
 (set-option :pp.max_depth 4294967295)
@@ -42,14 +42,15 @@ def answer (z : Solver) (lines : String) : IO String := do
         go fuel (acc ++ l)
   go 1000000 ""
 
-private def run' {α : Type} (z : Solver) : Talk α → IO α
-  | .done a => return a
-  | .ask lines k => do run' z (k (← z.answer lines))
-  | .settle _ t _ k => do run' z (k ((← z.answer (header ++ t)) == "unsat\n"))
-
-def run {α : Type} (z : Solver) (t : Talk α) : IO α := do
-  z.send header
-  z.run' t
+/-- What the talk ends with, and the script that was asked alone, where one was. -/
+def run {α : Type} (z : Solver) (limits : Limits) (t : Talk α) : IO (α × String) := do
+  z.send (header limits)
+  go t ""
+where
+  go : Talk α → String → IO (α × String)
+    | .done a, script => return (a, script)
+    | .ask lines k, script => do go (k (← z.answer lines)) script
+    | .settle _ t _ k, _ => do go (k ((← z.answer (header limits ++ t)) == "unsat\n")) t
 
 end Solver
 
