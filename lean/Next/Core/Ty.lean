@@ -206,6 +206,8 @@ def Fields.key : Fields → String
 end
 
 instance : Inhabited Ty := ⟨.atom .bool⟩
+
+deriving instance DecidableEq for Ty, Ctors, Fields
 instance : Inhabited Ctors := ⟨.nil⟩
 instance : Inhabited Fields := ⟨.nil⟩
 

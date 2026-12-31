@@ -226,6 +226,9 @@ theorem bi_old : ∀ {ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns
   case bagInsert =>
     exact old_bagOf fun x hx => by
       rcases List.mem_cons.1 hx with rfl | hx; exact he.2.1; exact items_old he.1 x hx
+  case bagAppend =>
+    exact old_bagOf fun x hx => by
+      rcases List.mem_append.1 hx with hx | hx; exact items_old he.1 x hx; exact items_old he.2.1 x hx
   case bagFilter => exact old_bagOf fun x hx => items_old he.1 x (List.mem_filter.1 hx).1
   case bagMap =>
     exact old_bagOf fun x hx => by

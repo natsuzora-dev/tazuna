@@ -31,8 +31,9 @@ Core   Gleam
 Meaning Core
 Smt    Gleam
 Ask    Core Smt
-Prove  Ask Core Smt Gleam
-All    Core Meaning Smt Ask Prove Gleam
+Questions Core Meaning Ask
+Prove  Ask Core Smt Gleam Questions
+All    Core Meaning Smt Ask Questions Prove Gleam
 Axioms All
 '
 

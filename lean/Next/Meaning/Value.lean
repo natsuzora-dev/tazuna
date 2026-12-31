@@ -167,7 +167,7 @@ def before (sent : Term ctx (EntriesTy ts)) (topic : ts.One) (step nth : Var ctx
 
 /-! ## They give what the meaning gives -/
 
-private theorem run_pastWhere {r : Term ctx (EntriesTy ts)}
+theorem run_pastWhere {r : Term ctx (EntriesTy ts)}
     {keep : (t : ts.One) → Term (EntryTy (ts.message t) :: ctx) .bool} {e : Env Run ctx}
     {heard : Std.HashSet (Key ts)} {l : List (Entry ts)} {p : Entry ts → Bool}
     (hr : run r e = entriesVal heard l)

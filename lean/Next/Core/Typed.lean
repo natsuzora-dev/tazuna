@@ -332,6 +332,9 @@ theorem bi_has : ∀ {ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns
   case bagInsert =>
    exact has_bagOf fun x hx => by
     rcases List.mem_cons.1 hx with rfl | hx; exact he.2.1; exact items_has he.1 x hx
+  case bagAppend =>
+   exact has_bagOf fun x hx => by
+    rcases List.mem_append.1 hx with hx | hx; exact items_has he.1 x hx; exact items_has he.2.1 x hx
   case bagFilter => exact has_bagOf fun x hx => items_has he.1 x (List.mem_filter.1 hx).1
   case bagMap =>
    exact has_bagOf fun x hx => by

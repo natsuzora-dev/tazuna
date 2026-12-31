@@ -520,6 +520,11 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     obtain ⟨x, y, _⟩ := s
     obtain ⟨ps, rfl, hx, h⟩ := bag_of he.1 hr.1
     exact rel_bag (⟨[e.2.1], _, .refl _, .inl ⟨_, rfl, den_bool _, hr.2.1⟩, h⟩)
+  case bagAppend a =>
+    obtain ⟨x, y, _⟩ := s
+    obtain ⟨ps, rfl, hx, h⟩ := bag_of he.1 hr.1
+    obtain ⟨qs, rfl, hy, h'⟩ := bag_of he.2.1 hr.2.1
+    exact rel_bag (RelParts.app h h')
   case bagSize a =>
     obtain ⟨x, _⟩ := s
     obtain ⟨ps, rfl, hx, h⟩ := bag_of he.1 hr.1

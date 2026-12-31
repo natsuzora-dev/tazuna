@@ -3,6 +3,7 @@ import Next.Core.Term
 import Next.Core.Domain
 import Next.Core.Value
 import Next.Core.Write
+import Next.Core.Give
 import Next.Core.Typed
 import Next.Core.Old
 import Next.Core.Spec

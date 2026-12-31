@@ -250,6 +250,7 @@ def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
   | _, _, _, .bagFromList _, _, a, _ => onParts .bag a.1
   | _, _, _, .bagInsert _, _, a, _ =>
       onBag (fun ps => .bag (Parts.cons (.one (.bool true) a.2.1) ps)) a.1
+  | _, _, _, .bagAppend _, _, a, _ => onBag (fun ps => onBag (fun qs => .bag (ps.app qs)) a.2.1) a.1
   | _, _, _, .bagSize _, d, a, _ => onBag (fun ps => atomS (ps.size d)) a.1
   | _, _, _, .bagContains _, d, a, _ =>
       onBag (fun ps => atomS (ps.anyBy d (fun n z => sameExp n a.2.1 z))) a.1

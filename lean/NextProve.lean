@@ -1,44 +1,88 @@
 import Next.Prove.Run
 import Next.Prove.Show
 import Next.Prove.Samples.Small
-import Next.Prove.Samples.ToDo
 import Next.Prove.Samples.Stock
 import Next.Prove.Samples.Refunds
+import Next.Questions.Rests
+import Next.Questions.Word
+import Next.Questions.Samples.Wrong
 
-/-! Asks z3 every question of the sample services, right and with each mistake, and says where an
-answer is not the one foreseen. It starts no process: z3 reads what this prints and this reads what z3
-prints, and what it has to say goes to the standard error.
+/-! Asks z3 every question that the engine makes of the sample specs, right and with each mistake, and a
+few made by hand, and says where an answer is not the one foreseen. It starts no process: z3 reads what this
+prints and this reads what z3 prints, and what it has to say goes to the standard error.
 
     mkfifo p; z3 -in < p | next-prove > p
 
-`-v` tells each question, `no-premises` leaves out whether the premises have a
-state, `beside=3` puts three stocks beside each question, `=move: rule` asks just that; other words pick
-services by a part of their names. -/
+A question that was proved before, of the same formulas, is not asked again: most of a spec with a mistake in
+it is the spec without. `-v` tells each question, `again` asks all of them, `no-premises` leaves out whether
+the premises have a state, `all` takes the word of every other party, `rests` tells what the verdicts rest
+on, `beside=3` puts three stocks beside each question, `=move: rule` asks just that; other words pick specs by
+a part of their names. -/
 
 open Tazuna.Prove Tazuna.Ask
+open Tazuna.Questions (Try tries askedOf wordsOf brokenStart restsOn Trust)
+open Tazuna.Meaning (Target)
+
+/-- What a question asks, as formulas: whatever it is called. -/
+abbrev Key : Type := Array Tazuna.Smt.Node × List Nat
+
+def keyOf (us : Unknowns) (formulas : List Tazuna.Smt.Exp) : Key :=
+  let j := Tazuna.Smt.join (us.facts :: formulas)
+  (j.graph.nodes, j.roots)
 
 structure Suite where
   name : String
-  questions : List Question
+  questions : List (Question × Option Key)
   foreseen : List (String × String)
+  /-- the rules broken as a service starts, and those foreseen -/
+  atStart : List String × List String := ([], [])
+  /-- what is foreseen is by rule, whatever the move -/
+  byRule : Bool := false
+  rests : List String := []
   /-- what the search is known not to settle -/
   tooHard : List (String × String) := []
   /-- whether to ask as well if the premises have a state -/
   premises : Bool := true
 
+def byHand (qs : List Question) : List (Question × Option Key) := qs.map (·, none)
+
 def small : Suite :=
   let named := fun (m : Small.Must) =>
     (Small.cases.filter (·.must == m)).map fun c => (c.question.move, c.question.rule)
-  { name := "small", questions := Small.cases.map (·.question), foreseen := named .break
+  { name := "small", questions := byHand (Small.cases.map (·.question)), foreseen := named .break
     tooHard := named .giveUp, premises := false }
 
-def suites : List Suite := small ::
-  (({} : ToDo.Spec) :: ToDo.mistakes).map (fun s =>
-    { name := s!"to_do: {s.name}", questions := ToDo.questions s, foreseen := s.foreseen }) ++
+def told : Target → String
+  | .promise topic rule => s!"promise {topic}.{rule}"
+  | .ensures command rule => s!"ensures {command}.{rule}"
+  | .always rule => s!"always {rule}"
+  | .deadline rule => s!"deadline {rule}"
+  | .rowTooLate timer => s!"{timer} is too late"
+  | .timeStands => "time can go on"
+
+def ofSpec (all : Bool) (t : Try) : Suite :=
+  let services := List.finRange t.spec.services.length
+  let trust := if all then Trust.all t.spec else Trust.near t.spec
+  let rule := fun (who, what) => s!"{who}: {told what}"
+  let made := fun who (q : Tazuna.Questions.Question) =>
+    (({ move := s!"{who}, {q.move}", rule := rule (who, q.target), us := q.us, premises := q.premises, goal := q.goal } :
+      Question), some (keyOf q.us (q.us.formula q.goal :: q.formulas.1)))
+  { name := t.name
+    questions := services.flatMap (fun i => (askedOf t.spec trust i).map (made t.spec.services[i].name)) ++
+      (wordsOf t.spec).map (made "outside")
+    foreseen := t.foreseen.map fun f => ("", rule f)
+    atStart := (services.flatMap fun i => (brokenStart t.spec.services[i]).map fun x =>
+      rule (t.spec.services[i].name, x), t.atStart.map rule)
+    byRule := true
+    rests := services.flatMap fun i => (restsOn t.spec trust i).map fun x => s!"{t.spec.services[i].name} on {rule x}"
+    premises := t.foreseen.isEmpty }
+
+def suites (all : Bool) : List (String × (Unit → Suite)) := ("small", fun _ => small) ::
+  tries.map (fun t => (t.name, fun _ => ofSpec all t)) ++
   (({} : Stock.Spec) :: Stock.mistakes).map (fun s =>
-    { name := s!"stock: {s.name}", questions := Stock.questions s, foreseen := s.foreseen }) ++
+    (s!"stock by hand: {s.name}", fun _ => { name := s!"stock by hand: {s.name}", questions := byHand (Stock.questions s), foreseen := s.foreseen })) ++
   (({} : Refunds.Spec) :: Refunds.mistakes).map
-    (fun s => { name := s!"refunds: {s.name}", questions := Refunds.questions s, foreseen := s.foreseen })
+    (fun s => (s!"refunds: {s.name}", fun _ => { name := s!"refunds: {s.name}", questions := byHand (Refunds.questions s), foreseen := s.foreseen }))
 
 /-- What z3 was busy with, in nanoseconds and bytes. -/
 structure Spent where
@@ -60,7 +104,7 @@ def main (args : List String) : IO UInt32 := do
   let dump := args.contains "dump"
   let only := (args.filter (·.startsWith "=")).map fun a => (a.drop 1).toString
   let words := args.filter fun a =>
-    !(["-v", "dump", "no-premises"].contains a || a.startsWith "=" || a.startsWith "beside=")
+    !(["-v", "dump", "no-premises", "again", "all", "rests"].contains a || a.startsWith "=" || a.startsWith "beside=")
   let beside := match (args.find? (·.startsWith "beside=")).bind fun a => (a.drop 7).toString.toNat? with
     | some n => n
     | none => 0
@@ -90,14 +134,18 @@ def main (args : List String) : IO UInt32 := do
   let mut wrong := 0
   let start ← IO.monoNanosNow
   let mut asked := 0
-  for s in suites do
-    if !(words.isEmpty || words.any fun w => (s.name.splitOn w).length > 1) then continue
+  let mut known : Std.HashSet (Array Tazuna.Smt.Node × List Nat) := {}
+  for (name, make) in suites (args.contains "all") do
+    if !(words.isEmpty || words.any fun w => (name.splitOn w).length > 1) then continue
     let t0 ← IO.monoNanosNow
+    let s := make ()
     let before ← spent.get
     let mut openAt : List (String × String) := []
     let mut gave : List String := []
     let mut worst := 0
-    let ask := fun (q : Question) => do
+    let mut again := 0
+    if args.contains "rests" then for r in s.rests do IO.eprintln s!"  {r}"
+    let ask : (q : Question) → IO (Outcome q.us q.premises q.goal × Nat) := fun q => do
       let c0 ← spent.get
       let q0 ← IO.monoNanosNow
       let (o, cost) ← z.run (prove {} q.us q.premises q.goal)
@@ -107,13 +155,18 @@ def main (args : List String) : IO UInt32 := do
         let how := match o with | .proved => "proved" | .open .. => "open" | .gaveUp _ => "GAVE UP"
         IO.eprintln s!"  {pad 9 q.move}{pad 40 q.rule} {pad 8 how} {ms t} ms ({between c0 c1}), {cost.rounds} rounds, {cost.picks} picks, {cost.parts} parts, sent {(c1.sent - c0.sent) / 1024} KiB"
       return (o, t)
-    for q in s.questions.map (Stock.beside · beside) do
+    for (q, key) in s.questions do
+      let q := Stock.beside q beside
       if !only.isEmpty && !only.any (s!"{q.move}: {q.rule}".startsWith ·) then continue
+      if let some k := key then
+        if beside == 0 && !args.contains "again" && known.contains k then
+          again := again + 1
+          continue
       let (o, t) ← ask q
       worst := max worst t
       asked := asked + 1
       match o with
-      | .proved => pure ()
+      | .proved => if let some k := key then known := known.insert k
       | .open e _ =>
           openAt := openAt ++ [(q.move, q.rule)]
           IO.eprintln s!"  {q.move}: {q.rule}: open"
@@ -125,7 +178,7 @@ def main (args : List String) : IO UInt32 := do
     -- What is given is the same for all questions of a move.
     if s.premises && !args.contains "no-premises" then
       let mut moves : List String := []
-      for q in s.questions.map (Stock.beside · beside) do
+      for q in s.questions.map (Stock.beside ·.1 beside) do
         if moves.contains q.move then continue
         moves := q.move :: moves
         asked := asked + 1
@@ -134,13 +187,16 @@ def main (args : List String) : IO UInt32 := do
         | .proved => gave := gave ++ [s!"{q.move}: no state has what is given"]
         | .gaveUp why => gave := gave ++ [s!"{q.move}: whether a state has what is given: {why.text}"]
     let after ← spent.get
-    IO.eprintln s!"{s.name}: {s.questions.length} questions, {ms ((← IO.monoNanosNow) - t0)} ms ({between before after}), longest {ms worst} ms"
+    IO.eprintln s!"{s.name}: {s.questions.length} questions, {again} of them asked before, {ms ((← IO.monoNanosNow) - t0)} ms ({between before after}), longest {ms worst} ms"
     for g in gave do IO.eprintln s!"  GAVE UP {g}"
-    for (m, r) in s.foreseen do
-      if !openAt.contains (m, r) then IO.eprintln s!"  NOT FOUND {m}: {r}"
-    for (m, r) in openAt do
-      if !s.foreseen.contains (m, r) then IO.eprintln s!"  NOT FORESEEN {m}: {r}"
-    if !gave.isEmpty || s.foreseen.any (!openAt.contains ·) || openAt.any (!s.foreseen.contains ·) then
-      wrong := wrong + 1
-  IO.eprintln s!"{asked} questions in {ms ((← IO.monoNanosNow) - start)} ms, {wrong} services not as foreseen"
+    let found := (if s.byRule then openAt.map fun (_, r) => ("", r) else openAt).eraseDups
+    let missing := s.foreseen.filter (!found.contains ·)
+    let more := found.filter (!s.foreseen.contains ·)
+    for (m, r) in missing do IO.eprintln s!"  NOT FOUND {m}: {r}"
+    for (m, r) in more do IO.eprintln s!"  NOT FORESEEN {m}: {r}"
+    for r in s.atStart.1 do IO.eprintln s!"  broken at the start: {r}"
+    let starts := s.atStart.1 == s.atStart.2
+    if !starts then IO.eprintln s!"  NOT FORESEEN at the start: {s.atStart.1}, foreseen {s.atStart.2}"
+    if !gave.isEmpty || !missing.isEmpty || !more.isEmpty || !starts then wrong := wrong + 1
+  IO.eprintln s!"{asked} questions in {ms ((← IO.monoNanosNow) - start)} ms, {wrong} specs not as foreseen"
   return if wrong == 0 then 0 else 1

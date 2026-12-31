@@ -347,6 +347,7 @@ def bi : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
       .b (a.1.rows.all fun e => (f.1 () (e.1, e.2, PUnit.unit)).toBool)
   | _, _, _, .bagFromList _, a, _ => .bag a.1.elems
   | _, _, _, .bagInsert _, a, _ => .bag (a.2.1 :: a.1.items)
+  | _, _, _, .bagAppend _, a, _ => .bag (a.1.items ++ a.2.1.items)
   | _, _, _, .bagSize _, a, _ => .n a.1.items.length
   | _, _, _, .bagContains t, a, _ => .b (a.1.items.any fun x => Val.eqvAt t a.2.1 x)
   | _, _, _, .bagFilter _, a, f => .bag (a.1.items.filter fun x => (f.1 () (x, PUnit.unit)).toBool)

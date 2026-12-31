@@ -84,6 +84,8 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | tableAll (k v : Ty) (hk : k.simple = true) : Bi [.table k v] [⟨[k, v], .bool⟩] .bool
   | bagFromList (a : Ty) : Bi [.list a] [] (.bag a)
   | bagInsert (a : Ty) : Bi [.bag a, a] [] (.bag a)
+  /-- The items of both. The library has no such function: what is sent in a step joins the past by it. -/
+  | bagAppend (a : Ty) : Bi [.bag a, .bag a] [] (.bag a)
   | bagSize (a : Ty) : Bi [.bag a] [] .int
   | bagContains (a : Ty) : Bi [.bag a, a] [] .bool
   | bagFilter (a : Ty) : Bi [.bag a] [⟨[a], .bool⟩] (.bag a)
@@ -148,6 +150,7 @@ def name {ins fns out} : Bi ins fns out → String
   | .tableAll _ _ _ => "table.all"
   | .bagFromList _ => "bag.from_list"
   | .bagInsert _ => "bag.insert"
+  | .bagAppend _ => "bag.append"
   | .bagSize _ => "bag.size"
   | .bagContains _ => "bag.contains"
   | .bagFilter _ => "bag.filter"
