@@ -43,6 +43,16 @@ diff gleam/build/meaning.beam.jsonl gleam/build/meaning.engine.jsonl ||
 
 lean/.lake/build/bin/smt-check "$PWD/lean/.lake/build/bin/z3" "$PWD/gleam/build/steps.ir.json" || { echo "The solver check failed."; exit 1; }
 
+# The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. The two write to each other.
+talk=$(mktemp -d)
+mkfifo "$talk/questions"
+lean/.lake/build/bin/z3 -in <"$talk/questions" | lean/.lake/build/bin/next-prove >"$talk/questions" 2>"$talk/said" || {
+  grep -E '^[a-z0-9]|GAVE UP|NOT F' "$talk/said"
+  echo "The engine of 0.10.0 did not answer its sample questions as foreseen."
+  exit 1
+}
+rm -r "$talk"
+
 # A term built twice instead of shared grows the scripts without failing a proof, so the sizes have a
 # budget. Raise a budget only with the cause of the growth in the commit message.
 sizes=$(lean/.lake/build/bin/smt-check --sizes gleam/build/steps.ir.json lean/sizes-budget.txt) || {

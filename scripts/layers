@@ -30,7 +30,8 @@ Gleam
 Core   Gleam
 Smt    Gleam
 Ask    Core Smt
-All    Core Smt Ask Gleam
+Prove  Ask Core Smt Gleam
+All    Core Smt Ask Prove Gleam
 Axioms All
 '
 

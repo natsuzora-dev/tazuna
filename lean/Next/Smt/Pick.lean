@@ -18,6 +18,10 @@ inductive Pick where
   /-- Where these sums, each so many times, come to less than what they are at these values alone, some
   other value makes them less. It is what adding, removing and changing an entry does to a sum. -/
   | differ (sums : List (Int × Nat)) (values : List Nat)
+  /-- The indexes from zero up to this number are as many as it says. -/
+  | count (upTo : Nat)
+  /-- A sum over whole numbers is the same with every number moved by one. -/
+  | shift (sum : Nat)
   deriving DecidableEq
 
 /-- A formula put into a graph, true in every reading. -/

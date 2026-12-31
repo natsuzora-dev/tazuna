@@ -1,5 +1,7 @@
 import Std.Data.HashSet.Lemmas
 import Next.Smt.Differ
+import Next.Smt.Count
+import Next.Smt.Shift
 import Next.Smt.Exp
 
 /-! The script a solver is asked, and what its answer says.
@@ -71,6 +73,8 @@ def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .reached i => W.reachedPick i
   | .outermost i => W.outermostPick i
   | .differ sums ts => W.differPick sums ts
+  | .count hi => W.countPick hi
+  | .shift i => W.shiftPick i
 
 /-- The formulas and the picks so far in one graph, and which parts of it are said. -/
 structure Said (fs : List Exp) where

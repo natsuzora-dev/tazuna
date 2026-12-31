@@ -14,6 +14,13 @@ import Next.Ask.EvalSound
 import Next.Ask.Exists
 import Next.Ask.Valid
 import Next.Ask.Question
+import Next.Prove.Sound
+import Next.Prove.Run
+import Next.Prove.Show
+import Next.Prove.Samples.Small
+import Next.Prove.Samples.ToDo
+import Next.Prove.Samples.Stock
+import Next.Prove.Samples.Refunds
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/
