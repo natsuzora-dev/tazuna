@@ -1,7 +1,8 @@
 import Next.Verify.Run
 
 /-! The trace that a service of the spec itself would leave: each `in` line is played, and the lines of what
-the spec does are written after it. New ids are named `id1`, `id2` and so on, in the order they appear. -/
+the spec does are written after it. New ids are named in the order they appear: `id1`, `id2` and so on, or
+`task1`, `task2` and `user1` by the label that the spec made each under. -/
 
 namespace Tazuna.Verify
 
@@ -14,12 +15,22 @@ structure Recorder (ts : Topics) where
   seen : Seen ts := {}
   view : View ts
   count : Nat := 0
+  byLabel : Bool := false
+
+/-- What the next id is called. -/
+def Recorder.called (r : Recorder ts) (i : MadeId) : String :=
+  if r.byLabel then
+    -- one of so many names is free
+    ((List.range (r.count + 1)).findSome? fun k =>
+      let name := s!"{i.2.1}{k + 1}"
+      if r.names.ids.contains name then none else some name).elim s!"id{r.count + 1}" id
+  else s!"id{r.count + 1}"
 
 /-- The next names go to these ids, where they have none. -/
 def Recorder.name (r : Recorder ts) (ids : List MadeId) : Recorder ts :=
   ids.foldl (fun r i =>
     if r.names.names.contains i then r
-    else match (Names.More.refl r.names).give s!"id{r.count + 1}" i with
+    else match (Names.More.refl r.names).give (r.called i) i with
       | some m => { r with names := m.1, count := r.count + 1 }
       | none => r) r
 

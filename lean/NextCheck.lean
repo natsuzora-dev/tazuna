@@ -102,7 +102,8 @@ def main (args : List String) : IO UInt32 := do
     let p ← IO.ofExcept ((Lean.Json.parse line).bind Program.ofJson)
     let t1 ← IO.monoNanosNow
     match check p with
-    | .ok spec => IO.println s!"{p.root}: a spec of {spec.services.length} services and {spec.topics.length} topics"
+    | .ok ⟨spec, models⟩ =>
+      IO.println s!"{p.root}: a spec of {spec.services.length} services and {spec.topics.length} topics, {models.length} models"
     | .error fs => tellAll p fs
     if args.contains "times" then
       let t2 ← IO.monoNanosNow

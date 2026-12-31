@@ -93,6 +93,28 @@ lean/.lake/build/bin/z3 -in <"$talk/questions" | lean/.lake/build/bin/next-prove
 }
 rm -r "$talk"
 
+# Its runs: for each planted mistake that a run can show, one is found, also where it sits many steps deep; none is
+# claimed for a right spec; `verify` says the same of each; long runs pass it; and no number of workers changes a line.
+(cd next/gleam && gleam run -m tries -- deep build/deep.jsonl)
+cat next/gleam/build/deep.jsonl next/gleam/build/tries.jsonl >next/gleam/build/explore.jsonl
+explore=lean/.lake/build/bin/next-explore
+said=$($explore next/gleam/build/explore.jsonl check quick 2>/dev/null) || {
+  echo "$said" | grep -B1 '^  \|^NO'
+  echo "The runs that the engine of 0.10.0 found are not those foreseen in next/gleam/dev/tries.gleam."
+  exit 1
+}
+said=$($explore next/gleam/build/verify.jsonl check-generated 2>/dev/null) || {
+  echo "$said"
+  echo "Not every long run of the engine of 0.10.0 passes verify."
+  exit 1
+}
+for workers in 1 4; do
+  LEAN_NUM_THREADS=$workers $explore next/gleam/build/deep.jsonl explore quotes 2>/dev/null \
+    >next/gleam/build/explore.$workers.txt
+done
+cmp next/gleam/build/explore.1.txt next/gleam/build/explore.4.txt ||
+  { echo "The number of workers changes what the engine of 0.10.0 finds."; exit 1; }
+
 # A term built twice instead of shared grows the scripts without failing a proof, so the sizes have a
 # budget. Raise a budget only with the cause of the growth in the commit message.
 sizes=$(lean/.lake/build/bin/smt-check --sizes gleam/build/steps.ir.json lean/sizes-budget.txt) || {

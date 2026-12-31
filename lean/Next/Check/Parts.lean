@@ -170,6 +170,9 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
       of its own."⟩
   | .heardTwice s t => ⟨.heardTwice, last (inputs s) (fun i => match i.2.2 with | .message _ n _ _ => n.name == t | _ => false) (·.2.1),
       s!"`{s}` hears `{t}` in two inputs. A message reaches a service once, so one of them would wait for ever. Do both in one input."⟩
+  | .hearsItself s t => ⟨.hearsItself, last (inputs s) (fun i => match i.2.2 with | .message _ n _ _ => n.name == t | _ => false) (·.2.1),
+      s!"`{s}` hears `{t}`, which it sends itself. Do in the step that sends it what it is to do, or, where that has to wait, let \
+      a timer do it later."⟩
   | .noDelay s i => ⟨.noDelay, last (inputs s) (·.1.name == i) (·.2.1), s!"`{i}` hears a message in the instant it is sent. Two \
       services that answer each other so would never let time go on. Write a duration above zero for `late_by`."⟩
   | .keepsStep w =>
@@ -218,5 +221,61 @@ def specOf (free : Nat) (topics : List (Name × Option Place)) (ts : Topics) (se
   if findings.isEmpty then return spec
   modify (· ++ findings.toArray)
   failure
+
+/-! ## Models -/
+
+/-- `Values` as `tazuna.gleam` has it. -/
+private def valuesTy : Ty :=
+  let of (name : String) (t : Ty) (r : Ctors) : Ctors := .cons name (.cons none t .nil) r
+  .data "Values" (of "Ints" (.list .int) (of "Strings" (.list .str) (of "Dates" (.list .date) (of "OutsideIds" .int .nil))))
+
+private def countOf (free : Free) (b : Body) (what : String) : Found Nat := do
+  match ← constant free b .int with
+  | .n n => if 0 ≤ n then return n.toNat else .say .minimum b.at_ s!"{what} is less than nothing. Write 0 or more."
+  | _ => Rough.bug "a count is no number"
+
+private def isCollection : Ty → Bool
+  | .list _ | .table .. | .bag _ => true
+  | _ => false
+
+private def limit (free : Free) (spec : Core.Spec) (x : LimitPart) : Found Limit := do
+  let c := x.collection
+  let read := (c.body.clean free).bare
+  let ⟨t, _⟩ ← read.term (c.params.map (·.1)) (c.params.map (·.2))
+  let some (_, place) := read.path | no
+  unless isCollection t do no
+  unless spec.services.any (·.data == x.data) do
+    Found.say (α := Unit) .limit x.at_ "This limit is on the data of no service of the spec, so it limits nothing. Give `limit` \
+      a function of the data that one of the services keeps."
+  return { data := x.data, place, atMost := ← countOf free x.atMost "`at_most`" }
+where
+  no {α : Type} : Found α := .say .limit x.at_ "A limit is on one table, bag or list that the data has in a field. Read that field and \
+    do nothing else with it, such as `fn(data: Data) { data.orders }`."
+
+/-- A model of a spec. `named` are the services as the author wrote them. -/
+def modelOf (free : Nat) (spec : Core.Spec) (services : List ServicePart) (name : String) (x : ModelPart) : Found Model := do
+  let atMost ← attempt (countOf free x.atMost "`at_most`")
+  let except ← attempt (every (fun l => return (l, ← limit free spec l)) x.except)
+  let values ← attempt (constant free x.values (.list valuesTy))
+  let except ← the (pure except)
+  let values := (← the (pure values)).elems
+  if values.any fun | .con 3 [.n n] => n < 0 | _ => false then
+    Found.say (α := Unit) .minimum x.values.at_ "`OutsideIds` is less than nothing. Write 0 or more."
+  for (l, y) in except.reverse do
+    if (except.filter fun z => z.2.data == y.data && z.2.place == y.place).length > 1 then
+      Found.say (α := Unit) .limit l.at_ "Two limits are on this collection. Keep one of them."
+  let mut m : Model := { name, atMost := ← the (pure atMost), except := except.map (·.2) }
+  for v in values do
+    match v with
+    | .con 0 [.lst xs] => m := { m with ints := m.ints ++ xs.map (·.toInt) }
+    | .con 1 [.lst xs] => m := { m with strings := m.strings ++ xs.map (·.toStr) }
+    | .con 2 [.lst xs] => m := { m with dates := m.dates ++ xs.map (·.toInt) }
+    | .con 3 [.n n] => m := { m with outsideIds := m.outsideIds + n.toNat }
+    | _ => Rough.bug "a model's values are not known"
+  for (s, part) in spec.services.zip services do
+    unless m.fits s.data (run s.start ()) do
+      Found.say (α := Unit) .pastBounds part.at_ s!"What `{s.name}` starts with holds more than the model `{name}` lets it, so no \
+        run could begin. Raise `at_most`, or give that collection a `limit` of its own."
+  return m
 
 end Tazuna.Check

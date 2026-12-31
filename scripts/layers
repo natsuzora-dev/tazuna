@@ -38,7 +38,8 @@ Check  Syntax Core Meaning Gleam
 Change Core
 Trace  Core Gleam
 Verify Core Meaning Change Trace
-All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check Verify
+Explore Core Meaning Gleam Trace Verify
+All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check Verify Explore
 Axioms All
 '
 

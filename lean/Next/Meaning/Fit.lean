@@ -54,6 +54,8 @@ inductive Unfit where
   /-- A service hears a topic in two inputs. A message has reached a service or it has not, so the second
   input could be left waiting for ever and nobody would call it late. -/
   | heardTwice (service topic : String)
+  /-- A service hears a topic that it sends on. What a service does later by itself is a timer. -/
+  | hearsItself (service topic : String)
   /-- A message must arrive in the instant it was sent. Two services that answer each other would then
   never let the clock go on; see `time_goes_on`. -/
   | noDelay (service input : String)
@@ -84,6 +86,7 @@ private def unfitParty (p : Party ts) : List Unfit :=
     sameNames (.promises p.name topic) (s.promises.map (·.name))
 
 def unfitService (s : Service ts) : List Unfit :=
+  (s.hears.filter fun h => s.outputs.any (·.topic == h.topic)).map (fun h => .hearsItself s.name (ts.get h.topic).name) ++
   (topicsTwice ts (s.hears.map (·.topic))).map (.heardTwice s.name) ++
   (s.hears.filter fun h => match h.lateBy with | .atMost 0 => true | _ => false).map (.noDelay s.name ·.name) ++
   ((s.data, .data s.name) :: (s.event, .event s.name) ::

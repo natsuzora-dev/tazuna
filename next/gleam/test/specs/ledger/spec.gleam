@@ -109,6 +109,10 @@ pub fn spec() -> tazuna.Spec {
   ])
 }
 
+pub fn small() -> tazuna.Model {
+  tazuna.model(at_most: 3, except: [], values: [])
+}
+
 fn ledger() {
   let empty = State(table.new(), table.new(), owners: table.new())
   tazuna.service(

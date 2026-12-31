@@ -18,7 +18,7 @@ inductive Kind where
   | annotationNeeded | unwrittenEvents
   -- a spec that is not one
   | noSpec | notFunctionBody | nameNotLiteral | nameCharacters | duplicateName | tableKey | notPlain
-  | duplicateSender | heardTwice | unheard | noDelay | minimum | startBreaks
+  | duplicateSender | heardTwice | hearsItself | unheard | noDelay | minimum | startBreaks | limit | pastBounds
   deriving DecidableEq, Repr, Inhabited
 
 namespace Kind
@@ -54,10 +54,13 @@ def name : Kind → String
   | .notPlain => "Illegal.notPlain"
   | .duplicateSender => "Illegal.duplicateSender"
   | .heardTwice => "Illegal.heardTwice"
+  | .hearsItself => "Illegal.hearsItself"
   | .unheard => "Illegal.unheard"
   | .noDelay => "Illegal.noDelay"
   | .minimum => "Illegal.minimum"
   | .startBreaks => "Illegal.startBreaks"
+  | .limit => "Illegal.limit"
+  | .pastBounds => "Illegal.pastBounds"
 
 end Kind
 

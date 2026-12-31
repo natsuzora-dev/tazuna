@@ -209,7 +209,19 @@ private def ask (at_ : Option Place) (what : String) : MTy → B Unit
 private def language : List (String × Builtin) :=
   let empty (x : Option Place → Any) : Builtin := function fun _ _ at_ _ => return x at_
   [("topic", empty fun a => .data (.topic none a)), ("own_events", empty fun _ => .data .ownEvents),
-   ("model", empty fun _ => .data .nothing), ("limit", empty fun _ => .data .nothing),
+   ("model", function fun _ _ at_ args => do
+      match args with
+      | [most, except, values] =>
+        let except ← B.parts (fun
+          | .limit x => return x
+          | _ => B.say .structureValue at_ Any.partText) (← partsOf at_ except)
+        return .data (.model { at_, atMost := ← constant at_ most, except, values := ← constant at_ values })
+      | _ => B.bug at_ "a model is wanted"),
+   ("limit", function fun takes _ at_ args => do
+      match takes, args with
+      | [.fn [data] _, _], [collection, most] =>
+        return .data (.limit { at_, data := ← B.ty at_ data, collection := ← collection.toBody at_ [data], atMost := ← constant at_ most })
+      | _, _ => B.bug at_ "a collection and a limit are wanted"),
    ("new_id", function fun _ _ at_ args => do
       match ← every (·.toCode at_) args with
       | [step, label] =>

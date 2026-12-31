@@ -68,6 +68,19 @@ structure ExternalPart where
   outputs : List Sent
   deadlines : List (Name × Option Place × Due)
 
+/-- What one collection may hold: the function that reads it, and how much. -/
+structure LimitPart where
+  at_ : Option Place
+  data : Ty
+  collection : Body
+  atMost : Body
+
+structure ModelPart where
+  at_ : Option Place
+  atMost : Body
+  except : List LimitPart
+  values : Body
+
 inductive Data where
   | code (r : Rough)
   | named (at_ : Option Place) (name : Option Name) (x : Named)
@@ -81,8 +94,8 @@ inductive Data where
   | spec (services : List ServicePart) (externals : List ExternalPart)
   /-- a list of parts, written out -/
   | parts (xs : List Data)
-  /-- one that says nothing here: `model` and `limit` -/
-  | nothing
+  | limit (x : LimitPart)
+  | model (x : ModelPart)
   /-- one that something is wrong with, so that the other parts are still looked at -/
   | lost
   deriving Inhabited
@@ -120,6 +133,11 @@ def ServicePart.map (s : ServicePart) : ServicePart := { s with
 def ExternalPart.map (x : ExternalPart) : ExternalPart := { x with
   name := x.name.map f, outputs := x.outputs.map (·.map f), deadlines := dues f x.deadlines }
 
+def LimitPart.map (x : LimitPart) : LimitPart := { x with collection := x.collection.map f, atMost := x.atMost.map f }
+
+def ModelPart.map (x : ModelPart) : ModelPart := { x with
+  atMost := x.atMost.map f, except := x.except.map (·.map f), values := x.values.map f }
+
 mutual
 
 /-- With something around each term in it: a name that was given outside of the part, say. -/
@@ -130,8 +148,10 @@ def Data.map : Data → Data
   | .service x => .service (x.map f)
   | .external x => .external (x.map f)
   | .spec ss xs => .spec (ss.map (·.map f)) (xs.map (·.map f))
+  | .limit x => .limit (x.map f)
+  | .model x => .model (x.map f)
   | .parts xs => .parts (Data.mapAll xs)
-  | x@(.topic ..) | x@.ownEvents | x@(.receives _) | x@.nothing | x@.lost => x
+  | x@(.topic ..) | x@.ownEvents | x@(.receives _) | x@.lost => x
 
 def Data.mapAll : List Data → List Data
   | [] => []

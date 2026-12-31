@@ -89,7 +89,7 @@ def fromText (all : Bool) (path : String) : IO (List (String × (Unit → Suite)
     let breaks ← IO.ofExcept (j.getObjValAs? (List String) "breaks")
     let p ← IO.ofExcept (j.getObjVal? "program" >>= Tazuna.Syntax.Program.ofJson)
     match Tazuna.Check.check p with
-    | .ok spec => return (name, fun _ => ofSpec all name spec breaks)
+    | .ok c => return (name, fun _ => ofSpec all name c.spec breaks)
     | .error fs => throw (IO.userError s!"{name}: {"\n".intercalate (fs.toList.map (·.show p))}")
 
 open Tazuna.Meaning in

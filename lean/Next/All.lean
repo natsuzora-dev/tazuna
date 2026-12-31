@@ -44,6 +44,8 @@ import Next.Syntax
 import Next.Check
 import Next.Verify
 import Next.Verify.Record
+import Next.Explore
+import Next.Explore.Generate
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/

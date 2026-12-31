@@ -23,7 +23,7 @@ def specs (path : String) : IO (List (String × Spec)) := do
   ls.filterMapM fun line => do
     let p ← IO.ofExcept ((Lean.Json.parse line).bind Program.ofJson)
     match check p with
-    | .ok spec => return some (p.root, spec)
+    | .ok c => return some (p.root, c.spec)
     | .error _ => IO.println s!"{p.root}: not a spec"; return none
 
 def nameOf (path : String) : String := (path.splitOn "/").getLast?.elim path id

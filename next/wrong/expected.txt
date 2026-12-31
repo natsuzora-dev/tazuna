@@ -33,18 +33,27 @@ function_in_data: 1 findings
   function_in_data.gleam:12:18 Restricted.functionInData: A function is kept in a value here. A function can be given to another function, or be named with `let`, but not be put in a list, a tuple, a table or a custom type. Keep a value that says which function is meant, and choose it with `case` where it is used.
 heard_twice: 1 findings
   heard_twice.gleam:23:3 Illegal.heardTwice: `counts` hears `counts` in two inputs. A message reaches a service once, so one of them would wait for ever. Do both in one input.
+hears_itself: 1 findings
+  hears_itself.gleam:11:3 Illegal.hearsItself: `counts` hears `counts`, which it sends itself. Do in the step that sends it what it is to do, or, where that has to wait, let a timer do it later.
 high_code_point: 1 findings
   high_code_point.gleam:11:50 Restricted.highCodePoint: A text here has a character above U+2FFFF, which the solver has no text for. Write another.
 incomparable: 1 findings
   incomparable.gleam:12:19 Restricted.incomparable: Two functions are compared. No proof can tell whether two functions are the same: compare what they give.
 let_assert: 1 findings
   let_assert.gleam:12:7 Restricted.letAssert: `let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too.
+limit: 3 findings
+  limit.gleam:17:7 Illegal.limit: A limit is on one table, bag or list that the data has in a field. Read that field and do nothing else with it, such as `fn(data: Data) { data.orders }`.
+  limit.gleam:26:14 Illegal.limit: This limit is on the data of no service of the spec, so it limits nothing. Give `limit` a function of the data that one of the services keeps.
+  limit.gleam:36:7 Illegal.limit: Two limits are on this collection. Keep one of them.
 list_pattern: 1 findings
   list_pattern.gleam:14:9 Restricted.listPattern: A list is taken apart here. How many items a list has shows only when the spec runs, so a proof cannot follow them one by one. Ask of all items with `list.any`, `list.all` or `list.map`, or keep them in a `Table` or a `Bag`. Only `[]` and `[_, ..]`, whether there is an item, can be told apart.
 loose_list: 1 findings
   loose_list.gleam:17:3 Restricted.foreignFunction: A list made this way can only be looked at in the same function, with `list.any`, `list.all`, `list.length` or a sum, or be put in a bag. It cannot be kept or compared: how long it is and in which order shows only when it runs. Keep a `Bag` instead: `bag.filter` and `bag.map` give bags that can be kept.
 minimum: 1 findings
   minimum.gleam:11:3 Illegal.minimum: `late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`.
+minimum_model: 2 findings
+  minimum_model.gleam:9:3 Illegal.minimum: `at_most` is less than nothing. Write 0 or more.
+  minimum_model.gleam:9:3 Illegal.minimum: `OutsideIds` is less than nothing. Write 0 or more.
 name_characters: 1 findings
   name_characters.gleam:6:5 Illegal.nameCharacters: The name `Card Company` is not in snake case. A finding and a verdict write it beside the names of functions, so give it a small letter first and then small letters, digits and `_`.
 name_not_literal: 1 findings
@@ -62,6 +71,8 @@ not_plain: 2 findings
   not_plain.gleam:12:7 Illegal.notPlain: A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`.
 panic_: 1 findings
   panic_.gleam:18:14 Restricted.panic: `panic` gives no value, so there is nothing to prove of what follows. Give an answer for this case too, such as an `Error` with a refusal of its own.
+past_bounds: 1 findings
+  past_bounds.gleam:20:3 Illegal.pastBounds: What `names` starts with holds more than the model `small` lets it, so no run could begin. Raise `at_most`, or give that collection a `limit` of its own.
 recursion: 1 findings
   recursion.gleam:19:1 Restricted.recursion: `is_odd` calls `is_even`, which calls `is_odd`, so it may go on for ever, and a proof cannot follow it to an end. Ask of all items of a collection at once, with `list.any`, `list.map`, `bag.sum` or `table.filter`.
 recursive_type: 1 findings

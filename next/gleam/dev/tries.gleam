@@ -1,7 +1,13 @@
 //// The sample specs as they are and each with one mistake, and which rules
-//// have to break by it, a line for each as `next-prove` reads it:
+//// have to break by it, a line for each as `next-prove` and `next-explore`
+//// read it:
 ////
 ////     gleam run -m tries -- build/tries.jsonl
+////
+//// `next-explore` is asked of those in `test/deep` too, whose mistakes sit
+//// many steps deep:
+////
+////     gleam run -m tries -- deep build/deep.jsonl
 
 import gleam/int
 import gleam/io
@@ -15,7 +21,19 @@ import tazuna/internal/syntax.{type Source, Source}
 /// Which spec and what is changed in it. The rules were written down before it
 /// was run, but for those marked as wrong first.
 type Try {
-  Try(name: String, spec: String, changes: List(Change), breaks: List(String))
+  Try(
+    name: String,
+    /// Where its modules are, and the one that has the `spec` function.
+    at: String,
+    root: String,
+    changes: List(Change),
+    breaks: List(String),
+    /// Those of them that should hold all the same: no run is foreseen to break
+    /// one, and what is missing is another rule to prove it with.
+    holds: List(String),
+    /// What no run shows, as the spec gives it to nobody.
+    unshown: List(String),
+  )
 }
 
 /// In this module of the spec, one place that reads `old`.
@@ -24,7 +42,21 @@ type Change {
 }
 
 fn right(spec: String) -> Try {
-  Try(name: spec, spec:, changes: [], breaks: [])
+  planted(name: spec, spec:, changes: [], breaks: [])
+}
+
+fn planted(
+  name name: String,
+  spec spec: String,
+  changes changes: List(Change),
+  breaks breaks: List(String),
+) -> Try {
+  let at = "specs/" <> spec <> "/"
+  Try(name:, at:, root: "spec", changes:, breaks:, holds: [], unshown: [])
+}
+
+fn but_true(try: Try, holds: List(String)) -> Try {
+  Try(..try, holds:)
 }
 
 fn without(module: String, rule: String) -> Change {
@@ -46,7 +78,7 @@ fn all() -> List(Try) {
 
 fn to_do() -> List(Try) {
   let change = fn(name, old, new, breaks) {
-    Try("to_do: " <> name, "to_do", [Change("tasks", old, new)], breaks)
+    planted("to_do: " <> name, "to_do", [Change("tasks", old, new)], breaks)
   }
   let in_time = "todo: deadline an_added_task_is_reminded_or_done_in_time"
   let waits = "todo: always an_added_task_waits_or_is_settled"
@@ -55,12 +87,13 @@ fn to_do() -> List(Try) {
   [
     right("to_do"),
     right("tasks"),
-    Try(
+    planted(
       "tasks, as it was written",
       "tasks",
       [Change("todo_list", ", an_added_task_waits_or_is_settled()]", "]")],
       [in_time],
-    ),
+    )
+      |> but_true([in_time]),
     change(
       "the reminder is two hours ahead",
       due_in,
@@ -103,7 +136,7 @@ fn to_do() -> List(Try) {
 
 fn charge() -> List(Try) {
   let try = fn(name, changes, breaks) {
-    Try("charge: " <> name, "charge", changes, breaks)
+    planted("charge: " <> name, "charge", changes, breaks)
   }
   let change = fn(name, old, new, breaks) {
     try(name, [Change("payments", old, new)], breaks)
@@ -149,14 +182,16 @@ fn charge() -> List(Try) {
       "no rule says that a charge waits",
       [without("payments", "a_charge_heard_is_answered_or_waits_in_time")],
       [in_time],
-    ),
+    )
+      |> but_true([in_time]),
     // Wrong first: a reply heard for an order that is not known settles
     // nothing, which was not seen.
     try(
       "no rule says that an order told of is known",
       [without("payments", "each_order_told_of_is_known")],
       [once, stands, heard],
-    ),
+    )
+      |> but_true([once, stands, heard]),
     // Wrong first: with the promise of the card company replaced, it may also
     // reply to what nobody asked.
     try(
@@ -190,7 +225,7 @@ fn answers_in_five_minutes() ->",
 
 fn library() -> List(Try) {
   let try = fn(name, change, breaks) {
-    Try("library: " <> name, "library", [change], breaks)
+    planted("library: " <> name, "library", [change], breaks)
   }
   let lending = fn(name, old, new, breaks) {
     try(name, Change("lending", old, new), breaks)
@@ -240,7 +275,7 @@ fn library() -> List(Try) {
     lending("overdue within no time", "duration.days(15)", "duration.days(14)", [
       in_time,
     ]),
-    Try(
+    planted(
       "library: nothing is ever returned",
       "library",
       [
@@ -270,12 +305,14 @@ fn was_lent(",
       "no rule says that a loan is out",
       without("lending", "a_loan_told_and_not_over_is_out"),
       [in_time],
-    ),
+    )
+      |> but_true([in_time]),
     try(
       "no rule says that a loan is of one book",
       without("lending", "a_loan_is_of_one_book"),
       [told_as_lent],
-    ),
+    )
+      |> but_true([told_as_lent]),
     mail(
       "a letter for each time it is heard",
       "Ok(Nil) -> []
@@ -309,13 +346,14 @@ fn was_lent(",
 
 fn sign() -> List(Try) {
   let change = fn(name, old, new, breaks) {
-    Try("sign" <> name, "sign", [Change("branches", old, new)], breaks)
+    planted("sign" <> name, "sign", [Change("branches", old, new)], breaks)
   }
   let goes_up = "branches: promise signs.numbers_go_up"
   let count = "no_number_told_is_above_the_count"
   [
     right("sign"),
-    change(", as it was written", "[" <> count <> "()]", "[]", [goes_up]),
+    change(", as it was written", "[" <> count <> "()]", "[]", [goes_up])
+      |> but_true([goes_up]),
     change(": the number stays", "last + 1", "last", [goes_up]),
     change(
       ": the number is not kept",
@@ -330,10 +368,10 @@ fn sign() -> List(Try) {
 
 fn lease() -> List(Try) {
   let change = fn(name, old, new, breaks) {
-    Try("lease" <> name, "lease", [Change("leases", old, new)], breaks)
+    planted("lease" <> name, "lease", [Change("leases", old, new)], breaks)
   }
   let devices = fn(name, promises, breaks) {
-    Try(
+    planted(
       "lease: " <> name,
       "lease",
       [
@@ -410,15 +448,28 @@ fn numbers_go_up() ->",
       "",
       ["leases: always " <> known, waits],
     ),
-    Try(
+    planted(
       "lease: no rule says that what was heard is known",
       "lease",
       [without("leases", known)],
       [waits],
-    ),
+    )
+      |> but_true([waits]),
     // Wrong first: no message was found, since no pick made a renewal with the
     // next number.
-    devices("devices owe the next renewal", "promises: [numbers_go_up()]", []),
+    // They owe it for ever, so no lease is ever silent: all rules hold, and what
+    // they say of the end of a lease is of nothing.
+    Try(
+      ..devices(
+        "devices owe the next renewal",
+        "promises: [numbers_go_up()]",
+        [],
+      ),
+      unshown: [
+        "leases: event Ended",
+        "leases: message endings.LeaseEnded",
+      ],
+    ),
     devices(
       "devices owe the next renewal and run out of numbers",
       "promises: [numbers_go_up(), numbers_stay_below_ten()]",
@@ -431,7 +482,7 @@ fn stock() -> List(Try) {
   let change = fn(name, changes, breaks) {
     let changes =
       list.map(changes, fn(c: #(_, _)) { Change("stock", c.0, c.1) })
-    Try("stock: " <> name, "stock", changes, breaks)
+    planted("stock: " <> name, "stock", changes, breaks)
   }
   let less = "stock: always never_less_than_nothing"
   [
@@ -500,7 +551,7 @@ fn stock() -> List(Try) {
 
 fn clinic() -> List(Try) {
   let try = fn(name, changes, breaks) {
-    Try("clinic" <> name, "clinic", changes, breaks)
+    planted("clinic" <> name, "clinic", changes, breaks)
   }
   let appointments = fn(name, old, new, breaks) {
     try(name, [Change("appointments", old, new)], breaks)
@@ -531,7 +582,14 @@ fn clinic() -> List(Try) {
         settled,
         texted,
       ],
-    ),
+    )
+      |> but_true([
+        after,
+        once,
+        "appointments: promise signs.numbers_go_up",
+        settled,
+        texted,
+      ]),
     appointments(
       ": a time in the past is booked",
       "unless: instant.is_after(ask.what.at, step.now)",
@@ -570,7 +628,8 @@ fn clinic() -> List(Try) {
       ": no rule says that a booking is known",
       [without("appointments", "each_booking_told_is_known")],
       [settled],
-    ),
+    )
+      |> but_true([settled]),
     reminders(
       ": four minutes to text",
       "duration.minutes(10)",
@@ -588,7 +647,8 @@ fn clinic() -> List(Try) {
       ": no rule says that one seen is settled",
       [without("reminders", "an_appointment_seen_is_settled")],
       ["reminders: always a_missed_one_heard_is_settled"],
-    ),
+    )
+      |> but_true(["reminders: always a_missed_one_heard_is_settled"]),
   ]
 }
 
@@ -596,14 +656,25 @@ fn clinic() -> List(Try) {
 /// module.
 fn ledger() -> List(Try) {
   [
-    right("ledger"),
-    Try(
+    Try(..right("ledger"), unshown: [
+      "ledger: answer open: Error(Invalid)",
+      "ledger: answer open: Error(Blocked)",
+      "ledger: answer transfer: Ok",
+      "ledger: answer freeze: Error(Blocked)",
+      "ledger: event Deposited",
+      "ledger: event Moved",
+      "ledger: event Finished",
+      "ledger: message bank_orders.BankOrder",
+      "ledger: acts on bank_answers.BankAnswer",
+    ]),
+    planted(
       "ledger: no rule says that an amount is above nothing",
       "ledger",
       [without("spec", "each_transfer_moves_something")],
       ["ledger: always no_balance_is_negative"],
-    ),
-    Try(
+    )
+      |> but_true(["ledger: always no_balance_is_negative"]),
+    planted(
       "ledger: an amount below nothing is let in",
       "ledger",
       [Change("spec", "fn(l) { l.amount > 0 }", "fn(l) { l.amount > -5 }")],
@@ -616,10 +687,110 @@ fn ledger() -> List(Try) {
   ]
 }
 
+/// Small specs of other fields, each with a mistake that needs many steps, an
+/// order of messages, a copy, a late one, two rows that meet, or a number that
+/// must be hit. What a run finds was written down before the search was made.
+fn deep() -> List(Try) {
+  let right = fn(name) {
+    let at = "deep/"
+    Try(name:, at:, root: name, changes: [], breaks: [], holds: [], unshown: [])
+  }
+  let wrong = fn(name, what, old, new, breaks) {
+    let try = right(name)
+    let changes = [Change(name, old, new)]
+    Try(..try, name: name <> ": " <> what, changes:, breaks: [breaks])
+  }
+  [
+    right("gate"),
+    wrong(
+      "gate",
+      "one more gets in",
+      "data.inside < 12",
+      "data.inside <= 12",
+      "gate: always no_more_than_twelve",
+    ),
+    right("safe"),
+    wrong(
+      "safe",
+      "the last number is another one",
+      "_ -> 35",
+      "_ -> 36",
+      "safe: ensures press.no_wrong_number_opens",
+    ),
+    right("parcels"),
+    wrong(
+      "parcels",
+      "the last one heard counts",
+      "        Ok(known) if known.number >= seen.number -> []\n",
+      "",
+      "parcels: always the_last_one_is_known",
+    ),
+    right("quotes"),
+    wrong(
+      "quotes",
+      "a late price is taken",
+      "Ok(Waiting(..)) -> [Answered(",
+      "Ok(Waiting(..)) | Ok(GivenUp) -> [Answered(",
+      "quotes: always what_was_given_up_stays",
+    ),
+    right("votes"),
+    wrong(
+      "votes",
+      "a copy counts again",
+      "Ok(Nil) -> []",
+      "Ok(Nil) -> [Counted(vote)]",
+      "tally: always each_vote_counts_once",
+    ),
+    right("rooms"),
+    wrong(
+      "rooms",
+      "a stay around another one is not seen",
+      " || meet(new, old)",
+      "",
+      "rooms: always one_stay_at_a_time",
+    ),
+    Try(..right("points"), unshown: [
+      "points: answer use_coupon: Ok",
+      "points: event CouponUsed",
+    ]),
+    wrong(
+      "points",
+      "a prize gives points",
+      "Data(total: 0, prizes: data.prizes + 1)",
+      "Data(total: 1000, prizes: data.prizes + 1)",
+      "points: always the_total_is_below_a_thousand",
+    ),
+    right("papers"),
+    wrong(
+      "papers",
+      "who has read it stays",
+      "          readers: table.new(),\n        )",
+      "        )",
+      "papers: always two_have_read_what_is_out",
+    ),
+    right("pump"),
+    wrong(
+      "pump",
+      "it starts again at once",
+      "True -> Error(TooSoon)",
+      "True -> Ok([dosed(step)])",
+      "pump: always no_five_doses_in_two_hours",
+    ),
+    right("friends"),
+    wrong(
+      "friends",
+      "two that cross are friends twice",
+      "True, True -> Error(Again)",
+      "True, True -> Ok([Agreed(pair)])",
+      "friends: always nobody_is_a_friend_twice",
+    ),
+  ]
+}
+
 /// The module with each change made in the one place that it names.
 fn changed(source: Source, try: Try) -> Source {
   use source, change <- list.fold(try.changes, source)
-  case source.module == "specs/" <> try.spec <> "/" <> change.module {
+  case source.module == try.at <> change.module {
     False -> source
     True ->
       case string.split(source.text, change.old) {
@@ -636,18 +807,26 @@ fn changed(source: Source, try: Try) -> Source {
 fn written(try: Try) -> String {
   let find = project.find(["src", "test"])
   let find = fn(module) { find(module) |> result.map(changed(_, try)) }
-  case syntax.read(find, "specs/" <> try.spec <> "/spec") {
+  case syntax.read(find, try.at <> try.root) {
     Ok(program) ->
       // No name has a sign that JSON escapes.
       "{\"name\":\""
       <> try.name
-      <> "\",\"breaks\":["
-      <> string.join(list.map(try.breaks, fn(b) { "\"" <> b <> "\"" }), ",")
-      <> "],\"program\":"
+      <> "\",\"breaks\":"
+      <> texts(try.breaks)
+      <> ",\"holds\":"
+      <> texts(try.holds)
+      <> ",\"unshown\":"
+      <> texts(try.unshown)
+      <> ",\"program\":"
       <> program
       <> "}\n"
     Error(findings) -> panic as { try.name <> string.inspect(findings) }
   }
+}
+
+fn texts(all: List(String)) -> String {
+  "[" <> string.join(list.map(all, fn(b) { "\"" <> b <> "\"" }), ",") <> "]"
 }
 
 type Charlist
@@ -659,8 +838,10 @@ fn arguments() -> List(Charlist)
 fn text(of: Charlist) -> String
 
 pub fn main() -> Nil {
-  let assert [out] = list.map(arguments(), text)
-  let tries = all()
+  let assert #(tries, [out]) = case list.map(arguments(), text) {
+    ["deep", ..rest] -> #(deep(), rest)
+    rest -> #(all(), rest)
+  }
   let assert Ok(Nil) =
     simplifile.write(out, string.concat(list.map(tries, written)))
   io.println(int.to_string(list.length(tries)) <> " specs written")

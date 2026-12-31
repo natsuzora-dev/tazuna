@@ -83,10 +83,27 @@ private def valueOf (w : Walked) (n : Name) : B Any := do
   | some (.ok k) => (← k.build id none).call none []
   | _ => failure
 
-/-- The spec that a program's `spec` function gives. -/
-def check (p : Program) : Except (Array Finding) Spec :=
+/-- What a program says: its spec, and how far to look, by the functions of the root module. -/
+structure Checked where
+  spec : Spec
+  models : List Model
+
+/-- The functions of the root module that give a model. -/
+private def modelsIn (p : Program) : List Name :=
+  let defs := (p.modules.find? (·.name == p.root)).elim [] (·.defs)
+  let names := (defs.filter fun d => d.isPublic && d.takes.isEmpty && d.name != "spec").map (⟨p.root, ·.name⟩)
+  let w := walked p names
+  names.filter fun n => match w.known[n]? with
+    | some (.ok k) => match k.ty with
+      | .con ⟨"tazuna", "Model"⟩ [] | .fn [] (.con ⟨"tazuna", "Model"⟩ []) => true
+      | _ => false
+    | _ => false
+
+/-- The spec that a program's `spec` function gives, and the models beside it. -/
+def check (p : Program) : Except (Array Finding) Checked :=
   let root : Name := ⟨p.root, "spec"⟩
-  let w := walked p [root]
+  let models := modelsIn p
+  let w := walked p (root :: models)
   if !w.world.defs.contains root then
     .error #[⟨.noSpec, none, s!"The module `{p.root}` has no function `spec`. Write one that returns the whole: \
       `pub fn spec() -> tazuna.Spec`."⟩]
@@ -101,10 +118,17 @@ def check (p : Program) : Except (Array Finding) Spec :=
     match topics with
     | .error fs => .error (w.findings ++ fs)
     | .ok ts =>
-      let (x, s) := (valueOf w root).run { types := w.world.typesOf (some ts), topics := w.topics.map (·.1) }
-      let (spec, more) : Option Spec × Array Finding := match x with
-        | some { shape := .data, val := .spec services externals } =>
-          (specOf s.next (w.topics.map fun t => (t.1, t.2.1)) ts services externals).run #[]
+      let values : B (Option Any × List (Name × Option Any)) := do
+        let x ← attempt (valueOf w root)
+        return (x, ← models.mapM fun n => return (n, ← attempt (valueOf w n)))
+      let (x, s) := values.run { types := w.world.typesOf (some ts), topics := w.topics.map (·.1) }
+      let (spec, more) : Option Checked × Array Finding := match x with
+        | some (some { shape := .data, val := .spec services externals }, ms) => Id.run (OptionT.run (do
+          let spec ← specOf s.next (w.topics.map fun t => (t.1, t.2.1)) ts services externals
+          let models ← every (fun
+            | (n, some { shape := .data, val := .model m }) => modelOf s.next spec services n.name m
+            | _ => failure) ms
+          return { spec, models }) #[])
         | _ => (none, #[])
       let all := (w.findings ++ s.findings ++ more).toList.eraseDups
       let all := if s.lost && all.isEmpty then [⟨.bug, none, "A part of the spec was lost. This is a fault of tazuna; please \
