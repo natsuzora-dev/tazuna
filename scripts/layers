@@ -24,14 +24,15 @@ Cli       Linter Version Sha256 Dir Enum SortOnce Wire Ir Semantics Trace Smt Ex
 Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
 '
 
-# The engine of 0.10.0. A reader who wants only what a spec means reads Core, and later Meaning; Core sees nothing else.
+# The engine of 0.10.0. A reader who wants only what a spec means reads Core and Meaning: they see nothing else.
 next_layers='
 Gleam
 Core   Gleam
+Meaning Core
 Smt    Gleam
 Ask    Core Smt
 Prove  Ask Core Smt Gleam
-All    Core Smt Ask Prove Gleam
+All    Core Meaning Smt Ask Prove Gleam
 Axioms All
 '
 

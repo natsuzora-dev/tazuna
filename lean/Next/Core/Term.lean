@@ -41,9 +41,9 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | strLength : Bi [.str] [] .int
   /-- `<>`. -/
   | strAppend : Bi [.str, .str] [] .str
-  /-- `tazuna.new_id(step, label)`: the id this step makes under this label. The argument is the
-      step's number, which `Fresh` holds and no spec reads. -/
-  | newId (label : Gleam.Str) : Bi [.int] [] .id
+  /-- `tazuna.new_id(step, label)`: the id this step makes under this label. The argument is
+      the step's `Fresh`. -/
+  | newId (label : Gleam.Str) : Bi [.fresh] [] .id
   | instantAdd : Bi [.instant, .duration] [] .instant
   | instantDiff : Bi [.instant, .instant] [] .duration
   | instantIsBefore : Bi [.instant, .instant] [] .bool

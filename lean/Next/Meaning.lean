@@ -1,0 +1,24 @@
+import Next.Meaning.State
+import Next.Meaning.Step
+import Next.Meaning.Judge
+import Next.Meaning.Alone
+import Next.Meaning.Kept
+import Next.Meaning.Together
+import Next.Meaning.Clock
+import Next.Meaning.Goes
+import Next.Meaning.Endless
+import Next.Meaning.Fit
+import Next.Meaning.Value
+import Next.Meaning.Run
+
+/-! What a spec means, in the order to read it:
+
+- `State`: what there is at one moment, and what a rule is given of it.
+- `Step`: what a service can do, what it does, and when the clock may go on.
+- `Judge`: when each rule is judged, and what is then broken.
+- `Alone`: when a service is right by itself, and when a company outside can keep its word.
+- `Together`: **if each is right alone, nothing is broken in the whole.**
+
+The rest is about these. `Clock`: an hour at once is each of its milliseconds. `Goes` and `Endless`:
+time never stops, in a service and in the whole. `Fit`: what `Check` refuses. `Value`: the state as a value of the language, for questions. `Run`: a run
+written out, for examples and traces. `Kept`: what every state of a run has. -/

@@ -21,7 +21,8 @@ inductive Ident where
 /-- A value. Which type it belongs to is `Val.Has`. -/
 inductive Val where
   | b (x : Bool)
-  /-- `Int`, and the whole numbers `Instant`, `Duration` and `Date` are held as. -/
+  /-- `Int`, and the whole numbers `Instant`, `Duration` and `Date` are held as; a step's `Fresh` is
+  its number. -/
   | n (i : Int)
   | s (t : Gleam.Str)
   | id (i : Ident)
@@ -72,6 +73,7 @@ def Val.eqvAt : Ty → Val → Val → Bool
   | .atom .instant, .n a, .n c => a == c
   | .atom .duration, .n a, .n c => a == c
   | .atom .date, .n a, .n c => a == c
+  | .atom .fresh, .n a, .n c => a == c
   | .atom .str, .s a, .s c => a == c
   | .atom .id, .id a, .id c => a == c
   | .data _ cs, .con k xs, .con j ys => k == j && Val.eqvCtors cs k xs ys
@@ -218,6 +220,7 @@ def Val.Has : Ty → Val → Prop
   | .atom .instant, .n _ => True
   | .atom .duration, .n _ => True
   | .atom .date, .n _ => True
+  | .atom .fresh, .n _ => True
   | .atom .str, .s _ => True
   | .atom .id, .id _ => True
   | .data _ cs, .con k xs => Val.HasCtors cs k xs

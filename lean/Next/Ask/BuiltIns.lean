@@ -151,15 +151,15 @@ theorem rel_insertAll (hk : k.simple = true) : ∀ {ps : List Val} {is : Items (
   | p :: ps, .cons s is, rows, acc, hp, h, hi, hr => by
       have hv := hp p (by simp)
       obtain ⟨x, y, rfl, hx, hy⟩ := has_pair hv
-      have hi' := h.insert hk hx hy
+      have hi' := h.insert hx hy
       rw [insertAll, List.map_cons, List.foldl_cons]
       refine rel_insertAll hk (ps := ps) (fun p h => hp p (by simp [h])) hi' hi.2 ?_
-      refine rel_withPair ((rows_iff hk).2 hi') hv hi.1 fun s₁ s₂ h₁ h₂ => ?_
+      refine rel_withPair (rows_iff.2 hi') hv hi.1 fun s₁ s₂ h₁ h₂ => ?_
       obtain ⟨_, he, hr⟩ := hr
       cases he
       cases acc with
       | «opaque» hs _ => exact absurd hs (simple_table k v)
-      | table has at_ => exact rel_table (rel_insertS hk h hx hy (h₁.toExp hk hx) h₂ hr)
+      | table has at_ => exact rel_table (rel_insertS h hx hy (h₁.toExp hk hx) h₂ hr)
   | [], .cons .., _, _, _, _, h, _ | _ :: _, .nil, _, _, _, _, h, _ => h.elim
 
 theorem rel_lastPairs (hk : k.simple = true) {ps : List Val} {len : Exp}
@@ -169,9 +169,9 @@ theorem rel_lastPairs (hk : k.simple = true) {ps : List Val} {len : Exp}
       (.tbl ((ps.map rowOf).foldl (fun es e => Table.insert (Val.eqvAt k) e.1 e.2 es) []))
       (lastPairs len at_) := by
   have hall := has_rowOf hp
-  have h0 : Rows k v [] := ⟨nofun, nofun, List.nodup_nil⟩
-  refine rel_table ((relTable_iff (.insertAll hk _ hall h0)).2 fun w' x sv hw hd => ?_)
-  rw [rowAt_insertAll hk sv _ hall h0]
+  have h0 : Rows k v [] := .nil hk
+  refine rel_table ((relTable_iff (.insertAll _ hall h0)).2 fun w' x sv hw hd => ?_)
+  rw [rowAt_insertAll sv _ hall h0]
   let q : Val → Bool := fun p => decide (toSVal k (rowOf p).1 = sv)
   let at? : Nat → Bool := fun i => match ps[i]? with | some p => q p | none => false
   have hrow : (rowAt k (ps.map rowOf).reverse sv).or (rowAt k [] sv) =
@@ -251,12 +251,12 @@ theorem rel_lastPairs (hk : k.simple = true) {ps : List Val} {len : Exp}
 /-! ## The built-ins -/
 
 /-- The atoms a whole number stands for. -/
-def Num (a : Atom) : Prop := a = .int ∨ a = .instant ∨ a = .duration ∨ a = .date
+def Num (a : Atom) : Prop := a = .int ∨ a = .instant ∨ a = .duration ∨ a = .date ∨ a = .fresh
 
 theorem Rel.num {a : Atom} {u : Val} {s : Shape (.atom a)} (ha : Num a) (hu : Val.Has (.atom a) u)
     (h : Rel I (.atom a) w u s) : Den I w s.toExp (.num u.toInt) := by
   have := h.toExp (simple_atom a) hu
-  rcases ha with rfl | rfl | rfl | rfl <;> cases u <;>
+  rcases ha with rfl | rfl | rfl | rfl | rfl <;> cases u <;>
     (simp only [toSVal] at this; exact this)
 
 theorem Rel.tf {u : Val} {s : Shape .bool} (hu : Val.Has .bool u) (h : Rel I .bool w u s) :
@@ -271,7 +271,7 @@ theorem Rel.txt {u : Val} {s : Shape .str} (hu : Val.Has .str u) (h : Rel I .str
 
 theorem rel_num {a : Atom} {e : Exp} {n : Int} (ha : Num a) (h : Den I w e (.num n)) :
     Rel I (.atom a) w (.n n) (atomS e) :=
-  rel_opaque.2 (by rcases ha with rfl | rfl | rfl | rfl <;> simpa only [toSVal] using h)
+  rel_opaque.2 (by rcases ha with rfl | rfl | rfl | rfl | rfl <;> simpa only [toSVal] using h)
 
 theorem rel_tf {e : Exp} {x : Bool} (h : Den I w e (.tf x)) : Rel I .bool w (.b x) (atomS e) :=
   rel_opaque.2 (by simpa only [toSVal] using h)
@@ -324,7 +324,7 @@ private theorem table_of {x : Val} {s : Shape (.table k v)} (hx : Val.Has (.tabl
   obtain ⟨_, rfl, h⟩ := h
   cases s with
   | «opaque» hs _ => exact absurd hs (simple_table k v)
-  | table has at_ => exact ⟨has, at_, rfl, (has_rows hx).2, h⟩
+  | table has at_ => exact ⟨has, at_, rfl, rows_iff.1 hx, h⟩
 
 section Funs
 
@@ -383,7 +383,8 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
   have int : Num .int := .inl rfl
   have inst : Num .instant := .inr (.inl rfl)
   have dur : Num .duration := .inr (.inr (.inl rfl))
-  have date : Num .date := .inr (.inr (.inr rfl))
+  have date : Num .date := .inr (.inr (.inr (.inl rfl)))
+  have fresh : Num .fresh := .inr (.inr (.inr (.inr rfl)))
   cases b
   case add | instantAdd | durationAdd | dateAddDays =>
     exact rel_num (by simp [Num]) (den_add (hr.1.num (by simp [Num]) he.1)
@@ -411,7 +412,7 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     exact rel_txt (den_app2 (o := .strApp) (hr.1.txt he.1) (hr.2.1.txt he.2.1))
   case newId l =>
     refine rel_opaque.2 ?_
-    have := den_app2 (o := .mk idAlts 0) (hr.1.num int he.1) (den_txt l)
+    have := den_app2 (o := .mk idAlts 0) (hr.1.num fresh he.1) (den_txt l)
     simp only [Run.bi, toSVal]; exact this
   case durationMilliseconds => exact rel_num dur (hr.1.num int he.1)
   case dateFromEpochDay => exact rel_num date (hr.1.num int he.1)
@@ -447,7 +448,7 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
   case tableFromList k v hk =>
     obtain ⟨hx, h⟩ := lst_of he.1 hr.1
     have hfl := fromList_eq (k := k) (v := v) (rows := []) hx
-    have h0 : Rows k v [] := ⟨nofun, nofun, List.nodup_nil⟩
+    have h0 : Rows k v [] := .nil hk
     simp only [Run.bi] at hv ⊢
     rw [show List.foldl (Table.insertPair (Val.eqvAt k)) [] (Val.elems e.1) = _ from hfl] at hv ⊢
     exact RelList.on (P := Rel I (.table k v) w _) (Rel.merge hv)
@@ -456,11 +457,11 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
   case tableInsert k v hk =>
     obtain ⟨x, y, z, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_table (rel_insertS hk hrow he.2.1 he.2.2.1 (hr.2.1.toExp hk he.2.1) hr.2.2.1 h)
+    exact rel_table (rel_insertS hrow he.2.1 he.2.2.1 (hr.2.1.toExp hk he.2.1) hr.2.2.1 h)
   case tableDelete k v hk =>
     obtain ⟨x, y, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
-    exact rel_table (rel_deleteS hk hrow he.2.1 (hr.2.1.toExp hk he.2.1) h)
+    exact rel_table (rel_deleteS hrow he.2.1 (hr.2.1.toExp hk he.2.1) h)
   case tableGet k v hk =>
     obtain ⟨x, y, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
@@ -477,7 +478,7 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     obtain ⟨x, y, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1
     obtain ⟨has', at_', rfl, hrow', h'⟩ := table_of he.2.1 hr.2.1
-    exact rel_table (rel_mergeS hk hrow hrow' h h')
+    exact rel_table (rel_mergeS hrow hrow' h h')
   case tableSize k v hk =>
     obtain ⟨x, _⟩ := s
     obtain ⟨has, at_, rfl, hrow, h⟩ := table_of he.1 hr.1

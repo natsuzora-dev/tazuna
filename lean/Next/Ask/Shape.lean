@@ -37,6 +37,7 @@ def srtOf : Ty → Srt
   | .atom .instant => .int
   | .atom .duration => .int
   | .atom .date => .int
+  | .atom .fresh => .int
   | .atom .str => .str
   | .atom .id => .dt idAlts
   | .data _ cs => .dt (altsOf cs)
@@ -310,7 +311,7 @@ def entriesOf {dn : String} {cs : Ctors} : Shape (.data dn cs) → Entries cs
 /-- `ite` between two values of an atom: a `Bool` is a condition as well. -/
 def iteAt : Atom → Exp → Exp → Exp → Exp
   | .bool => Exp.iteS
-  | .int | .str | .id | .instant | .duration | .date => Exp.iteV
+  | .int | .str | .id | .instant | .duration | .date | .fresh => Exp.iteV
 
 /-- Item by item, for two lists of one length. -/
 def Items.zip {a : Ty} (f : Shape a → Shape a → Shape a) : Items a → Items a → Items a

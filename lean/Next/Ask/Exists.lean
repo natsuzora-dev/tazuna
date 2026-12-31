@@ -248,7 +248,7 @@ theorem rel_unknown : ∀ {t : Ty} {w : World} {v : Val} {s : Site}
   | .table k v, w, t, s, vals, hv, hs, hb => by
       cases t <;> try (simp [Val.Has] at hv; done)
       rename_i rows
-      obtain ⟨_, hrow⟩ := has_rows hv
+      have hrow := rows_iff.1 hv
       rw [unknown]
       refine rel_table ((relTable_iff hrow).2 fun w' x sv hw hx => ?_)
       have hs' := (hs.mono hw).append (.cons hx .nil)

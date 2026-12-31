@@ -145,8 +145,8 @@ private def someEvents : List Val :=
 #guard someLines.all fun ls => someEvents.all fun e =>
   agrees (Term.same (.ite (Term.lt (Term.op (.listLength Line) (Term.args1 (fst Term.v0))) (.int 2))
       (Term.inj 0 rfl (Term.args1 (fst Term.v0)))
-      (Term.inj 1 rfl (Term.args2 (Term.op (.newId str!"order") (Term.args1 (.int 7))) (fst Term.v0))))
-    (snd Term.v0) : Fn (Two Lines Ev) _) (two (.lst ls) e)
+      (Term.inj 1 rfl (Term.args2 (Term.op (.newId str!"order") (Term.args1 (fst (snd Term.v0)))) (fst Term.v0))))
+    (snd (snd Term.v0)) : Fn (Two Lines (Two .fresh Ev)) _) (two (.lst ls) (two (.n 7) e))
 
 /-! ## What a question costs -/
 

@@ -1,5 +1,9 @@
 import Next.Core
 import Next.Core.Examples
+import Next.Meaning
+import Next.Meaning.Samples.ToDo
+import Next.Meaning.Samples.Charge
+import Next.Meaning.Samples.Odd
 import Next.Smt
 import Next.Smt.Examples
 import Next.Ask

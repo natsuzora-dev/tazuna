@@ -444,10 +444,11 @@ theorem Rel.same : ∀ {t : Ty} {w : World} {u v : Val} {x y : Shape t},
       cases x with | «opaque» hs _ => exact absurd hs (simple_table k v) | table h₁ a₁ =>
       cases y with | «opaque» hs _ => exact absurd hs (simple_table k v) | table h₂ a₂ =>
       rw [sameExp, Val.eqvAt]
-      obtain ⟨hk, hx⟩ := has_rows hu
-      exact den_sameTable (same := sameExp (w.d + 1)) hk hx (has_rows hv).2 h g
+      have hx := rows_iff.1 hu
+      have hk := hx.simple
+      exact den_sameTable (same := sameExp (w.d + 1)) hk hx (rows_iff.1 hv) h g
         fun w' u v s t hw hm hn hs ht => hw ▸
-          Rel.same (hx.value u hm) ((has_rows hv).2.value v hn) hs ht
+          Rel.same (hx.value u hm) ((rows_iff.1 hv).value v hn) hs ht
   | .bag a, w, _, _, x, y, hu, hv, h, g => by
       obtain ⟨xs, rfl, h⟩ := h
       obtain ⟨ys, rfl, g⟩ := g

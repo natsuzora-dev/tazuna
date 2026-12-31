@@ -49,9 +49,9 @@ open Tazuna.Core
 @[reducible] def Ask (a : Ty) : Ty :=
   .data "Ask" (.cons "Ask" (.cons (some "caller") User (.cons (some "body") a .nil)) .nil)
 
-/-- The step a handler runs in: when it is, and which step of the service it is. -/
+/-- The step a handler runs in: when it is, and what it makes new ids from. -/
 @[reducible] def Step : Ty :=
-  .data "Step" (.cons "Step" (.cons (some "now") .instant (.cons (some "nth") .int .nil)) .nil)
+  .data "Step" (.cons "Step" (.cons (some "now") .instant (.cons (some "fresh") .fresh .nil)) .nil)
 
 @[reducible] def ApplyArgs : Ty :=
   .data "ApplyArgs"
@@ -90,7 +90,7 @@ theorem idSimple : Idt.simple = true := by simp [Ty.simple]
 @[inline] def callerOf {ctx a} (x : Term ctx (Ask a)) : Term ctx User := Term.field 0 x
 @[inline] def bodyOf {ctx a} (x : Term ctx (Ask a)) : Term ctx a := Term.field 1 x
 @[inline] def nowOf {ctx} (x : Term ctx Step) : Term ctx .instant := Term.field 0 x
-@[inline] def nthOf {ctx} (x : Term ctx Step) : Term ctx .int := Term.field 1 x
+@[inline] def freshOf {ctx} (x : Term ctx Step) : Term ctx .fresh := Term.field 1 x
 @[inline] def apData {ctx} (x : Term ctx ApplyArgs) : Term ctx Data := Term.field 0 x
 @[inline] def apEvent {ctx} (x : Term ctx ApplyArgs) : Term ctx Ev := Term.field 1 x
 @[inline] def adData {ctx} (x : Term ctx AddArgs) : Term ctx Data := Term.field 0 x
@@ -123,7 +123,7 @@ theorem idSimple : Idt.simple = true := by simp [Ty.simple]
 
 /-- `new_id(step, "task")`. -/
 @[inline] def newTaskId {ctx} (st : Term ctx Step) : Term ctx Idt :=
-  Term.op (.newId str!"task") (Term.args1 (nthOf st))
+  Term.op (.newId str!"task") (Term.args1 (freshOf st))
 
 /-- `is_settled(past, task)`: some event of the past completed or reminded this task. -/
 def isSettled {ctx} (past : Term ctx Past) (task : Term ctx Idt) : Term ctx .bool :=

@@ -122,7 +122,7 @@ def rules (d : Term ctx Data) (p : Term ctx Past) (now : Term ctx .instant) :
   always sp d p ++
     [("no row is made too late", noRowIsLate d now), ("reminded or done in time", inTime sp p now)]
 
-abbrev state : Unknowns := [("data", Data), ("past", Past), ("now", .instant), ("nth", .int)]
+abbrev state : Unknowns := [("data", Data), ("past", Past), ("now", .instant), ("fresh", .fresh)]
 
 section
 

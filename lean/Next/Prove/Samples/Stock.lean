@@ -133,7 +133,7 @@ def rules (d : Term ctx Data) (p : Term ctx Past) : List (String × Term ctx .bo
     ("left is what came less what went", Term.op1 (.tableAll .id .int rfl) (Term.args1 (left d))
       (Term.same Term.v1 (cameLessWent p.wk2 Term.v0)))]
 
-abbrev state : Unknowns := [("data", Data), ("past", Past), ("nth", .int), ("lines", Lines)]
+abbrev state : Unknowns := [("data", Data), ("past", Past), ("fresh", .fresh), ("lines", Lines)]
 
 def questions : List Question :=
   let d : Term state.tys Data := Term.v0

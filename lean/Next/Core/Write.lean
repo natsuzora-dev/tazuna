@@ -184,6 +184,20 @@ def listOf {ctx a} : List (Term ctx a) → Term ctx (.list a)
   | [] => op (.listNil a) .nil
   | x :: xs => op (.listCons a) (args2 x (listOf xs))
 
+/-- `instant.add(t, d)`. -/
+@[inline] def later {ctx} (t : Term ctx .instant) (d : Term ctx .duration) : Term ctx .instant :=
+  op .instantAdd (args2 t d)
+@[inline] def minutes {ctx} (n : Int) : Term ctx .duration := op .durationMinutes (args1 (.int n))
+@[inline] def hours {ctx} (n : Int) : Term ctx .duration := op .durationHours (args1 (.int n))
+
+/-- `bag.any` and `bag.all`: the body sees the item first. -/
+@[inline] def anyOf {ctx a} (b : Term ctx (.bag a)) (f : Term (a :: ctx) .bool) : Term ctx .bool :=
+  op1 (.bagAny a) (args1 b) f
+@[inline] def allOf {ctx a} (b : Term ctx (.bag a)) (f : Term (a :: ctx) .bool) : Term ctx .bool :=
+  op1 (.bagAll a) (args1 b) f
+@[inline] def bagOf {ctx a} (xs : List (Term ctx a)) : Term ctx (.bag a) :=
+  op (.bagFromList a) (args1 (listOf xs))
+
 def all {ctx} : List (Term ctx .bool) → Term ctx .bool
   | [] => .bool true
   | [a] => a

@@ -51,7 +51,7 @@ private theorem has_id {v : Val} (h : Val.Has (.atom .id) v) : ∃ i, v = .id i 
   cases v <;> simp_all [Val.Has]
 
 private theorem has_num {a : Atom} {v : Val}
-    (hA : a = .int ∨ a = .instant ∨ a = .duration ∨ a = .date) (h : Val.Has (.atom a) v) :
+    (hA : a = .int ∨ a = .instant ∨ a = .duration ∨ a = .date ∨ a = .fresh) (h : Val.Has (.atom a) v) :
     ∃ n, v = .n n := by
   cases a <;> cases v <;> simp_all [Val.Has]
 
@@ -95,8 +95,12 @@ theorem eqv_toSVal : ∀ {t : Ty} {a b : Val}, t.simple = true → Val.Has t a �
       obtain ⟨_, rfl⟩ := has_num (a := .duration) (Or.inr (Or.inr (Or.inl rfl))) hb
       simp [Val.eqvAt, toSVal, SVal.eqv]
   | .atom .date, _, _, _, ha, hb => by
-      obtain ⟨_, rfl⟩ := has_num (a := .date) (Or.inr (Or.inr (Or.inr rfl))) ha
-      obtain ⟨_, rfl⟩ := has_num (a := .date) (Or.inr (Or.inr (Or.inr rfl))) hb
+      obtain ⟨_, rfl⟩ := has_num (a := .date) (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) ha
+      obtain ⟨_, rfl⟩ := has_num (a := .date) (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) hb
+      simp [Val.eqvAt, toSVal, SVal.eqv]
+  | .atom .fresh, _, _, _, ha, hb => by
+      obtain ⟨_, rfl⟩ := has_num (a := .fresh) (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) ha
+      obtain ⟨_, rfl⟩ := has_num (a := .fresh) (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) hb
       simp [Val.eqvAt, toSVal, SVal.eqv]
   | .atom .id, _, _, _, ha, hb => by
       obtain ⟨i, rfl⟩ := has_id ha

@@ -7,9 +7,10 @@ nothing keeps them on the side. -/
 namespace Tazuna.Core
 
 /-- A type that holds one value and nothing within it. An `Id` is not a number: it is made by this
-service in a step under a label, or it comes from outside, and only `==` reads it. -/
+service in a step under a label, or it comes from outside, and only `==` reads it. A `Fresh` is what
+a step makes new ids from: no term writes one, so an id is new only in the step it is made in. -/
 inductive Atom where
-  | bool | int | str | id | instant | duration | date
+  | bool | int | str | id | instant | duration | date | fresh
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 namespace Atom
@@ -22,6 +23,7 @@ def name : Atom → String
   | .instant => "Instant"
   | .duration => "Duration"
   | .date => "Date"
+  | .fresh => "Fresh"
 
 end Atom
 
@@ -57,6 +59,7 @@ namespace Ty
 @[reducible] def instant : Ty := .atom .instant
 @[reducible] def duration : Ty := .atom .duration
 @[reducible] def date : Ty := .atom .date
+@[reducible] def fresh : Ty := .atom .fresh
 
 end Ty
 

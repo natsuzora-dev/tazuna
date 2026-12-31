@@ -60,11 +60,12 @@ private def point (x y : Int) : Term [] Point := Term.rcd (Term.args2 (.int x) (
 
 /-! ## Ids: where one comes from, and nothing else -/
 
-#guard gives (Term.op (.newId str!"task") (Term.args1 (.int 3))) (.id (.made 3 str!"task"))
-#guard gives (Term.same (Term.op (.newId str!"task") (Term.args1 (.int 3)))
-  (Term.op (.newId str!"task") (Term.args1 (.int 3)))) (.b true)
-#guard gives (Term.same (Term.op (.newId str!"task") (Term.args1 (.int 3)))
-  (Term.op (.newId str!"mail") (Term.args1 (.int 3)))) (.b false)
+private def made (label : Gleam.Str) : Term [.fresh] .id := Term.op (.newId label) (Term.args1 Term.v0)
+private def inStep3 {t : Ty} (e : Term [.fresh] t) (v : Val) : Bool := Val.eqvAt t (run e (.n 3, PUnit.unit)) v
+
+#guard inStep3 (made str!"task") (.id (.made 3 str!"task"))
+#guard inStep3 (Term.same (made str!"task") (made str!"task")) (.b true)
+#guard inStep3 (Term.same (made str!"task") (made str!"mail")) (.b false)
 
 /-! ## Tables -/
 

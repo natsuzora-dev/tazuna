@@ -10,23 +10,6 @@ open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World}
 
-theorem has_data {dn : String} {cs : Ctors} {v : Val} (h : Val.Has (.data dn cs) v) :
-    ∃ k xs, v = .con k xs ∧ Val.HasCtors cs k xs := by
-  cases v
-  case con k xs => exact ⟨k, xs, rfl, by simpa only [Val.Has] using h⟩
-  all_goals simp [Val.Has] at h
-
-theorem has_list {a : Ty} {xs : List Val} (h : Val.Has (.list a) (.lst xs)) :
-    ∀ x, x ∈ xs → Val.Has a x := by simpa [Val.Has] using h
-
-theorem has_bag {a : Ty} {xs : List Val} (h : Val.Has (.bag a) (.bag xs)) :
-    ∀ x, x ∈ xs → Val.Has a x := by simpa [Val.Has] using h
-
-theorem has_table {k v : Ty} {rows : List (Val × Val)} (h : Val.Has (.table k v) (.tbl rows)) :
-    k.simple = true ∧ (∀ e, e ∈ rows → Val.Has k e.1 ∧ Val.Has v e.2) ∧
-      rows.Pairwise fun a b => Val.eqvAt k a.1 b.1 = false := by
-  simpa only [Val.Has] using h
-
 /-! ## The expression of a settled value -/
 
 theorem rel_opaque : ∀ {t : Ty} {h : t.simple = true} {e : Exp} {v : Val},
@@ -146,14 +129,6 @@ theorem relEntries_ofExp {d : Alts} {e : Exp} {test : Nat → Exp} : ∀ {cs : C
       · have := h j (Nat.le_refl _) (by simp [Ctors.count])
         rwa [beq_eq_false_iff_ne.2 (by omega)] at this
       · exact hj ▸ h m (by omega) (by simp [Ctors.count]; omega)
-
-theorem hasCtors_lt : ∀ {cs : Ctors} {k : Nat} {xs : List Val}, Val.HasCtors cs k xs →
-    k < cs.count
-  | .nil, _, _, h => by simp [Val.HasCtors] at h
-  | .cons _ _ _, 0, _, _ => by simp [Ctors.count]
-  | .cons _ _ _, _ + 1, _, h => by
-      rw [Val.HasCtors] at h
-      exact Nat.succ_lt_succ (hasCtors_lt h)
 
 theorem Rel.entriesOf {dn : String} {cs : Ctors} {k : Nat} {xs : List Val} :
     ∀ {s : Shape (.data dn cs)}, Val.HasCtors cs k xs → Rel I (.data dn cs) w (.con k xs) s →

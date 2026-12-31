@@ -40,51 +40,52 @@ theorem relTable_iff {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v}
 theorem relTable_empty : RelTable I R k w [] (fun _ _ => .bool false) (fun _ _ => junkOf v) :=
   fun _ _ _ _ _ => .inr ⟨nofun, den_bool _⟩
 
-theorem rowAt_insert {key value : Val} (hk : k.simple = true) (h : Rows k v rows)
+theorem rowAt_insert {key value : Val} (h : Rows k v rows)
     (hx : Val.Has k key) (hv : Val.Has v value) (sv : SVal) :
     rowAt k (Table.insert (Val.eqvAt k) key value rows) sv =
       if sv = toSVal k key then some (key, value) else rowAt k rows sv := by
-  have hi := h.insert hk hx hv
+  have hi := h.insert hx hv
   split
   · rename_i he
     rw [he]
-    exact rowAt_some hi (e := (key, value)) ((mem_insert hk h hx).2 (.inl rfl))
+    exact rowAt_some hi (e := (key, value)) ((mem_insert h hx).2 (.inl rfl))
   · rename_i he
     cases hf : rowAt k rows sv with
     | some e =>
       obtain ⟨hm, rfl⟩ := mem_of_rowAt hf
-      exact rowAt_some hi ((mem_insert hk h hx).2 (.inr ⟨hm, he⟩))
+      exact rowAt_some hi ((mem_insert h hx).2 (.inr ⟨hm, fun h => he (h ▸ rfl)⟩))
     | none =>
       refine rowAt_none fun e hm hs => ?_
-      rcases (mem_insert hk h hx).1 hm with rfl | ⟨hm, _⟩
+      rcases (mem_insert h hx).1 hm with rfl | ⟨hm, _⟩
       · exact he hs.symm
       · rw [← hs, rowAt_some h hm] at hf; simp at hf
 
-theorem rowAt_delete {key : Val} (hk : k.simple = true) (h : Rows k v rows) (hx : Val.Has k key)
+theorem rowAt_delete {key : Val} (h : Rows k v rows) (hx : Val.Has k key)
     (sv : SVal) : rowAt k (Table.delete (Val.eqvAt k) key rows) sv =
       if sv = toSVal k key then none else rowAt k rows sv := by
   split
   · rename_i he
-    exact rowAt_none fun e hm hs => ((mem_delete hk h hx).1 hm).2 (hs.trans he)
+    exact rowAt_none fun e hm hs => ((mem_delete h hx).1 hm).2
+      ((toSVal_inj h.simple (h.key e ((mem_delete h hx).1 hm).1) hx).1 (hs.trans he))
   · rename_i he
     cases hf : rowAt k rows sv with
     | some e =>
       obtain ⟨hm, rfl⟩ := mem_of_rowAt hf
-      exact rowAt_some (h.delete key) ((mem_delete hk h hx).2 ⟨hm, he⟩)
+      exact rowAt_some (h.delete key) ((mem_delete h hx).2 ⟨hm, fun h => he (h ▸ rfl)⟩)
     | none =>
       refine rowAt_none fun e hm hs => ?_
-      rw [← hs, rowAt_some h ((mem_delete hk h hx).1 hm).1] at hf; simp at hf
+      rw [← hs, rowAt_some h ((mem_delete h hx).1 hm).1] at hf; simp at hf
 
 /-- Of rows put in one after the other the last one of a key stays. -/
-theorem rowAt_insertAll (hk : k.simple = true) (sv : SVal) : ∀ (es : List (Val × Val))
+theorem rowAt_insertAll (sv : SVal) : ∀ (es : List (Val × Val))
     {rows : List (Val × Val)}, (∀ e, e ∈ es → Val.Has k e.1 ∧ Val.Has v e.2) → Rows k v rows →
     rowAt k (es.foldl (fun es e => Table.insert (Val.eqvAt k) e.1 e.2 es) rows) sv =
       (rowAt k es.reverse sv).or (rowAt k rows sv)
   | [], _, _, _ => rfl
   | e :: es, rows, he, h => by
       have hx := he e (by simp)
-      rw [List.foldl_cons, rowAt_insertAll hk sv es (fun x hx => he x (by simp [hx]))
-        (h.insert hk hx.1 hx.2), rowAt_insert hk h hx.1 hx.2]
+      rw [List.foldl_cons, rowAt_insertAll sv es (fun x hx => he x (by simp [hx]))
+        (h.insert hx.1 hx.2), rowAt_insert h hx.1 hx.2]
       unfold rowAt
       rw [List.reverse_cons, List.find?_append, Option.or_assoc]
       congr 1
@@ -94,16 +95,16 @@ theorem rowAt_insertAll (hk : k.simple = true) (sv : SVal) : ∀ (es : List (Val
         simp [hs, hs']
 
 theorem rel_insertS {w : World} {key : Exp} {kv value : Val} {val : Shape v}
-    {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v} (hk : k.simple = true) (h : Rows k v rows)
+    {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v} (h : Rows k v rows)
     (hx : Val.Has k kv) (hv : Val.Has v value) (hkey : Den I w key (toSVal k kv))
     (hval : Rel I v w value val) (hr : RelTable I (Rel I v) k w rows has at_) :
     RelTable I (Rel I v) k w (Table.insert (Val.eqvAt k) kv value rows)
       (fun n x => Exp.orS (Exp.eq x key) (has n x))
       (fun n x => Shape.merge (Exp.eq x key) val (at_ n x)) := by
-  refine (relTable_iff (h.insert hk hx hv)).2 fun w' x sv hw hd => ?_
+  refine (relTable_iff (h.insert hx hv)).2 fun w' x sv hw hd => ?_
   have hr := (relTable_iff h).1 hr w' x sv hw hd
   have he := den_eq (r := decide (sv = toSVal k kv)) hd (hkey.mono hw) decide_eq_true_iff
-  rw [rowAt_insert hk h hx hv]
+  rw [rowAt_insert h hx hv]
   split
   · rename_i hs
     rw [decide_eq_true hs] at he
@@ -118,7 +119,7 @@ theorem rel_insertS {w : World} {key : Exp} {kv value : Val} {val : Shape v}
     | none => rw [hf] at hr; exact den_orS he fun _ => hr
 
 theorem rel_deleteS {key : Exp} {kv : Val} {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v}
-    (hk : k.simple = true) (h : Rows k v rows) (hx : Val.Has k kv)
+    (h : Rows k v rows) (hx : Val.Has k kv)
     (hkey : Den I w key (toSVal k kv)) (hr : RelTable I R k w rows has at_) :
     RelTable I R k w (Table.delete (Val.eqvAt k) kv rows)
       (fun n x => Exp.andS (Exp.negS (Exp.eq x key)) (has n x)) at_ := by
@@ -126,7 +127,7 @@ theorem rel_deleteS {key : Exp} {kv : Val} {has : Nat → Exp → Exp} {at_ : Na
   have hr := (relTable_iff h).1 hr w' x sv hw hd
   have he := den_negS (den_eq (r := decide (sv = toSVal k kv)) hd (hkey.mono hw)
     decide_eq_true_iff)
-  rw [rowAt_delete hk h hx]
+  rw [rowAt_delete h hx]
   split
   · rename_i hs
     rw [decide_eq_true hs] at he
@@ -148,7 +149,7 @@ theorem rowAt_reverse (h : Rows k v rows) (sv : SVal) :
     rw [← hs, rowAt_some h (List.mem_reverse.1 hm)] at hf; simp at hf
 
 theorem rel_mergeS {rows' : List (Val × Val)} {h₁ h₂ : Nat → Exp → Exp}
-    {a₁ a₂ : Nat → Exp → Shape v} (hk : k.simple = true) (h : Rows k v rows) (h' : Rows k v rows')
+    {a₁ a₂ : Nat → Exp → Shape v} (h : Rows k v rows) (h' : Rows k v rows')
     (r₁ : RelTable I (Rel I v) k w rows h₁ a₁) (r₂ : RelTable I (Rel I v) k w rows' h₂ a₂) :
     RelTable I (Rel I v) k w
       (rows'.foldl (fun es e => Table.insert (Val.eqvAt k) e.1 e.2 es) rows)
@@ -156,10 +157,10 @@ theorem rel_mergeS {rows' : List (Val × Val)} {h₁ h₂ : Nat → Exp → Exp}
       (fun n x => Shape.merge (h₂ n x) (a₂ n x) (a₁ n x)) := by
   have hall : ∀ e, e ∈ rows' → Val.Has k e.1 ∧ Val.Has v e.2 :=
     fun e he => ⟨h'.key e he, h'.value e he⟩
-  refine (relTable_iff (.insertAll hk _ hall h)).2 fun w' x sv hw hd => ?_
+  refine (relTable_iff (.insertAll _ hall h)).2 fun w' x sv hw hd => ?_
   have r₁ := (relTable_iff h).1 r₁ w' x sv hw hd
   have r₂ := (relTable_iff h').1 r₂ w' x sv hw hd
-  rw [rowAt_insertAll hk sv _ hall h, rowAt_reverse h']
+  rw [rowAt_insertAll sv _ hall h, rowAt_reverse h']
   cases hf : rowAt k rows sv with
   | some e =>
     rw [hf] at r₁
