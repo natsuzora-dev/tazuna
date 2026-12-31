@@ -1,3 +1,4 @@
+import Next.Questions.Arm
 import Next.Questions.Fact
 
 /-! What has to hold after an act of a service, as terms over the state before it and the events that
@@ -60,6 +61,8 @@ structure Did (s : Service ts) (ctx : List Ty) where
   arrives : Option (Arrival ts ctx)
   events : List (Term ctx s.event)
 
+def noItems {a : Ty} : Term ctx (.bag a) := Term.op (.bagFromList a) (Term.args1 (Term.op (.listNil a) .nil))
+
 /-- One bag after the other, and these at the end. -/
 def joined {a : Ty} (new : List (Term ctx (.bag a))) (old : Term ctx (.bag a)) : Term ctx (.bag a) :=
   new.foldr (fun x acc => Term.op (.bagAppend a) (Term.args2 x acc)) old
@@ -82,9 +85,9 @@ variable {s : Service ts} (d : Did s ctx)
 
 def sources : List (Source ts ctx) :=
   d.events.flatMap fun e => s.outputs.map fun (o : Output ts s.event) =>
-    { topic := o.topic, few := o.messages.most.any (· ≤ 1), messages := o.messages.app (Term.args1 e) }
+    { topic := o.topic, few := o.messages.most.any (· ≤ 1), messages := o.messages.appAt (Term.args1 e) .here noItems }
 
-def data : Term ctx s.data := d.events.foldl (fun x e => s.apply.app (Term.args2 x e)) (State.data d.st)
+def data : Term ctx s.data := d.events.foldl (fun x e => s.apply.appAt (Term.args2 x e) (.there .here) Term.v0) (State.data d.st)
 
 /-- What had been heard, and now this. -/
 def heard : Term ctx (.past ts) :=

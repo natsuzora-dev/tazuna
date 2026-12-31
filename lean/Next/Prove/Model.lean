@@ -74,7 +74,7 @@ def worth (i : Nat) (ρ : Holding) (m : Found) : SVal × Found :=
       | some v => (v, m)
       | none =>
         let n := W.graph.nodes[i]
-        have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Array.getElem?_eq_getElem h)
+        have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Layers.getElem?_eq_getElem h)
         let (v, m) : SVal × Found := match hn : n with
           | .bnd l _ => (ρ.get l, m)
           | .int k => (.num k, m)
@@ -164,7 +164,7 @@ def need (i : Nat) (N : Needed) : Needed :=
     if N.marks.contains i then N
     else
       let n := W.graph.nodes[i]
-      have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Array.getElem?_eq_getElem h)
+      have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Layers.getElem?_eq_getElem h)
       let N := { N with marks := N.marks.insert i, parts := N.parts.push i }
       let is := fun (i : Nat) (N : Needed) =>
         let (v, m) := worth W number i [] N.found
@@ -222,7 +222,7 @@ def image (l t i : Nat) (seen : Std.HashMap Nat Nat) : Option (Nat × Std.HashMa
       | some j => some (j, seen)
       | none =>
         let n := W.graph.nodes[i]
-        have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Array.getElem?_eq_getElem h)
+        have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Layers.getElem?_eq_getElem h)
         let made : Option (Node × Std.HashMap Nat Nat) := match hn : n with
           | .bnd k s => some (.bnd (k - (l + 1)) s, seen)
           | .at f as => (images as (fun j hj => below j hj) seen).map fun (js, m) => (.at f js, m)
@@ -243,7 +243,7 @@ def image (l t i : Nat) (seen : Std.HashMap Nat Nat) : Option (Nat × Std.HashMa
   termination_by (i, 1, 0)
 where
   found (i : Nat) (n : Node) (m : Std.HashMap Nat Nat) : Option (Nat × Std.HashMap Nat Nat) :=
-    (W.graph.place[n]?).map fun j => (j, m.insert i j)
+    (W.graph.place.get? n).map fun j => (j, m.insert i j)
   images (as : List Nat) (h : ∀ j, j ∈ as → j < i) (seen : Std.HashMap Nat Nat) :
       Option (List Nat × Std.HashMap Nat Nat) :=
     match as with

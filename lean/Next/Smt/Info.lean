@@ -220,7 +220,7 @@ theorem Tied.under {d e : Worth} {m : Nat} {o : Option (List Tie)} (hd : Tied d 
 
 /-- What is told of the first `k` parts. -/
 structure Infos (G : Graph) (k : Nat) where
-  arr : Array Info
+  arr : Layers Info
   size : arr.size = k
   says : ∀ (i : Nat) (info : Info), arr[i]? = some info → ∀ I, info.Says (G.worth I i)
 
@@ -235,7 +235,7 @@ theorem look_says (s : Infos G k) {j : Nat} (h : j < k) (I : Interp) :
     (s.look j).Says (G.worth I j) := by
   have h : j < s.arr.size := by rw [s.size]; exact h
   rw [look, dite_eq_left h]
-  exact s.says j _ (Array.getElem?_eq_getElem h) I
+  exact s.says j _ (Layers.getElem?_eq_getElem h) I
 
 def frees (s : Infos G k) (as : List Nat) : List Nat :=
   as.foldr (fun a acc => join' (s.look a).free acc) []
@@ -499,9 +499,9 @@ theorem tell_says (s : Infos G k) {n : Node} (h : ∀ j, j ∈ n.kids → j < k)
 
 def push (s : Infos G k) {n : Node} (h : G.nodes[k]? = some n) : Infos G (k + 1) where
   arr := s.arr.push (s.tell n)
-  size := by rw [Array.size_push, s.size]
+  size := by rw [Layers.size_push, s.size]
   says i info hi I := by
-    rw [Array.getElem?_push, s.size] at hi
+    rw [Layers.getElem?_push, s.size] at hi
     split at hi
     · rename_i he
       cases hi; subst he
@@ -511,9 +511,12 @@ def push (s : Infos G k) {n : Node} (h : G.nodes[k]? = some n) : Infos G (k + 1)
 
 /-- The rest of the table. What is told already is kept, so a part is told of once. -/
 def rest {k : Nat} (s : Infos G k) (hk : k ≤ G.size) : Infos G G.size :=
-  if h : k < G.size then (s.push (Array.getElem?_eq_getElem h)).rest h
+  if h : k < G.size then (s.push (Layers.getElem?_eq_getElem h)).rest h
   else ⟨s.arr, s.size.trans (by omega), s.says⟩
   termination_by G.size - k
+
+def settled (s : Infos G k) : Infos G k :=
+  ⟨s.arr.settled, by rw [Layers.size_settled, s.size], fun i info h => s.says i info (by rwa [Layers.getElem?_settled] at h)⟩
 
 /-- The table of a graph that holds every part of this one. -/
 def onto {H : Graph} (s : Infos G G.size) (h : G.Ext H) : Infos H H.size :=
@@ -522,11 +525,11 @@ def onto {H : Graph} (s : Infos G G.size) (h : G.Ext H) : Infos H H.size :=
     | zero => omega
     | succ n => have := h.size (i := n) (by omega); omega
   let t : Infos H G.size := ⟨s.arr, s.size, fun i info hi I => by
-    have : i < G.size := by rw [← s.size]; exact (Array.getElem?_eq_some_iff.1 hi).1
+    have : i < G.size := by rw [← s.size]; exact (Layers.getElem?_eq_some_iff.1 hi).1
     rw [h.worth this]; exact s.says i info hi I⟩
   t.rest le
 
-def of (G : Graph) : Infos G G.size := (⟨#[], rfl, by simp⟩ : Infos G 0).rest (Nat.zero_le _)
+def of (G : Graph) : Infos G G.size := (⟨{}, rfl, by simp [Layers.getElem?_def]⟩ : Infos G 0).rest (Nat.zero_le _)
 
 end Infos
 

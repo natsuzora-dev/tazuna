@@ -343,7 +343,7 @@ def linear (s : Search C) (i : Nat) (times : Int) (m : Found) (acc : List (Int �
     List (Int × Nat) × Found :=
   if h : i < s.work.graph.size then
     let n := s.work.graph.nodes[i]
-    have below : ∀ j, j ∈ n.kids → j < i := s.work.graph.below i n (Array.getElem?_eq_getElem h)
+    have below : ∀ j, j ∈ n.kids → j < i := s.work.graph.below i n (Layers.getElem?_eq_getElem h)
     match hn : n with
     | .app .add [a, b] =>
         have := below a (by simp [Node.kids])
@@ -566,10 +566,17 @@ def Breaks (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .boo
     (e : Env Run us.tys) : Prop :=
   EnvHas e ∧ (∀ p, p ∈ ps → (run p e).toBool = true) ∧ (run g e).toBool = false
 
-def breaks? (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool)
+/-- Whether all of these run to true on a state. Whoever has a list that is long to make has a shorter way to say
+so. -/
+def Test (us : Unknowns) (ps : List (Term us.tys .bool)) : Type :=
+  (e : Env Run us.tys) → { b : Bool // b = ps.all fun p => (run p e).toBool }
+
+def Test.ofList (us : Unknowns) (ps : List (Term us.tys .bool)) : Test us ps := fun _ => ⟨_, rfl⟩
+
+def breaks? (us : Unknowns) {ps : List (Term us.tys .bool)} (test : Test us ps) (g : Term us.tys .bool)
     (e : Env Run us.tys) : Option (PLift (Breaks us ps g e)) :=
-  if h : allBelong e = true ∧ (ps.all fun p => (run p e).toBool) = true ∧ (run g e).toBool = false then
-    some ⟨has_of_allBelong h.1, List.all_eq_true.1 h.2.1, h.2.2⟩
+  if h : allBelong e = true ∧ (run g e).toBool = false ∧ (test e).1 = true then
+    some ⟨has_of_allBelong h.1, List.all_eq_true.1 ((test e).2.symm.trans h.2.2), h.2.1⟩
   else none
 
 /-- An answer that is no proof. -/
@@ -595,7 +602,7 @@ structure Ended (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys
 
 section
 
-variable (limits : Limits) (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool)
+variable (limits : Limits) (us : Unknowns) {ps : List (Term us.tys .bool)} (test : Test us ps) (g : Term us.tys .bool)
 
 /-- Asks for a verdict under the guesses that are not known to be wrong. -/
 def verdict {C : Interp → Asn → Prop} : Nat → Search C → Talk (Search C × Option Verdict)
@@ -681,7 +688,7 @@ def rounds : Nat → Search (All (us.question ps g)) → Talk (Ended us ps g)
           let T := s.things vals
           let state := stateOf s.told.number T.found limits.items us
           match state.bind fun e =>
-              (breaks? us ps g e).map fun h => (⟨e, h⟩ : Σ e, PLift (Breaks us ps g e)) with
+              (breaks? us test g e).map fun h => (⟨e, h⟩ : Σ e, PLift (Breaks us ps g e)) with
           | some ⟨e, h⟩ => return ended s (.noProof <| .open e h.down)
           | none => match next s T with
             | some s' => rounds fuel s'
@@ -691,15 +698,18 @@ where
   ended (s : Search (All (us.question ps g))) (how : End us ps g) : Ended us ps g :=
     ⟨how, s.said, ⟨s.rounds, s.picks.toList, s.work.graph.size⟩⟩
 
+end
+
 /-- How a question ends. -/
-inductive Outcome where
+inductive Outcome (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) where
   | proved
   | noProof (how : NoProof us ps g)
 
 /-- **The answer to a question**, as a function of what the solver says. -/
-def prove (said : Said (All (us.question ps g))) : Talk (Outcome us ps g × Cost) := do
+def prove (limits : Limits) (us : Unknowns) {ps : List (Term us.tys .bool)} (test : Test us ps) (g : Term us.tys .bool)
+    (said : Said (All (us.question ps g))) : Talk (Outcome us ps g × Cost) := do
   if said.clash then return (.proved, {})
-  let e ← rounds limits us ps g limits.rounds (Search.start said)
+  let e ← rounds limits us test g limits.rounds (Search.start said)
   match e.how with
   | .noProof how => return (.noProof how, e.cost)
   | .unsat =>
@@ -707,7 +717,5 @@ def prove (said : Said (All (us.question ps g))) : Talk (Outcome us ps g × Cost
     match h : text e.said.script with
     | none => return (no, e.cost)
     | some t => .settle _ t h fun yes => return (if yes then .proved else no, e.cost)
-
-end
 
 end Tazuna.Prove

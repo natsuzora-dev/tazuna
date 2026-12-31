@@ -19,7 +19,7 @@ def walk {σ : Type} (G : Graph) (enter : σ → Nat → Node → σ × Bool) (i
     let (s, on) := enter s i n
     if on then
       n.kids.attach.foldl (init := s) fun s ⟨j, hj⟩ =>
-        have := G.below i n (Array.getElem?_eq_getElem h) j hj
+        have := G.below i n (Layers.getElem?_eq_getElem h) j hj
         walk G enter j s
     else s
   else s
@@ -63,8 +63,9 @@ structure Told where
   argument : Std.HashMap (Nat × Nat) Nat := ∅
   /-- the closed parts that the variable at a place is held against -/
   terms : Array (Array Nat) := #[]
-  /-- the place of the indexes below a number, by each part the number is made of -/
-  indexes : Std.HashMap Nat Nat := ∅
+  /-- the place of the indexes below a number, by each thing the number is made of: where that is a function, such
+  as the length of the list in a row, its number, whatever it is given -/
+  indexes : Std.HashMap (Bool × Nat) Nat := ∅
   binders : Array Binder := #[]
   bounds : Array Bound := #[]
   /-- the sums over indexes that read an item further to the front -/
@@ -132,7 +133,7 @@ def isVar (l i : Nat) : Bool := match W.graph.nodes[i]? with
 def offset (l i : Nat) : Option Int :=
   if h : i < W.graph.size then
     let n := W.graph.nodes[i]
-    have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Array.getElem?_eq_getElem h)
+    have below : ∀ j, j ∈ n.kids → j < i := W.graph.below i n (Layers.getElem?_eq_getElem h)
     let number := fun (j : Nat) => match W.graph.nodes[j]? with
       | some (.int k) => some k
       | _ => none
@@ -154,7 +155,7 @@ def offset (l i : Nat) : Option Int :=
     | _ => none
   else none
 
-/-- The parts of a closed part that no operator makes. -/
+/-- The parts of a part that no operator makes. -/
 def leaves (i : Nat) : List Nat :=
   (walk W.graph enter i ([], (∅ : Std.HashSet Nat))).1
 where
@@ -191,14 +192,18 @@ where
             if isVar W b.level y && closed x then t.stand b.var x else t
         | .app .and [x, y] => match W.graph.nodes[x]?, W.graph.nodes[y]? with
             | some (.app .le [lo, v]), some (.app .lt [v', n]) =>
-                if v == v' && (offset W b.level v).isSome && closed n then
+                if v == v' && (offset W b.level v).isSome then
                   -- before the first index stands what was put in front of a list
                   let front := isVar W b.level v && closed lo && W.graph.nodes[lo]? != some (.int 0)
                   let t := if front then t.stand b.var lo else t
-                  let bounds := if isVar W b.level v then t.bounds.push ⟨n, b.var⟩ else t.bounds
-                  (leaves W n).foldl (init := { t with bounds }) fun t i => match t.indexes[i]? with
+                  let bounds := if isVar W b.level v && closed n then t.bounds.push ⟨n, b.var⟩ else t.bounds
+                  (leaves W n).foldl (init := { t with bounds }) fun t i =>
+                    let (of, t) := match W.graph.nodes[i]? with
+                      | some (.at f _) => let (f, t) := t.needFunction f; ((true, f), t)
+                      | _ => ((false, i), t)
+                    match t.indexes[of]? with
                     | some p => t.join p b.var
-                    | none => { t with indexes := t.indexes.insert i b.var }
+                    | none => { t with indexes := t.indexes.insert of b.var }
                 else t
             | _, _ => t
         | _ => t

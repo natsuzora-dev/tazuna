@@ -71,7 +71,7 @@ theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length}
       fun g hg ht => by
       subst ht
       refine Input.answers hg shown known hask ?_ rfl ?_
-      · intro p hp
+      · refine inEveryRun_true fun p hp => ?_
         rcases List.mem_append.1 hp with hp | hp
         · rcases List.mem_cons.1 hp with rfl | hp
           · exact is_app.2 hallow
@@ -143,13 +143,19 @@ theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key 
     have := (known.shared.fits a hm).1.has
     rw [htopic] at this
     simpa [Entry.val, Val.Has, Val.HasCtors, Val.HasFields] using this
-  have answers : ∀ g, g ∈ goals (s := s) (messageInput h).unknown → g.target = t →
+  have answers : ∀ g, g ∈ goals (s := s) (messageInput around h).unknown → g.target = t →
       Answers v (.arrival i key) (a.val v.heard) g := fun g hg ht => by
     subst ht
-    refine Input.answers (i := messageInput h) hg shown known hhas ?_ ?_ ?_
-    · intro p hp
-      obtain rfl := List.mem_singleton.1 hp
-      exact is_anyOf.2 ⟨_, hin, is_same.2 (eqvAt_refl hhas)⟩
+    refine Input.answers (i := messageInput around h) hg shown known hhas ?_ ?_ ?_
+    · intro p hp hk
+      rcases List.mem_append.1 hp with hp | hp
+      · obtain ⟨q, hq, says⟩ : ∃ q, q ∈ [Term.anyOf (on (State.sent (state s ("entry", EntryTy (ts.message h.topic)))) h.topic)
+            (Term.same Term.v0 Term.v1)] ∧ p.says = q := by
+          split at hp <;> obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp <;> exact ⟨q, hq, rfl⟩
+        rw [says, List.mem_singleton.1 hq]
+        exact is_anyOf.2 ⟨_, hin, is_same.2 (eqvAt_refl hhas)⟩
+      · exact promisedOf_true (e := actEnv (s := s) (messageInput around h).unknown (a.val v.heard) v) known.shared
+          (State.run_sent state_run) hm htopic (x := Term.v0) rfl p hp hk
     · exact ⟨_, rfl, by rw [← hkey]; exact htopic.symm, by rw [← hkey]; rfl, by rw [← hkey]; rfl⟩
     · intro c₁ c' l r e₁ e' hf hl
       have hl : run (h.events.term Term.listOf) (v.data, a.message, v.stepVal, ()) = run (Term.listOf l) e₁ :=
@@ -223,7 +229,7 @@ theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key
       Answers v (.timer f r.key) (.con 0 [r.key, r.value]) g := fun g hg ht => by
     subst ht
     refine Input.answers (i := timerInput f) hg shown known hhas ?_ rfl ?_
-    · intro p hp
+    · refine inEveryRun_true fun p hp => ?_
       rcases List.mem_append.1 hp with hp | hp
       · exact row_there (State.run_data (state_run (s := s))) rfl rows hrow p hp
       · obtain rfl := List.mem_singleton.1 hp

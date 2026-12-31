@@ -25,14 +25,17 @@ def Ren (ctx ctx' : List Ty) : Type := {t : Ty} → Var ctx t → Var ctx' t
     | .here => .here
     | .there v => .there (r v)
 
-def Ren.liftsAt {ctx ctx' : List Ty} {t : Ty} : (bs : List Ty) → Ren ctx ctx' → Var (bs ++ ctx) t → Var (bs ++ ctx') t
-  | [], r, v => r v
-  | _ :: _, _, .here => .here
-  | _ :: bs, r, .there v => .there (Ren.liftsAt bs r v)
+/-- Under these binders, where `to` is the context that comes out. A variable holds its context, so whoever renames many
+makes it once. -/
+def Ren.under {ctx ctx' : List Ty} {t : Ty} (r : Ren ctx ctx') :
+    (bs to : List Ty) → bs ++ ctx' = to → Var (bs ++ ctx) t → Var to t
+  | [], _, h, v => h ▸ r v
+  | _ :: _, u :: to, h, .here => (List.cons.inj h).1 ▸ (.here : Var (u :: to) u)
+  | _ :: bs, _ :: to, h, .there v => .there (r.under bs to (List.cons.inj h).2 v)
 
-/-- Inlined, so that a run keeps no context, which it would have to make first. -/
 @[inline] def Ren.lifts {ctx ctx'} (bs : List Ty) (r : Ren ctx ctx') : Ren (bs ++ ctx) (bs ++ ctx') :=
-  fun v => Ren.liftsAt bs r v
+  let to := bs ++ ctx'
+  fun v => r.under bs to rfl v
 
 mutual
 

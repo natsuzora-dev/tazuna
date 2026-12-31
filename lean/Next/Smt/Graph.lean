@@ -1,5 +1,4 @@
-import Next.Smt.Value
-import Std.Data.HashMap.Lemmas
+import Next.Smt.Layers
 
 /-! A formula as a graph: each part stands once, and whoever uses it names its place.
 
@@ -179,14 +178,14 @@ theorem Node.worth_map {I : Interp} {d : Nat → Worth} (f : Nat → Nat) (n : N
 
 /-- The parts, each after those it names, and where each stands. -/
 structure Graph where
-  nodes : Array Node
-  place : Std.HashMap Node Nat
+  nodes : Layers Node
+  place : LayerMap Node Nat
   below : ∀ (i : Nat) (n : Node), nodes[i]? = some n → ∀ j, j ∈ n.kids → j < i
-  found : ∀ (n : Node) (i : Nat), place[n]? = some i → nodes[i]? = some n
+  found : ∀ (n : Node) (i : Nat), place.get? n = some i → nodes[i]? = some n
 
 namespace Graph
 
-def empty : Graph := ⟨#[], ∅, by simp, by simp⟩
+def empty : Graph := ⟨{}, {}, by simp [Layers.getElem?_def], by simp [LayerMap.get?]⟩
 
 abbrev size (G : Graph) : Nat := G.nodes.size
 
@@ -202,11 +201,22 @@ def Ext (G G' : Graph) : Prop := ∀ (i : Nat) (n : Node), G.nodes[i]? = some n 
 
 variable {I : Interp} {G G' : Graph}
 
+/-- The same, all of it to be shared. -/
+def settled (G : Graph) : Graph :=
+  { nodes := G.nodes.settled
+    place := G.place.settled
+    below := fun i n h => G.below i n (by rwa [Layers.getElem?_settled] at h)
+    found := fun n i h => by rw [Layers.getElem?_settled]; exact G.found n i (by rwa [LayerMap.get?_settled] at h) }
+
+theorem ext_settled (G : Graph) : G.Ext G.settled := fun i n h => by
+  show G.nodes.settled[i]? = some n
+  rw [Layers.getElem?_settled]; exact h
+
 theorem lt_of_node {i : Nat} {n : Node} (h : G.nodes[i]? = some n) : i < G.size :=
-  (Array.getElem?_eq_some_iff.1 h).1
+  (Layers.getElem?_eq_some_iff.1 h).1
 
 theorem node_of_lt {i : Nat} (h : i < G.size) : ∃ n, G.nodes[i]? = some n :=
-  ⟨_, Array.getElem?_eq_getElem h⟩
+  ⟨_, Layers.getElem?_eq_getElem h⟩
 
 theorem worth_node {i : Nat} {n : Node} (h : G.nodes[i]? = some n) :
     G.worth I i = n.worth I (G.worth I) := by
@@ -240,30 +250,30 @@ structure Added (G : Graph) (n : Node) where
 
 /-- The part of the graph this node is, put at the end where there is none. -/
 def add (G : Graph) (n : Node) (h : ∀ j, j ∈ n.kids → j < G.size) : Added G n :=
-  match hp : G.place[n]? with
+  match hp : G.place.get? n with
   | some i => ⟨G, i, .refl G, G.found n i hp⟩
   | none =>
     { graph :=
         { nodes := G.nodes.push n
           place := G.place.insert n G.nodes.size
           below := fun i m hm j hj => by
-            rw [Array.getElem?_push] at hm
+            rw [Layers.getElem?_push] at hm
             split at hm
             · rename_i he; cases hm; exact he ▸ h j hj
             · exact G.below i m hm j hj
           found := fun m i hm => by
-            rw [Std.HashMap.getElem?_insert] at hm
+            rw [LayerMap.get?_insert] at hm
             split at hm
             · rename_i he
               cases hm; cases beq_iff_eq.1 he
-              simp
+              rw [Layers.getElem?_push, ite_eq_left rfl]
             · have := G.found m i hm
-              rw [Array.getElem?_push, ite_eq_right (Nat.ne_of_lt (lt_of_node this))]; exact this }
+              rw [Layers.getElem?_push, ite_eq_right (Nat.ne_of_lt (lt_of_node this))]; exact this }
       at_ := G.nodes.size
       ext := fun i m hm => by
         show (G.nodes.push n)[i]? = some m
-        rw [Array.getElem?_push, ite_eq_right (Nat.ne_of_lt (lt_of_node hm))]; exact hm
-      node := by simp }
+        rw [Layers.getElem?_push, ite_eq_right (Nat.ne_of_lt (lt_of_node hm))]; exact hm
+      node := by rw [Layers.getElem?_push, ite_eq_left rfl] }
 
 theorem Added.lt {n : Node} (a : Added G n) : a.at_ < a.graph.size := lt_of_node a.node
 
@@ -301,7 +311,7 @@ theorem Copied.worth {G H : Graph} {k j : Nat} (c : Copied G H k) (h : j < k) :
 def Copied.rest {G H : Graph} {k : Nat} (c : Copied G H k) (hk : k ≤ G.size) : Copied G H G.size :=
   if h : k < G.size then
     let n := G.nodes[k]
-    have hn : G.nodes[k]? = some n := Array.getElem?_eq_getElem h
+    have hn : G.nodes[k]? = some n := Layers.getElem?_eq_getElem h
     have hk' : ∀ j, j ∈ n.kids → j < k := G.below k n hn
     have hlt : ∀ j, j ∈ (n.map c.at_).kids → j < c.graph.size := fun j hj => by
       rw [Node.kids_map] at hj

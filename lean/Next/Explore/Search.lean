@@ -41,18 +41,19 @@ variable {s : Service ts} {others : List (Party ts)}
 private def keep (S : Search s others) (n : Node s others) (x : Sight) : Search s others :=
   if (S.known.sights[x]?).any (· ≤ n.length) then S
   else
-    let known := { S.known with sights := S.known.sights.insert x n.length }
-    let (places, at_) := match S.placeOf[x.place]? with
-      | some i => (S.places, i)
-      | none => (S.places.push {}, S.places.size)
     let isNew := (S.keeperOf[x]?).isNone
-    let i := (S.keeperOf[x]?).elim (places[at_]?.elim 0 (·.keepers.size)) id
-    let places := places.modify at_ fun p => { p with
-      keepers := if isNew then p.keepers.push { sight := x, node := n } else p.keepers.modify i ({ · with node := n }) }
-    { S with
-      known, places
-      placeOf := S.placeOf.insertIfNew x.place at_
-      keeperOf := S.keeperOf.insertIfNew x i }
+    let at_ := (S.placeOf[x.place]?).elim S.places.size id
+    let i := (S.keeperOf[x]?).elim (S.places[at_]?.elim 0 (·.keepers.size)) id
+    -- taken apart first, so that nothing is copied to be changed
+    let ⟨⟨after, outcomes, sights⟩, places, placeOf, keeperOf, reached, reachedBroken, reachedAt, walks, steps⟩ := S
+    let places := if at_ < places.size then places else places.push {}
+    let places := places.modify at_ fun ⟨keepers, uses⟩ =>
+      ⟨if isNew then keepers.push { sight := x, node := n } else keepers.modify i ({ · with node := n }), uses⟩
+    { known := { after, outcomes, sights := sights.insert x n.length }
+      places
+      placeOf := placeOf.insertIfNew x.place at_
+      keeperOf := keeperOf.insertIfNew x i
+      reached, reachedBroken, reachedAt, walks, steps }
 
 /-- The place that the fewest walks began at, and there the state that the fewest did. -/
 private def choose (S : Search s others) (start : Node s others) : Node s others × Search s others := Id.run do

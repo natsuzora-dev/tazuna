@@ -108,12 +108,32 @@ private def areConstant : {ctx ts : List Ty} → Terms ctx ts → Bool
 
 end
 
+/-- Where a text's length is held against a number, texts of that length and of those next to it, two of each. -/
+private def lengthsIn {ins : List Ty} {fns : List Arg} {out : Ty} {ctx : List Ty} (b : Bi ins fns out)
+    (args : Terms ctx ins) (h : Held) : Held :=
+  let near (n : Int) : Held :=
+    if 0 ≤ n && n ≤ 10000 then
+      { h with texts := h.texts ++ ([n.toNat - 1, n.toNat, n.toNat + 1].flatMap textsOf).toArray }
+    else h
+  match b, args with
+  | .le, .cons (.bi .strLength _ _) (.cons (.int n) .nil) | .le, .cons (.int n) (.cons (.bi .strLength _ _) .nil)
+  | .lt, .cons (.bi .strLength _ _) (.cons (.int n) .nil) | .lt, .cons (.int n) (.cons (.bi .strLength _ _) .nil)
+  | .eq .int, .cons (.bi .strLength _ _) (.cons (.int n) .nil) | .eq .int, .cons (.int n) (.cons (.bi .strLength _ _) .nil) =>
+      near n
+  | _, _ => h
+where
+  textsOf (n : Nat) : List Gleam.Str :=
+    let a (n : Nat) : String := "".pushn 'a' n
+    (match n with
+      | 0 => [""]
+      | n + 1 => [a (n + 1), a n ++ "b"]).filterMap Gleam.Str.of?
+
 mutual
 
 /-- The largest parts of a term that are one value whoever runs it: `duration.minutes(5)`, and not its 5. -/
 def writtenIn : {ctx : List Ty} → {t : Ty} → Term ctx t → Held → Held
   | ctx, t, e, h => if isConstant e then h.add t (run e (anyEnv ctx)) else match e with
-    | .bi _ args fs => writtenInLams fs (writtenInAll args h)
+    | .bi b args fs => writtenInLams fs (writtenInAll args (lengthsIn b args h))
     | .con _ _ args => writtenInAll args h
     | .case of bs => writtenInArms bs (writtenIn of h)
     | .ite c a b => writtenIn b (writtenIn a (writtenIn c h))

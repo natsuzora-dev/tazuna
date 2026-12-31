@@ -155,13 +155,19 @@ def keep (o : Outcome us ps g) (picks : List Pick) (script : String) : Kept := m
   | .noProof (.open e _) => .state (values e)
   | .noProof (.gaveUp why) => .gaveUp why
 
+/-- What is given is made one after another, only as far as it is true, and kept no longer than the question is asked. -/
+def testOf (q : Questions.Question) : Test q.us q.given :=
+  let given : List (Thunk (Core.Term q.us.tys .bool)) := q.premises.map fun p => .mk p.later
+  fun e => ⟨given.all fun p => (Core.run p.get e).toBool, by
+    simp only [given, Questions.Question.given, List.all_map]; rfl⟩
+
 /-- The answer again. None where what is kept is no answer to this question: another script, or a state that is
 none of it. What is given is made only to run a state. -/
 def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (All (q.us.question q.given q.goal))) :
     Option (Outcome q.us q.given q.goal) := match k with
   | .proof picks script => (Smt.text (picks.foldl Said.pick said).script).bind fun t =>
       if hash t == script then some .proved else none
-  | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.given q.goal e).map fun h => .noProof <| .open e h.down
+  | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us (testOf q) q.goal e).map fun h => .noProof <| .open e h.down
   | .gaveUp why => some (.noProof <| .gaveUp why)
 
 /-- **What is read again as proved is a proof**, where z3 said `unsat` only of scripts that no model satisfies,

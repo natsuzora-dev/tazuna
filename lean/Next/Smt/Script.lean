@@ -78,6 +78,35 @@ def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .shift i => W.shiftPick i
   | .swap i j => W.swapPick i j
 
+/-- A graph that has these formulas as well, and which parts they are. -/
+structure Work.With (W : Work) (es : List Exp) where
+  work : Work
+  ext : W.graph.Ext work.graph
+  parts : List Nat
+  lt : ∀ i, i ∈ parts → i < work.graph.size
+  eval : ∀ I ρ, (parts.map fun i => work.graph.worth I i ρ) = evalEL I ρ es
+
+/-- One after the other, each onto a graph that nothing else holds, so that it is not copied. -/
+def Work.With.also {W : Work} {es : List Exp} (e : Exp) : W.With es → W.With (e :: es)
+  | ⟨⟨G, told⟩, ext, parts, lt, eval⟩ =>
+    let c := e.graph.copyTo G
+    { work := ⟨c.graph, told.onto c.ext⟩
+      ext := ext.trans c.ext
+      parts := c.at_ e.root :: parts
+      lt := fun i hi => by
+        rcases List.mem_cons.1 hi with rfl | hi
+        · exact c.lt e.inside
+        · exact c.ext.size (lt i hi)
+      eval := fun I ρ => by
+        show c.graph.worth I _ ρ :: (parts.map fun i => c.graph.worth I i ρ) = _
+        rw [evalEL, List.map_cons, ← evalEL, ← eval I ρ, evalE, c.worth e.inside]
+        congr 1
+        exact List.map_congr_left fun i hi => congrFun (c.ext.worth (lt i hi)) ρ }
+
+def Work.with_ (W : Work) : (es : List Exp) → W.With es
+  | [] => ⟨W, .refl _, [], nofun, fun _ _ => rfl⟩
+  | e :: es => (W.with_ es).also e
+
 /-- All of these formulas are true. -/
 def All (fs : List Exp) (I : Interp) (ρ : Asn) : Prop := ∀ f, f ∈ fs → Holds I ρ f
 
@@ -124,11 +153,6 @@ def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
       · show (c.graph.worth I i ρ).toBool = true
         rw [c.ext.worth (s.lt i hi)]
         exact s.holds I ρ h.1 i hi }
-
-def alsoAll {T : Interp → Asn → Prop} (s : Said T) : (fs : List Exp) → Said fun I ρ => T I ρ ∧ All fs I ρ
-  | [] => s.of fun _ _ h => h.1
-  | f :: fs => ((s.also f).alsoAll fs).of fun _ _ h =>
-      ⟨⟨h.1, h.2 f (List.mem_cons_self ..)⟩, fun g hg => h.2 g (List.mem_cons_of_mem _ hg)⟩
 
 /-- What one pick adds. One that does not fit adds nothing. -/
 def pick (s : Said T) (p : Pick) : Said T :=

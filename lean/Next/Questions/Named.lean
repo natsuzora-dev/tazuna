@@ -55,7 +55,7 @@ theorem questions_named : ∀ q, q ∈ questions s around → q.us.Named := fun 
   simp only [questions, List.mem_append, List.mem_flatMap] at hq
   rcases hq with (((⟨c, _, hq⟩ | ⟨h, _, hq⟩) | ⟨f, _, hq⟩) | ⟨p, _, hq⟩) | hq
   · exact input_named (a := commandInput s.commands[c]) (by simp [commandInput]) q hq
-  · exact input_named (a := messageInput s.hears[h]) (by simp [messageInput]) q hq
+  · exact input_named (a := messageInput around s.hears[h]) (by simp [messageInput]) q hq
   · exact input_named (a := timerInput f) (by simp [timerInput]) q hq
   · unfold other at hq
     dsimp only at hq; split at hq

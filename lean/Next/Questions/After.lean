@@ -252,14 +252,14 @@ variable {d : Did s ctx} {v : View ts} {a : Act s}
 
 theorem Did.Means.data (h : d.Means e v a) : run d.data e = (a.own v).data := by
   have : ∀ (es : List (Term ctx s.event)) (x : Term ctx s.data) (y : Val), run x e = y →
-      run (es.foldl (fun x e => s.apply.app (Term.args2 x e)) x) e =
+      run (es.foldl (fun x e => s.apply.appAt (Term.args2 x e) (.there .here) Term.v0) x) e =
         (es.map (run · e)).foldl (fun d e => run s.apply (d, e, ())) y := by
     intro es
     induction es with
     | nil => exact fun _ _ h => h
     | cons x xs ih =>
       intro y z hy
-      refine ih _ _ (run_app.trans ?_)
+      refine ih _ _ (run_appAt.trans ?_)
       exact congrArg (fun q => run s.apply (q, run x e, ())) hy
   exact (this _ _ _ (State.run_data h.st)).trans (by rw [h.events]; rfl)
 
@@ -269,7 +269,7 @@ theorem Did.Means.says (h : d.Means e v a) : d.sources.flatMap (·.vals e) = a.s
   refine flatMap_congr fun x _ => ?_
   rw [List.flatMap_map]
   refine flatMap_congr fun o _ => ?_
-  exact congrArg (fun q => (Val.items q).map (o.topic, ·)) run_app
+  exact congrArg (fun q => (Val.items q).map (o.topic, ·)) run_appAt
 
 theorem Did.Means.past (h : d.Means e v a) :
     run (andNow (State.past d.st) d.clock.now d.sources) e = asPast (after v (.own a)).sent := by
@@ -427,7 +427,7 @@ private theorem sources_said (h : d.Means e v a) :
   rw [← h.events, List.map_flatMap, List.flatMap_map]
   refine flatMap_congr fun x _ => ?_
   rw [List.map_map]
-  exact List.map_congr_left fun o _ => congrArg (fun q => (o.topic, Val.items q)) run_app
+  exact List.map_congr_left fun o _ => congrArg (fun q => (o.topic, Val.items q)) run_appAt
 
 private theorem go_mem {t : ts.One} {r : Rule [ts.message t, .instant, .past ts]}
     {split : Option (Did.Split ctx (ts.message t))} {x : Source ts ctx} {rest : List (Source ts ctx)}
@@ -446,8 +446,8 @@ private theorem few_source {y : Source ts ctx} (typed : EnvHas e) (mem : y ∈ d
   have := most_sound o.messages (e := (run w e, ())) ⟨run_has w typed, trivial⟩ hn
   have hc := count_items (run o.messages (run w e, ()))
   simp only [decide_eq_true_eq] at hle
-  change (run (o.messages.app (Term.args1 w)) e).items.length ≤ 1
-  rw [run_app]
+  change (run (o.messages.appAt (Term.args1 w) .here noItems) e).items.length ≤ 1
+  rw [run_appAt]
   exact Nat.le_trans hc (Nat.le_trans this hle)
 
 private theorem bag_of_has {a : Ty} {v : Val} (h : Val.Has (.bag a) v) : v = .bag v.items := by

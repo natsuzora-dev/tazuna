@@ -310,6 +310,9 @@ variable (W : Work)
 
 def onto {H : Graph} (h : W.graph.Ext H) : Work := ⟨H, W.infos.onto h⟩
 
+/-- The same, for many to go on from. -/
+def settled : Work := let W' := W.onto W.graph.ext_settled; ⟨W'.graph, W'.infos.settled⟩
+
 /-- It is there and reads no variable. -/
 def closed (i : Nat) : Prop := i < W.graph.size ∧ (W.infos.look i).free = []
 

@@ -73,6 +73,14 @@ for what in wrong traces; do
     { echo "What is said of next/$what changed (<: expected.jsonl, >: now)."; exit 1; }
 done
 next/e2e/check "$next"
+
+# The bench specs are specs. Whether their rules hold takes too long to ask here: next/bench/run.
+bench=$(mktemp -d)
+for spec in shop large-shop; do
+  next/bench/run "$spec" "$next" "$bench/$spec" check >/dev/null ||
+    { cat "$bench/$spec/check.jsonl"; echo "next/bench/$spec is no spec."; exit 1; }
+done
+rm -rf "$bench"
 unshown=$(sed -n 's/^| `\([A-Za-z]*\.[A-Za-z]*\)` | [0-9] .*/\1/p' next/tables/kinds.md | while read -r kind; do
   grep -q -F "{\"kind\":\"$kind\"" next/wrong/expected.jsonl next/traces/expected.jsonl next/e2e/*/stdout || echo "$kind"
 done)

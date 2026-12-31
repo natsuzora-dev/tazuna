@@ -21,8 +21,8 @@ theorem Proof.runs_true (hn : us.Named) : Proof us ps g → ∀ e : Env Run us.t
   | ⟨s, .inr h⟩ => unsat_runs_true hn s h
 
 /-- **`proved` is a proof**, where the solver says `unsat` only of a script that no model satisfies. -/
-theorem proof_of_proved {limits : Limits} {cost : Cost} {said : Said (All (us.question ps g))}
-    (h : (prove limits us ps g said).Gives (.proved, cost)) : Proof us ps g := by
+theorem proof_of_proved {limits : Limits} {test : Test us ps} {cost : Cost} {said : Said (All (us.question ps g))}
+    (h : (prove limits us test g said).Gives (.proved, cost)) : Proof us ps g := by
   unfold prove at h
   split at h
   · rename_i hc; exact ⟨said, .inl hc⟩

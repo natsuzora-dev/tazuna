@@ -72,11 +72,15 @@ def inOrder (sent : Term ctx (EntriesTy ts)) (t u : ts.One) : Term ctx .bool :=
 def before (sent : Term ctx (EntriesTy ts)) (topic : ts.One) (step nth : Term ctx .int) : Term ctx (.past ts) :=
   Term.give (Term.args2 step nth) (State.before (sent.ren (Ren.skip [.int, .int])) topic .here (.there .here))
 
-/-- Every message of a topic kept this promise when it left. -/
+/-- This message kept this promise when it left. -/
+def promiseAt (sent : Term ctx (EntriesTy ts)) (t : ts.One) (r : Rule [ts.message t, .instant, .past ts])
+    (x : Term ctx (EntryTy (ts.message t))) : Term ctx .bool :=
+  r.holds.app (Term.args3 (message x) (sentAt x) (before sent t (stepOf x) (nthOf x)))
+
+/-- Every message of a topic did. -/
 def promiseKept (sent : Term ctx (EntriesTy ts)) (t : ts.One)
     (r : Rule [ts.message t, .instant, .past ts]) : Term ctx .bool :=
-  Term.allOf (on sent t) (r.holds.app (Term.args3 (message Term.v0) (sentAt Term.v0)
-    (before sent.wk t (stepOf Term.v0) (nthOf Term.v0))))
+  Term.allOf (on sent t) (promiseAt sent.wk t r Term.v0)
 
 /-- What had been sent when the clock left this instant. -/
 def pastUpTo (sent : Term ctx (EntriesTy ts)) (time : Term ctx .instant) : Term ctx (.past ts) :=
@@ -182,20 +186,27 @@ structure Given (ctx : List Ty) where
   rule : Option RuleOf
   /-- made each time it is asked for, since most are looked at once or never -/
   later : Unit → Term ctx .bool
+  /-- a proof can most often do without it, and it is long to look into -/
+  aside : Bool := false
 
 abbrev Given.says (g : Given ctx) : Term ctx .bool := g.later ()
 
-def Given.ren {ctx' : List Ty} (g : Given ctx) (r : Ren ctx ctx') : Given ctx' := ⟨g.rule, fun _ => g.says.ren r⟩
+def Given.ren {ctx' : List Ty} (g : Given ctx) (r : Ren ctx ctx') : Given ctx' :=
+  { g with later := fun _ => g.says.ren r }
 
 /-- Of these rules, if of any. -/
 def Given.of (g : Given ctx) (kept : RuleOf → Prop) : Prop := ∀ r, g.rule = some r → kept r
 
 /-- What is so in every run. -/
-def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => ⟨none, fun _ => p⟩
+def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => { rule := none, later := fun _ => p }
+
+/-- The same of what is long to look into. -/
+def inEveryRunAside (ps : List (Term ctx .bool)) : List (Given ctx) :=
+  ps.map fun p => { rule := none, later := fun _ => p, aside := true }
 
 /-- What this rule says. -/
-def ruleSays (who : Who) (target : Target) (ps : List (Term ctx .bool)) : List (Given ctx) :=
-  ps.map fun p => ⟨some ⟨who, target⟩, fun _ => p⟩
+def ruleSays (who : Who) (target : Target) (later : Unit → Term ctx .bool) : List (Given ctx) :=
+  [{ rule := some ⟨who, target⟩, later }]
 
 /-! ## All of them -/
 
@@ -203,8 +214,20 @@ def ruleSays (who : Who) (target : Target) (ps : List (Term ctx .bool)) : List (
 def promisesKept (peers : List (Peer ts)) (p : Peer ts) (sent : Term ctx (EntriesTy ts)) : List (Given ctx) :=
   p.party.sends.flatMap fun s =>
     if onlyOne peers s.topic then s.promises.flatMap fun r =>
-      ruleSays p.who (.promise (ts.get s.topic).name r.name) [promiseKept sent s.topic r]
+      ruleSays p.who (.promise (ts.get s.topic).name r.name) fun _ => promiseKept sent s.topic r
     else []
+
+/-- What a party promises of the messages of this topic. -/
+def _root_.Tazuna.Core.Sends.promisesOn (s : Sends ts) (t : ts.One) : List (Rule [ts.message t, .instant, .past ts]) :=
+  if h : s.topic = t then h ▸ s.promises else []
+
+/-- What was promised of this message, said of it alone. That it is one of those that were sent says the same, but only
+to who finds which: where a message holds a bag, that takes long. -/
+def promisedOf (peers : List (Peer ts)) (sent : Term ctx (EntriesTy ts)) (t : ts.One)
+    (x : Term ctx (EntryTy (ts.message t))) : List (Given ctx) :=
+  if onlyOne peers t then peers.flatMap fun p => p.party.sends.flatMap fun s => (s.promisesOn t).flatMap fun r =>
+    ruleSays p.who (.promise (ts.get t).name r.name) fun _ => promiseAt sent t r x
+  else []
 
 /-- What is known of what was sent: the promises, and the deadlines that are over. -/
 def factsShared (near : Near ts) (peers : List (Peer ts)) (sent : Term ctx (EntriesTy ts)) (c : Clock ctx) :
@@ -213,7 +236,7 @@ def factsShared (near : Near ts) (peers : List (Peer ts)) (sent : Term ctx (Entr
   inEveryRun (topics.map (sentBefore sent c) ++ topics.map (apart sent) ++
     topics.flatMap fun t => topics.map (inOrder sent t)) ++
   (peers.filter (near.party ·.who)).flatMap fun p => promisesKept peers p sent ++
-    p.party.deadlines.flatMap fun d => ruleSays p.who (.deadline d.name) [deadlineMet sent c.now d]
+    p.party.deadlines.flatMap fun d => ruleSays p.who (.deadline d.name) fun _ => deadlineMet sent c.now d
 
 /-- No id that this step makes is in the state yet. -/
 def factsNew (s : Service ts) (around : Around ts) (labels : List Gleam.Str)
@@ -221,17 +244,22 @@ def factsNew (s : Service ts) (around : Around ts) (labels : List Gleam.Str)
   inEveryRun (noneNew labels c.fresh (State.data st) ++ noneNew labels c.fresh (Term.field 2 st) ++
     ((List.finRange ts.length).filter around.near.topic).flatMap fun t => noneNew labels c.fresh (on (State.sent st) t))
 
+/-- No event of the service came later than now. -/
+def eventsBefore {data event : Ty} (st : Term ctx (StateTy ts data event)) (now : Term ctx .instant) : Term ctx .bool :=
+  Term.allOf (Term.field 2 st) (notAfter (Term.field 1 (Term.v0 (t := .timed event))) now.wk)
+
 /-- What a rule says of the state of its service. -/
 def ruleKept {data event : Ty} (around : Around ts) (r : Rule [data, .ownPast ts event])
     (st : Term ctx (StateTy ts data event)) : List (Given ctx) :=
-  ruleSays around.me (.always r.name) [r.holds.app (Term.args2 (State.data st) (State.ownPast st))]
+  ruleSays around.me (.always r.name) fun _ => r.holds.app (Term.args2 (State.data st) (State.ownPast st))
 
 /-- What else is known of the state of a service. -/
 def facts (s : Service ts) (around : Around ts)
     (st : Term ctx (StateTy ts s.data s.event)) (c : Clock ctx) : List (Given ctx) :=
   s.always.flatMap (ruleKept around · st) ++
-  (s.timers.flatMap fun t => ruleSays around.me (.rowTooLate t.name) (rowsBy (State.data st) c.now false t)) ++
-  inEveryRun (s.hears.flatMap (heardBy (State.sent st) c.now false)) ++
+  (s.timers.flatMap fun t => (rowsBy (State.data st) c.now false t).flatMap fun p => ruleSays around.me (.rowTooLate t.name) fun _ => p) ++
+  inEveryRun ((if looksAtTimes s then [eventsBefore st c.now] else []) ++
+    s.hears.flatMap (heardBy (State.sent st) c.now false)) ++
   factsShared around.near (withSelf s around) (State.sent st) c
 
 end Tazuna.Questions

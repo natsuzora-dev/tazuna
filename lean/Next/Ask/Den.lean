@@ -284,6 +284,10 @@ theorem den_agg {s : Srt} {pool : String} {cond amount : Exp} {q : SVal → Bool
   congr 2
   exact List.map_congr_left fun v hv => by rw [ha v hv _ (bind_agree hρ v)]; rfl
 
+theorem den_aggS {s : Srt} {pool : String} {cond amount : Exp} {n : SVal}
+    (h : Den I w (.agg w.d s pool cond amount) n) : Den I w (.aggS w.d s pool cond amount) n :=
+  fun ρ hρ => (evalE_aggS ..).trans (h ρ hρ)
+
 theorem den_least {s : Srt} {pool : String} {cond key : Exp} {q : SVal → Bool} {f : SVal → Int}
     {xs : List SVal} {m : Int} (hx : Lists I s q xs)
     (h : ∀ v, v.Has s → Den I (w.bind v) cond (.tf (q v)))

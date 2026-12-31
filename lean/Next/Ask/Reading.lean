@@ -98,7 +98,7 @@ theorem den_sumBy {p : Nat → Shape a → Exp} {g : Val → Int} : ∀ {ps : Pa
           rw [List.map_map, List.map_map]
           exact List.map_congr_left fun u hu => (hf u hu).symm
         rw [this]
-        refine den_agg hl hc fun sv hv => ?_
+        refine den_aggS (den_agg hl hc fun sv hv => ?_)
         obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
         rw [hf u hu]
         exact hy _ _ _ (w.le_bind _) (List.mem_map_of_mem hu) (hr u hu)

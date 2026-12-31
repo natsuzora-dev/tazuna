@@ -193,7 +193,7 @@ where
 
 variable {us : Unknowns} {ps : List (Term us.tys .bool)} {g : Term us.tys .bool}
 
-private def tried (e : Env Run us.tys) : Option (BreakingState us ps g) := (breaks? us ps g e).map fun h => ⟨e, h.down⟩
+private def tried (e : Env Run us.tys) : Option (BreakingState us ps g) := (breaks? us (.ofList us ps) g e).map fun h => ⟨e, h.down⟩
 
 /-- The first of these that still breaks it. -/
 private def step (tries : Tries us) (e : BreakingState us ps g) : Option (BreakingState us ps g) := (tries e.1).findSome? tried

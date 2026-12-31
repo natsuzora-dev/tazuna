@@ -80,7 +80,7 @@ def Arrives (v : View ts) (a : Act s) {x : String × Ty} (xv : Val)
 theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels} {g : Goal s i.unknown}
     (hg : g ∈ i.goals) {stated} (shown : AllTrue kept (i.questions around what labels stated) g.target)
     (known : Known kept s around v) {a : Act s} {xv : Val} (hx : Val.Has i.unknown.2 xv)
-    (given : ∀ p, p ∈ i.premises → p.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
+    (given : ∀ p, p ∈ i.premises → p.of kept → p.says.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
     /- the events of the leaf, wherever it stands, are those of the act -/
     (events : ∀ {c c' : List Ty} (l : leaf c) (r : Ren c c') (e : Env Run c) (e' : Env Run c'), Follows r e e' →
       (∀ {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t),
@@ -112,7 +112,7 @@ theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels}
       · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
         refine (is_ren follow).2 ?_
         rcases List.mem_append.1 hm with hp | hp
-        · exact inEveryRun_true given p hp hk
+        · exact given p hp hk
         · exact factsNew_true known h0 state_run clock_at labels p hp hk
       · obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hp
         have inside : Follows (inFront s i.unknown g.extra) (baseEnv (s := s) v)

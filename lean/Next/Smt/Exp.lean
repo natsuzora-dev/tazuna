@@ -182,7 +182,7 @@ def isLit (b : Bool) (e : Exp) : Bool := e.graph.nodes[e.root]'e.inside == .bool
 
 theorem isLit_bool (b c : Bool) : isLit b (.bool c) = (c == b) := by
   have : (Exp.bool c).graph.nodes[(Exp.bool c).root]? = some (.bool c) := Graph.Added.node _
-  rw [Array.getElem?_eq_getElem (Exp.bool c).inside, Option.some.injEq] at this
+  rw [Layers.getElem?_eq_getElem (Exp.bool c).inside, Option.some.injEq] at this
   rw [isLit, this]
   cases b <;> cases c <;> rfl
 
@@ -207,7 +207,7 @@ def denied (a : Exp) : Option Exp :=
   match h : a.graph.nodes[a.root]'a.inside with
   | .app .not [x] =>
       have lt : x < a.graph.size := Nat.lt_trans
-        (a.graph.below a.root _ (by rw [Array.getElem?_eq_getElem a.inside, h]) x (by simp [Node.kids])) a.inside
+        (a.graph.below a.root _ (by rw [Layers.getElem?_eq_getElem a.inside, h]) x (by simp [Node.kids])) a.inside
       if a.graph.nodes[x].isCond then some ⟨a.graph, x, lt⟩ else none
   | _ => none
 
@@ -268,7 +268,7 @@ theorem evalE_app3 (I : Interp) (ρ : Asn) (o : SOp Alts) (a b c : Exp) :
 
 theorem toBool_of_isLit {b : Bool} {e : Exp} (h : Exp.isLit b e = true) (I : Interp)
     (ρ : Asn) : (evalE I ρ e).toBool = b := by
-  have hn := e.graph.nodes.getElem?_eq_getElem e.inside
+  have hn := Layers.getElem?_eq_getElem e.inside
   rw [beq_iff_eq.1 (show (_ == Node.bool b) = true from h)] at hn
   rw [evalE, Graph.worth_node hn]; rfl
 
@@ -312,12 +312,12 @@ theorem denied_tf {a x : Exp} (h : a.denied = some x) (I : Interp) (ρ : Asn) :
     dsimp only at h
     split at h <;> cases h
     rename_i hc
-    have hn := a.graph.nodes.getElem?_eq_getElem a.inside
+    have hn := Layers.getElem?_eq_getElem a.inside
     rw [hy] at hn
     have hy' := a.graph.below _ _ hn y (by simp [Node.kids])
     obtain ⟨b, hb⟩ := isCond_tf (d := a.graph.worth I) (I := I) hc ρ
     have hx : a.graph.worth I y ρ = .tf b := by
-      rw [Graph.worth_node (Array.getElem?_eq_getElem (Nat.lt_trans hy' a.inside)), hb]
+      rw [Graph.worth_node (Layers.getElem?_eq_getElem (Nat.lt_trans hy' a.inside)), hb]
     exact ⟨b, hx, by simp [evalE, Graph.worth_node hn, Node.worth, hx, sop, SVal.toBool]⟩
   · cases h
 

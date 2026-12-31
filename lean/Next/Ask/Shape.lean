@@ -1,5 +1,5 @@
 import Next.Core
-import Next.Smt.Exp
+import Next.Smt.Apart
 
 /-! **What is known about a value when the state is not known.**
 
@@ -372,7 +372,7 @@ def sumBy {a : Ty} (d : Nat) (amount : Nat → Shape a → Exp) : Parts a → Ex
   | .nil => .int 0
   | .cons (.one c x) ps => Exp.add (Exp.iteV c (amount d x) (.int 0)) (sumBy d amount ps)
   | .cons (.over s pool c x) ps =>
-      Exp.add (.agg d s pool (c (d + 1) (.bnd d s)) (amount (d + 1) (x (d + 1) (.bnd d s))))
+      Exp.add (.aggS d s pool (c (d + 1) (.bnd d s)) (amount (d + 1) (x (d + 1) (.bnd d s))))
         (sumBy d amount ps)
 
 /-- How many items a condition holds for. -/

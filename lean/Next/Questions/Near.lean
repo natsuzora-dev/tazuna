@@ -44,42 +44,47 @@ private def place : {ctx : List Ty} → {t : Ty} → Var ctx t → Nat
 
 mutual
 
-/-- The topics that a term looks up in a past, by their place in the spec. -/
-def reads : {ctx : List Ty} → {t : Ty} → Term ctx t → List Nat
+/-- Which fields of a value of this name a term looks at, by their place. In a past they are the topics. -/
+def reads (of : String) : {ctx : List Ty} → {t : Ty} → Term ctx t → List Nat
   | _, _, .var _ | _, _, .int _ | _, _, .bool _ | _, _, .str _ => []
-  | _, _, .bi _ args fs => readsArgs args ++ readsFns fs
-  | _, _, .con _ _ args => readsArgs args
-  | _, _, .case (name := name) x bs => reads x ++ readsArms (name == "Past") bs
-  | _, _, .ite c a b => reads c ++ reads a ++ reads b
-  | _, _, .let_ x b => reads x ++ reads b
+  | _, _, .bi _ args fs => readsArgs of args ++ readsFns of fs
+  | _, _, .con _ _ args => readsArgs of args
+  | _, _, .case (name := name) x bs => reads of x ++ readsArms of (name == of) bs
+  | _, _, .ite c a b => reads of c ++ reads of a ++ reads of b
+  | _, _, .let_ x b => reads of x ++ reads of b
 
-def readsArgs : {ctx ts : List Ty} → Terms ctx ts → List Nat
+def readsArgs (of : String) : {ctx ts : List Ty} → Terms ctx ts → List Nat
   | _, _, .nil => []
-  | _, _, .cons x xs => reads x ++ readsArgs xs
+  | _, _, .cons x xs => reads of x ++ readsArgs of xs
 
-def readsArms : {ctx : List Ty} → {cs : Ctors} → {t : Ty} → Bool → Branches ctx cs t → List Nat
+def readsArms (of : String) : {ctx : List Ty} → {cs : Ctors} → {t : Ty} → Bool → Branches ctx cs t → List Nat
   | _, _, _, _, .nil => []
-  | _, _, _, past, .cons (fs := fs) b bs => (if past then match b with
+  | _, _, _, its, .cons (fs := fs) b bs => (if its then match b with
       | .var v => [place v]
       | _ => List.range fs.tys.length
-    else reads b) ++ readsArms past bs
+    else reads of b) ++ readsArms of its bs
 
-def readsFns : {ctx : List Ty} → {as : List Arg} → Lams ctx as → List Nat
+def readsFns (of : String) : {ctx : List Ty} → {as : List Arg} → Lams ctx as → List Nat
   | _, _, .nil => []
-  | _, _, .cons f fs => reads f ++ readsFns fs
+  | _, _, .cons f fs => reads of f ++ readsFns of fs
 
 end
 
-def readsRules {takes : List Ty} (rules : List (Rule takes)) : List Nat := rules.flatMap fun r => reads r.holds
+def readsRules {takes : List Ty} (of : String) (rules : List (Rule takes)) : List Nat :=
+  rules.flatMap fun r => reads of r.holds
 
 /-- The topics that a party's word is about: those its promises and its deadlines look at. -/
 def wordAbout (p : Party ts) : List Nat :=
-  p.sends.flatMap (fun s => readsRules s.promises) ++ p.deadlines.flatMap fun d => d.after.1 :: reads d.done
+  p.sends.flatMap (fun s => readsRules "Past" s.promises) ++ p.deadlines.flatMap fun d => d.after.1 :: reads "Past" d.done
 
 /-- The topics that the rules of a service look at, and those it hears. -/
 def looksAt (s : Service ts) : List Nat :=
-  wordAbout s.party ++ readsRules s.always ++ s.hears.map (·.topic.1) ++
-  s.ownDeadlines.flatMap fun d => (d.after.toList.map (·.1)) ++ reads d.done
+  wordAbout s.party ++ readsRules "Past" s.always ++ s.hears.map (·.topic.1) ++
+  s.ownDeadlines.flatMap fun d => (d.after.toList.map (·.1)) ++ reads "Past" d.done
+
+/-- Whether a rule of the service looks at when something was: `at`, the second field of `Timed`. -/
+def looksAtTimes (s : Service ts) : Bool :=
+  (readsRules "Timed" s.always ++ s.ownDeadlines.flatMap fun d => reads "Timed" d.done).contains 1
 
 private def speaksOf (p : Party ts) (topics : List Nat) : Bool := p.sends.any fun s => topics.contains s.topic.1
 

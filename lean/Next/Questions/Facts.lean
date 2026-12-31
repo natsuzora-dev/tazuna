@@ -76,21 +76,23 @@ theorem is_eachDue (he : EnvHas e) (h : run sent e = entriesVal heard l) {d : De
     refine Iff.trans ?_ (is_ren hf)
     exact iff_of_eq (congrArg (fun x : Val => x.toBool = true) (run_let hl))
 
+theorem is_promiseAt (h : run sent e = entriesVal heard l) {a : Entry ts}
+    {r : Rule [ts.message a.topic, .instant, .past ts]} {x : Term ctx (EntryTy (ts.message a.topic))}
+    (hx : run x e = a.val heard) : (promiseAt sent a.topic r x).Is e ↔
+      holds r.holds (a.message, .n a.time, asPast (a.before l), ()) = true := by
+  refine is_app.trans ?_
+  have h1 : run (message x) e = a.message := run_message hx
+  have h2 : run (sentAt x) e = .n a.time := run_sentAt hx
+  have h3 := run_beforeOf h (a := a) (step := stepOf x) (nth := nthOf x) (run_stepOf hx) (run_nthOf hx)
+  exact iff_of_eq (congrArg (fun x => (run r.holds x).toBool = true)
+    (congr (congrArg _ h1) (congr (congrArg _ h2) (congrArg (·, ()) h3))))
+
 theorem is_promiseKept (h : run sent e = entriesVal heard l) {t : ts.One}
     {r : Rule [ts.message t, .instant, .past ts]} : (promiseKept sent t r).Is e ↔
       ∀ a, a ∈ l → a.topic = t → holds r.holds (a.message, .n a.time, asPast (a.before l), ()) = true := by
   refine (is_eachOn h).trans (forall_congr' fun a => forall_congr' fun _ => forall_congr' fun ht => ?_)
   subst ht
-  refine is_app.trans ?_
-  have h1 : run (message (Term.v0 (t := EntryTy (ts.message a.topic)) (ctx := ctx))) (a.val heard, e) = a.message :=
-    run_message rfl
-  have h2 : run (sentAt (Term.v0 (t := EntryTy (ts.message a.topic)) (ctx := ctx))) (a.val heard, e) = .n a.time :=
-    run_sentAt rfl
-  have h3 := run_beforeOf (ctx := EntryTy (ts.message a.topic) :: ctx) (e := (a.val heard, e))
-    (sent := sent.wk) (run_wk.trans h) (a := a) (step := stepOf Term.v0) (nth := nthOf Term.v0)
-    (run_stepOf rfl) (run_nthOf rfl)
-  exact iff_of_eq (congrArg (fun x => (run r.holds x).toBool = true)
-    (congr (congrArg _ h1) (congr (congrArg _ h2) (congrArg (·, ()) h3))))
+  exact is_promiseAt (ctx := EntryTy (ts.message a.topic) :: ctx) (e := (a.val heard, e)) (run_wk.trans h) rfl
 
 theorem is_deadlineMet (he : EnvHas e) (h : run sent e = entriesVal heard l) {d : Deadline ts}
     {now : Term ctx .instant} {n : Int} (hn : run now e = .n n) : (deadlineMet sent now d).Is e ↔
@@ -292,9 +294,9 @@ theorem inEveryRun_true {e : Env Run ctx} {ps : List (Term ctx .bool)}
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hg; exact h p hp
 
 theorem ruleSays_true {e : Env Run ctx} {who : Who} {t : Target}
-    {ps : List (Term ctx .bool)} (h : kept ⟨who, t⟩ → ∀ p, p ∈ ps → p.Is e) :
-    ∀ g, g ∈ ruleSays who t ps → g.of kept → g.says.Is e := fun g hg hk => by
-  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hg; exact h (hk _ rfl) p hp
+    {p : Unit → Term ctx .bool} (h : kept ⟨who, t⟩ → (p ()).Is e) :
+    ∀ g, g ∈ ruleSays who t p → g.of kept → g.says.Is e := fun g hg hk => by
+  obtain rfl := List.mem_singleton.1 hg; exact h (hk _ rfl)
 
 
 theorem promisesKept_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedKnown kept peers sh)
@@ -304,8 +306,7 @@ theorem promisesKept_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedK
   obtain ⟨x, hx, hg⟩ := List.mem_flatMap.1 hg
   split at hg
   · obtain ⟨r, hr, hg⟩ := List.mem_flatMap.1 hg
-    refine ruleSays_true (fun hk p hp => ?_) g hg hk
-    obtain rfl := List.mem_singleton.1 hp
+    refine ruleSays_true (fun hk => ?_) g hg hk
     exact (is_promiseKept hs).2 fun a ha hta => h.promises q hq x hx (by assumption) r hr hk a ha hta
   · cases hg
 
@@ -321,8 +322,7 @@ theorem factsShared_true {near : Near ts} {peers : List (Peer ts)} {sh : Shared 
     rcases List.mem_append.1 hg with hg | hg
     · exact promisesKept_true h hs hq g hg hk
     · obtain ⟨d, hd, hg⟩ := List.mem_flatMap.1 hg
-      refine ruleSays_true (fun hk p hp => ?_) g hg hk
-      obtain rfl := List.mem_singleton.1 hp
+      refine ruleSays_true (fun hk => ?_) g hg hk
       exact (is_deadlineMet he hs hc.now).2 fun a ha hta t hdue hlt => h.deadlines q hq d hd hk a ha hta t hdue hlt
   refine inEveryRun_true (fun p hp => ?_) g hg hk
   simp only [List.mem_append, List.mem_map, List.mem_flatMap] at hp
@@ -369,8 +369,7 @@ theorem facts_true {s : Service ts} {around : Around ts} {v : View ts} (h : Know
   simp only [facts, List.mem_append] at hg
   rcases hg with ((hg | hg) | hg) | hg
   · obtain ⟨r, hr, hg⟩ := List.mem_flatMap.1 hg
-    refine ruleSays_true (fun hk p hp => ?_) g hg hk
-    obtain rfl := List.mem_singleton.1 hp
+    refine ruleSays_true (fun hk => ?_) g hg hk
     rw [is_app]
     have : holds r.holds (v.data, v.ownPast, ()) = true := Classical.byContradiction fun hn =>
       h.now _ hk (List.mem_append_left _ (List.mem_map.2 ⟨r.name, List.mem_map.2
@@ -381,17 +380,51 @@ theorem facts_true {s : Service ts} {around : Around ts} {v : View ts} (h : Know
     exact congrArg (fun x => (run r.holds x).toBool)
       (congr (congrArg _ hd) (congrArg (·, ()) (State.run_ownPast hs)))
   · obtain ⟨t, ht, hg⟩ := List.mem_flatMap.1 hg
-    refine ruleSays_true (fun hk p hp => ?_) g hg hk
+    obtain ⟨p, hp, hg⟩ := List.mem_flatMap.1 hg
+    refine ruleSays_true (fun hk => ?_) g hg hk
     refine (is_rowsBy he hd hc.now false).2 (fun x hx => ?_) p hp
     refine Classical.byContradiction fun hn => h.now _ hk (List.mem_append_right _ (List.mem_map.2
       ⟨t, List.mem_filter.2 ⟨ht, ?_⟩, rfl⟩))
     rw [Bool.not_eq_true', ← Bool.not_eq_true, List.all_eq_true]
     exact fun all => hn (by simpa using all x hx)
   · refine inEveryRun_true (fun p hp => ?_) g hg hk
+    rcases List.mem_append.1 hp with hp | hp
+    · split at hp
+      · obtain rfl := List.mem_singleton.1 hp
+        refine is_allOf.2 fun x hx => ?_
+        have events : run (Term.field 2 st) e = .bag (v.events.map (·.val)) := run_field (k := 2) hs rfl
+        rw [events] at hx
+        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
+        exact (is_notAfter (run_field (k := 1) rfl rfl) (run_wk.trans hc.now)).2 (h.events a ha).2
+      · cases hp
     obtain ⟨i, hi, hp⟩ := List.mem_flatMap.1 hp
     exact (is_heardBy hsent hc.now false i).2 (fun n hn a ha hta => by
       simpa using h.arrived i hi n hn a ha hta) p hp
   · exact factsShared_true h.shared he hsent hc g hg hk
+
+/-- What was promised of a message that was sent is true of it. -/
+theorem promisedOf_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedKnown kept peers sh)
+    {sent : Term ctx (EntriesTy ts)} {heard} (hs : run sent e = entriesVal heard sh.sent) {a : Entry ts}
+    (ha : a ∈ sh.sent) {t : ts.One} (ht : a.topic = t) {x : Term ctx (EntryTy (ts.message t))}
+    (hx : run x e = a.val heard) : ∀ g, g ∈ promisedOf peers sent t x → g.of kept → g.says.Is e := by
+  subst ht
+  intro g hg hk
+  unfold promisedOf at hg
+  split at hg
+  · rename_i one
+    obtain ⟨p, hp, hg⟩ := List.mem_flatMap.1 hg
+    obtain ⟨s, hs', hg⟩ := List.mem_flatMap.1 hg
+    obtain ⟨r, hr, hg⟩ := List.mem_flatMap.1 hg
+    refine ruleSays_true (fun hk => ?_) g hg hk
+    refine (is_promiseAt hs hx).2 ?_
+    unfold Sends.promisesOn at hr
+    split at hr
+    · rename_i hst
+      obtain ⟨u, promises⟩ := s
+      obtain rfl : u = a.topic := hst
+      exact h.promises p hp _ hs' one r hr hk a ha rfl
+    · cases hr
+  · cases hg
 
 /-- And no id of this step was there before. -/
 theorem factsNew_true {s : Service ts} {around : Around ts} {v : View ts} (h : Known kept s around v)

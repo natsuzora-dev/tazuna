@@ -350,7 +350,7 @@ theorem den_tableSize (hk : k.simple = true) (h : Rows k v rows)
   rw [List.length_map] at this
   intro ρ hρ
   have := this ρ hρ
-  simpa [Parts.size, Parts.countBy, Parts.sumBy, Exp.add, evalE_app2, evalE_agg, evalE_int, sop,
+  simpa [Parts.size, Parts.countBy, Parts.sumBy, Exp.add, evalE_app2, evalE_aggS, evalE_agg, evalE_int, sop,
     Exp.iteV, Exp.isLit_bool, SVal.toInt] using this
 
 /-! ## `table.from_list` of a list read by index -/

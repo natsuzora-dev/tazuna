@@ -65,25 +65,45 @@ structure Crew where
   /-- all that an answer depends on, but for the question -/
   under : String
 
-/-- What is given and the goal come as values: a question makes them each time it is asked for them. -/
-private def askThese (c : Crew) (w : Worker) (us : Ask.Unknowns) (ps : List (Core.Term us.tys .bool))
-    (g : Core.Term us.tys .bool) (said : Smt.Said (Smt.All (us.question ps g))) :
+private def askThese (c : Crew) (w : Worker) (us : Ask.Unknowns) {ps : List (Core.Term us.tys .bool)}
+    (test : Test us ps) (g : Core.Term us.tys .bool) (said : Smt.Said (Smt.All (us.question ps g))) :
     IO (Outcome us ps g × Cost × Kept) := do
-  let ((how, cost), script) ← try w.solver.run c.limits (prove c.limits us ps g said) finally w.since.set none
+  let ((how, cost), script) ← try w.solver.run c.limits (prove c.limits us test g said) finally w.since.set none
   return (how, cost, keep how cost.picks script)
 
-def ask (c : Crew) (w : Worker) (q : Question) (said : Smt.Said (Smt.All (q.us.question q.given q.goal))) :
+def ask (c : Crew) (w : Worker) (q : Question) (no : q.Denies) (said : Smt.Said (Smt.All (q.us.question q.given q.goal))) :
     IO (Settled × Kept) := do
-  let (how, cost, kept) ← askThese c w q.us q.given q.goal said
+  let (how, cost, kept) ← no.isGoal ▸ askThese c w q.us (testOf q) no.goal (no.isGoal ▸ said)
   return ({ q, how, note := { source := .asked, cost } }, kept)
 
 /-- The answer that is kept, or a new one. -/
-private def answer (c : Crew) (w : Worker) (q : Question) (said : Smt.Said (Smt.All (q.us.question q.given q.goal)))
+private def answer (c : Crew) (w : Worker) (q : Question) (no : q.Denies) (said : Smt.Said (Smt.All (q.us.question q.given q.goal)))
     (kept : Option Kept) : IO (Settled × Kept × Bool) := do
   if let some k := kept then
     if let some how := k.recall q said then return ({ q, how, note := { source := .kept } }, k, false)
-  let (a, k) ← ask c w q said
+  let (a, k) ← ask c w q no said
   return (a, k, true)
+
+/-- The answer that others with the same formulas wait for. -/
+private def fresh (c : Crew) (w : Worker) (q : Question) (no : q.Denies) (said : Smt.Said (Smt.All (q.us.question q.given q.goal)))
+    (key : String) (promise : IO.Promise (Option Kept)) : IO (Settled × Kept) := do
+  let (a, k, new) ← try answer c w q no said (← c.store.left key) catch e =>
+    promise.resolve none
+    throw e
+  promise.resolve (some k)
+  if new then c.store.leave key k
+  return (a, k)
+
+/-- The answer where less than all that is given is enough for one. Whoever has the same formulas waits here: the one
+who answers waits for nobody. -/
+private def fromLess (c : Crew) (w : Worker) (q : Question) (no : q.Denies) (said : Smt.Said (Smt.All (q.us.question q.given q.goal))) :
+    IO (Option Settled) := do
+  if said.clash then return some { q, how := .proved, note := { source := .glance } }
+  let key := key c.under said
+  let (a, _) ← match ← c.store.turn key with
+    | .another t => answer c w q no said (← IO.wait t) >>= fun (a, k, _) => pure (a, k)
+    | .mine promise => fresh c w q no said key promise
+  return if a.how matches .noProof (.gaveUp _) then none else some a
 
 /-- Answers it, or says who does. -/
 private def settle (c : Crew) (w : Worker) (q : Question) : IO (Settled ⊕ Task (Option Kept)) := do
@@ -91,17 +111,16 @@ private def settle (c : Crew) (w : Worker) (q : Question) : IO (Settled ⊕ Task
   let waited ← w.waited.get
   let no := q.denied
   if (q.glance no).clash then return .inl { q, how := .proved, note := { source := .glance } }
+  if let some said := q.askedLess no then
+    if let some a ← fromLess c w q no said then
+      return .inl { a with note.nanoseconds := (← IO.monoNanosNow) - start, note.waited := (← w.waited.get) - waited }
   let said := q.asked no
   if said.clash then return .inl { q, how := .proved, note := { source := .glance } }
   let key := key c.under said
   match ← c.store.turn key with
   | .another t => return .inr t
   | .mine promise =>
-    let (a, k, new) ← try answer c w q said (← c.store.left key) catch e =>
-      promise.resolve none
-      throw e
-    promise.resolve (some k)
-    if new then c.store.leave key k
+    let (a, _) ← fresh c w q no said key promise
     return .inl { a with note.nanoseconds := (← IO.monoNanosNow) - start, note.waited := (← w.waited.get) - waited }
 
 /-- Takes questions until none is left, and then those that others answered. -/
@@ -115,7 +134,8 @@ private def work (c : Crew) (w : Worker) (qs : Array Question) (next : IO.Ref Na
     | .inl a => done := done.push (i, a)
     | .inr t => later := later.push (i, q, t)
   for (i, q, t) in later do
-    let (a, _) ← answer c w q (q.asked q.denied) (← IO.wait t)
+    let no := q.denied
+    let (a, _) ← answer c w q no (q.asked no) (← IO.wait t)
     done := done.push (i, a)
   return done
 
