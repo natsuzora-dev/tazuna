@@ -66,6 +66,21 @@ unshown=$(sed -n 's/^  | \.[a-zA-Z]* => "\([A-Za-z]*\.[A-Za-z]*\)"$/\1/p' lean/N
   while read -r kind; do grep -q " $kind: " next/wrong/expected.txt || echo "$kind"; done)
 [ -z "$unshown" ] || { echo "No spec in next/wrong has a finding of these kinds: $unshown"; exit 1; }
 
+# Traces of format 2: what `verify` says of right ones and of each kind of wrong one, which rules one log of each
+# sample service can judge, and that long runs which the spec itself plays pass.
+# shellcheck disable=SC2046 # one word for each spec
+(cd next/gleam && gleam run -m read -- build/verify.jsonl $(cd test && printf '%s/spec\n' specs/*))
+verify=$PWD/lean/.lake/build/bin/next-verify
+(cd next/traces && "$verify" lines && "$verify" ../gleam/build/verify.jsonl rules && for spec in */; do
+  spec=${spec%/}
+  "$verify" ../gleam/build/verify.jsonl long=1000 "specs/$spec/spec" "$spec/played.jsonl"
+  files=$(find "$spec" -name '*_*.jsonl' | LC_ALL=C sort)
+  # shellcheck disable=SC2086 # one word for each file
+  [ -z "$files" ] || "$verify" ../gleam/build/verify.jsonl verify "specs/$spec/spec" $files
+done) >next/gleam/build/verify.txt
+diff next/traces/expected.txt next/gleam/build/verify.txt ||
+  { echo "What is said of a trace in next/traces changed (<: expected.txt, >: now)."; exit 1; }
+
 # The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. The two write to each other.
 (cd next/gleam && gleam run -m tries -- build/tries.jsonl)
 talk=$(mktemp -d)

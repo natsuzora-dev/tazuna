@@ -1,0 +1,14 @@
+{"format":2,"service":"appointments"}
+{"in":"command","name":"book","id":"a@","caller":{"Patient":{"id":"p@"}},"payload":{"Booking":{"patient":"p@","doctor":"d@","at":900000000000000}}}
+{"in":"command","name":"book","id":"b@","caller":{"Patient":{"id":"q@"}},"payload":{"Booking":{"patient":"q@","doctor":"d@","at":900000000000001}}}
+{"in":"command","name":"book","id":"c@","caller":{"Patient":{"id":"q@"}},"payload":{"Booking":{"patient":"q@","doctor":"d@","at":900000000000000}}}
+{"in":"clock","advance":60000}
+{"in":"sent","by":"insurer","ago":null,"messages":[{"id":"m@","topic":"replies","value":{"Pays":{"asked":{"Question":{"appointment":{"made":"id%1"},"patient":"p@"}}}}}]}
+{"in":"arrival","of":"m@"}
+{"in":"command","name":"write_remark","id":"r@","caller":{"Desk":{}},"payload":{"Remark":{"appointment":{"made":"id%1"},"text":"late"}}}
+{"in":"command","name":"set_sign","id":"s@","caller":{"Desk":{}},"payload":{"SignWish":{"doctor":"d0","sign":{"Open":{}}}}}
+{"in":"query","name":"how_many","id":"h@","caller":{"Anyone":{}},"payload":"d@"}
+{"in":"clock","advance":7200000}
+{"in":"timer","name":"insurer_was_silent","key":{"made":"id%2"}}
+{"in":"command","name":"attend","id":"t@","caller":{"Desk":{}},"payload":{"made":"id%1"}}
+{"in":"arrival","of":"m@"}

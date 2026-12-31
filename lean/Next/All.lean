@@ -42,6 +42,8 @@ import Next.Prove.Samples.Stock
 import Next.Prove.Samples.Refunds
 import Next.Syntax
 import Next.Check
+import Next.Verify
+import Next.Verify.Record
 
 /-! Every module of the engine, so that one module reaches them all: its trusted base is checked
 through this one. -/

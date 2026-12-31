@@ -1,5 +1,5 @@
 name = "tazuna"
-defaultTargets = ["Tazuna", "Next", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning", "next-prove", "next-check"]
+defaultTargets = ["Tazuna", "Next", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning", "next-prove", "next-check", "next-verify"]
 
 [leanOptions]
 autoImplicit = false
@@ -22,7 +22,7 @@ root = "Main"
 # imports Main and Trust/<root>.lean each other root, to check its trusted base.
 [[lean_lib]]
 name = "Roots"
-roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextBench", "NextProve", "NextCheck"]
+roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextBench", "NextProve", "NextCheck", "NextVerify"]
 
 # One module per developer tool's root, since two roots each declare main and so no module imports both.
 [[lean_lib]]
@@ -40,6 +40,10 @@ root = "NextProve"
 [[lean_exe]]
 name = "next-check"
 root = "NextCheck"
+
+[[lean_exe]]
+name = "next-verify"
+root = "NextVerify"
 
 [[lean_exe]]
 name = "gen-dsl"

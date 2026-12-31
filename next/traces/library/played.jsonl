@@ -1,0 +1,10 @@
+{"format":2,"service":"lending"}
+{"in":"command","name":"borrow","id":"a@","caller":{"Member":{}},"payload":{"Borrow":{"book":"b@","member":"m"}}}
+{"in":"command","name":"borrow","id":"b@","caller":{"Member":{}},"payload":{"Borrow":{"book":"c@","member":"m"}}}
+{"in":"command","name":"write_note","id":"n@","caller":{"Staff":{}},"payload":{"Note":{"book":"b@","text":"torn"}}}
+{"in":"clock","advance":86400000}
+{"in":"command","name":"give_back","id":"g@","caller":{"Member":{}},"payload":"b@"}
+{"in":"clock","advance":1123200000}
+{"in":"timer","name":"book_is_due","key":"c@"}
+{"in":"clock","advance":1000}
+{"in":"command","name":"give_back","id":"h@","caller":{"Staff":{}},"payload":"c@"}

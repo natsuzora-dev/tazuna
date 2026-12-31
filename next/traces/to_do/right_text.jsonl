@@ -1,0 +1,4 @@
+{"format":2,"service":"todo"}
+{"in":"command","name":"add","id":"\u0031","caller":{"User":{}},"payload":"caf\u00e9 \ud83c\udf75 \"\n"}
+{"out":"response","outcome":"accepted","to":"1"}
+{ "out" : "event", "value":{"Added":{"title":"café 🍵 \"\u000a","task":{"made":"\/"},"remind_at":3600000}}}

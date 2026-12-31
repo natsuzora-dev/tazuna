@@ -35,7 +35,10 @@ Questions Core Meaning Ask
 Prove  Ask Core Smt Gleam Questions
 Syntax
 Check  Syntax Core Meaning Gleam
-All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check
+Change Core
+Trace  Core Gleam
+Verify Core Meaning Change Trace
+All    Core Meaning Smt Ask Questions Prove Gleam Syntax Check Verify
 Axioms All
 '
 

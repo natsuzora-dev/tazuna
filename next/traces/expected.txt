@@ -1,0 +1,151 @@
+| Line | Other keys | It says |
+| --- | --- | --- |
+| `"in":"clock"` | `advance`: a whole number, not below 0 | So many milliseconds go by. No other line moves time. |
+| `"in":"command"` | `name`: a text, `id`: a text, `caller`: a value, `payload`: a value | A command is asked, by the name of its function. `id` names the ask, for its response. |
+| `"in":"query"` | `name`: a text, `id`: a text, `caller`: a value, `payload`: a value | A query is asked. |
+| `"in":"sent"` | `by`: a text, `ago`: a whole number, not below 0, or `null`, `messages`: an array, each item a message with `id`, `topic` and `value` | Another party has sent these messages together, `ago` milliseconds before this line; `null` where that is not known. The service does not see them yet. |
+| `"in":"arrival"` | `of`: a text | A message that a `sent` line named reaches the service. A second such line is a copy. |
+| `"in":"timer"` | `name`: a text, `key`: a value | A timer fires at the row with this key. |
+| `"out":"response"`, `"outcome":"accepted"` | `to`: a text | The command was done. |
+| `"out":"response"`, `"outcome":"resolved"` | `to`: a text, `result`: a value | The answer to a query. |
+| `"out":"response"`, `"outcome":"rejected"` | `to`: a text, `rejection`: a value | The command was refused, with the reason that the spec gives. |
+| `"out":"response"`, `"outcome":"invalid"`, `"cause":"callers"` | `to`: a text | `allows` does not let this caller ask. |
+| `"out":"response"`, `"outcome":"invalid"`, `"cause":"rules"` | `to`: a text, `rules`: an array, each item a text | These rules of `requires` do not hold of what was asked. |
+| `"out":"event"` | `value`: a value | An event of the service's own. |
+| `"out":"message"` | `topic`: a text, `value`: a value | The service sent this message. |
+specs/charge/spec orders: judged {"tag":"promise","topic":"charges","rule":"one_charge_for_an_order"}
+specs/charge/spec payments: judged {"tag":"promise","topic":"card_orders","rule":"one_card_order_for_an_order"}
+specs/charge/spec payments: judged {"tag":"promise","topic":"charge_replies","rule":"one_reply_for_a_charge"}
+specs/charge/spec payments: judged {"tag":"always","rule":"each_order_stands_as_was_told"}
+specs/charge/spec payments: judged {"tag":"always","rule":"each_order_told_of_is_known"}
+specs/charge/spec payments: judged {"tag":"always","rule":"a_charge_heard_is_answered_or_waits_in_time"}
+specs/charge/spec payments: judged {"tag":"always","rule":"a_card_reply_heard_settled_its_order"}
+specs/charge/spec payments: judged of what is logged {"tag":"deadline","rule":"each_charge_is_answered_in_ten_minutes"}
+specs/charge/spec payments: not judged {"tag":"promise","topic":"card_orders","rule":"only_what_orders_asked_for"}
+specs/charge/spec payments: not judged {"tag":"promise","topic":"charge_replies","rule":"only_what_was_asked"}
+specs/clinic/spec appointments: judged {"tag":"promise","topic":"news","rule":"ended_only_after_booked"}
+specs/clinic/spec appointments: judged {"tag":"promise","topic":"news","rule":"ends_at_most_once"}
+specs/clinic/spec appointments: judged {"tag":"promise","topic":"signs","rule":"numbers_go_up"}
+specs/clinic/spec appointments: judged {"tag":"ensures","command":"book","rule":"one_more_appointment"}
+specs/clinic/spec appointments: judged {"tag":"always","rule":"one_patient_at_a_time"}
+specs/clinic/spec appointments: judged {"tag":"always","rule":"each_appointment_stands_as_was_told"}
+specs/clinic/spec appointments: judged {"tag":"always","rule":"each_booking_told_is_known"}
+specs/clinic/spec appointments: judged {"tag":"always","rule":"no_number_told_is_above_the_count"}
+specs/clinic/spec appointments: judged {"tag":"deadline","rule":"settled_within_a_day_after_its_time"}
+specs/clinic/spec appointments: judged {"tag":"rowTooLate","timer":"insurer_was_silent"}
+specs/clinic/spec appointments: judged {"tag":"rowTooLate","timer":"time_went_by"}
+specs/clinic/spec appointments: judged {"tag":"timeStands"}
+specs/clinic/spec reminders: judged {"tag":"promise","topic":"texts","rule":"one_text_for_an_appointment"}
+specs/clinic/spec reminders: judged {"tag":"always","rule":"an_appointment_with_a_text_was_seen"}
+specs/clinic/spec reminders: judged {"tag":"always","rule":"a_missed_one_heard_is_settled"}
+specs/clinic/spec reminders: judged {"tag":"always","rule":"an_appointment_seen_is_settled"}
+specs/clinic/spec reminders: judged of what is logged {"tag":"deadline","rule":"a_missed_patient_is_texted_or_skipped_in_time"}
+specs/clinic/spec reminders: not judged {"tag":"promise","topic":"texts","rule":"only_for_a_missed_appointment"}
+specs/lease/spec leases: judged {"tag":"always","rule":"what_was_heard_is_known"}
+specs/lease/spec leases: judged {"tag":"always","rule":"what_is_known_was_heard"}
+specs/lease/spec leases: judged {"tag":"rowTooLate","timer":"lease_ran_out"}
+specs/lease/spec leases: judged {"tag":"timeStands"}
+specs/lease/spec leases: not judged {"tag":"promise","topic":"endings","rule":"no_renewed_lease_ends"}
+specs/lease/spec leases: not judged {"tag":"always","rule":"a_renewal_heard_is_over_or_ends_in_time"}
+specs/lease/spec leases: not judged {"tag":"deadline","rule":"a_silent_lease_ends_in_seven_minutes"}
+specs/ledger/spec ledger: judged {"tag":"promise","topic":"bank_orders","rule":"amounts_are_positive"}
+specs/ledger/spec ledger: judged {"tag":"always","rule":"no_balance_is_negative"}
+specs/ledger/spec ledger: judged {"tag":"always","rule":"each_transfer_moves_something"}
+specs/ledger/spec ledger: judged {"tag":"always","rule":"sizes_fit"}
+specs/ledger/spec ledger: judged {"tag":"rowTooLate","timer":"give_up"}
+specs/ledger/spec ledger: judged {"tag":"timeStands"}
+specs/library/spec lending: judged {"tag":"promise","topic":"news","rule":"returned_only_after_lent"}
+specs/library/spec lending: judged {"tag":"promise","topic":"news","rule":"once_for_each_loan"}
+specs/library/spec lending: judged {"tag":"ensures","command":"borrow","rule":"the_book_is_out"}
+specs/library/spec lending: judged {"tag":"always","rule":"a_book_that_is_out_was_told_as_lent"}
+specs/library/spec lending: judged {"tag":"always","rule":"found_overdue_means_told"}
+specs/library/spec lending: judged {"tag":"always","rule":"a_loan_told_and_not_over_is_out"}
+specs/library/spec lending: judged {"tag":"always","rule":"a_loan_is_of_one_book"}
+specs/library/spec lending: judged {"tag":"deadline","rule":"overdue_within_a_day_unless_returned"}
+specs/library/spec lending: judged {"tag":"rowTooLate","timer":"book_is_due"}
+specs/library/spec lending: judged {"tag":"timeStands"}
+specs/library/spec mail: judged {"tag":"promise","topic":"letters","rule":"one_letter_for_a_loan"}
+specs/library/spec mail: judged {"tag":"always","rule":"overdue_heard_means_a_letter"}
+specs/library/spec mail: judged {"tag":"always","rule":"a_loan_is_remembered_when_its_letter_left"}
+specs/library/spec mail: judged of what is logged {"tag":"deadline","rule":"a_letter_within_five_minutes_of_overdue"}
+specs/library/spec mail: not judged {"tag":"promise","topic":"letters","rule":"only_for_an_overdue_book"}
+specs/sign/spec branches: judged {"tag":"promise","topic":"signs","rule":"numbers_go_up"}
+specs/sign/spec branches: judged {"tag":"always","rule":"no_number_told_is_above_the_count"}
+specs/stock/spec stock: judged {"tag":"always","rule":"never_less_than_nothing"}
+specs/tasks/spec todo: judged {"tag":"ensures","command":"add","rule":"the_new_task_is_open"}
+specs/tasks/spec todo: judged {"tag":"ensures","command":"complete","rule":"the_task_is_gone"}
+specs/tasks/spec todo: judged {"tag":"always","rule":"no_title_is_empty"}
+specs/tasks/spec todo: judged {"tag":"always","rule":"an_added_task_waits_or_is_settled"}
+specs/tasks/spec todo: judged {"tag":"deadline","rule":"an_added_task_is_reminded_or_done_in_time"}
+specs/tasks/spec todo: judged {"tag":"rowTooLate","timer":"reminder_is_due"}
+specs/tasks/spec todo: judged {"tag":"timeStands"}
+specs/to_do/spec todo: judged {"tag":"ensures","command":"add","rule":"the_new_task_is_open"}
+specs/to_do/spec todo: judged {"tag":"ensures","command":"complete","rule":"the_task_is_gone"}
+specs/to_do/spec todo: judged {"tag":"always","rule":"no_title_is_empty"}
+specs/to_do/spec todo: judged {"tag":"always","rule":"an_added_task_waits_or_is_settled"}
+specs/to_do/spec todo: judged {"tag":"deadline","rule":"an_added_task_is_reminded_or_done_in_time"}
+specs/to_do/spec todo: judged {"tag":"rowTooLate","timer":"remind"}
+specs/to_do/spec todo: judged {"tag":"timeStands"}
+specs/boxes/spec, 989 lines: passed
+right_boxes.jsonl: {"kind":"Verify.passed","judged":[],"judgedOfWhatIsLogged":[],"notJudged":[],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"}]}
+wrong_box_twice.jsonl: {"kind":"Verify.differs","line":2,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"accepted","to":"1"},{"out":"event","value":{"Packed":{"box":{"new":"a"}}}},{"out":"event","value":{"Packed":{"box":{"new":"b"}}}},{"out":"event","value":{"Packed":{"box":{"new":"c"}}}},{"out":"event","value":{"Packed":{"box":{"new":"d"}}}},{"out":"event","value":{"Packed":{"box":{"new":"e"}}}},{"out":"event","value":{"Packed":{"box":{"new":"f"}}}},{"out":"event","value":{"Packed":{"box":{"new":"g"}}}},{"out":"event","value":{"Packed":{"box":{"new":"h"}}}},{"out":"event","value":{"Packed":{"box":{"new":"i"}}}},{"out":"event","value":{"Packed":{"box":{"new":"j"}}}}],"extra":[{"out":"response","outcome":"accepted","to":"1"},{"out":"event","value":{"Packed":{"box":{"made":"n0"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n1"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n2"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n2"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n4"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n5"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n6"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n7"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n8"}}}},{"out":"event","value":{"Packed":{"box":{"made":"n9"}}}}]}}
+wrong_partner.jsonl: {"kind":"Verify.differs","line":30,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"resolved","to":"7","result":{"Ok":{"0":{"TiedTo":{"0":{"made":"p4"}}}}}}],"extra":[{"out":"response","outcome":"resolved","to":"7","result":{"Ok":{"0":{"TiedTo":{"0":{"made":"p2"}}}}}}]}}
+wrong_tied_across.jsonl: {"kind":"Verify.differs","line":23,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"accepted","to":"6"},{"out":"event","value":{"Tied":{"box":{"new":"a"},"to":{"new":"b"}}}},{"out":"event","value":{"Tied":{"box":{"new":"c"},"to":{"new":"d"}}}},{"out":"event","value":{"Tied":{"box":{"new":"e"},"to":{"new":"f"}}}},{"out":"event","value":{"Tied":{"box":{"new":"g"},"to":{"new":"h"}}}},{"out":"event","value":{"Tied":{"box":{"new":"i"},"to":{"new":"j"}}}}],"extra":[{"out":"response","outcome":"accepted","to":"6"},{"out":"event","value":{"Tied":{"box":{"made":"p6"},"to":{"made":"p1"}}}},{"out":"event","value":{"Tied":{"box":{"made":"p0"},"to":{"made":"p1"}}}},{"out":"event","value":{"Tied":{"box":{"made":"p8"},"to":{"made":"p9"}}}},{"out":"event","value":{"Tied":{"box":{"made":"p4"},"to":{"made":"p5"}}}},{"out":"event","value":{"Tied":{"box":{"made":"p2"},"to":{"made":"p3"}}}}]}}
+wrong_two_in_front.jsonl: {"kind":"Verify.differs","line":18,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"rejected","to":"4","rejection":{"NotInFront":{"front":{"Some":{"0":{"made":"n6"}}}}}}],"extra":[{"out":"response","outcome":"accepted","to":"4"},{"out":"event","value":{"Opened":{"box":{"made":"n5"}}}}]}}
+specs/charge/spec, 989 lines: passed
+bad_arrival_not_sent.jsonl: {"kind":"Verify.malformed","line":3,"cause":{"tag":"arrivalNotSent","id":"c1"}}
+bad_message_twice.jsonl: {"kind":"Verify.malformed","line":9,"cause":{"tag":"idTwice","id":"c1"}}
+bad_party.jsonl: {"kind":"Verify.malformed","line":9,"cause":{"tag":"noSuch","kind":"party","name":"bank"}}
+bad_topic.jsonl: {"kind":"Verify.malformed","line":9,"cause":{"tag":"noSuch","kind":"topic that `orders` sends on","name":"card_replies"}}
+right_orders.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"charges","rule":"one_charge_for_an_order"}],"judgedOfWhatIsLogged":[],"notJudged":[],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"payments","checkedBy":null},{"tag":"keepsItsWord","party":"card_company","checkedBy":null}]}
+right_payments.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"card_orders","rule":"one_card_order_for_an_order"},{"tag":"promise","topic":"charge_replies","rule":"one_reply_for_a_charge"},{"tag":"always","rule":"each_order_stands_as_was_told"},{"tag":"always","rule":"each_order_told_of_is_known"},{"tag":"always","rule":"a_charge_heard_is_answered_or_waits_in_time"},{"tag":"always","rule":"a_card_reply_heard_settled_its_order"}],"judgedOfWhatIsLogged":[{"tag":"deadline","rule":"each_charge_is_answered_in_ten_minutes"}],"notJudged":[{"tag":"promise","topic":"card_orders","rule":"only_what_orders_asked_for"},{"tag":"promise","topic":"charge_replies","rule":"only_what_was_asked"}],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"orders","checkedBy":null},{"tag":"keepsItsWord","party":"card_company","checkedBy":null}]}
+right_payments_ago_unknown.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"card_orders","rule":"one_card_order_for_an_order"},{"tag":"promise","topic":"charge_replies","rule":"one_reply_for_a_charge"},{"tag":"always","rule":"each_order_stands_as_was_told"},{"tag":"always","rule":"each_order_told_of_is_known"},{"tag":"always","rule":"a_charge_heard_is_answered_or_waits_in_time"},{"tag":"always","rule":"a_card_reply_heard_settled_its_order"}],"judgedOfWhatIsLogged":[{"tag":"deadline","rule":"each_charge_is_answered_in_ten_minutes"}],"notJudged":[{"tag":"promise","topic":"card_orders","rule":"only_what_orders_asked_for"},{"tag":"promise","topic":"charge_replies","rule":"only_what_was_asked"}],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"orders","checkedBy":null},{"tag":"keepsItsWord","party":"card_company","checkedBy":null},{"tag":"messageNotLate","line":9,"checkedBy":null}]}
+right_payments_sent_before.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"card_orders","rule":"one_card_order_for_an_order"},{"tag":"promise","topic":"charge_replies","rule":"one_reply_for_a_charge"},{"tag":"always","rule":"each_order_stands_as_was_told"},{"tag":"always","rule":"each_order_told_of_is_known"},{"tag":"always","rule":"a_charge_heard_is_answered_or_waits_in_time"},{"tag":"always","rule":"a_card_reply_heard_settled_its_order"}],"judgedOfWhatIsLogged":[{"tag":"deadline","rule":"each_charge_is_answered_in_ten_minutes"}],"notJudged":[{"tag":"promise","topic":"card_orders","rule":"only_what_orders_asked_for"},{"tag":"promise","topic":"charge_replies","rule":"only_what_was_asked"}],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"orders","checkedBy":null},{"tag":"keepsItsWord","party":"card_company","checkedBy":null}]}
+wrong_copy_acted_on.jsonl: {"kind":"Verify.differs","line":7,"cause":{"tag":"outs","missing":[],"extra":[{"out":"event","value":{"ChargeAsked":{"order":"o1","amount":5}}},{"out":"message","topic":"card_orders","value":{"TakeMoney":{"order":"o1","amount":5}}}]}}
+wrong_late_copy_acted_on.jsonl: {"kind":"Verify.differs","line":14,"cause":{"tag":"outs","missing":[],"extra":[{"out":"message","topic":"charge_replies","value":{"Charged":{"charge":{"Charge":{"order":"o1","amount":5}}}}},{"out":"event","value":{"ChargeSettled":{"order":"o1","amount":5,"with":{"Taken":{"asked":{"TakeMoney":{"order":"o1","amount":5}},"receipt":"r1"}}}}}]}}
+wrong_message_late.jsonl: {"kind":"Verify.differs","line":8,"cause":{"tag":"late","timers":[],"messages":[{"id":"k1","latest":120999}]}}
+wrong_message_lost.jsonl: {"kind":"Verify.differs","line":10,"cause":{"tag":"late","timers":[],"messages":[{"id":"k1","latest":151000}]}}
+wrong_never_answered.jsonl: {"kind":"Verify.broken","line":10,"rules":[{"tag":"deadline","rule":"each_charge_is_answered_in_ten_minutes"}]}
+wrong_orders_swapped.jsonl: {"kind":"Verify.differs","line":12,"cause":{"tag":"outs","missing":[{"out":"event","value":{"WasPaid":{"order":{"made":"A"}}}}],"extra":[{"out":"event","value":{"WasPaid":{"order":{"made":"B"}}}}]}}
+specs/clinic/spec, 987 lines: passed
+specs/lease/spec, 989 lines: passed
+specs/library/spec, 1001 lines: passed
+right_lending.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"news","rule":"returned_only_after_lent"},{"tag":"promise","topic":"news","rule":"once_for_each_loan"},{"tag":"ensures","command":"borrow","rule":"the_book_is_out"},{"tag":"always","rule":"a_book_that_is_out_was_told_as_lent"},{"tag":"always","rule":"found_overdue_means_told"},{"tag":"always","rule":"a_loan_told_and_not_over_is_out"},{"tag":"always","rule":"a_loan_is_of_one_book"},{"tag":"deadline","rule":"overdue_within_a_day_unless_returned"},{"tag":"rowTooLate","timer":"book_is_due"},{"tag":"timeStands"}],"judgedOfWhatIsLogged":[],"notJudged":[],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"mail","checkedBy":null},{"tag":"keepsItsWord","party":"post","checkedBy":null}]}
+right_mail.jsonl: {"kind":"Verify.passed","judged":[{"tag":"promise","topic":"letters","rule":"one_letter_for_a_loan"},{"tag":"always","rule":"overdue_heard_means_a_letter"},{"tag":"always","rule":"a_loan_is_remembered_when_its_letter_left"}],"judgedOfWhatIsLogged":[{"tag":"deadline","rule":"a_letter_within_five_minutes_of_overdue"}],"notJudged":[{"tag":"promise","topic":"letters","rule":"only_for_an_overdue_book"}],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"lending","checkedBy":null},{"tag":"keepsItsWord","party":"post","checkedBy":null}]}
+wrong_turned_away.jsonl: {"kind":"Verify.differs","line":10,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"accepted","to":"4"},{"out":"event","value":{"NoteWritten":{"book":"b1","note":"torn"}}}],"extra":[{"out":"response","outcome":"invalid","cause":"callers","to":"4"}]}}
+specs/to_do/spec, 987 lines: passed
+bad_ask_twice.jsonl: {"kind":"Verify.malformed","line":6,"cause":{"tag":"idTwice","id":"1"}}
+bad_command.jsonl: {"kind":"Verify.malformed","line":2,"cause":{"tag":"noSuch","kind":"command","name":"ad"}}
+bad_empty.jsonl: {"kind":"Verify.malformed","line":1,"cause":{"tag":"nothingIn"}}
+bad_event.jsonl: {"kind":"Verify.malformed","line":3,"cause":{"tag":"value","of":"an event","why":"`Added` has 3 fields, and here stand 2"}}
+bad_format.jsonl: {"kind":"Verify.malformed","line":1,"cause":{"tag":"otherFormat","found":1,"known":2}}
+bad_half_character.jsonl: {"kind":"Verify.malformed","line":2,"cause":{"tag":"notJson","why":"half of a character stands alone in a text"}}
+bad_id_not_shown.jsonl: {"kind":"Verify.malformed","line":11,"cause":{"tag":"idNotShown","id":"t-9"}}
+bad_json.jsonl: {"kind":"Verify.malformed","line":5,"cause":{"tag":"notJson","why":"a number is not whole"}}
+bad_key_twice.jsonl: {"kind":"Verify.malformed","line":2,"cause":{"tag":"notJson","why":"an object has the key `advance` twice"}}
+bad_line.jsonl: {"kind":"Verify.malformed","line":5,"cause":{"tag":"notALine","why":"such a line has no key `by`"}}
+bad_line_break.jsonl: {"kind":"Verify.malformed","line":5,"cause":{"tag":"notJson","why":"it ends too early"}}
+bad_out_first.jsonl: {"kind":"Verify.malformed","line":2,"cause":{"tag":"outFirst"}}
+bad_payload.jsonl: {"kind":"Verify.malformed","line":2,"cause":{"tag":"value","of":"the payload","why":"a text is expected, and there stands 7"}}
+bad_service.jsonl: {"kind":"Verify.malformed","line":1,"cause":{"tag":"noSuch","kind":"service","name":"toodo"}}
+right_day.jsonl: {"kind":"Verify.passed","judged":[{"tag":"ensures","command":"add","rule":"the_new_task_is_open"},{"tag":"ensures","command":"complete","rule":"the_task_is_gone"},{"tag":"always","rule":"no_title_is_empty"},{"tag":"always","rule":"an_added_task_waits_or_is_settled"},{"tag":"deadline","rule":"an_added_task_is_reminded_or_done_in_time"},{"tag":"rowTooLate","timer":"remind"},{"tag":"timeStands"}],"judgedOfWhatIsLogged":[],"notJudged":[],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"mailer","checkedBy":null}]}
+right_text.jsonl: {"kind":"Verify.passed","judged":[{"tag":"ensures","command":"add","rule":"the_new_task_is_open"},{"tag":"ensures","command":"complete","rule":"the_task_is_gone"},{"tag":"always","rule":"no_title_is_empty"},{"tag":"always","rule":"an_added_task_waits_or_is_settled"},{"tag":"deadline","rule":"an_added_task_is_reminded_or_done_in_time"},{"tag":"rowTooLate","timer":"remind"},{"tag":"timeStands"}],"judgedOfWhatIsLogged":[],"notJudged":[],"assumes":[{"tag":"traceFaithful","checkedBy":"recorder"},{"tag":"inputsOneAtATime","checkedBy":"recorder"},{"tag":"timeOnClockLines","checkedBy":"recorder"},{"tag":"stateDurable","checkedBy":"recorder"},{"tag":"keepsItsWord","party":"mailer","checkedBy":null}]}
+wrong_answered_another.jsonl: {"kind":"Verify.differs","line":14,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"rejected","to":"5","rejection":{"NoSuchTask":{}}}],"extra":[{"out":"response","outcome":"rejected","to":"4","rejection":{"NoSuchTask":{}}}]}}
+wrong_at_another_input.jsonl: {"kind":"Verify.differs","line":20,"cause":{"tag":"outs","missing":[{"out":"message","topic":"mails","value":{"Mail":{"subject":"bread"}}}],"extra":[]}}
+wrong_doubled_event.jsonl: {"kind":"Verify.differs","line":2,"cause":{"tag":"outs","missing":[],"extra":[{"out":"event","value":{"Added":{"task":{"made":"t-7"},"title":"milk","remind_at":3600000}}}]}}
+wrong_doubled_message.jsonl: {"kind":"Verify.differs","line":20,"cause":{"tag":"outs","missing":[],"extra":[{"out":"message","topic":"mails","value":{"Mail":{"subject":"bread"}}}]}}
+wrong_id_from_outside.jsonl: {"kind":"Verify.differs","line":20,"cause":{"tag":"outs","missing":[{"out":"event","value":{"Reminded":{"task":{"made":"t-3"},"title":"bread"}}}],"extra":[{"out":"event","value":{"Reminded":{"task":"t-3","title":"bread"}}}]}}
+wrong_id_of_another.jsonl: {"kind":"Verify.differs","line":20,"cause":{"tag":"outs","missing":[{"out":"event","value":{"Reminded":{"task":{"made":"t-3"},"title":"bread"}}}],"extra":[{"out":"event","value":{"Reminded":{"task":{"made":"t-7"},"title":"bread"}}}]}}
+wrong_id_reused.jsonl: {"kind":"Verify.differs","line":6,"cause":{"tag":"outs","missing":[{"out":"event","value":{"Added":{"task":{"new":"task"},"title":"bread","remind_at":3601000}}}],"extra":[{"out":"event","value":{"Added":{"task":{"made":"t-7"},"title":"bread","remind_at":3601000}}}]}}
+wrong_let_in.jsonl: {"kind":"Verify.differs","line":9,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"invalid","cause":"rules","to":"3","rules":["title_is_not_empty"]}],"extra":[{"out":"response","outcome":"accepted","to":"3"}]}}
+wrong_no_message.jsonl: {"kind":"Verify.differs","line":20,"cause":{"tag":"outs","missing":[{"out":"message","topic":"mails","value":{"Mail":{"subject":"bread"}}}],"extra":[]}}
+wrong_no_response.jsonl: {"kind":"Verify.differs","line":2,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"accepted","to":"1"}],"extra":[]}}
+wrong_not_refused.jsonl: {"kind":"Verify.differs","line":14,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"rejected","to":"5","rejection":{"NoSuchTask":{}}}],"extra":[{"out":"response","outcome":"accepted","to":"5"}]}}
+wrong_out_after_clock.jsonl: {"kind":"Verify.differs","line":25,"cause":{"tag":"outs","missing":[],"extra":[{"out":"message","topic":"mails","value":{"Mail":{"subject":"bread"}}}]}}
+wrong_refusal.jsonl: {"kind":"Verify.differs","line":11,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"accepted","to":"4"},{"out":"event","value":{"Completed":{"task":{"made":"t-7"}}}}],"extra":[{"out":"response","outcome":"rejected","to":"4","rejection":{"NoSuchTask":{}}}]}}
+wrong_result.jsonl: {"kind":"Verify.differs","line":23,"cause":{"tag":"outs","missing":[{"out":"response","outcome":"resolved","to":"7","result":1}],"extra":[{"out":"response","outcome":"resolved","to":"7","result":0}]}}
+wrong_time_in_value.jsonl: {"kind":"Verify.differs","line":6,"cause":{"tag":"outs","missing":[{"out":"event","value":{"Added":{"task":{"new":"task"},"title":"bread","remind_at":3601000}}}],"extra":[{"out":"event","value":{"Added":{"task":{"made":"t-3"},"title":"bread","remind_at":3600000}}}]}}
+wrong_timer_too_early.jsonl: {"kind":"Verify.differs","line":19,"cause":{"tag":"timerNotDue","due":3601000}}
+wrong_timer_too_late.jsonl: {"kind":"Verify.differs","line":19,"cause":{"tag":"late","timers":[{"name":"remind","key":{"made":"t-3"},"latest":3661000}],"messages":[]}}
+wrong_timer_twice.jsonl: {"kind":"Verify.differs","line":23,"cause":{"tag":"timerNotDue","due":null}}
+wrong_value.jsonl: {"kind":"Verify.differs","line":6,"cause":{"tag":"outs","missing":[{"out":"event","value":{"Added":{"task":{"new":"task"},"title":"bread","remind_at":3601000}}}],"extra":[{"out":"event","value":{"Added":{"task":{"made":"t-3"},"title":"Bread","remind_at":3601000}}}]}}

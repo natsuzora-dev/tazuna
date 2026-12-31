@@ -1,0 +1,10 @@
+{"format":2,"service":"payments"}
+{"in":"sent","by":"orders","ago":0,"messages":[{"id":"c1","topic":"charges","value":{"Charge":{"order":"o1","amount":5}}}]}
+{"in":"clock","advance":1000}
+{"in":"arrival","of":"c1"}
+{"out":"event","value":{"ChargeAsked":{"order":"o1","amount":5}}}
+{"out":"message","topic":"card_orders","value":{"TakeMoney":{"order":"o1","amount":5}}}
+{"in":"arrival","of":"c1"}
+{"in":"clock","advance":120000}
+{"in":"clock","advance":300000}
+{"in":"clock","advance":300000}

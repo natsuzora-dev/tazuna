@@ -1,0 +1,15 @@
+{"format":2,"service":"payments"}
+{"in":"sent","by":"orders","ago":0,"messages":[{"id":"c1","topic":"charges","value":{"Charge":{"order":"o1","amount":5}}}]}
+{"in":"clock","advance":1000}
+{"in":"arrival","of":"c1"}
+{"out":"event","value":{"ChargeAsked":{"order":"o1","amount":5}}}
+{"out":"message","topic":"card_orders","value":{"TakeMoney":{"order":"o1","amount":5}}}
+{"in":"arrival","of":"c1"}
+{"in":"clock","advance":120000}
+{"in":"sent","by":"bank","ago":30000,"messages":[{"id":"k1","topic":"card_replies","value":{"Taken":{"asked":{"TakeMoney":{"order":"o1","amount":5}},"receipt":"r1"}}}]}
+{"in":"arrival","of":"k1"}
+{"out":"message","topic":"charge_replies","value":{"Charged":{"charge":{"Charge":{"order":"o1","amount":5}}}}}
+{"out":"event","value":{"ChargeSettled":{"order":"o1","amount":5,"with":{"Taken":{"asked":{"TakeMoney":{"order":"o1","amount":5}},"receipt":"r1"}}}}}
+{"in":"arrival","of":"c1"}
+{"in":"arrival","of":"k1"}
+{"in":"clock","advance":1200000}

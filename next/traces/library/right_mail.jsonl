@@ -1,0 +1,9 @@
+{"format":2,"service":"mail"}
+{"in":"sent","by":"lending","ago":0,"messages":[{"id":"n1","topic":"news","value":{"BookLent":{"loan":"L","book":"b","member":"m"}}}]}
+{"in":"arrival","of":"n1"}
+{"in":"clock","advance":86400000}
+{"in":"sent","by":"lending","ago":0,"messages":[{"id":"n2","topic":"news","value":{"BookOverdue":{"loan":"L","book":"b","member":"m"}}}]}
+{"in":"arrival","of":"n2"}
+{"out":"message","topic":"letters","value":{"Letter":{"loan":"L","book":"b","member":"m"}}}
+{"out":"event","value":{"LetterNeeded":{"loan":"L","book":"b","member":"m"}}}
+{"in":"arrival","of":"n2"}

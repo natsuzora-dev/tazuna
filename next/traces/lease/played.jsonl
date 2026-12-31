@@ -1,0 +1,10 @@
+{"format":2,"service":"leases"}
+{"in":"sent","by":"devices","ago":0,"messages":[{"id":"a@","topic":"renewals","value":{"Renewal":{"lease":"l@","number":1}}},{"id":"b@","topic":"renewals","value":{"Renewal":{"lease":"shared","number":@}}}]}
+{"in":"arrival","of":"a@"}
+{"in":"clock","advance":30000}
+{"in":"arrival","of":"b@"}
+{"in":"clock","advance":30000}
+{"in":"arrival","of":"a@"}
+{"in":"clock","advance":240000}
+{"in":"timer","name":"lease_ran_out","key":"l@"}
+{"in":"clock","advance":1000}

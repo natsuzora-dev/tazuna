@@ -1,0 +1,9 @@
+{"format":2,"service":"todo"}
+{"in":"command","name":"add","id":"a@","caller":{"User":{}},"payload":"milk @"}
+{"in":"clock","advance":1000}
+{"in":"command","name":"add","id":"b@","caller":{"User":{}},"payload":"bread"}
+{"in":"clock","advance":1000}
+{"in":"command","name":"complete","id":"c@","caller":{"User":{}},"payload":{"made":"id%1"}}
+{"in":"clock","advance":3599001}
+{"in":"timer","name":"remind","key":{"made":"id%2"}}
+{"in":"query","name":"open_tasks","id":"q@","caller":{"User":{}},"payload":null}

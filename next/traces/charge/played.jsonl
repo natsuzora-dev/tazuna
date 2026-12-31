@@ -1,0 +1,10 @@
+{"format":2,"service":"payments"}
+{"in":"sent","by":"orders","ago":0,"messages":[{"id":"m@","topic":"charges","value":{"Charge":{"order":"o@","amount":5}}}]}
+{"in":"clock","advance":1000}
+{"in":"arrival","of":"m@"}
+{"in":"clock","advance":2000}
+{"in":"sent","by":"card_company","ago":1000,"messages":[{"id":"r@","topic":"card_replies","value":{"Taken":{"asked":{"TakeMoney":{"order":"o@","amount":5}},"receipt":"x"}}}]}
+{"in":"arrival","of":"r@"}
+{"in":"arrival","of":"m@"}
+{"in":"arrival","of":"r@"}
+{"in":"clock","advance":600000}
