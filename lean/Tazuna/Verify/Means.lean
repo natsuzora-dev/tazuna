@@ -3,9 +3,9 @@ import Tazuna.Trace.Plan
 import Tazuna.Trace.Value
 import Tazuna.Meaning
 
-/-! What the lines of a trace say, once it is known which id of the spec each name is: an `in` line is a
-turn of a run, and the `out` lines after it are what the spec does in that turn. `verify` and what is
-proved of it both speak of this. -/
+/-! What the lines of a trace say, once it is known which id of the spec each name is: an `in` line is a turn of a run,
+and the `out` lines after it are what the spec does in that turn. `verify` and what is proved of it both speak of
+this. -/
 
 namespace Tazuna.Verify
 
@@ -13,27 +13,21 @@ open Tazuna.Core Tazuna.Trace Tazuna.Meaning
 
 variable {ts : Topics}
 
-/-! ## What is wrong with a line -/
-
 /-- The line does not speak of this service, or of what was there before it. Nothing has to be run to see it. -/
 inductive Bad where
   | notJson (why : String)
   | notALine (why : String)
   | otherFormat (found : Nat)
-  /-- The spec has no service of this name. -/
   | noService (name : String)
   | order (why : BadOrder)
   /-- What is named so is none of these: a command of the service, a topic that a party sends on. -/
   | noSuch (kind name : String)
   | value (of_ why : String)
-  /-- No `out` line has shown an id of this name yet. -/
   | notMade (name : String)
 
 def Bad.of (what : String) : Unread → Bad
   | .form why => .value what why
   | .notMade name => .notMade name
-
-/-! ## What has to come out -/
 
 inductive Want where
   | accepted
@@ -54,7 +48,6 @@ def isVal (t : Ty) (v : Val) (j : Json) : Bool := match readVal made t j with
   | .ok w => Val.eqvAt t v w
   | .error _ => false
 
-/-- These are the same values, in any order. -/
 def areVals (t : Ty) (vs : List Val) (js : List Json) : Bool := match mapOk (readVal made t) js with
   | .ok ws => Val.eqvAt (.bag t) (.bag vs) (.bag ws)
   | .error _ => false
@@ -82,8 +75,6 @@ def answers {event : Ty} (e : Expected ts event) (outs : List OutLine) : Bool :=
   (List.finRange ts.length).all fun t => areVals made (ts.message t)
     ((e.messages.filter (·.1 == t)).map (·.2)) (((messagesOf outs).filter (·.1 == (ts.get t).name)).map (·.2))
 
-/-! ## What an `in` line asks -/
-
 def place? {α : Type} (name : α → String) (l : List α) (n : String) : Option (Fin l.length) :=
   (List.finRange l.length).find? fun i => name (l.get i) == n
 
@@ -97,17 +88,14 @@ def readSent (m : Sent) : Except Bad (ts.One × Val) :=
   (named "topic of this spec" m.topic (place? Topic.name ts m.topic)).bind fun t =>
     (readAt made s!"message `{m.id}`" (ts.message t) m.value).map fun v => (t, v)
 
-/-- Which sent message a trace speaks of by this id. -/
 abbrev Seen (ts : Topics) := Std.HashMap String (Key ts)
 
-/-- An ask that is turned away: by its caller, or by the rules that do not hold. -/
 def turnedAway {caller payload : Ty} (allows : Term [.ask caller payload] .bool) (rules : List (Rule [payload]))
     (who what : Val) : Want :=
   if holds allows (.con 0 [who, what], ()) then .badPayload (fail rules (what, ())) else .badCaller
 
 variable {made}
 
-/-- What comes out of an act. `id` is that of the ask. -/
 def actOuts {s : Service ts} (v : View ts) (a : Act s) (id : String) : Expected ts s.event where
   reply := match a with
     | .command c _ => some (id, match a.outcome v with
@@ -119,8 +107,8 @@ def actOuts {s : Service ts} (v : View ts) (a : Act s) (id : String) : Expected 
 
 variable (made) {s : Service ts} {others : List (Party ts)}
 
-/-- **What an `in` line asks of the spec** in this state, and what has to come out. No turn is taken by a
-query, nor by an ask that the service does not let in. -/
+/-- **What an `in` line asks of the spec** in this state, and what has to come out. No turn is taken by a query, nor by
+an ask that the service does not let in. -/
 def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : View ts) :
     InLine → Except Bad (Option (Turn s others) × Expected ts s.event)
   | .clock n => .ok (some (.wait n), {})
@@ -154,14 +142,13 @@ def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : Vi
             | some r => .resolved s.queries[q].answer r
             | none => turnedAway s.queries[q].allows s.queries[q].requires who what) })
 
-/-- The messages that a `sent` line names, once they have been sent. -/
 def seeing (seen : Seen ts) (v : View ts) : InLine → Turn s others → Seen ts
   | .sent _ _ ms, .other _ vs =>
       ((ms.zip vs).zipIdx).foldl (fun seen ((m, (t, _)), nth) => seen.insert m.id (t, v.step, nth)) seen
   | _, _ => seen
 
-/-- **The trace tells of this run**: each `in` line asks for the turn that the run takes next, the turn can
-happen then, and the `out` lines are what the spec does in it. -/
+/-- **The trace tells of this run**: each `in` line asks for the turn that the run takes next, the turn can happen then,
+and the `out` lines are what the spec does in it. -/
 def Tells (seen : Seen ts) (v : View ts) : List Item → List (Turn s others) → Prop
   | [], turns => turns = []
   | i :: is, turns => ∃ turn expected, meansOf made s others seen v i.what = .ok (turn, expected) ∧
@@ -170,8 +157,6 @@ def Tells (seen : Seen ts) (v : View ts) : List Item → List (Turn s others) �
       | none => Tells seen v is turns
       | some t => ∃ rest after, turns = t :: rest ∧ t.play v = some after ∧
           Tells (seeing seen v i.what t) after.view is rest
-
-/-! ## More names change nothing of what is read -/
 
 variable {f g : String → Option Ident}
 

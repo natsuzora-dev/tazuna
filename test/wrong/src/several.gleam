@@ -1,7 +1,3 @@
-//// Several mistakes in one spec, all told at once: a `let assert` in a helper
-//// that an input and a rule call, a rule without a name, a delay below nothing,
-//// and a list of events of any length.
-
 import base.{type Always, type Data, type Event, type In, Counted}
 import gleam/list
 import tazuna.{type Ask, type Id, type OwnPast, AtMost}

@@ -1,5 +1,3 @@
-//// Inventory's commands, with what they are asked and why they refuse.
-
 import shop/inventory/state.{
   type Data, type Event, BinAssigned, DamageWrittenOff, Ordered,
   ProductRestocked, ReorderCancelled, ReorderPlaced, ReorderPolicySet,
@@ -49,11 +47,8 @@ pub type ReorderReceipt {
 
 pub const max_reorder_units: Int = 1000
 
-/// The supplier an automatic reorder goes to.
 pub const preferred_supplier: String = "preferred"
 
-/// The event, which SKUs it takes the last unit of or puts units back of,
-/// and what follows.
 pub fn with_shelves(
   data: Data,
   event: Event,
@@ -87,8 +82,6 @@ pub fn nothing_more(_after: Data) -> List(Event) {
   []
 }
 
-/// Reorders a SKU that fell to its reorder point, unless a reorder of it is
-/// already on its way.
 fn reorder_if_low(data: Data, sku: String, step: Step) -> List(Event) {
   let on_its_way =
     table.any(data.reorders, satisfying: fn(_reorder, found) {

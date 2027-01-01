@@ -1,4 +1,3 @@
--- A function that no list names: what is not known to be harmless is refused.
 import Tazuna.Trust
 import Lake.Util.IO
 

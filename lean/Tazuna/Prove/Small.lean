@@ -2,18 +2,15 @@ import Tazuna.Plain.Name
 import Tazuna.Plain.Small
 import Tazuna.Prove.Rounds
 
-/-! A state that a solver found, made small enough to read. What it needs not is left out: rows, past messages,
-copies. Its numbers are made small, its time starts near 0, and its ids are named by what they stand for. Each try
-is run, and kept where all that is given still holds and the goal still does not. The solver is not asked. -/
+/-! A state that a solver found, made small enough to read. What it needs not is left out: rows, past messages, copies.
+Its numbers are made small, its time starts near 0, and its ids are named by what they stand for. Each try is run, and
+kept where all that is given still holds and the goal still does not. The solver is not asked. -/
 
 namespace Tazuna.Prove
 
 open Tazuna.Core Tazuna.Ask Tazuna.Plain
 
-/-- A state that breaks the question. -/
 def BreakingState (us : Unknowns) (breaks : Env Run us.tys → Bool) := { e : Env Run us.tys // Breaks us breaks e }
-
-/-! ## Changes to a state -/
 
 private def mapState (f : String → Ty → Val → Val) : (us : Unknowns) → Env Run us.tys → Env Run us.tys
   | [], e => e
@@ -28,7 +25,6 @@ private def oneOf (f : Ty → Val → List Val) : (us : Unknowns) → Env Run us
   | [], _ => []
   | (_, t) :: us, e => (f t e.1).map (·, e.2) ++ (oneOf f us e.2).map (e.1, ·)
 
-/-- Each atom that `f` finds another value for, wherever it stands. -/
 private def changed (us : Unknowns) (e : Env Run us.tys) (f : Atom → Val → Val) : Env Run us.tys :=
   mapState (fun n => mapAtoms (fun _ => f) n) us e
 
@@ -52,7 +48,6 @@ end
 
 mutual
 
-/-- Without the items that name this id. -/
 private def without (i : Ident) : Val → Val
   | .con k xs => .con k (withoutIn i xs)
   | .lst xs => .lst (fewer i xs)
@@ -70,7 +65,6 @@ private def fewer (i : Ident) : List Val → List Val
 
 end
 
-/-- Every sent message, wherever it stands. -/
 private def mapEntries (f : Val → Val) : String → Ty → Val → Val
   | "entry", _, v => f v
   | "sent", _, sent => inSent sent
@@ -88,18 +82,15 @@ private def bagsIn : Option Val → List (List Val)
   | some (.con _ bags) => bags.map (·.items)
   | _ => []
 
-/-- The bags of what was sent, one for each topic. -/
 def bagsOf (us : Unknowns) (e : Env Run us.tys) : List (List Val) :=
   bagsIn ((unknown "sent" us e).or ((unknown "state" us e).bind fun | .con _ [_, sent, _] => some sent | _ => none))
 
-/-- The bags of what a party says now. -/
 def saidOf (us : Unknowns) (e : Env Run us.tys) : List (List Val) := bagsIn (unknown "said" us e)
 
 private def sorted (xs : List Int) : List Int := (xs.eraseDups).mergeSort fun a b => a ≤ b
 
 private def rank (xs : List Int) (x : Int) : Int := (xs.findIdx (· == x) : Nat)
 
-/-- The steps and the places in them counted from `least` on. The ids of this step are made of its number. -/
 private def counted (least : Int) (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
   let entries := (bagsOf us e ++ saidOf us e).flatten
   let place : Val → Option (Int × Int) := fun | .con _ [_, _, .n s, .n i, _] => some (s, i) | _ => none
@@ -126,7 +117,7 @@ private def mapInstants (f : Int → Int) (us : Unknowns) (e : Env Run us.tys) :
 private def mapNamed (f : String → Ident → Ident) (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
   mapState (renamed f) us e
 
-/-- Each id from outside with its words: those that say most of it first. In a message it has a label, in the data it
+/-- Each id from outside with its words, those that say most of it first. In a message it has a label, in the data it
 may be a key. -/
 def calledIn (us : Unknowns) (e : Env Run us.tys) : List (Int × String) :=
   let all := partsOf (fun name t v => match name, t, v with
@@ -146,8 +137,6 @@ private def split (us : Unknowns) (e : Env Run us.tys) : List (Env Run us.tys) :
         mapNamed (fun w i => if i == .outside n && (w == word || others.contains w)
           then .outside (2000000 + 1000 * (k : Int) + (j : Int)) else i) us e
 
-/-! ## The tries -/
-
 private abbrev Tries (us : Unknowns) := Env Run us.tys → List (Env Run us.tys)
 
 /-- All that names an id goes at once, since most rules want a row and the message about it together. -/
@@ -155,7 +144,6 @@ private def dropped (us : Unknowns) : Tries us := fun e =>
   (((calledIn us e).map (·.1)).eraseDups.map fun n => mapState (fun _ _ => without (.outside n)) us e) ++
     oneOf (smaller fun _ _ => []) us e
 
-/-- Two of one word that need not be two are one. -/
 private def merged (us : Unknowns) : Tries us := fun e =>
   let ids := (calledIn us e).eraseDups
   ids.zipIdx.flatMap fun ((n, word), k) => (ids.take k).filterMap fun (m, word') =>
@@ -163,7 +151,6 @@ private def merged (us : Unknowns) : Tries us := fun e =>
       some (mapNamed (fun _ i => if i == .outside n then .outside m else i) us e)
     else none
 
-/-- Time from near 0 on, fewer times, and rounder spans between those that stand in the state. -/
 private def nearZero (us : Unknowns) : Tries us := fun e => match instants us e with
   | [] => []
   | first :: rest =>
@@ -174,7 +161,6 @@ private def nearZero (us : Unknowns) : Tries us := fun e => match instants us e 
       pairs.flatMap fun (a, b) => (plainer (b - a)).filterMap fun span =>
         if 0 ≤ span then some (mapInstants (fun i => if i < b then i else i - (b - a) + span) us e) else none
 
-/-- Texts that a person can tell apart, where they have to be. -/
 private def plainStr (s : Gleam.Str) : List Val :=
   let all := [str! "a", str! "b", str! "c", str! "d"]
   if s.1 == "" then [] else (all.takeWhile (·.1 != s.1)).map .s
@@ -200,12 +186,10 @@ variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
 
 private def tried (e : Env Run us.tys) : Option (BreakingState us breaks) := (breaks? us breaks e).map fun h => ⟨e, h.down⟩
 
-/-- The first of these that still breaks it. -/
 private def step (tries : Tries us) (e : BreakingState us breaks) : Option (BreakingState us breaks) := (tries e.1).findSome? tried
 
 private def orSame (f : Env Run us.tys → Env Run us.tys) (e : BreakingState us breaks) : BreakingState us breaks := (tried (f e.1)).elim e id
 
-/-- As long as there is one, and whether there was. -/
 private def often (tries : Tries us) : Nat → BreakingState us breaks → BreakingState us breaks × Bool
   | 0, e => (e, false)
   | n + 1, e => (step tries e).elim (e, false) fun e => ((often tries n e).1, true)
@@ -220,7 +204,7 @@ private def fromOutside (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
       | none => .made n l
     | i => i) us e
 
-/-- The state as small as these tries make it. Their number is bounded by how much there is in it. -/
+/-- The number of tries is bounded by how much there is in the state. -/
 def small (e : BreakingState us breaks) : BreakingState us breaks := Id.run do
   let counting : Int := 1000000000
   let mut e := orSame (counted counting us) (orSame (fromOutside us) e)

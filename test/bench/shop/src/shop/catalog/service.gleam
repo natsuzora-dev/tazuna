@@ -1,6 +1,3 @@
-//// The catalog: the products the shop sells, their prices, and day-long
-//// sales. Staff edit it, and everyone reads prices from it.
-
 import gleam/option.{type Option, None, Some}
 import shop/catalog.{type PriceChanged, PriceChanged}
 import shop/shared.{type Caller, Customer, Staff, refuse}
@@ -14,7 +11,6 @@ import tazuna/instant.{type Instant}
 import tazuna/string
 import tazuna/table.{type Table}
 
-/// Products by SKU, and the sales by SKU.
 pub type Data {
   Data(products: Table(String, Product), sales: Table(String, Sale))
 }
@@ -23,7 +19,6 @@ pub type Product {
   Product(name: String, price: Int, active: Bool)
 }
 
-/// The percentage off, and when it ends.
 pub type Sale {
   Sale(percent: Int, ends: Instant)
 }
@@ -94,8 +89,6 @@ fn update(data: Data, sku: String, with: fn(Product) -> Product) -> Data {
     Error(Nil) -> data
   }
 }
-
-// Inputs
 
 pub type NewProduct {
   NewProduct(sku: String, name: String, price: Int)
@@ -254,7 +247,6 @@ fn end_sale() -> Input(Data, Event) {
   )
 }
 
-/// The price a customer pays today, in cents, for a product still sold.
 fn price_of() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Customer || ask.who == Staff },
@@ -269,8 +261,6 @@ fn price_of() -> Input(Data, Event) {
     },
   )
 }
-
-// Outputs
 
 fn tell_prices() -> Output(Data, Event) {
   tazuna.send(
@@ -292,8 +282,6 @@ fn every_price_told_is_positive() -> Rule(
 ) {
   tazuna.rule(fn(told: PriceChanged, _sent_at, _past) { told.price > 0 })
 }
-
-// Always
 
 fn every_price_is_positive() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
@@ -365,8 +353,6 @@ fn has_ended(own: OwnPast(Event), sku: String, ends: Instant) -> Bool {
     event.message == SaleEnded(sku:, ends:)
   })
 }
-
-// Deadlines
 
 fn a_sale_ends_within_a_day() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(

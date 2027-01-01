@@ -1,6 +1,3 @@
-//// Charges a customer when orders asks. It asks the card company first, so
-//// its own answer leaves later.
-
 import gleam/option.{Some}
 import specs/charge/topics.{
   type CardReply, type Charge, type ChargeReply, type TakeMoney, Charge, Charged,
@@ -58,8 +55,6 @@ fn apply(data: Data, event: Event) -> Data {
   }
 }
 
-// Inputs
-
 fn hear_charge() -> Input(Data, Event) {
   tazuna.on_message(
     from: topics.charges(),
@@ -87,8 +82,6 @@ fn hear_card() -> Input(Data, Event) {
     },
   )
 }
-
-// Outputs
 
 fn ask_card() -> Output(Data, Event) {
   tazuna.send(
@@ -154,8 +147,6 @@ fn one_reply_for_a_charge() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
     )
   })
 }
-
-// Always
 
 fn each_order_stands_as_was_told() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
@@ -223,8 +214,6 @@ fn was_answered(past: Past, order: Id) -> Bool {
     sent.message.charge.order == order
   })
 }
-
-// Deadlines
 
 fn each_charge_is_answered_in_ten_minutes() -> Deadline(Past) {
   tazuna.deadline(

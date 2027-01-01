@@ -18,7 +18,6 @@ prove=$(readme_command 'gleam run -m tazuna -- prove todo_spec .*')
 sh -ec "$prove" >"$out/prove.jsonl" || { cat "$out/prove.jsonl"; exit 1; }
 examples=$(readme_command 'gleam run -m tazuna -- verify todo_spec examples/[a-z-]*')
 sh -ec "$examples" >"$out/examples.jsonl" || { cat "$out/examples.jsonl"; exit 1; }
-# The runs show every output kind that explore reaches, so verify judges an implementation of the todo on each.
 generate=$(readme_command 'gleam run -m tazuna -- generate todo_spec .*')
 sh -ec "$generate" >"$out/generate.jsonl" || { cat "$out/generate.jsonl"; exit 1; }
 sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/explore.jsonl" >"$out/reached"
@@ -26,7 +25,6 @@ sed -n 's/.*"kind":"Target.reached".*"target":\({[^}]*}\).*/\1/p' "$out/explore.
 while IFS= read -r output; do
   grep -F "$output" "$out/generate.jsonl" >/dev/null || { echo "The runs of generate do not show $output"; exit 1; }
 done <"$out/reached"
-# The README's break of the spec. explore writes the run it finds among the examples, which are put back after it.
 explore=$(readme_command 'gleam run -m tazuna -- explore todo_spec .*')
 rm -rf "$out/generated" && cp -R examples/generated "$out/generated"
 "$root/scripts/check-breaks" ../README.md spec 1 "$out" sh -c "code=0
@@ -34,7 +32,6 @@ $explore || code=\$?
 cat examples/generated/todo/properties/*.jsonl
 rm -rf examples/generated && cp -R '$out/generated' examples/generated
 exit \$code"
-# The README's replay and verify steps, which its break runs again.
 replay=$(readme_command 'node ../web/replay.mjs examples/generated/todo .*')
 replay_runs=$(readme_command 'node ../web/replay.mjs examples/generated_runs/todo .*')
 verify=$(readme_command 'gleam run -m tazuna -- verify todo_spec traces')

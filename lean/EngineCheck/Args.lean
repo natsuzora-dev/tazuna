@@ -1,14 +1,14 @@
 import Tazuna.Linter
 
-/-! What a part of `engine-check` was asked for. A word that it does not know is an error, and so is a part of a name
-that no spec has: else a check that is misspelt checks nothing and passes. -/
+/-! A word that it does not know is an error, and so is a part of a name that no spec has: otherwise a misspelt check
+would check nothing and pass. -/
 
 namespace EngineCheck
 
 structure Args where
   flags : List String := []
   options : List (String × String) := []
-  /-- parts of the names of the specs that are meant, and all are meant where there is none -/
+  /-- empty is all -/
   parts : List String := []
 
 def Args.read (flags options args : List String) : IO Args :=
@@ -28,7 +28,6 @@ def Args.number (a : Args) (name : String) (usual : Nat) : IO Nat := match a.opt
     | some n => return n
     | none => throw (.userError s!"{name}={value} is no number")
 
-/-- Those with one of the parts in their names. -/
 def Args.meant {α : Type} (a : Args) (name : α → String) (all : List α) : IO (List α) := do
   let has (x : α) (part : String) : Bool := ((name x).splitOn part).length > 1
   for part in a.parts do

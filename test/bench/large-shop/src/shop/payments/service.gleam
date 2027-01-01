@@ -1,6 +1,3 @@
-//// Payments: charges customers at the payment gateway, refunds them, and
-//// answers their disputes.
-
 import gleam/option.{type Option, None, Some}
 import shop/orders.{
   type AfterSaleEvent, type OrderEvent, OrderWithdrawn, PaymentDue, RefundDue,
@@ -110,7 +107,6 @@ fn hear_order() -> Input(Data, Event) {
   )
 }
 
-/// Refunds what is left of a cancelled order's charge.
 fn refund_if_cancelled(order: Id, payment: Payment) -> List(Event) {
   case payment.status, payment.cancelled {
     Captured(transaction:), True -> {
@@ -121,8 +117,6 @@ fn refund_if_cancelled(order: Id, payment: Payment) -> List(Event) {
   }
 }
 
-/// The event, and the refund that is due once it leaves a cancelled order
-/// with its money.
 fn then_refund(data: Data, order: Id, event: Event) -> List(Event) {
   case table.get(state.apply(data, event).payments, order) {
     Ok(after) -> [event, ..refund_if_cancelled(order, after)]
@@ -130,7 +124,6 @@ fn then_refund(data: Data, order: Id, event: Event) -> List(Event) {
   }
 }
 
-/// Refunds part of a charge, for a partial refund or a return.
 fn hear_after_sale() -> Input(Data, Event) {
   tazuna.on_message(
     from: orders.after_sale_events(),
@@ -262,7 +255,6 @@ fn charge_is_not_answered() -> Input(Data, Event) {
   )
 }
 
-/// Concedes a dispute nobody answered in time.
 fn dispute_is_not_answered() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.disputes },

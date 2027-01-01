@@ -1,6 +1,3 @@
-//// Orders' commands from placing on: cancellations, returns, refunds and
-//// coupons. `checkout.gleam` holds the checkout's commands.
-
 import shop/orders/state.{
   type Data, type Event, type ReturnReason, type ReturnRequest, ByCustomer,
   ByShop, ConfirmationResent, Coupon, CouponCreated, CouponDeactivated,
@@ -218,8 +215,6 @@ pub fn reject_return() -> Input(Data, Event) {
   )
 }
 
-/// Staff refund part of a paid order, as a goodwill gesture or for a
-/// missing item.
 pub fn refund_order() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Staff },

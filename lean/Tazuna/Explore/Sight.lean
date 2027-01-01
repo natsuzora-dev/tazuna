@@ -1,15 +1,15 @@
 import Tazuna.Meaning.Judge
 
-/-! What is new about a state. A state is seen at places: a field of the data, a field of the rows of a table, a
-part of that. At each stands what is there: a value, or how many items there are of one form. `explore` keeps
-a state in which it sees something for the first time, and goes on from there. States are not told apart as a
-whole: things that have nothing to do with each other would multiply. -/
+/-! What is new about a state. A state is seen at places: a field of the data, a field of the rows of a table, a part of
+that. At each stands what is there: a value, or how many items there are of one form. `explore` keeps a state in which
+it sees something for the first time, and goes on from there. States are not told apart as a whole: things that have
+nothing to do with each other would multiply. -/
 
 namespace Tazuna.Explore
 
 open Tazuna.Core Tazuna.Meaning
 
-/-- What is there, and where. Both are hashes: two of one hash count as one, which can only lose a run. -/
+/-- Both are hashes: two of one hash count as one, which can only lose a run. -/
 structure Sight where
   place : UInt64
   is : UInt64
@@ -38,7 +38,6 @@ private def atom (written : Array Int) (now : Int) : Atom → Val → UInt64
 
 mutual
 
-/-- The form of a value: its constructors, and its numbers by their size. -/
 private def form (written : Array Int) (h : UInt64) : Ty → Val → UInt64
   | .atom .bool, .b x => tag h (if x then 1 else 0)
   | .data _ cs, .con k xs => formCtor written (tag h k) cs k xs
@@ -60,13 +59,11 @@ private def formFields (written : Array Int) (h : UInt64) : Fields → List Val 
 
 end
 
-/-- Each of these with how often it is there. -/
 private def counted (place : UInt64) (forms : List UInt64) (acc : Array Sight) : Array Sight :=
   forms.eraseDups.foldl (fun acc f => acc.push ⟨place, tag f (forms.count f)⟩) acc
 
 mutual
 
-/-- All that is seen of a value that stands at this place. The items of a collection share one. -/
 private def seen (written : Array Int) (now : Int) (place : UInt64) (acc : Array Sight) : Ty → Val → Array Sight
   | .atom a, v => acc.push ⟨place, atom written now a v⟩
   | .data _ cs, .con k xs => seenCtor written now (tag place k) acc cs k xs
@@ -93,7 +90,6 @@ end
 
 variable {ts : Topics}
 
-/-- The constructor, where there is one. -/
 def ctorOf : Val → Nat
   | .con k _ => k
   | _ => 0
@@ -110,7 +106,6 @@ private def nearing (s : Service ts) (v : View ts) : List Sight :=
     s.ownDeadlines.zipIdx.flatMap fun ((d : OwnDeadline ts s.event), i) => (v.about d.after).filterMap fun (e : Timed) =>
       near (2 * i + 1) e (dueTime d.due e) fun _ => holds d.done (e.message, own.get, ())
 
-/-- All that is seen of a state. -/
 def sights (written : Array Int) (s : Service ts) (v : View ts) : Array Sight :=
   seen written v.now 11 ((nearing s v).toArray.push ⟨12, form written 0 s.data v.data⟩) s.data v.data
 

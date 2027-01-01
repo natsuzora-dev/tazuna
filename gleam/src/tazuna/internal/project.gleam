@@ -1,13 +1,9 @@
-//// Where the modules of a Gleam project are.
-
 import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/syntax.{type Source, Source}
 
-/// Finds a module in the project in the current directory: among the author's,
-/// in these directories, or in a package that it depends on.
 pub fn find(own: List(String)) -> fn(String) -> Result(Source, Nil) {
   let packages = list.append(beside(), fetched())
   fn(module) {

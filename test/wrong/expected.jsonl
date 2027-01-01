@@ -1,5 +1,5 @@
 == alike_names
-{"kind":"Illegal.duplicateName","file":"alike_names.gleam","line":13,"column":5,"message":"Two of the events of `payments` are `PaidOut` and `Paidout`, which differ only in capital letters. `explore` keeps a file for each, and some disks take the two names for one. Rename one of them."}
+{"kind":"Illegal.duplicateName","file":"alike_names.gleam","line":11,"column":5,"message":"Two of the events of `payments` are `PaidOut` and `Paidout`, which differ only in capital letters. `explore` keeps a file for each, and some disks take the two names for one. Rename one of them."}
 == annotation_needed
 {"kind":"Restricted.annotationNeeded","file":"annotation_needed.gleam","line":9,"column":3,"message":"Nothing says what type the caller of this command has. Write the type of the parameter in one of the functions that are given it."}
 == annotation_needed_topic
@@ -11,7 +11,7 @@
 {"kind":"Restricted.bitArray","file":"bit_array.gleam","line":11,"column":48,"message":"A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type."}
 == duplicate_name
 {"kind":"Illegal.duplicateName","file":"duplicate_name.gleam","line":11,"column":3,"message":"Two rules in `always` of `counts` are called `at_least`. A verdict names a rule by it, so nobody could tell which of them it speaks of. Rename one of them."}
-{"kind":"Illegal.duplicateName","file":"base.gleam","line":49,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
+{"kind":"Illegal.duplicateName","file":"base.gleam","line":47,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
 == duplicate_sender
 {"kind":"Illegal.duplicateSender","file":"duplicate_sender.gleam","line":17,"column":17,"message":"`counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own."}
 == echo_
@@ -95,10 +95,10 @@
 == recursive_type
 {"kind":"Restricted.recursiveType","file":"recursive_type.gleam","line":14,"column":39,"message":"`Tree` holds a `Tree`, so a value of it can be of any depth, which has no meaning in a spec. Keep the items in a `Table` by id, and let one name another by its id."}
 == several
-{"kind":"Illegal.notFunctionBody","file":"several.gleam","line":17,"column":9,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
-{"kind":"Illegal.minimum","file":"several.gleam","line":36,"column":3,"message":"`late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`."}
-{"kind":"Restricted.unwrittenEvents","file":"several.gleam","line":48,"column":10,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}
-{"kind":"Restricted.letAssert","file":"several.gleam","line":69,"column":3,"message":"`let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too."}
+{"kind":"Illegal.notFunctionBody","file":"several.gleam","line":13,"column":9,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
+{"kind":"Illegal.minimum","file":"several.gleam","line":32,"column":3,"message":"`late_by` is less than nothing, so what is waited for would have to come before it is sent or due. Write a duration above zero, or `NoLimit`."}
+{"kind":"Restricted.unwrittenEvents","file":"several.gleam","line":44,"column":10,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}
+{"kind":"Restricted.letAssert","file":"several.gleam","line":65,"column":3,"message":"`let assert` stops the program where the pattern does not match, and a spec never stops. Use `case`, and give an answer for the other values too."}
 == start_breaks
 {"kind":"Illegal.startBreaks","file":"start_breaks.gleam","line":10,"column":3,"message":"What `counts` starts with breaks a rule before anything has happened: `counts.always.something_is_counted`. Start with other data, or let the rule hold of this."}
 == string_prefix_pattern

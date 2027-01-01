@@ -1,6 +1,3 @@
-//// Shipping: buys a label for each paid order, tracks the parcel to the
-//// customer, and brings returns back to the warehouse.
-
 import gleam/option.{type Option, None, Some}
 import shop/carrier.{
   type LabelReply, type ReturnLabelReply, type TrackingEvent, LabelRequest,
@@ -88,8 +85,6 @@ pub fn service() -> Service {
   )
 }
 
-/// Opens a shipment for a paid order, and cancels it when the order is
-/// withdrawn before it leaves.
 fn hear_order() -> Input(Data, Event) {
   tazuna.on_message(
     from: orders.order_events(),
@@ -213,7 +208,6 @@ fn hear_tracking() -> Input(Data, Event) {
   )
 }
 
-/// Reports a dispatched parcel lost when no delivery scan comes in time.
 fn parcel_is_overdue() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.shipments },

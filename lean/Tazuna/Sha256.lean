@@ -1,10 +1,9 @@
 import Tazuna.Linter
 
-/-! SHA-256 (FIPS 180-4), for keys that name a whole text, as those of the kept answers do. -/
+/-! SHA-256 (FIPS 180-4). -/
 
 namespace Tazuna.Sha256
 
-/-- The eight words of a hash, and of the working variables within a block. -/
 structure Hash where
   (a b c d e f g h : UInt32)
 
@@ -13,11 +12,10 @@ def init : Hash :=
 
 @[inline] def rotr (x n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 
-/-- The working variables before a round, and the sixteen words of the message schedule from that round's. -/
 structure Round extends Hash where
   (w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 : UInt32)
 
-/-- The round of the constant `k`. Inlined, so a block's rounds hold their words in registers. -/
+/-- Inlined, so a block's rounds hold their words in registers. -/
 @[inline] def Round.step (r : Round) (k : UInt32) : Round :=
   let t1 := r.h + (rotr r.e 6 ^^^ rotr r.e 11 ^^^ rotr r.e 25) + ((r.e &&& r.f) ^^^ (~~~r.e &&& r.g)) + k + r.w0
   let t2 := (rotr r.a 2 ^^^ rotr r.a 13 ^^^ rotr r.a 22) + ((r.a &&& r.b) ^^^ (r.a &&& r.c) ^^^ (r.b &&& r.c))
@@ -82,13 +80,11 @@ def digest (b : ByteArray) : Hash := Id.run do
     h := compress h t (64 * i) (by omega)
   return h
 
-/-- A word's 8 hex digits, the most significant first. -/
 def wordHex (x : UInt32) : List Char :=
   (List.range 8).map fun i => hexDigits[(x >>> (4 * (7 - i).toUInt32)).toNat % 16]'(Nat.mod_lt _ (by decide))
 
 def hex (b : ByteArray) : String := String.ofList ((digest b).words.flatMap wordHex)
 
-/-- A digest's text has no space, so a text can take it as one word. -/
 theorem space_not_mem_hex (b : ByteArray) : ' ' ∉ (hex b).toList := by
   simp only [hex, String.toList_ofList, List.mem_flatMap, wordHex, List.mem_map, not_exists, not_and]
   intro _ _ _ _ h

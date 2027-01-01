@@ -20,7 +20,6 @@ pub type MailKind {
   ParcelOverdue(order: Id)
 }
 
-/// Where the shop mails what the staff must act on.
 pub const staff_inbox: String = "staff"
 
 pub fn order_mails() -> Topic(Mail) {

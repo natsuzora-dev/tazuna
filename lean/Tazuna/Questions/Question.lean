@@ -3,16 +3,12 @@ import Tazuna.Questions.Run
 import Tazuna.Ask.Exists
 import Tazuna.Ask.Question
 
-/-! A question: what is not known, what is given of it, and what should follow. -/
-
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
-/-- What is given, in one graph, with the part that each of it is. -/
 structure Stated (us : Unknowns) (premises : List (Given us.tys)) where
   work : Smt.Work
-  /-- what is known of the types -/
   known : List Nat
   known_lt : ∀ i, i ∈ known → i < work.graph.size
   known_holds : ∀ I ρ, Smt.Holds I ρ us.facts → ∀ i, i ∈ known → (work.graph.worth I i ρ).toBool = true
@@ -25,18 +21,17 @@ namespace Stated
 
 variable {us : Unknowns} {premises : List (Given us.tys)}
 
-/-- For all the questions that go on from it. -/
-def settled (s : Stated us premises) : Stated us premises where
-  work := s.work.settled
+def asShared (s : Stated us premises) : Stated us premises where
+  work := s.work.asShared
   known := s.known
-  known_lt i hi := s.work.graph.ext_settled.size (s.known_lt i hi)
+  known_lt i hi := s.work.graph.ext_asShared.size (s.known_lt i hi)
   known_holds I ρ h i hi := by
-    show (s.work.graph.settled.worth I i ρ).toBool = true
-    rw [s.work.graph.ext_settled.worth (s.known_lt i hi)]; exact s.known_holds I ρ h i hi
+    show (s.work.graph.asShared.worth I i ρ).toBool = true
+    rw [s.work.graph.ext_asShared.worth (s.known_lt i hi)]; exact s.known_holds I ρ h i hi
   parts := s.parts
-  parts_lt i hi := s.work.graph.ext_settled.size (s.parts_lt i hi)
+  parts_lt i hi := s.work.graph.ext_asShared.size (s.parts_lt i hi)
   parts_eval I ρ := (List.map_congr_left fun i hi =>
-    congrFun (s.work.graph.ext_settled.worth (s.parts_lt i hi)) ρ).trans (s.parts_eval I ρ)
+    congrFun (s.work.graph.ext_asShared.worth (s.parts_lt i hi)) ρ).trans (s.parts_eval I ρ)
 
 def start (premises : List (Given us.tys)) : Stated us premises :=
   let j := Smt.join (premises.map fun p => us.formula p.says)
@@ -52,8 +47,7 @@ def start (premises : List (Given us.tys)) : Stated us premises :=
     parts_lt := fun i hi => k.ext.size (j.lt i hi)
     parts_eval := fun I ρ => (List.map_congr_left fun i hi => congrFun (k.ext.worth (j.lt i hi)) ρ).trans (j.eval I ρ) }
 
-/-- More of the same, where there are more unknowns: it goes on from the graph that is there. `front` says what is
-known of the types of the new ones. -/
+/-- It goes on from the graph that is there. `front` says what is known of the types of the new unknowns. -/
 def over (s : Stated us premises) {us' : Unknowns} {r : Ren us.tys us'.tys} (follows : Follows r us.shapes us'.shapes)
     (front : List Smt.Exp) (facts : ∀ I ρ, Smt.Holds I ρ us'.facts → Smt.Holds I ρ us.facts ∧ Smt.All front I ρ)
     (own : List (Given us'.tys)) : Stated us' (own ++ premises.map (·.ren r)) :=
@@ -91,7 +85,6 @@ private theorem same_place {α β γ : Type} {f : α → γ} {g : β → γ} : �
       · cases h; exact he.1
       · exact same_place he.2 _ _ h
 
-/-- All of it is said. -/
 def all (s : Stated us premises) {wanted : List (Given us.tys)} (sub : ∀ p, p ∈ premises → p ∈ wanted) :
     Smt.Said (Smt.All (us.facts :: (wanted.map (·.says)).map us.formula)) where
   work := s.work
@@ -104,7 +97,6 @@ def all (s : Stated us premises) {wanted : List (Given us.tys)} (sub : ∀ p, p 
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hf
     exact he ▸ all _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_map_of_mem (sub p hp))))
 
-/-- Only what is wanted of it is said. The graph is the same. -/
 def only (s : Stated us premises) (keep : Given us.tys → Bool) {wanted : List (Given us.tys)}
     (sub : ∀ p, p ∈ premises → keep p = true → p ∈ wanted) :
     Smt.Said (Smt.All (us.facts :: (wanted.map (·.says)).map us.formula)) where
@@ -127,19 +119,17 @@ def only (s : Stated us premises) (keep : Given us.tys → Bool) {wanted : List 
 
 end Stated
 
-/-- The rules that say something of this, and maybe others. -/
 def RulesOf {ctx : List Ty} (premises : List (Given ctx)) : Type :=
   { rs : List RuleOf // ∀ p, p ∈ premises → ∀ r, p.rule = some r → r ∈ rs }
 
 def RulesOf.of {ctx : List Ty} (premises : List (Given ctx)) : RulesOf premises :=
   ⟨(premises.filterMap (·.rule)).eraseDups, fun p hp _ hr => List.mem_eraseDups.2 (List.mem_filterMap.2 ⟨p, hp, hr⟩)⟩
 
-/-- What is given, as it is said: of all that a graph has, some. Questions without some rules share the graph of the
-one with them. -/
+/-- Of all that a graph has, some is said. Questions without some rules share the graph of the one with them. -/
 structure Written (us : Unknowns) (premises : List (Given us.tys)) where
   whole : Unit → List (Given us.tys)
   stated : Thunk (Stated us (whole ()))
-  /-- none where all of it is said, for then nobody has to look at each -/
+  /-- `none` where all of it is said, for then nobody has to look at each -/
   keep : Option (Given us.tys → Bool) := none
   sub : ∀ p, p ∈ whole () → keep.all (· p) = true → p ∈ premises
   /-- something of it is aside: a proof is looked for without that first -/
@@ -154,21 +144,18 @@ def get : Written us premises → Smt.Said (Smt.All (us.facts :: (premises.map (
   | { stated, keep := none, sub, .. } => stated.get.all fun p hp => sub p hp rfl
   | { stated, keep := some keep, sub, .. } => stated.get.only keep fun p hp h => sub p hp h
 
-private def start {us : Unknowns} (premises : Unit → List (Given us.tys)) : Stated us (premises ()) := (Stated.start _).settled
+private def start {us : Unknowns} (premises : Unit → List (Given us.tys)) : Stated us (premises ()) := (Stated.start _).asShared
 
 def of (premises : Unit → List (Given us.tys)) : Written us (premises ()) :=
   { whole := premises, stated := ⟨fun _ => start premises⟩, sub := fun _ h _ => h }
 
-/-- The same where what is given is written in another way. -/
 def as {others : List (Given us.tys)} (h : premises = others) (w : Written us premises) : Written us others := h ▸ w
 
-/-- Of this only what is wanted. -/
 def only (w : Written us premises) (wanted : Given us.tys → Bool) : Written us premises :=
   { w with
     keep := some fun p => w.keep.all (· p) && wanted p
     sub := fun p hp h => w.sub p hp (by simp only [Option.all, Bool.and_eq_true] at h; exact h.1) }
 
-/-- Without what these rules say. -/
 def without (w : Written us premises) (leftOut : RuleOf → Bool) :
     Written us (premises.filter fun p => !p.rule.any leftOut) :=
   { whole := w.whole, stated := w.stated
@@ -182,7 +169,6 @@ def without (w : Written us premises) (leftOut : RuleOf → Bool) :
 
 end Written
 
-/-- What is not known, and what is given of it. The questions about one move share theirs. -/
 structure Setup where
   us : Unknowns
   /-- made each time: only a state is run on them -/
@@ -193,7 +179,6 @@ namespace Setup
 
 abbrev premises (b : Setup) : List (Given b.us.tys) := b.given ()
 
-/-- Without what these rules say. -/
 def without (b : Setup) (leftOut : RuleOf → Bool) : Setup :=
   { us := b.us
     given := fun _ => b.premises.filter fun p => !p.rule.any leftOut
@@ -201,7 +186,6 @@ def without (b : Setup) (leftOut : RuleOf → Bool) : Setup :=
 
 end Setup
 
-/-- What happens to a service. -/
 inductive Happens {ts : Topics} (s : Service ts) where
   | command (c : Fin s.commands.length)
   | arrival (h : Fin s.hears.length)
@@ -209,10 +193,8 @@ inductive Happens {ts : Topics} (s : Service ts) where
   | says (p : Party ts)
   | clock
 
-/-- What a question is about, with all that a state which answers it is played by. -/
 inductive Cause where
   | step {ts : Topics} (s : Service ts) (others : List (Party ts)) (what : Happens s)
-  /-- this deadline of a company outside is due -/
   | due {ts : Topics} (p : Party ts) (d : Deadline ts)
 
 def Cause.text : Cause → String
@@ -223,7 +205,6 @@ def Cause.text : Cause → String
   | .step _ _ .clock => "clock"
   | .due p _ => s!"{p.name} answers"
 
-/-- Each of these is so in every reading of a state where this does not hold. -/
 def Denies (us : Unknowns) (holds : Env Run us.tys → Bool) (fs : List Smt.Exp) : Prop :=
   ∀ (I : Smt.Interp) (ρ : Smt.Asn) (e : Env Run us.tys), EnvHas e → EnvRel I ⟨0, ρ⟩ e us.shapes → holds e = false →
     ∀ f, f ∈ fs → Smt.Holds I ρ f
@@ -240,19 +221,16 @@ theorem holds_neg {ctx : List Ty} {I : Smt.Interp} {ρ : Smt.Asn} {e : Env Run c
   have := mt (holds_ask he hs x).1 fun g => by rw [g] at h; cases h
   unfold Smt.Holds at this ⊢; rw [Smt.evalE_negS]; simpa using this
 
-/-- What is known at some place on the way: the shapes there, and what is so in every run that comes to it, the last
-first. None where no value leads to it. -/
+/-- The shapes at some place on the way, and what is so in every run that comes to it, the last first. `none` where no
+value leads to it. -/
 abbrev Seen (α : Type) : Type := Option (α × List Smt.Exp)
 
-/-- For each state from which a run comes here, the shapes stand for the values, and the way was gone. -/
 def Stands (us : Unknowns) {ctx : List Ty} (values : Env Run us.tys → Option (Env Run ctx)) (shapes : Seen (Env Shape ctx)) :
     Prop := ∀ (I : Smt.Interp) (ρ : Smt.Asn) (e : Env Run us.tys) (e' : Env Run ctx), EnvHas e → EnvRel I ⟨0, ρ⟩ e us.shapes →
   values e = some e' → ∃ s way, shapes = some (s, way) ∧ EnvHas e' ∧ EnvRel I ⟨0, ρ⟩ e' s ∧ ∀ f, f ∈ way → Smt.Holds I ρ f
 
-/-- Some values that were made from the unknowns, and what is known where they were. What is asked of the same ones shares
-them. -/
 structure Place (us : Unknowns) (ctx : List Ty) where
-  /-- none for a state from which a run comes to another place -/
+  /-- `none` for a state from which a run comes to another place -/
   values : Env Run us.tys → Option (Env Run ctx)
   shapes : Seen (Env Shape ctx)
   stands : Stands us values shapes
@@ -265,7 +243,6 @@ def start (us : Unknowns) : Place us us.tys :=
   { values := some, shapes := some (us.shapes, []), stands := fun _ _ _ _ he hs hv => by
       cases hv; exact ⟨_, _, rfl, he, hs, nofun⟩ }
 
-/-- These have names in front. -/
 def give (p : Place us ctx) {ts : List Ty} (xs : Terms ctx ts) : Place us (ts ++ ctx) :=
   { values := fun e => (p.values e).map fun e => Env.append (evalArgs (V := Run) xs () e) e
     shapes := p.shapes.map fun (s, way) => (Env.append (evalArgs (V := Shape) xs (0 : Nat) s) s, way)
@@ -275,7 +252,7 @@ def give (p : Place us ctx) {ts : List Ty} (xs : Terms ctx ts) : Place us (ts ++
       rw [hl]
       exact ⟨_, way, rfl, (args_has xs has).append has, (args_sound xs has rel).append rel, hw⟩ }
 
-/-- That this is so there. Where there is no place, nothing is claimed. -/
+/-- Where there is no place, nothing is claimed. -/
 def claim (at_ : Unit → Option ((ctx : List Ty) × Place us ctx × Term ctx .bool)) : Claim us where
   holds e := match at_ () with
     | none => true
@@ -295,24 +272,20 @@ def claim (at_ : Unit → Option ((ctx : List Ty) × Place us ctx × Term ctx .b
 
 end Place
 
-/-- That this term is true. -/
 def Claim.of {us : Unknowns} (says : Unit → Term us.tys .bool) : Claim us :=
   Place.claim fun _ => some ⟨_, .start us, says ()⟩
 
 theorem Claim.of_holds {us : Unknowns} {says : Unit → Term us.tys .bool} {e : Env Run us.tys}
     (h : (Claim.of says).holds e = true) : (says ()).Is e := h
 
-/-- What a proof of a question needed: most often it is enough with less given too. -/
 structure Lead where
-  /-- it did without what is aside -/
-  less : Bool
+  withoutAside : Bool
   picks : List Smt.Pick
 
 structure Question where
   cause : Cause
   /-- which answer of the input, where it has more than one -/
   branch : Option Nat := none
-  /-- what has to hold after it -/
   rule : RuleOf
   setup : Setup
   claim : Claim setup.us
@@ -324,7 +297,6 @@ def move (q : Question) : String := q.cause.text ++ q.branch.elim "" (s!", branc
 abbrev us (q : Question) : Unknowns := q.setup.us
 abbrev premises (q : Question) : List (Given q.us.tys) := q.setup.premises
 
-/-- Whether all that it is given is so in this state, and what should follow is not. -/
 def breaks (q : Question) (e : Env Run q.us.tys) : Bool := !q.claim.holds e && q.premises.all fun p => (p.runs e).1
 
 theorem breaks_iff {q : Question} {e : Env Run q.us.tys} :
@@ -332,10 +304,8 @@ theorem breaks_iff {q : Question} {e : Env Run q.us.tys} :
   simp only [breaks, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true]
   exact and_congr_right fun _ => forall_congr' fun p => forall_congr' fun _ => by rw [(p.runs e).2]
 
-/-- The question without what these rules say. -/
 def without (q : Question) (leftOut : RuleOf → Bool) : Question := { q with setup := q.setup.without leftOut }
 
-/-- What denies the goal, made once for all that is done to answer the question. -/
 abbrev Denied (q : Question) : Type := { fs // Denies q.us q.claim.holds fs }
 
 private def also {T : Smt.Interp → Smt.Asn → Prop} (s : Smt.Said T) : (fs : List Smt.Exp) →
@@ -351,25 +321,22 @@ private def with_ (q : Question) (w : Written q.us q.premises) (no : q.Denied) :
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
       exact (formula_iff he hs p.says).2 ((is_iff he).1 ((breaks_iff.1 hb).2 p hp)), no.2 I ρ e he hs (breaks_iff.1 hb).1⟩
 
-/-- One way to try a question. -/
 structure Way (q : Question) where
-  /-- without what is aside -/
-  less : Bool := false
-  /-- what a proof with more given picked -/
+  withoutAside : Bool := false
   lead : Option (List Smt.Pick) := none
 
-/-- All that is said to the solver: what is given, and that the goal does not hold; and what the lead picked. -/
 def Way.said {q : Question} (w : Way q) (no : q.Denied) : Smt.Said (q.us.question q.breaks) :=
-  (w.lead.elim [] id).foldl Smt.Said.pick (q.with_ (if w.less then q.setup.written.only (!·.aside) else q.setup.written) no)
+  (w.lead.elim [] id).foldl Smt.Said.pick (q.with_ (if w.withoutAside then q.setup.written.only (!·.aside) else q.setup.written) no)
 
-/-- The ways to try it, the last with all that it is given. A proof that needed what is aside needs it with less given. -/
+/-- The ways to try it, the last with all that it is given. A proof that needed what is aside needs it with less
+given. -/
 def ways (q : Question) : Option Lead → List (Way q) × Way q
-  | none => (if q.setup.written.hasAside.get then [{ less := true }] else [], {})
-  | some { less := true, picks } => ([{ less := true, lead := picks }], {})
-  | some { less := false, picks } => ([], { lead := picks })
+  | none => (if q.setup.written.hasAside.get then [{ withoutAside := true }] else [], {})
+  | some { withoutAside := true, picks } => ([{ withoutAside := true, lead := picks }], {})
+  | some { withoutAside := false, picks } => ([], { lead := picks })
 
-/-- **The question is true**: on every state, of values of the unknowns' types, on which all that is given
-runs to true, what should follow holds. -/
+/-- **The question is true**: on every state, of values of the unknowns' types, on which all that is given runs to true,
+what should follow holds. -/
 def True (q : Question) : Prop :=
   ∀ e : Env Run q.us.tys, EnvHas e → (∀ p, p ∈ q.premises → run p.says e = .b true) → q.claim.holds e = true
 

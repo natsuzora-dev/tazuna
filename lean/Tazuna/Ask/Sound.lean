@@ -1,11 +1,7 @@
 import Tazuna.Ask.Shape
 
-/-! **The solver's own equality is the language's `==`, at every type a key may have.**
-
-A table's key is read by handing it to a function symbol, so two keys the language calls equal must
-be one value to the solver, and two it calls different must be two. That holds exactly at the types
-`Ty.simple` names, and this file proves it: a value of such a type has one solver value, and the two
-equalities agree on it. -/
+/-! A table's key is read by handing it to a function symbol, so two keys the language calls equal must be one value to
+the solver, and two it calls different must be two. That holds exactly at the types that `Ty.simple` names. -/
 
 namespace Tazuna.Ask
 
@@ -13,8 +9,6 @@ open Tazuna.Core Tazuna.Smt
 
 mutual
 
-/-- The solver value of a value of a type a solver compares with its own equality. Junk at a value
-that does not belong to the type, which a typed term cannot write. -/
 def toSVal : Ty → Val → SVal
   | .atom .bool, .b x => .tf x
   | .atom .str, .s s => .txt s
@@ -38,8 +32,6 @@ def toFields : Fields → List Val → List SVal
   termination_by fs _ => sizeOf fs
 
 end
-
-/-! ## What a value of a type looks like -/
 
 private theorem has_bool {v : Val} (h : Val.Has (.atom .bool) v) : ∃ x, v = .b x := by
   cases v <;> simp_all [Val.Has]
@@ -68,12 +60,8 @@ private theorem outside_beq (n₁ n₂ : Int) :
     (Ident.outside n₁ == Ident.outside n₂) = (n₁ == n₂) := by
   cases hx : (n₁ == n₂) <;> simp_all [Ident.outside.injEq, beq_eq_false_iff_ne]
 
-/-! ## The two equalities agree -/
-
 mutual
 
-/-- **`==` and the solver's own equality say the same thing**, at every type a table's key may
-have. -/
 theorem eqv_toSVal : ∀ {t : Ty} {a b : Val}, t.simple = true → Val.Has t a → Val.Has t b →
     Val.eqvAt t a b = SVal.eqv (toSVal t a) (toSVal t b)
   | .atom .bool, _, _, _, ha, hb => by

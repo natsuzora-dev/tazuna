@@ -11,27 +11,25 @@ namespace Tazuna.Prove
 
 open Tazuna.Core Tazuna.Smt Tazuna.Ask
 
-/-- What is guessed so that a state is small, and never part of a proof: that these sums, each so many
-times, are together what they add at these values. With no sums it is that the lists of these lengths are short. -/
+/-- What is guessed so that a state is small, and never part of a proof: that these sums, each so many times, are
+together what they add at these values. With no sums it is that the lists of these lengths are short. -/
 structure Guess where
   sums : List (Int × Nat)
   values : List Nat
   deriving BEq, Hashable
 
-/-- A sum that was summed the other way round. -/
+/-- A sum that was summed the other way round: `one` is the inner sum, summed over the values of the outer one, and
+`two` the same the other way round. -/
 structure Swapped where
   sum : Nat
   inner : Nat
-  /-- the inner sum, summed over the values of the outer one -/
   one : Nat
-  /-- the same the other way round -/
   two : Nat
 
 structure Search (C : Interp → Asn → Prop) where
   said : Said C
   picks : Array Pick := #[]
   told : Told := {}
-  /-- the binders said at a part -/
   done : Std.HashSet (Nat × Nat) := ∅
   reached : Std.HashSet Nat := ∅
   /-- the binders that go by another, and the lengths that go by a sum -/
@@ -53,13 +51,12 @@ variable {C : Interp → Asn → Prop}
 
 def work (s : Search C) : Work := s.said.work
 
-/-- A pick that says that a part is another one, left out where it says nothing. -/
 def rename (s : Search C) (p : Pick) (i : Nat) : Search C := match s.said.picked p with
   | none => s
   | some (said, parts) => { s with said, picks := s.picks.push p, alias := parts.foldl (·.insert i) s.alias }
 
-/-- Says what is new of what is said. A closed binder further in goes by the name of the same one at the
-outermost level, so that sums can be held against each other. -/
+/-- Says what is new of what is said. A closed binder further in goes by the name of the same one at the outermost
+level, so that sums can be held against each other. -/
 def tell (s : Search C) (old : Nat) : Search C := go 100 old s
 where
   go : Nat → Nat → Search C → Search C
@@ -79,23 +76,17 @@ where
 
 def start (said : Said C) : Search C := tell { said } 0
 
-/-- One more pick, and the parts that it is about. -/
 def picked (s : Search C) (p : Pick) : Search C × List Nat :=
   let (said, parts) := (s.said.picked p).elim (s.said, []) id
   (tell { s with said, picks := s.picks.push p } s.said.said.length, parts)
 
 def pick (s : Search C) (p : Pick) : Search C := (s.picked p).1
 
-/-- One more pick, which says that a part is another one. -/
 def renamed (s : Search C) (p : Pick) (i : Nat) : Search C :=
   tell (s.rename p i) s.said.said.length
 
-/-! ## The state found -/
-
-/-- The values that stand at each place, each with the parts that are worth it. -/
 structure Things where
   at_ : Std.HashMap Nat (Array (SVal × List Nat)) := ∅
-  /-- the numbers that are compared, two and two -/
   numbers : Array (Nat × Nat) := #[]
   found : Found
 
@@ -127,7 +118,6 @@ def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
     fun s p => ((t.terms[p]?).elim #[] id).foldl (init := s) fun (at_, m) i =>
       let (v, m) := valueOf i m
       (at_.alter (t.root p) (worthOf v i), m)
-  -- what the solver took for a value that a condition holds for
   let start := t.binders.foldl (init := start) fun (at_, m) b =>
     if (b.kind matches .quant .that) && N.marks.contains b.node then
       let (v, m) := valueOf b.node m
@@ -144,7 +134,7 @@ def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
               | none => at_, m)
           let (v, m) := valueOf i m
           let fresh := { fresh with
-            rows := fresh.rows.insertIfNew (n, vs) v, rest := fresh.rest.insertIfNew (n, vs.dropLast) v }
+            rows := fresh.rows.insertIfNew (n, vs) v, withoutLast := fresh.withoutLast.insertIfNew (n, vs.dropLast) v }
           (at_, m, match f, vs.getLast? with
             | .keys .., some k => if v.toBool then
                 { fresh with keys := fresh.keys.alter (n, vs.dropLast) (another k) }
@@ -167,7 +157,6 @@ def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
   { T with found.things := t.binders.foldl (init := ∅) fun m b =>
       m.insert b.node ((T.of t b).map (·.1)) }
 
-/-- Finds the bodies that were said at a thing since they were last looked for. -/
 def look (s : Search C) (T : Things) : Search C :=
   s.told.binders.foldl (init := s) fun s b =>
     if s.alias.contains b.node then s
@@ -181,21 +170,17 @@ def look (s : Search C) (T : Things) : Search C :=
             | some (js, _) => { s with images := js.foldl (fun m (i, j) => m.insert (i, t) j) s.images }
             | none => s
 
-/-- What a body is worth at a thing: as the solver has it where it was said there. -/
 def at1 (s : Search C) (level body : Nat) (thing : SVal × List Nat) (m : Found) : SVal × Found :=
   match thing.2.findSome? fun t => s.images[(body, t)]? with
   | some i => worth s.work s.told.number i [] m
   | none => worth s.work s.told.number body [(level, thing.1)] m
 
-/-! ## What is broken -/
-
 structure Review (C : Interp → Asn → Prop) where
   search : Search C
   found : Found
-  /-- what to pick, from the last -/
+  /-- the last first -/
   picks : List Pick := []
 
-/-- Reads a binder the solver gave a value to over the things. -/
 def review (T : Things) (r : Review C) (b : Binder) : Review C :=
   let s := r.search
   let xs := T.of s.told b
@@ -207,17 +192,17 @@ def review (T : Things) (r : Review C) (b : Binder) : Review C :=
       | .quant .that => r
       | .quant q =>
         let every := q matches .all
-        let ((some_, fresh), m) := xs.foldl (init := ((false, []), r.found)) fun ((some_, new), m) x =>
+        let ((witnessed, fresh), m) := xs.foldl (init := ((false, []), r.found)) fun ((witnessed, new), m) x =>
           let old := x.2.any fun i => s.done.contains (b.node, i)
-          if some_ && old then ((some_, new), m)
+          if witnessed && old then ((witnessed, new), m)
           else
             let (y, m) := s.at1 b.level b.body x m
-            if y.toBool == every then ((some_, new), m)
+            if y.toBool == every then ((witnessed, new), m)
             else ((true, if old || !new.isEmpty then new else x.2.take 1), m)
         if value.toBool == every then
           { search := { s with done := fresh.foldl (fun d i => d.insert (b.node, i)) s.done }
             found := m, picks := (fresh.map (.at b.node)) ++ r.picks }
-        else if some_ || s.reached.contains b.node then { r with found := m }
+        else if witnessed || s.reached.contains b.node then { r with found := m }
         else { search := { s with reached := s.reached.insert b.node }, found := m,
                picks := .reached b.node :: r.picks }
       | .fold .least a =>

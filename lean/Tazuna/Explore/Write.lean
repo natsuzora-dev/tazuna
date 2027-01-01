@@ -2,9 +2,9 @@ import Tazuna.Explore.Shorten
 import Tazuna.Verify
 import Tazuna.Verify.Record
 
-/-! A run as a trace, which is how all of tazuna writes one: a person reads it line by line, a test of the
-service plays its `in` lines, and `verify` judges it. An id is called by what it stands for, as `task1` or
-`user1`, a made one by the label that the spec gives it.
+/-! A run as a trace, which is how all of tazuna writes one: a person reads it line by line, a test of the service plays
+its `in` lines, and `verify` judges it. An id is called by what it stands for, as `task1` or `user1`, a made one by the
+label that the spec gives it.
 
 What is said of a run is said of the lines: the turns that `written` gives back are read from them. -/
 
@@ -12,13 +12,10 @@ namespace Tazuna.Explore
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify Tazuna.Plain Tazuna.Say
 
-/-- What reaches the service, with those asks that change nothing. -/
 inductive Step {ts : Topics} (s : Service ts) (others : List (Party ts)) where
   | turn (t : Turn s others)
   | query (q : Fin s.queries.length) (ask : Val)
   | turnedAway (c : Fin s.commands.length) (ask : Val)
-
-/-! ## Names for ids from outside -/
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
@@ -43,12 +40,8 @@ private def nameIds (steps : List (Step s others)) : List (Step s others) :=
   let made := madeLabels steps
   steps.map (Step.map (namesOf made (steps.flatMap Step.called)))
 
-/-! ## The lines -/
-
-/-- A run in lines, and the turns that these lines are. -/
 structure WrittenRun (s : Service ts) (others : List (Party ts)) where
   lines : List Line
-  /-- how the lines name ids -/
   names : Names
   turns : List (Turn s others)
 
@@ -70,7 +63,7 @@ private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine ×
       ⟨messageName (w.base.view.sent.length + i), (ts.get t).name, show_ (ts.message t) m⟩), w)
   | .turn (.wait n) => some (.clock n, w)
 
-/-- The run in lines, from time 0 on, where a trace starts; `none` where a line cannot say what a step is. -/
+/-- `none` where a line cannot say what a step is. -/
 def written (steps : List (Step s others)) : Option (WrittenRun s others) := do
   let mut w : Writer ts := { base := { view := start s 0 } }
   let mut lines : List Line := []
@@ -83,12 +76,10 @@ def written (steps : List (Step s others)) : Option (WrittenRun s others) := do
     turns := t.toList ++ turns
   return { lines := lines.reverse, names := w.base.names, turns := turns.reverse }
 
-/-- The lines of a file, the header first. -/
 def WrittenRun.json (w : WrittenRun s others) : List Json := header s.name :: w.lines.map Line.write
 
 def WrittenRun.text (w : WrittenRun s others) : String := String.join (w.json.map fun j => j.text ++ "\n")
 
-/-- The turns of a run that was written before, as its lines read now; `none` where they are no run of this service. -/
 def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Turn s others)) := do
   let (service, lines) ← (readTrace text).toOption
   if service != s.name then none

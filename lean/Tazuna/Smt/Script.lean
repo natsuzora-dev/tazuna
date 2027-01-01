@@ -7,18 +7,14 @@ import Tazuna.Smt.Exp
 
 /-! The script a solver is asked, and what its answer says.
 
-A script has no quantifier and no sum. Each closed binder of the formulas is a name of its sort, of
-which nothing is known but what the picks say. The one theorem, `script_sound`, holds for every list
-of picks: were the formulas true in some reading, that reading would give every name of the script a
-value that makes all of it true. -/
+A script has no quantifier and no sum. Each closed binder of the formulas is a name of its sort, of which nothing is
+known but what the picks say. The one theorem, `script_sound`, holds for every list of picks: were the formulas true in
+some reading, that reading would give every name of the script a value that makes all of it true. -/
 
 namespace Tazuna.Smt
 
 open Gleam (Str)
 
-/-! ## Scripts -/
-
-/-- What an operator is given: a literal or a name. -/
 inductive Arg where
   | int (n : Int)
   | bool (b : Bool)
@@ -39,7 +35,6 @@ inductive Command where
   | assert (a : Arg)
   deriving DecidableEq
 
-/-- What a solver looks for: a value for each name and each function. -/
 structure Model where
   name : Nat → SVal
   function : Nat → List SVal → SVal
@@ -67,8 +62,6 @@ zero, or a field of another constructor, for any value at all, and a model here 
 where it finds none among all of them, there is none here. -/
 def Unsat (cs : List Command) : Prop := ¬ ∃ M : Model, ∀ c, c ∈ cs → c.Ok M
 
-/-! ## The formulas, and what the picks add -/
-
 def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .at i t => W.atPick i t
   | .reached i => W.reachedPick i
@@ -78,7 +71,6 @@ def Work.fact (W : Work) : Pick → Option (Fact W.graph)
   | .shift i => W.shiftPick i
   | .swap i j => W.swapPick i j
 
-/-- A graph that has these formulas as well, and which parts they are. -/
 structure Work.With (W : Work) (es : List Exp) where
   work : Work
   ext : W.graph.Ext work.graph
@@ -107,11 +99,10 @@ def Work.with_ (W : Work) : (es : List Exp) → W.With es
   | [] => ⟨W, .refl _, [], nofun, fun _ _ => rfl⟩
   | e :: es => (W.with_ es).also e
 
-/-- All of these formulas are true. -/
 def All (fs : List Exp) (I : Interp) (ρ : Asn) : Prop := ∀ f, f ∈ fs → Holds I ρ f
 
-/-- What is said, `T`, and the picks so far, in one graph, and which parts of it are said. `T` is a proposition,
-so that a run carries no formula beside the graph. -/
+/-- What is said, `T`, and the picks so far, in one graph, and which parts of it are said. `T` is a proposition, so that
+a run carries no formula beside the graph. -/
 structure Said (T : Interp → Asn → Prop) where
   work : Work
   said : List Nat
@@ -133,11 +124,9 @@ def start (fs : List Exp) : Said (All fs) :=
       obtain ⟨f, hf, he⟩ := List.mem_map.1 this
       exact he ▸ h f hf }
 
-/-- The same, of what says as much. -/
 def of {T' : Interp → Asn → Prop} (s : Said T) (h : ∀ I ρ, T' I ρ → T I ρ) : Said T' :=
   { s with holds := fun I ρ t => s.holds I ρ (h I ρ t) }
 
-/-- One more formula. -/
 def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
   let c := e.graph.copyTo s.work.graph
   { work := s.work.onto c.ext
@@ -154,7 +143,7 @@ def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
         rw [c.ext.worth (s.lt i hi)]
         exact s.holds I ρ h.1 i hi }
 
-/-- What one pick adds, and the parts that it is about. None where it does not fit. -/
+/-- What one pick adds, and the parts that it is about. `none` where it does not fit. -/
 def picked (s : Said T) (p : Pick) : Option (Said T × List Nat) :=
   (s.work.fact p).map fun f =>
     ({ work := s.work.onto f.ext
@@ -169,12 +158,9 @@ def picked (s : Said T) (p : Pick) : Option (Said T × List Nat) :=
          · show (f.graph.worth I i ρ).toBool = true
            rw [f.ext.worth (s.lt i hi)]; exact s.holds I ρ h i hi }, f.parts)
 
-/-- One that does not fit adds nothing. -/
 def pick (s : Said T) (p : Pick) : Said T := (s.picked p).elim s (·.1)
 
 end Said
-
-/-! ## The script of a graph -/
 
 namespace Work
 
@@ -190,7 +176,6 @@ def mark : Nat → Array Bool → Array Bool
   | 0, ms => ms
   | i + 1, ms => mark i <| if ms[i]? == some true then (W.uses i).foldl (·.setIfInBounds · true) ms else ms
 
-/-- The parts that are written, each after those it uses. -/
 def written (said : List Nat) : List Nat :=
   let ms := W.mark W.graph.size
     (said.foldl (·.setIfInBounds · true) (Array.replicate W.graph.size false))
@@ -202,7 +187,6 @@ def arg (i : Nat) : Arg := match W.graph.nodes[i]? with
   | some (.txt s) => .txt s
   | _ => .name i
 
-/-- What is written for a part that is no literal. -/
 def command (fs : Array FSym) (number : Std.HashMap FSym Nat) (i : Nat) : Option Command :=
   if W.closed i then
     match (W.infos.look i).srt, W.graph.nodes[i]? with
@@ -235,14 +219,12 @@ def Srts.datatypes (acc : List Alts) : Srts → List Alts
 
 end
 
-/-- The function symbols of these parts, each once, and its number. -/
 def Work.functions (W : Work) (is : List Nat) : Array FSym × Std.HashMap FSym Nat :=
   is.foldl (init := (#[], ∅)) fun acc i => match (W.graph.nodes[i]? : Option Node) with
     | some (.at f _) =>
         if acc.2.contains f then acc else (acc.1.push f, acc.2.insert f acc.1.size)
     | _ => acc
 
-/-- **The script** of what is said. -/
 def Said.script {T : Interp → Asn → Prop} (s : Said T) : List Command :=
   let W := s.work
   let is := W.written s.said
@@ -254,16 +236,12 @@ def Said.script {T : Interp → Asn → Prop} (s : Said T) : List Command :=
     ++ is.filterMap (W.command fns number)
     ++ (is.filter said.contains).filterMap W.assertion
 
-/-- **The script** that asks whether these formulas can all be true, with what these picks say. -/
 def script (fs : List Exp) (ps : List Pick) : List Command := (ps.foldl Said.pick (.start fs)).script
-
-/-! ## Its soundness -/
 
 namespace Work
 
 variable {W : Work} {I : Interp} {ρ : Asn}
 
-/-- The values a reading gives the names. -/
 noncomputable def model (W : Work) (fs : Array FSym) (I : Interp) (ρ : Asn) : Model where
   name i := W.graph.worth I i ρ
   function n xs := match fs[n]? with
@@ -325,7 +303,6 @@ theorem Said.script_sound {T : Interp → Asn → Prop} (s : Said T) (h : Unsat 
     rw [Work.arg_worth]; exact s.holds I ρ hf i (by
       simpa [Std.HashSet.contains_ofList] using (List.mem_filter.1 hi).2)
 
-/-- And so of the formulas: in no reading are all of them true. -/
 theorem script_sound (fs : List Exp) (ps : List Pick) (h : Unsat (script fs ps)) (I : Interp)
     (ρ : Asn) : ¬ ∀ f, f ∈ fs → Holds I ρ f := Said.script_sound _ h I ρ
 

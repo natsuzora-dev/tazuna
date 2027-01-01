@@ -1,8 +1,3 @@
-//// Payments: once inventory reserves an order, payments asks the gateway for
-//// the customer's fraud score, then charges the order's total. A cancelled
-//// order is voided before the charge or refunded after it. Each gateway call
-//// gives up after two minutes.
-
 import gleam/option.{type Option, None, Some}
 import shop/inventory.{type Reservation, Reserved, Unavailable}
 import shop/orders.{type OrderCancelled, type OrderPlaced}
@@ -167,9 +162,6 @@ fn refund(order: Id, p: Payment, step: Step) -> Event {
   RefundStarted(order, p.amount, p.transaction, call_by: gives_up(step))
 }
 
-// Inputs
-
-/// Staff try a failed payment again from the fraud check.
 fn retry_payment() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Staff },
@@ -242,7 +234,6 @@ fn hear_reservation() -> Input(Data, Event) {
   )
 }
 
-/// Refunds what was taken, and voids what was not.
 fn hear_cancelled() -> Input(Data, Event) {
   tazuna.on_message(
     from: orders.cancelled(),
@@ -325,7 +316,6 @@ fn hear_refund() -> Input(Data, Event) {
   )
 }
 
-/// A gateway call that took too long fails the step it was for.
 fn gateway_was_silent() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.payments },
@@ -354,8 +344,6 @@ fn payment_state() -> Input(Data, Event) {
     },
   )
 }
-
-// Outputs
 
 fn tell_outcomes() -> Output(Data, Event) {
   tazuna.send(
@@ -419,8 +407,6 @@ fn ask_refund() -> Output(Data, Event) {
   )
 }
 
-// Always
-
 fn every_amount_is_positive() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
     table.all(data.payments, satisfying: fn(_order, p) { p.amount > 0 })
@@ -438,7 +424,6 @@ fn money_taken_has_a_transaction() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   })
 }
 
-/// Once an order is withdrawn.
 fn nothing_more_is_charged() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
     bag.all(own.events, satisfying: fn(event) {
@@ -455,8 +440,6 @@ fn nothing_more_is_charged() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   })
 }
 
-/// Until its answer, its end or its time comes, a payment waits for the call
-/// it made.
 fn each_call_waits_or_is_over() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
     bag.all(own.events, satisfying: fn(call) {
@@ -482,7 +465,6 @@ fn each_call_waits_or_is_over() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   })
 }
 
-/// Two minutes are what a call gets.
 fn starts_now(call: Event, at: Instant) -> Bool {
   case call {
     ScreeningStarted(call_by:, ..)
@@ -493,7 +475,6 @@ fn starts_now(call: Event, at: Instant) -> Bool {
   }
 }
 
-/// Whether the call that the event made was answered or given up since.
 fn is_over(call: Event, at: Instant, own: OwnPast(Event)) -> Bool {
   bag.any(own.events, satisfying: fn(later) {
     !instant.is_before(later.at, at)
@@ -548,8 +529,6 @@ fn has_an_end(id: Id, since: Instant, own: OwnPast(Event)) -> Bool {
     }
   })
 }
-
-// Deadlines
 
 fn a_call_waits_no_longer_than_its_time() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(

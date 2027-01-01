@@ -1,7 +1,5 @@
 import Tazuna.Questions.Reach
 
-/-! Every run of a tree comes to one leaf, and to the same one where a question reads the way to it. -/
-
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Ask
@@ -41,7 +39,6 @@ end
 
 variable {us : List Ty} (moves : Moves leaf)
 
-/-- The leaf that a run comes to: its number, itself, and its variables. -/
 structure Came (us : List Ty) {ctx ctx' : List Ty} (tree : Tree leaf ctx) (r : Ren ctx ctx') (q : Ren us ctx')
     (u : Env Run us) (e : Env Run ctx) (e' : Env Run ctx') where
   number : Nat
@@ -56,16 +53,12 @@ structure Came (us : List Ty) {ctx ctx' : List Ty} (tree : Tree leaf ctx) (r : R
   has' : EnvHas env'
   follows : Follows r' env env'
   sees : Follows q' u env'
-  /-- it is the leaf of that number -/
   stands {β : Type} (f : {ctx : List Ty} → leaf ctx → β) : (ofLeaves f tree)[number]? = some (f x)
-  /-- the tree runs to it -/
   term {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t) : run (tree.term f) e = run (f x) env
-  /-- and a question about it reads this leaf, with these values -/
   reached (values : Env Run us → Option (Env Run ctx')) (shapes : Seen (Env Shape ctx')) : values u = some e' →
     ∃ values' shapes', reach moves tree r q values shapes number = some ⟨q', moves r' x, values', shapes'⟩ ∧
       values' u = some env'
 
-/-- The same for the arm of a constructor. -/
 structure CameArm (us : List Ty) {ctx ctx' : List Ty} {cs : Ctors} (arms : TreeArms leaf ctx cs)
     (r : Ren ctx ctx') (q : Ren us ctx') (u : Env Run us) (e : Env Run ctx) (e' : Env Run ctx') (k : Nat)
     {fs : Fields} (hk : cs.at? k = some fs) (xs : List Val) where
@@ -90,7 +83,6 @@ structure CameArm (us : List Ty) {ctx ctx' : List Ty} {cs : Ctors} (arms : TreeA
 
 mutual
 
-/-- Every run comes to one leaf. -/
 theorem came : ∀ {ctx ctx' : List Ty} (tree : Tree leaf ctx) {r : Ren ctx ctx'} {q : Ren us ctx'}
     {u : Env Run us} {e : Env Run ctx} {e' : Env Run ctx'}, EnvHas e → EnvHas e' →
     Follows r e e' → Follows q u e' → Nonempty (Came moves us tree r q u e e')

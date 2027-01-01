@@ -6,42 +6,34 @@ hold what is said of them all. -/
 
 namespace Tazuna.Core
 
-/-- Whether these are one variable. -/
 def Var.same : {ctx : List Ty} → {t u : Ty} → Var ctx t → Var ctx u → Bool
   | _, _, _, .here, .here => true
   | _, _, _, .there v, .there w => v.same w
   | _, _, _, _, _ => false
 
-/-- The argument that a variable stands for. -/
 def Terms.get : {ctx takes : List Ty} → {t : Ty} → Terms ctx takes → Var takes t → Term ctx t
   | _, _, _, .cons x _, .here => x
   | _, _, _, .cons _ xs, .there v => xs.get v
 
-/-- The arms that are picked by their number, and `other` for the rest. -/
 def Branches.only : {ctx : List Ty} → {cs : Ctors} → {t : Ty} → Branches ctx cs t → (Nat → Bool) → Term ctx t →
     Branches ctx cs t
   | _, _, _, .nil, _, _ => .nil
   | _, _, _, .cons (fs := fs) b bs, pick, other =>
       .cons (if pick 0 then b else other.ren (Ren.skip fs.tys)) (bs.only (fun k => pick (k + 1)) other)
 
-/-- The function where this variable is a value of the constructor `k`. -/
 def Term.arm {takes : List Ty} {t u : Ty} (f : Term takes t) (i : Var takes u) (k : Nat) (other : Term takes t) :
     Term takes t := match f with
   | .case (.var v) bs => if v.same i then .case (.var v) (bs.only (· == k) other) else .case (.var v) bs
   | f => f
 
-/-- Which constructor makes the value, where the text shows it. -/
 def Term.made {ctx : List Ty} {t : Ty} : Term ctx t → Option Nat
   | .con k _ _ => some k
   | _ => none
 
-/-- The function at these arguments: `f.app xs`, without what it does not come to at the argument `i`. -/
 def Term.appAt {ctx takes : List Ty} {t u : Ty} (f : Term takes t) (xs : Terms ctx takes) (i : Var takes u)
     (other : Term takes t) : Term ctx t := match (xs.get i).made with
   | some k => (f.arm i k other).app xs
   | none => f.app xs
-
-/-! ## It is the same function there -/
 
 private theorem same_lookup : ∀ {ctx : List Ty} {t u : Ty} {v : Var ctx t} {w : Var ctx u} (e : Env Run ctx),
     v.same w = true → (Env.lookup v e : Val) = Env.lookup w e

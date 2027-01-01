@@ -1,6 +1,3 @@
-//// Orders: customers check out and place orders, return what they bought,
-//// and staff run coupons, cancellations, returns and refunds.
-
 import gleam/option.{type Option, None, Some}
 import shop/catalog.{type PriceEvent, type ProductEvent}
 import shop/inventory.{
@@ -179,7 +176,6 @@ fn hear_rate() -> Input(Data, Event) {
   )
 }
 
-/// Takes a quote only for the checkout as it still stands.
 fn hear_tax() -> Input(Data, Event) {
   tazuna.on_message(
     from: tax_service.quotes(),
@@ -218,7 +214,6 @@ fn hear_stock() -> Input(Data, Event) {
   )
 }
 
-/// Cancels an order that still waits for stock or payment.
 fn cancel_open(data: Data, order: Id, reason: ShopReason) -> List(Event) {
   case table.get(data.orders, order) {
     Ok(found)
@@ -308,8 +303,6 @@ fn hear_shipment() -> Input(Data, Event) {
   )
 }
 
-/// Takes back an accepted return the warehouse received, and refunds what
-/// is left of the return's amount.
 fn hear_return_parcel() -> Input(Data, Event) {
   tazuna.on_message(
     from: shipping.return_parcel_events(),
@@ -356,7 +349,6 @@ fn order_is_not_paid() -> Input(Data, Event) {
   )
 }
 
-/// Closes a delivered order once its return window passes.
 fn return_window_closes() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.orders },
@@ -373,7 +365,6 @@ fn return_window_closes() -> Input(Data, Event) {
   )
 }
 
-/// Ends an accepted return whose parcel did not come back in time.
 fn return_does_not_arrive() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.returns },

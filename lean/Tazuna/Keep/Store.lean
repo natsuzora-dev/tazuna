@@ -2,17 +2,12 @@ import Tazuna.Keep.Kept
 import Tazuna.Dir
 import Std.Sync.Mutex
 
-/-! The answers that are kept, by the key of their question: those of this run, and those that runs before it left
-in `build/tazuna`. A file that does not read counts as none. -/
-
 namespace Tazuna.Keep
 
 open Tazuna.Prove
 
-/-- Who answers a question: whoever asks this, or another who does it or did it before. -/
 inductive Turn where
   | mine (answer : IO.Promise (Option Kept))
-  /-- none where that one failed -/
   | another (answer : Task (Option Kept))
 
 structure Store where
@@ -26,7 +21,6 @@ def new (files : Option String) : BaseIO Store := return ⟨files, ← Std.Mutex
 
 private def place (z3 key : String) : Dir.Place := (Dir.BuildFile.answer (.of z3) (.of key)).place
 
-/-- What a run before this one left. -/
 def left (s : Store) (key : String) : IO (Option Kept) := do
   let some z3 := s.files | return none
   let path := (place z3 key).path
@@ -40,7 +34,7 @@ def leave (s : Store) (key : String) (k : Kept) : IO Unit := do
   let p := place z3 key
   try p.write k.write catch e => unless ← p.path.pathExists do throw e
 
-/-- Who is told that it is theirs has to answer, with none where they fail. -/
+/-- Who is told that it is theirs has to answer, with `none` where they fail. -/
 def turn (s : Store) (key : String) : IO Turn := do
   let mine ← IO.Promise.new
   s.known.atomically do

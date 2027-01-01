@@ -1,11 +1,11 @@
 import Tazuna.Ask.Question
 import Tazuna.Smt.Examples
 
-/-! How large what is asked is, and how long its script. `eval_sound` says that it means what it has to; that
-none of it is built twice, or once for each way through a `case`, only a count says.
+/-! How large what is asked is, and how long its script. That none of it is built twice, or once for each way through a
+`case`, no theorem says, only a count.
 
-A measure of a shape is no meaning: a table's answer and a bag's items are read at one key and one item, since
-there is no other way to count what a function holds. -/
+A table's answer and a bag's items are measured at one key and one item, since there is no other way to count what a
+function holds. -/
 
 namespace Tazuna.Ask
 
@@ -23,7 +23,6 @@ def itemsNodes {a : Ty} (f : Shape a → Nat) : Items a → Nat
 
 mutual
 
-/-- How many nodes a shape is built of. A settled constructor's condition is not counted. -/
 def Shape.nodes : {t : Ty} → Nat → Shape t → Nat
   | .atom _, _, x => x.toExp.nodes
   | .data _ _, _, .opaque _ e => e.nodes
@@ -54,25 +53,19 @@ variable {ctx : List Ty}
 
 private def x_ (t : Ty) : Shape t := unknown ⟨"x", [], []⟩ t
 private def asked {a t : Ty} (f : Term [a] t) (x : Shape a) : Shape t := ask f 0 (x, PUnit.unit)
-/-- The parts, and how many are left where equal ones are counted once. -/
 private def cost (e : Exp) : Nat × Nat := (e.nodes, e.shared)
 
-/-! ## A `let` is asked once, however often it is used
+/-! Each of forty `let`s uses the one before twice, so read as a tree the answer has 2 ^ 40 leaves. -/
 
-Each of forty `let`s uses the one before twice, so read as a tree the answer has 2 ^ 40 leaves. -/
-
-/-- `let x = x + x`, this many times. -/
 private def doubled {ctx : List Ty} : Nat → Term (.int :: ctx) .int
   | 0 => Term.v0
   | n + 1 => .let_ (Term.add Term.v0 Term.v0) (doubled n)
 
-/-- `let t = table.map_values(t, fn(_, v) { v + v })`, this many times. -/
 private def doubledRows {ctx : List Ty} : Nat → Term (.table .int .int :: ctx) (.table .int .int)
   | 0 => Term.v0
   | n + 1 => .let_ (Term.op1 (.tableMapValues .int .int .int rfl) (Term.args1 Term.v0)
       (Term.add Term.v1 Term.v1)) (doubledRows n)
 
-/-- How many nodes stand on the way down through the first arguments. -/
 private def leftDepth (e : Exp) : Nat :=
   let depths := e.graph.nodes.foldl (init := #[]) fun (acc : Array Nat) n => acc.push <|
     match n with
@@ -85,11 +78,8 @@ private def leftDepth (e : Exp) : Nat :=
   | .table _ at_ => leftDepth (at_ 0 (.int 7)).toExp == 40
   | _ => false
 
-/-! ## A `case` is followed once, and a value has at most one entry for each constructor -/
-
 @[reducible] private def Rows : Ty := .table .int .int
 
-/-- `let r = case r { Ok(k) -> table.get(t, k)  Error(_) -> table.get(t, n) }`, this many times. -/
 private def lookedUp {ctx : List Ty} (t : Var ctx Rows) : Nat → Term (.res .int .nil :: ctx) (.res .int .nil)
   | 0 => Term.v0
   | n + 1 =>
@@ -112,17 +102,11 @@ private abbrev rowsU : Unknowns := [("t", Rows)]
 private def broken (us : Unknowns) (ps : List (Term us.tys .bool)) (g : Term us.tys .bool) : List Exp :=
   us.facts :: ps.map us.formula ++ [Exp.negS (us.formula g)]
 
-/-- The script that asks whether the look-ups end at `Ok(0)`: one line for each part used, however many ways
-lead to it. -/
 private def lookupScript (n : Nat) : List Command :=
   Smt.script (broken rowsU [] (Term.same (lookup n) (Term.ok_ (.int 0)))) []
 
 #guard [1, 2, 4, 8, 16].map (fun n => (lookupScript n).length) == [9, 13, 25, 49, 97]
 #guard (Smt.text (lookupScript 16)).any (·.length < 4000)
-
-/-! ## Lists of any length and sums over them
-
-How many of each item are left, and an event that brings more or takes some away. -/
 
 @[reducible] private def Line : Ty := .record "Line" (.cons (some "item") .id (.cons (some "amount") .int .nil))
 @[reducible] private def Lines : Ty := .list Line
@@ -149,11 +133,9 @@ private def neverBelow (left : Term ctx Left) : Term ctx .bool :=
 
 private abbrev U : Unknowns := [("left", Left), ("event", Ev), ("next", Ev), ("last", Ev)]
 
-/-- After so many events, none known to be a delivery. -/
 private def after (n : Nat) : Term U.tys Left := ([Term.v1, Term.v2, Term.v3].take n).foldl apply Term.v0
 private def askedU {t : Ty} (e : Term U.tys t) : Shape t := ask e 0 U.shapes
 
-/-- A script's commands, once each `all` and each sum is reached twice, where it has a text. -/
 private def written (n : Nat) : Option Nat :=
   let S := (Smt.Examples.after (broken U [neverBelow Term.v0] (neverBelow (after n)))
     [Smt.Examples.reachAll, Smt.Examples.atReached, Smt.Examples.reachAll, Smt.Examples.atReached]).script
@@ -162,7 +144,7 @@ private def written (n : Nat) : Option Nat :=
 -- Counted once each, an event adds as much as the one before, though the tree of it grows by a factor.
 #guard [1, 2, 3].map (fun n => (cost (askedU (neverBelow (after n))).toExp)) == [(81, 40), (248, 71), (624, 102)]
 #guard [1, 2, 3].map written == [some 173, some 269, some 365]
--- What a sum here is over is seen to be finite.
+-- Each sum here is over something that is seen to be finite.
 #guard [1, 2, 3].all fun n => Smt.Examples.finite (askedU (neverBelow (after n))).toExp == (2 * n, 2 * n)
 
 end Size

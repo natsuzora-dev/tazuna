@@ -1,6 +1,3 @@
-//// Cars for rent: the bank holds a deposit, the car goes out and comes back,
-//// damage is written down, and what is left of the deposit is given back.
-
 import tazuna.{
   type Ask, type Id, type Input, type OwnPast, type Past, type Rule, type Step,
   type Topic, NoLimit,

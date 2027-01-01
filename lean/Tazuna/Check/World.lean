@@ -1,27 +1,22 @@
 import Tazuna.Check.Order
 import Tazuna.Check.Unify
 
-/-! The names of a spec's modules: what each says where it is written, and what the types are. -/
-
 namespace Tazuna.Check
 
 open Syntax (TypeExpr Module Program Def)
 open Core
 
-/-- What the names of a module say. -/
 structure Scope where
   modules : Std.HashMap String String := {}
   values : Std.HashMap String Name := {}
   ctors : Std.HashMap String Name := {}
   types : Std.HashMap String Name := {}
 
-/-- One constructor. -/
 structure CtorInfo where
   type : Name
   params : List String
   k : Nat
   fields : List (Option String × MTy)
-  /-- which field stands at each place in `Core`, where one that a spec cannot name may stand between -/
   order : List (Option Nat)
   deriving Inhabited
 
@@ -29,9 +24,7 @@ structure World where
   modules : Std.HashMap String Module := {}
   scopes : Std.HashMap String Scope := {}
   defs : Std.HashMap Name (Module × Def) := {}
-  /-- by the module and the name of the constructor -/
   ctors : Std.HashMap Name CtorInfo := {}
-  /-- the constructors of each type, in order -/
   types : Std.HashMap Name (List CtorInfo) := {}
   aliases : Std.HashMap Name (List String × MTy) := {}
 
@@ -70,7 +63,6 @@ def Scope.type (s : Scope) (module : Option String) (name : String) : Name :=
 
 mutual
 
-/-- A type as it is written, with a hole for each `_`; `aliases` are put in place. -/
 def written (s : Scope) (aliases : Std.HashMap Name (List String × MTy)) : TypeExpr → MTy
   | .named _ m n args =>
     let name := s.type m n
@@ -132,8 +124,6 @@ def worldOf (p : Program) : World := Id.run do
                     ctors := w.ctors.insertMany (ctors.map fun (n, c) => (⟨m.name, n⟩, c)) }
   return w
 
-/-! ## Types in `Core` -/
-
 mutual
 
 private def typesIn : MTy → List Name
@@ -147,12 +137,10 @@ private def typesInAll : List MTy → List Name
 
 end
 
-/-- What `Types.core` knows without a definition. -/
 private def own : Std.HashSet Name := .ofList [⟨"tazuna", "OwnPast"⟩, ⟨"tazuna", "Past"⟩, ⟨"tazuna", "Id"⟩, ⟨"tazuna", "Fresh"⟩]
 
-/-- What each type is. One that holds itself is not there, but for what says so. -/
 def World.typesOf (w : World) (topics : Option Topics) : Types := Id.run do
-  let names := (w.types.toList.map (·.1)).filter fun n => n.module != "gleam" && !own.contains n
+  let names := (w.types.toList.map (·.1)).filter fun n => !n.isPrelude && !own.contains n
   let uses (n : Name) : List Name := ((w.types[n]?).elim [] id).flatMap fun c => c.fields.flatMap fun f => typesIn f.2
   let o := orderOf names uses names
   let looped := Std.HashSet.ofList o.loops.flatten
@@ -163,13 +151,11 @@ def World.typesOf (w : World) (topics : Option Topics) : Types := Id.run do
       ts := { ts with defined := ts.defined.insert n fun _ => .error ⟨.recursiveType,
         s!"`{n.name}` holds a `{n.name}`, so a value of it can be of any depth, which has no meaning in a spec. Keep the \
           items in a `Table` by id, and let one name another by its id."⟩ }
-    -- `Bag`, `Table` and such say nothing of what they hold, and `Types.core` knows those of tazuna
     else if !ctors.isEmpty then
       let known := ts
       let ctorNames := ((w.modules[n.module]?).bind fun m => m.types.find? (·.name == n.name)).elim [] (·.ctors.map (·.name))
       ts := { ts with defined := ts.defined.insert n fun args => do
         let cs ← (ctors.zip ctorNames).foldrM (init := Ctors.nil) fun (c, name) rest => do
-          -- the arguments are known already, so each parameter goes into the field's type by a name of its own
           let put : Std.HashMap Name Defined := .ofList ((c.params.zip args).map fun (p, a) => (⟨"", p⟩, fun _ => .ok a))
           let known := { known with defined := known.defined.insertMany put.toList }
           let fields ← c.fields.foldrM (init := Fields.nil) fun (l, t) rest => do

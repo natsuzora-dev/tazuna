@@ -1,7 +1,3 @@
-//// Inventory: stock on hand per SKU. A placed order reserves all of its lines
-//// or none; a cancelled order gives its reservation back; the warehouse picks
-//// reserved orders. Staff hear when a SKU runs low.
-
 import gleam/option.{type Option, None, Some}
 import shop/inventory.{Reserved, Unavailable}
 import shop/mailer.{Mail}
@@ -14,7 +10,6 @@ import tazuna.{
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
-/// What is on hand per SKU, and the lines each order holds.
 pub type Data {
   Data(stock: Table(String, Stock), reservations: Table(Id, Bag(Line)))
 }
@@ -116,8 +111,6 @@ fn wanted(lines: Bag(Line), sku: String) -> Int {
   )
 }
 
-// Inputs
-
 pub type Restock {
   Restock(sku: String, quantity: Int)
 }
@@ -158,7 +151,6 @@ fn the_units_are_on_hand() -> Rule(
   })
 }
 
-/// The warehouse takes a reserved order off the shelves to pack it.
 fn pick() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Warehouse },
@@ -179,8 +171,6 @@ fn the_order_no_longer_holds_stock() -> Rule(
   })
 }
 
-/// Reserves every line of the order, or refuses it with the SKUs that are
-/// short.
 fn hear_placed() -> Input(Data, Event) {
   tazuna.on_message(
     from: orders.placed(),
@@ -210,7 +200,6 @@ fn missing(data: Data, lines: Bag(Line)) -> Bag(String) {
   )
 }
 
-/// The SKUs that are low once the lines are taken, and are not yet.
 fn running_low(stock: Table(String, Stock), lines: Bag(Line)) -> Bag(String) {
   table.keys(
     table.filter(stock, keeping: fn(sku, stock) {
@@ -245,8 +234,6 @@ fn stock_level() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn tell_reservations() -> Output(Data, Event) {
   tazuna.send(
     to: inventory.reservations(),
@@ -280,8 +267,6 @@ fn mail_staff() -> Output(Data, Event) {
     promises: [],
   )
 }
-
-// Always
 
 fn stock_is_never_negative() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {

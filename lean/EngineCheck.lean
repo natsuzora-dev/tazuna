@@ -4,9 +4,6 @@ import EngineCheck.Prove
 import EngineCheck.Solver
 import EngineCheck.Verify
 
-/-! What is asked of the engine that no theorem says, each part with what it takes in its own module. `scripts/check`
-runs them. -/
-
 def main (args : List String) : IO UInt32 := match args with
   | "gleam" :: args => EngineCheck.Gleam.main args
   | "solver" :: args => EngineCheck.Solver.main args

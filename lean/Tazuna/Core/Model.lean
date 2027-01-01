@@ -1,14 +1,12 @@
 import Tazuna.Core.Spec
 import Tazuna.Core.Value
 
-/-! How far `explore` and `generate` let the data of a service grow, and what they try besides what they find
-in the spec. It is no part of a `Spec`: nothing that is proved rests on it. -/
+/-! How far `explore` and `generate` let the data of a service grow, and what they try besides what they find in the
+spec. It is no part of a `Spec`: nothing that is proved rests on it. -/
 
 namespace Tazuna.Core
 
-/-- What one collection of a service's data may hold. -/
 structure Limit where
-  /-- the name of the service -/
   service : String
   /-- the field, and the field of that, until the collection -/
   place : List Nat
@@ -16,9 +14,7 @@ structure Limit where
   deriving DecidableEq
 
 structure Model where
-  /-- the function that returns it -/
   name : String
-  /-- how much each collection may hold that has no limit of its own -/
   atMost : Nat
   except : List Limit := []
   ints : List Int := []
@@ -29,7 +25,7 @@ structure Model where
 
 namespace Model
 
-/-- How much the collection at this place may hold. One within another collection has no place of its own. -/
+/-- A collection within another collection has no place of its own. -/
 def most (m : Model) (service : String) (place : Option (List Nat)) : Nat :=
   match place.bind fun p => m.except.find? fun l => l.service == service && l.place == p with
   | some l => l.atMost
@@ -37,7 +33,6 @@ def most (m : Model) (service : String) (place : Option (List Nat)) : Nat :=
 
 mutual
 
-/-- Whether each collection in it holds no more than `most` says of its place. -/
 def within (most : Option (List Nat) → Nat) (place : Option (List Nat)) : Val → Bool
   | .con _ xs => withinFields most place 0 xs
   | .lst xs | .bag xs => xs.length ≤ most place && withinAll most xs
@@ -58,7 +53,6 @@ def withinRows (most : Option (List Nat) → Nat) : List (Val × Val) → Bool
 
 end
 
-/-- Whether the data of the service of this name is as small as the model wants it. -/
 def fits (m : Model) (service : String) (v : Val) : Bool := within (m.most service) (some []) v
 
 end Model

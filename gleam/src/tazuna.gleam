@@ -16,8 +16,6 @@ import tazuna/table.{type Table}
 @external(erlang, "tazuna@internal@launch", "main")
 pub fn main() -> Nil
 
-// What the functions of a spec are given
-
 /// Names one thing, and is unique in the whole spec. Two ids are equal or not, never earlier or later.
 pub type Id
 
@@ -69,8 +67,6 @@ pub fn new_id(_step: Step, _label: String) -> Id {
   panic as "tazuna's functions run only in the engine"
 }
 
-// What passes between parties
-
 /// Messages that one party sends and any other may hear.
 pub type Topic(message)
 
@@ -83,8 +79,6 @@ pub fn topic() -> Topic(message) {
 pub fn own_events() -> Topic(event) {
   panic as "tazuna's functions run only in the engine"
 }
-
-// What must hold
 
 /// Something that must be true of what `check` is given. The place of the rule decides what that is.
 pub type Rule(check)
@@ -120,8 +114,6 @@ pub fn heard(
 ) -> Bag(Timed(message)) {
   panic as "tazuna's functions run only in the engine"
 }
-
-// Inputs
 
 /// Something that a service reacts to. The function that returns it names it.
 pub type Input(data, event)
@@ -171,8 +163,6 @@ pub fn on_timer(
   panic as "tazuna's functions run only in the engine"
 }
 
-// Outputs
-
 /// What a service tells others.
 pub type Output(data, event)
 
@@ -184,8 +174,6 @@ pub fn send(
 ) -> Output(data, event) {
   panic as "tazuna's functions run only in the engine"
 }
-
-// Parties and the whole
 
 /// Data that only its own events change.
 pub type Service
@@ -248,8 +236,6 @@ pub fn spec(
 ) -> Spec {
   panic as "tazuna's functions run only in the engine"
 }
-
-// How far to look
 
 /// How far `explore` looks. It changes nothing of what the spec means.
 pub type Model

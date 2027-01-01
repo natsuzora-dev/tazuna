@@ -1,16 +1,10 @@
 import Tazuna.Ask.Rel
 
-/-! Taking a shape apart and laying two over each other keep what they stand for: the expression of a
-settled value, the entries of an expression, and `Shape.merge`. Nothing is asked of the side a
-condition does not pick. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World}
-
-/-! ## The expression of a settled value -/
 
 theorem rel_opaque : ∀ {t : Ty} {h : t.simple = true} {e : Exp} {v : Val},
     Rel I t w v (.opaque h e) ↔ Den I w e (toSVal t v)
@@ -22,8 +16,6 @@ theorem rel_opaque : ∀ {t : Ty} {h : t.simple = true} {e : Exp} {v : Val},
 
 mutual
 
-/-- Where the type is one a solver compares with its own equality, the shape is one expression and
-that is worth the value. -/
 theorem Rel.toExp : ∀ {t : Ty} {v : Val} {s : Shape t}, t.simple = true → Val.Has t v →
     Rel I t w v s → Den I w s.toExp (toSVal t v)
   | .atom _, _, _, _, _, h => h
@@ -74,8 +66,6 @@ theorem RelFields.toExps : ∀ {fs : Fields} {xs : List Val} {ys : FieldShapes f
   | .cons _ _ _, [], _, _, _, h => h.elim
 
 end
-
-/-! ## An expression, taken apart -/
 
 private theorem field_append : ∀ (pre : List SVal) (x : SVal) (post : List SVal),
     SVal.field (pre ++ x :: post) pre.length = x
@@ -146,8 +136,6 @@ theorem Rel.entriesOf {dn : String} {cs : Ctors} {k : Nat} {xs : List Val} :
         rw [show m = k by omega, beq_self_eq_true]; exact den_bool _
       · have := den_app1 (o := .tst (altsOf cs) m) h
         simpa only [sop, beq_self_eq_true, Bool.true_and] using this
-
-/-! ## Laying two shapes over each other -/
 
 theorem den_iteAt {a : Atom} {c x y : Exp} {b : Bool} {v : Val} (hv : Val.Has (.atom a) v)
     (hc : Den I w c (.tf b)) (hx : b = true → Den I w x (toSVal (.atom a) v))
@@ -315,7 +303,6 @@ theorem RelList.merge {a : Ty} {R : Reads a} {c : Exp} {b : Bool} {xs : List Val
 
 mutual
 
-/-- **Laid over each other, two shapes stand for the value the picked one does.** -/
 theorem Rel.merge : ∀ {t : Ty} {w : World} {v : Val} {c : Exp} {b : Bool} {x y : Shape t},
     Val.Has t v → Den I w c (.tf b) → (b = true → Rel I t w v x) → (b = false → Rel I t w v y) →
     Rel I t w v (Shape.merge c x y)

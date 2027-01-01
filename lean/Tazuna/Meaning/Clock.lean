@@ -1,8 +1,8 @@
 import Tazuna.Meaning.Kept
 
-/-! A clock line of a trace says that an hour went by, and the meaning speaks of one millisecond at a
-time. Doing them at once is the same, the deadlines passed on the way included, so how a recorder cuts
-time into lines changes nothing. -/
+/-! A clock line of a trace says that an hour went by, and the meaning speaks of one millisecond at a time. Doing them
+at once is the same, the deadlines passed on the way included, so how a recorder cuts time into lines changes
+nothing. -/
 
 namespace Tazuna.Meaning
 
@@ -13,7 +13,6 @@ variable {ts : Topics} {s : Service ts} {v : View ts}
 theorem wait_wait (v : View ts) (m n : Nat) : (v.wait m).wait n = v.wait (m + n) := by
   simp [View.wait, Shared.wait, Int.add_assoc]
 
-/-- The clock may go on by `n` where at each millisecond on the way it may go on by one. -/
 theorem mayWait_iff {n : Nat} :
     mayWait s v n = true ∧ 0 < n ↔ (∀ k, k < n → can (v.wait k) (.clock (s := s)) = true) ∧ 0 < n := by
   refine and_congr_left fun hn => ?_
@@ -38,7 +37,6 @@ private theorem unmet_split {m past : Ty} {due : Term [m, .instant] (.opt .insta
   · rintro ⟨k, hk, e, he, ⟨t, ht, hl, hr⟩, hd⟩
     exact ⟨e, he, ⟨t, ht, by omega, by omega⟩, hd⟩
 
-/-- A deadline is missed on the way where it is missed in one of its instants. -/
 theorem missed_iff {p : Party ts} {sh : Shared ts} {n : Nat} {x : Target} :
     x ∈ missed p sh n ↔ ∃ k, k < n ∧ x ∈ missed p (sh.wait k) 1 := by
   simp only [missed, List.mem_map, List.mem_filter, Bool.not_eq_true']
@@ -59,8 +57,6 @@ theorem missedOwn_iff {n : Nat} {x : Target} :
   · rintro ⟨k, hk, d, ⟨hd, h⟩, rfl⟩
     exact ⟨d, ⟨hd, unmet_split.2 ⟨k, hk, h⟩⟩, rfl⟩
 
-/-- Where the clock may go on, what holds of a state holds on the way: `always` has no clock, and no row
-is too late that the clock waits for. -/
 private theorem now_same {k n : Nat} (h : mayWait s v n = true) (hk : k ≤ n) :
     brokenNow s (v.wait k) = (fail s.always (v.data, v.ownPast, ())).map .always := by
   have none : tooLate s (v.wait k) = [] := by
@@ -74,8 +70,7 @@ private theorem now_same {k n : Nat} (h : mayWait s v n = true) (hk : k ≤ n) :
   unfold brokenNow
   rw [none, List.append_nil]; rfl
 
-/-- **`n` milliseconds at once are `n` times one.** What is broken in them is what is broken in one of
-them. -/
+/-- **`n` milliseconds at once are `n` times one.** What is broken in them is what is broken in one of them. -/
 theorem waiting_at_once {n : Nat} (hn : 0 < n) (h : mayWait s v n = true) {x : Target} :
     x ∈ brokenByWaiting s v n ↔ ∃ k, k < n ∧ x ∈ broken s (v.wait k) .clock := by
   have now : ∀ k, k ≤ n → brokenNow s (v.wait k) = (fail s.always (v.data, v.ownPast, ())).map .always :=
@@ -91,7 +86,6 @@ theorem waiting_at_once {n : Nat} (hn : 0 < n) (h : mayWait s v n = true) {x : T
     · exact .inr (.inl ⟨k, hk, hx⟩)
     · exact .inr (.inr ⟨k, hk, hx⟩)
 
-/-- A run of the service may do the same: the others are asked for each deadline on the way. -/
 theorem Reached.wait {others : List (Party ts)} {n : Nat} (r : Reached s others v)
     (h : mayWait s v n = true) (meet : ∀ p, p ∈ others → missed p v.toShared n = []) :
     Reached s others (v.wait n) := by

@@ -1,13 +1,12 @@
 import Tazuna.Smt.Pick
 
-/-! A sum over whole numbers is the same with every number moved by one. A list with an item put in
-front holds the old items one index further on, so its sum is told by one over other indexes. -/
+/-! A sum over whole numbers is the same with every number moved by one. A list with an item put in front holds the old
+items one index further on, so its sum is told by one over other indexes. -/
 
 namespace Tazuna.Smt
 
 private def next : SVal → SVal := fun v => .num (v.toInt + 1)
 
-/-- What an enumeration is with every number moved. -/
 private theorem enumerates_moved {P : SVal → Prop} {xs : List SVal} (k : Int)
     (h : Enumerates (fun v => v.Has .int ∧ P v) xs) :
     Enumerates (fun v => v.Has .int ∧ P (.num (v.toInt + k))) (xs.map fun v => .num (v.toInt - k)) := by
@@ -48,7 +47,6 @@ theorem sumOver_moved {P : SVal → Prop} {f : SVal → Int} :
       rwa [e] at this⟩
     rw [sumOver, dite_eq_right this, sumOver, dite_eq_right h]
 
-/-- The number that a condition has its variable begin at, and the one it has it below. -/
 def Graph.between (G : Graph) : Nat → Nat → Option (Int × Nat)
   | 0, _ => none
   | fuel + 1, c => match G.nodes[c]? with
@@ -109,7 +107,6 @@ namespace Work
 
 private def nextTm : Tm := .op2 .add (.bnd 0 .int) (.int 1)
 
-/-- The condition moved, and what its variable is between then. -/
 private def movedTm (lo : Int) (hi c : Nat) : Tm :=
   .op2 .and (.op2 .and (.op2 .le (.int (lo - 1)) (.bnd 0 .int))
     (.op2 .lt (.bnd 0 .int) (.op2 .sub (.part hi) (.int 1)))) (.part c)
@@ -119,7 +116,6 @@ private theorem movedTm_worth {w : Nat → Worth} {lo : Int} {hi c : Nat} {ρ : 
       (lo - 1 ≤ n ∧ n < (w hi ρ).toInt - 1) ∧ (w c ρ).toBool = true := by
   simp only [movedTm, Tm.worth, hn, sop, toBool_tf, toInt_num, Bool.and_eq_true, decide_eq_true_eq]
 
-/-- The sum with its variable moved by one. -/
 def shiftPick (W : Work) (i : Nat) : Option (Fact W.graph) :=
   match hn : W.graph.nodes[i]? with
   | some (.fold .sum 0 .int p c a) => match hu : W.graph.between 8 c with

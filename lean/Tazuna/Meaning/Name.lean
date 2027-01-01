@@ -1,7 +1,7 @@
 import Tazuna.Meaning.Judge
 
 /-! How a rule is named, wherever a person or a program reads of it: who owes it, the word that the author wrote around
-it, and its own name, with a dot between them. `lending.always.a_loan_is_of_one_book`.
+it, and its own name, with a dot between them: `lending.always.a_loan_is_of_one_book`.
 
 What an author names is in snake case and has no dot, so the parts can be read back: `text_inj`. -/
 
@@ -11,13 +11,11 @@ open Tazuna.Core
 
 variable {ts : Topics}
 
-/-- The parts of a full name, in order. -/
 abbrev Parts : Type := List String
 
 def Parts.text (p : Parts) : String := ".".intercalate p
 
-/-- What a party says of itself in `deadlines`, `promises` and so on; `own` are the deadlines that nobody else may rest
-on. -/
+/-- `own` are the deadlines that nobody else may rest on. -/
 def Target.parts (who : String) (own : List String) : Target → Parts
   | .always rule => [who, "always", rule]
   | .ensures command rule => [who, "ensures", command, rule]
@@ -28,16 +26,12 @@ def Target.parts (who : String) (own : List String) : Target → Parts
 
 def ruleOf (s : Service ts) (t : Target) : Parts := t.parts s.name (s.ownDeadlines.map (·.name))
 
-/-- What a party promises to others. -/
 def ruleOfParty (p : Party ts) (t : Target) : Parts := t.parts p.name []
 
-/-- How late a message may reach an input, or a timer may fire. -/
 def lateBy (s : Service ts) (input : String) : Parts := [s.name, "late_by", input]
 
-/-- That the promises of a company outside leave it a way to keep this deadline. -/
 def canKeep (company deadline : String) : Parts := [company, "can_keep", deadline]
 
-/-- **No two rules of a party have one name.** -/
 theorem Target.parts_inj {who : String} {own : List String} {a b : Target} (h : a.parts who own = b.parts who own) :
     a = b := by
   have two : ∀ r : String, (if own.contains r then "own_deadlines" else "deadlines") ∈ ["own_deadlines", "deadlines"] := by
@@ -51,8 +45,6 @@ theorem Target.parts_inj {who : String} {own : List String} {a b : Target} (h : 
     | (obtain ⟨-, rfl, rfl⟩ := h; rfl)
     | (exfalso; revert h; split <;> simp)
     | (exfalso; simp at h)
-
-/-! ## Read back -/
 
 private theorem intercalate_inj : ∀ {a b : List (List Char)}, a ≠ [] → b ≠ [] → (∀ x ∈ a, '.' ∉ x) → (∀ x ∈ b, '.' ∉ x) →
     ['.'].intercalate a = ['.'].intercalate b → a = b := by
@@ -97,7 +89,6 @@ private theorem intercalate_inj : ∀ {a b : List (List Char)}, a ≠ [] → b �
           have := first hx hy h
           rw [this.1, ih (List.cons_ne_nil _ _) (List.cons_ne_nil _ _) (fun _ m => ha _ (.tail _ m)) (fun _ m => hb' _ (.tail _ m)) this.2]
 
-/-- **A name says its parts**, where none of them has a dot, and `Check` lets no other through. -/
 theorem Parts.text_inj {a b : Parts} (ha : a ≠ []) (hb : b ≠ []) (da : ∀ x ∈ a, '.' ∉ x.toList) (db : ∀ x ∈ b, '.' ∉ x.toList)
     (h : a.text = b.text) : a = b := by
   have h := congrArg String.toList h
@@ -106,7 +97,6 @@ theorem Parts.text_inj {a b : Parts} (ha : a ≠ []) (hb : b ≠ []) (da : ∀ x
     intercalate_inj (by simpa using ha) (by simpa using hb) (by simpa using da) (by simpa using db) h
   exact (List.map_inj_right fun _ _ => String.toList_inj.1).1 this
 
-/-- `asked` is this name, or whole parts that it starts with. -/
 def Parts.isUnder (asked : String) (p : Parts) : Bool := (asked.splitOn ".").isPrefixOf p
 
 end Tazuna.Meaning

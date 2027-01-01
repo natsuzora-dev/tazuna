@@ -1,5 +1,3 @@
-//// Takes an order and asks payments to charge it.
-
 import specs/charge/topics.{
   type Charge, type ChargeReply, Charge, Charged, Declined,
 }
@@ -56,8 +54,6 @@ fn apply(data: Data, event: Event) -> Data {
   }
 }
 
-// Inputs
-
 fn place() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Customer },
@@ -85,8 +81,6 @@ fn hear_charge_answer() -> Input(Data, Event) {
     },
   )
 }
-
-// Outputs
 
 fn ask_charge() -> Output(Data, Event) {
   tazuna.send(

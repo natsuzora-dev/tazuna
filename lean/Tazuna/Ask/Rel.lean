@@ -1,34 +1,25 @@
 import Tazuna.Ask.Den
 import Tazuna.Ask.Sound
 
-/-! **When a shape stands for a value.** `Rel` is what `eval_sound` is stated with: under a reading,
-at a place, this shape is this value. It is read at every place further in, so a shape made at one
-place stands for the same value wherever it is used (`Rel.mono`). -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-- What it is for the items of a list, a table or a bag to stand for values. -/
 abbrev Reads (a : Ty) : Type := World → Val → Shape a → Prop
 
 section Pieces
 
 variable (I : Interp) {a v : Ty} (R : Reads a)
 
-/-- Item by item. -/
 def RelItems (w : World) : List Val → Items a → Prop
   | [], .nil => True
   | x :: xs, .cons y ys => R w x y ∧ RelItems w xs ys
   | [], .cons .. | _ :: _, .nil => False
 
-/-- The length is the list's, and the shape at each index is the item there. -/
 def RelSeq (w : World) (xs : List Val) (len : Exp) (at_ : Nat → Exp → Shape a) : Prop :=
   Den I w len (.num xs.length) ∧
   ∀ w' x (i : Nat) u, w ≤ w' → xs[i]? = some u → Den I w' x (.num i) → R w' u (at_ w'.d x)
 
-/-- For every expression, whatever it is worth: either a row holds a key worth the same, and then the
-key is there and its value is the row's, or no row does and the key is not there. -/
 def RelTable (R : Reads v) (k : Ty) (w : World) (rows : List (Val × Val)) (has : Nat → Exp → Exp)
     (at_ : Nat → Exp → Shape v) : Prop :=
   ∀ w' x sv, w ≤ w' → Den I w' x sv →
@@ -36,8 +27,6 @@ def RelTable (R : Reads v) (k : Ty) (w : World) (rows : List (Val × Val)) (has 
       R w' e.2 (at_ w'.d x)) ∨
     ((∀ e, e ∈ rows → toSVal k e.1 ≠ sv) ∧ Den I w' (has w'.d x) (.tf false))
 
-/-- One part of a bag gives these items. For a part over a source they are listed with the value of
-the source each is at: the values the condition holds for, each once. -/
 def RelPart (w : World) (xs : List Val) : Part a → Prop
   | .one c x => (∃ u, xs = [u] ∧ Den I w c (.tf true) ∧ R w u x) ∨ (xs = [] ∧ Den I w c (.tf false))
   | .over s _ c x => ∃ us : List (SVal × Val), xs = us.map (·.2) ∧ (us.map (·.1)).Nodup ∧
@@ -46,12 +35,10 @@ def RelPart (w : World) (xs : List Val) : Part a → Prop
         (∃ u, u ∈ us ∧ u.1 = sv ∧ Den I w' (c w'.d y) (.tf true) ∧ R w' u.2 (x w'.d y)) ∨
         ((∀ u, u ∈ us → u.1 ≠ sv) ∧ Den I w' (c w'.d y) (.tf false))
 
-/-- The items are those of the parts, in any order. -/
 def RelParts (w : World) : List Val → Parts a → Prop
   | xs, .nil => xs = []
   | xs, .cons p ps => ∃ ys zs, xs.Perm (ys ++ zs) ∧ RelPart I R w ys p ∧ RelParts w zs ps
 
-/-- Of the two sides of an `either`, the one its condition picks. -/
 def Either (w : World) (c : Exp) (p q : Prop) : Prop :=
   (Den I w c (.tf true) ∧ p) ∨ (Den I w c (.tf false) ∧ q)
 
@@ -60,7 +47,6 @@ def RelList (w : World) (xs : List Val) : Shape (.list a) → Prop :=
 
 end Pieces
 
-/-- No constructor among these is the value's. -/
 def NoEntry (I : Interp) (w : World) : {cs : Ctors} → Entries cs → Prop
   | _, .nil => True
   | _, .absent es => NoEntry I w es
@@ -68,7 +54,6 @@ def NoEntry (I : Interp) (w : World) : {cs : Ctors} → Entries cs → Prop
 
 mutual
 
-/-- **Under this reading, at this place, the shape stands for the value.** -/
 def Rel (I : Interp) : (t : Ty) → World → Val → Shape t → Prop
   | .atom a, w, v, s => Den I w s.toExp (toSVal (.atom a) v)
   | .data dn cs, w, v, .opaque _ e => Den I w e (toSVal (.data dn cs) v)
@@ -77,7 +62,6 @@ def Rel (I : Interp) : (t : Ty) → World → Val → Shape t → Prop
   | .table k v, w, u, s => ∃ rows, u = .tbl rows ∧ onTable (RelTable I (Rel I v) k w rows) s
   | .bag a, w, v, s => ∃ xs, v = .bag xs ∧ onBag (RelParts I (Rel I a) w xs) s
 
-/-- The entry of constructor `k` holds with these fields, and no other does. -/
 def RelEntries (I : Interp) : (cs : Ctors) → World → Nat → List Val → Entries cs → Prop
   | .nil, _, _, _, _ => False
   | .cons _ fs _, w, 0, xs, .present c args es =>
@@ -93,11 +77,8 @@ def RelFields (I : Interp) : (fs : Fields) → World → List Val → FieldShape
 
 end
 
-/-! ## Further in, a shape stands for the same value -/
-
 variable {I : Interp} {w w' : World}
 
-/-- What stands for a value here does so further in. -/
 def Mono {a : Ty} (R : Reads a) : Prop := ∀ w w' v s, w ≤ w' → R w v s → R w' v s
 
 theorem RelItems.mono {a : Ty} {R : Reads a} (hR : Mono R) (hw : w ≤ w') :

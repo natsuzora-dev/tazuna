@@ -4,6 +4,7 @@ import Tazuna.Linter
 
 /-! The trusted base is Lean's kernel, compiler and library (the modules the toolchain's own library directory holds),
 and nothing this package declares adds to it, whatever its name or namespace, private ones included.
+
 `Tazuna.Axioms` runs these checks on the engine, all of its modules and its executable, and `Trust/<root>.lean` on each
 developer tool. -/
 
@@ -11,9 +12,8 @@ namespace Tazuna.Trust
 
 open Lean
 
-/-- The initializer of `n` (or `n` itself, an initializer) only registers a linter or an option, which
-`register_option` declares: the elaborator runs it, and at the engine's startup it adds to a table the engine never
-reads. -/
+/-- The initializer of `n` (or `n` itself, an initializer) only registers a linter or an option, which `register_option`
+declares: the elaborator runs it, and at the engine's startup it adds to a table the engine never reads. -/
 def registers (env : Environment) (n : Name) : Bool :=
   let init := match getInitFnNameFor? env n with
     | some f => f
@@ -22,8 +22,8 @@ def registers (env : Environment) (n : Name) : Bool :=
     [``Lean.Elab.Command.addLinter, ``Lean.Option.register].any v.getAppFn.isConstOf
 
 /-- What the code of any module may call in Lean's library that acts: it reads files, prints, waits, takes the time, and
-ends this process. It is a list of what is known to change no file, start no program and load no code, so whatever
-else a module calls is refused until somebody reads it and writes it here. -/
+ends this process. It is a list of what is known to change no file, start no program and load no code, so whatever else
+a module calls is refused until somebody reads it and writes it here. -/
 def harmless : List Name :=
   [``IO.FS.readFile, ``IO.FS.readBinFile, ``IO.FS.realPath, ``IO.FS.Stream.read, ``IO.FS.Stream.flush, ``IO.appDir,
     ``System.FilePath.isDir, ``System.FilePath.pathExists, ``System.FilePath.walkDir,
@@ -85,12 +85,13 @@ private def names : Option (TSyntaxArray `ident) → List Name
   | some ids => ids.toList.map (·.getId)
   | none => []
 
-/-- The kernel accepts every declaration of a module of this package, but those under the prefixes after `except`,
-which `Tazuna.Axioms` checks, and none rests on an axiom beyond Lean's standard three. Elaboration adds a declaration
-without the kernel under `debug.skipKernelTC`, or through `addDeclWithoutChecking` in a metaprogram, and the axioms
-read off such a declaration mean nothing; so this sends each one to the kernel again, onto the modules the checked ones
-import, as `leanchecker` does. Each of those modules also runs tazuna's linters, by importing `Tazuna.Linter`, whose
-initializers add them. -/
+/-- The kernel accepts every declaration of a module of this package, but those under the prefixes after `except`, which
+`Tazuna.Axioms` checks, and none rests on an axiom beyond Lean's standard three. Each of those modules also runs
+tazuna's linters, by importing `Tazuna.Linter`.
+
+Elaboration adds a declaration without the kernel under `debug.skipKernelTC`, or through `addDeclWithoutChecking` in a
+metaprogram, and the axioms read off such a declaration mean nothing; so this sends each one to the kernel again, onto
+the modules the checked ones import, as `leanchecker` does. -/
 syntax "#check_tazuna_axioms" (" except" ident+)? : command
 
 elab_rules : command
@@ -119,8 +120,8 @@ elab_rules : command
 
 /-- What this package calls of the toolchain that acts is `harmless`, or is for the module that calls it (`mayCall`). So
 only `Tazuna.Dir` changes files and only `Tazuna.Z3` starts a program. It reads the declarations as Lean elaborated
-them, so a macro or an `open` hides nothing. Who hides a write on purpose is not found: that takes `unsafe`, `extern`
-or the like, which `#check_tazuna_links` refuses. -/
+them, so a macro or an `open` hides nothing. Who hides a write on purpose is not found: that takes `unsafe`, `extern` or
+the like, which `#check_tazuna_links` refuses. -/
 syntax "#check_tazuna_writes" (" except" ident+)? : command
 
 elab_rules : command
@@ -151,8 +152,8 @@ def elaborates (ci : ConstantInfo) : Bool :=
     ``Lean.Meta.MetaM, ``Lean.CoreM, ``Lean.Elab.Tactic.TacticM, ``Lean.Elab.Tactic.Tactic, ``Lean.MacroM, ``Lean.Macro,
     ``Lean.Elab.Command.Linter].any ci.type.getForallBody.getAppFn.isConstOf
 
-/-- What running constant `c` may run: the constants its value names and its `implemented_by` code. A theorem
-runs nothing. -/
+/-- What running constant `c` may run: the constants its value names and its `implemented_by` code. A theorem runs
+nothing. -/
 def mayRun (env : Environment) (c : Name) : List Name :=
   let value := match env.find? c with
     | some (.thmInfo _) | none => []
@@ -163,10 +164,9 @@ def mayRun (env : Environment) (c : Name) : List Name :=
   | some i => i :: value
   | none => value
 
-/-- Each constant reached from `seeds` through `mayRun` that may run a pointer primitive, with the constant it runs
-next on the way there (none for a primitive). -/
+/-- Each constant reached from `seeds` through `mayRun` that may run a pointer primitive, with the constant it runs next
+on the way there (`none` for a primitive). -/
 def pointerTests (env : Environment) (seeds : List Name) : NameMap (Option Name) := Id.run do
-  -- A constant no visited constant runs has no entry.
   let mut users : NameMap (List Name) := {}
   let usersOf (users : NameMap (List Name)) (d : Name) : List Name := match users.get? d with
     | some cs => cs
@@ -196,7 +196,6 @@ def pointerTests (env : Environment) (seeds : List Name) : NameMap (Option Name)
         queue := c :: queue
   return found
 
-/-- The way from `c` to the pointer primitive it may run, no longer than `found` is large. -/
 def pointerPath (found : NameMap (Option Name)) (c : Name) : List Name := go found.size c
 where
   go : Nat → Name → List Name
@@ -205,11 +204,13 @@ where
       | _ => [c]
     | 0, c => [c]
 
-/-- No declaration of this package runs code no proof sees: none is `unsafe`, `implemented_by` or `extern`, none is a `csimp` lemma (compiled code would run another definition
-than the one proofs read), none outside the elaborator uses a test of pointer identity (Lean's elaborator runs them
-itself, as `Name.quickCmp` does), none is opaque (a `partial def` is, and so is a value
-an initializer sets), and none is an initializer, which runs at startup outside any proof, but one that only registers
-a linter or an option. -/
+/-- No declaration of this package runs code no proof sees:
+- none is `unsafe`, `implemented_by` or `extern`, and none is a `csimp` lemma: compiled code would run another definition
+  than the one proofs read;
+- none outside the elaborator uses a test of pointer identity (Lean's elaborator runs them itself, as `Name.quickCmp`
+  does);
+- none is opaque: a `partial def` is, and so is a value an initializer sets;
+- none is an initializer, which runs at startup outside any proof, but one that only registers a linter or an option. -/
 syntax "#check_tazuna_links" (" except" ident+)? : command
 
 elab_rules : command

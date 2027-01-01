@@ -1,7 +1,6 @@
 import Tazuna.Verify.Run
 
-/-! What it means that a trace passes: it tells of a run that the spec has, in which no judged rule is
-broken. -/
+/-! What it means that a trace passes: it tells of a run that the spec has, in which no judged rule is broken. -/
 
 namespace Tazuna.Verify
 
@@ -49,7 +48,6 @@ private theorem nil_judges {told broken : List Target} (h : Judges s others told
   · rw [h0] at h; cases h
   · exact h
 
-/-- What the judged rules said of a turn is so. -/
 private theorem ask_judges (rules : Judged s others) (w : Way s others) (t : Turn s others) :
     Judges s others (w.ask rules t).broken (t.mine w.view) := by
   cases t with
@@ -153,10 +151,10 @@ private theorem follow_goesOn {rules : Judged s others} : ∀ {items : List Item
         obtain ⟨w, hw, _, _, hs, hin⟩ := mem_stepAll (mem_distinct (List.mem_of_mem_take hw'))
         exact ⟨w, hw, step_goesOn hs hin go⟩
 
-/-- **A trace that passes tells of a run of the spec that breaks no judged rule.** There is one way to give
-the names to ids, no two names to one id, and a run from the start on, such that each `in` line is the turn
-that the run takes, which can happen then, and the `out` lines up to the next `in` line are what the spec
-does in it. What the run breaks is only among the rules that are told as not judged. -/
+/-- **A trace that passes tells of a run of the spec that breaks no judged rule.** There is one way to give the names to
+ids, no two names to one id, and a run from the start on, such that each `in` line is the turn that the run takes, which
+can happen then, and the `out` lines up to the next `in` line are what the spec does in it. What the run breaks is only
+among the rules that are told as not judged. -/
 theorem followAll_passed {now : Int} {items : List Item} (h : followAll s others now items = none) :
     ∃ (made : String → Option Ident) (turns : List (Turn s others)) (b : After ts),
       (∀ x y i, made x = some i → made y = some i → x = y) ∧

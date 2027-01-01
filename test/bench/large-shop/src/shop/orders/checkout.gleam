@@ -1,5 +1,3 @@
-//// Orders' checkout commands: a customer fills a draft order, then places it.
-
 import gleam/option.{type Option, None, Some}
 import shop/orders/state.{
   type AppliedCoupon, type Data, type Event, type Order, AppliedCoupon,
@@ -117,8 +115,6 @@ fn has_line(found: Order, sku: String) -> Bool {
   bag.any(found.lines, satisfying: fn(line) { line.sku == sku })
 }
 
-/// The event, and the question for the tax on the checkout as it leaves it,
-/// once the checkout has a shipping address.
 fn repriced(data: Data, order: Id, event: Event) -> List(Event) {
   case table.get(state.apply(data, event).orders, order) {
     Ok(Order(shipping_address: Some(address), ..) as found) -> [
@@ -229,7 +225,6 @@ pub fn remove_coupon() -> Input(Data, Event) {
   )
 }
 
-/// A customer may correct their email until the order is shipped.
 pub fn set_email() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Customer },
@@ -307,9 +302,6 @@ pub fn abandon_checkout() -> Input(Data, Event) {
   )
 }
 
-/// Places a draft that is ready: it has lines at the prices the catalog
-/// still lists, both addresses, a shipping method, a tax quote for the
-/// checkout as it stands, a coupon that is still usable, and money to pay.
 pub fn place_order() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Customer },

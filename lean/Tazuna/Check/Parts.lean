@@ -2,13 +2,11 @@ import Tazuna.Meaning.Fit
 import Tazuna.Meaning.Name
 import Tazuna.Check.Answers
 
-/-! The parts of a spec as `Core.Spec` has them, and what `Meaning.unfit` says of the whole, with its place. -/
-
 namespace Tazuna.Check
 
 open Core Meaning
 
-/-- The first number that no variable of the spec has, for names made here. -/
+/-- The first number that no variable of the spec has. -/
 private abbrev Free := Nat
 
 private def castCtx {tys ctx : List Ty} {t : Ty} (x : Term tys t) : Found (Term ctx t) :=
@@ -23,7 +21,6 @@ private def Body.tree {leaf : List Ty → Type} (free : Free) (b : Body) (ctx : 
   let x ← of next (b.params.map (·.1)) (b.params.map (·.2)) body
   if h : b.params.map (·.2) = ctx then return h ▸ x else Rough.bug "a function of the spec takes something else"
 
-/-- What a value that depends on nothing is. -/
 private def constant (free : Free) (b : Body) (t : Ty) : Found Core.Val := return run (← b.term free [] t) ()
 
 private def nameText (free : Free) (b : Body) : Found String := do
@@ -36,7 +33,6 @@ private def nameText (free : Free) (b : Body) : Found String := do
       write it beside the names of functions, so give it a small letter first and then small letters, digits and `_`."
   | _ => Rough.bug "a name is no text"
 
-/-- `Delay` as `tazuna.gleam` has it. -/
 private def delayTy : Ty :=
   .data "Delay" (.cons "AtMost" (.cons none .duration .nil) (.cons "NoLimit" .nil .nil))
 
@@ -156,13 +152,10 @@ private def external (x : ExternalPart) : Found (External ts) := do
 
 end
 
-/-! ## What `Meaning` does not take -/
-
 private def last {α β : Type} (xs : List α) (p : α → Bool) (at_ : α → Option β) : Option β := (xs.reverse.find? p).bind at_
 
 private def onceText (what name why : String) : String := s!"{what} are called `{name}`. {why} Rename one of them."
 
-/-- What an `Unfit` says to an author, and where. `named` are the services by their names. -/
 private def findingOf (names : List (Name × Option Place)) (services : List (String × ServicePart))
     (externals : List (String × ExternalPart)) (u : Unfit) : Finding :=
   let service (n : String) : Option ServicePart := services.lookup n
@@ -238,7 +231,6 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
       | .data _ | .event _ | .asks .. | .message _ => (none, "Two things", twoRules)
     ⟨.duplicateName, at_, onceText what n why⟩
 
-/-- The spec, with all that is wrong with it. `topics` are the functions that make them. -/
 def specOf (free : Nat) (topics : List (Name × Option Place)) (ts : Topics) (services : List ServicePart)
     (externals : List ExternalPart) : Found { spec : Core.Spec // unfit spec = [] } := do
   let names := topics.map (·.1)
@@ -251,9 +243,6 @@ def specOf (free : Nat) (topics : List (Name × Option Place)) (ts : Topics) (se
   modify (· ++ ((unfit spec).map (findingOf topics (ss.map fun s => (s.1.name, s.2)) (xs.map fun x => (x.1.name, x.2)))).toArray)
   failure
 
-/-! ## Models -/
-
-/-- `Values` as `tazuna.gleam` has it. -/
 private def valuesTy : Ty :=
   let of (name : String) (t : Ty) (r : Ctors) : Ctors := .cons name (.cons none t .nil) r
   .data "Values" (of "Ints" (.list .int) (of "Strings" (.list .str) (of "Dates" (.list .date) (of "OutsideIds" .int .nil))))
@@ -267,7 +256,6 @@ private def isCollection : Ty → Bool
   | .list _ | .table .. | .bag _ => true
   | _ => false
 
-/-- One for each service that keeps such data. -/
 private def limits (free : Free) (services : List (String × ServicePart)) (x : LimitPart) : Found (List Limit) := do
   let c := x.collection
   let read := (c.body.clean.run free).1.bare
@@ -284,7 +272,6 @@ where
   no {α : Type} : Found α := .say .limit x.at_ "A limit is on one table, bag or list that the data has in a field. Read that field and \
     do nothing else with it, such as `fn(data: Data) { data.orders }`."
 
-/-- A model of a spec. `named` are the services as the author wrote them. -/
 def modelOf (free : Nat) (spec : Core.Spec) (services : List ServicePart) (name : String) (x : ModelPart) : Found Model := do
   let atMost ← attempt (countOf free x.atMost "`at_most`")
   let except ← attempt (every (fun l => return (l, ← limits free (spec.services.map (·.name) |>.zip services) l)) x.except)

@@ -8,6 +8,11 @@
 //// many steps deep:
 ////
 ////     gleam run -m tries -- deep build/deep.jsonl
+////
+//// `engine-check prove` is asked of one spec and its edits with the answers that
+//// it keeps from one to the next:
+////
+////     gleam run -m tries -- kept build/kept.jsonl
 
 import gleam/int
 import gleam/io
@@ -27,7 +32,6 @@ type Try {
     at: String,
     root: String,
     changes: List(Change),
-    /// What a run breaks.
     breaks: List(String),
     /// What is true and is not proved alone: another rule is missing to prove it
     /// with, and no run breaks it.
@@ -67,7 +71,6 @@ fn planted(
   )
 }
 
-/// What holds only if other rules do, each with those.
 fn resting(try: Try, rests: List(#(String, List(String)))) -> Try {
   let rests =
     list.map(rests, fn(r) { r.0 <> " rests on " <> string.join(r.1, ", ") })
@@ -725,7 +728,7 @@ fn stock() -> List(Try) {
       [
         #("promises: []", "promises: [an_order_reserves_one_item()]"),
         #(
-          "// Always\n",
+          "fn never_less_than_nothing() ->",
           "fn an_order_reserves_one_item() -> Rule(
   fn(topics.Reserved, Instant, Past) -> Bool,
 ) {
@@ -736,7 +739,7 @@ fn stock() -> List(Try) {
   })
 }
 
-// Always\n",
+fn never_less_than_nothing() ->",
         ),
         #("type OwnPast,", "type OwnPast, type Past,"),
         #(
@@ -786,11 +789,11 @@ fn refunds() -> List(Try) {
         ),
         #("inputs: [take(), refund()]", "inputs: [take(), refund(), forget()]"),
         #(
-          "    // An order that has a row.\n",
-          "    Forgotten(order:) -> Data(..data, rows: table.delete(data.rows, order))\n    // An order that has a row.\n",
+          "    Refunded(order:, amount:) ->\n",
+          "    Forgotten(order:) -> Data(..data, rows: table.delete(data.rows, order))\n    Refunded(order:, amount:) ->\n",
         ),
         #(
-          "// Rules\n",
+          "fn taken_for(events: Bag(Timed(Event)), order: Id) ->",
           "fn forget() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Clerk },
@@ -805,7 +808,7 @@ fn refunds() -> List(Try) {
   )
 }
 
-// Rules\n",
+fn taken_for(events: Bag(Timed(Event)), order: Id) ->",
         ),
       ],
       [
@@ -814,7 +817,6 @@ fn refunds() -> List(Try) {
         "till.always.as_many_rows_as_were_taken",
       ],
     )
-      // One that is forgotten may be taken again.
       |> resting(
         list.map(
           [
@@ -943,8 +945,6 @@ fn clinic() -> List(Try) {
   ]
 }
 
-/// In a style unlike the others': pipes, `use`, constants, helpers in another
-/// module.
 fn ledger() -> List(Try) {
   [
     Try(..right("ledger"), unshown: [
@@ -1103,8 +1103,8 @@ fn kept() -> List(Try) {
     try(
       "a comment",
       "orders",
-      "// Inputs\n",
-      "// Inputs, of which\n\n// more\n",
+      "fn place() ->",
+      "// An order.\n\n// More of it.\nfn place() ->",
     ),
     try(
       "a function moved",
@@ -1141,7 +1141,6 @@ fn only_what_was_asked() ->",
   ]
 }
 
-/// The module with each change made in the one place that it names.
 fn changed(source: Source, try: Try) -> Source {
   use source, change <- list.fold(try.changes, source)
   case source.module == try.at <> change.module {

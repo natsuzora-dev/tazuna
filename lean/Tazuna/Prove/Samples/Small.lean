@@ -1,8 +1,8 @@
 import Tazuna.Core
 import Tazuna.Questions.Question
 
-/-! Small questions, one for each thing a rule may be about, each with the answer it must get. They are
-of no service: a search that only fits the services would show here. -/
+/-! Small questions, one for each thing a rule may be about, each with the answer it must get. They are of no service: a
+search that only fits the services would show here. -/
 
 namespace Tazuna.Prove.Small
 
@@ -87,14 +87,12 @@ private def toldSum {ctx} (p : Term ctx (.bag Told)) (f : Term (Told :: ctx) .in
   Term.op1 (.bagSum Told) (Term.args1 p) f
 
 def cases : List Case := [
-  -- numbers and text
   q "a number is not its next" .hold one [] (Term.ne a (Term.add a (n 1))),
   q "a square is not two" .hold one [Term.le (n 0) a, Term.le a (n 2)]
     (Term.ne (Term.op .mul (Term.args2 a a)) (n 2)),
   q "text put together is as long" .hold [("s", .str), ("r", .str)] []
     (Term.same (Term.op .strLength (Term.args1 (Term.op .strAppend (Term.args2 Term.v0 Term.v1))))
       (Term.add (Term.op .strLength (Term.args1 Term.v0)) (Term.op .strLength (Term.args1 Term.v1)))),
-  -- lists
   q "all positive, so the sum is not below zero" .hold one [every x (Term.lt (n 0) Term.v0)]
     (Term.le (n 0) (sum x Term.v0)),
   q "all positive, so the sum is at least the length" .hold one [every x (Term.lt (n 0) Term.v0)]
@@ -120,7 +118,6 @@ def cases : List Case := [
   q "the sum of all is the sum of two parts" .hold one []
     (Term.same (sum x Term.v0) (Term.add (sum x (.ite (Term.lt Term.v0 (n 0)) Term.v0 (n 0)))
       (sum x (.ite (Term.lt Term.v0 (n 0)) (n 0) Term.v0)))),
-  -- bags
   q "one more in a bag" .hold bags [] (Term.same (bsize (Term.op (.bagInsert .int) (Term.args2 b c)))
     (Term.add (bsize b) (n 1))),
   q "some are counted, so there are some" .hold bags [Term.lt (n 0) (bcount b (Term.lt (n 5) Term.v0))]
@@ -137,7 +134,6 @@ def cases : List Case := [
   q "none is above the least" .break bags []
     (.case (Term.op1 (.bagMinBy .int) (Term.args1 b) Term.v0)
       (.cons (ball b.wk (Term.le Term.v0 Term.v1)) (.cons (.bool true) .nil))),
-  -- tables
   q "what was put in is got" .hold tabs [] (Term.same (get (ins t k v) k) (Term.ok_ v)),
   q "what was taken out is gone" .hold tabs [] (Term.same (get (del t k) k) missing),
   q "a new row makes it larger" .hold tabs [Term.same (get t k) missing]
@@ -178,7 +174,6 @@ def cases : List Case := [
         (Term.field 1 Term.v0) (n 0)))),
       Term.op1 (.bagAll Told) (Term.args1 Term.v1) (Term.ne (get Term.v1 (Term.field 0 Term.v0)) missing)]
     (Term.same (tsum Term.v0 Term.v0) (toldSum Term.v1 (Term.field 1 Term.v0))),
-  -- premises
   q "a table of less than no rows" .vacuous tabs [Term.lt (tsize t) (n 0)] (.bool false),
   q "a list of none that sums to one" .vacuous one [Term.same (len x) (n 0), Term.same (sum x Term.v0) (n 1)]
     (.bool false),

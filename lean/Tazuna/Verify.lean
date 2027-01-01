@@ -1,7 +1,6 @@
 import Tazuna.Verify.Sound
 
 /-! `verify`: the text of a trace, held against a spec. In the order to read:
-
 - `Trace.Line`: the format. `Trace.Value`: what a value looks like in it. `Trace.Plan`: what happens after what.
 - `Verify.Means`: what each line asks of the spec, and what it is that a trace tells of a run.
 - `Verify.Judged`: which rules one log can judge. `Verify.Judge`: asking them after each step of a long one.
@@ -12,9 +11,6 @@ namespace Tazuna.Verify
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning
 
-/-! ## Reading -/
-
-/-- The lines of a text with their numbers. The last may end with a line break. -/
 def numbered (text : String) : List (Nat × String) :=
   let ls := text.splitOn "\n"
   let ls := if ls.getLast? == some "" then ls.dropLast else ls
@@ -26,7 +22,6 @@ def readLine (l : Nat × String) : Except (Nat × Bad) (Nat × Line) := match Js
     | .error e => .error (l.1, .notALine e)
     | .ok x => .ok (l.1, x)
 
-/-- The service that the header names, and the lines after it. -/
 def readTrace (text : String) : Except (Nat × Bad) (String × List (Nat × Line)) :=
   match numbered text with
   | [] => .error (1, .notALine "there is no header")
@@ -38,25 +33,21 @@ def readTrace (text : String) : Except (Nat × Bad) (String × List (Nat × Line
           if n = format then (mapOk readLine ls).map (service, ·) else .error (1, .otherFormat n)
     | .ok _ => .error (1, .notALine "it is no object")
 
-/-! ## The answer -/
-
 structure Passed (spec : Spec) where
   service : Fin spec.services.length
   /-- Deadlines asked after each message of another that the trace has. -/
   judgedPartly : List Target
   /-- Rules that ask for what the trace may lack. Nothing is said of them. -/
   notJudged : List Target
-  /-- The numbers of the `sent` lines without `ago`: how late their messages were is not known, only that they were not late
-  counted from the line. -/
+  /-- The numbers of the `sent` lines without `ago`: how late their messages were is not known, only that they were not
+  late counted from the line. -/
   noAgo : List Nat
 
 inductive Answer (spec : Spec) where
   | passed (what : Passed spec)
-  /-- The line is none of a trace of this spec. -/
   | malformed (line : Nat) (why : Bad)
   | stopped (service : Fin spec.services.length) (why : Stop)
 
-/-- **`verify`.** -/
 def verify (spec : Spec) (text : String) : Answer spec := match readTrace text with
   | .error (l, b) => .malformed l b
   | .ok (name, lines) => match place? Service.name spec.services name with
@@ -106,8 +97,6 @@ theorem verify_passed {spec : Spec} {text : String} {p : Passed spec} (h : verif
           obtain ⟨made, turns, b, one, tells, run, broken⟩ := followAll_passed hf
           have hn : spec.services[i].name = name := by simpa using List.find?_some hi
           exact ⟨lines, now, items, made, turns, b, by rw [hn]; exact hr, hp, one, tells, run, broken⟩
-
-/-! ## What is wrong with a line, in words -/
 
 def Bad.message : Bad → String
   | .notJson why => s!"This line is no JSON: {why}. Write one JSON object on each line."

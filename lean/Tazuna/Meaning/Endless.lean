@@ -1,10 +1,10 @@
 import Tazuna.Meaning.Goes
 import Tazuna.Meaning.Together
 
-/-! **Time never stops in the whole.** That nothing is broken in any run would say little if the runs all
-ended at some instant: from any world, finitely many acts lead to one where the clock may go on and the
-companies outside owe nothing. First each service does what it must, then each company settles what it owes. No
-service has to hear in the same instant what a company says, so that holds up nobody. -/
+/-! **Time never stops in the whole.** That nothing is broken in any run would say little if the runs all ended at some
+instant: from any world, finitely many acts lead to one where the clock may go on and the companies outside owe nothing.
+First each service does what it must, then each company settles what it owes. No service has to hear in the same instant
+what a company says, so that holds up nobody. -/
 
 namespace Tazuna.Meaning
 
@@ -15,7 +15,6 @@ variable {spec : Spec}
 private abbrev waits (w : World spec) (t : Fin spec.services.length) : Prop :=
   mayWait spec.services[t] (w.view t) 1 = true
 
-/-- What others say holds up no service in the instant they say it. -/
 private theorem waits_said {ts : Topics} {s : Service ts} {v : View ts}
     {ms : List (ts.One × Val)} (h : mayWait s v 1 = true) :
     mayWait s { v with toShared := v.toShared.say ms } 1 = true := by
@@ -42,7 +41,6 @@ private theorem waits_said {ts : Topics} {s : Service ts} {v : View ts}
       · exact old _ (List.mem_map.2 ⟨e, List.mem_filter.2 ⟨he, hp⟩, rfl⟩)
   · exact all x (List.mem_append_right _ hx)
 
-/-- What a service does while the clock stands holds up no other. -/
 private theorem waits_act {w : World spec}
     {s : Fin spec.services.length} (a : Act spec.services[s]) {t : Fin spec.services.length} (ht : t ≠ s)
     (h : waits w t) : waits (w.after (.act s a)) t := by
@@ -51,8 +49,8 @@ private theorem waits_act {w : World spec}
   simp only [Event.seenBy, Ne.symm ht, ↓reduceDIte]
   exact waits_said h
 
-/-- What time needs of the runs in which nothing was broken: a step breaks nothing of a service, unless a
-company outside breaks a promise in it; and whenever a deadline of a company is due, the company can meet it. -/
+/-- What time needs of the runs in which nothing was broken: a step breaks nothing of a service, unless a company
+outside breaks a promise in it; and whenever a deadline of a company is due, the company can meet it. -/
 structure Endless (spec : Spec) : Prop where
   keeps : ∀ {w : World spec}, w.Unbroken → ∀ e, w.can e → (∀ r, r.Outside → r.IsPromise → ¬ brokenIn w e r) →
     ∀ r, ¬ r.Outside → ¬ brokenIn w e r
@@ -101,10 +99,8 @@ private theorem services_done (endless : Endless spec)
       · subst h; exact hc
       · exact others t ((List.mem_cons.1 ht).resolve_left h) h
 
-/-- As the clock leaves this instant the companies outside miss no deadline. -/
 private def Met (w : World spec) : Prop := ∀ x : Fin spec.externals.length, missed spec.externals[x].toParty w.toShared 1 = []
 
-/-- What the companies outside still owe in this instant is all in this list. -/
 private def OwedIn (w : World spec) (l : List (Deadline spec.topics × Timed)) : Prop :=
   ∀ x, x ∈ spec.externals → ∀ d, d ∈ x.deadlines → ∀ e, e ∈ unmetOf d w.toShared 1 → (d, e) ∈ l
 

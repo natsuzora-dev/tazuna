@@ -1,5 +1,3 @@
-//// Payments' commands, with why they refuse.
-
 import shop/payments/state.{
   type Data, type Dispute, type Event, ChargeRetried, Charging, Declined,
   DisputeConceded, EvidenceSubmitted, ManualRefundRecorded, Open, RefundStarted,
@@ -75,7 +73,6 @@ pub fn retry_refund() -> Input(Data, Event) {
   )
 }
 
-/// Staff refunded the customer outside the gateway, by bank transfer.
 pub fn record_manual_refund() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Staff },

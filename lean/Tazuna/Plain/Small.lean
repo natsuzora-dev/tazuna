@@ -1,24 +1,19 @@
 import Tazuna.Core
 
-/-! What is plainer to read than a value: with fewer items, smaller numbers, rounder times. -/
-
 namespace Tazuna.Plain
 
 open Tazuna.Core
 
-/-- How plain a time is to read: whole days before whole hours, and so on. -/
+/-- Less is plainer: whole days before whole hours, and so on. -/
 private def plainness (n : Int) : Nat := ((units.takeWhile fun u => n % u != 0).length) * 2 ^ 60 + n.natAbs
 where units : List Int := [Run.day, Run.hour, Run.minute, 1000]
 
-/-- Times that are plainer than this one, the plainest first. -/
 def plainer (n : Int) : List Int :=
   (([0, Run.minute, Run.hour, Run.day] ++ plainness.units.flatMap fun u => [n / u * u, (n / u + 1) * u]).filter
     fun m => plainness m < plainness n).mergeSort fun a b => plainness a ≤ plainness b
 
-/-- Whole numbers nearer to 0. -/
 def nearer (n : Int) : List Int := ([0, 1, -1, 2, -2, 3, -3, n.tdiv 10 * 10, n - n.sign] : List Int).filter (·.natAbs < n.natAbs)
 
-/-- What may stand for this part, the plainest first. -/
 def plainAtom : Atom → Val → List Val
   | .int, .n n => (nearer n).map .n
   | .instant, .n n | .duration, .n n => (plainer n).map .n
@@ -30,7 +25,6 @@ private def fewerItems (f : Val → List Val) (xs : List Val) : List (List Val) 
 
 mutual
 
-/-- Values that are a little smaller, each in one place: an item less, or another part, of those that `f` gives. -/
 def smaller (f : Atom → Val → List Val) : Ty → Val → List Val
   | .atom a, v => f a v
   | .data _ cs, .con k xs => (smallerCtor f cs k xs).map (.con k)

@@ -1,12 +1,11 @@
 import Tazuna.Meaning.Kept
 
-/-! **Time can always go on.** The clock waits for what must happen in an instant. If that never ended,
-no later moment would be reached and every deadline would hold for nothing. In a service that keeps the rule
-`time_goes_on` it ends: finitely many of its own acts let the clock move.
+/-! **Time can always go on.** The clock waits for what must happen in an instant. If that never ended, no later moment
+would be reached and every deadline would hold for nothing. In a service that keeps the rule `time_goes_on` it ends:
+finitely many of its own acts let the clock move.
 
-Two things carry it. No message has to arrive in the instant it was sent, so hearing does not feed
-hearing in one instant. And each firing takes one row away and puts only rows that are due later: that is
-`goesOn`. -/
+Two things carry it. No message has to arrive in the instant it was sent, so hearing does not feed hearing in one
+instant. And each firing takes one row away and puts only rows that are due later: that is `goesOn`. -/
 
 namespace Tazuna.Meaning
 
@@ -14,8 +13,8 @@ open Tazuna.Core
 
 variable {ts : Topics} {s : Service ts}
 
-/-- Of these states what a run needs is known, their own acts lead to such states, and no firing in them puts a
-row that is due at once. -/
+/-- Of these states what a run needs is known, their own acts lead to such states, and no firing in them puts a row that
+is due at once. -/
 structure Moves (s : Service ts) (I : View ts → Prop) : Prop where
   fits : ∀ v, I v → Fits s v
   act : ∀ v (a : Act s), I v → a.can v = true → I (after v (.own a))
@@ -24,9 +23,6 @@ structure Moves (s : Service ts) (I : View ts → Prop) : Prop where
 
 variable {I : View ts → Prop}
 
-/-! ## Messages first -/
-
-/-- The message must reach the service in this instant. -/
 private def dueToHear (s : Service ts) (v : View ts) (e : Entry ts) : Bool :=
   !v.heard.contains e.key && s.hears.any fun h => e.topic == h.topic && match h.lateBy with
     | .atMost ms => e.time + ms ≤ v.now
@@ -95,8 +91,6 @@ private theorem hear_all (moves : Moves s I) : ∀ (n : Nat) {v : View ts}, I v 
       obtain ⟨w, h⟩ := ih _ less (moves.act v a r hc) rfl
       exact ⟨w, h⟩
 
-/-! ## Then timers -/
-
 private theorem dueRows_mem {data event : Ty} {t : Timer data event} {d : Val} {r : Due}
     (h : r ∈ dueRows t d) : (r.key, r.value) ∈ (run t.rows (d, ())).rows ∧
       instantOf (run t.due (r.value, ())) = some r.time := by
@@ -136,7 +130,6 @@ private theorem same_key : ∀ {l : List Due}, (l.map (·.key)).Nodup → ∀ {a
       · exact absurd (List.mem_map.2 ⟨a, ha', hk.symm⟩ : b.key ∈ xs.map (·.key)) hx
       · exact same_key hs ha' hb' hk
 
-/-- The row that a key finds is the one with that key. -/
 private theorem dueRow_iff {data event : Ty} {t : Timer data event} {d : Val} (hd : Val.Has data d)
     {k : Val} (hk : Val.Has t.key k) {r : Due} : dueRow t d k = some r ↔ r ∈ dueRows t d ∧ r.key = k := by
   constructor
@@ -155,7 +148,6 @@ private theorem dueRow_iff {data event : Ty} {t : Timer data event} {d : Val} (h
         (List.find?_some (p := fun x : Due => Val.eqvAt t.key r.key x.key) h)
       rw [same_key (dueRows_nodup hd) hq hm hk']
 
-/-- The rows that must fire by this time, each by its timer and its key. -/
 private def rowsBy (s : Service ts) (d : Val) (time : Int) : List (Fin s.timers.length × Val) :=
   (List.finRange s.timers.length).flatMap fun j =>
     if isLimited s.timers[j] then ((dueRows s.timers[j] d).filter (·.time ≤ time)).map (j, ·.key) else []
@@ -194,7 +186,6 @@ private theorem rowsBy_nodup {d : Val} (hd : Val.Has s.data d) (time : Int) : (r
     obtain ⟨_, _, h⟩ := List.mem_map.1 hy
     exact (congrArg Prod.fst h).symm
 
-/-- A firing that goes on, at a row that nothing is due before, leaves fewer rows due by its time. -/
 private theorem firings_less {d d' : Val} (hd : Val.Has s.data d) (hd' : Val.Has s.data d')
     {now : Int} {j : Fin s.timers.length} {f : Due} (hl : isLimited s.timers[j] = true)
     (hf : f ∈ dueRows s.timers[j] d) (hn : f.time ≤ now) (go : goesOn s d d' now j f.key = true) :
@@ -229,7 +220,6 @@ private theorem toHear_fire {v : View ts} {j : Fin s.timers.length} {k : Val}
     List.nil_append]
   exact h
 
-/-- With nothing due before `time`, the rows of `time` can all be fired. -/
 private theorem fire_at (moves : Moves s I) (time : Int) : ∀ (n : Nat)
     {v : View ts}, I v → toHear s v = [] → time ≤ v.now → rowsBy s v.data (time - 1) = [] →
     (rowsBy s v.data time).length = n →
@@ -290,7 +280,6 @@ private theorem fire_all (moves : Moves s I) : ∀ (n : Nat) {v : View ts},
     obtain ⟨u, r', hn', h⟩ := ih r' hh' (by rw [hn]; exact hb')
     exact ⟨u, r', hn'.trans hn, h⟩
 
-/-- There is a time before which nothing is due. -/
 private theorem nothing_before (d : Val) (now : Int) : ∃ n : Nat, rowsBy s d (now - n) = [] := by
   have : ∀ l : List Int, ∃ n : Nat, ∀ x, x ∈ l → now - n < x := by
     intro l
@@ -309,8 +298,7 @@ private theorem nothing_before (d : Val) (now : Int) : ∃ n : Nat, rowsBy s d (
   have := h r.time (List.mem_flatMap.2 ⟨j, List.mem_finRange _, List.mem_map.2 ⟨r, hr, rfl⟩⟩)
   omega
 
-/-- **From any of such states a service can let the clock go on**, by finitely many acts of its own in that
-instant. -/
+/-- **From any of such states a service can let the clock go on**, by finitely many acts of its own in that instant. -/
 theorem time_goes_on (moves : Moves s I) {v : View ts} (r : I v) :
     ∃ w, I w ∧ w.now = v.now ∧ can w (.clock (s := s)) = true := by
   obtain ⟨u, r, hu, hh⟩ := hear_all moves _ r rfl

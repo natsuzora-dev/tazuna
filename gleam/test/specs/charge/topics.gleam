@@ -1,5 +1,3 @@
-//// What orders, payments and the card company tell each other.
-
 import tazuna.{type Id, type Topic}
 
 pub type Charge {
@@ -11,12 +9,10 @@ pub type ChargeReply {
   Declined(charge: Charge)
 }
 
-/// Orders asks payments.
 pub fn charges() -> Topic(Charge) {
   tazuna.topic()
 }
 
-/// Payments answers.
 pub fn charge_replies() -> Topic(ChargeReply) {
   tazuna.topic()
 }
@@ -30,12 +26,10 @@ pub type CardReply {
   Refused(asked: TakeMoney)
 }
 
-/// Payments asks the card company.
 pub fn card_orders() -> Topic(TakeMoney) {
   tazuna.topic()
 }
 
-/// The card company answers.
 pub fn card_replies() -> Topic(CardReply) {
   tazuna.topic()
 }

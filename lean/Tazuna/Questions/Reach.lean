@@ -10,23 +10,20 @@ open Tazuna.Core Tazuna.Ask Tazuna.Smt
 
 variable {leaf : List Ty → Type}
 
-/-- The leaf, where its variables have the places that a question gives them. -/
 structure LeafAt (us : List Ty) (leaf : List Ty → Type) where
   {ctx : List Ty}
   sees : Ren us ctx
   leaf : leaf ctx
-  /-- none for a state from which a run comes to another leaf -/
+  /-- `none` for a state from which a run comes to another leaf -/
   values : Env Run us → Option (Env Run ctx)
   shapes : Seen (Env Shape ctx)
 
-/-- The other constructors, with no first one. -/
 def Entries.rest {n : String} {fs : Fields} {cs : Ctors} : Entries (.cons n fs cs) → Entries cs
   | .present _ _ es => es
   | .absent es => es
 
 variable {us : List Ty} (moves : Moves leaf)
 
-/-- To the arm of the constructor `k`. -/
 def intoArm {ctx : List Ty} (k : Nat) (fs : Fields) : Val × Env Run ctx → Option (Env Run (fs.tys ++ ctx))
   | (.con j xs, e) => if j = k then some (Env.append (Run.fill fs xs) e) else none
   | _ => none
@@ -38,7 +35,6 @@ def seenArm {ctx : List Ty} {n : String} {fs : Fields} {cs : Ctors} :
 
 mutual
 
-/-- The leaf of this number. -/
 def reach : {ctx ctx' : List Ty} → Tree leaf ctx → Ren ctx ctx' → Ren us ctx' → (Env Run us → Option (Env Run ctx')) →
     Seen (Env Shape ctx') → Nat → Option (LeafAt us leaf)
   | _, _, .leaf x, r, q, values, shapes, _ => some ⟨q, moves r x, values, shapes⟩
@@ -59,7 +55,6 @@ def reach : {ctx ctx' : List Ty} → Tree leaf ctx → Ren ctx ctx' → Ren us c
       reach b (ctx' := t :: _) (Ren.lift r) (fun v => .there (q v)) (fun e => (values e).map fun e => (run x e, e))
         (shapes.map fun (s, way) => ((ask x 0 s, s), way)) n
 
-/-- Of the arms from the constructor `k` on. -/
 def reachArm : {ctx ctx' : List Ty} → {cs : Ctors} → TreeArms leaf ctx cs → (k : Nat) → Ren ctx ctx' → Ren us ctx' →
     (Env Run us → Option (Val × Env Run ctx')) → Seen (Entries cs × Env Shape ctx') → Nat → Option (LeafAt us leaf)
   | _, _, _, .nil, _, _, _, _, _, _ => none

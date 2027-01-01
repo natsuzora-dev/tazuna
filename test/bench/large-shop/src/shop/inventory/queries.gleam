@@ -1,5 +1,3 @@
-//// Inventory's queries.
-
 import gleam/option.{type Option, None, Some}
 import shop/inventory/state.{type Data, type Event, type StockItem, Ordered}
 import shop/shared.{type Caller, Customer, Staff, Warehouse}
@@ -30,7 +28,6 @@ pub fn stock_item() -> Input(Data, Event) {
   )
 }
 
-/// The units held for an order, 0 for an order with no hold.
 pub fn held_units() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },

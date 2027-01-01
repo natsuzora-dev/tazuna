@@ -8,8 +8,8 @@ open Tazuna.Core Tazuna.Smt Tazuna.Ask
 
 variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
 
-/-- **A proof**: what holds wherever a state breaks what is asked, with whatever was picked, and a glance shows that
-it cannot all be true, or no model satisfies the script. -/
+/-- **A proof**: what holds wherever a state breaks what is asked, with whatever was picked, and a glance shows that it
+cannot all be true, or no model satisfies the script. -/
 def Proof (us : Unknowns) (breaks : Env Run us.tys → Bool) : Prop :=
   ∃ said : Said (us.question breaks), said.clash = true ∨ Unsat said.script
 
@@ -18,7 +18,6 @@ theorem Proof.none_breaks (hn : us.Named) : Proof us breaks → ∀ e : Env Run 
   | ⟨_, .inl h⟩ => Ask.none_breaks hn (Said.clash_sound h)
   | ⟨s, .inr h⟩ => unsat_none_breaks hn s h
 
-/-- What a glance proves has a proof. -/
 theorem proof_of_glance {said : Said (us.question breaks)} {picks : List Pick} (h : glance? said = some (.proved picks)) :
     Proof us breaks := by
   unfold glance? at h

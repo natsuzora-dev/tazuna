@@ -1,8 +1,5 @@
 import Tazuna.Change.Look
 
-/-! What `Look` says of a value before and after is true. `look_sound` is the one statement of all this
-that others use: a term whose arguments are as their looks say gives answers that are as its look says. -/
-
 namespace Tazuna.Change
 
 open Tazuna.Core
@@ -29,7 +26,6 @@ end Which
 
 mutual
 
-/-- `before` and `after` are as this look says, where `x` is this value. -/
 def Is (x : Val) : Look → (before after : Val) → Prop
   | .val v, o, n => o = v ∧ n = v
   | .part p, o, n => o = part p x ∧ n = part p x
@@ -89,9 +85,6 @@ theorem Is.no (h : Is x l o n) (hc : l.changes.has x = false) (ht : n.toBool = f
 theorem Is.asAny (h : Is x l o n) {c : Which} (hc : c.has x = false → l.changes.has x = false) :
     Is x (.any c) o n := fun h' => h.same (hc h')
 
-/-! ## Constructors and their fields -/
-
-/-- The value after is as the look says. -/
 def Now (x : Val) (l : Look) (n : Val) : Prop := ∃ o, Is x l o n
 
 theorem AllAre.get : ∀ {ls : List Look} {os ns : List Val}, AllAre x ls os ns → ∀ i : Nat,
@@ -146,7 +139,6 @@ private theorem eqv_con {name : String} {cs : Ctors} {v w : Val} (h : Val.eqvAt 
 
 mutual
 
-/-- Where the two are equal after, `x` is one of those for which they may be. -/
 theorem meet_sound (t : Ty) {a b : Look} {na nb : Val} (ha : Now x a na) (hb : Now x b nb)
     (h : Val.eqvAt t na nb = true) : (Look.meet t a b).has x = true := by
   obtain ⟨_, ia⟩ := ha
@@ -207,8 +199,6 @@ theorem meetFields_sound (fs : Fields) {a b : Look} {k j : Nat} {xs ys : List Va
 termination_by sizeOf fs
 
 end
-
-/-! ## Environments and functions -/
 
 def EnvIs (x : Val) : {ts : List Ty} → Env Looks ts → (before after : Env Run ts) → Prop
   | [], _, _, _ => True
@@ -284,8 +274,6 @@ theorem EnvIs.appendFields {fs : Fields} {ctx : List Ty} {l : Env Looks fs.tys} 
     EnvIs x (Env.appendFields fs l l') (Env.appendFields fs o o') (Env.appendFields fs n n') := by
   simp only [Env.appendFields_eq]; exact h.append h'
 
-/-! ## The built-ins -/
-
 section
 variable {ins : List Ty} {fns : List Arg} {out : Ty}
 
@@ -305,7 +293,6 @@ theorem general_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run in
     simp only [Which.has_or, Bool.or_eq_false_iff] at hc
     rw [h.same hc.1, hf.same hc.2]
 
-/-- What `touched` asks: of the new items none gives the answer that counts. -/
 private theorem touched_none {α : Type} {c g : Which} {side : Look → Which} {f : α → Look} {xs : List α}
     (hc : (c.or (g.or (.ors ((xs.map f).map fun r => r.changes.or (side r))))).has x = false) :
     c.has x = false ∧ g.has x = false ∧
@@ -341,7 +328,6 @@ private theorem perm_all {α : Type} {p : α → Bool} {xs ys : List α} (h : xs
   | swap => simp only [List.all_cons, Bool.and_left_comm]
   | trans _ _ h₁ h₂ => exact h₁.trans h₂
 
-/-- A function of one item, before and after, where it may give something else for none of them. -/
 private theorem fun_same {ts : List Ty} {g : Unit → Env Looks ts → Look} {p q : Unit → Env Run ts → Val}
     (h : ∀ {ls os ns}, EnvIs x ls os ns → Is x (g () ls) (p () os) (q () ns))
     (hc : (g () (unknown ts)).changes.has x = false) : p = q :=
@@ -353,7 +339,6 @@ private theorem get_filter {eqK : Val → Val → Bool} {key : Val} : ∀ (rows 
   | r :: rows => by
       by_cases h : eqK key r.1 <;> simp [Table.get, h, get_filter rows]
 
-/-- **Of every built-in what is said is true.** -/
 theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g : Funs Unit Looks fns}
     {p q : Funs Unit Run fns} (h : EnvIs x l o n) (hf : FunsAre x g p q) :
     Is x (Looks.bi f l g) (Run.bi f o p) (Run.bi f n q) := by
@@ -381,7 +366,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       exact ⟨by rw [ha.same hc], fun ht => ha.no hc (by simpa [Val.toBool] using ht),
         fun ht => ha.yes hc (by simpa [Val.toBool] using ht)⟩
   case bagAny =>
-    -- `bag.any`
     unfold Looks.bi; dsimp only; split
     · rename_i c added hl
       have h0 := h.1
@@ -397,7 +381,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [show added.any _ = false from List.any_eq_false.2 fun e hm => by simp [new e hm]]; rfl
     · exact general_sound _ h hf
   case bagAll =>
-    -- `bag.all`
     unfold Looks.bi; dsimp only; split
     · rename_i c added hl
       have h0 := h.1
@@ -413,7 +396,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [show added.all _ = true from List.all_eq_true.2 new]; rfl
     · exact general_sound _ h hf
   case bagCount =>
-    -- `bag.count`
     unfold Looks.bi; dsimp only; split
     · rename_i c added hl
       have h0 := h.1
@@ -429,7 +411,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [show added.filter _ = [] from List.filter_eq_nil_iff.2 fun e hm => by simp [new e hm]]; rfl
     · exact general_sound _ h hf
   case bagContains t =>
-    -- `bag.contains`
     unfold Looks.bi; dsimp only; split
     · rename_i c added hl
       have h0 := h.1
@@ -443,7 +424,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [show added.any _ = false from List.any_eq_false.2 fun e hm => by simp [new e hm]]; rfl
     · exact general_sound _ h hf
   case tableGet k _ _ =>
-    -- `table.get`
     unfold Looks.bi; dsimp only; split
     · rename_i c rows hl
       have h0 := h.1
@@ -457,7 +437,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [← get_filter os, hk, get_filter ns]
     · exact general_sound _ h hf
   case tableAny =>
-    -- `table.any`
     unfold Looks.bi; dsimp only; split
     · rename_i c rows hl
       have h0 := h.1
@@ -474,7 +453,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [← any_filter_self _ os, this, any_filter_self]
     · exact general_sound _ h hf
   case tableAll =>
-    -- `table.all`
     unfold Looks.bi; dsimp only; split
     · rename_i c rows hl
       have h0 := h.1
@@ -492,7 +470,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       rw [← all_filter_not _ os, this, all_filter_not]
     · exact general_sound _ h hf
   case tableCount =>
-    -- `table.count`
     unfold Looks.bi; dsimp only; split
     · rename_i c rows hl
       have h0 := h.1
@@ -508,7 +485,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
       simp only [Run.bi, h1, h2, Val.rows, same, this]
     · exact general_sound _ h hf
   case tableFilter =>
-    -- `table.filter`
     unfold Looks.bi; dsimp only; split
     · rename_i c rows hl
       have h0 := h.1
@@ -526,8 +502,6 @@ theorem bi_sound (f : Bi ins fns out) {l : Env Looks ins} {o n : Env Run ins} {g
 
 end
 
-/-! ## The whole of a term -/
-
 private theorem changes_join {a b : Look} : (a.join b).changes.has x = (a.changes.has x || b.changes.has x) :=
   Which.has_or
 
@@ -539,7 +513,6 @@ private theorem arm_eq {cs : Ctors} {t : Ty} {bs : Arms Looks cs t} {k : Nat} {f
     cases hq.symm.trans h; rfl
   · rename_i hq; rw [h] at hq; cases hq
 
-/-- The arm that is taken is among them. -/
 private theorem arms_sound {cs : Ctors} {t : Ty} {bs : Arms Looks cs t} {k : Nat} : ∀ {m : Nat}, k < m →
     (Looks.arms l bs m).changes.has x = false →
     (Looks.arm l bs k).changes.has x = false ∧
@@ -567,13 +540,12 @@ private theorem part_within {p : Path} (h : ∀ xs, part p x ≠ .con 0 xs) : �
         · rfl
       · rw [part_within h hq]; rfl
 
-private theorem odd_has {p : Path} : (Which.oneOf [.odd p]).has x = true ↔ ∀ xs, part p x ≠ .con 0 xs := by
+private theorem notFirst_has {p : Path} : (Which.oneOf [.notFirst p]).has x = true ↔ ∀ xs, part p x ≠ .con 0 xs := by
   simp only [Which.has, List.any_cons, List.any_nil, Bool.or_false, Need.meets]
   split
   · rename_i xs h; simp only [Bool.false_eq_true, false_iff]; exact fun hn => hn xs h
   · rename_i h; simp only [true_iff]; exact h
 
-/-- The guard adds only the `x` that are odd there, and for those the `case` gives the junk that a part has. -/
 private theorem guard_sound {p : Path} (h : (∃ xs, part p x = .con 0 xs) → Is x l o n)
     (junk : (∀ xs, part p x ≠ .con 0 xs) → o = default ∧ n = default) : Is x (l.guard p) o n := by
   by_cases hp : ∃ xs, part p x = .con 0 xs
@@ -590,7 +562,7 @@ private theorem guard_sound {p : Path} (h : (∃ xs, part p x = .con 0 xs) → I
     · exact hi.asAny fun hx => by rw [Which.has_or, Bool.or_eq_false_iff] at hx; exact hx.1
   · have hn : ∀ xs, part p x ≠ .con 0 xs := fun xs e => hp ⟨xs, e⟩
     obtain ⟨rfl, rfl⟩ := junk hn
-    have hodd := odd_has.2 hn
+    have hodd := notFirst_has.2 hn
     unfold Look.guard
     dsimp only
     split
@@ -602,8 +574,6 @@ private theorem guard_sound {p : Path} (h : (∃ xs, part p x = .con 0 xs) → I
 
 mutual
 
-/-- **What a look says of a term is true**: where it says that `x` can change nothing, the term gives after
-what it gave before. -/
 theorem look_sound : ∀ {ctx : List Ty} {t : Ty} (e : Term ctx t) {l : Env Looks ctx} {o n : Env Run ctx},
     EnvIs x l o n → Is x (eval e () l) (run e o) (run e n)
   | _, _, .var v, _, _, _, h => h.lookup v
@@ -652,7 +622,6 @@ theorem look_sound : ∀ {ctx : List Ty} {t : Ty} (e : Term ctx t) {l : Env Look
       revert hs
       generalize eval scr () l = ls, run scr o = vo, run scr n = vn
       intro hs
-      -- one arm, where both are of its constructor
       have one : ∀ {k : Nat} {os ns : List Val}, vo = .con k os → vn = .con k ns → ∀ {fs : Fields} (hk : cs.at? k = some fs),
           Is x (Looks.arm ls (fun k _ hk xs => evalArm bs () l k hk xs) k)
             (Domain.case (name := nm) (V := Run) vo fun k _ hk xs => evalArm bs () o k hk xs)

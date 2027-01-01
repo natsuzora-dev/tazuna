@@ -2,11 +2,10 @@ import Lean.Elab.Command
 import Lean.Elab.InfoTree.Util
 import Lean.Linter.Basic
 
-/-! The `silentDefault` linter flags every reference to an accessor that falls back where the value is missing: a
-default (`getD`, `headD`, `getLastD`) or a panic and `default` (`head!`, `getLast!`, `get!`, `xs[i]!`, ...). Its fallback
-stands in for a missing value without saying so, where a width or membership proof would make the value total. A use whose default
-has a meaning, such as `none` meaning no entries, stays behind `set_option linter.tazuna.silentDefault false in`
-with a comment that gives the meaning. -/
+/-! Flags every accessor that falls back where the value is missing, on a default or on a panic. That stands in for a
+missing value without saying so, where a proof would make the value total. A use whose default has a meaning, such as
+`none` meaning no entries, stays behind `set_option linter.tazuna.silentDefault false in` with a comment that gives the
+meaning. -/
 
 namespace Tazuna.Linter
 

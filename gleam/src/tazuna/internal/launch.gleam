@@ -33,7 +33,6 @@ fn run(args: List(String)) -> Int {
   }
 }
 
-/// What a crash of the launcher itself is told as.
 fn crashed(reason: String) -> Int {
   print([agreed.internal("the launcher crashed: " <> reason)])
 }
@@ -107,13 +106,12 @@ pub fn program_file(root: String) -> List(String) {
   ]
 }
 
-/// A module that the parser does not read, though Gleam built it.
 fn finding(f: syntax.Finding) -> Line {
   case f {
-    syntax.Unread(path, at) -> {
+    syntax.Unread(path, byte) -> {
       let #(line, column) =
         simplifile.read(path)
-        |> result.map(place(_, at))
+        |> result.map(place(_, byte))
         |> result.unwrap(#(1, 1))
       agreed.unread_syntax(
         path,
@@ -157,7 +155,6 @@ fn start(path: String, args: List(String)) -> Int {
         !unfinished && lines > 0 && list.contains(agreed.exit_codes, status)
       {
         True -> status
-        // It was killed, or it crashed.
         False ->
           print([
             agreed.internal(

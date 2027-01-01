@@ -3,14 +3,14 @@ import Tazuna.Check.Parts
 
 /-! From a spec's Gleam text, read by glance, to a `Core.Spec`, or to all that is wrong with it.
 
-Nothing here is believed: a term is checked against its type when it is written, so a mistake of `Check`
-can only be that the term means something else than the text. That is what the comparison with Gleam's
-own answers is for (`gleam/dev/meaning.gleam`).
+Nothing here is believed: a term is checked against its type when it is written, so a mistake of `Check` can only be
+that the term means something else than the text. That is what the comparison with Gleam's own answers is for
+(`gleam/dev/meaning.gleam`).
 
 In the order to read:
-
 - `Finding`: what is said of a spec that is not taken.
-- `Type`, `Unify`, `Order` and `World`: types while they are being found, what comes first, and the names of all modules.
+- `Type`, `Unify`, `Order` and `World`: types while they are being found, what comes first, and the names of all
+  modules.
 - `Rough`: a term before it is checked, and `Rough.term`, which checks it. `Value`: what an expression is with its
   helpers put in place.
 - `Match`: `case`, one constructor at a time. `Elab`: what each expression is.
@@ -24,18 +24,15 @@ namespace Tazuna.Check
 open Syntax (Program Def Module)
 open Core
 
-/-- A program whose functions are walked. -/
 structure Walked where
   world : World
   known : Std.HashMap Name (Except Refusal Known) := {}
   findings : Array Finding := #[]
-  /-- each function that makes a topic, with what the topic's messages are -/
   topics : List (Name × Option Place × MTy) := []
 
 private def envOf (w : World) (m : Module) (known : Std.HashMap Name (Except Refusal Known)) : Env :=
   { world := w, scope := (w.scopes[m.name]?).elim {} id, own := if m.own then some m.path else none, known }
 
-/-- A built-in with the types that its Gleam text says. -/
 private def builtin (w : World) (m : Module) (d : Def) (b : Builtin) : Known :=
   let read (t : Option Syntax.TypeExpr) : MTy := t.elim .nil (written ((w.scopes[m.name]?).elim {} id) w.aliases)
   let takes := d.takes.map fun p => read p.ty
@@ -43,7 +40,6 @@ private def builtin (w : World) (m : Module) (d : Def) (b : Builtin) : Known :=
   { labels := d.takes.map (·.label), ty := .fn takes gives
     build := fun close at_ => b (takes.map close) (close gives) at_ }
 
-/-- Walks all that these use: first for what each uses, then each after that. -/
 def walked (p : Program) (roots : List Name) : Walked := Id.run do
   let world := worldOf p
   let readable (n : Name) : Option (Module × Def) := do
@@ -89,19 +85,16 @@ def walked (p : Program) (roots : List Name) : Walked := Id.run do
         else w := { w with known := w.known.insert n (if s.findings.isEmpty then .ok k else .error (refusalOf n false)) }
   return w
 
-/-- The value of a function that takes nothing. -/
 private def valueOf (w : Walked) (n : Name) : B Any := do
   match w.known[n]? with
   | some (.ok k) => (← k.build id none).call none []
   | _ => failure
 
-/-- What a program says: its spec, and how far to look, by the functions of the root module. -/
 structure Checked where
   spec : Spec
   fits : Meaning.unfit spec = []
   models : List Model
 
-/-- The functions of the root module that give a model. -/
 private def modelsIn (p : Program) : List Name :=
   let defs := (p.modules.find? (·.name == p.root)).elim [] (·.defs)
   let names := (defs.filter fun d => d.isPublic && d.takes.isEmpty && d.name != "spec").map (⟨p.root, ·.name⟩)
@@ -112,7 +105,6 @@ private def modelsIn (p : Program) : List Name :=
       | _ => false
     | _ => false
 
-/-- The spec that a program's `spec` function gives, and the models beside it. -/
 def check (p : Program) : Except (Array Finding) Checked :=
   let root : Name := ⟨p.root, "spec"⟩
   let models := modelsIn p
@@ -152,7 +144,6 @@ def check (p : Program) : Except (Array Finding) Checked :=
           please report it."⟩]
       | _, all => .error (inOrder p all).toArray
 where
-  /-- By the file, as the program lists them, and the place in it. -/
   inOrder (p : Program) (fs : List Finding) : List Finding :=
     let key (f : Finding) : Nat × Nat := match f.at_ with
       | some a => ((p.modules.findIdx? fun (m : Module) => m.path == a.path).elim 0 (· + 1), a.at_.start)
@@ -168,7 +159,6 @@ private def bodyOf (w : Walked) (n : Name) : B Body := do
   | some (.ok k) => (← k.build id none).toBody none (match k.ty with | .fn takes _ => takes | _ => [])
   | _ => failure
 
-/-- Each of these functions as a term over what it takes: what the comparison with Gleam runs. -/
 def termsOf (p : Program) (ns : List Name) :
     Except (Array Finding) (List (Name × ((ctx : List Ty) × (t : Ty) × Term ctx t))) := do
   let w := walked p ns
@@ -183,7 +173,6 @@ def termsOf (p : Program) (ns : List Name) :
     | some t, #[] => return (n, t)
     | _, fs => throw fs
 
-/-- All functions that these use, each with a meaning of its own or not. -/
 def usedBy (p : Program) (ns : List Name) : List Name := (walked p ns).known.toList.map (·.1)
 
 end Tazuna.Check

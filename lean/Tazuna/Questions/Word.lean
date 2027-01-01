@@ -1,18 +1,12 @@
 import Tazuna.Questions.Company
 import Tazuna.Questions.Named
 
-/-! **The questions about a company outside are enough**: where the one about a deadline is true, the company can
-meet it. -/
-
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
 variable {ts : Topics} {ctx : List Ty}
 
-/-! ## What is asked of the parts -/
-
-/-- What is asked of the parts holds of them, wherever they stand. -/
 private def AsksAt (n : Int) (e : Env Run ctx) (k : Ask ctx) : Prop :=
   ∃ (ctx' : List Ty) (r : Ren ctx ctx') (pool : Pool ctx') (e' : Env Run ctx'),
     EnvFits n e' ∧ Follows r e e' ∧ (k r pool).Is e'
@@ -131,8 +125,7 @@ private theorem willDo_is {p : Party ts} {outside : List (Party ts)} {d : Deadli
     obtain ⟨hc, htc⟩ := List.mem_filter.1 hc
     rw [hsay] at hc hdone
     rcases List.mem_cons.1 hc with rfl | hc
-    · /- the message itself is settled where it is due now -/
-      exfalso
+    · exfalso
       have htc : t = d'.after := beq_iff_eq.1 htc
       subst htc
       have one := each _ (List.mem_cons_of_mem _ (by rw [dite_eq_left rfl]; exact List.mem_singleton.2 rfl))
@@ -164,7 +157,6 @@ private theorem willDo_is {p : Party ts} {outside : List (Party ts)} {d : Deadli
       have one := (congrArg (fun q => (run d'.done q).toBool = true) henv).mp one
       exact absurd (hdone.symm.trans one) (by simp)
 
-/-- What every party says and does in time is known in a run in which all of them keep their word. -/
 theorem shared_known {kept : RuleOf → Prop} {peers : List (Peer ts)} {sh : Shared ts}
     (h : SharedReached (peers.map (·.party)) sh) : SharedKnown kept peers sh := by
   induction h with
@@ -191,9 +183,9 @@ private theorem bags_fit {n : Int} {f : ts.One → Val} (h : ∀ t, (f t).Fits n
   have := bags_fields ts h
   exact ⟨by simpa only [Val.Has, Val.HasCtors] using this.1, by simpa only [Val.old, Val.oldCtor] using this.2⟩
 
-/-- **A deadline of a company outside can be met** in the instant when it is due, where the question about it
-is true of rules that were not broken before: there is something that the company can say, with its promises
-kept, that settles it and leaves nothing newly unmet. -/
+/-- **A deadline of a company outside can be met** in the instant when it is due, where the question about it is true of
+rules that were not broken before: there is something that the company can say, with its promises kept, that settles it
+and leaves nothing newly unmet. -/
 theorem can_settle {kept : RuleOf → Prop} {p : Peer ts} {outside : List (Party ts)} {peers : List (Peer ts)}
     {sh : Shared ts} (known : SharedKnown kept peers sh) {d : Deadline ts} (hd : d ∈ p.party.deadlines)
     (shown : AllTrue kept (wordQuestions p outside peers) (.deadline d.name)) : CanMeet p.party outside sh d := by

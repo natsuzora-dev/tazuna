@@ -1,9 +1,9 @@
 import Tazuna.Explore.Write
 
-/-! `generate`: long runs as inputs for a test of the service. Each step is of the kind that came least often
-after the one before, so that many kinds come right after many others: a second copy after a refusal, a
-timer after a late message. Asks that a service has to turn away and queries are among them. A message that
-no later line lets arrive is one that was lost, as far as the run goes. -/
+/-! `generate`: long runs as inputs for a test of the service. Each step is of the kind that came least often after the
+one before, so that many kinds come right after many others: a second copy after a refusal, a timer after a late
+message. Asks that a service has to turn away and queries are among them. A message that no later line lets arrive is
+one that was lost, as far as the run goes. -/
 
 namespace Tazuna.Explore
 
@@ -11,21 +11,14 @@ open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-/-- The kinds of steps in a long run. -/
 inductive StepKind (s : Service ts) (others : List (Party ts)) where
   | turn (k : TurnKind s others)
-  /-- a command that is not let in -/
   | turnedAway (c : Fin s.commands.length)
   | query (q : Fin s.queries.length)
 
-/-! ## What happens in it -/
-
-/-- What an implementation may do well or badly, of which a long run may have nothing. -/
 inductive Happening (s : Service ts) where
   | shows (what : Aim s)
-  /-- a command that `allows` or `requires` turns away -/
   | turnedAway (command : Fin s.commands.length)
-  /-- a message that reaches an input again -/
   | copy (hear : Fin s.hears.length)
   | query (query : Fin s.queries.length)
   deriving DecidableEq
@@ -36,14 +29,12 @@ def Happening.parts : Happening s → Parts
   | .copy h => [s.name, "on_message", s.hears[h].name, "copy"]
   | .query q => [s.name, "on_query", s.queries[q].name]
 
-/-- Whether the text itself says that every ask is let in. -/
 private def letsAllIn {caller payload : Ty} (allows : Term [.ask caller payload] .bool)
     (rules : List (Rule [payload])) : Bool :=
   rules.isEmpty && match allows with
     | .bool b => b
     | _ => false
 
-/-- All that can happen in a run, as far as the text says. -/
 def happenings (s : Service ts) : List (Happening s) :=
   (shows s).map .shows ++
   ((List.finRange s.commands.length).filter fun c => !letsAllIn s.commands[c].allows s.commands[c].requires).map .turnedAway ++
@@ -56,13 +47,10 @@ private def Step.happenings (v : View ts) : Step s others → List (Happening s)
   | .turnedAway c _ => [.turnedAway c]
   | .query q _ => [.query q]
 
-/-! ## Making it -/
-
 private def StepKind.isOpen (v : View ts) : StepKind s others → Bool
   | .turn k => k.isOpen v
   | _ => true
 
-/-- A step of the kind, where one is found at once, and before it the one that says what arrives in it. -/
 private def StepKind.draw (S : Setting s others) (n : Node s others) (late : Bool) (outcomes : Tally) (i : Nat) :
     StepKind s others → Draw (Option (List (Step s others) × UInt64))
   | .turn k => do return (rarest (← drawn S outcomes {} n late i k (← Draw.often 80))).map fun d =>
@@ -112,7 +100,6 @@ private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (
     | some w => { l with runs := w :: l.runs, happened }
     | none => l
 
-/-- What was made for one service, and what happens in none of its runs. -/
 structure Generated (s : Service ts) (others : List (Party ts)) where
   runs : List (WrittenRun s others)
   notTaken : List (Happening s)

@@ -1,13 +1,12 @@
 import Tazuna.Smt.Script
 
-/-! **Formulas that a glance shows cannot all be true**, with no solver: what the last of them denies is one of
-the others. Most rules do not look at what most moves change, and there the rule after the move is the rule
-before it. -/
+/-! **Formulas that a glance shows cannot all be true**, with no solver: what the last of them denies is one of the
+others. Most rules do not look at what most moves change, and there the rule after the move is the rule before it. -/
 
 namespace Tazuna.Smt
 
-/-- Whether the part at this place is true wherever the known ones are, as told by `and`, `or`, `imp` and
-`ite` alone. -/
+/-- Whether the part at this place is true wherever the known ones are, as told by `and`, `or`, `imp` and `ite`
+alone. -/
 def follows (G : Graph) (known : List Nat) : Nat → Nat → Bool
   | 0, _ => false
   | n + 1, i => known.contains i || match G.nodes[i]? with
@@ -51,7 +50,6 @@ private theorem follows_true {G : Graph} {known : List Nat} {I : Interp} {ρ : A
           · exact follows_true hk n b h.2
         · cases h
 
-/-- The last formula denies what the others say. -/
 def Said.clash {T : Interp → Asn → Prop} (s : Said T) : Bool :=
   let G := s.work.graph
   match s.said with

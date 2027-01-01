@@ -1,5 +1,3 @@
-//// The system that this runs on.
-
 /// `Other` is every system that is neither Windows nor macOS, Linux among them.
 pub type System {
   Windows
@@ -18,8 +16,6 @@ pub fn this() -> System {
   }
 }
 
-/// The system as Erlang names it, as the toolchain file writes it for each
-/// platform.
 pub fn name() -> String {
   system_name()
 }

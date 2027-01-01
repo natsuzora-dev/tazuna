@@ -5,7 +5,6 @@ the engine reads the same line again, both by `Order.read`, so the two never dis
 
 namespace Tazuna.CommandLine
 
-/-- What is asked of a spec. -/
 inductive OfSpec where
   | check
   | prove (jobs : Nat)
@@ -14,7 +13,6 @@ inductive OfSpec where
   | verify (directory : String)
 
 inductive Order where
-  /-- about the spec in this module -/
   | spec (root : String) (what : OfSpec)
   | explain (kind : Option String)
 
@@ -36,18 +34,13 @@ def Flag.Value : Flag → Type
   | .model | .only => String
   | .jobs | .seed => Nat
 
-/-- `none` where the text is no value of this flag. -/
 def Flag.read (text : String) : (f : Flag) → Option f.Value
   | .model | .only => some text
   | .jobs => text.toNat?.bind fun n => if n = 0 then none else some n
-  -- a number past this gives the runs of a smaller one
-  | .seed => text.toNat?.bind fun n => if n < 2 ^ 64 then some n else none
+  | .seed => text.toNat?.bind fun n => if n < UInt64.size then some n else none
 
-/-- What a line gives. -/
 abbrev Given := (f : Flag) → Option f.Value
 
-/-- A command: its first word, the words after it, and the flags. It is given the values of its own flags and of no
-other. -/
 structure Command where
   name : String
   words : List String
@@ -86,14 +79,12 @@ private def flagsOf (c : Command) : List String → Given → Except String Give
     let some x := f.read value | throw s!"`{word}` cannot be `{value}`."
     flagsOf c rest fun g => if h : f = g then some (h ▸ x) else given g
 
-/-- The values of these flags, or the first that has none. -/
 private def allOf (values : Given) : (fs : List Flag) → Except Flag (∀ f, f ∈ fs → f.Value)
   | [] => .ok nofun
   | f :: fs => match values f with
     | none => .error f
     | some x => (allOf values fs).map fun rest g h => if e : f = g then e ▸ x else rest g (by simpa [Ne.symm e] using h)
 
-/-- What the line says, or what is wrong with it and how it is written. -/
 def Order.read (line : List String) : Except String Order := do
   let name :: rest := line | throw s!"Name a command: {all}."
   let named := commands.filter (·.name == name)

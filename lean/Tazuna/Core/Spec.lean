@@ -1,63 +1,44 @@
 import Tazuna.Core.Write
 
-/-! What an author writes, as data: a spec, its topics, its services and the companies outside. Each
-function is a term whose context lists what it is given, in order.
-
-`model` and `limit` are not here: they say how far `explore` looks, and nothing of what a spec means. -/
+/-! What an author writes, as data. Each function is a term whose context lists what it is given, in order. -/
 
 namespace Tazuna.Core
 
-/-! ## Topics -/
-
-/-- What passes between parties: a name, and the type of the messages. -/
 structure Topic where
   name : String
   message : Ty
 
 abbrev Topics := List Topic
 
-/-- One of the topics of a spec. -/
 abbrev Topics.One (ts : Topics) : Type := Fin ts.length
 
 @[reducible] def Topics.message (ts : Topics) (t : ts.One) : Ty := (ts.get t).message
 
-/-! ## What the functions of a spec are given -/
-
 namespace Ty
 
-/-- A record: a custom type with one constructor of the same name. -/
 @[reducible] def record (name : String) (fields : Fields) : Ty := .data name (.cons name fields .nil)
 
-/-- `Timed(message, at)`: what was said, and when. -/
 @[reducible] def timed (m : Ty) : Ty :=
   record "Timed" (.cons (some "message") m (.cons (some "at") .instant .nil))
 
-/-- `Ask(who, what)`: what comes with a command or a query. -/
 @[reducible] def ask (caller payload : Ty) : Ty :=
   record "Ask" (.cons (some "who") caller (.cons (some "what") payload .nil))
 
-/-- `Step(now, fresh)`: the moment of an input that may make new ids. -/
 @[reducible] def step : Ty :=
   record "Step" (.cons (some "now") .instant (.cons (some "fresh") .fresh .nil))
 
-/-- `Change(before, after)`: the data around a command. -/
 @[reducible] def change (data : Ty) : Ty :=
   record "Change" (.cons (some "before") data (.cons (some "after") data .nil))
 
-/-- `Row(key, value)`: one row of a table. -/
 @[reducible] def row (key value : Ty) : Ty :=
   record "Row" (.cons (some "key") key (.cons (some "value") value .nil))
 
-/-- One bag for each topic. -/
 def bags : Topics → Fields
   | [] => .nil
   | t :: ts => .cons (some t.name) (.bag (timed t.message)) (bags ts)
 
-/-- `Past`: what was sent on every topic of the spec. It has no clock and no order. -/
 @[reducible] def past (ts : Topics) : Ty := record "Past" (bags ts)
 
-/-- `OwnPast(shared, heard, events)`: the past as one service has it. What it has heard has the shape of
-what was sent. -/
 @[reducible] def ownPast (ts : Topics) (event : Ty) : Ty :=
   record "OwnPast" (.cons (some "shared") (past ts) (.cons (some "heard") (past ts)
     (.cons (some "events") (.bag (timed event)) .nil)))
@@ -69,47 +50,40 @@ theorem bags_at : ∀ (ts : Topics) (t : ts.One),
 
 end Ty
 
-/-- `history(past, topic)`; and `heard(own, topic)`, of what was heard. -/
 def Term.history {ctx : List Ty} {ts : Topics} (past : Term ctx (.past ts)) (t : ts.One) :
     Term ctx (.bag (.timed (ts.message t))) := Term.field t.1 past (Ty.bags_at ts t)
 
-/-- `x.message` and `x.at` of a `Timed`. -/
 @[inline] def Term.message {ctx : List Ty} {m : Ty} (x : Term ctx (.timed m)) : Term ctx m := Term.field 0 x
 @[inline] def Term.sentAt {ctx : List Ty} {m : Ty} (x : Term ctx (.timed m)) : Term ctx .instant :=
   Term.field 1 x
 
-/-! ## Rules -/
-
-/-- A rule: its name, and what must be true of what it is given. -/
 structure Rule (takes : List Ty) where
   name : String
   holds : Term takes .bool
 
-/-- After each message on `after`, `done` must be true at the instant that `due` gives. `due` is what
-the language calls `by`; it is given the message and when it was sent, and `None` owes nothing. -/
+/-- After each message on `after`, `done` must be true at the instant that `due` gives. `due` is what the language calls
+`by`; it is given the message and when it was sent, and `None` owes nothing. -/
 structure Deadline (ts : Topics) where
   name : String
   after : ts.One
   due : Term [ts.message after, .instant] (.opt .instant)
   done : Term [ts.message after, .past ts] .bool
 
-/-- What a service's own deadline is after: a topic, or its own events. -/
+/-- `none` is the service's own events. -/
 @[reducible] def Topics.orEvents (ts : Topics) (event : Ty) : Option ts.One → Ty
   | none => event
   | some t => ts.message t
 
-/-- A deadline that nobody else may rest on, so it may read what nobody else sees. -/
+/-- Nobody else may rest on it, so it may read what nobody else sees. -/
 structure OwnDeadline (ts : Topics) (event : Ty) where
   name : String
   after : Option ts.One
   due : Term [ts.orEvents event after, .instant] (.opt .instant)
   done : Term [ts.orEvents event after, .ownPast ts event] .bool
 
-/-! ## What an input answers with
-
-The answer is a tree: inside it chooses and names, at its leaves stand a refusal or events that the
-author wrote out one by one. So each leaf has a number of events that the text shows, and no fold over
-a list of unknown length is needed to say what they do. -/
+/-! The answer is a tree: inside it chooses and names, at its leaves stand a refusal or events that the author wrote out
+one by one. So each leaf has a number of events that the text shows, and no fold over a list of unknown length is needed
+to say what they do. -/
 
 mutual
 
@@ -128,7 +102,7 @@ end
 
 mutual
 
-/-- The tree as one term. A tree means nothing of its own: it is run as this. -/
+/-- A tree means nothing of its own: it is run as this term. -/
 def Tree.term {leaf : List Ty → Type} {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t) :
     {ctx : List Ty} → Tree leaf ctx → Term ctx t
   | _, .leaf x => f x
@@ -143,10 +117,8 @@ def TreeArms.term {leaf : List Ty → Type} {t : Ty} (f : {ctx : List Ty} → le
 
 end
 
-/-- Events written out one by one. -/
 abbrev Events (event : Ty) (ctx : List Ty) : Type := List (Term ctx event)
 
-/-- A leaf of a command: a refusal, or events. -/
 inductive Answer (refusal event : Ty) (ctx : List Ty) : Type where
   | error (why : Term ctx refusal)
   | ok (events : Events event ctx)
@@ -156,10 +128,8 @@ def Answer.term {refusal event : Ty} {ctx : List Ty} :
   | .error why => Term.err_ why
   | .ok events => Term.ok_ (Term.listOf events)
 
-/-! ## Inputs -/
-
-/-- How long after it was sent a message arrives, or after it is due a timer fires, at the latest. In
-whole milliseconds, never negative: a timer that has to fire before it may would stop the clock. -/
+/-- How long after it was sent a message arrives, or after it is due a timer fires, at the latest. In whole
+milliseconds, never negative: a timer that has to fire before it may would stop the clock. -/
 inductive Delay where
   | atMost (ms : Nat)
   | noLimit
@@ -180,7 +150,6 @@ structure Query (data : Ty) where
   requires : List (Rule [payload])
   result : Term [data, .ask caller payload, .instant] answer
 
-/-- `on_message`. -/
 structure Hear (ts : Topics) (data event : Ty) where
   name : String
   topic : ts.One
@@ -197,26 +166,21 @@ structure Timer (data event : Ty) where
   lateBy : Delay
   events : Tree (Events event) [data, .row key value, .step]
 
-/-! ## Parties and the whole -/
-
-/-- What a party says on a topic, and what it promises of each such message: of the message, when it is
-sent, and the past. -/
 structure Sends (ts : Topics) where
   topic : ts.One
   promises : List (Rule [ts.message topic, .instant, .past ts])
 
-/-- An output of a service also has the messages that an event sends. -/
 structure Output (ts : Topics) (event : Ty) extends Sends ts where
   messages : Term [event] (.bag (ts.message topic))
 
-/-- **What the others know of a party**: what it says with its promises, and the deadlines that they
-may rest on. A company outside is no more than this. -/
+/-- **What the others know of a party**: what it says with its promises, and the deadlines that they may rest on. A
+company outside is no more than this. -/
 structure Party (ts : Topics) where
   name : String
   sends : List (Sends ts)
   deadlines : List (Deadline ts)
 
-/-- `receives` are the topics that it hears, so that one which nobody hears or nobody sends can be told. No step reads it. -/
+/-- No step reads `receives`: it is there to tell a topic that nobody hears or nobody sends. -/
 structure External (ts : Topics) extends Party ts where
   receives : List ts.One
 
@@ -234,7 +198,6 @@ structure Service (ts : Topics) where
   deadlines : List (Deadline ts) := []
   ownDeadlines : List (OwnDeadline ts event) := []
 
-/-- A service as the others know it. -/
 def Service.party {ts : Topics} (s : Service ts) : Party ts :=
   { name := s.name, sends := s.outputs.map (·.toSends), deadlines := s.deadlines }
 
@@ -245,7 +208,6 @@ structure Spec where
 
 def Spec.outside (spec : Spec) : List (Party spec.topics) := spec.externals.map (·.toParty)
 
-/-- All parties of a spec but one service: whom that service rests on. -/
 def Spec.others (spec : Spec) (s : Fin spec.services.length) : List (Party spec.topics) :=
   ((List.finRange spec.services.length).filter (· != s)).map (fun t => spec.services[t].party) ++
     spec.outside

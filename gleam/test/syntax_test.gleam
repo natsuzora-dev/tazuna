@@ -14,7 +14,6 @@ fn tree(text: String) -> g.Module {
   tree
 }
 
-/// The specs, the corpus, and all of the standard library.
 pub fn every_module_reads_back_test() {
   let dirs = ["src", "dev", "test", "../test/wrong/src", "build/packages"]
   let files =

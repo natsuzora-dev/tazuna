@@ -1,7 +1,7 @@
 import Tazuna.Smt.Exp
 
-/-! A sum whose condition says something that is not about what is summed: that stands before the sum
-and not in it. So the lines of an order are one sum, whichever order was changed beside it. -/
+/-! A sum whose condition says something that is not about what is summed: that stands before the sum and not in it. So
+the lines of an order are one sum, whichever order was changed beside it. -/
 
 namespace Tazuna.Smt
 
@@ -15,9 +15,6 @@ theorem Asn.set_swap (ρ : Asn) {l m : Nat} (v u : SVal) (h : l ≠ m) :
   · subst h₁; simp [Ne.symm h]
   · simp [h₁]
 
-/-! ## Whether a part reads a variable -/
-
-/-- Which of the first `k` parts read the variable of this level. -/
 structure Reading (G : Graph) (l k : Nat) where
   arr : Array Bool
   size : arr.size = k
@@ -71,24 +68,19 @@ def push (s : Reading G l k) {n : Node} (h : G.nodes[k]? = some n) : Reading G l
       exact s.tell_says (Option.some.inj hi) I ρ v
     · exact s.says i hi I ρ v
 
-/-- Told of as many parts as are asked for. -/
 def upTo (G : Graph) (l : Nat) : (n : Nat) → n ≤ G.size → Reading G l n
   | 0, _ => ⟨#[], rfl, by simp⟩
   | n + 1, h => (upTo G l n (Nat.le_of_succ_le h)).push (Layers.getElem?_eq_getElem h)
 
 end Reading
 
-/-! ## The sum -/
-
 namespace Exp
 
-/-- A condition in two: what does not read the variable, and what is left. -/
 structure Split (G : Graph) (l i : Nat) where
   apart : Exp
   left : Exp
   says : ∀ I ρ v, (G.worth I i (ρ.set l v)).toBool = ((evalE I ρ apart).toBool && (evalE I (ρ.set l v) left).toBool)
 
-/-- The condition as it is, where all of it reads the variable. -/
 def split {G : Graph} {l k : Nat} (s : Reading G l k) (i : Nat) (h : i < G.size) : Option (Split G l i) :=
   if hr : s.look i = false then
     some ⟨⟨G, i, h⟩, .bool true, fun I ρ v => by
@@ -111,7 +103,6 @@ def split {G : Graph} {l k : Nat} (s : Reading G l k) (i : Nat) (h : i < G.size)
     | _ => none
   termination_by i
 
-/-- `agg`, with what its condition says of other things before it. -/
 def aggS (l : Nat) (s : Srt) (pool : String) (c a : Exp) : Exp :=
   match split (.upTo c.graph l (c.root + 1) c.inside) c.root c.inside with
   | none => .agg l s pool c a

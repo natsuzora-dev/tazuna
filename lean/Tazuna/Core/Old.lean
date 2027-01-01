@@ -1,13 +1,12 @@
 import Tazuna.Core.Typed
 
-/-! Where the ids of a value come from. A term makes an id only from a `Fresh`, and no term writes
-one, so running a term gives no id that its context does not bring or its step does not make. -/
+/-! A term makes an id only from a `Fresh`, and no term writes one, so running a term gives no id that its context does
+not bring or its step does not make. -/
 
 namespace Tazuna.Core
 
 mutual
 
-/-- Each id in the value was made in a step before this one, or outside. -/
 def Val.old (step : Int) : Ty → Val → Bool
   | .atom .id, .id (.made m _) => m < step
   | .atom .fresh, .n m => m < step
@@ -34,7 +33,6 @@ variable {n : Int}
 
 mutual
 
-/-- What was old before a step is old after it. -/
 theorem old_mono {m : Int} (h : n ≤ m) : ∀ {t : Ty} {v : Val}, v.old n t = true → v.old m t = true
   | .atom a, v, hv => by
       cases a <;> cases v <;> try simp [Val.old]
@@ -66,12 +64,10 @@ theorem oldFields_mono {m : Int} (h : n ≤ m) : ∀ {fs : Fields} {xs : List Va
 
 end
 
-/-- Each value of a context is old. -/
 def EnvOld (n : Int) : {ts : List Ty} → Env Run ts → Prop
   | [], _ => True
   | t :: _, e => Val.old n t e.1 = true ∧ EnvOld n e.2
 
-/-- Each function gives what is old for what is old. -/
 def FunsOld (n : Int) : {as : List Arg} → Funs Unit Run as → Prop
   | [], _ => True
   | a :: _, f =>
@@ -106,8 +102,6 @@ theorem oldCtor_at : ∀ {cs : Ctors} {k : Nat} {fs : Fields} {xs : List Val}, c
   | .cons _ _ _, 0, _, _, h => by cases h; rw [Val.oldCtor]
   | .cons _ _ _, _ + 1, _, _, h => by rw [Val.oldCtor]; exact oldCtor_at h
 
-/-! ## The built-ins -/
-
 variable {k v a b : Ty}
 
 theorem elems_old {x : Val} (h : x.old n (.list a) = true) :
@@ -118,7 +112,6 @@ theorem items_old {x : Val} (h : x.old n (.bag a) = true) :
     ∀ y, y ∈ x.items → y.old n a = true := by
   cases x <;> simp_all [Val.old, Val.items]
 
-/-- Each row is old. -/
 def RowsOld (n : Int) (k v : Ty) (rows : List (Val × Val)) : Prop :=
   ∀ e, e ∈ rows → e.1.old n k = true ∧ e.2.old n v = true
 
@@ -238,12 +231,8 @@ theorem bi_old : ∀ {ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns
   case bagMaxBy => exact old_pick (items_old he.1)
   all_goals simp [Run.bi, Val.old]
 
-/-! ## Terms -/
-
 mutual
 
-/-- **A term makes no id of its own**: what it gives is as old as its context, the step's `Fresh`
-included. -/
 theorem run_old : ∀ {ctx : List Ty} {t : Ty} (x : Term ctx t) {e : Env Run ctx}, EnvHas e →
     EnvOld n e → Val.old n t (eval x () e) = true
   | _, _, .var x, _, _, h => h.lookup x

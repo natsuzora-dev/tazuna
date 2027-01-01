@@ -2,21 +2,18 @@ import Tazuna.Ask.Shape
 
 /-! What an expression says at a place in a formula, whatever is written further in.
 
-A shape holds expressions that are read under binders nobody has written yet. A binder is named by
-how many stand outside it, so one written later names a deeper level: an expression keeps its value
-wherever the levels above its own place keep theirs. `Den` says that at once, and so weakening is
-one lemma (`Den.mono`) and not a substitution. -/
+A shape holds expressions that are read under binders nobody has written yet. A binder is named by how many stand
+outside it, so one written later gets a higher number: an expression keeps its value wherever the binders outside its
+own place keep theirs. `Den` says that at once, and so weakening is one lemma (`Den.mono`) and not a substitution. -/
 
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-- A place: how many binders stand outside, and what each holds. -/
 structure World where
   d : Nat
   ρ : Asn
 
-/-- `w'` is further in than `w`: the binders outside `w` hold the same. -/
 def World.Le (w w' : World) : Prop := w.d ≤ w'.d ∧ ∀ m, m < w.d → w'.ρ m = w.ρ m
 
 instance : LE World := ⟨World.Le⟩
@@ -26,7 +23,6 @@ theorem World.le_refl (w : World) : w ≤ w := ⟨Nat.le_refl _, fun _ _ => rfl�
 theorem World.le_trans {a b c : World} (h : a ≤ b) (g : b ≤ c) : a ≤ c :=
   ⟨Nat.le_trans h.1 g.1, fun m hm => (g.2 m (Nat.lt_of_lt_of_le hm h.1)).trans (h.2 m hm)⟩
 
-/-- One binder further in, which holds this value. -/
 def World.bind (w : World) (v : SVal) : World := ⟨w.d + 1, w.ρ.set w.d v⟩
 
 theorem World.le_bind (w : World) (v : SVal) : w ≤ w.bind v :=
@@ -34,7 +30,6 @@ theorem World.le_bind (w : World) (v : SVal) : w ≤ w.bind v :=
 
 variable {I : Interp} {w : World}
 
-/-- **The expression has this value here and at every place further in.** -/
 def Den (I : Interp) (w : World) (e : Exp) (v : SVal) : Prop :=
   ∀ ρ : Asn, (∀ m, m < w.d → ρ m = w.ρ m) → evalE I ρ e = v
 
@@ -43,8 +38,6 @@ theorem Den.mono {w' : World} {e : Exp} {v : SVal} (h : Den I w e v) (hw : w ≤
   fun ρ hρ => h ρ fun m hm => (hρ m (Nat.lt_of_lt_of_le hm hw.1)).trans (hw.2 m hm)
 
 theorem Den.here {e : Exp} {v : SVal} (h : Den I w e v) : evalE I w.ρ e = v := h _ fun _ _ => rfl
-
-/-! ## One lemma for each node -/
 
 theorem den_int (n : Int) : Den I w (.int n) (.num n) := fun _ _ => evalE_int ..
 theorem den_bool (b : Bool) : Den I w (.bool b) (.tf b) := fun _ _ => evalE_bool ..
@@ -59,7 +52,6 @@ theorem den_app1 {o : SOp Alts} {a : Exp} {x : SVal} (ha : Den I w a x) :
 theorem den_app2 {o : SOp Alts} {a b : Exp} {x y : SVal} (ha : Den I w a x) (hb : Den I w b y) :
     Den I w (.app o [a, b]) (sop o [x, y]) := fun ρ hρ => by rw [evalE_app2, ha ρ hρ, hb ρ hρ]
 
-/-- Each expression has its value. -/
 inductive DenL (I : Interp) (w : World) : List Exp → List SVal → Prop where
   | nil : DenL I w [] []
   | cons {e es v vs} (h : Den I w e v) (hs : DenL I w es vs) : DenL I w (e :: es) (v :: vs)
@@ -88,8 +80,6 @@ theorem den_app {o : SOp Alts} {es : List Exp} {vs : List SVal} (h : DenL I w es
 theorem den_at {f : FSym} {es : List Exp} {vs : List SVal} (h : DenL I w es vs) :
     Den I w (.at f es) (I.app f vs) := fun ρ hρ => by rw [evalE_at, h.eval hρ]
 
-/-! Arithmetic and comparison, where the arguments are the numbers they should be. -/
-
 theorem den_eq {a b : Exp} {x y : SVal} {r : Bool} (ha : Den I w a x) (hb : Den I w b y)
     (hr : r = true ↔ x = y) : Den I w (Exp.eq a b) (.tf r) := by
   have h := den_app2 (o := .eq) ha hb
@@ -108,8 +98,8 @@ theorem den_add {a b : Exp} {x y : Int} (ha : Den I w a (.num x)) (hb : Den I w 
 theorem den_sub {a b : Exp} {x y : Int} (ha : Den I w a (.num x)) (hb : Den I w b (.num y)) :
     Den I w (.app .sub [a, b]) (.num (x - y)) := den_app2 (o := .sub) ha hb
 
-/-! The short forms. The side that does not decide the answer may be anything, since the pieces of a
-shape mean nothing where their condition is false. -/
+/-! The side that does not decide the answer may be anything, since the pieces of a shape mean nothing where their
+condition is false. -/
 
 theorem Den.lit {b x : Bool} {e : Exp} (h : Den I w e (.tf x)) (g : Exp.isLit b e = true) :
     x = b := by
@@ -235,8 +225,6 @@ theorem den_iteS {c a b : Exp} {x y : Bool} (hc : Den I w c (.tf x))
     · exact hb rfl ρ hρ
     · exact ha rfl ρ hρ
 
-/-! ## Quantifiers and aggregates -/
-
 theorem bind_agree {ρ : Asn} (hρ : ∀ m, m < w.d → ρ m = w.ρ m) (v : SVal) :
     ∀ m, m < (w.bind v).d → (ρ.set w.d v) m = (w.bind v).ρ m := fun m hm => by
   by_cases h : m = w.d
@@ -263,7 +251,6 @@ theorem den_ex {s : Srt} {pool : String} {body : Exp} {q : SVal → Bool} {b : B
   refine boolVal_eq (hb.trans (exists_congr fun v => and_congr_right fun hv => ?_))
   rw [h v hv _ (bind_agree hρ v)]; simp [SVal.toBool]
 
-/-- These are the values of the sort that a condition holds for, each once. -/
 structure Lists (I : Interp) (s : Srt) (q : SVal → Bool) (xs : List SVal) : Prop where
   nodup : xs.Nodup
   mem : ∀ v, (v.Has s ∧ q v = true) ↔ v ∈ xs
@@ -315,10 +302,6 @@ theorem den_that {s : Srt} {pool : String} {cond : Exp} {q : SVal → Bool} {u :
     ⟨u, (he.2 u).2 (by simp)⟩
   simpa using (he.2 _).1 (thatOver_spec hu)
 
-/-! ## The one condition that holds -/
-
-/-- Of these answers the first whose condition holds is a good one, and the conditions before it do
-not hold. -/
 def Picks {β : Type} (I : Interp) (w : World) (P : β → Prop) : List (Exp × β) → Prop
   | [] => False
   | e :: es => (Den I w e.1 (.tf true) ∧ P e.2) ∨ (Den I w e.1 (.tf false) ∧ Picks I w P es)

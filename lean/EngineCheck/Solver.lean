@@ -1,16 +1,16 @@
 import Tazuna.Prove.Samples.Small
 import Tazuna.Keep.Run
+import Tazuna.Smt.Examples
 import Tazuna.Z3
 
 /-! Whether z3 and the engine mean the same by a script, which no theorem can say: each operator, given values, has
-in z3 the value that `sop` gives it and no other. And whether an answer that is not one proves nothing. -/
+in z3 the value that `sop` gives it and no other. And whether an answer that is not `unsat` proves nothing. -/
 
 namespace EngineCheck.Solver
 
 open Tazuna Tazuna.Smt Tazuna.Prove
 open Gleam (Str)
 
-/-- A datatype with a constructor of no field, of one and of two. -/
 private def shape : Alts := .more .nil (.more (.cons .int .nil) (.one (.cons .str (.cons .bool .nil))))
 
 private def int (n : Int) : SVal := .num n
@@ -50,14 +50,12 @@ private def given : SOp Alts → List (List SVal)
   | .fld .. => [[two str!"a" true]]
   | .tst .. => [[none_], [one 1], [two str!"" false]]
 
-/-- All that a script can name. -/
 private def operators : List (SOp Alts) :=
   Text.operators.map (·.2) ++ (List.range 3).map (.mk shape) ++ [.fld shape 1 0, .fld shape 2 0, .fld shape 2 1] ++
     (List.range 3).map (.tst shape)
 
 mutual
 
-/-- What stands for a value in a script, with a name for each part of a datatype. -/
 private def put : SVal → StateM (Array Command) Arg
   | .num n => return .int n
   | .tf b => return .bool b
@@ -74,7 +72,6 @@ private def puts : List SVal → StateM (Array Command) (List Arg)
 
 end
 
-/-- That the operator has this value there, or that it has not. -/
 private def script (o : SOp Alts) (xs : List SVal) (value : SVal) (is : Bool) : List Command :=
   let (said, defs) := (do
     let args ← puts xs
@@ -85,7 +82,6 @@ private def script (o : SOp Alts) (xs : List SVal) (value : SVal) (is : Bool) : 
     return .assert (.name (if is then n + 1 else n + 2)) : StateM (Array Command) Command).run #[]
   .datatype shape :: defs.toList ++ [said]
 
-/-- What z3 says to a script that is asked alone. -/
 private def asked (z : Prove.Solver) (cs : List Command) : IO String := do
   let some t := Smt.text cs | throw (.userError "a script that is no text")
   return (← z.answer (Prove.Solver.header {} ++ t)).trimAscii.toString
@@ -101,7 +97,15 @@ private def operatorsAgree (z : Prove.Solver) : IO Bool := do
         ok := false
   return ok
 
-/-- A solver that prints these lines to each question, and then what it is told to print. -/
+private def examplesAgree (z : Prove.Solver) : IO Bool := do
+  let mut ok := true
+  for (cs, want) in Examples.answers do
+    let says ← asked z cs
+    if says != want then
+      IO.println s!"z3 says {says}, not {want}, to {repr (Smt.text cs)}"
+      ok := false
+  return ok
+
 private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO Prove.Solver := do
   let left ← IO.mkRef ([] : List String)
   return {
@@ -114,7 +118,6 @@ private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO P
       | l :: ls => (l, ls)
     lineEnd }
 
-/-- How the question that holds ends, by this solver. -/
 private def outcomeOf (z : Prove.Solver) : IO String := do
   let some c := Small.cases.head? | throw (.userError "no sample")
   let (r, _) ← try z.run {} (prove {} _ _ ((c.question.ways none).2.said (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
@@ -123,7 +126,6 @@ private def outcomeOf (z : Prove.Solver) : IO String := do
     | .noProof (.gaveUp why) => s!"{(repr why).pretty}"
     | .noProof _ => "open"
 
-/-- Only `unsat`, and nothing beside it, is a proof, and a z3 that ends stops the run. -/
 private def onlyUnsatProves : IO Bool := do
   let mut ok := true
   let unread := "Tazuna.Prove.Why.unread"
@@ -141,7 +143,6 @@ private def onlyUnsatProves : IO Bool := do
       ok := false
   return ok
 
-/-- A z3 that never answers is ended, and the run with it. This one is not told what it is asked. -/
 private def hangs (z : Z3.Running) : IO Bool := do
   let w ← Keep.Worker.of z
   let deaf := { w.solver with send := fun _ => do w.since.set (some (← IO.monoMsNow)) }
@@ -152,7 +153,9 @@ private def hangs (z : Z3.Running) : IO Bool := do
 def main (args : List String) : IO UInt32 := do
   unless args.isEmpty do IO.eprintln "engine-check solver"; return 2
   let agree ← (← Tazuna.Z3.beside).run 2 fun zs => match zs.toList with
-    | [z, other] => return (← operatorsAgree (← Keep.Worker.of z).solver) && (← hangs other)
+    | [z, other] => do
+      let solver := (← Keep.Worker.of z).solver
+      return (← operatorsAgree solver) && (← examplesAgree solver) && (← hangs other)
     | _ => return false
   return if (← onlyUnsatProves) && agree then 0 else 1
 

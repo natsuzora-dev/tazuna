@@ -1,6 +1,3 @@
-//// The catalog's commands, with what they are asked and why they refuse.
-//// Only staff edit the catalog.
-
 import shop/catalog/state.{
   type Data, type Event, type Product, type TaxClass, Archived, CategoryCreated,
   CategoryHidden, Listed, PriceSet, ProductCreated, ProductHidden, ProductMoved,
@@ -122,7 +119,6 @@ fn a_new_product_starts_unlisted() -> Rule(
   })
 }
 
-/// The product of `sku`, if it exists and is not archived.
 fn editable(
   data: Data,
   sku: String,

@@ -1,5 +1,3 @@
-//// What the devices and leases tell.
-
 import tazuna.{type Id, type Topic}
 
 /// `number` goes up with each renewal of a lease.

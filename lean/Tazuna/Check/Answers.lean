@@ -1,10 +1,10 @@
 import Tazuna.Check.Value
 
-/-! What an input answers with, as a tree: each `case` and `let` around the events goes outside, so that
-a leaf holds a refusal or its events one by one.
+/-! What an input answers with, as a tree: each `case` and `let` around the events goes outside, so that a leaf holds a
+refusal or its events one by one.
 
-It is walked from the outside, with what is to be done with a list once it is known. A name for a list
-is walked where the name is used, so a list that only some leaves use is in no other one. -/
+It is walked from the outside, with what is to be done with a list once it is known. A name for a list is walked where
+the name is used, so a list that only some leaves use is in no other one. -/
 
 namespace Tazuna.Check
 
@@ -20,11 +20,9 @@ inductive Answers where
 
 namespace Answers
 
-/-- What a part of an answer is, as far as it shows in the text. -/
 private inductive Made where
   | con (name : String) (cs : Ctors) (k : Nat) (args : List Made)
   | list (item : Ty) (items : List Made)
-  /-- something else, and where the author wrote it -/
   | other (at_ : Option Place) (r : Rough)
 
 mutual
@@ -40,15 +38,14 @@ private def Made.roughs : List Made → List Rough
 
 end
 
-/-- A walk gives each name that it passes a new number: what is to be done with a list is done once for each place that
-it comes to, and a function once for each item, so a name of the text stands in many places of the tree. -/
+/-- The number is the next free one. What is to be done with a list is done once for each place that it comes to, and a
+function once for each item, so a name of the text stands in many places of the tree and gets a new number in each. -/
 private abbrev Walk := StateT Nat Found
 
 private abbrev Go := (Made → Walk Answers) → Walk Answers
 
 mutual
 
-/-- Whether a list of events is within a value of this type. -/
 private def within (item : Ty) : Ty → Bool
   | .list a => a == item || within item a
   | .data _ cs => withinCtors item cs
@@ -78,19 +75,15 @@ private def asList (x : Made) (k : List Made → Walk Answers) : Walk Answers :=
 private structure Around where
   item : Ty
   at_ : Option Place
-  /-- what the names of the text are called in the tree -/
   names : Rough.Names := {}
-  /-- the names whose lists are walked where they are used -/
   lists : Std.HashMap Nat Go := {}
 
-/-- As it stands in the tree. -/
 private def Around.here (s : Around) (r : Rough) : Walk Rough := fun n => return (r.renamed s.names).run n
 
 private def Around.bind (s : Around) (ns : List Nat) : Walk (Around × List Nat) := fun n =>
   let ((names, ns), n) := (s.names.bind ns).run n
   return (({ s with names }, ns), n)
 
-/-- With `n` for this, and the `let` that says so. -/
 private def Around.named (s : Around) (n : Nat) (t : Ty) (x : Made) : Walk (Around × (Answers → Answers)) := do
   let (s, ns) ← s.bind [n]
   let s := if within s.item t then { s with lists := s.lists.insert n fun k => k x } else s
@@ -144,7 +137,6 @@ private def walk (s : Around) (r : Rough) : Go := fun k => do
 termination_by (sizeOf r, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (by simp_wf; try omega)
 
-/-- The parts of a value; one with no list of events in it stays as it is. -/
 private def walkAll (s : Around) (tys : List Ty) (rs : List Rough) (k : List Made → Walk Answers) : Walk Answers := do
   match tys, rs with
   | t :: ts, r :: rs =>
@@ -166,7 +158,6 @@ private def walkArms (s : Around) (arms : List (List Nat × Rough)) (k : Made �
 termination_by (sizeOf arms, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (by simp_wf; try omega)
 
-/-- Arm `i` alone, with these for its fields. -/
 private def walkArm (s : Around) (tys : List Ty) (args : List Made) (i : Nat) (arms : List (List Nat × Rough))
     (k : Made → Walk Answers) : Walk Answers := do
   match i, arms with
@@ -199,7 +190,6 @@ private def pruneArms : List (List Nat × Answers) → Rough.Used (List (List Na
 
 end
 
-/-- What a leaf is once it is checked. -/
 private abbrev Leaf (leaf : List Ty → Type) := (ids : List Nat) → (tys : List Ty) → Answers → Found (leaf tys)
 
 mutual
@@ -224,13 +214,12 @@ private def eventsOf (event : Ty) : Leaf (Events event) := fun ids tys x => do
   | .events es => es.mapM fun e => Rough.termAs ids tys e event
   | _ => Rough.bug "a refusal stands where only events do"
 
-/-- The tree of a list of events. The numbers from `next` on are free. -/
+/-- The numbers from `next` on are free. -/
 def ofList (event : Ty) (at_ : Option Place) (next : Nat) (ids : List Nat) (tys : List Ty) (r : Rough) :
     Found (Tree (Events event) tys) := do
   let (x, _) ← (walk { item := event, at_ } r fun x => asList x fun es => return .events (Made.roughs es)).run next
   tree (eventsOf event) ids tys (prune x |>.run {}).1
 
-/-- The tree of `Ok` of a list of events, or `Error` of a refusal. -/
 def ofResult (refusal event : Ty) (at_ : Option Place) (next : Nat) (ids : List Nat) (tys : List Ty) (r : Rough) :
     Found (Tree (Answer refusal event) tys) := do
   let (x, _) ← (walk { item := event, at_ } r fun

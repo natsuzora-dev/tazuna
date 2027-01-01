@@ -1,6 +1,3 @@
-//// A todo service: users add tasks and complete them. An hour after a task
-//// was added, if it is still open, the service mails a reminder.
-
 import gleam/option.{type Option, None, Some}
 import specs/tasks/topics.{Mail}
 import tazuna.{
@@ -12,7 +9,6 @@ import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
-/// The open tasks. Completing a task removes it.
 pub type Data {
   Data(tasks: Table(Id, Task))
 }
@@ -69,12 +65,9 @@ fn time_to_remind() -> Duration {
   duration.hours(1)
 }
 
-/// The reminder job runs once a minute.
 fn lateness() -> Duration {
   duration.minutes(1)
 }
-
-// Inputs
 
 fn add() -> Input(Data, Event) {
   tazuna.on_command(
@@ -152,8 +145,6 @@ fn reminder_is_due() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_mails() -> Output(Data, Event) {
   tazuna.send(
     to: topics.mails(),
@@ -166,8 +157,6 @@ fn send_mails() -> Output(Data, Event) {
     promises: [],
   )
 }
-
-// Always
 
 fn no_title_is_empty() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own: OwnPast(Event)) {
@@ -199,8 +188,6 @@ fn is_settled(own: OwnPast(Event), task: Id) -> Bool {
     }
   })
 }
-
-// Deadlines
 
 fn an_added_task_is_reminded_or_done_in_time() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(

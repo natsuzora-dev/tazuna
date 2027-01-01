@@ -1,14 +1,12 @@
 import Tazuna.Meaning.Goes
 
-/-! What the types of a `Spec` cannot rule out and `Check` has to refuse, each with why the meaning
-needs it. What `Prove.Spec` says holds without any of this: these keep it from being about less than an author
-thinks. -/
+/-! What the types of a `Spec` cannot rule out and `Check` has to refuse, each with why the meaning needs it. What
+`Prove.Spec` says holds without any of this: these keep it from being about less than an author thinks. -/
 
 namespace Tazuna.Core
 
 mutual
 
-/-- The type has a value that new ids are made of. -/
 def Ty.hasFresh : Ty → Bool
   | .atom a => a == .fresh
   | .data _ cs => cs.hasFresh
@@ -32,7 +30,6 @@ namespace Tazuna.Meaning
 
 open Tazuna.Core
 
-/-- What within a spec an `Unfit` is about, where it is more than a name. -/
 inductive Within where
   | topics
   | parties
@@ -48,25 +45,24 @@ inductive Within where
   deriving DecidableEq, Repr
 
 inductive Unfit where
-  /-- A topic is sent on, and no service and no company outside hears it. No step shows that: most often an
-  `on_message` was forgotten, and what it had to do is never done. -/
+  /-- No step shows that nobody hears it: most often an `on_message` was forgotten, and what it had to do is never
+  done. -/
   | nobodyHears (topic : String)
   /-- A topic is heard, received or what a deadline is after, and nobody sends on it. That input never acts, and each
   rule about such a message holds for nothing: most often a `send` was forgotten. -/
   | nobodySends (topic : String)
-  /-- Two outputs send on one topic. The others may rest on what is promised of a topic's messages, and
-  with two senders a message would have only the promises of the one it came from. -/
+  /-- The others may rest on what is promised of a topic's messages, and with two senders a message would have only the
+  promises of the one it came from. -/
   | twoSenders (topic : String)
-  /-- A service hears a topic in two inputs. A message has reached a service or it has not, so the second
-  input could be left waiting for ever and nobody would call it late. -/
+  /-- A message has reached a service or it has not, so the second input could be left waiting for ever and nobody would
+  call it late. -/
   | heardTwice (service topic : String)
-  /-- A service hears a topic that it sends on. What a service does later by itself is a timer. -/
+  /-- What a service does later by itself is a timer. -/
   | hearsItself (service topic : String)
-  /-- A `Step` is kept in data, an event, a message or an ask. Ids made of it in a later step would be
-  those of the step it came from, so a new id would not be new. -/
+  /-- A `Step` is kept in data, an event, a message or an ask. Ids made of it in a later step would be those of the step
+  it came from, so a new id would not be new. -/
   | keepsStep (what : Within)
-  /-- What a service starts with breaks a rule: then it is not right alone, and no question of a step has
-  to be asked to see it. -/
+  /-- The service is then not right alone, and no question of a step has to be asked to see it. -/
   | startBreaks (service : String) (what : Target)
   /-- One name for two things that a verdict names: nobody could tell which of them was proved. -/
   | sameName (what : Within) (name : String)
@@ -113,7 +109,6 @@ def unfitService (s : Service ts) : List Unfit :=
   s.commands.flatMap (fun c => sameNames (.ensures s.name c.name) (c.ensures.map (·.name))) ++
   alikeNames (.event s.name) s.event ++ s.commands.flatMap fun c => alikeNames (.asks s.name c.name) c.refusal
 
-/-- All that is wrong with a spec before any question is asked. -/
 def unfit (spec : Spec) : List Unfit :=
   let parties := spec.parties
   let sent := parties.flatMap fun p => p.sends.map (·.topic)

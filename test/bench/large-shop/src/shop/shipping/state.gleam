@@ -1,5 +1,3 @@
-//// Shipping's data, the events that write them, and the rules they keep.
-
 import gleam/option.{type Option, None, Some}
 import shop/shared.{type Address, type Line, type ShippingMethod, max_fee}
 import tazuna.{type Id, type OwnPast, type Rule}
@@ -9,9 +7,7 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type ShipmentStatus {
-  /// Waiting for the carrier to sell a label.
   Labelling
-  /// The carrier refused a label; staff retry once the address is fixed.
   LabelRefused
   Labelled
   Packed
@@ -44,7 +40,6 @@ pub type ReturnParcelStatus {
   ReturnArrived
 }
 
-/// A parcel the customer sends back for one order.
 pub type ReturnParcel {
   ReturnParcel(
     from: Address,
@@ -100,8 +95,6 @@ pub type Event {
   ReturnCheckedIn(order: Id, lines: Bag(Line))
 }
 
-/// How long a dispatched parcel may go without a delivery scan before it
-/// counts as lost.
 pub fn time_to_deliver() -> Duration {
   duration.hours(336)
 }
@@ -172,8 +165,6 @@ pub fn apply(data: Data, event: Event) -> Data {
   }
 }
 
-/// The shipment waits for a new label, with no tracking number and no
-/// packer.
 fn relabelled(shipment: Shipment) -> Shipment {
   Shipment(
     ..shipment,

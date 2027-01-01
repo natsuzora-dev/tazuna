@@ -1,28 +1,23 @@
 import Tazuna.Prove.Sound
 import Tazuna.Questions.Question
 
-/-! Many questions, asked in rounds. What to ask next may depend on what was answered, but not on which
-answer came first or on how many solvers there are: a round is over when all its questions are, and its
-answers come in the order of the questions. -/
+/-! Many questions, asked in rounds. What to ask next may depend on what was answered, but not on which answer came
+first or on how many solvers there are: a round is over when all its questions are, and its answers come in the order of
+the questions. -/
 
 namespace Tazuna.Prove
 
-/-- There is a proof of the question. -/
 def Proved (q : Questions.Question) : Prop := Proof q.us q.breaks
 
-/-- A question of a spec with how it ended. -/
 structure Answered where
   q : Questions.Question
   how : Outcome q.us q.breaks
-  /-- without what is aside -/
-  less : Bool := false
+  withoutAside : Bool := false
 
-/-- A question to ask, and what a proof of it with more given needed. -/
 structure Ask where
   q : Questions.Question
   lead : Option Questions.Lead := none
 
-/-- A question of a spec that has no proof, and what was found instead. -/
 structure Unproved where
   q : Questions.Question
   how : NoProof q.us q.breaks
@@ -44,7 +39,6 @@ instance : Monad Plan where
   pure := .done
   bind := bind
 
-/-- What it may end with. -/
 def Gives {α : Type} : Plan α → α → Prop
   | done a, b => a = b
   | ask asks k, b => ∃ as : List Answered, as.map (·.q) = asks.map (·.q) ∧ (∀ a, a ∈ as → a.Given) ∧ (k as).Gives b

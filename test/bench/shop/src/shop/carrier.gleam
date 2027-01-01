@@ -2,7 +2,6 @@ import tazuna.{type Id, type Past, type Rule, type Topic}
 import tazuna/bag
 import tazuna/instant.{type Instant}
 
-/// A parcel the carrier is asked to collect.
 pub type Parcel {
   Parcel(order: Id, address: String, items: Int)
 }
@@ -17,7 +16,6 @@ pub type BookingRefused {
   CarrierBusy
 }
 
-/// The carrier's scans of a parcel as it travels.
 pub type Scan {
   OutForDelivery(tracking: String)
   DeliveredTo(tracking: String)

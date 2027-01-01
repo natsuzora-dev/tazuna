@@ -2,8 +2,8 @@ import Tazuna.Questions.After
 import Tazuna.Questions.Came
 import Tazuna.Questions.Service
 
-/-! **The questions of a service are enough**: in a state in which nothing was broken yet, a step breaks no
-rule whose questions are all true. -/
+/-! **The questions of a service are enough**: in a state in which nothing was broken yet, a step breaks no rule whose
+questions are all true. -/
 
 namespace Tazuna.Questions
 
@@ -11,16 +11,12 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
 variable {ts : Topics} {kept : RuleOf → Prop} {s : Service ts} {around : Around ts} {v : View ts}
 
-/-- Every question about the rule is true, of these rules alone. -/
 def AllTrue (kept : RuleOf → Prop) (qs : List Question) (t : Target) : Prop :=
   ∀ q, q ∈ qs → q.rule.target = t → q.TrueOf kept
 
 theorem AllTrue.of_sub {qs qs' : List Question} {t : Target} (h : AllTrue kept qs t) (sub : ∀ q, q ∈ qs' → q ∈ qs) :
     AllTrue kept qs' t := fun q hq => h q (sub q hq)
 
-/-! ## The values that a question is asked of -/
-
-/-- The state, the clock and the step, as the unknowns that every question has. -/
 def baseEnv (v : View ts) : Env Run (base s).tys := (v.value, .n v.now, .n v.step, .n v.step, PUnit.unit)
 
 theorem baseEnv_has (h : Fits s v) : EnvHas (baseEnv (s := s) v) :=
@@ -33,7 +29,6 @@ def actEnv (x : String × Ty) (xv : Val) (v : View ts) : Env Run (x.2 :: (base s
   | none => []
   | some m => [m, .bag m, .bag m]
 
-/-- And what is singled out. -/
 def fullEnv {x : String × Ty} : (extra : Option Ty) → Env Run (frontTys extra) → Env Run (x.2 :: (base s).tys) →
     Env Run (with_ s extra x).tys
   | none, _, e => e
@@ -57,9 +52,6 @@ theorem base_at : (baseClock s).At (baseEnv (s := s) v) v.toShared := ⟨rfl, rf
 theorem Follows.comp {a b c : List Ty} {r : Ren a b} {q : Ren b c} {x : Env Run a} {y : Env Run b} {z : Env Run c}
     (h : Follows r x y) (g : Follows q y z) : Follows (fun v => q (r v)) x z := fun v => (g (r v)).trans (h v)
 
-/-! ## One goal at the leaf that a run comes to -/
-
-/-- Where a run comes to the leaf, what is claimed there is the goal, of the values that it has there. -/
 private theorem Input.holds_at {leaf : List Ty → Type} (a : Input s leaf) (g : Goal s a.unknown) {n : Nat} {l}
     (reached : reach a.moves a.tree Ren.front (Ren.skip [s.data, a.arg, .step])
       (a.root g.extra).values (a.root g.extra).shapes n = some l)
@@ -91,13 +83,11 @@ private theorem Input.holds_at {leaf : List Ty → Type} (a : Input s leaf) (g :
       change Option.all _ (Option.map _ (l.values e)) = true at h
       rw [here] at h; exact h
 
-/-- What a true question says of the act that happens: some terms stand for it, and of them the goal holds. -/
 def Answers (v : View ts) (a : Act s) {x : String × Ty} (xv : Val) (g : Goal s x) : Prop :=
   ∀ f : Env Run (frontTys g.extra), EnvHas f → ∃ (ctx : List Ty) (e : Env Run ctx)
     (q : Ren (with_ s g.extra x).tys ctx) (d : Done s ctx), EnvHas e ∧
       Follows q (fullEnv (s := s) (x := x) g.extra f (actEnv x xv v)) e ∧ d.Means e v a ∧ (g.says q d).Is e
 
-/-- The arrival that an input tells of is the one of the act. -/
 def Arrives (v : View ts) (a : Act s) {x : String × Ty} (xv : Val)
     (arrives : Option (Arrival ts (x.2 :: (base s).tys))) : Prop := match a with
   | .arrival _ key => ∃ y, arrives = some y ∧ y.topic = key.1 ∧ run y.step (actEnv (s := s) x xv v) = .n key.2.1 ∧
@@ -108,7 +98,6 @@ theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels}
     (hg : g ∈ i.goals) {stated} (shown : AllTrue kept (i.questions around what labels stated) g.target)
     (known : Known kept s around v) {a : Act s} (can : a.can v = true) {xv : Val} (hx : Val.Has i.unknown.2 xv)
     (given : ∀ p, p ∈ i.premises → p.of kept → p.says.Is (actEnv (s := s) i.unknown xv v)) (harr : Arrives v a xv i.arrives)
-    /- the events of the leaf, wherever it stands, are those of the act -/
     (events : ∀ {c c' : List Ty} (l : leaf c) (r : Ren c c') (e : Env Run c) (e' : Env Run c'), Follows r e e' →
       (∀ {t : Ty} (f : {ctx : List Ty} → leaf ctx → Term ctx t),
         run (i.tree.term f) (v.data, run i.given (actEnv (s := s) i.unknown xv v), v.stepVal, PUnit.unit) = run (f l) e) →
@@ -161,14 +150,10 @@ theorem Input.answers {leaf : List Ty → Type} {i : Input s leaf} {what labels}
   exact ⟨After s c.c', _, fun v => .there (.there (c.q' v)), _, ⟨run_has _ c.has', run_has _ c.has', c.has'⟩, c.sees,
     means.done known.heard can known.fits, i.holds_at g reached here hes q⟩
 
-/-! ## The rules of every act -/
-
 private theorem mem_fail {takes : List Ty} {rules : List (Rule takes)} {args : Env Run takes} {n : String} :
     n ∈ fail rules args ↔ ∃ r, r ∈ rules ∧ holds r.holds args = false ∧ r.name = n := by
   simp [fail, and_assoc]
 
-/-- **After an act** no `always` is broken, no row is too late and no promise is broken, of those whose
-questions are true. -/
 theorem goals_hold {a : Act s} {x : String × Ty} {xv : Val} {t : Target} (known : Known kept s around v)
     (hc : a.can v = true) (answers : ∀ g, g ∈ goals (s := s) x → g.target = t → Answers v a xv g) :
     t ∉ brokenNow s (after v (.own a)) ∧ t ∉ brokenBySaying s.party v.toShared (a.says v) := by

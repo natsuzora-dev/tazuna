@@ -1,5 +1,3 @@
-//// The catalog's queries.
-
 import gleam/option.{type Option, None, Some}
 import shop/catalog/state.{type Data, type Event, type Product, Listed}
 import shop/shared.{type Caller, Customer, Staff}
@@ -19,7 +17,6 @@ pub fn product() -> Input(Data, Event) {
   )
 }
 
-/// The price a customer sees, for a listed product only.
 pub fn listed_price() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Customer || ask.who == Staff },

@@ -1,6 +1,6 @@
 name: check
 
-# A tag runs these jobs inside the release workflow, which builds only once they pass on the tagged commit.
+# A tag runs these jobs inside the release workflow, which drafts a release only once they pass on the tagged commit.
 on:
   push:
     branches: ["**"]
@@ -113,6 +113,10 @@ jobs:
           # scripts/toolchain: end
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    # The check job runs the launcher's fetch and e2e on linux-x64, except on a release tag, whose engine they must have
+    # run.
+    env:
+      LAUNCHER: ${{ matrix.platform != 'linux-x64' || startsWith(github.ref, 'refs/tags/v') }}
     defaults:
       run:
         shell: bash
@@ -132,15 +136,14 @@ jobs:
           engine="$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
           if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
           echo "ENGINE=$engine" >>"$GITHUB_ENV"
-      # check runs fetch and e2e on linux-x64, except on a release tag, whose engine they must have run.
       - name: The launcher fetches the engine
-        if: matrix.platform != 'linux-x64' || startsWith(github.ref, 'refs/tags/v')
+        if: env.LAUNCHER == 'true'
         run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
       - name: A run that is stopped leaves no process
         if: runner.os == 'macOS'
         run: test/stopped/check "$ENGINE" "$PWD/gleam/build/dev"
       - name: Every e2e answer, byte for byte
-        if: matrix.platform != 'linux-x64' || startsWith(github.ref, 'refs/tags/v')
+        if: env.LAUNCHER == 'true'
         run: test/e2e/check "$ENGINE"
       - name: What prove, explore and generate say of the shop bench
         run: test/bench/answers "$ENGINE" "$RUNNER_TEMP/shop" "$RUNNER_TEMP/answers"

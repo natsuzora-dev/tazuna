@@ -17,7 +17,6 @@ engine=$1
 dev=$2
 # Its real path, as the engine starts z3 by that.
 work=$(cd "$(mktemp -d)" && pwd -P)
-# The pids of this check's engines and z3s, or of the one <name> says: both run from its own directory.
 running() { ps -axww -o pid= -o args= | awk -v path="$work/bin/${1:-}" '$2 != "awk" && index($2, path) == 1 { print $1 }'; }
 cleanup() {
   for pid in $(running); do kill -KILL "$pid" 2>/dev/null || :; done
@@ -35,13 +34,11 @@ cd "$work/spec"
 # Waits up to 30 s for <condition>.
 await() { i=0; until eval "$1"; do i=$((i + 1)); [ $i -lt 300 ] || return 1; sleep 0.1; done; }
 
-# stopped <who gets the signal> <signal> <the launcher's exit code>
 stopped() {
   rm -rf build/tazuna/prove-cache
   erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra prove specs/powers/spec --jobs 1 </dev/null >"$work/out" 2>&1 &
   launcher=$!
   await '[ -n "$(running z3)" ]' || { echo "stopped: z3 did not start:"; cat "$work/out"; exit 1; }
-  # shellcheck disable=SC2046 # one word for each pid
   kill -STOP $(running z3)
   case $1 in launcher) pid=$launcher ;; engine) pid=$(running engine) ;; z3) pid=$(running z3) ;; esac
   kill "-$2" "$pid"
@@ -67,13 +64,12 @@ sums() { find examples -name '*.jsonl' -exec cksum {} + | LC_ALL=C sort -k 3; }
 both() { runs explore; runs generate; }
 both
 sums >"$work/whole"
-# killed <command> <file>: ends the engine as soon as the file is there, which it is only while the runs are written.
 some() { [ -e "$1" ]; }
+# killed <command> <file>: ends the engine as soon as the file is there, which it is only while the runs are written.
 killed() {
   rm -rf build/tazuna/staged
   "$work/bin/engine" --program "$program" "$1" specs/to_do/spec --model small >/dev/null 2>&1 &
   pid=$!
-  # shellcheck disable=SC2086 # a pattern
   until some build/tazuna/staged/$2 || ! kill -0 $pid 2>/dev/null; do :; done
   kill -KILL $pid 2>/dev/null || :
   code=0
@@ -87,7 +83,6 @@ killed() {
 rm -rf examples
 killed explore '*.new/*'
 killed generate '*.new/*/25.jsonl'
-# With runs of before to put aside.
 both
 killed explore '*.new/*'
 both

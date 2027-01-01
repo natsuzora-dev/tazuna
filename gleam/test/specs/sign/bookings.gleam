@@ -1,5 +1,3 @@
-//// Takes bookings for branches that are open, as far as it knows.
-
 import specs/sign/topics.{type SignTurned, Open, SignTurned}
 import tazuna.{type Ask, type Id, type Input, type Service, type Step, AtMost}
 import tazuna/duration
@@ -43,8 +41,6 @@ fn apply(data: Data, event: Event) -> Data {
       Data(..data, seats: table.insert(data.seats, booking, branch))
   }
 }
-
-// Inputs
 
 fn hear_signs() -> Input(Data, Event) {
   tazuna.on_message(

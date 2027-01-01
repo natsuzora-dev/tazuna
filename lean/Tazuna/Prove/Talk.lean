@@ -1,7 +1,7 @@
 import Tazuna.Prove.Answer
 
-/-! What a search says to a solver, as a value: the search is a function of the answers and touches
-nothing. Whoever runs it holds the solver. -/
+/-! What a search says to a solver, as a value: the search is a function of the answers and touches nothing. Whoever
+runs it holds the solver. -/
 
 namespace Tazuna.Prove
 
@@ -11,8 +11,8 @@ inductive Talk (α : Type) where
   | done (a : α)
   /-- Lines for the solver, and what to do with all it prints. Nothing it says to these is believed. -/
   | ask (lines : String) (next : String → Talk α)
-  /-- The one question whose answer is believed, where it is `unsat`: what a solver that knows of nothing else says
-  to this script. -/
+  /-- The one question whose answer is believed, where it is `unsat`: what a solver that knows of nothing else says to
+  this script. -/
   | settle (cs : List Command) (t : String) (h : text cs = some t) (next : Option Verdict → Talk α)
 
 namespace Talk
@@ -26,7 +26,6 @@ instance : Monad Talk where
   pure := .done
   bind := bind
 
-/-- What it may end with, where the solver says `unsat` only of a script that is. -/
 def Gives {α : Type} : Talk α → α → Prop
   | done a, b => a = b
   | ask _ k, b => ∃ s, (k s).Gives b

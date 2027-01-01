@@ -2,9 +2,8 @@ import Tazuna.Explore.Name
 import Tazuna.Explore.Walk
 import Tazuna.Plain.Small
 
-/-! A found run as short as it gets: turns that it does not need are left out, and the values in it are made
-small. What is left is there because the run needs it, so a party that speaks in it is one that the finding
-rests on. -/
+/-! A found run as short as it gets: turns that it does not need are left out, and the values in it are made small. What
+is left is there because the run needs it, so a party that speaks in it is one that the finding rests on. -/
 
 namespace Tazuna.Explore
 
@@ -12,7 +11,6 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-/-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
 def reaches (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
   | none => false
   | some last =>
@@ -23,10 +21,8 @@ def reaches (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.g
       | aim => (next v last).isSome && ((Taken.of v last).shows v).contains aim) &&
       (runFrom s others 0 turns.dropLast).any (·.mine.isEmpty)
 
-/-- Nothing is broken in it. -/
 def isClean (turns : List (Turn s others)) : Bool := (runFrom s others 0 turns).any (·.mine.isEmpty)
 
-/-- The same of the turns that go on from this state, asked only of what each act can have changed. -/
 private def holdsUp (rules : Verify.Rules s) (aim : Aim s) (clean : Bool) (v : View ts) (turns : List (Turn s others)) : Bool :=
   turns.getLast?.any fun last => (follow rules v turns.dropLast false).any fun v' =>
     let t := Taken.of v' last
@@ -37,15 +33,11 @@ private def holdsUp (rules : Verify.Rules s) (aim : Aim s) (clean : Bool) (v : V
       | .breaks what => (Turn.move last).isSome && mine.contains what
       | aim => (t.shows v').contains aim) && (!clean || mine.isEmpty) && (follow rules v turns.dropLast true).isSome
 
-/-- The states before each turn. What a change leaves as it was is not played again. -/
 private def statesOf (v : View ts) (turns : List (Turn s others)) : Array (View ts) :=
   (turns.foldl (init := (#[v], v)) fun (vs, v) t => (next v t).elim (vs, v) fun v' => (vs.push v', v')).1
 
-/-! ## Smaller values -/
-
 mutual
 
-/-- One value for two that differ in their whole numbers only, with the sums of those. -/
 private def sum : Ty → Val → Val → Option Val
   | .atom .int, .n a, .n b => some (.n (a + b))
   | .data _ cs, .con k xs, .con j ys => if k == j then (sumCtor cs k xs ys).map (.con k) else none
@@ -66,8 +58,8 @@ private def sumFields : Fields → List Val → List Val → Option (List Val)
 
 end
 
-/-- The run with turn `i` left out and what it adds given to a later turn `j`: a sum that must be hit takes
-as many turns as were found, and one is enough. -/
+/-- The run with turn `i` left out and what it adds given to a later turn `j`: a sum that must be hit takes as many
+turns as were found, and one is enough. -/
 private def summed (run : List (Turn s others)) (i j : Nat) : Option (List (Turn s others)) := do
   match run[i]?, run[j]? with
   | some (.own (.command c a)), some (.own (.command d b)) =>
@@ -84,8 +76,8 @@ private def smallerTurn : Turn s others → List (Turn s others)
   | .wait n => (plainer n).filterMap fun m => if 0 < m then some (.wait m.toNat) else none
   | _ => []
 
-/-- One id for each word that an id from outside stands under, where the run is still good: that a book and
-a member are the same would only puzzle who reads it. -/
+/-- One id for each word that an id from outside stands under, where the run is still good: that a book and a member are
+the same would only puzzle who reads it. -/
 private def split (good : List (Turn s others) → Bool) (run : List (Turn s others)) : List (Turn s others) :=
   let all := (run.flatMap Turn.called).eraseDups
   let words := (all.map (·.2)).eraseDups
@@ -99,7 +91,6 @@ private def split (good : List (Turn s others) → Bool) (run : List (Turn s oth
       if good run' then run' else run
     else run) run
 
-/-- Waits after each other as one. -/
 private def joined : List (Turn s others) → List (Turn s others)
   | .wait a :: .wait b :: rest => joined (.wait (a + b) :: rest)
   | t :: rest => t :: joined rest
@@ -128,7 +119,6 @@ private def drops (good : View ts → List (Turn s others) → Bool) (first : Vi
           break
   return run
 
-/-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
 def shorten (rules : Verify.Rules s) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
   let clean := isClean run
   let first := start s 0

@@ -1,13 +1,12 @@
 import Tazuna.Check.Elab
 
-/-! The functions whose meaning is `Core`'s, or a part of a spec, and not what their Gleam text says. All
-others that a spec uses are read as they are written, and one that cannot be is refused where it is used. -/
+/-! The functions whose meaning is `Core`'s, or a part of a spec, and not what their Gleam text says. All others that a
+spec uses are read as they are written, and one that cannot be is refused where it is used. -/
 
 namespace Tazuna.Check
 
 open Core
 
-/-- What a function is called with, or gives. -/
 private inductive Io where
   | value (t : Ty)
   | fn (takes : List Ty) (gives : Ty)
@@ -15,8 +14,6 @@ private inductive Io where
 private def ioOf (at_ : Option Place) : MTy → B Io
   | .fn takes gives => return .fn (← every (B.ty at_) takes) (← B.ty at_ gives)
   | t => return .value (← B.ty at_ t)
-
-/-! ## In `Core` -/
 
 private abbrev InCore := List Io → Io → Option SomeBi
 
@@ -66,7 +63,6 @@ private def inCore : List (String × String × InCore) :=
    ("tazuna/bag", "any", bag fun a _ => ⟨.bagAny a⟩), ("tazuna/bag", "all", bag fun a _ => ⟨.bagAll a⟩),
    ("tazuna/bag", "min_by", bag fun a _ => ⟨.bagMinBy a⟩), ("tazuna/bag", "max_by", bag fun a _ => ⟨.bagMaxBy a⟩)]
 
-/-- A function of these types that is walked over with its arguments when it is called. -/
 private def function (f : List MTy → MTy → Option Place → List Any → B Any) : Builtin := fun takes gives at_ =>
   return .ofFn at_ takes gives (f takes gives at_)
 
@@ -82,14 +78,11 @@ private def ofCore (b : InCore) : Builtin := function fun takes gives at_ args =
     | _ => values := (← x.toCode at_) :: values
   return .code (.bi b values.reverse fs.reverse)
 
-/-! ## Over what is in `Core` -/
-
 private def itemOf (at_ : Option Place) (t : MTy) : B Ty := do
   match ← B.ty at_ t with
   | .list a => return a
   | _ => B.bug at_ "a list is wanted"
 
-/-- A function that is given a list and a function of its items. That gives `b`, and the whole gives `gives`. -/
 private def withItems (f : Option Place → (a b gives : Ty) → Rough → Nat → Rough → B Rough) : Builtin :=
   function fun takes gives at_ args => do
     match takes, args with
@@ -99,7 +92,6 @@ private def withItems (f : Option Place → (a b gives : Ty) → Rough → Nat �
       return .code (← f at_ (← itemOf at_ l) (← B.ty at_ b) (← B.ty at_ gives) x (g.params.head?.elim 0 (·.1)) g.body)
     | _, _ => B.bug at_ "a list and a function are wanted"
 
-/-- What a `Result` or an `Option` holds, as a list of one item or none. -/
 private def held (at_ : Option Place) (t : Ty) (x : Rough) : B Rough := do
   match t with
   | .data name cs@(.cons _ (.cons _ b .nil) (.cons _ fs .nil)) =>
@@ -139,8 +131,6 @@ private def overCore : List (String × String × Builtin) :=
    ("gleam/list", "filter_map", flatWith held),
    ("gleam/result", "values", flat held), ("gleam/option", "values", flat held)]
 
-/-! ## Parts of a spec -/
-
 private def namelessText (what example_ : String) : String := s!"{what} is written in place here, so it has no name. Write a \
   function that returns it, such as `{example_}`, and call that function here: the function's name is what a finding and a \
   verdict call it."
@@ -148,7 +138,6 @@ private def namelessText (what example_ : String) : String := s!"{what} is writt
 private def partsText : String := "The parts of a spec are listed one by one where they belong, so that all of them can be \
   read there. Write this list out: no `case`, no `list.map` and no fold makes one."
 
-/-- A list of parts. -/
 private def partsOf (at_ : Option Place) (x : Any) : B (List Data) := do
   match ← x.toData at_ with
   | .parts xs => return xs.filter fun | .lost => false | _ => true
@@ -190,7 +179,6 @@ private def sent (messages : Bool) : Builtin := function fun takes _ at_ args =>
   | false, _, [_, ps] => return .data (.sent { at_, topic := ← topic, messages := none, promises := ← rulesOf at_ ps })
   | _, _, _ => B.bug at_ "a topic and its promises are wanted"
 
-/-- What a topic has in a record of one bag for each. -/
 private def bagOf (at_ : Option Place) (topic : Name) (past : Rough) : B Rough := do
   let s ← get
   let some k := s.topics.idxOf? topic | B.bug at_ s!"`{topic.text}` is no topic of this spec"
@@ -302,8 +290,8 @@ private def language : List (String × Builtin) :=
             B.say .otherEvent a s!"The events of this service are of the type `{event.fullText}`, and this deadline takes them for \
               `{as.fullText}`. Let `by` and `done` take a `{event.fullText}`, or let `after` be a topic with such messages."
           return (n, a, d)) (← duesOf at_ owns)
-        -- the functions of this service have all been walked by now, and none of the next one
-        -- what a lost input hears is not known
+        -- The functions of this service have all been walked by now, and none of the next one. What a lost input hears
+        -- is not known.
         let heard ← modifyGet fun s => (if s.lost then [] else s.heard, { s with heard := [] })
         return .data (.service { at_, name := ← constant at_ name, data := ← B.ty at_ data, dataAs := data, event := ← B.ty at_ event
                                  start := ← constant at_ start, apply := ← apply.toBody at_ [data, event]
@@ -338,9 +326,6 @@ def builtins : Std.HashMap Name Builtin := .ofList <|
   inCore.map (fun (m, n, b) => (⟨m, n⟩, ofCore b)) ++ overCore.map (fun (m, n, b) => (⟨m, n⟩, b)) ++
     language.map fun (n, b) => (⟨"tazuna", n⟩, b)
 
-/-! ## What cannot be read -/
-
-/-- Why a function of a package has no meaning here, and what does the same. -/
 def refusalOf (n : Name) (external : Bool) : Refusal :=
   let instead := match n.module, n.name with
     | "gleam/string", "length" => "It counts what a reader sees as one character. `tazuna/string.length` counts code points, \

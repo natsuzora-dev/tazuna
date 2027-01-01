@@ -1,5 +1,3 @@
-//// Patients book a time with a doctor. The insurer is asked whether it pays.
-
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import specs/clinic/topics.{type News, type Reply, type Sign}
@@ -146,7 +144,6 @@ fn awaited(data: Data, id: Id) -> Result(Appointment, Refusal) {
   Ok(a)
 }
 
-/// Goes on only when `unless` holds.
 fn refuse(
   unless holds: Bool,
   with refusal: Refusal,
@@ -157,8 +154,6 @@ fn refuse(
     False -> Error(refusal)
   }
 }
-
-// Inputs
 
 pub type Booking {
   Booking(patient: Id, doctor: Id, at: Instant)
@@ -335,8 +330,6 @@ fn how_many() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_news() -> Output(Data, Event) {
   tazuna.send(
     to: topics.news(),
@@ -443,8 +436,6 @@ fn numbers_go_up() -> Rule(fn(topics.SignTurned, Instant, Past) -> Bool) {
   })
 }
 
-// Always
-
 fn one_patient_at_a_time() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own: OwnPast(Event)) {
     table.all(data.appointments, satisfying: fn(_id, one) {
@@ -459,7 +450,6 @@ fn one_patient_at_a_time() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   })
 }
 
-/// An appointment is awaited until its end was told.
 fn each_appointment_stands_as_was_told() -> Rule(
   fn(Data, OwnPast(Event)) -> Bool,
 ) {
@@ -497,8 +487,6 @@ fn no_number_told_is_above_the_count() -> Rule(fn(Data, OwnPast(Event)) -> Bool)
     })
   })
 }
-
-// Deadlines
 
 fn settled_within_a_day_after_its_time() -> Deadline(Past) {
   tazuna.deadline(

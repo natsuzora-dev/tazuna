@@ -2,22 +2,18 @@ import Tazuna.Smt.Pick
 
 /-! Where sums come to less than what they are at a few values, another value makes them less.
 
-A sum is over every value its condition holds for, and those are finitely many. Take the values named
-out of it: what is left is a sum over the others, and a sum below zero has a member below zero. So
-nothing need be known of how many there are. -/
+A sum is over every value its condition holds for, and those are finitely many. Take the values named out of it: what is
+left is a sum over the others, and a sum below zero has a member below zero. So nothing need be known of how many there
+are. -/
 
 namespace Tazuna.Smt
 
-/-! ## Of sums -/
-
-/-- So many times the sum of an amount over the values it is held for. -/
 structure Share where
   times : Int
   held : SVal → Prop
   amount : SVal → Int
 
 open Classical in
-/-- What one value adds. -/
 noncomputable def entry (ss : List Share) (v : SVal) : Int :=
   (ss.map fun s => s.times * if s.held v then s.amount v else 0).sum
 
@@ -25,7 +21,6 @@ noncomputable def total (ss : List Share) : Int :=
   (ss.map fun s => s.times * sumOver s.held s.amount).sum
 
 open Classical in
-/-- What the values add that are not seen yet, each once. -/
 noncomputable def apart (f : SVal → Int) : List SVal → List SVal → Int
   | _, [] => 0
   | seen, t :: ts => (if t ∈ seen then 0 else f t) + apart f (t :: seen) ts
@@ -122,7 +117,6 @@ private theorem few_held : ∀ {ss : List Share}, (∀ s, s ∈ ss → Few s.hel
         · exact .inl hv
         · exact .inr ⟨u, hu, hv⟩
 
-/-- **Where sums come to less than what they are at these values, another value makes them less.** -/
 theorem another_less {ss : List Share} {ts : List SVal} (hf : ∀ s, s ∈ ss → Few s.held)
     (h : total ss < apart (entry ss) [] ts) : ∃ v, v ∉ ts ∧ entry ss v < 0 := by
   obtain ⟨xs, hn, hx⟩ := ((few_held hf).or (Q := fun v => v ∈ ts) ⟨ts, fun _ h => h⟩).enumerates
@@ -140,9 +134,6 @@ theorem held_of_entry {v : SVal} : ∀ {ss : List Share}, entry ss v < 0 → ∃
         obtain ⟨u, hu, hv⟩ := held_of_entry (this ▸ h)
         exact ⟨u, by simp [hu], hv⟩
 
-/-! ## In a graph -/
-
-/-- A sum over the values of a sort, with its variable at the outermost level. -/
 structure Sum (W : Work) (s : Srt) where
   times : Int
   part : Nat
@@ -203,12 +194,10 @@ theorem few_share (x : Sum W s) : Few (x.share I ρ).held :=
 
 end Sum
 
-/-- The value is one of these. -/
 def amongTm (t : Nat) : Nat → List Nat → Tm
   | u, [] => .op2 .eq (.part t) (.part u)
   | u, v :: us => .op2 .or (.op2 .eq (.part t) (.part u)) (amongTm t v us)
 
-/-- What the values add that are not seen yet, each with what it adds. -/
 def apartTm : List Nat → List (Nat × Nat) → Tm
   | _, [] => .int 0
   | [], (t, r) :: ts => .op2 .add (.part r) (apartTm [t] ts)
@@ -240,7 +229,6 @@ theorem apart_worth {d : Nat → Worth} {f : SVal → Int} : ∀ {ts : List (Nat
 
 namespace Work
 
-/-- What part `k`, which reads the outermost variable, is at each of these parts. -/
 noncomputable def _root_.Tazuna.Smt.Graph.atEach (G : Graph) (k : Nat) (ts : List Nat) (I : Interp)
     (ρ : Asn) : List SVal := ts.map fun t => G.worth I k (ρ.set 0 (G.worth I t ρ))
 
@@ -268,7 +256,6 @@ def sum? (W : Work) (s : Srt) (x : Int × Nat) : Option (Sum W s) :=
       if hs : u = s ∧ W.few 0 c = true then some ⟨x.1, x.2, p, c, a, hs.1 ▸ h, hs.2⟩ else none
   | _ => none
 
-/-- What another value is that makes the sums less: none of these, and it adds less than nothing. -/
 def otherTm (s : Srt) (k : Nat) : List Nat → Tm
   | [] => .op2 .lt (.part k) (.int 0)
   | t :: ts => tmAnd (.op1 .not (.op2 .eq (.bnd 0 s) (.part t))) (otherTm s k ts)
@@ -293,7 +280,6 @@ private theorem of_zip {g h : Nat → SVal} : ∀ {ts rs : List Nat}, rs.map g =
       · exact e.1
       · exact ih.2 u hu
 
-/-- Of what is said where a condition holds, the condition. -/
 private def condition {G : Graph} (f : Fact G) : List Nat := match f.graph.nodes[f.place]? with
   | some (.app .imp [x, _]) => [x]
   | _ => []

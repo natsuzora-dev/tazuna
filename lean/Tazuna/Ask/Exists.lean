@@ -1,20 +1,16 @@
 import Tazuna.Ask.EvalSound
 import Tazuna.Ask.Unknown
 
-/-! **There is a reading for every state.** For values of any types, each unknown under a name of
-its own, one reading makes `unknown` stand for each of them at once. Without it `eval_sound` could
-speak of nothing.
+/-! **There is a reading for every state.** For values of any types, each unknown under a name of its own, one reading
+makes `unknown` stand for each of them at once. Without it `eval_sound` could speak of nothing.
 
-The names of an unknown's symbols are the way to a part of the value, with a dot between the steps;
-`held` walks that way, and the arguments of the symbol are the keys and indexes on it. -/
+The names of an unknown's symbols are the way to a part of the value, with a dot between the steps; `held` walks that
+way, and the arguments of the symbol are the keys and indexes on it. -/
 
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-! ## A name, taken apart -/
-
-/-- The pieces between the dots. -/
 def pieces : List Char → List (List Char)
   | [] => [[]]
   | c :: cs =>
@@ -25,7 +21,6 @@ def pieces : List Char → List (List Char)
 
 def noDot (s : List Char) : Prop := ∀ c, c ∈ s → c ≠ '.'
 
-/-- What follows a name where the way goes on. -/
 def dotted (path : List (List Char)) : List Char := path.flatMap ('.' :: ·)
 
 theorem pieces_dotted : ∀ {path : List (List Char)} {a : List Char}, noDot a →
@@ -44,11 +39,8 @@ theorem noDot_toString (n : Nat) : noDot (toString n).toList := fun c hc he => b
   rw [he] at this
   exact absurd this (by decide)
 
-/-! ## What the symbols hold -/
-
 mutual
 
-/-- What the symbol at the end of this way into a value holds, at these keys and indexes. -/
 def held : Ty → Val → List (List Char) → List SVal → SVal
   | .atom a, v, _, _ => toSVal (.atom a) v
   | .data dn cs, v, path, as =>
@@ -76,7 +68,6 @@ def heldCtor : Ctors → Nat → List Val → List (List Char) → List SVal →
   | .cons _ fs _, 0, xs, path, as => heldFields fs 0 xs path as
   | .cons _ _ r, k + 1, xs, path, as => heldCtor r k xs path as
 
-/-- The field the way starts with, where the first of these is field `j`. -/
 def heldFields : Fields → Nat → List Val → List (List Char) → List SVal → SVal
   | .cons _ t r, j, x :: xs, p :: path, as =>
       if p = (toString j).toList then held t x path as else heldFields r (j + 1) xs (p :: path) as
@@ -84,12 +75,8 @@ def heldFields : Fields → Nat → List Val → List (List Char) → List SVal 
 
 end
 
-/-! ## A reading that holds a value at a site -/
-
 variable {I : Interp} {w : World}
 
-/-- Below a site, given the values of its arguments, each symbol holds what `h` says of the rest of
-the way, where that is of the symbol's sort; and which keys a table holds, where those are few. -/
 structure Below (I : Interp) (name : String) (vals : List SVal)
     (h : List (List Char) → List SVal → SVal) : Prop where
   value : ∀ (path : List (List Char)) (full : String) (dom : List Srt) (cod : Srt)
@@ -128,7 +115,6 @@ theorem Below.den {s : Site} {vals : List SVal} {h : List (List Char) → List S
   rw [List.append_nil] at this
   exact this ▸ den_at hs
 
-/-- The same one name further on. -/
 theorem Below.part {s : Site} {vals : List SVal} {h : List (List Char) → List SVal → SVal}
     {srt : Srt} (hb : Below I s.name vals h) (hs : DenL I w s.args vals) (p : String)
     (hp : noDot p.toList) (hh : SVal.Has (h [p.toList] []) srt) :
@@ -137,7 +123,6 @@ theorem Below.part {s : Site} {vals : List SVal} {h : List (List Char) → List 
   rw [List.append_nil] at hb
   exact Below.den (s := s.part p) hb hs hh
 
-/-- An entry of an unknown value holds where its place is the one the number tells. -/
 theorem entry_unknown {s : Site} {n j : Nat} {l : String} {fs : Fields} {r : Ctors}
     (ht : Den I w ((s.part "ctor").value .int) (.num n)) (hl : r = .nil → n ≤ j) :
     ∃ c, unknownEntries s (.cons l fs r) j =
@@ -189,7 +174,6 @@ private theorem not_ctor (i : Nat) : (toString i).toList ≠ "ctor".toList := fu
 
 mutual
 
-/-- **Where a reading holds a value at a site, `unknown` there stands for it.** -/
 theorem rel_unknown : ∀ {t : Ty} {w : World} {v : Val} {s : Site}
     {vals : List SVal}, Val.Has t v → DenL I w s.args vals → Below I s.name vals (held t v) →
     Rel I t w v (unknown s t)
@@ -323,9 +307,6 @@ theorem relFields_unknown : ∀ {fs : Fields} {w : World} {j : Nat}
 
 end
 
-/-! ## A state -/
-
-/-- What is not known, each under its name: a state, a message, the arguments of a function. -/
 abbrev Unknowns := List (String × Ty)
 
 namespace Unknowns
@@ -336,10 +317,8 @@ def shapes : (us : Unknowns) → Env Shape us.tys
   | [] => PUnit.unit
   | (n, t) :: us => (unknown ⟨n, [], []⟩ t, shapes us)
 
-/-- Each has a name of its own, and none holds a dot, which parts the steps of a symbol's name. -/
 def Named (us : Unknowns) : Prop := (us.map (·.1)).Nodup ∧ ∀ u, u ∈ us → noDot u.1.toList
 
-/-- What the symbols hold, the first step the name of the unknown. -/
 def held : (us : Unknowns) → Env Run us.tys → List (List Char) → List SVal → SVal
   | (n, t) :: us, e, p :: path, as =>
       if p = n.toList then Ask.held t e.1 path as else held us e.2 (p :: path) as
@@ -348,9 +327,6 @@ def held : (us : Unknowns) → Env Run us.tys → List (List Char) → List SVal
 end Unknowns
 
 open Classical in
-/-- The reading in which the unknowns are these values. A symbol asked for at a sort it does not
-hold a value of, as one of a part that is not there may be, is a
-fixed value of the sort. No table holds a key by it that is not among finitely many. -/
 noncomputable def readingOf (us : Unknowns) (e : Env Run us.tys) : Interp where
   app
     | .fn name _ cod, xs =>
@@ -387,8 +363,6 @@ theorem envRel_shapes : ∀ {us : Unknowns} {e : Env Run us.tys},
             fun path => Unknowns.held us e.2 (u.1.toList :: path) by
           funext path as; rw [Unknowns.held, ite_eq_right hne]] at this
 
-/-- **Every state has a reading**: for values of any types, each unknown under a name of its own,
-there is one reading in which `unknown` stands for all of them at once. -/
 theorem exists_reading {us : Unknowns} (hn : us.Named) {e : Env Run us.tys} (he : EnvHas e) :
     ∃ I : Interp, ∀ w, EnvRel I w e us.shapes := by
   refine ⟨readingOf us e, fun w => envRel_shapes hn he fun u hu => ?_⟩

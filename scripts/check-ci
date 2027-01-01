@@ -5,9 +5,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 engine=$PWD/lean/.lake/build/bin/tazuna-engine
-# A user with only Gleam and Erlang gets the pinned engine and the same lines.
 test/fetch/check "$engine"
-# A run that is stopped leaves no process.
 test/stopped/check "$engine" "$PWD/gleam/build/dev"
-# What is said of a spec depends on neither its text's order nor what ran before.
 test/determinism/check "$engine"

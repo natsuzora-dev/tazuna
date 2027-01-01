@@ -1,5 +1,3 @@
-//// Two events that differ only in small and large letters.
-
 import base
 import tazuna.{type Id}
 

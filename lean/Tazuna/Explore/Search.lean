@@ -1,8 +1,8 @@
 import Tazuna.Explore.Shorten
 
-/-! The search: walks from kept states, some at once and each from what was known before them. Their number
-does not hang on the machine and what they bring is joined in their order, so neither the number of workers
-nor their speed changes what is found. -/
+/-! The search: walks from kept states, some at once and each from what was known before them. Their number does not
+depend on the machine and what they bring is joined in their order, so neither the number of workers nor their speed
+changes what is found. -/
 
 namespace Tazuna.Explore
 
@@ -10,7 +10,6 @@ open Tazuna.Core Tazuna.Meaning
 
 variable {ts : Topics}
 
-/-- What was seen at a place, and the states that show it. -/
 structure Seen where
   holders : Array Nat := #[]
   uses : Nat := 0
@@ -21,11 +20,9 @@ structure Place where
 
 structure Search (s : Service ts) (others : List (Party ts)) where
   known : Tally
-  /-- the states that showed something new, and how often a walk began there -/
   states : Array (Node s others × Nat) := #[]
   places : Array Place := #[]
   placeOf : Std.HashMap UInt64 Nat := {}
-  /-- one run for what is shown, or one more where the first was not clean, and some for a rule that breaks -/
   reached : Array (Reach s others) := #[]
   /-- how many walks there were when something was last reached by a clean run -/
   reachedAt : Nat := 0
@@ -36,7 +33,6 @@ section
 
 variable {s : Service ts} {others : List (Party ts)}
 
-/-- Keeps a state in which something is new, under all that is seen of it. -/
 private def keep (S : Search s others) (n : Node s others) (xs : Array Sight) : Search s others :=
   if xs.all S.known.sights.contains then S
   else
@@ -55,7 +51,6 @@ private def keep (S : Search s others) (n : Node s others) (xs : Array Sight) : 
         placeOf := placeOf.insertIfNew x.place at_
         reached, reachedAt, walks, steps }
 
-/-- The one that was used least, by chance where several were. -/
 private def leastUsed {α : Type} (uses : α → Nat) (xs : Array α) : Draw Nat := takenLeast xs (fun _ => true) fun i => (xs[i]?).elim 0 uses
 
 /-- At the place that the fewest walks began at, of what was seen there what the fewest began with, and of the states
@@ -78,7 +73,6 @@ private def choose (S : Search s others) (start : Node s others) : Draw (Node s 
     states := S.states.modify state fun (n, uses) => (n, uses + 1)
     places := S.places.modify place fun p => { uses := p.uses + 1, seen := p.seen.modify i ({ · with uses := x.uses + 1 }) } })
 
-/-- The clean runs for this. -/
 private def Search.clean (S : Search s others) (a : Aim s) : Array (Reach s others) := S.reached.filter fun r => r.isClean && r.aim == a
 
 private def join (S : Search s others) (t : Trip s others) : Search s others :=
@@ -90,19 +84,21 @@ private def join (S : Search s others) (t : Trip s others) : Search s others :=
     if before.isEmpty then { S with reached := S.reached.push r, reachedAt := if r.isClean then S.walks else S.reachedAt }
     else if r.aim matches .breaks _ then { S with reached := S.reached.push r } else S
 
-/-- How long to look, counted in walks so that no clock decides what is found. -/
+/-- How long to look, counted in walks so that no clock decides what is found: `round` walks at once, each of `turns`
+turns, until `quiet` walks found nothing more. -/
 structure Effort where
-  /-- walks at once -/
   round : Nat := 16
-  /-- turns in a walk -/
   turns : Nat := 20
-  /-- the search ends after so many walks that found nothing more -/
   quiet : Nat := 1200
 
-/-- How it was reached, best by runs that break nothing before. -/
 def Search.paths (S : Search s others) (a : Aim s) : List (List (Turn s others)) :=
   let clean := S.clean a
   ((if clean.isEmpty then S.reached.filter (·.aim == a) else clean).map (·.path)).toList
+
+/-- A rule may break in a short way and in a long one, and only once a run is short is it seen which it took. -/
+private def enough : Aim s → Nat
+  | .breaks _ => 8
+  | _ => 1
 
 def search (S : Setting s others) (effort : Effort) (wanted : List (Aim s)) (seed : UInt64) : Search s others := Id.run do
   let first := S.start
@@ -116,8 +112,7 @@ def search (S : Setting s others) (effort : Effort) (wanted : List (Aim s)) (see
       starts := starts.push n
       found := next
     let known := found.known
-    -- A rule may break in a short way and in a long one, and only once a run is short is it seen which it took.
-    let missing := wanted.filter fun a => (found.clean a).size < if a matches .breaks _ then 8 else 1
+    let missing := wanted.filter fun a => (found.clean a).size < enough a
     let walks := found.walks
     let trips := starts.mapIdx fun i n => Task.spawn fun _ =>
       ((walk S known missing.contains n effort.turns).run (seedOf seed (walks + i))).1

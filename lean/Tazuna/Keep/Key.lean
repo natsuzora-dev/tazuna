@@ -1,14 +1,14 @@
 import Tazuna.Smt.Script
 import Tazuna.Sha256
 
-/-! What a question is, in bytes: the graph of its formulas and which parts of it are said. No name of the spec
-is in it, nor where anything stands, so a question whose formulas are the same is the same question. -/
+/-! What a question is, in bytes: the graph of its formulas and which parts of it are said. No name of the spec is in
+it, nor where anything stands, so a question whose formulas are the same is the same question. -/
 
 namespace Tazuna.Keep
 
 open Tazuna.Smt
 
-/-- The bytes so far. A sort is written once, and by its number from then on. -/
+/-- A sort is written once, and by its number from then on. -/
 structure Bytes where
   bytes : ByteArray := .empty
   sorts : Std.HashMap Srt Nat := ∅
@@ -30,7 +30,6 @@ def text (b : Bytes) (s : String) : Bytes :=
   let b := b.nat s.utf8ByteSize
   { b with bytes := b.bytes ++ s.toUTF8 }
 
-/-- How many, and each. -/
 def list {α : Type} (b : Bytes) (xs : List α) (write : Bytes → α → Bytes) : Bytes := xs.foldl write (b.nat xs.length)
 
 mutual
@@ -85,8 +84,7 @@ def said {T : Interp → Asn → Prop} (b : Bytes) (s : Said T) : Bytes :=
 
 end Bytes
 
-/-- The key of a question: a hash of all that its answer depends on. `under` says who answers, and within which
-limits. -/
+/-- `under` says who answers, and within which limits. -/
 def key {T : Interp → Asn → Prop} (under : String) (s : Said T) : String :=
   Sha256.hex (((({} : Bytes).text under).said s).bytes)
 

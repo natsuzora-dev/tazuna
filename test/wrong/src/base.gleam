@@ -1,5 +1,3 @@
-//// A small service with nothing wrong, but for what it is given.
-
 import tazuna.{type Id, type Input, type Output, type OwnPast, type Rule}
 import tazuna/table.{type Table}
 import topics
@@ -62,7 +60,6 @@ pub fn ruled(rule: Always) -> tazuna.Spec {
   alone(counts([], [], [rule]))
 }
 
-/// The service, and someone outside who sends it counts.
 pub fn told(service: tazuna.Service) -> tazuna.Spec {
   tazuna.spec(services: [service], externals: [
     tazuna.external(

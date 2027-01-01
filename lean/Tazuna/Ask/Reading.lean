@@ -1,18 +1,12 @@
 import Tazuna.Ask
 import Tazuna.Ask.Typed
 
-/-! What a question reads off the parts of a bag is what running reads off its items: the sum, how
-many, any, all, the kept, the mapped, and the one a key picks. A list is read through the same
-lemmas, as the parts it makes. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World} {a b : Ty} {R : Reads a}
 
-/-- An expression written of an item is worth this much at each of these items, wherever it is
-read. -/
 def Says (I : Interp) (w : World) (R : Reads a) (xs : List Val) (p : Nat → Shape a → Exp)
     (g : Val → SVal) : Prop :=
   ∀ w' u s, w ≤ w' → u ∈ xs → R w' u s → Den I w' (p w'.d s) (g u)
@@ -21,10 +15,6 @@ theorem Says.mono {w' : World} {xs ys : List Val} {p : Nat → Shape a → Exp} 
     (h : Says I w R xs p g) (hw : w ≤ w') (hs : ∀ u, u ∈ ys → u ∈ xs) : Says I w' R ys p g :=
   fun w'' u s hw' hu => h w'' u s (World.le_trans hw hw') (hs u hu)
 
-/-! ## One part over a source -/
-
-/-- A part over a source, read under a binder: the values its condition holds for, and what stands
-at each. -/
 theorem over_bind {s : Srt} {c : Nat → Exp → Exp} {x : Nat → Exp → Shape a}
     {us : List (SVal × Val)} (hn : (us.map (·.1)).Nodup) (hs : ∀ u, u ∈ us → SVal.Has u.1 s)
     (h : ∀ w' y sv, w ≤ w' → SVal.Has sv s → Den I w' y sv →
@@ -59,7 +49,6 @@ where
         · exact absurd (he ▸ List.mem_map_of_mem hu') hn.1
         · exact eq_of_fst hn.2 hu' hv' he
 
-/-- What is read at each item, as a function of the value of the source it is at. -/
 theorem ofSource {β : Type} [Inhabited β] {us : List (SVal × Val)} (hn : (us.map (·.1)).Nodup)
     (g : Val → β) : ∃ f : SVal → β, ∀ u, u ∈ us → f u.1 = g u.2 := by
   refine ⟨fun sv => match us.find? (fun u => u.1 = sv) with | some u => g u.2 | none => default,
@@ -71,8 +60,6 @@ theorem ofSource {β : Type} [Inhabited β] {us : List (SVal × Val)} (hn : (us.
     rw [over_bind.eq_of_fst hn (List.mem_of_find?_eq_some hv) hu (by simpa using h)]
   · rename_i hv
     exact absurd (List.find?_eq_none.1 hv u hu) (by simp)
-
-/-! ## Sums and counts -/
 
 theorem den_sumBy {p : Nat → Shape a → Exp} {g : Val → Int} : ∀ {ps : Parts a} {xs : List Val},
     RelParts I R w xs ps → Says I w R xs p (fun u => .num (g u)) →
@@ -123,8 +110,6 @@ theorem den_size {ps : Parts a} {xs : List Val} (h : RelParts I R w xs ps) :
   have := den_countBy (p := fun _ _ => .bool true) (q := fun _ => true) h
     (fun w' _ _ _ _ _ => den_bool true)
   rwa [List.filter_eq_self.2 fun _ _ => rfl] at this
-
-/-! ## Any and all -/
 
 theorem den_anyBy {p : Nat → Shape a → Exp} {q : Val → Bool} : ∀ {ps : Parts a} {xs : List Val},
     RelParts I R w xs ps → Says I w R xs p (fun u => .tf (q u)) →
@@ -195,8 +180,6 @@ theorem den_allBy {p : Nat → Shape a → Exp} {q : Val → Bool} : ∀ {ps : P
             rw [hf u hu, decide_eq_true (List.mem_map_of_mem hu)] at this
             simpa using this
 
-/-! ## Kept and mapped -/
-
 theorem relParts_filterBy {p : Nat → Shape a → Exp} {q : Val → Bool} : ∀ {ps : Parts a}
     {xs : List Val}, RelParts I R w xs ps → Says I w R xs p (fun u => .tf (q u)) →
     RelParts I R w (xs.filter q) (ps.filterBy w.d p)
@@ -232,7 +215,6 @@ theorem relParts_filterBy {p : Nat → Shape a → Exp} {q : Val → Bool} : ∀
           · exact .inr ⟨fun v hv => hu v (List.mem_filter.1 hv).1,
               by simpa using den_andS (y := false) hc nofun⟩
 
-/-- A function of an item gives what stands for this value at each of these items. -/
 def Gives (w : World) (R : Reads a) (R' : Reads b) (xs : List Val) (f : Nat → Shape a → Shape b)
     (g : Val → Val) : Prop :=
   ∀ w' u s, w ≤ w' → u ∈ xs → R w' u s → R' w' (g u) (f w'.d s)
@@ -272,8 +254,6 @@ theorem relParts_mapBy {R' : Reads b} {f : Nat → Shape a → Shape b} {g : Val
           · refine .inr ⟨fun v hv => ?_, hc⟩
             obtain ⟨u, hm, rfl⟩ := List.mem_map.1 hv
             exact hu u hm
-
-/-! ## Equality of bags -/
 
 theorem countOf_eq (eq : Val → Val → Bool) (x : Val) : ∀ ys : List Val,
     countOf eq x ys = (ys.filter (eq x)).length
@@ -333,8 +313,6 @@ theorem den_bagAgree {same : Nat → Shape a → Shape a → Exp} {eq : Val → 
             have := h u.1 (hh u hu)
             rw [hf u hu, decide_eq_true (List.mem_map_of_mem hu)] at this
             simpa using this
-
-/-! ## A list as the parts of a bag -/
 
 theorem relParts_items : ∀ {xs : List Val} {ys : Items a}, RelItems R w xs ys →
     RelParts I R w xs ys.parts

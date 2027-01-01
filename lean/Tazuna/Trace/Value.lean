@@ -3,16 +3,15 @@ import Tazuna.Core
 
 /-! What a value looks like in a trace. Its type says how it is read, so a trace names no types.
 
-An id is `{"made":"x"}` where the service made it, and a plain text where anyone else did: a recorder can
-know no more. Which id of the spec a made one is, only the run can tell, so the reader is given it. -/
+An id is `{"made":"x"}` where the service made it, and a plain text where anyone else did: a recorder can know no more.
+Which id of the spec a made one is, only the run can tell, so the reader is given it. -/
 
 namespace Tazuna.Trace
 
 open Tazuna.Core
 
-/-! ## Ids from outside
-
-The spec numbers them and a trace has texts, so each text is a number: its characters are the digits. -/
+/-! The spec numbers the ids from outside and a trace has texts, so each text is a number: its characters are the
+digits. -/
 
 private def base : Nat := 0x110000
 
@@ -20,12 +19,10 @@ private def digitsOf (b : Nat) (l : List Char) : Nat := l.foldl (fun n c => n * 
 
 def numberOf (s : String) : Nat := digitsOf base s.toList
 
-/-- The digits of such a number, the last one first. -/
 private def lettersOf : (fuel : Nat) → Nat → List Char
   | 0, _ | _, 0 => []
   | fuel + 1, n + 1 => Char.ofNat (n % base) :: lettersOf fuel (n / base)
 
-/-- The text with this number. -/
 def textOf (n : Nat) : String := String.ofList (lettersOf n n).reverse
 
 private theorem digit {b p q c d : Nat} (hc : c < b) (hd : d < b) (h : p * b + (c + 1) = q * b + (d + 1)) :
@@ -46,7 +43,6 @@ private theorem digits_inj {b : Nat} (small : ∀ c : Char, c.toNat < b) : ∀ l
       obtain ⟨hr, hp⟩ := digit (small c) (small d) h
       rw [digits_inj small l m hr, show c = d from Char.ext (UInt32.toNat_inj.1 hp)]
 
-/-- Two texts of one number are one text. -/
 theorem numberOf_inj {a b : String} (h : numberOf a = numberOf b) : a = b := by
   have small : ∀ c : Char, c.toNat < base := fun c => by
     have := c.valid
@@ -56,16 +52,10 @@ theorem numberOf_inj {a b : String} (h : numberOf a = numberOf b) : a = b := by
     rw [List.reverse_reverse, List.reverse_reverse]; exact h)
   exact String.toList_inj.1 (List.reverse_inj.1 this)
 
-/-! ## Reading -/
-
-/-- Why a value is not read. -/
 inductive Unread where
-  /-- It is not of the form that its type has. -/
   | form (why : String)
-  /-- It names an id that the service has not made. -/
   | notMade (name : String)
 
-/-- `f` of each, or the first reason why not. -/
 def mapOk {α β ε : Type} (f : α → Except ε β) : List α → Except ε (List β)
   | [] => .ok []
   | x :: xs => match f x with
@@ -96,7 +86,6 @@ def readAtom (made : String → Option Ident) : Atom → Json → Except Unread 
   | .id, j => expected "an id, a text or `{\"made\": ..}`," j
   | .fresh, _ => .error (.form "no value of this type is ever sent")
 
-/-- The key of field `i`: its label, or its place. -/
 def fieldKey (label : Option String) (i : Nat) : String := label.elim (toString i) id
 
 def isTuple (name : String) : Bool := name.startsWith "#"
@@ -105,7 +94,6 @@ def asArray (what : String) : Json → Except Unread (List Json)
   | .arr items => .ok items
   | j => expected what j
 
-/-- One key, and the object that stands at it. -/
 def asOne (name : String) : Json → Except Unread (String × List (String × Json))
   | .obj [(c, .obj fields)] => .ok (c, fields)
   | j => expected s!"an object with one key, a constructor of `{name}`, and an object at it," j
@@ -170,9 +158,6 @@ termination_by fs _ _ => sizeOf fs
 
 end
 
-/-! ## Writing -/
-
-/-- As a trace shows ids: `name` gives what a made one is called. -/
 def showIdent (name : Int → Gleam.Str → String) : Ident → Json
   | .made step label => .obj [("made", .str (name step label))]
   | .outside n => .str (textOf n.toNat)
@@ -211,11 +196,8 @@ termination_by fs _ _ => sizeOf fs
 
 end
 
-/-! ## Ids of a value -/
-
 mutual
 
-/-- The ids in it that a service made, in the order they stand. -/
 def madeIn : Val → List (Int × Gleam.Str)
   | .id (.made step label) => [(step, label)]
   | .con _ xs | .lst xs | .bag xs => madeInAll xs
@@ -232,11 +214,8 @@ def madeInRows : List (Val × Val) → List (Int × Gleam.Str)
 
 end
 
-/-! ## Reading with more names
+/-! Once a value is read, knowing more names changes nothing of it. -/
 
-Once a value is read, knowing more names changes nothing of it. -/
-
-/-- `g` knows what `f` knows. -/
 def Knows (f g : String → Option Ident) : Prop := ∀ s i, f s = some i → g s = some i
 
 variable {f g : String → Option Ident}

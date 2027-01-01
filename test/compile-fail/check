@@ -43,7 +43,6 @@ refused() {
   printf '%s\n' "$out" | grep -q "^$1:$line:[0-9]*: error" && printf '%s\n' "$out" | grep -qF "$text" ||
     { printf 'compile-fail: %s failed otherwise than with "%s" at line %s\n%s\n' "$name" "$text" "$line" "$out"; return 1; }
 }
-# Four at a time.
 n=0
 for case in "$@"; do
   (refused "$case" || touch "$work/failed") &

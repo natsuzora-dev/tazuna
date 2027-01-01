@@ -1,38 +1,28 @@
 import Tazuna.Check.Match
 import Tazuna.Check.World
 
-/-! What each expression is: its type is found while it is walked, and what builds it once all types
-are known comes back with it. So a function is walked twice, however often it is put in place: for what it uses, and
-once that is known for what it is. -/
+/-! What each expression is: its type is found while it is walked, and what builds it once all types are known comes
+back with it. So a function is walked twice, however often it is put in place: for what it uses, and once that is known
+for what it is. -/
 
 namespace Tazuna.Check
 
 open Syntax (Span Expr Stmt Pattern TypeExpr Module Def)
 open Core
 
-/-! ## What is known of a function -/
-
-/-- Where something is built. -/
 structure Frame where
-  /-- a type of the function that is walked, as it is here -/
   close : MTy → MTy
-  /-- the author's file, or `none` in a package's -/
   own : Option String
-  /-- what called this, where it is not the author's -/
-  site : Option Place
+  usedAt : Option Place
   locals : Std.HashMap Nat Any := {}
 
-def Frame.at (f : Frame) (s : Span) : Option Place := f.own.elim f.site fun p => some ⟨p, s⟩
+def Frame.at (f : Frame) (s : Span) : Option Place := f.own.elim f.usedAt fun p => some ⟨p, s⟩
 
-/-- A function or a constant that has been walked. -/
 structure Known where
   labels : List (Option String)
-  /-- its holes and names stand for any type -/
   ty : MTy
-  /-- given what those are, and where it is used -/
   build : (MTy → MTy) → Option Place → B Any
 
-/-- What is known of a function of tazuna or of Gleam's library: what it is called with, and where. -/
 abbrev Builtin := (takes : List MTy) → (gives : MTy) → Option Place → B Any
 
 structure Env where
@@ -49,11 +39,11 @@ structure Walk where
   findings : Array Finding := #[]
   next : Nat := 0
   uses : Array Name := #[]
-  /-- fields of values whose type was not known yet: the value, the field, and what it is -/
+  /-- fields of values whose type was not known yet: the value's type, the field's name and the field's type -/
   later : List (MTy × String × MTy × Span) := []
   /-- the other names for types in the function: each is one type, to be found -/
   oneType : List (String × MTy) := []
-  /-- a pattern was refused, and what it names is not known -/
+  /-- a pattern was refused, so a name that is not known may be one of its names -/
   lostNames : Bool := false
 
 abbrev E := ReaderT Env (StateM Walk)
@@ -70,13 +60,11 @@ def holes (n : Nat) : E (List MTy) := (List.range n).mapM fun _ => hole
 
 def resolve (t : MTy) : E MTy := return (← get).holes.resolve t
 
-/-- Something that has no meaning. The rest is still walked. -/
 def say (kind : FindingKind) (at_ : Span) (message : String) : E Elab := do
   let place := (← read).own.map (⟨·, at_⟩)
   modify fun s => { s with findings := s.findings.push ⟨kind, place, message⟩ }
   return { ty := ← hole, build := fun _ => failure }
 
-/-- One that was reported before. -/
 def lost : E Elab := return { ty := ← hole, build := fun _ => failure }
 
 def bug (at_ : Span) (what : String) : E Elab :=
@@ -87,7 +75,6 @@ def unify (at_ : Span) (a b : MTy) : E Unit := do
   | some h => modify fun s => { s with holes := h }
   | none => discard (bug at_ s!"`{(← resolve a).text}` and `{(← resolve b).text}` are not one type")
 
-/-- The type with new holes for what stands for any type. -/
 def instantiate (t : MTy) : E (MTy × List (MTy × MTy)) := do
   let news ← t.open_.mapM fun x => return (x, ← hole)
   let of (x : MTy) : MTy := (news.lookup x).elim x id
@@ -112,7 +99,6 @@ def ctorNamed (module : Option String) (n : String) : E (Option CtorInfo) := do
     | none => env.scope.ctors[n]?
   return name.bind (env.world.ctors[·]?)
 
-/-- A type's parameters, each with a hole. -/
 def holesFor (c : CtorInfo) : E (List (String × MTy) × MTy) := do
   let news ← c.params.mapM fun p => return (p, ← hole)
   return (news, .con c.type (news.map (·.2)))
@@ -121,9 +107,6 @@ def newLocal : E Nat := modifyGet fun s => (s.next, { s with next := s.next + 1 
 
 end E
 
-/-! ## Texts and numbers -/
-
-/-- What Gleam reads in the text between two quotes. -/
 def unescape (s : String) : Option String := go s.toList []
 where
   hex (cs : List Char) : Option Nat := cs.foldlM (init := 0) fun n c =>
@@ -131,7 +114,7 @@ where
     else if 'a' ≤ c ∧ c ≤ 'f' then some (n * 16 + (c.toNat - 'a'.toNat + 10))
     else if 'A' ≤ c ∧ c ≤ 'F' then some (n * 16 + (c.toNat - 'A'.toNat + 10))
     else none
-  /-- within `\u{..}` where `code` is what was read of it, last digit first -/
+  /-- `code` is what was read within `\u{..}`, the last digit first -/
   unicode (code : List Char) (done : List Char) : List Char → Option String
     | '}' :: cs => do outside ((Char.ofNat (← hex code.reverse)) :: done) cs
     | c :: cs => unicode (c :: code) done cs
@@ -149,7 +132,6 @@ where
 
 #guard unescape "a\\n\\\"\\\\\\u{1F600}" == some "a\n\"\\😀"
 
-/-- `1_000`, `-1`, `0xFF`, `0o17`, `0b11`. -/
 def readInt (s : String) : Option Int :=
   let digits (base : Nat) (cs : List Char) : Option Int := do
     if cs.isEmpty then none
@@ -170,9 +152,6 @@ def readInt (s : String) : Option Int :=
 
 def highText : String := "A text here has a character above U+2FFFF, which the solver has no text for. Write another."
 
-/-! ## Values of custom types -/
-
-/-- The type's constructors, where it has some. -/
 def dataOf (at_ : Option Place) (t : MTy) : B (String × Ctors) := do
   match ← B.ty at_ t with
   | .data name cs => return (name, cs)
@@ -185,7 +164,6 @@ def makeCtor (at_ : Option Place) (c : CtorInfo) (t : MTy) (args : List Any) : B
   let (name, cs) ← dataOf at_ t
   return .code (.con name cs c.k (← every (·.toCode at_) args))
 
-/-- A field that every constructor of a type has, or that some have. -/
 def fieldsAt (w : World) (type : Name) (label : String) : List (Option (Nat × MTy)) :=
   ((w.types[type]?).elim [] id).map fun c =>
     (c.fields.zipIdx.find? (·.1.1 == some label)).bind fun (f, i) => (c.order.idxOf? (some i)).map (·, f.2)
@@ -205,8 +183,6 @@ def readField (w : World) (at_ : Option Place) (t : MTy) (label : String) (x : R
     return .code (.case name cs x arms)
   | none =>
     return .code (.field at_ label (places.zipIdx.filterMap fun (i, k) => i.map (k, ·)) x)
-
-/-! ## Operators -/
 
 private inductive Op where
   | ints (gives : MTy) (f : Rough → Rough → Rough)
@@ -237,7 +213,6 @@ private def opOf (op : String) : Op :=
 private def floatText : String := "A Float has no exact meaning in a proof. Use an Int of the smallest unit, such as cents or \
   milliseconds."
 
-/-- Two values and what is made of them. -/
 private def both (at_ : Span) (x y : Elab) (gives : MTy) (f : Option Place → Rough → Rough → B Rough) : Elab where
   ty := gives
   build fr := do
@@ -264,9 +239,6 @@ private def binary (at_ : Span) (op : String) (x y : Elab) : E Elab := do
         let ty ← B.ty (fr.at at_) t
         (both at_ x y .bool fun _ a b => return f (.eq ty a b)).build fr }
 
-/-! ## Names and calls -/
-
-/-- What a name of a module says, and the labels of what it takes. -/
 abbrev Callee := Elab × List (Option String)
 
 private def ofDef (at_ : Span) (n : Name) : E Callee := do
@@ -294,12 +266,10 @@ private def ofCtor (at_ : Span) (n : Name) : E Callee := do
 private def ofModuleName (at_ : Span) (n : Name) : E Callee :=
   if n.name.toList.head?.any (·.isUpper) then ofCtor at_ n else ofDef at_ n
 
-/-- An argument as it was written, to be walked when its turn comes. -/
 structure Arg where
   label : Option String := none
   walk : E Elab
 
-/-- Where each argument goes: a label says it, and the others take what is left in their order. -/
 private def placesOf (labels : List (Option String)) (args : List (Option String)) : List Nat :=
   let count := max labels.length args.length
   let labelled := args.map fun l => l.bind fun _ => labels.idxOf? l
@@ -312,7 +282,6 @@ private def placesOf (labels : List (Option String)) (args : List (Option String
 #guard placesOf [none, some "a", some "b"] [some "b", none, some "a"] == [2, 0, 1]
 #guard placesOf [] [none, none] == [0, 1]
 
-/-- The arguments in the order of the parameters. -/
 private def inOrder {α : Type} (places : List Nat) (xs : List α) : List α :=
   (List.range xs.length).filterMap fun i => (places.zip xs).lookup i
 
@@ -347,9 +316,6 @@ private def listed (at_ : Span) (x : Elab) : Elab where
     | .con ⟨"gleam", "List"⟩ _, { shape := .data, val := .code r } => return .code (.here (fr.at at_) r)
     | _, _ => return v
 
-/-! ## Fields -/
-
-/-- The type of a field, once the value's type is known. -/
 private def fieldType (label : String) (t : MTy) : E (Option MTy) := do
   match t with
   | .con ⟨"gleam", _⟩ args => match label.toNat? with
@@ -380,7 +346,6 @@ private def field (at_ : Span) (x : Elab) (label : String) : E Elab := do
     let v ← (← x.build fr).toCode (fr.at at_)
     readField w (fr.at at_) (fr.close x.ty) label v }
 
-/-- Settles the fields whose value is of a known type by now; as often as there is one more to settle. -/
 def settle : Nat → E Unit
   | 0 => return
   | n + 1 => do
@@ -394,9 +359,6 @@ def settle : Nat → E Unit
         | none => discard (E.bug at_ s!"`{t.text}` has no `{label}`")
     settle n
 
-/-! ## Patterns -/
-
-/-- The names that a pattern binds, so far. -/
 abbrev P := StateT (List (String × Nat × MTy)) E
 
 private def bindName (at_ : Span) (name : String) (t : MTy) : P Nat := do
@@ -418,7 +380,6 @@ private def listText : String := "A list is taken apart here. How many items a l
 
 mutual
 
-/-- The pattern for a value of this type, once types are known. -/
 private def pattern (t : MTy) : Pattern → P (Frame → Pat)
   | .any _ => return fun _ => .any
   | .var a n => do let i ← bindName a n t; return fun _ => .bind i .any
@@ -483,7 +444,6 @@ private def withLocals {α : Type} (names : List (String × Nat × MTy)) (x : E 
 
 private def Frame.give (f : Frame) (xs : List (Nat × Any)) : Frame := { f with locals := f.locals.insertMany xs }
 
-/-- A function of these, whose arguments get a name before the body reads them. -/
 private def lambda (at_ : Span) (takes : List (Nat × MTy)) (body : Elab) : Elab where
   ty := .fn (takes.map (·.2)) body.ty
   build fr :=
@@ -491,7 +451,6 @@ private def lambda (at_ : Span) (takes : List (Nat × MTy)) (body : Elab) : Elab
     return .ofFn (fr.at at_) tys (fr.close body.ty) fun xs =>
       Any.namedAll (fr.at at_) (tys.zip xs) fun xs => body.build (fr.give ((takes.map (·.1)).zip xs))
 
-/-- One clause, walked. -/
 private structure Case where
   rows : List (List (Frame → Pat))
   binds : List (Nat × MTy)
@@ -510,13 +469,11 @@ private def caseOf (at_ : Span) (subjects : List Elab) (gives : MTy) (clauses : 
       guard := c.guard.map (within c)
       body := within c c.body })
 
-/-- A pattern that takes anything, by the name it gives. -/
 private def nameOnly : Pattern → Option (Option String)
   | .any _ => some none
   | .var _ n => some (some n)
   | _ => none
 
-/-- With a function's parameters named, and their patterns matched in front of the body. -/
 private def underParams (at_ : Span) (takes : List (Pattern × Option TypeExpr)) (body : E Elab) : E Elab := do
   let ps ← takes.mapM fun (p, t) => do
     let t ← match t with | some t => E.annotated t | none => E.hole
@@ -530,8 +487,6 @@ private def underParams (at_ : Span) (takes : List (Pattern × Option TypeExpr))
     let subjects := apart.map fun (_, i, t) => ({ ty := t, build := fun fr => (fr.locals[i]?).elim failure pure } : Elab)
     pure (caseOf at_ subjects x.ty [{ rows := [pats], binds := binds.map (·.2), guard := none, body := x }])
   return lambda at_ (ps.map (·.2)) body
-
-/-! ## Expressions -/
 
 private def simple (t : MTy) (r : Rough) : Elab := { ty := t, build := fun _ => return .code r }
 
@@ -695,7 +650,6 @@ private def expr (e : Expr) : E Elab := do
 termination_by (sizeOf e, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (by simp_wf; try omega)
 
-/-- An expression with the labels of what it takes. -/
 private def callee (e : Expr) : E Callee := do
   match e with
   | .var a n => nameOf a n
@@ -749,7 +703,6 @@ private def stmts (at_ : Span) (ss : List Stmt) : E Elab := do
   | [] => .bug at_ "a block without a value"
   | [.do x] => expr x
   | .do x :: rest => do
-    -- what it gives is not used, but what it says may have no meaning
     let x ← expr x
     let y ← stmts at_ rest
     return { y with build := fun fr => do
@@ -790,7 +743,6 @@ decreasing_by all_goals exact Prod.Lex.left _ _ (by simp_wf; try omega)
 
 end
 
-/-- What a function or a constant is, and all that it uses. `n` is its name. -/
 def walkDef (env : Env) (n : Name) (d : Def) : Known × Walk :=
   let walk : E Elab := do
     let body ← if d.isConstant then stmts d.at_ d.body else
@@ -808,8 +760,8 @@ def walkDef (env : Env) (n : Name) (d : Def) : Known × Walk :=
   let (x, s) := (walk.run { env with anyTypes }).run {}
   let resolve := s.holes.resolve
   ({ labels := d.takes.map (·.label), ty := resolve x.ty
-     build := fun close site => do
-      let fr : Frame := { close := fun t => close (resolve t), own := env.own, site }
+     build := fun close usedAt => do
+      let fr : Frame := { close := fun t => close (resolve t), own := env.own, usedAt }
       let v ← x.build fr
       if env.own.isNone then return v
       return nameIn (d.takes.isEmpty) v }, s)

@@ -25,7 +25,6 @@ pub type Caller {
 }
 
 pub type Refusal {
-  /// The box in front, to say which one it is.
   NotInFront(front: Option(Id))
 }
 

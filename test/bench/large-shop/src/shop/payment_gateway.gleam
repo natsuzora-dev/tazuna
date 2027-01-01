@@ -1,6 +1,3 @@
-//// The payment gateway charges, voids and refunds customers, and tells the
-//// shop when a customer disputes a charge.
-
 import tazuna.{type Id, type Past, type Rule, type Topic}
 import tazuna/bag
 import tazuna/instant.{type Instant}
@@ -48,7 +45,6 @@ pub type RefundReply {
   NotRefunded(asked: Refund, why: RefundRefusal)
 }
 
-/// What the shop sends the card issuer to contest a dispute.
 pub type Evidence {
   Evidence(transaction: String, order: Id)
 }
@@ -64,7 +60,6 @@ pub type EvidenceReply {
 }
 
 pub type DisputeEvent {
-  /// The customer's bank disputes the charge of the order.
   DisputeOpened(order: Id, transaction: String)
 }
 

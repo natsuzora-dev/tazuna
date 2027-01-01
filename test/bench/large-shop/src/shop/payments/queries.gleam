@@ -1,5 +1,3 @@
-//// Payments' queries.
-
 import gleam/option.{type Option, None, Some}
 import shop/payments/state.{
   type Data, type DisputeStatus, type Event, type Status, Captured, Payment,
@@ -21,7 +19,6 @@ pub fn payment_status() -> Input(Data, Event) {
   )
 }
 
-/// The cents of an order's charge that can still be refunded.
 pub fn refundable_amount() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Staff },

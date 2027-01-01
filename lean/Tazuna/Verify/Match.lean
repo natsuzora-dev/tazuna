@@ -1,29 +1,26 @@
 import Tazuna.Verify.Names
 import Tazuna.Verify.Means
 
-/-! The search for which new name is which new id. Nothing here is trusted: what it finds is held against
-the trace by `answers`.
+/-! The search for which new name is which new id. Nothing here is trusted: what it finds is held against the trace by
+`answers`.
 
-Trying each order of names costs `n!` where `n` equal things leave in one step. So an id is known by
-**what is said of it**: all that came out, written with the id marked, the known ids by their own names and
-the other new ones as one sign. A name can be only an id of which the same is said. Each id that is settled is
-from then on known by its own name, which tells more of the others apart.
+Trying each order of names costs `n!` where `n` equal things leave in one step. So an id is known by **what is said of
+it**: all that came out, written with the id marked, the known ids by their own names and the other new ones as one
+sign. A name can be only an id of which the same is said. Each id that is settled is from then on known by its own name,
+which tells more of the others apart.
 
-Where several ids are still alike, the first is tried in full. Another is as good as the first where one
-solution through it leaves the same data, written with the names of the trace: then the two can be exchanged
-everywhere, and so can all solutions through them. Mostly that solution is the known one with the two ids
-exchanged. So `n` equal things take about `n²` looks and not `n!`. -/
+Where several ids are still alike, the first is tried in full. Another is as good as the first where one solution
+through it leaves the same data, written with the names of the trace: then the two can be exchanged everywhere, and so
+can all solutions through them. Mostly that solution is the known one with the two ids exchanged. So `n` equal things
+take about `n²` looks and not `n!`. -/
 
 namespace Tazuna.Verify
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning
 
-/-! ## Values with ids that are not known yet -/
-
 /-- An unknown name number `k` of the trace, as an id that no step makes. -/
 def unknownId (k : Nat) : MadeId := (-(k : Int) - 1, default)
 
-/-- The names of made ids in a line, known or not. -/
 def namesIn : Json → List String
   | .obj [("made", .str s)] => [s]
   | .obj fields => ofFields fields
@@ -37,7 +34,6 @@ where
     | [] => []
     | j :: js => namesIn j ++ ofItems js
 
-/-- What is read from here on, with the names that `n` does not know numbered. -/
 structure Reader where
   unknown : Array String
   made : String → Option Ident
@@ -51,10 +47,8 @@ def Reader.of (n : Names) (js : List Json) : Reader :=
       | some i => some i
       | none => numbers[name]?.map fun k => let (a, b) := unknownId k; .made a b }
 
-/-- Values with their types: what came out, or what has to. -/
 abbrev TypedVals := List (Ty × Val)
 
-/-- The text of each, in one order. `sign` says how an id that was made is written. -/
 def said (sign : MadeId → Json) (xs : TypedVals) : List String :=
   let ident : Ident → Json
     | .made a b => .obj [("made", sign (a, b))]
@@ -63,8 +57,8 @@ def said (sign : MadeId → Json) (xs : TypedVals) : List String :=
 
 mutual
 
-/-- A value without the rows and the items of bags in which none of these ids is: they are the same whatever
-the ids are called. -/
+/-- A value without the rows and the items of bags in which none of these ids is: they are the same whatever the ids are
+called. -/
 def only (new : MadeId → Bool) : Val → Val
   | .con k xs => .con k (onlyAll new xs)
   | .bag xs => .bag (xs.filter fun x => (madeIn x).any new)
@@ -77,13 +71,11 @@ def onlyAll (new : MadeId → Bool) : List Val → List Val
 
 end
 
-/-! ## The search -/
-
 /-- How many times ids are looked at in one step before the search gives up. -/
 def tries : Nat := 20000
 
-/-- `tag` is the sign of each id that is settled: the known ones have their own, and a new id has the one of
-its name. -/
+/-- `tag` is the sign of each id that is settled: the known ones have their own, and a new id has the one of its
+name. -/
 structure Side where
   shown : TypedVals
   open_ : List MadeId
@@ -97,19 +89,15 @@ def Side.sign (s : Side) (mark : Option MadeId) (i : MadeId) : Json :=
 def Side.settle (s : Side) (i : MadeId) (k : Int) : Side :=
   { s with open_ := s.open_.filter (· != i), tag := s.tag.insert i k }
 
-/-- What is said of an id. -/
 def Side.of (s : Side) (i : MadeId) : List String := said (s.sign (some i)) s.shown
 
-/-- Pairs of a name of the trace and an id of the spec. -/
 abbrev Pairs := List (MadeId × MadeId)
 
-/-- The solution with these two ids exchanged. -/
 def exchange (i j : MadeId) (p : Pairs) : Pairs :=
   p.map fun (a, k) => (a, if k == i then j else if k == j then i else k)
 
-/-- All solutions that differ in what they leave. `same` compares two, and `whole` says whether one is a
-solution. `left` is how many looks are left, and
-`none` in its place says that they were not enough. -/
+/-- All solutions that differ in what they leave. `same` compares two, and `whole` says whether one is a solution.
+`left` is how many looks are left, and `none` in its place says that they were not enough. -/
 def solve (same : Pairs → Pairs → Bool) (whole : Pairs → Bool) : (fuel : Nat) → (all : Bool) → (trace spec : Side) → Pairs → (left : Nat) →
     List Pairs × Option Nat
   | 0, _, _, _, _, left => ([], some left)
@@ -122,7 +110,6 @@ def solve (same : Pairs → Pairs → Bool) (whole : Pairs → Bool) : (fuel : N
       let left := left - cost
       let ofSpec := spec.open_.map fun i => (i, spec.of i)
       let choices := open_.map fun a => let w := trace.of a; (a, (ofSpec.filter (·.2 == w)).map (·.1))
-      -- The name with the fewest ids that it can be.
       match choices.foldl (fun best c => match best with
           | none => some c
           | some b => if c.2.length < b.2.length then some c else some b) none with
@@ -148,7 +135,6 @@ def solve (same : Pairs → Pairs → Bool) (whole : Pairs → Bool) : (fuel : N
                   | none => (found, none)
                   | some left => let (more, left) := go true i left; (found ++ more, left)) ([], some left)
 
-/-- Every way to give the new names, but for ways that leave the same. -/
 structure Ways (n : Names) where
   ways : List n.More
   /-- The search gave up, so there may be more. -/

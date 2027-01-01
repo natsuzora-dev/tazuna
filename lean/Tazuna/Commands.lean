@@ -6,32 +6,23 @@ import Tazuna.Prove.Rests
 import Tazuna.Version
 import Tazuna.Dir
 
-/-! The commands: what each reads, asks, writes and prints. Every line is a `Kinds.OutputLine`, and every file is written by
-`Tazuna.Dir`. -/
-
 namespace Tazuna.Commands
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Kinds Tazuna.CommandLine Tazuna.Say
 
-/-- The worst that a line of this run said. -/
+/-- It keeps the worst exit that a line of this run had. -/
 abbrev Out := ReaderT (IO.Ref Exit) IO
 
 def say (l : OutputLine) : Out Unit := do
   IO.println l.json.text
   (← read).modify ((info l.kind).exit.worse ·)
 
-/-- How a path stands in a line, on every system. -/
 def shownPath (p : System.FilePath) : String := "/".intercalate p.components
 
-/-- Runs it for each on the workers that Lean has, and gives what each gives in their order. -/
 def eachOf {α β : Type} (xs : List α) (f : α → β) : List β := (xs.map fun x => Task.spawn fun _ => f x).map Task.get
 
-/-! ## Asking z3 -/
-
-/-- What ends the z3 that are at work, for whoever has to leave at once. -/
 abbrev Halt := IO.Ref (IO Unit)
 
-/-- Every rule with what is said of it, in the order of the spec. -/
 def proved (stop : Halt) (jobs : Nat) (spec : Spec) : IO (List (RuleOf × Prove.Judged)) := do
   let (judged, asked) ← Keep.withCrew jobs true {} fun c => do
     stop.set (c.workers.forM (·.stop))
@@ -45,11 +36,8 @@ def prove (stop : Halt) (jobs : Nat) (c : Check.Checked) : Out Unit := do
   (Lines.assumed c.spec).forM say
   for (r, j) in judged do say (Lines.verdict c.spec false r j)
 
-/-! ## `explore` -/
-
 private def fileOf (p : Parts) : Dir.Place := Dir.generatedFile [p.text ++ ".jsonl"]
 
-/-- What a file says, and nothing where it is not there or is no text. -/
 private def textAt (p : System.FilePath) : IO (Option String) := do
   unless ← p.pathExists do return none
   return String.fromUTF8? (← IO.FS.readBinFile p)
@@ -73,14 +61,11 @@ def explore (stop : Halt) (root model : String) (only : Option String) (jobs : N
     f.lines.map fun w => ((fileOf f.aim.parts).names, w.text)
   if only.isNone then Dir.WriteTarget.generated.replace files
   else for n in names.filter isAsked do
-    -- also of a rule that is proved by now
     let p := fileOf n
     match files.lookup p.names with
     | some t => p.write t
     | none => p.remove
   (Lines.explored spec model (fun p => shownPath (fileOf p).path) judged looked).forM say
-
-/-! ## `generate` -/
 
 def generate (root model : String) (seed : Nat) (c : Check.Checked) : Out Unit := do
   let some model := c.models.find? (·.name == model) | say (Lines.noModel root model c.models)
@@ -91,9 +76,6 @@ def generate (root model : String) (seed : Nat) (c : Check.Checked) : Out Unit :
       l.runs.zipIdx.map fun (r, i) => ([l.service, Lines.runFile i], r.1))
     for l in made do say (Lines.written model seed (shownPath (Dir.generatedRuns [l.service]).path) l)
 
-/-! ## `verify` -/
-
-/-- The first line that is no UTF-8. -/
 private def lineNotText (bytes : ByteArray) : Nat := Id.run do
   let mut line := 1
   let mut from_ := 0
@@ -121,17 +103,12 @@ def verify (directory : String) (c : Check.Checked) : Out Unit := do
   let tasks ← files.mapM fun f => IO.asTask (judgeFile c.spec f)
   for t in tasks do say (← IO.ofExcept t.get)
 
-/-! ## `explain` -/
-
 def explain : Option String → Out Unit
   | none => all.forM (say <| explained ·)
   | some name => match all.find? fun k => (info k).name == name with
     | some k => say (explained k)
     | none => say (Lines.noKind name)
 
-/-! ## A run -/
-
-/-- The spec that the launcher wrote to this file. -/
 private def onSpec (root path : String) (run : Check.Checked → Out Unit) : Out Unit := do
   match (Lean.Json.parse (← IO.FS.readFile path)).bind Syntax.Program.ofJson with
   | .error e => say (Lines.internal s!"the engine does not read what the launcher wrote: {e}")
@@ -157,7 +134,6 @@ private def watch (stop : Halt) : IO Unit := do
     try (← stop.get) catch _ => pure ()
     IO.Process.forceExit (α := Unit) Exit.cannotRun.code.toUInt8
 
-/-- What the engine is started for. -/
 def run : List String → Out Unit
   | [] => refused []
   | flag :: rest =>

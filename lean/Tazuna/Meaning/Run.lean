@@ -1,8 +1,7 @@
 import Tazuna.Meaning.Clock
 
-/-! A run of one service written out turn by turn, with others who say what the run tells them to. Each
-turn gives what the service breaks and what the others break, and a run in which the others break
-nothing leads to a state that `RightAlone` speaks of. -/
+/-! A run of one service written out turn by turn, with others who say what the run tells them to. A run in which the
+others break nothing leads to a state that `RightAlone` speaks of. -/
 
 namespace Tazuna.Meaning
 
@@ -13,54 +12,45 @@ variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 inductive Turn (s : Service ts) (others : List (Party ts)) where
   | own (a : Act s)
   | other (p : Fin others.length) (messages : List (ts.One × Val))
-  /-- So many milliseconds go by. -/
+  /-- so many milliseconds go by -/
   | wait (n : Nat)
 
-/-- Whether it can happen now. -/
 def Turn.can (v : View ts) : Turn s others → Bool
   | .own a => Meaning.can v (.own a)
   | .other p messages => Meaning.can (s := s) v (.other others[p] messages)
   | .wait n => mayWait s v n
 
-/-- What there is after it. -/
 def Turn.after (v : View ts) : Turn s others → View ts
   | .own a => Meaning.after v (.own a)
   | .other p messages => Meaning.after (s := s) v (.other others[p] messages)
   | .wait n => v.wait n
 
-/-- What there is after a turn; `none` where it cannot happen now. -/
 def Turn.next (v : View ts) (t : Turn s others) : Option (View ts) := if t.can v then some (t.after v) else none
 
-/-- What the service breaks in it. -/
 def Turn.mine (v : View ts) : Turn s others → List Target
   | .own a => broken s v (.own a)
   | .other p messages => broken s v (.other others[p] messages)
   | .wait n => brokenByWaiting s v n
 
-/-- What the others break in it. -/
 def Turn.theirs (v : View ts) : Turn s others → List Target
   | .own _ => []
   | .other p messages => brokenBySaying others[p] v.toShared messages
   | .wait n => others.flatMap (missed · v.toShared n)
 
-/-- What a turn leaves, and what was broken in it, by the service and by the others. -/
 structure After (ts : Topics) where
   view : View ts
   mine : List Target := []
   theirs : List Target := []
 
-/-- One turn; `none` where it cannot happen now. -/
 def Turn.play (v : View ts) (t : Turn s others) : Option (After ts) :=
   (t.next v).map fun view => { view, mine := t.mine v, theirs := t.theirs v }
 
-/-- The turns one after the other, with all that was broken on the way. -/
 def play : After ts → List (Turn s others) → Option (After ts)
   | a, [] => some a
   | a, t :: turns => do
       let b ← t.play a.view
       play { b with mine := a.mine ++ b.mine, theirs := a.theirs ++ b.theirs } turns
 
-/-- A run from the start, at this time. -/
 def runFrom (s : Service ts) (others : List (Party ts)) (now : Int) (turns : List (Turn s others)) :
     Option (After ts) := play { view := start s now, mine := brokenNow s (start s now) } turns
 
@@ -97,25 +87,21 @@ private theorem play_reached :
       have reached := turn_reached h hc hk
       exact play_reached (a := ⟨c.view, a.mine ++ c.mine, a.theirs ++ c.theirs⟩) reached hb kept
 
-/-- **What a played run shows of a service is about its meaning**: with the others keeping their word it
-leads to a state that `RightAlone` speaks of. -/
 theorem runFrom_reached {now : Int} {turns : List (Turn s others)} {b : After ts} (h : runFrom s others now turns = some b)
     (kept : b.theirs = []) : Reached s others b.view := play_reached (.start now) h kept
 
-/-- A turn as one step, where it is one. -/
 def Turn.move : Turn s others → Option (Move s)
   | .own a => some (.own a)
   | .other p messages => some (.other others[p] messages)
   | .wait 1 => some .clock
   | .wait _ => none
 
-/-- Whoever acts in the turn keeps its promises, where that is another party. -/
 def Turn.promised (v : View ts) : Turn s others → Bool
   | .other p messages => (brokenBySaying others[p] v.toShared messages).isEmpty
   | _ => true
 
-/-- What the service breaks in the last turn of a run in which the others keep promises and deadlines until
-then, and their promises in that turn too. -/
+/-- What the service breaks in the last turn of a run in which the others keep promises and deadlines until then, and
+their promises in that turn too. -/
 def brokenBy (s : Service ts) (others : List (Party ts)) (now : Int) (turns : List (Turn s others))
     (last : Turn s others) : List Target :=
   match runFrom s others now turns, Turn.move last with

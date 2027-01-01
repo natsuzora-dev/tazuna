@@ -1,5 +1,3 @@
-//// What inventory tells the others.
-
 import tazuna.{type Id, type Topic}
 
 pub type StockEvent {

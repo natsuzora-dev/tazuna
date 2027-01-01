@@ -1,6 +1,3 @@
-//// The tax service quotes the tax on a checkout. Tax rates change by law
-//// and region, so the shop asks instead of computing.
-
 import shop/shared.{type Country}
 import tazuna.{type Id, type Past, type Rule, type Topic}
 import tazuna/bag

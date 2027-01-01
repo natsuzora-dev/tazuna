@@ -1,12 +1,10 @@
 import Tazuna.Meaning.Alone
 
-/-! What is true of every state that a run leads to, whatever the rules say: each value is of its type,
-each id in it was made in an earlier step or comes from outside, nothing sent is later than now, and no
-two messages have one name. -/
+/-! What is true of every state that a run leads to, whatever the rules say: each value is of its type, each id in it
+was made in an earlier step or comes from outside, nothing sent is later than now, and no two messages have one name. -/
 
 namespace Tazuna.Core
 
-/-- A value of the type whose ids were all made before this step, or outside. -/
 structure Val.Fits (step : Int) (t : Ty) (v : Val) : Prop where
   has : Val.Has t v
   old : v.old step t = true
@@ -14,7 +12,6 @@ structure Val.Fits (step : Int) (t : Ty) (v : Val) : Prop where
 theorem Val.Fits.mono {t : Ty} {v : Val} {n m : Int} (h : v.Fits n t) (hm : n ≤ m) : v.Fits m t :=
   ⟨h.has, old_mono hm h.old⟩
 
-/-- The values a term is given all fit. -/
 structure EnvFits (step : Int) {ts : List Ty} (e : Env Run ts) : Prop where
   has : EnvHas e
   old : EnvOld step e
@@ -33,7 +30,6 @@ theorem elems_fit {n : Int} {a : Ty} {v : Val} (h : v.Fits n (.list a)) :
 theorem items_fit {n : Int} {a : Ty} {v : Val} (h : v.Fits n (.bag a)) :
     ∀ x, x ∈ v.items → x.Fits n a := fun x hx => ⟨items_has h.has x hx, items_old h.old x hx⟩
 
-/-- A record of two. -/
 theorem pair_fits {n : Int} {name : String} {l₁ l₂ : Option String} {a b : Ty} {x y : Val}
     (hx : x.Fits n a) (hy : y.Fits n b) :
     (Val.con 0 [x, y]).Fits n (.record name (.cons l₁ a (.cons l₂ b .nil))) :=
@@ -68,7 +64,6 @@ private theorem dueRow_fits {data event : Ty} {t : Timer data event} {d key : Va
   have h2 := rows_old ht.old (k, x) hm
   exact ⟨⟨h1.key _ hm, h2.1⟩, ⟨h1.value _ hm, h2.2⟩⟩
 
-/-- The events of an act are values of the event type, and their new ids are of this step. -/
 theorem events_fit (h : Fits s v) {a : Act s} (hc : a.can v = true) :
     ∀ e, e ∈ (a.outcome v).events → e.Fits (v.step + 1) s.event := by
   have hd : v.data.Fits (v.step + 1) s.data := h.data.mono (by omega)
@@ -102,7 +97,6 @@ theorem events_fit (h : Fits s v) {a : Act s} (hc : a.can v = true) :
     simp only [Act.outcome, hr]
     exact elems_fit (run_fits _ (.cons hd (.cons (pair_fits hf.1 hf.2) (.cons hs .nil))))
 
-/-- What a service says it can say: its own topics, values that fit. -/
 theorem says_canSay (h : Fits s v) {a : Act s} (hc : a.can v = true) :
     canSay s.party v.toShared (a.says v) = true := by
   unfold canSay
@@ -114,8 +108,6 @@ theorem says_canSay (h : Fits s v) {a : Act s} (hc : a.can v = true) :
   have hf := items_fit (run_fits o.messages (.cons (events_fit h hc e he) .nil)) m hi
   simp only [Bool.and_eq_true, List.any_eq_true, beq_iff_eq]
   exact ⟨⟨⟨_, List.mem_map.2 ⟨o, ho, rfl⟩, rfl⟩, belongs_iff.2 hf.has⟩, hf.old⟩
-
-/-! ## Each step keeps it -/
 
 private theorem mem_leaving {sh : Shared ts} {ms : List (ts.One × Val)} {e : Entry ts}
     (h : e ∈ sh.leaving ms) : (e.topic, e.message) ∈ ms ∧ e.time = sh.now ∧ e.step = sh.step := by
@@ -181,13 +173,11 @@ theorem after_fits (h : Fits s v) {m : Move s} (hc : can v m = true) : Fits s (a
     · have := (h.events e hm).2; simp only [after, View.wait, Shared.wait]; omega
     · have := (h.sent e hm).2.1; simp only [after, View.wait, Shared.wait]; omega
 
-/-- What fits at the start fits for ever. -/
 theorem Reached.fits {others : List (Party ts)} (h : Reached s others v) : Fits s v := by
   induction h with
   | start now => exact start_fits s now
   | step _ next _ ih => exact after_fits ih next.can
 
-/-- No id that was there before a step is one that the step makes. -/
 theorem new_id_is_new {n : Int} {label : Gleam.Str} : ¬ (Val.id (.made n label)).Fits n .id := fun h => by
   have := h.old
   simp [Val.old] at this

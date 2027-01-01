@@ -1,8 +1,5 @@
 import Tazuna.Ask.BuiltIns
 
-/-! **Asking says what running does.** One induction over the terms, with `bi_rel` for the
-built-ins and `Rel.merge` for what is not settled. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
@@ -11,8 +8,6 @@ variable {I : Interp}
 
 mutual
 
-/-- **`eval_sound`: the shape a term is asked to stands for the value it runs to**, in every
-reading, at every place, whatever shapes stand for the values of its context. -/
 theorem eval_sound : ∀ {ctx : List Ty} {t : Ty} (x : Term ctx t) {w : World}
     {e : Env Run ctx} {s : Env Shape ctx}, EnvHas e → EnvRel I w e s →
     Rel I t w (run x e) (ask x w.d s)

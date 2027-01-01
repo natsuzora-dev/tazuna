@@ -6,7 +6,6 @@ engine=$1
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# programs <root>..: writes each spec's program to $work/<n>.json, from 1 on.
 programs() {
   (cd ../gleam && gleam run -m read -- "$work/all" "$@") >&2
   awk -v dir="$work" '{ print >(dir "/" NR ".json"); close(dir "/" NR ".json") }' "$work/all"
@@ -24,7 +23,6 @@ case $2 in
     ;;
   traces)
     set -- $(cd traces && for d in */; do echo "${d%/}"; done | grep -v -x played)
-    # shellcheck disable=SC2046 # one word for each spec
     programs $(printf 'specs/%s/spec\n' "$@")
     n=0
     for spec in "$@"; do

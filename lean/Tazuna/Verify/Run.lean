@@ -2,9 +2,9 @@ import Tazuna.Say.Step
 import Tazuna.Verify.Match
 import Tazuna.Verify.Judge
 
-/-! A trace, line after line. Each `in` line is given to the spec as `meansOf` says, the `out` lines are
-held against what the spec does, and the judged rules are asked. Where several ways to name the new ids
-fit and leave different data, all of them go on: the trace passes where one of them does. -/
+/-! A trace, line after line. Each `in` line is given to the spec as `meansOf` says, the `out` lines are held against
+what the spec does, and the judged rules are asked. Where several ways to name the new ids fit and leave different data,
+all of them go on: the trace passes where one of them does. -/
 
 namespace Tazuna.Verify
 
@@ -12,23 +12,18 @@ open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Change Tazuna.Say
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-/-- What had to happen by an instant and did not, and the rule that says so. -/
 structure TooLate where
   rule : Parts
   late : Late
 
-/-- What only the spec shows. -/
 inductive Differs where
   /-- What had to come out and did not, and what came out and had not to. -/
   | outs (onlyInSpec onlyInTrace : List OutLine)
   /-- The timer has no such row, or the row is due only then. -/
   | timerNotDue (due : Option Int)
-  /-- The clock went past the last instant at which these had to happen. -/
   | late (what : List TooLate)
-  /-- The spec cannot take this line now. -/
   | notPossible
 
-/-- An `in` line, and the time before it. -/
 structure At where
   line : Nat
   now : Int
@@ -40,18 +35,14 @@ inductive Stop where
   | bad (line : Nat) (why : Bad)
   | differs (at_ : At) (why : Differs)
   | broken (at_ : At) (rules : List Target) (late : List TooLate)
-  /-- The search for names gave up before this line. -/
   | undecided (line : Nat)
 
-/-- One way to understand the trace so far. -/
 structure Way (s : Service ts) (others : List (Party ts)) where
   names : Names
   seen : Seen ts := {}
   view : View ts
   kept : Pasts view
   holds : Holds s others view
-
-/-! ## The `out` lines -/
 
 /-- As the trace writes ids. One that the trace has not named is written as `{"new": label}`. -/
 def Names.show (n : Names) (r : Reader) : Ident → Json
@@ -64,7 +55,6 @@ def Names.show (n : Names) (r : Reader) : Ident → Json
         | none => .obj [("new", .str label.1)]
   | .outside n => .str (textOf n.toNat)
 
-/-- The lines that say this. -/
 def Expected.lines {event : Ty} (e : Expected ts event) (ident : Ident → Json) : List OutLine :=
   (match e.reply with
     | none => []
@@ -89,8 +79,8 @@ def normal (r : Reader) (ident : Ident → Json) (event : Ty) (want : Option Wan
   | .response to (.rejected j), some (.rejected t _) => (again "the rejection" t j).map fun j => .response to (.rejected j)
   | o, _ => .ok o
 
-/-- Why the lines do not fit. New ids are alike here, so that a pair which differs only in them is not told,
-unless nothing else differs. -/
+/-- Why the lines do not fit. New ids are alike here, so that a pair which differs only in them is not told, unless
+nothing else differs. -/
 def whyNot {event : Ty} (n : Names) (at_ : At) (e : Expected ts event) (outs : List (Nat × OutLine)) : Stop :=
   let r := Reader.of n (outs.map fun o => (Line.out o.2).write)
   let blank : Ident → Json
@@ -104,7 +94,6 @@ def whyNot {event : Ty} (n : Names) (at_ : At) (e : Expected ts event) (outs : L
   | .error (l, b), _ | _, .error (l, b) => .bad l b
   | .ok came, .ok blanks =>
     let text (o : OutLine) := (Line.out o).write.text
-    -- Each line with its text, the new ids blanked.
     let a := (e.lines (n.show r)).zip ((e.lines blank).map text)
     let b := (came.map (·.2)).zip (blanks.map fun (x : Nat × OutLine) => text x.2)
     let less (a b : List (OutLine × String)) : List OutLine :=
@@ -116,7 +105,6 @@ def whyNot {event : Ty} (n : Names) (at_ : At) (e : Expected ts event) (outs : L
     | [], [] => .differs at_ (.outs (a.map (·.1)) (b.map (·.1)))
     | missing, extra => .differs at_ (.outs missing extra)
 
-/-- The ways to name the new ids of a step with which the `out` lines are what the spec does. -/
 def fits (n : Names) (now : Int) (i : Item) (e : Expected ts s.event) (data : Unit → Val) : Except Stop (List n.More × Bool) :=
   let outs := i.outs.map (·.2)
   let events := eventsOf outs
@@ -135,9 +123,6 @@ def fits (n : Names) (now : Int) (i : Item) (e : Expected ts s.event) (data : Un
     | [] => .error (if w.gaveUp then .undecided i.line else whyNot n (.of now i) e i.outs)
     | ns => .ok (ns, w.gaveUp)
 
-/-! ## One line -/
-
-/-- As the trace names things. What it gives no name is told by what it is. -/
 def Way.calls (w : Way s others) : Calls ts :=
   let ident := w.names.show (Reader.of w.names [])
   let ids := w.seen.toList
@@ -145,14 +130,12 @@ def Way.calls (w : Way s others) : Calls ts :=
     message := fun e => (ids.find? (·.2 == e.key)).elim (writeVal ident (ts.message e.topic) e.message) fun x => .str x.1
     event := fun _ e => writeVal ident s.event e.message }
 
-/-- What was late when the clock went on by `n`. -/
 def whyLate (w : Way s others) (n : Nat) : Differs :=
   let until_ := w.view.now + n
   .late ((openIn w.calls s w.view until_).filterMap fun (rule, of, last) => match last with
     | some t => if t < until_ then some ⟨rule, "of" .= of, "by" .= t, ()⟩ else none
     | none => none)
 
-/-- What was not done in time as it came to `v'`, for each of these rules that is about time. -/
 def Way.late (w : Way s others) (v' : View ts) (rules : List Target) : List TooLate :=
   rules.flatMap fun r => (lateIn w.calls s w.view v' (v'.now - w.view.now).toNat r).map (⟨ruleOf s r, ·⟩)
 
@@ -161,7 +144,6 @@ def whyNotNow (w : Way s others) : Turn s others → Differs
   | .own (.timer t key) => .timerNotDue ((dueRow s.timers[t] w.view.data key).map (·.time))
   | _ => .notPossible
 
-/-- What the judged rules say of a turn that led to `v`. -/
 structure Asked (s : Service ts) (others : List (Party ts)) (v : View ts) where
   kept : Pasts v
   broken : List Target
@@ -181,7 +163,6 @@ def Way.ask (rules : Judged s others) (w : Way s others) : (t : Turn s others) �
       holds := fun h => other_holds w.holds others[p] ms (by rw [← w.kept.val_eq, ← kept.val_eq, ← rules.2]; exact h) }
   | .wait n => { kept := w.kept.wait n, broken := brokenWait rules.1 n w.view fun _ => w.kept.val, holds := fun _ => w.holds }
 
-/-- The turn is taken, and the judged rules are asked. -/
 def Way.take (rules : Judged s others) (w : Way s others) (i : Item) (t : Turn s others) (e : Expected ts s.event) :
     Except Stop (List (Way s others) × Bool) :=
   if t.can w.view then
@@ -195,7 +176,7 @@ def Way.take (rules : Judged s others) (w : Way s others) (i : Item) (t : Turn s
       else .error (.broken (.of w.view.now i) asked.broken (w.late v asked.broken))
   else .error (.differs (.of w.view.now i) (whyNotNow w t))
 
-/-- One line. The `Bool` says that there may be more ways. -/
+/-- The `Bool` says that there may be more ways. -/
 def Way.step (rules : Judged s others) (w : Way s others) (i : Item) : Except Stop (List (Way s others) × Bool) :=
   match meansOf w.names.made s others w.seen w.view i.what with
   | .error b => .error (.bad i.line b)
@@ -203,8 +184,6 @@ def Way.step (rules : Judged s others) (w : Way s others) (i : Item) : Except St
       | .error x => .error x
       | .ok (ns, gaveUp) => .ok (ns.map fun n => { w with names := n.1 }, gaveUp)
   | .ok (some t, e) => w.take rules i t e
-
-/-! ## All lines -/
 
 /-- How many ways are followed at once. -/
 def most : Nat := 64
@@ -246,7 +225,6 @@ def follow (rules : Judged s others) (lost : Bool) (ws : List (Way s others)) : 
           | none => .undecided i.line)
       | on => follow rules lost on is
 
-/-- The whole trace, the service starting at `now`. -/
 def followAll (s : Service ts) (others : List (Party ts)) (now : Int) (items : List Item) : Option Stop :=
   let rules : Judged s others := ⟨judgedRules s others, rfl⟩
   let v := start s now

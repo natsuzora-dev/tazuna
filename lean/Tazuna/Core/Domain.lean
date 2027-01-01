@@ -1,12 +1,11 @@
 import Tazuna.Core.Term
 
-/-! **The meaning of the language, written once.** `Domain V` gives one entry for each form and one
-for all the built-ins together; `eval` walks a term once. Running a spec is `V := Val`, asking about
-one is `V := Shape`, and neither repeats what a term means. -/
+/-! **The meaning of the language, written once.** `Domain V` gives one entry for each form and one for all the
+built-ins together; `eval` walks a term once. Running a spec is `V := Val`, asking about one is `V := Shape`, and
+neither repeats what a term means. -/
 
 namespace Tazuna.Core
 
-/-- One value for each type of a context. -/
 def Env (V : Ty → Type) : List Ty → Type
   | [] => PUnit
   | t :: ts => V t × Env V ts
@@ -17,13 +16,11 @@ def lookup {V : Ty → Type} {ctx t} : Var ctx t → Env V ctx → V t
   | .here, e => e.1
   | .there v, e => lookup v e.2
 
-/-- The variables a form binds, in front of the context it was written in. -/
 def append {V : Ty → Type} : {bs ctx : List Ty} → Env V bs → Env V ctx → Env V (bs ++ ctx)
   | [], _, _, e => e
   | _ :: _, _, x, e => (x.1, append x.2 e)
 
-/-- The same for the fields an arm of a `case` binds. It walks the fields, so running a `case` does
-not build the list of their types first. -/
+/-- It walks the fields, so running a `case` does not build the list of their types first. -/
 def appendFields {V : Ty → Type} : (fs : Fields) → {ctx : List Ty} → Env V fs.tys → Env V ctx →
     Env V (fs.tys ++ ctx)
   | .nil, _, _, e => e
@@ -36,22 +33,18 @@ theorem appendFields_eq {V : Ty → Type} : ∀ (fs : Fields) {ctx : List Ty} (x
 
 end Env
 
-/-- The arms of a `case`: for the place of a constructor and its fields, the answer. -/
 abbrev Arms (V : Ty → Type) (cs : Ctors) (t : Ty) : Type :=
   (k : Nat) → {fs : Fields} → cs.at? k = some fs → Env V fs.tys → V t
 
-/-- What `V` gives for one function a built-in takes, read at the place it is used in. -/
 def Arg.Carrier (Place : Type) (V : Ty → Type) (a : Arg) : Type := Place → Env V a.under → V a.ty
 
-/-- One for each function a built-in takes. -/
 def Funs (Place : Type) (V : Ty → Type) : List Arg → Type
   | [] => PUnit
   | a :: as => a.Carrier Place V × Funs Place V as
 
-/-- What it takes to give the language a meaning: one entry for each form, and one for every
-built-in. -/
 class Domain (V : Ty → Type) where
-  /-- Where a term is read. A question counts the quantifiers outside; running has one place. -/
+  /-- Where a term is read. A question counts the quantifiers outside; running has one place. Only a function that a
+  built-in takes is read at another place than the term it stands in. -/
   Place : Type
   int : Int → V .int
   bool : Bool → V .bool
@@ -63,8 +56,6 @@ class Domain (V : Ty → Type) where
 
 mutual
 
-/-- **The meaning of the language.** Only a function a built-in takes is read at another place than
-the term it stands in. -/
 def eval {V : Ty → Type} [Domain V] {ctx t} : Term ctx t → Domain.Place V → Env V ctx → V t
   | .var v, _, e => Env.lookup v e
   | .int n, _, _ => Domain.int n
@@ -81,7 +72,6 @@ def evalArgs {V : Ty → Type} [Domain V] {ctx ts} :
   | .nil, _, _ => PUnit.unit
   | .cons x xs, p, e => (eval x p e, evalArgs xs p e)
 
-/-- The arm a constructor's place names. -/
 def evalArm {V : Ty → Type} [Domain V] {ctx cs t} :
     Branches ctx cs t → Domain.Place V → Env V ctx → Arms V cs t
   | .cons b _, p, e, 0, _, rfl, xs => eval b p (Env.appendFields _ xs e)

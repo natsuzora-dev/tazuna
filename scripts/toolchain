@@ -96,8 +96,6 @@ rehearsal_runners() {
   printf '        runner: [%s]\n' "$(for p in $(rows platform | cut -d' ' -f1); do field "$p" runner; done | paste -sd, - |
     sed 's/,/, /g')"
 }
-# The README names a platform by its system's usual name and its architecture, and joins the architectures of one
-# system and floor, in the toolchain file's order.
 readme_requirements() {
   count=$(rows platform | wc -l | tr -d ' ')
   [ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than README.md's words spell"
@@ -121,7 +119,6 @@ readme_requirements() {
   echo "You need Gleam $(gleam) or later and Erlang/OTP $(one otp | cut -d' ' -f1) or later."
   echo "Every release covers $count platforms, on each of which its engine and z3 gave the same answers as on Linux x64: $listed"
 }
-# <file> with <body> between the lines that hold "scripts/toolchain: <marker>" and "scripts/toolchain: end".
 between() {
   BODY=$3 awk -v start="scripts/toolchain: $2" '
     index($0, start) { print; printf "%s", ENVIRON["BODY"]; skip = 1; found = 1; next }

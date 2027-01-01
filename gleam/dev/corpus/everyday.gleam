@@ -1,6 +1,3 @@
-//// What an author writes every day: functions given and got back, `use`, and
-//// clauses that stand in each other's way.
-
 import gleam/bool
 import gleam/int
 import gleam/list

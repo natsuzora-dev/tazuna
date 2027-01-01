@@ -1,5 +1,3 @@
-//// Hears what lending tells, and writes to a member whose book is overdue.
-
 import gleam/option.{None, Some}
 import specs/library/topics.{type Letter, type News, Letter}
 import tazuna.{
@@ -41,8 +39,6 @@ fn apply(data: Data, event: Event) -> Data {
   Data(written: table.insert(data.written, loan, Nil))
 }
 
-// Inputs
-
 fn hear_news() -> Input(Data, Event) {
   tazuna.on_message(
     from: topics.news(),
@@ -59,8 +55,6 @@ fn hear_news() -> Input(Data, Event) {
     },
   )
 }
-
-// Outputs
 
 fn send_letters() -> Output(Data, Event) {
   tazuna.send(
@@ -93,8 +87,6 @@ fn one_letter_for_a_loan() -> Rule(fn(Letter, Instant, Past) -> Bool) {
   })
 }
 
-// Always
-
 fn overdue_heard_means_a_letter() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(_data, own: OwnPast(Event)) {
     bag.all(tazuna.heard(own, topics.news()), satisfying: fn(heard) {
@@ -121,8 +113,6 @@ fn a_loan_is_remembered_when_its_letter_left() -> Rule(
     )
   })
 }
-
-// Deadlines
 
 fn a_letter_within_five_minutes_of_overdue() -> Deadline(Past) {
   tazuna.deadline(

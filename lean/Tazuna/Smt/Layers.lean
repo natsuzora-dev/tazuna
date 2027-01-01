@@ -1,8 +1,8 @@
 import Tazuna.Smt.Value
 import Std.Data.HashMap.Lemmas
 
-/-! An array and a map in two layers. The lower one is shared and stays as it is, so whoever goes on from it copies
-only the upper one. Thousands of questions go on from the graph of what is given. -/
+/-! An array and a map in two layers. The lower one is shared and stays as it is, so whoever goes on from it copies only
+the upper one. Thousands of questions go on from the graph of what is given. -/
 
 namespace Tazuna.Smt
 
@@ -18,8 +18,7 @@ def size (xs : Layers α) : Nat := xs.low.size + xs.high.size
 
 def push (xs : Layers α) (a : α) : Layers α := { xs with high := xs.high.push a }
 
-/-- The same, all of it to be shared. -/
-def settled (xs : Layers α) : Layers α := if xs.high.isEmpty then xs else ⟨xs.low ++ xs.high, #[]⟩
+def asShared (xs : Layers α) : Layers α := if xs.high.isEmpty then xs else ⟨xs.low ++ xs.high, #[]⟩
 
 def foldl (f : β → α → β) (init : β) (xs : Layers α) : β := xs.high.foldl f (xs.low.foldl f init)
 
@@ -64,13 +63,13 @@ theorem getElem?_push {xs : Layers α} {a : α} {i : Nat} : (xs.push a)[i]? = if
     · rw [ite_eq_left h, ite_eq_left (by omega)]
     · rw [ite_eq_right h, ite_eq_right (by omega)]
 
-theorem size_settled (xs : Layers α) : xs.settled.size = xs.size := by
-  unfold settled; split
+theorem size_asShared (xs : Layers α) : xs.asShared.size = xs.size := by
+  unfold asShared; split
   · rfl
   · simp [size]
 
-theorem getElem?_settled (xs : Layers α) (i : Nat) : xs.settled[i]? = xs[i]? := by
-  unfold settled; split
+theorem getElem?_asShared (xs : Layers α) (i : Nat) : xs.asShared[i]? = xs[i]? := by
+  unfold asShared; split
   · rfl
   · simp only [getElem?_def, Array.size_append]
     by_cases h : i < xs.low.size
@@ -108,11 +107,10 @@ theorem get?_insert [EquivBEq α] [LawfulHashable α] {m : LayerMap α β} {a c 
     · cases h
     · rename_i g; rw [ite_eq_right g, h]
 
-/-- The same, all of it to be shared. -/
-def settled (m : LayerMap α β) : LayerMap α β := if m.high.isEmpty then m else ⟨m.low ∪ m.high, ∅⟩
+def asShared (m : LayerMap α β) : LayerMap α β := if m.high.isEmpty then m else ⟨m.low ∪ m.high, ∅⟩
 
-theorem get?_settled [EquivBEq α] [LawfulHashable α] (m : LayerMap α β) (a : α) : m.settled.get? a = m.get? a := by
-  unfold settled; split
+theorem get?_asShared [EquivBEq α] [LawfulHashable α] (m : LayerMap α β) (a : α) : m.asShared.get? a = m.get? a := by
+  unfold asShared; split
   · rfl
   · simp only [get?, Std.HashMap.getElem?_empty, Std.HashMap.getElem?_union]
     cases m.high[a]? <;> rfl

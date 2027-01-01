@@ -1,7 +1,3 @@
-//// What the shop's services share: who asks them, and an order's lines.
-
-/// A shopper on the storefront, a member of staff in the back office, or the
-/// warehouse's packing station.
 pub type Caller {
   Customer
   Staff
@@ -13,7 +9,6 @@ pub type Line {
   Line(sku: String, quantity: Int, unit_price: Int)
 }
 
-/// Goes on only when `unless` holds.
 pub fn refuse(
   unless holds: Bool,
   with refusal: refusal,

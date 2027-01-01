@@ -69,7 +69,6 @@ fn apply(data: Data, event: Event) -> Data {
         ..data,
         rows: table.insert(data.rows, order, Row(taken: amount, back: 0)),
       )
-    // An order that has a row.
     Refunded(order:, amount:) ->
       case table.get(data.rows, order) {
         Ok(row) ->
@@ -85,8 +84,6 @@ fn apply(data: Data, event: Event) -> Data {
       }
   }
 }
-
-// Inputs
 
 fn take() -> Input(Data, Event) {
   tazuna.on_command(
@@ -133,8 +130,6 @@ fn there_is_one_row_more() -> Rule(
     table.size(data.after.rows) == table.size(data.before.rows) + 1
   })
 }
-
-// Rules
 
 fn taken_for(events: Bag(Timed(Event)), order: Id) -> Int {
   bag.sum(events, of: fn(event) {

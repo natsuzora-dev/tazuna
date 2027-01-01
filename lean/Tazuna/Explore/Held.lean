@@ -1,12 +1,9 @@
 import Tazuna.Core
 
-/-! What stands in values and in the text of a spec, to make new values from. -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Core
 
-/-- What some values hold, by what it is. -/
 structure Held where
   ints : Array Int := #[]
   texts : Array Gleam.Str := #[]
@@ -14,15 +11,12 @@ structure Held where
   durations : Array Int := #[]
   instants : Array Int := #[]
   ids : Array Ident := #[]
-  /-- each value of a custom type that has parts, with the name of the type -/
   wholes : Array (String × Val) := #[]
-  /-- what stands in each field that has a name -/
   fields : Array (String × Val) := #[]
   deriving Inhabited
 
 namespace Held
 
-/-- Each once. -/
 def once (h : Held) : Held where
   ints := h.ints.toList.eraseDups.toArray
   texts := h.texts.toList.eraseDups.toArray
@@ -35,7 +29,6 @@ def once (h : Held) : Held where
 
 mutual
 
-/-- With all that is in this value. -/
 def add (h : Held) : Ty → Val → Held
   | .atom .int, .n i => { h with ints := h.ints.push i }
   | .atom .date, .n i => { h with dates := h.dates.push i }
@@ -91,16 +84,12 @@ def itemsInFields (under : Held) : Fields → List Val → List Held
 
 end
 
-/-! ## What the text of a spec writes out -/
-
-/-- Some value for each variable; nothing that is run with it looks at one. -/
 private def anyEnv : (ts : List Ty) → Env Run ts
   | [] => ()
   | _ :: ts => (default, anyEnv ts)
 
 mutual
 
-/-- The term asks for no variable, so it is one value. -/
 private def isConstant : {ctx : List Ty} → {t : Ty} → Term ctx t → Bool
   | _, _, .var _ | _, _, .let_ .. | _, _, .case .. | _, _, .ite .. => false
   | _, _, .int _ | _, _, .bool _ | _, _, .str _ => true
@@ -114,7 +103,7 @@ private def areConstant : {ctx ts : List Ty} → Terms ctx ts → Bool
 
 end
 
-/-- Where a text's length is held against a number, texts of that length and of those next to it, two of each. -/
+/-- Where a text's length is compared with a number, texts of that length and of those next to it, two of each. -/
 private def lengthsIn {ins : List Ty} {fns : List Arg} {out : Ty} {ctx : List Ty} (b : Bi ins fns out)
     (args : Terms ctx ins) (h : Held) : Held :=
   let near (n : Int) : Held :=
@@ -169,7 +158,6 @@ variable {ts : Topics}
 private def rules {takes : List Ty} (rs : List (Rule takes)) (h : Held) : Held :=
   rs.foldl (fun h r => writtenIn r.holds h) h
 
-/-- What the text of a service and of what the others promise writes out. -/
 def writtenBy (s : Service ts) (others : List (Party ts)) : Held :=
   let h := writtenIn s.apply (writtenIn s.start {})
   let h := s.commands.foldl (fun h c =>

@@ -1,9 +1,8 @@
 import Lean.Data.Json.Parser
 import Tazuna.Linter
 
-/-! Gleam's syntax as it was written: the names are the author's, and nothing is known of what they
-mean. The other side of it is `gleam/src/tazuna/internal/syntax.gleam`, which writes what glance
-read; `Module.ofJson` reads that. -/
+/-! Gleam's syntax as it was written: the names are the author's, and nothing is known of what they mean. The other side
+of it is `gleam/src/tazuna/internal/syntax.gleam`, which writes what glance read; `Module.ofJson` reads that. -/
 
 namespace Tazuna.Syntax
 
@@ -40,11 +39,9 @@ inductive Pattern where
   | ctor (at_ : Span) (module : Option String) (name : String) (args : List (Field Pattern)) (spread : Bool)
   | float (at_ : Span)
   | bits (at_ : Span)
-  /-- `"a" <> rest` -/
   | prefix (at_ : Span)
   deriving Inhabited
 
-/-- The operators, named by how they are written. -/
 abbrev Operator := String
 
 mutual
@@ -75,7 +72,6 @@ inductive Expr where
   | todo (at_ : Span)
   | echo (at_ : Span)
 
-/-- `patterns` holds the alternatives, each with one pattern for each subject. -/
 inductive Clause where
   | mk (patterns : List (List Pattern)) (guard : Option Expr) (body : Expr)
 
@@ -98,8 +94,6 @@ def Expr.at : Expr → Span
 def Pattern.at : Pattern → Span
   | .any a | .var a _ | .int a _ | .string a _ | .tuple a _ | .list a _ _ | .as a _ _ | .ctor a _ _ _ _
   | .float a | .bits a | .prefix a => a
-
-/-! ## A module -/
 
 structure Import where
   at_ : Span
@@ -137,7 +131,6 @@ structure Def where
   name : String
   isPublic : Bool
   isConstant : Bool
-  /-- its body is in another language -/
   isExternal : Bool
   takes : List Param
   gives : Option TypeExpr
@@ -155,12 +148,9 @@ structure Module where
   defs : List Def
   deriving Inhabited
 
-/-- A spec's modules, and the one whose `spec` function gives it. -/
 structure Program where
   modules : List Module
   root : String
-
-/-! ## Reading -/
 
 section
 
@@ -171,7 +161,6 @@ abbrev Read := Except String
 private def wrong {α : Type} (what : String) (j : Json) : Read α :=
   .error s!"not {what}: {(j.compress.take 200).toString}"
 
-/-- Something within `j`. -/
 private abbrev Part (j : Json) := { p : Json // sizeOf p < sizeOf j }
 
 private theorem Part.lt {j : Json} (p : Part j) : sizeOf p.1 < sizeOf j := p.2
@@ -206,7 +195,6 @@ private def Part.pair {α β : Type} {j : Json} (f : Part j → Read α) (g : Pa
 
 private def spanOf (a b : Lean.JsonNumber) : Span := ⟨a.mantissa.toNat, b.mantissa.toNat⟩
 
-/-- The kind of a node, where it stands and its parts. A node without a place of its own has none. -/
 private def nodeOf (j : Json) : Read (String × Span × List (Part j)) := do
   match ← itemsOf j with
   | ⟨.str kind, _⟩ :: ⟨.num a, _⟩ :: ⟨.num b, _⟩ :: parts => return (kind, spanOf a b, parts)
@@ -366,7 +354,6 @@ private def moduleOf {i : Json} (p : Part i) : Read Module := do
     aliases := ← each j "aliases" aliasOf
     defs := (← each j "constants" constantOf) ++ (← each j "functions" functionOf) }
 
-/-- What `syntax.read` writes. -/
 def Program.ofJson (j : Json) : Read Program :=
   return { modules := ← each j "modules" moduleOf, root := ← (← j.getObjVal? "root").getStr? }
 

@@ -1,24 +1,19 @@
 import Tazuna.Check.Rough
 import Tazuna.Check.Type
 
-/-! What an expression of a spec is once its helpers are put in place: a term, a part of the spec, or a
-function from such things to such a thing. A function never reaches a term; it is used up where it is
-called or given to a built-in. -/
+/-! What an expression of a spec is once its helpers are put in place: a term, a part of the spec, or a function from
+such things to such a thing. A function never reaches a term; it is used up where it is called or given to a
+built-in. -/
 
 namespace Tazuna.Check
 
 open Core
 
-/-! ## Parts -/
-
-/-- What a function of the spec takes, with the numbers of its variables, and its body. -/
 structure Body where
   params : List (Nat × Ty)
   body : Rough
-  /-- where the author wrote it -/
   at_ : Option Place
 
-/-- A rule, by the function that returns it. -/
 abbrev NamedRule := Name × Body
 
 inductive Input where
@@ -27,25 +22,20 @@ inductive Input where
   | message (event : Ty) (topic : Name) (lateBy events : Body)
   | timer (event key value : Ty) (rows due lateBy events : Body)
 
-/-- What a deadline is after. -/
 inductive After where
   | topic (name : Name)
-  /-- the service's own events, of the type that the deadline takes them for -/
   | ownEvents (as : MTy)
 
-/-- A deadline. -/
 structure Due where
   after : After
   due : Body
   done : Body
 
-/-- A part that the function which returns it names. -/
 inductive Named where
   | rule (check : Body)
   | deadline (x : Due)
   | input (x : Input)
 
-/-- One topic of a party: what is promised on it, and its messages where a service sends it. -/
 structure Sent where
   at_ : Option Place
   topic : Name
@@ -66,7 +56,6 @@ structure ServicePart where
   always : List NamedRule
   deadlines : List (Name × Option Place × Due)
   ownDeadlines : List (Name × Option Place × Due)
-  /-- the topics whose `heard` its functions ask for -/
   heard : List (Name × Option Place)
 
 structure ExternalPart where
@@ -76,7 +65,6 @@ structure ExternalPart where
   outputs : List Sent
   deadlines : List (Name × Option Place × Due)
 
-/-- What one collection may hold: the function that reads it, and how much. -/
 structure LimitPart where
   at_ : Option Place
   dataAs : MTy
@@ -92,7 +80,6 @@ structure ModelPart where
 inductive Data where
   | code (r : Rough)
   | named (at_ : Option Place) (name : Option Name) (x : Named)
-  /-- a topic is the function that makes it -/
   | topic (name : Option Name) (at_ : Option Place)
   | ownEvents
   | sent (x : Sent)
@@ -100,7 +87,6 @@ inductive Data where
   | service (x : ServicePart)
   | external (x : ExternalPart)
   | spec (services : List ServicePart) (externals : List ExternalPart)
-  /-- a list of parts, written out -/
   | parts (xs : List Data)
   | limit (x : LimitPart)
   | model (x : ModelPart)
@@ -148,7 +134,6 @@ def ModelPart.map (x : ModelPart) : ModelPart := { x with
 
 mutual
 
-/-- With something around each term in it: a name that was given outside of the part, say. -/
 def Data.map : Data → Data
   | .code r => .code (f r)
   | .named a n x => .named a n (x.map f)
@@ -169,11 +154,8 @@ end
 
 end
 
-/-! ## Building -/
-
 structure Building where
   types : Types
-  /-- the functions that make the topics, in the order of `types.topics` -/
   topics : List Name := []
   /-- 0 is no variable, so that one which is missing is seen -/
   next : Nat := 1
@@ -184,7 +166,6 @@ structure Building where
   /-- a part was lost, so there is no spec, and a finding says why -/
   lost : Bool := false
 
-/-- To build something, or to have said why not. -/
 abbrev B := OptionT (StateM Building)
 
 namespace B
@@ -203,7 +184,6 @@ def orLost (x : B Data) : B Data := do
   | some x => return x
   | none => losing; return .lost
 
-/-- Each part by itself, without those that something is wrong with. -/
 def parts {α β : Type} (f : α → B β) (xs : List α) : B (List β) := do
   let ys ← xs.mapM fun x => attempt (f x)
   if ys.any (·.isNone) then losing
@@ -211,7 +191,6 @@ def parts {α β : Type} (f : α → B β) (xs : List α) : B (List β) := do
 
 def fresh : B Nat := modifyGet fun s => (s.next, { s with next := s.next + 1 })
 
-/-- The first of so many numbers in a row. -/
 def freshes (n : Nat) : B Nat := modifyGet fun s => (s.next, { s with next := s.next + n })
 
 def ty (at_ : Option Place) (t : MTy) : B Ty := do
@@ -272,7 +251,6 @@ namespace Any
 def data (x : Data) : Any := { shape := .data, val := x }
 def code (r : Rough) : Any := { shape := .data, val := .code r }
 
-/-- As one of this shape, which it is where the types were found right. -/
 def cast (at_ : Option Place) (s : Shape) (x : Any) : B (Val s) :=
   if h : x.shape = s then return h ▸ x.val else B.bug at_ "a function stands where a value is wanted, or the other way round"
 
@@ -285,7 +263,6 @@ def castAll (at_ : Option Place) : (ss : Shapes) → List Any → B (Vals ss)
   | .cons s ss, x :: xs => return (← x.cast at_ s, ← castAll at_ ss xs)
   | _, _ => B.bug at_ "a function is called with another number of arguments"
 
-/-- A function of these types. -/
 def ofFn (at_ : Option Place) (takes : List MTy) (gives : MTy) (f : List Any → B Any) : Any :=
   { shape := .fn (shapesOf takes) (shapeOf gives), val := fun xs => do (← f (list xs)).cast at_ (shapeOf gives) }
 
@@ -307,13 +284,11 @@ def toData (at_ : Option Place) (x : Any) : B Data :=
   | { shape := .data, val } => return val
   | _ => B.say .functionInData at_ functionText
 
-/-- As a term. -/
 def toCode (at_ : Option Place) (x : Any) : B Rough := do
   match ← x.toData at_ with
   | .code r => return r
   | _ => B.say .structureValue at_ partText
 
-/-- With something around it. A function has it around what it gives. -/
 private def wrapVal (f : Rough → Rough) : (s : Shape) → Val s → Val s
   | .data, x => Data.map f x
   | .fn _ gives, g => fun xs => return wrapVal f gives (← g xs)
@@ -327,13 +302,11 @@ private def joinVal (at_ : Option Place) (f : List Rough → Rough) : (s : Shape
     return .code (f (← xs.mapM fun | .code r => return r | _ => B.say .structureValue at_ partText))
   | .fn _ gives, gs => return fun args => do joinVal at_ f gives (← gs.mapM (· args))
 
-/-- One of several, chosen by a term: `f` is given what each would be. -/
 def join (at_ : Option Place) (f : List Rough → Rough) (xs : List Any) : B Any :=
   match xs with
   | [] => B.bug at_ "a case without a clause"
   | x :: rest => return ⟨← joinVal at_ f x.shape (← (x :: rest).mapM (·.cast at_ x.shape))⟩
 
-/-- The body with a name for a value. What is no term, or small, goes in itself. -/
 def named (at_ : Option Place) (t : MTy) (x : Any) (body : Any → B Any) : B Any := do
   match x with
   | { shape := .data, val } => match val with
@@ -350,7 +323,6 @@ def namedAll (at_ : Option Place) : List (MTy × Any) → (List Any → B Any) �
   | [], body => body []
   | (t, x) :: rest, body => named at_ t x fun x => namedAll at_ rest fun xs => body (x :: xs)
 
-/-- The function's body, and the variables it stands under. -/
 def toBody (at_ : Option Place) (takes : List MTy) (f : Any) : B Body := do
   let tys ← every (B.ty at_) takes
   let ns := List.range' (← B.freshes tys.length) tys.length

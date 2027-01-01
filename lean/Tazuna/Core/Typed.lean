@@ -1,11 +1,6 @@
 import Tazuna.Core.Value
 
-/-! Running a typed term on values of its context gives a value of its type. Two keys of a table are
-then never equal, which is what makes a key's row one row. -/
-
 namespace Tazuna.Core
-
-/-! ## What a value of a type looks like -/
 
 theorem has_data {dn : String} {cs : Ctors} {v : Val} (h : Val.Has (.data dn cs) v) :
     ∃ k xs, v = .con k xs ∧ Val.HasCtors cs k xs := by
@@ -32,11 +27,8 @@ theorem hasCtors_lt : ∀ {cs : Ctors} {k : Nat} {xs : List Val}, Val.HasCtors c
       rw [Val.HasCtors] at h
       exact Nat.succ_lt_succ (hasCtors_lt h)
 
-/-! ## Keys -/
-
 mutual
 
-/-- At a type a key may have, `==` finds equal only what is the same value. -/
 theorem eqvAt_iff : ∀ {t : Ty} {a b : Val}, t.simple = true → Val.Has t a → Val.Has t b →
     (Val.eqvAt t a b = true ↔ a = b)
   | .atom a, x, y, _, hx, hy => by
@@ -80,7 +72,6 @@ theorem eqvAt_false_iff {k : Ty} {a b : Val} (hk : k.simple = true) (ha : Val.Ha
     (hb : Val.Has k b) : Val.eqvAt k a b = false ↔ a ≠ b := by
   rw [← Bool.not_eq_true, eqvAt_iff hk ha hb]
 
-/-- The rows of a table: no two of its keys are the same. -/
 structure Rows (k v : Ty) (rows : List (Val × Val)) : Prop where
   simple : k.simple = true
   key : ∀ e, e ∈ rows → Val.Has k e.1
@@ -151,15 +142,12 @@ theorem Rows.insert {k v : Ty} {rows : List (Val × Val)} {key value : Val} (h :
     obtain ⟨e, he, hs⟩ := List.mem_map.1 hm
     exact ((mem_delete h hx).1 he).2 hs
 
-/-- Rows put in one after the other. -/
 theorem Rows.insertAll {k v : Ty} : ∀ (es : List (Val × Val)) {rows : List (Val × Val)},
     (∀ e, e ∈ es → Val.Has k e.1 ∧ Val.Has v e.2) → Rows k v rows →
     Rows k v (es.foldl (fun es e => Table.insert (Val.eqvAt k) e.1 e.2 es) rows)
   | [], _, _, h => h
   | e :: es, _, he, h => Rows.insertAll es (fun x hx => he x (by simp [hx]))
       (h.insert (he e (by simp)).1 (he e (by simp)).2)
-
-/-! ## Pairs -/
 
 theorem has_pair {a b : Ty} {v : Val} (h : Val.Has (.pair a b) v) :
     ∃ x y, v = .con 0 [x, y] ∧ Val.Has a x ∧ Val.Has b y := by
@@ -169,12 +157,10 @@ theorem has_pair {a b : Ty} {v : Val} (h : Val.Has (.pair a b) v) :
   | 0, [], h | 0, [_], h | 0, _ :: _ :: _ :: _, h | _ + 1, _, h =>
     simp [Val.HasCtors, Val.HasFields] at h
 
-/-- The row a pair of a list makes. -/
 def rowOf : Val → Val × Val
   | .con _ [x, y] => (x, y)
   | v => (v, v)
 
-/-- `table.from_list` puts in the rows its pairs make. -/
 theorem fromList_eq {k v : Ty} : ∀ {ps : List Val} {rows : List (Val × Val)},
     (∀ p, p ∈ ps → Val.Has (.pair k v) p) →
     ps.foldl (Table.insertPair (Val.eqvAt k)) rows =
@@ -190,14 +176,10 @@ theorem has_rowOf {k v : Ty} {ps : List Val} (h : ∀ p, p ∈ ps → Val.Has (.
   obtain ⟨x, y, rfl, hxy⟩ := has_pair (h p hp)
   exact hxy
 
-/-! ## Values of a context -/
-
-/-- Each value is one of its type. -/
 def EnvHas : {ts : List Ty} → Env Run ts → Prop
   | [], _ => True
   | t :: _, e => Val.Has t e.1 ∧ EnvHas e.2
 
-/-- Each function gives a value of its type at values of its arguments' types. -/
 def FunsHas : {as : List Arg} → Funs Unit Run as → Prop
   | [], _ => True
   | a :: _, f => (∀ xs : Env Run a.under, EnvHas xs → Val.Has a.ty (f.1 () xs)) ∧ FunsHas f.2
@@ -231,8 +213,6 @@ theorem hasCtors_at : ∀ {cs : Ctors} {k : Nat} {fs : Fields} {xs : List Val}, 
 theorem at?_of_lt : ∀ {cs : Ctors} {k : Nat}, k < cs.count → ∃ fs, cs.at? k = some fs
   | .cons _ fs _, 0, _ => ⟨fs, rfl⟩
   | .cons _ _ r, k + 1, h => at?_of_lt (cs := r) (k := k) (by simpa [Ctors.count] using h)
-
-/-! ## The built-ins -/
 
 variable {k v a b : Ty}
 
@@ -343,8 +323,6 @@ theorem bi_has : ∀ {ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns
   case bagMaxBy => exact has_pick (items_has he.1)
   all_goals simp [Run.bi, Val.Has]
 
-/-! ## Terms -/
-
 theorem run_case {dn : String} {cs : Ctors} {t : Ty} {k : Nat} {xs : List Val} {fs : Fields}
     (h : cs.at? k = some fs) (arms : Arms Run cs t) :
     Domain.case (name := dn) (V := Run) (.con k xs) arms = arms k h (Run.fill fs xs) := by
@@ -356,7 +334,6 @@ theorem run_case {dn : String} {cs : Ctors} {t : Ty} {k : Nat} {xs : List Val} {
 
 mutual
 
-/-- **A typed term gives a value of its type.** -/
 theorem run_has : ∀ {ctx : List Ty} {t : Ty} (x : Term ctx t) {e : Env Run ctx}, EnvHas e →
     Val.Has t (eval x () e)
   | _, _, .var x, _, h => h.lookup x
@@ -404,16 +381,12 @@ theorem lams_has : ∀ {ctx : List Ty} {as : List Arg} (fs : Lams ctx as) {e : E
 
 end
 
-/-! ## Whether a value belongs to a type, computed -/
-
-/-- No two of these are equal. -/
 def apart (k : Ty) : List Val → Bool
   | [] => true
   | x :: xs => xs.all (fun y => !Val.eqvAt k x y) && apart k xs
 
 mutual
 
-/-- A value belongs to a type. -/
 def Val.belongs : Ty → Val → Bool
   | .atom .bool, .b _ | .atom .int, .n _ | .atom .instant, .n _ | .atom .duration, .n _
   | .atom .date, .n _ | .atom .fresh, .n _ | .atom .str, .s _ | .atom .id, .id _ => true

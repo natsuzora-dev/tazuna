@@ -11,7 +11,6 @@ import tazuna/bag
 import tazuna/table.{type Table}
 
 pub type Data {
-  /// How many of each item are left, and who holds what.
   Data(left: Table(Id, Int), orders: Table(Id, List(Line)))
 }
 
@@ -86,8 +85,6 @@ fn amount_of(lines: List(Line), item: Id) -> Int {
   })
 }
 
-// Inputs
-
 fn deliver() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Shop },
@@ -127,8 +124,6 @@ fn order() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn tell_reserved() -> Output(Data, Event) {
   tazuna.send(
     to: topics.reservations(),
@@ -144,8 +139,6 @@ fn tell_reserved() -> Output(Data, Event) {
     promises: [],
   )
 }
-
-// Always
 
 fn never_less_than_nothing() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
@@ -204,7 +197,6 @@ fn left_is_what_came_less_what_went() -> Rule(fn(Data, OwnPast(Event)) -> Bool) 
   })
 }
 
-/// Of each item of an order, the messages have as many as its lines.
 fn what_is_told_adds_up() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(_data, own: OwnPast(Event)) {
     let told = tazuna.history(own.shared, topics.reservations())

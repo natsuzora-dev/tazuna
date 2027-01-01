@@ -52,7 +52,6 @@ relay({eol, Line}, {Lines, Partial}) ->
     io:put_chars([Partial, Line, $\n]),
     {Lines + 1, []}.
 
-%% Runs Path with Args and returns its exit status and what it printed on standard output.
 capture(Path, Args) ->
     case run(Path, Args, [], fun(Data, Out) -> [Out, Data] end, []) of
         {ok, {Status, Out}} ->
@@ -113,7 +112,6 @@ gleam_build() ->
 exit(Code) ->
     erlang:halt(Code).
 
-%% Runs F, turning an exception it raises into an error that names it, on one line.
 guard(F) ->
     try {ok, F()}
     catch
@@ -130,7 +128,6 @@ system_name() ->
            end,
     unicode:characters_to_binary([atom_to_binary(Os), "/", hd(string:split(Arch, "-"))]).
 
-%% This package's version, from the application file Gleam writes from gleam.toml.
 version() ->
     Loaded = case application:load(tazuna) of
         ok -> ok;

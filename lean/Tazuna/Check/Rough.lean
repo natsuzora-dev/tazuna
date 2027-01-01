@@ -1,9 +1,9 @@
 import Tazuna.Core.Write
 import Tazuna.Check.Finding
 
-/-! A term before it is checked: its variables have numbers of their own, and it may hold what `Core` has
-no form for, as long as that goes away before the end. `Rough.term` makes a `Term` of it or says why
-there is none, so nothing here has to be believed. -/
+/-! A term before it is checked: its variables have numbers of their own, and it may hold what `Core` has no form for,
+as long as that goes away before the end. `Rough.term` makes a `Term` of it or says why there is none, so nothing here
+has to be believed. -/
 
 namespace Tazuna.Check
 
@@ -15,7 +15,6 @@ structure SomeBi where
   {out : Ty}
   bi : Bi ins fns out
 
-/-- The forms that write a list out. -/
 inductive OfList where
   | nil (a : Ty)
   | cons (a : Ty)
@@ -27,8 +26,8 @@ def SomeBi.ofList (b : SomeBi) : Option OfList := match b with
   | ⟨.listMap a b⟩ => some (.map a b)
   | _ => none
 
-/-- One number names one variable. It may be bound in two places beside one another, never within itself, or what
-stands in for a name would be taken for another: so a copy is made with `renamed`, and `term` refuses what is not so. -/
+/-- One number names one variable. It may be bound in two places beside one another, never within itself, or what stands
+in for a name would be taken for another: so a copy is made with `renamed`, and `term` refuses what is not so. -/
 inductive Rough where
   | var (n : Nat)
   | int (n : Int)
@@ -39,23 +38,20 @@ inductive Rough where
   | case (name : String) (cs : Ctors) (of : Rough) (arms : List (List Nat × Rough))
   | ite (c a b : Rough)
   | let_ (n : Nat) (t : Ty) (e body : Rough)
-  -- What must go away
-  /-- `new_id`, before its label is seen to be a text. `fresh` is what the step makes ids from. -/
+  -- `Core` has no form for these, so they must go away.
   | newId (at_ : Option Place) (fresh label : Rough)
-  /-- A field that not every constructor has: `by_` says for which it is the how manieth. The value must be
-  known to be of one of these where this stands. -/
+  /-- A field that not every constructor has: `by_` gives for each constructor that has it the field's place. The value
+  must be known to be of one of these where this stands. -/
   | field (at_ : Option Place) (label : String) (by_ : List (Nat × Nat)) (of : Rough)
-  /-- In the body the variable is of constructor `k`, and these are its fields, as far as they have a name there. -/
+  /-- In `body` the variable `n` is of constructor `k`, and these are its fields, as far as they have a name there. -/
   | known (n k : Nat) (fields : List (Option Nat)) (body : Rough)
-  /-- Where the author wrote this list. -/
   | here (at_ : Option Place) (list : Rough)
-  -- Lists that are only good for what looks at each item once
+  -- Lists that are only good for what looks at each item once.
   | append (at_ : Option Place) (a : Ty) (x y : Rough)
   | filter (at_ : Option Place) (a : Ty) (x : Rough) (n : Nat) (p : Rough)
   | flat (at_ : Option Place) (a b : Ty) (x : Rough) (n : Nat) (f : Rough)
   | reverse (at_ : Option Place) (a : Ty) (x : Rough)
 
-/-- What was found, and the term where there is one. -/
 abbrev Found := OptionT (StateM (Array Finding))
 
 def Found.say {α : Type} (kind : FindingKind) (at_ : Option Place) (message : String) : Found α := do
@@ -74,11 +70,9 @@ def or (x y : Rough) : Rough := .ite x (.bool true) y
 def listNil (a : Ty) : Rough := .bi ⟨.listNil a⟩ [] []
 def listCons (a : Ty) (x r : Rough) : Rough := .bi ⟨.listCons a⟩ [x, r] []
 
-/-- Field `k` of a record, whose fields are given fresh numbers from `n`. -/
 def ofRecord (name : String) (cs : Ctors) (count k n : Nat) (x : Rough) : Rough :=
   .case name cs x [((List.range count).map (n + ·), .var (n + k))]
 
-/-- What stands for one value wherever it is written: a variable, or fields of one after one another. -/
 def path : Rough → Option (Nat × List Nat)
   | .var n => some (n, [])
   | .case _ (.cons _ _ .nil) of [(ns, .var n)] => match ns.idxOf? n with
@@ -86,12 +80,10 @@ def path : Rough → Option (Nat × List Nat)
     | none => none
   | _ => none
 
-/-- So little that it may be written twice. -/
 def small (r : Rough) : Bool := match r with
   | .int _ | .bool _ | .str _ | .con _ _ _ [] | .bi ⟨.listNil _⟩ _ _ => true
   | _ => r.path.isSome
 
-/-- What a term gives, past the names in front of it. -/
 def gives : Rough → Rough
   | .let_ _ _ _ x | .here _ x | .known _ _ _ x => gives x
   | x => x
@@ -116,9 +108,6 @@ def looseArm : List (List Nat × Rough) → Bool
 
 end
 
-/-! ### New numbers -/
-
-/-- The next free number. -/
 abbrev Fresh := StateM Nat
 
 abbrev Names := Std.HashMap Nat Nat
@@ -127,14 +116,12 @@ def Names.of (s : Names) (n : Nat) : Nat := (s[n]?).elim n id
 
 def freshNat : Fresh Nat := modifyGet fun n => (n, n + 1)
 
-/-- With a new number for each of these. -/
 def Names.bind (s : Names) (ns : List Nat) : Fresh (Names × List Nat) := do
   let news ← ns.mapM fun _ => freshNat
   return (s.insertMany (ns.zip news), news)
 
 mutual
 
-/-- The same with a new number for each name that is bound in it; the others are called as `s` says. -/
 def renamed (s : Names) : Rough → Fresh Rough
   | .var n => return .var (s.of n)
   | .int n => return .int n
@@ -172,8 +159,6 @@ def renamedArms (s : Names) : List (List Nat × Rough) → Fresh (List (List Nat
 
 end
 
-/-! ### What looks at each item of a list -/
-
 inductive Look where
   | any | all | sum
 
@@ -198,7 +183,6 @@ end Look
 
 mutual
 
-/-- Whether `q` is true of any item, or of all, or what it sums to. `n` is the item in `q`. -/
 def look (l : Look) (a : Ty) (n : Nat) (q : Rough) : Rough → Rough
   | .append _ _ x y => l.both (look l a n q x) (look l a n q y)
   | .filter _ _ x m p => look l a m (.ite p (.let_ n a (.var m) q) l.none_) x
@@ -223,7 +207,6 @@ end
 
 mutual
 
-/-- The bag of a list's items, where there is one. -/
 def toBag (a : Ty) : Rough → Option Rough
   | .append _ _ x y => return .bi ⟨.bagAppend a⟩ [← toBag a x, ← toBag a y] []
   | .filter _ _ x n p => return .bi ⟨.bagFilter a⟩ [← toBag a x] [([n], p)]
@@ -245,20 +228,18 @@ def toBagArm (a : Ty) : List (List Nat × Rough) → Option (List (List Nat × R
 
 end
 
-/-! ## Tidying: what is known is put to use, and what is small is written where it is used -/
+/-! What is known is put to use, and what is small is written where it is used. -/
 
 structure Seen where
-  /-- variables that go away -/
+  /-- what stands in for a variable that goes away -/
   is : Std.HashMap Nat Rough := {}
   /-- the constructor of a value, by its path, with those of its fields that have a name -/
   known : Std.HashMap (Nat × List Nat) (Nat × List (Option Rough)) := {}
 
-/-- To be written in one more place. -/
 private def again (r : Rough) : Fresh Rough := if r.loose then r.renamed {} else return r
 
 mutual
 
-/-- With `n` for `e`, which is tidy. -/
 private def Seen.bind (s : Seen) (n : Nat) (t : Ty) (e : Rough) (go : Seen → Fresh Rough) : Fresh Rough := do
   if e.bare.small then go { s with is := s.is.insert n e }
   else if e.loose then go { s with is := s.is.insert n e }
@@ -271,7 +252,6 @@ private def Seen.bind (s : Seen) (n : Nat) (t : Ty) (e : Rough) (go : Seen → F
     | _ => return .let_ n t e (← go s)
 termination_by sizeOf e
 
-/-- Each field with a name, so that what reads the field of this variant finds it. -/
 private def Seen.bindFields (s : Seen) (tys : List Ty) (args : List Rough) (go : Seen → List Rough → Fresh Rough) :
     Fresh Rough := do
   match tys, args with
@@ -289,7 +269,6 @@ private def Seen.binds (s : Seen) : List (Nat × Ty × Rough) → (Seen → Fres
   | [], go => go s
   | (n, t, e) :: rest, go => s.bind n t e fun s => s.binds rest go
 
-/-- The names in front of a term, and the rest. -/
 private def peel : Rough → (Rough → Rough) × Rough
   | .let_ n t e x => let (f, y) := peel x; (fun r => .let_ n t e (f r), y)
   | .here _ x => peel x
@@ -297,7 +276,7 @@ private def peel : Rough → (Rough → Rough) × Rough
 
 private def ofBi (b : SomeBi) (args : List Rough) (fs : List (List Nat × Rough)) : Fresh Rough := do
   match b, args, fs with
-  -- the rest of a list keeps its place, which a finding may need
+  -- The rest of a list keeps its place, which a finding may need.
   | ⟨.listCons a⟩, [x, r], _ => return listCons a x.bare r
   | _, _, _ =>
     let args := args.map bare
@@ -384,7 +363,6 @@ def tidyArms (s : Seen) : List (List Nat × Rough) → Fresh (List (List Nat × 
   | (ns, x) :: xs => return (ns, ← tidy s x) :: (← tidyArms s xs)
 termination_by rs => (sizeOf rs, 0)
 
-/-- Each arm, where the value at this path is of its constructor. -/
 def tidyKnown (s : Seen) (at_ : Option (Nat × List Nat)) (k : Nat) :
     List (List Nat × Rough) → Fresh (List (List Nat × Rough))
   | [] => return []
@@ -393,7 +371,6 @@ def tidyKnown (s : Seen) (at_ : Option (Nat × List Nat)) (k : Nat) :
     return (ns, ← tidy inside x) :: (← tidyKnown s at_ (k + 1) xs)
 termination_by rs => (sizeOf rs, 0)
 
-/-- Arm `k` alone, with these for its fields. -/
 def tidyArm (s : Seen) (tys : List Ty) (args : List Rough) : Nat → List (List Nat × Rough) → Fresh Rough
   | _, [] => return default
   | 0, (ns, x) :: _ => s.binds (ns.zip (tys.zip args)) fun s => tidy s x
@@ -402,14 +379,11 @@ termination_by _ rs => (sizeOf rs, 0)
 
 end
 
-/-! ### Names that nothing uses -/
-
-/-- The variables used so far. -/
 abbrev Used := StateM (Std.HashSet Nat)
 
 mutual
 
-/-- From the end to the front, so that a name is known to be used before it is looked at. -/
+/-- From the end to the front, so that it is known whether a name is used before its `let` is looked at. -/
 def prune : Rough → Used Rough
   | .var n => do modify (·.insert n); return .var n
   | .int n => return .int n
@@ -441,10 +415,7 @@ def pruneArms : List (List Nat × Rough) → Used (List (List Nat × Rough))
 
 end
 
-/-- The variables of a term, bound ones among them. -/
 def vars (r : Rough) : Std.HashSet Nat := ((prune r).run {}).2
-
-/-! ## Checking -/
 
 def bug {α : Type} (what : String) : Found α :=
   .say .bug none s!"tazuna could not write this spec down: {what}. This is a fault of tazuna; please report it."
@@ -457,12 +428,10 @@ def looseText (toBag : Bool) : String :=
   s!"A list made this way can only be looked at in the same function, with `list.any`, `list.all`, `list.length` or a \
     sum{orBag}. It cannot be kept or compared: how long it is and in which order shows only when it runs. {instead}"
 
-/-- The variable with this number. -/
 private def varOf (n : Nat) : List Nat → (tys : List Ty) → Option ((t : Ty) × Var tys t)
   | m :: ns, t :: tys => if m == n then some ⟨t, .here⟩ else (varOf n ns tys).map fun v => ⟨v.1, .there v.2⟩
   | _, _ => none
 
-/-- With these bound too. -/
 def under (ns ids : List Nat) : Found (List Nat) :=
   match ns.find? ids.contains with
   | some n => bug s!"variable {n} is bound within itself"
@@ -473,7 +442,6 @@ private def as (tys : List Ty) (t : Ty) : (u : Ty) × Term tys u → Found (Term
 
 mutual
 
-/-- The term with its type. `ids` are the numbers of the variables whose types are `tys`. -/
 def term (ids : List Nat) (tys : List Ty) : Rough → Found ((t : Ty) × Term tys t)
   | .var n => match varOf n ids tys with
     | some v => return ⟨v.1, .var v.2⟩
@@ -540,7 +508,6 @@ def lams (ids : List Nat) (tys : List Ty) : List (List Nat × Rough) → (as : L
 
 end
 
-/-- Tidied, with the numbers from `next` on still free. -/
 def clean (r : Rough) : Fresh Rough := return ((prune (← tidy {} (← r.renamed {}))).run {}).1
 
 def termAs (ids : List Nat) (tys : List Ty) (r : Rough) (t : Ty) : Found (Term tys t) := do

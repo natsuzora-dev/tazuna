@@ -1,5 +1,3 @@
-//// What the corpus takes from another module.
-
 import gleam/list
 
 pub const limit: Int = 7

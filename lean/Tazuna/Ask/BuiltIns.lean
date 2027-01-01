@@ -1,21 +1,15 @@
 import Tazuna.Ask.Tables
 
-/-! Each form and each built-in, asked, stands for what it gives when run. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World} {a b k v : Ty}
 
-/-! ## Values of a context -/
-
-/-- Each shape stands for its value. -/
 def EnvRel (I : Interp) (w : World) : {ts : List Ty} → Env Run ts → Env Shape ts → Prop
   | [], _, _ => True
   | t :: _, e, s => Rel I t w e.1 s.1 ∧ EnvRel I w e.2 s.2
 
-/-- Each function asked, at whatever place it is read, stands for the function run. -/
 def FunsRel (I : Interp) (w : World) : {as : List Arg} → Funs Unit Run as → Funs Nat Shape as →
     Prop
   | [], _, _ => True
@@ -49,8 +43,6 @@ theorem envRel_ofFields : ∀ {fs : Fields} {xs : List Val} {ys : FieldShapes fs
   | .cons _ _ _, _ :: _, .cons _ _, h => ⟨h.1, envRel_ofFields h.2⟩
   | .cons _ _ _, [], .cons _ _, h => h.elim
 
-/-! ## `case` -/
-
 theorem picks_arms {t : Ty} {P : Shape t → Prop} : ∀ {cs : Ctors} {i : Nat} {xs : List Val}
     {es : Entries cs} {arms : Arms Shape cs t} {fs : Fields} (h : cs.at? i = some fs),
     RelEntries I cs w i xs es →
@@ -76,8 +68,6 @@ theorem rel_withPair {t : Ty} {x y u : Val} {p : Shape (.pair k v)}
     Rel I t w u (withPair f p) :=
   rel_case (i := 0) (fs := .cons none k (.cons none v .nil)) hu
     (by simpa only [Val.Has] using hp) rfl hr fun ys h => hf ys.1 ys.2.1 h.1 h.2.1
-
-/-! ## Lists -/
 
 theorem rel_onParts {t : Ty} {u : Val} {xs : List Val} {s : Shape (.list a)} {f : Parts a → Shape t}
     (hu : Val.Has t u) (h : RelList I (Rel I a) w xs s)
@@ -137,8 +127,6 @@ theorem rel_table {rows : List (Val × Val)} {has : Nat → Exp → Exp} {at_ : 
 
 theorem rel_bag {xs : List Val} {ps : Parts a} (h : RelParts I (Rel I a) w xs ps) :
     Rel I (.bag a) w (.bag xs) (.bag ps) := ⟨_, rfl, h⟩
-
-/-! ## `table.from_list` -/
 
 theorem rel_insertAll (hk : k.simple = true) : ∀ {ps : List Val} {is : Items (.pair k v)}
     {rows : List (Val × Val)} {acc : Shape (.table k v)},
@@ -248,9 +236,6 @@ theorem rel_lastPairs (hk : k.simple = true) {ps : List Val} {len : Exp}
       rw [he] at hrel hpv ⊢
       exact rel_withPair hv hpv hrel fun _ _ _ h => h
 
-/-! ## The built-ins -/
-
-/-- The atoms a whole number stands for. -/
 def Num (a : Atom) : Prop := a = .int ∨ a = .instant ∨ a = .duration ∨ a = .date ∨ a = .fresh
 
 theorem Rel.num {a : Atom} {u : Val} {s : Shape (.atom a)} (ha : Num a) (hu : Val.Has (.atom a) u)
@@ -373,7 +358,6 @@ private theorem says_row (hk : k.simple = true) {f : Funs Unit Run [⟨[k, v], .
   fun e he hv => (gives_row hk hr h _ _ e (w.le_bind _) he (den_bnd _ _) hv).tf
     (hf.1 _ ⟨hr.key e he, hr.value e he, trivial⟩)
 
-/-- **Every built-in asked stands for the built-in run.** -/
 theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     (b : Bi ins fns out) {e : Env Run ins} {s : Env Shape ins} {f : Funs Unit Run fns}
     {g : Funs Nat Shape fns}, EnvHas e → EnvRel I w e s → FunsHas f → FunsRel I w f g →

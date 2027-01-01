@@ -2,16 +2,10 @@ import Tazuna.Ask.Den
 import Tazuna.Ask.Sound
 import Std.Data.String.ToNat
 
-/-! A value of a type is, to the solver, a value of the type's sort. And two types have two texts, so
-what is kept under a type's text is kept for that type alone. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-! ## One text for one type -/
-
-/-- Text that says where it ends. -/
 private theorem digits_inj : ∀ {xs ys : List Char} {r s : List Char},
     (∀ c, c ∈ xs → c ≠ ':') → (∀ c, c ∈ ys → c ≠ ':') → xs ++ ':' :: r = ys ++ ':' :: s →
     xs = ys ∧ r = s
@@ -116,11 +110,8 @@ theorem Fields.key_app : ∀ {t u : Fields} {r s : List Char},
 
 end
 
-/-- **Two types with one text are one type.** -/
 theorem Ty.key_inj {t u : Ty} (h : t.key = u.key) : t = u :=
   (Ty.key_app (r := []) (s := []) (by rw [h])).1
-
-/-! ## The sort of a value -/
 
 theorem altsOf_at : ∀ {cs : Ctors} {k : Nat} {fs : Fields}, cs.at? k = some fs →
     (altsOf cs).at? k = some (fieldSrts fs)
@@ -131,7 +122,6 @@ theorem altsOf_at : ∀ {cs : Ctors} {k : Nat} {fs : Fields}, cs.at? k = some fs
 
 mutual
 
-/-- What a value of a type is to the solver belongs to the type's sort. -/
 theorem toSVal_has : ∀ {t : Ty} {v : Val}, t.simple = true → Val.Has t v →
     (toSVal t v).Has (srtOf t)
   | .atom a, v, _, h => by

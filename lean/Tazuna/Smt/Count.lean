@@ -1,7 +1,7 @@
 import Tazuna.Smt.Pick
 
-/-! The indexes from zero up to a number are as many as it says. A list has a length, which is a number,
-and its indexes, which are values: this is what one says of the other. -/
+/-! The indexes from zero up to a number are as many as it says. A list has a length, which is a number, and its
+indexes, which are values: this is what one says of the other. -/
 
 namespace Tazuna.Smt
 
@@ -35,7 +35,6 @@ namespace Work
 private def indexTm (hi : Nat) : Tm :=
   .op2 .and (.op2 .le (.int 0) (.bnd 0 .int)) (.op2 .lt (.bnd 0 .int) (.part hi))
 
-/-- The sum of one over the indexes a condition holds for. -/
 private def ones {G : Graph} {e : Tm} (c : Put1 G fun I => e.worth (G.worth I)) :
     Put1 G fun I ρ => .num (sumOver (fun v => v.Has .int ∧
       (e.worth (G.worth I) (ρ.set 0 v)).toBool = true) fun _ => 1) :=
@@ -59,11 +58,9 @@ private theorem indexTm_worth {W : Work} {hi : Nat} {I : Interp} {ρ : Asn} {n :
     · simp [hv]
   rw [this, count_indexes]
 
-/-- Part `s` is what part `hi` is, and zero where that is less. -/
 private def equalTm (s hi : Nat) : Tm :=
   .op2 .eq (.part s) (.op3 .ite (.op2 .le (.int 0) (.part hi)) (.part hi) (.int 0))
 
-/-- The indexes up to a part are as many as it says. -/
 def countPick (W : Work) (hi : Nat) : Option (Fact W.graph) :=
   if h : W.closed hi ∧ (W.infos.look hi).srt = some .int then
     let s := ones (W.graph.tm (indexTm hi) (by

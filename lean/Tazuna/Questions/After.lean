@@ -1,12 +1,7 @@
 import Tazuna.Questions.Facts
 
-/-! What the terms of an act give is what the meaning gives after it. -/
-
 namespace Tazuna.Core
 
-/-! ## How many items there are at the most -/
-
-/-- How many items a list or a bag has. -/
 def Val.count : Val → Nat
   | .lst xs | .bag xs => xs.length
   | _ => 0
@@ -14,7 +9,6 @@ def Val.count : Val → Nat
 private theorem count_elems (v : Val) : v.elems.length ≤ v.count := by cases v <;> simp [Val.elems, Val.count]
 theorem count_items (v : Val) : v.items.length ≤ v.count := by cases v <;> simp [Val.items, Val.count]
 
-/-- Each argument has no more items than its text shows. -/
 def AtMost : (ts : List Ty) → List (Option Nat) → Env Run ts → Prop
   | _ :: ts, o :: os, e => (∀ n, o = some n → Val.count e.1 ≤ n) ∧ AtMost ts os e.2
   | _, _, _ => True
@@ -105,8 +99,6 @@ theorem most_arm : ∀ {ctx : List Ty} {cs : Ctors} {t : Ty} (bs : Branches ctx 
 
 end
 
-/-! ## What equals a key is that key -/
-
 mutual
 
 theorem eq_of_eqvAt : ∀ {t : Ty} {a b : Val}, t.simple = true → Val.Has t b → Val.eqvAt t a b = true → a = b
@@ -162,9 +154,6 @@ private theorem flatMap_congr {α β : Type} {f g : α → List β} : ∀ {l : L
   | x :: l, h => by
       rw [List.flatMap_cons, List.flatMap_cons, h x (by simp), flatMap_congr fun y hy => h y (by simp [hy])]
 
-/-! ## Messages that leave now -/
-
-/-- What a past shows of an entry. -/
 abbrev Entry.shown (a : Entry ts) : ts.One × Timed := (a.topic, a.toTimed)
 
 theorem asPast_eq (l : List (Entry ts)) : asPast l = .con 0 ((List.finRange ts.length).map fun t =>
@@ -172,7 +161,6 @@ theorem asPast_eq (l : List (Entry ts)) : asPast l = .con 0 ((List.finRange ts.l
   refine congrArg (Val.con 0) (List.map_congr_left fun t _ => congrArg Val.bag ?_)
   rw [List.filter_map, List.map_map]; rfl
 
-/-- The messages of these sources, each as it is sent now. -/
 def stamped (now : Int) (ms : List (ts.One × Val)) : List (ts.One × Timed) := ms.map fun (t, m) => (t, ⟨m, now⟩)
 
 theorem leaving_shown (sh : Shared ts) (ms : List (ts.One × Val)) :
@@ -182,7 +170,6 @@ theorem leaving_shown (sh : Shared ts) (ms : List (ts.One × Val)) :
   conv => rhs; rw [← List.zipIdx_map_fst 0 ms, List.map_map]
   rfl
 
-/-- What a source says, by topic. -/
 def Source.vals (x : Source ts ctx) (e : Env Run ctx) : List (ts.One × Val) :=
   (run x.messages e).items.map (x.topic, ·)
 
@@ -222,7 +209,6 @@ private theorem on_items {now : Term ctx .instant} {n : Int} (hn : run now e = .
       obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hy
       simpa using h
 
-/-- The past with the messages of these sources in it. -/
 theorem run_andNow {past : Term ctx (.past ts)} {l l' : List (Entry ts)} (hp : run past e = asPast l)
     {now : Term ctx .instant} {n : Int} (hn : run now e = .n n) {xs : List (Source ts ctx)}
     (h : l'.map Entry.shown = stamped n (xs.flatMap (·.vals e)) ++ l.map Entry.shown) :
@@ -236,11 +222,8 @@ theorem run_andNow {past : Term ctx (.past ts)} {l l' : List (Entry ts)} (hp : r
   congr 2
   rw [List.filter_map, List.map_map]; rfl
 
-/-! ## An act -/
-
 variable {s : Service ts}
 
-/-- What the terms of an act stand for: the state before it, what arrived, and the events. -/
 structure Did.Means (d : Did s ctx) (e : Env Run ctx) (v : View ts) (a : Act s) : Prop where
   st : run d.st e = v.value
   clock : d.clock.At e v.toShared
@@ -337,7 +320,6 @@ theorem Did.Means.heard (h : d.Means e v a) (known : ∀ k, v.heard.contains k =
   | command => simp only [harr]; exact was
   | timer => simp only [harr]; exact was
 
-/-- **What the rules of the service are given after the act.** -/
 theorem Did.Means.nextOwn (h : d.Means e v a) (known : ∀ k, v.heard.contains k = true → k.2.1 < v.step)
     (can : a.can v = true) (fits : Fits s v) : run d.nextOwn e = (after v (.own a)).ownPast := by
   have hev : ∀ es : List (Term ctx s.event), run (es.foldr (fun x acc => Term.op (.bagInsert (.timed s.event))
@@ -354,9 +336,6 @@ theorem Did.Means.nextOwn (h : d.Means e v a) (known : ∀ k, v.heard.contains k
   change _ = Val.con 0 [_, _, .bag ((((a.outcome v).events.map fun x => Timed.mk x v.now) ++ v.events).map _)]
   rw [← h.events, List.map_append, List.map_map, List.map_map]; rfl
 
-/-! ## The goals -/
-
-/-- What the terms of a finished act stand for. -/
 structure Done.Means (d : Done s ctx) (e : Env Run ctx) (v : View ts) (a : Act s) : Prop extends d.toDid.Means e v a where
   data : run d.data e = (a.own v).data
   own : run d.own e = (after v (.own a)).ownPast
@@ -387,7 +366,6 @@ theorem Done.Means.always {d : Done s ctx} (h : d.Means e v a) {r : Rule [s.data
   refine is_app.trans (iff_of_eq (congrArg (fun x => (run r.holds x).toBool = true) ?_))
   exact congr (congrArg _ h.data) (congrArg (·, ()) h.own)
 
-/-- Taking one out of what leaves. -/
 private theorem leaving_split {sh : Shared ts} {ms : List (ts.One × Val)} {x : Entry ts} (h : x ∈ sh.leaving ms) :
     ∃ A B, ms = A ++ (x.topic, x.message) :: B ∧
       ((sh.leaving ms).filter fun o => o.step ≤ x.step && o.key != x.key).map Entry.shown = stamped sh.now (A ++ B) := by
@@ -443,7 +421,6 @@ private theorem flatMap_split {α β : Type} {f : α → List β} {x : β} : ∀
           obtain ⟨rfl, rfl⟩ := hz
           exact ⟨[], y, S, A, zs, rfl, hy, rfl, rfl⟩
 
-/-- What the outputs say of these events, by value. -/
 def saidBy (s : Service ts) (events : List Val) : List (ts.One × List Val) :=
   events.flatMap fun x => s.outputs.map fun (o : Output ts s.event) => (o.topic, (run o.messages (x, ())).items)
 
@@ -479,7 +456,6 @@ private theorem few_source {y : Source ts ctx} (typed : EnvHas e) (mem : y ∈ d
 private theorem bag_of_has {a : Ty} {v : Val} (h : Val.Has (.bag a) v) : v = .bag v.items := by
   cases v <;> simp [Val.Has] at h; rfl
 
-/-- One message, and those before and after it of the same event and output. -/
 structure Single (t : ts.One) (r : Rule [ts.message t, .instant, .past ts]) (v : View ts) (a : Act s)
     (x : Entry ts) where
   one : Val
@@ -493,7 +469,6 @@ structure Single (t : ts.One) (r : Rule [ts.message t, .instant, .past ts]) (v :
     (d.promise r split).Is e →
       holds r.holds (x.message, .n x.time, asPast (x.before (Meaning.after v (.own a)).sent), ()) = true
 
-/-- **A promise is asked of each message that leaves**, judged by all but itself. -/
 theorem promise_single {t : ts.One} {r : Rule [ts.message t, .instant, .past ts]} {x : Entry ts}
     (hx : x ∈ v.toShared.leaving (a.says v)) (ht : x.topic = t) (fits : ∀ y, y ∈ v.sent → y.step < v.step) :
     Nonempty (Single t r v a x) := by
@@ -598,8 +573,6 @@ theorem promise_single {t : ts.One} {r : Rule [ts.message t, .instant, .past ts]
         simp [Source.vals, h1, h2, Val.items])
       exact (congrArg (fun q => (run r.holds q).toBool = true)
         (congr (congrArg _ h0) (congr (congrArg _ hnow) (congrArg (·, ()) hw)))).mp one
-
-/-! ## Time goes on after a firing -/
 
 private theorem get_mem {k w : Ty} {key val : Val} : ∀ {rows : List (Val × Val)}, k.simple = true →
     (∀ x, x ∈ rows → Val.Has k x.1) → Table.get (Val.eqvAt k) key rows = some val → (key, val) ∈ rows

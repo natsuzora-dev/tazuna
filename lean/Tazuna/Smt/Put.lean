@@ -1,14 +1,10 @@
 import Tazuna.Smt.Info
 
-/-! Parts put into a graph: a term over parts that are there, and what a binder says at one value. -/
-
 namespace Tazuna.Smt
 
-/-- What each of these parts says. -/
 noncomputable def Graph.worths (G : Graph) (is : List Nat) (I : Interp) (ρ : Asn) : List SVal :=
   is.map fun i => G.worth I i ρ
 
-/-- A graph that holds these parts too, each worth what `w` says. -/
 structure Put (G : Graph) (w : Interp → Asn → List SVal) where
   graph : Graph
   ext : G.Ext graph
@@ -16,7 +12,6 @@ structure Put (G : Graph) (w : Interp → Asn → List SVal) where
   lt : ∀ i, i ∈ places → i < graph.size
   worth : ∀ I ρ, graph.worths places I ρ = w I ρ
 
-/-- The same for one part. -/
 structure Put1 (G : Graph) (w : Interp → Worth) where
   graph : Graph
   ext : G.Ext graph
@@ -25,8 +20,6 @@ structure Put1 (G : Graph) (w : Interp → Worth) where
   worth : ∀ I ρ, graph.worth I place ρ = w I ρ
 
 variable {G : Graph}
-
-/-! ## A term over parts -/
 
 inductive Tm where
   | part (i : Nat)
@@ -39,7 +32,6 @@ inductive Tm where
 
 namespace Tm
 
-/-- Every part it names is there. -/
 def fits (n : Nat) : Tm → Bool
   | part i => i < n
   | int _ | bnd .. => true
@@ -91,13 +83,11 @@ theorem Ext.le {H : Graph} (h : G.Ext H) : G.size ≤ H.size := by
 theorem Ext.tm {H : Graph} {I : Interp} (h : G.Ext H) {e : Tm} (he : e.fits G.size = true) :
     e.worth (H.worth I) = e.worth (G.worth I) := Tm.worth_congr (fun _ hi => h.worth hi) he
 
-/-- One node over parts that are there. -/
 def put (G : Graph) (n : Node) (h : ∀ j, j ∈ n.kids → j < G.size) :
     Put1 G fun I => n.worth I (G.worth I) :=
   let a := G.add n h
   ⟨a.graph, a.ext, a.at_, a.lt, fun _ ρ => congrFun (a.worth h) ρ⟩
 
-/-- A term put into the graph. -/
 def tm (G : Graph) : (e : Tm) → e.fits G.size = true → Put1 G fun I => e.worth (G.worth I)
   | .part i, h => ⟨G, .refl G, i, by simpa [Tm.fits] using h, fun _ _ => rfl⟩
   | .int n, _ => G.put (.int n) (by simp [Node.kids])
@@ -134,13 +124,10 @@ def tm (G : Graph) : (e : Tm) → e.fits G.size = true → Put1 G fun I => e.wor
 
 end Graph
 
-/-! ## A binder at one value
+/-! The variable of level `l` becomes the part `t`, and the binders inside, which are of deeper levels, move to stand
+from level `b` on. Those further out than both stay. A part that reads no variable is what it was, so it is not looked
+into; every other is put in once. -/
 
-The variable of level `l` becomes the part `t`, and the binders inside, which are of deeper levels,
-move to stand from level `b` on. Those further out than both stay. A part that reads no variable is what it was, so it is not
-looked into; every other is put in once. -/
-
-/-- What the variables of the parts that are looked into hold, given what those of the new ones do. -/
 def lift (l b : Nat) (v : SVal) (ρ : Asn) : Asn := fun m =>
   if m = l then v else if l < m then ρ (m - (l + 1) + b) else if m < b then ρ m else default
 
@@ -160,7 +147,6 @@ theorem lift_set {l b k : Nat} {v u : SVal} {ρ : Asn} (h : l < k) :
         · rw [ite_eq_right (by omega)]
         · rfl
 
-/-- What is put in so far, and what each new part says. -/
 structure Memo (G : Graph) (l b t : Nat) where
   graph : Graph
   ext : G.Ext graph
@@ -170,7 +156,6 @@ structure Memo (G : Graph) (l b t : Nat) where
 
 variable {l b t : Nat}
 
-/-- More put in, with these parts among it. -/
 structure Memo.Step (m : Memo G l b t) (is : List Nat) where
   memo : Memo G l b t
   ext : m.graph.Ext memo.graph
@@ -200,7 +185,6 @@ def each : (is : List Nat) → ((i : Nat) → i ∈ is → (m : Memo G l b t) �
           · exact y.lt j hj, fun I ρ => by
           rw [List.map_cons, List.map_cons, y.said, y.ext.worth x.lt, x.said]⟩
 
-/-- One node more, which is what part `i` becomes. -/
 def note (m : Memo G l b t) (i : Nat) (n : Node) (h : ∀ j, j ∈ n.kids → j < m.graph.size)
     (he : ∀ I ρ, n.worth I (m.graph.worth I) ρ = G.worth I i (lift l b (G.worth I t ρ) ρ)) :
     m.Step1 i :=
@@ -239,7 +223,7 @@ def Step.put {m : Memo G l b t} {is : List Nat} (r : m.Step is) (h : ∀ i, i �
   ⟨r.memo.graph, r.memo.ext, r.places, r.lt, fun I ρ => (r.said I ρ).trans <|
     List.map_congr_left fun i hi => h i hi I ρ⟩
 
-/-- What a part becomes. None where a binder that reads the variable stands no deeper than it. -/
+/-- What a part becomes. `none` where a binder that reads the variable stands no deeper than it. -/
 def go (s : Infos G G.size) (ht : t < G.size)
     (stay : ∀ k, b ≤ k → ∀ I ρ v, G.worth I t (ρ.set k v) = G.worth I t ρ)
     (i : Nat) (m : Memo G l b t) : Option (m.Step1 i) :=
@@ -298,8 +282,6 @@ def go (s : Infos G G.size) (ht : t < G.size)
 
 end Memo
 
-/-! ## A graph with its table -/
-
 structure Work where
   graph : Graph
   infos : Infos graph graph.size
@@ -310,15 +292,12 @@ variable (W : Work)
 
 def onto {H : Graph} (h : W.graph.Ext H) : Work := ⟨H, W.infos.onto h⟩
 
-/-- The same, for many to go on from. -/
-def settled : Work := let W' := W.onto W.graph.ext_settled; ⟨W'.graph, W'.infos.settled⟩
+def asShared : Work := let W' := W.onto W.graph.ext_asShared; ⟨W'.graph, W'.infos.asShared⟩
 
-/-- It is there and reads no variable. -/
 def closed (i : Nat) : Prop := i < W.graph.size ∧ (W.infos.look i).free = []
 
 instance (i : Nat) : Decidable (W.closed i) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- It reads no variable but this one. -/
 def only (l i : Nat) : Prop := i < W.graph.size ∧ ∀ m, m ∈ (W.infos.look i).free → m = l
 
 instance (l i : Nat) : Decidable (W.only l i) := inferInstanceAs (Decidable (_ ∧ _))
@@ -335,7 +314,6 @@ theorem only.any (h : W.only l i) {ρ' : Asn} (hr : ρ l = ρ' l) :
     W.graph.worth I i ρ = W.graph.worth I i ρ' :=
   (W.infos.look_says h.1 I).free _ _ fun m hm => h.2 m hm ▸ hr
 
-/-- It is there and reads variables below `b` only. -/
 def below (b i : Nat) : Prop := i < W.graph.size ∧ ∀ m, m ∈ (W.infos.look i).free → m < b
 
 variable (W) in
@@ -350,8 +328,6 @@ theorem only.lift (h : W.only l i) (v : SVal) :
     W.graph.worth I i (lift l b v ρ) = W.graph.worth I i (ρ.set l v) :=
   h.any (by simp [Smt.lift, Asn.set_self])
 
-/-- These parts with the variable of level `l` as part `t`, which reads variables below `b` only, and
-the others where `lift` has them. -/
 def moved (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I ρ =>
     W.graph.worths is I (Smt.lift l b (W.graph.worth I t ρ) ρ)) :=
   if h : W.below b t then
@@ -359,7 +335,6 @@ def moved (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I �
       ⟨r.memo.graph, r.memo.ext, r.places, r.lt, r.said⟩
   else none
 
-/-- These parts with the variable of level `l` as part `t`, which reads variables below `b` only. -/
 def at_ (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I ρ =>
     W.graph.worths is I (ρ.set l (W.graph.worth I t ρ))) :=
   if h : W.below b t ∧ ∀ i, i ∈ is → W.only l i then
@@ -367,7 +342,6 @@ def at_ (W : Work) (l b t : Nat) (is : List Nat) : Option (Put W.graph fun I ρ 
       r.put fun i hi _ _ => (h.2 i hi).lift _
   else none
 
-/-- One part so. -/
 def at1 (W : Work) (l b t i : Nat) : Option (Put1 W.graph fun I ρ =>
     W.graph.worth I i (ρ.set l (W.graph.worth I t ρ))) :=
   (W.at_ l b t [i]).bind fun r => match h : r.places with

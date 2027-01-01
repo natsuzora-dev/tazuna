@@ -11,8 +11,8 @@ def maxChar : Nat := 0x2FFFF
 
 def inRange (s : String) : Bool := s.toList.all (·.toNat ≤ maxChar)
 
-/-- A text: what a `String` of a spec holds. A literal or an input with a code point above `maxChar`
-is refused where it is read, so what is proved of every text is proved of every text a spec meets. -/
+/-- What a `String` of a spec holds. A literal or an input with a code point above `maxChar` is refused where it is
+read, so what is proved of every text is proved of every text a spec meets. -/
 abbrev Str := { s : String // inRange s = true }
 
 namespace Str
@@ -23,14 +23,12 @@ def append (a b : Str) : Str :=
 
 instance : Append Str := ⟨append⟩
 
-/-- The text of a string, where it is one. -/
 def of? (s : String) : Option Str := if h : inRange s = true then some ⟨s, h⟩ else none
 
 instance : Inhabited Str := ⟨⟨"", rfl⟩⟩
 
 end Str
 
-/-- A literal text. -/
 macro:max "str!" s:str : term => `((⟨$s, by decide⟩ : Str))
 
 /-- `/` truncates toward zero, and dividing by zero gives zero. -/
@@ -50,7 +48,6 @@ theorem mod_zero (a : Int) : mod a 0 = 0 := by simp [mod]
 theorem div_add_mod (a b : Int) (h : b ≠ 0) : b * div a b + mod a b = a := by
   simp [div, mod, h, Int.mul_tdiv_add_tmod]
 
-/-- By a division whose remainder is never negative. -/
 theorem div_eq (a b : Int) :
     div a b = if b = 0 then 0 else if 0 ≤ a then a / b else 0 - (0 - a) / b := by
   unfold div

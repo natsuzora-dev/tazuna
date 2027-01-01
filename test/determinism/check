@@ -16,7 +16,6 @@ launch() {
   TAZUNA_ENGINE="$engine" erl -noshell -pa "$work"/package/build/dev/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" </dev/null
 }
 
-# new <name>: the spec in a package of its own, in whose specs/library the caller then is.
 new() {
   cp -R "$work/package" "$work/$1"
   mkdir -p "$work/$1/src/specs"
@@ -24,31 +23,26 @@ new() {
   cd "$work/$1/src/specs/library"
   perl -0pi -e 's/Ok\(_\) -> Error\(AlreadyOut\)\s*Error\(Nil\) ->/_ ->/' lending.gleam
 }
-# edit <file> <perl>: and there has to be something that it changes.
 edit() {
   cp "$1" "$work/before"
   perl -0pi -e "$2" "$1"
   ! cmp -s "$1" "$work/before" || fail "the edit '$2' changes nothing"
 }
-# said <name>: all that the commands say and leave there.
 said() {
   cd "$work/$1"
   for command in "prove specs/library/spec" "explore specs/library/spec --model small" \
     "generate specs/library/spec --model small"; do
     code=0
-    # shellcheck disable=SC2086 # the words of a command
     launch $command 2>>err || code=$?
     [ $code -le 2 ] || { cat err >&2; echo "$1: $command exited $code" >&2; }
   done >said
 }
-# same <name> <other> <what differs>
 same() {
   [ -s "$work/$1/said" ] && diff "$work/$1/said" "$work/$2/said" && diff -r "$work/$1/examples" "$work/$2/examples" ||
     fail "$3 changes what is said or written"
 }
 
 new plain
-# The types of the service in a module of their own.
 new moved
 perl -0ne 'print "import tazuna.{type Id}\nimport tazuna/instant.{type Instant}\nimport tazuna/table.{type Table}\n";
   print "\n$&" while /^pub type .*?^\}\n/gsm' lending.gleam >kinds.gleam
@@ -82,7 +76,6 @@ cp -R "$work/beside/examples" "$work/beside.others/"
 rm -r "$work"/beside.others/examples/generated/todo.* "$work/beside.others/examples/generated_runs/todo"
 same plain beside.others "a service that has nothing to do with the others"
 
-# The runs of before are looked at first, and one that cannot be read counts as none.
 cp -R "$work/plain" "$work/again"
 for file in "$work"/again/examples/generated/*; do echo '{' >"$file"; done
 (said again)
@@ -92,7 +85,6 @@ same plain again "a file of runs that cannot be read"
 for name in plain again; do sed -i.bak 's/"newRuns":[0-9]*,"steps":[0-9]*,//' "$work/$name/said"; done
 same plain again "what the last run left"
 
-# --only picks lines and changes none.
 keys=$(sed -n 's/.*"kind":"Rule\.[A-Za-z]*","rule":"\([^"]*\)".*/\1/p' "$work/plain/said" | sort -u)
 cd "$work/plain"
 launch explore specs/library/spec --model small >whole 2>/dev/null || :

@@ -1,8 +1,8 @@
 import Tazuna.Change.Sound
 
-/-! A rule that held before a change, judged after it. Only those items of a collection are asked again
-that the change can matter for, and each of them by running the rule's own term. So the answer is that of
-judging the whole rule again (`still_iff`), at a cost that does not grow with what a rule asks of each item.
+/-! A rule that held before a change, judged after it. Only those items of a collection are asked again that the change
+can matter for, and each of them by running the rule's own term. So the answer is that of judging the whole rule again
+(`still_iff`), at a cost that does not grow with what a rule asks of each item.
 
 A rule of another shape is run whole where the change can matter for it. -/
 
@@ -10,7 +10,6 @@ namespace Tazuna.Core
 
 mutual
 
-/-- Whether the two are one and the same value. -/
 def Val.same : Val → Val → Bool
   | .b a, .b c => a == c
   | .n a, .n c => a == c
@@ -60,34 +59,27 @@ namespace Tazuna.Change
 
 open Tazuna.Core
 
-/-- Those of the items that are among `w`. -/
 def Which.pick (w : Which) (items : List Val) : List Val := match w with
   | .oneOf [] => []
   | w => items.filter w.has
 
-/-- The items of a bag that have to be asked again: what was added, and those that the change matters for. -/
 def askedBag (w : Which) (added old : List Val) : List Val := added ++ w.pick old
 
-/-- The same of the rows of a table, a row being the two values in one. -/
 def askedRows (w : Which) (changed new : List (Val × Val)) : List (Val × Val) :=
   new.filter fun r => w.has (.con 0 [r.1, r.2]) || changed.any fun c => Val.same c.1 r.1 && Val.same c.2 r.2
 
-/-- The key and the value of the row that `x` is. -/
 def rowLooks : Look × Look := (.part [(0, 0)], .part [(0, 1)])
 
-/-- What a bag got, where that is known for every `x`. -/
 def gained : Look → Option (List Val)
   | .bag (.oneOf []) added => some added
   | .val _ | .any (.oneOf []) => some []
   | _ => none
 
-/-- The rows of a table that came, went or changed, where that is known for every `x`. -/
 def touchedRows : Look → Option (List (Val × Val))
   | .table (.oneOf []) rows => some rows
   | .val _ | .any (.oneOf []) => some []
   | _ => none
 
-/-- `bag.all`, or `!bag.any` where `want` is `False`. -/
 def stillBag {ctx : List Ty} {a : Ty} (want : Bool) (xs : Term ctx (.bag a)) (f : Term (a :: ctx) .bool)
     (l : Env Looks ctx) (o n : Env Run ctx) (whole : Unit → Bool) : Bool :=
   match gained (eval xs () l) with
@@ -103,18 +95,15 @@ def stillTable {ctx : List Ty} {k v : Ty} (want : Bool) (xs : Term ctx (.table k
         fun r => (run f (r.1, r.2, n)).toBool == want
   | none => whole ()
 
-/-- Nothing that the change did matters. -/
 def quiet {ctx : List Ty} {t : Ty} (r : Term ctx t) (l : Env Looks ctx) : Bool :=
   !(eval r () l).changes.has default
 
-/-- The one term of a list of one. -/
 def one {ctx : List Ty} {t : Ty} : Terms ctx [t] → Term ctx t
   | .cons x .nil => x
 
 def oneFn {ctx : List Ty} {a : Arg} : Lams ctx [a] → Term (a.under ++ ctx) a.ty
   | .cons f .nil => f
 
-/-- A built-in under `!`: that nothing is so of any. -/
 def stillNot {ctx ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns out) (args : Terms ctx ins)
     (fs : Lams ctx fns) (l : Env Looks ctx) (o n : Env Run ctx) (whole : Unit → Bool) : Bool :=
   match b with
@@ -132,7 +121,7 @@ def stillBi {ctx ins : List Ty} {fns : List Arg} {out : Ty} (b : Bi ins fns out)
     | _ => quiet (.bi .not args fs) l || whole ()
   | b => quiet (.bi b args fs) l || whole ()
 
-/-- `False`, written out: `a && b` is a `case` with it. -/
+/-- `a && b` is a `case` with `False` written out. -/
 def isFalse {ctx : List Ty} {t : Ty} : Term ctx t → Bool
   | .bool b => !b
   | _ => false
@@ -164,9 +153,6 @@ def stillArm : {ctx : List Ty} → {cs : Ctors} → {t : Ty} → Branches ctx cs
 
 end
 
-/-! ## It is the answer of the whole rule -/
-
-/-- The looks say what is true whatever `x` is. -/
 def Always {ctx : List Ty} (l : Env Looks ctx) (o n : Env Run ctx) : Prop := ∀ x, EnvIs x l o n
 
 variable {ctx : List Ty} {l : Env Looks ctx} {o n : Env Run ctx}
@@ -321,7 +307,6 @@ theorem stillBi_iff {ins : List Ty} {fns : List Arg} {out : Ty} {b : Bi ins fns 
 
 mutual
 
-/-- **Judging what a change can matter for is judging the rule**, where it held before. -/
 theorem still_iff : ∀ {ctx : List Ty} {t : Ty} (r : Term ctx t) {l : Env Looks ctx} {o n : Env Run ctx},
     Always l o n → (run r o).toBool = true → still r l o n = (run r n).toBool
   | _, _, .ite c a b, l, o, n, h, held => by
@@ -391,11 +376,9 @@ theorem stillArm_iff : ∀ {ctx : List Ty} {cs : Ctors} {t : Ty} (bs : Branches 
 
 end
 
-/-! ## Two values of one type
+/-! What a handler did to the data is not written anywhere, so the data before and after are compared. Both tables keep
+their rows in one order. -/
 
-What a handler did to the data is not written anywhere, so the two are held side by side. -/
-
-/-- The rows in which the two tables differ. Both keep their rows in one order. -/
 def differ : (before after : List (Val × Val)) → List (Val × Val)
   | [], after => after
   | before, [] => before

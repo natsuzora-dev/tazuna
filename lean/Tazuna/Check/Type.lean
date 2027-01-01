@@ -1,25 +1,22 @@
 import Tazuna.Core.Spec
 import Tazuna.Check.Finding
 
-/-! Types while they are being found, and what a type is in `Core` once it is known. -/
-
 namespace Tazuna.Check
 
 open Core
 
-/-- Something that a module defines. What Gleam itself brings is of the module `gleam`. -/
 structure Name where
   module : String
   name : String
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- As an author writes it from another module: `table.get`. -/
-def Name.text (n : Name) : String :=
-  if n.module == "gleam" then n.name else s!"{"/".intercalate ((n.module.splitOn "/").reverse.take 1)}.{n.name}"
+/-- What Gleam itself brings is of the module `gleam`. -/
+def Name.isPrelude (n : Name) : Bool := n.module == "gleam"
 
-/-- A type that may not be known yet. -/
+def Name.text (n : Name) : String :=
+  if n.isPrelude then n.name else s!"{"/".intercalate ((n.module.splitOn "/").reverse.take 1)}.{n.name}"
+
 inductive MTy where
-  /-- one to be found -/
   | hole (n : Nat)
   /-- a name for a type, such as `a` in `List(a)`; `_` is another one each time -/
   | var (name : String)
@@ -65,7 +62,6 @@ instance : Hashable MTy := ⟨hashOf⟩
 
 mutual
 
-/-- With something in place of each hole and each name. -/
 def map (hole : Nat → MTy) (var : String → MTy) : MTy → MTy
   | .hole n => hole n
   | .var n => var n
@@ -93,7 +89,6 @@ end
 
 mutual
 
-/-- The holes and the names in it, each once. -/
 def open_ : MTy → List MTy
   | .hole n => [.hole n]
   | .var n => [.var n]
@@ -130,22 +125,16 @@ private def writeAll (name : Name → String) : List MTy → List String
 
 end
 
-/-- As an author writes it. -/
 def text : MTy → String := write (·.name)
 
-/-- With the whole name of each type's module, so that no two types read the same. -/
-def fullText : MTy → String := write fun n => if n.module == "gleam" then n.name else s!"{n.module}.{n.name}"
+def fullText : MTy → String := write fun n => if n.isPrelude then n.name else s!"{n.module}.{n.name}"
 
 end MTy
 
-/-! ## In `Core` -/
-
-/-- Why something has no meaning. -/
 structure Refusal where
   kind : FindingKind
   message : String
 
-/-- A type's definition: what it is with these for its parameters. -/
 abbrev Defined := List Ty → Except Refusal Ty
 
 structure Types where
@@ -159,13 +148,11 @@ def keyRefusal (key : String) : Refusal :=
   ⟨.tableKey, s!"A table's key is `{key}`, which holds a list, a table or a bag. Two such keys can be equal without \
     being alike, so no row could be found by one. Use an id for the key, or a custom type or a tuple without them."⟩
 
-/-- The parts of a spec, which are no values. -/
 def isPart (n : Name) : Bool := n.module == "tazuna" && ["Topic", "Rule", "Deadline", "Input", "Output", "Service",
   "External", "Spec", "Taken", "Promised", "Model", "CollectionLimit"].contains n.name
 
 mutual
 
-/-- The type in `Core`, once nothing in it is open. -/
 def Types.core (ts : Types) : MTy → Except Refusal Ty
   -- What nothing says is a type that no value shows, as in `table.size(table.new())`.
   | .hole _ | .var _ => .ok .nil

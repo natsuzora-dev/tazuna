@@ -1,8 +1,3 @@
-//// Orders: customers place and cancel orders. An order waits for stock, then
-//// for payment, then for delivery; one not paid within 30 minutes is
-//// cancelled. Prices come from the catalog, outcomes from inventory, payments
-//// and shipping.
-
 import gleam/option.{type Option, None, Some}
 import shop/catalog.{type PriceChanged}
 import shop/inventory.{type Reservation, Reserved, Unavailable}
@@ -138,8 +133,6 @@ fn is_open(status: Status) -> Bool {
   status == AwaitingStock || status == AwaitingPayment
 }
 
-// Inputs
-
 pub type NewOrder {
   NewOrder(customer: String, email: String, address: String, lines: Bag(Line))
 }
@@ -263,7 +256,6 @@ fn the_order_is_cancelled() -> Rule(
   })
 }
 
-/// Drops the order if it still waits for stock or payment.
 fn drop_open(data: Data, id: Id, reason: String) -> List(Event) {
   case table.get(data.orders, id) {
     Ok(order) ->
@@ -379,7 +371,6 @@ fn order_status() -> Input(Data, Event) {
   )
 }
 
-/// How many of a customer's orders still wait for stock or payment.
 fn open_orders() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Customer || ask.who == Staff },
@@ -395,8 +386,6 @@ fn open_orders() -> Input(Data, Event) {
 fn a_customer_is_named() -> Rule(fn(String) -> Bool) {
   tazuna.rule(fn(customer: String) { customer != "" })
 }
-
-// Outputs
 
 fn tell_placed() -> Output(Data, Event) {
   tazuna.send(
@@ -476,8 +465,6 @@ fn mail(to: String, customer: String, subject: String) -> Mail {
   Mail(to:, subject:, body: "Hello " <> customer <> ", your order: " <> subject)
 }
 
-// Always
-
 fn every_order_has_a_line() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
     table.all(data.orders, satisfying: fn(_id, order) {
@@ -537,8 +524,6 @@ fn was_paid_or_dropped(own: OwnPast(Event), id: Id) -> Bool {
     }
   })
 }
-
-// Deadlines
 
 fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> Deadline(
   OwnPast(Event),

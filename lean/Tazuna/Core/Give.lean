@@ -1,14 +1,11 @@
 import Tazuna.Core.Value
 import Tazuna.Core.Write
 
-/-! A closed function of a spec used inside another term, and what it runs to there. The arguments are
-named by `let` in front of the body, so nothing is written twice. -/
+/-! A closed function of a spec used inside another term, and what it runs to there. The arguments are named by `let` in
+front of the body, so nothing is written twice. -/
 
 namespace Tazuna.Core
 
-/-! ## Renaming keeps what a term means -/
-
-/-- The renamed variables hold what the old ones hold. -/
 def Follows {V : Ty → Type} {ctx ctx' : List Ty} (r : Ren ctx ctx') (e : Env V ctx) (e' : Env V ctx') : Prop :=
   ∀ {t : Ty} (v : Var ctx t), Env.lookup (r v) e' = Env.lookup v e
 
@@ -91,14 +88,10 @@ theorem run_ren {ctx ctx' : List Ty} {t : Ty} {r : Ren ctx ctx'} {e : Env Run ct
 theorem run_wk {ctx : List Ty} {t u : Ty} {e : Env Run ctx} {y : Val} {x : Term ctx t} :
     run (x.wk (u := u)) (y, e) = run x e := run_ren (Follows.there e y) x
 
-/-! ## Giving arguments -/
-
-/-- Past the variables in front. -/
 def Ren.skip {ctx : List Ty} : (us : List Ty) → Ren ctx (us ++ ctx)
   | [] => fun v => v
   | _ :: us => fun v => .there (Ren.skip us v)
 
-/-- What stands in front, where more follows. -/
 def Ren.front {ctx : List Ty} : {us : List Ty} → Ren us (us ++ ctx)
   | _ :: _, _, .here => .here
   | _ :: _, _, .there v => .there (Ren.front v)
@@ -113,12 +106,10 @@ theorem follows_front {ctx : List Ty} {e : Env Run ctx} : ∀ {us : List Ty} (x 
   | _ :: _, _, _, .here => rfl
   | _ :: _, x, _, .there v => follows_front x.2 v
 
-/-- The body with these arguments for its first variables. -/
 def Term.give {ctx : List Ty} {t : Ty} : {us : List Ty} → Terms ctx us → Term (us ++ ctx) t → Term ctx t
   | [], _, b => b
   | _ :: us, .cons x xs, b => Term.give xs (.let_ (x.ren (Ren.skip us)) b)
 
-/-- A function that the spec gives by itself, used at these arguments. -/
 def Term.app {ctx takes : List Ty} {t : Ty} (f : Term takes t) (xs : Terms ctx takes) : Term ctx t :=
   Term.give xs (f.ren Ren.front)
 
@@ -135,11 +126,8 @@ theorem run_app {ctx takes : List Ty} {t : Ty} {f : Term takes t} {xs : Terms ct
     {e : Env Run ctx} : run (f.app xs) e = run f (evalArgs xs () e) :=
   (run_give xs _).trans (run_ren (follows_front _) f)
 
-/-! ## Labels -/
-
 mutual
 
-/-- The labels that a term makes new ids under. -/
 def Term.labels : {ctx : List Ty} → {t : Ty} → Term ctx t → List Gleam.Str
   | _, _, .bi b args fs => (match b with | .newId l => [l] | _ => []) ++ Terms.labels args ++ Lams.labels fs
   | _, _, .con _ _ args => Terms.labels args

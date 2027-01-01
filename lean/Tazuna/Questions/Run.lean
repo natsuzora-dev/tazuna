@@ -1,10 +1,6 @@
 import Tazuna.Questions.Goal
 
-/-! What the words of a fact and of a goal run to. -/
-
 namespace Tazuna.Core
-
-/-! ## A value equals itself -/
 
 private theorem hasRow_of_mem {eqK eqV : Val → Val → Bool} {e : Val × Val} (hk : eqK e.1 e.1 = true)
     (hv : eqV e.2 e.2 = true) : ∀ {ys : List (Val × Val)}, e ∈ ys → hasRow eqK eqV e.1 e.2 ys = true
@@ -61,13 +57,10 @@ theorem eqvFields_refl : ∀ {fs : Fields} {xs : List Val}, Val.HasFields fs xs 
 
 end
 
-/-! ## Truth -/
-
 section
 
 variable {ctx : List Ty} {e : Env Run ctx}
 
-/-- The term runs to true. -/
 def Term.Is (p : Term ctx .bool) (e : Env Run ctx) : Prop := (run p e).toBool = true
 
 theorem is_iff {p : Term ctx .bool} (he : EnvHas e) : p.Is e ↔ run p e = .b true := by
@@ -158,7 +151,6 @@ theorem run_latest (ha : run a e = .n m) (hb : run b e = .n n) : run (latest a b
 
 end
 
-/-- An `Option(Instant)` that is there, as the meaning reads it. -/
 theorem is_ifSome {x : Term ctx (.opt .instant)} {there : Term (.instant :: ctx) .bool} {none_ : Term ctx .bool}
     (he : EnvHas e) : (ifSome x there none_).Is e ↔ match instantOf (run x e) with
       | some n => there.Is (ctx := .instant :: ctx) (.n n, e)
@@ -177,8 +169,6 @@ theorem is_ifSome {x : Term ctx (.opt .instant)} {there : Term (.instant :: ctx)
   | 1, xs, _ => rw [hv, run_case (fs := .nil) rfl]; rfl
   | n + 2, _, hx => simp [Val.HasCtors] at hx
 
-/-! ## An entry -/
-
 section
 
 variable {m : Ty} {x : Term ctx (EntryTy m)} {a : Entry ts} {heard : Std.HashSet (Key ts)}
@@ -193,7 +183,6 @@ theorem is_heard (h : run x e = a.val heard) : (isHeard x).Is e ↔ heard.contai
 
 end
 
-/-- The entries of a topic. -/
 theorem run_on {sent : Term ctx (EntriesTy ts)} {heard : Std.HashSet (Key ts)} {l : List (Entry ts)}
     (h : run sent e = entriesVal heard l) (t : ts.One) :
     run (on sent t) e = .bag ((l.filter (·.topic == t)).map (·.val heard)) := run_field h (by simp)

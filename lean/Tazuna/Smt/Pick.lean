@@ -1,8 +1,7 @@
 import Tazuna.Smt.Put
 
-/-! What a pick says. A search picks a binder and a value, and each kind of pick adds one formula that
-is true in every reading, whatever is picked. So a wrong pick costs time and never an answer; one
-that does not fit adds nothing. -/
+/-! What a pick says. A search picks a binder and a value, and each kind of pick adds one formula that is true in every
+reading, whatever is picked. So a wrong pick costs time and never an answer; one that does not fit adds nothing. -/
 
 namespace Tazuna.Smt
 
@@ -10,13 +9,12 @@ namespace Tazuna.Smt
 inductive Pick where
   /-- What the binder says of its body, said at this value. -/
   | at (binder value : Nat)
-  /-- The binder is reached: a value that breaks an `all`, that makes an `ex` true, or that has the
-  least key. -/
+  /-- The binder is reached: a value that breaks an `all`, that makes an `ex` true, or that has the least key. -/
   | reached (binder : Nat)
   /-- The binder under the name of the outermost level: two that say the same become one. -/
   | outermost (binder : Nat)
-  /-- Where these sums, each so many times, come to less than what they are at these values alone, some
-  other value makes them less. It is what adding, removing and changing an entry does to a sum. -/
+  /-- Where these sums, each so many times, come to less than what they are at these values alone, some other value
+  makes them less. It is what adding, removing and changing an entry does to a sum. -/
   | differ (sums : List (Int × Nat)) (values : List Nat)
   /-- The indexes from zero up to this number are as many as it says. -/
   | count (upTo : Nat)
@@ -39,8 +37,6 @@ structure Fact (G : Graph) where
 
 def Fact.before {G H : Graph} (f : Fact H) (h : G.Ext H) : Fact G :=
   ⟨f.graph, h.trans f.ext, f.place, f.lt, f.holds, f.parts⟩
-
-/-! ## Finitely many values -/
 
 theorem Few.enumerates {P : SVal → Prop} (h : Few P) : ∃ xs, Enumerates P xs := by
   obtain ⟨xs, hx⟩ := h
@@ -100,7 +96,6 @@ namespace Work
 
 variable {W : Work} {I : Interp} {ρ : Asn}
 
-/-- The condition holds for few values of the variable of level `l`, whatever the others hold. -/
 def few (W : Work) (l c : Nat) : Bool := match (W.infos.look c).ties with
   | none => true
   | some ts => ts.any fun t => t.level == l && t.given.isEmpty
@@ -117,7 +112,6 @@ theorem few_says {l c : Nat} (hc : c < W.graph.size) (h : W.few l c = true) (s :
     exact (hs.ties ts ht t hm ρ).mono fun v hv =>
       ⟨ρ.set l v, by rw [h.2]; exact nofun, by rw [h.1, Asn.set_self], hv.2⟩
 
-/-- A term over the variable of level `l`, said at part `t`. -/
 def say (W : Work) (e : Tm) (l t : Nat) (h : t < W.graph.size → ∀ (I : Interp) (ρ : Asn),
     (e.worth (W.graph.worth I) (ρ.set l (W.graph.worth I t ρ))).toBool = true) :
     Option (Fact W.graph) :=
@@ -130,7 +124,6 @@ def say (W : Work) (e : Tm) (l t : Nat) (h : t < W.graph.size → ∀ (I : Inter
         rw [x.worth, x.ext.worth hf.2]; exact h hf.2 I ρ, []⟩
   else none
 
-/-- A term said at the value another term holds for, where it holds for one. -/
 def sayThat (W : Work) (hit e : Tm) (l : Nat) (s : Srt) (p : String)
     (h : ∀ (I : Interp) (ρ : Asn), (e.worth (W.graph.worth I) (ρ.set l (thatOver s fun v =>
       v.Has s ∧ (hit.worth (W.graph.worth I) (ρ.set l v)).toBool = true))).toBool = true) :
@@ -141,8 +134,6 @@ def sayThat (W : Work) (hit e : Tm) (l : Nat) (s : Srt) (p : String)
       show (e.worth (w.graph.worth I) (ρ.set l (w.graph.worth I w.place ρ))).toBool = true
       rw [w.ext.tm hf.2, w.worth]; exact h I ρ).map (·.before w.ext)
   else none
-
-/-! ## One binder -/
 
 section
 
@@ -158,11 +149,9 @@ theorem ex_iff (hn : W.graph.nodes[i]? = some (.quant .ex l s p b)) :
       ∃ v : SVal, v.Has s ∧ (W.graph.worth I b (ρ.set l v)).toBool = true := by
   rw [Graph.worth_node hn]; exact toBool_boolVal
 
-/-- The value a `that` stands for. -/
 theorem that_spec {P : SVal → Prop} (h : ∃ v : SVal, v.Has s ∧ P v) :
     P (thatOver s fun v => v.Has s ∧ P v) := (thatOver_spec h).2
 
-/-- What the least is where there is one. -/
 theorem least_spec (hn : W.graph.nodes[i]? = some (.fold .least l s p c a)) (hc : c < W.graph.size)
     (hf : W.few l c = true)
     (he : ∃ v : SVal, v.Has s ∧ (W.graph.worth I c (ρ.set l v)).toBool = true) :
@@ -177,14 +166,12 @@ theorem least_spec (hn : W.graph.nodes[i]? = some (.fold .least l s p c a)) (hc 
   rw [this]
   exact ⟨hm.1.imp fun v h => ⟨h.1.1, h.1.2, h.2⟩, fun v h₁ h₂ => hm.2 v ⟨h₁, h₂⟩⟩
 
-/-- A fold and a quantifier read nothing of the variable they bind. -/
 theorem least_set (hn : W.graph.nodes[i]? = some (.fold .least l s p c a)) (v : SVal) :
     W.graph.worth I i (ρ.set l v) = W.graph.worth I i ρ := by
   simp only [Graph.worth_node hn, Node.worth, Asn.set_set]
 
 end
 
-/-- The binder at a value of its sort. -/
 def atPick (W : Work) (i t : Nat) : Option (Fact W.graph) :=
   match hn : W.graph.nodes[i]? with
   | some (.quant q l s p b) =>
@@ -224,7 +211,6 @@ def atPick (W : Work) (i t : Nat) : Option (Fact W.graph) :=
       else none
   | _ => none
 
-/-- The value that shows what the binder says of its body. -/
 def reachedPick (W : Work) (i : Nat) : Option (Fact W.graph) :=
   match hn : W.graph.nodes[i]? with
   | some (.quant q l s p b) =>
@@ -263,7 +249,6 @@ def reachedPick (W : Work) (i : Nat) : Option (Fact W.graph) :=
       else none
   | _ => none
 
-/-- These parts with the variable of level `l` at the outermost level. -/
 def outer (W : Work) (l : Nat) (s : Srt) (is : List Nat) :
     Option (Put W.graph fun I ρ => W.graph.worths is I (ρ.set l (ρ 0))) :=
   if h : ∀ i, i ∈ is → i < W.graph.size then
@@ -275,7 +260,6 @@ def outer (W : Work) (l : Nat) (s : Srt) (is : List Nat) :
           rw [v.worth, v.ext.worth (h i hi), Tm.worth]⟩
   else none
 
-/-- Two parts that say the same. -/
 def sameAs (W : Work) {G : Graph} (h : W.graph.Ext G) (i : Nat) (hi : i < W.graph.size) (m : Node)
     (hk : ∀ j, j ∈ m.kids → j < G.size)
     (hm : ∀ I ρ, m.worth I (G.worth I) ρ = W.graph.worth I i ρ) : Fact W.graph :=
@@ -286,7 +270,6 @@ def sameAs (W : Work) {G : Graph} (h : W.graph.Ext G) (i : Nat) (hi : i < W.grap
     simp only [Node.worth, List.map_cons, List.map_nil, sop, toBool_tf, SVal.eqv_iff]
     rw [(h.trans x.ext).worth hi, x.worth, hm], [x.place]⟩
 
-/-- The binder with its variable at the outermost level. -/
 def outermostPick (W : Work) (i : Nat) : Option (Fact W.graph) :=
   match hn : W.graph.nodes[i]? with
   | some (.quant q l s p b) =>

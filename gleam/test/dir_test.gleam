@@ -7,8 +7,6 @@ import tazuna/internal/agreed
 import tazuna/internal/dir
 import tazuna/internal/launch
 
-/// A fresh user cache directory and, beside it, `outside` with one file, and
-/// a link `link` at the write target's root to `outside`.
 fn linked() -> #(dir.WriteTarget, String) {
   let base = "build/dir_test/" <> int.to_string(int.random(1_000_000_000))
   let target = dir.UserCache(base <> "/cache")
@@ -136,14 +134,12 @@ const harmless = [
 
 fn may_call(from: String, module: String, function: String) -> Bool {
   case from, module, function {
-    // Only these change files.
     "tazuna@internal@dir", "simplifile", _
     | "tazuna@internal@dir", "simplifile_erl", _
     | "tazuna@internal@dir", "tazuna_dir_ffi", _
     | "tazuna_dir_ffi", "file", _
     -> True
     _, "tazuna_dir_ffi", _ -> False
-    // And only these start a program: `gleam build` and the engine.
     "tazuna_launch_ffi", "erlang", "open_port"
     | "tazuna@internal@engine", "tazuna_launch_ffi", "capture"
     | "tazuna@internal@launch", "tazuna_launch_ffi", "gleam_build"
@@ -163,7 +159,6 @@ fn may_call(from: String, module: String, function: String) -> Bool {
   }
 }
 
-/// What a compiled module calls in others, or names as a function.
 @external(erlang, "dir_test_ffi", "calls")
 fn calls(beam: BitArray) -> List(#(String, String))
 

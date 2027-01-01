@@ -1,7 +1,7 @@
 import Tazuna.Gleam
 
-/-! The sorts, the values and the operators of the language a question is written in. It is the part
-of SMT-LIB that needs no quantifier; it knows nothing of specs. -/
+/-! The sorts, the values and the operators of the language a question is written in. It is the part of SMT-LIB that
+needs no quantifier; it knows nothing of specs. -/
 
 namespace Tazuna.Smt
 
@@ -9,8 +9,8 @@ open Gleam (Str)
 
 mutual
 
-/-- A sort. A datatype is its constructors, each the sorts of its fields: two types with the same
-ones are one sort, and a sort says all that its declaration does. -/
+/-- A datatype is its constructors, each the sorts of its fields: two types with the same ones are one sort, and a sort
+says all that its declaration does. -/
 inductive Srt where
   | int | bool | str
   | dt (cs : Alts)
@@ -28,8 +28,8 @@ end
 
 deriving instance DecidableEq for Srt, Alts, Srts
 
-/-- A hash of the outside of a sort: how many constructors it has, and of what each field is without looking
-into it. A graph hashes the sorts of its parts again and again, and few of a spec look the same from there. -/
+/-- A hash of the outside of a sort: how many constructors it has, and of what each field is without looking into it. A
+graph hashes the sorts of its parts again and again, and few of a spec look the same from there. -/
 def Alts.toHash : Alts → UInt64
   | .one fs => mixHash 13 (fields fs)
   | .more fs r => mixHash (fields fs) r.toHash
@@ -59,7 +59,6 @@ end Srts
 
 namespace Alts
 
-/-- The fields of constructor `k`. -/
 def at? : Alts → Nat → Option Srts
   | .one fs, 0 | .more fs _, 0 => some fs
   | .one _, _ + 1 => none
@@ -71,8 +70,7 @@ def toList : Alts → List Srts
 
 end Alts
 
-/-- A value. It holds no function: what a table, a list or a bag holds is read through function
-symbols. -/
+/-- It holds no function: what a table, a list or a bag holds is read through function symbols. -/
 inductive SVal where
   | num (n : Int)
   | tf (b : Bool)
@@ -90,7 +88,6 @@ def toStr : SVal → Str | .txt s => s | _ => default
 
 mutual
 
-/-- The solver's `=`. -/
 def eqv : SVal → SVal → Bool
   | .num a, .num c => a == c
   | .tf a, .tf c => a == c
@@ -127,7 +124,6 @@ end
 
 instance : DecidableEq SVal := fun _ _ => decidable_of_iff _ eqv_iff
 
-/-- The field at a place. -/
 def field : List SVal → Nat → SVal
   | [], _ => default
   | x :: _, 0 => x
@@ -135,7 +131,6 @@ def field : List SVal → Nat → SVal
 
 mutual
 
-/-- A value belongs to a sort. -/
 def Has : SVal → Srt → Prop
   | .num _, .int => True
   | .tf _, .bool => True
@@ -172,8 +167,6 @@ theorem HasL.field : ∀ {vs : List SVal} {ss : List Srt} {j : Nat} {s : Srt}, H
 
 end SVal
 
-/-! ## A value of every sort -/
-
 mutual
 
 /-- A fixed value of a sort. Where the standard lets a solver take any value, this one is taken. -/
@@ -208,11 +201,9 @@ theorem Srts.junks_has : ∀ fs : Srts, SVal.HasL fs.junks fs.toList
 
 end
 
-/-! ## Operators -/
-
-/-- `δ` is how a datatype is named: in a question by its constructors, in a script by a number.
-`mk d k`: constructor `k` of `d`. `fld d k j`: its field `j`. `tst d k`: whether a value is that
-constructor. `div` and `mod` are the solver's own, with a remainder that is never negative. -/
+/-- `δ` is how a datatype is named: in a question by its constructors, in a script by a number. `mk d k`: constructor
+`k` of `d`. `fld d k j`: its field `j`. `tst d k`: whether a value is that constructor. `div` and `mod` are the solver's
+own, with a remainder that is never negative. -/
 inductive SOp (δ : Type) where
   | add | sub | mul | div | mod | le | lt | eq | and | or | not | imp | ite
   | strLen | strApp
@@ -221,14 +212,11 @@ inductive SOp (δ : Type) where
   | tst (d : δ) (k : Nat)
   deriving DecidableEq, Hashable
 
-/-- The sort of field `j` of constructor `k`. -/
 def Alts.fieldSrt (cs : Alts) (k j : Nat) : Option Srt := (cs.at? k).bind (·.toList[j]?)
 
-/-- What an operator does. The standard leaves two things open, and here each is one of the values it
-allows: dividing by zero gives zero, and a selector used on another constructor gives the fixed value
-of the field's sort. Where the arguments are not of the operator's sorts the answer means nothing;
-`SOp.srt` tells where they are. Below a number there are numbers
-only, so a condition that sets bounds holds for few values. -/
+/-- What an operator does. The standard leaves two things open, and here each is one of the values it allows: dividing by
+zero gives zero, and a selector used on another constructor gives the fixed value of the field's sort. Where the
+arguments are not of the operator's sorts the answer means nothing; `SOp.srt` tells where they are. -/
 def sop : SOp Alts → List SVal → SVal
   | .add, [a, b] => .num (a.toInt + b.toInt)
   | .sub, [a, b] => .num (a.toInt - b.toInt)
@@ -256,7 +244,6 @@ def sop : SOp Alts → List SVal → SVal
       | _ => .tf false
   | _, _ => default
 
-/-- The sort an operator gives at arguments of these sorts, where it takes them. -/
 def SOp.srt : SOp Alts → List Srt → Option Srt
   | .add, [.int, .int] | .sub, [.int, .int] | .mul, [.int, .int] | .div, [.int, .int]
   | .mod, [.int, .int] => some .int
@@ -330,10 +317,8 @@ theorem sop_has {o : SOp Alts} {vs : List SVal} {ss : List Srt} {s : Srt} (h : o
     | (obtain ⟨x, y, rfl, _⟩ := two hv; simp only [sop]; split <;> simp [SVal.Has])
     | (obtain ⟨x, rfl, _⟩ := one hv; simp [sop, SVal.Has])
 
-/-! ## Function symbols -/
-
-/-- What a table, a list and a bag are read through. One argument for each container it sits inside,
-so a table of tables is one symbol of two arguments, and one of no arguments is a constant. -/
+/-- What a table, a list and a bag are read through. One argument for each container it sits inside, so a table of
+tables is one symbol of two arguments, and one of no arguments is a constant. -/
 inductive FSym where
   | fn (name : String) (dom : List Srt) (cod : Srt)
   /-- Which keys a table holds, the key last. However large the table is, they are finitely many. -/
@@ -355,10 +340,8 @@ def cod : FSym → Srt
 
 end FSym
 
-/-- These are among finitely many values. -/
 def Few (P : SVal → Prop) : Prop := ∃ xs : List SVal, ∀ v, P v → v ∈ xs
 
-/-- **A reading**: what every function symbol does. -/
 structure Interp where
   app : FSym → List SVal → SVal
   has : ∀ f xs, (app f xs).Has f.cod

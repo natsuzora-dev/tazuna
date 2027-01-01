@@ -5,14 +5,13 @@ import Tazuna.Prove.Model
 
 /-! What the solver has been told so far, and what is known of each binder.
 
-The script grows with the picks, and only what is new is written. The names are those of the script
-`Said.script` makes; the final question is that script itself, asked anew. -/
+The script grows with the picks, and only what is new is written. The names are those of the script `Said.script` makes;
+the final question is that script itself, asked anew. -/
 
 namespace Tazuna.Prove
 
 open Tazuna.Smt
 
-/-- Walks what a part is made of. `enter` says whether to go on to the parts it names. -/
 def walk {σ : Type} (G : Graph) (enter : σ → Nat → Node → σ × Bool) (i : Nat) (s : σ) : σ :=
   if h : i < G.size then
     let n := G.nodes[i]
@@ -35,10 +34,8 @@ structure Binder where
   level : Nat
   /-- the condition, or what a quantifier is over -/
   body : Nat
-  /-- its variable, among the places a value may stand -/
   var : Nat
 
-/-- A variable that is an index: from zero up to this part. -/
 structure Bound where
   upto : Nat
   var : Nat
@@ -51,43 +48,39 @@ structure Told where
   fns : Array FSym := #[]
   number : Std.HashMap FSym Nat := ∅
   dts : Std.HashMap Alts Nat := ∅
-  /-- lines not sent yet -/
   lines : Array String := #[]
-  /-- the parts whose values are asked for -/
   shown : Array Nat := #[]
   isShown : Std.HashSet Nat := ∅
-  /-- Places where a value may stand: each variable, each argument of each function. Those a variable
-  stands in are one, each pointing to an earlier one of its own. -/
-  up : Array Nat := #[]
+  /-- Places where a value may stand: each variable, each argument of each function. Those a variable stands in are one,
+  each pointing to an earlier one of its own. -/
+  parent : Array Nat := #[]
   argument : Std.HashMap (Nat × Nat) Nat := ∅
   /-- the closed parts that the variable at a place is held against -/
   terms : Array (Array Nat) := #[]
-  /-- the place of the indexes below a number, by each thing the number is made of: where that is a function, such
-  as the length of the list in a row, its number, whatever it is given -/
+  /-- the place of the indexes below a number, by each thing the number is made of: where that is a function, such as
+  the length of the list in a row, its number, whatever it is given -/
   indexes : Std.HashMap (Bool × Nat) Nat := ∅
   binders : Array Binder := #[]
   bounds : Array Bound := #[]
   /-- the sums over indexes that read an item further to the front -/
-  behind : Std.HashSet Nat := ∅
+  readsEarlier : Std.HashSet Nat := ∅
 
 namespace Told
-
-/-! ## Places -/
 
 def root (t : Told) (p : Nat) : Nat := go t p p
 where
   go (t : Told) : Nat → Nat → Nat
     | 0, p => p
-    | fuel + 1, p => match t.up[p]? with
+    | fuel + 1, p => match t.parent[p]? with
       | some q => if q = p then p else go t fuel q
       | none => p
 
 def join (t : Told) (p q : Nat) : Told :=
   let (p, q) := (t.root p, t.root q)
-  { t with up := t.up.setIfInBounds (max p q) (min p q) }
+  { t with parent := t.parent.setIfInBounds (max p q) (min p q) }
 
 def place (t : Told) : Nat × Told :=
-  (t.up.size, { t with up := t.up.push t.up.size, terms := t.terms.push #[] })
+  (t.parent.size, { t with parent := t.parent.push t.parent.size, terms := t.terms.push #[] })
 
 def stand (t : Told) (p i : Nat) : Told :=
   { t with terms := t.terms.modify p fun is => if is.contains i then is else is.push i }
@@ -98,8 +91,6 @@ def argPlace (t : Told) (f j : Nat) : Nat × Told :=
   | none =>
     let (p, t) := t.place
     (p, { t with argument := t.argument.insert (f, j) p })
-
-/-! ## Names -/
 
 def line (t : Told) (s : String) : Told := { t with lines := t.lines.push s }
 
@@ -120,15 +111,12 @@ def needFunction (t : Told) (f : FSym) : Nat × Told := match t.number[f]? with
     let t := t.line (Text.writeCommand t.dts (.function n f.dom f.cod))
     (n, { t with fns := t.fns.push f, number := t.number.insert f n })
 
-/-! ## What is live -/
-
 variable (W : Work)
 
 def isVar (l i : Nat) : Bool := match W.graph.nodes[i]? with
   | some (.bnd k _) => k == l
   | _ => false
 
-/-- What is added to the variable of a level, where the part is just that. -/
 def offset (l i : Nat) : Option Int :=
   if h : i < W.graph.size then
     let n := W.graph.nodes[i]
@@ -154,7 +142,6 @@ def offset (l i : Nat) : Option Int :=
     | _ => none
   else none
 
-/-- The parts of a part that no operator makes. -/
 def leaves (i : Nat) : List Nat :=
   (walk W.graph enter i ([], (∅ : Std.HashSet Nat))).1
 where
@@ -167,7 +154,6 @@ where
 
 private def pad (xs : Array Bool) (n : Nat) : Array Bool := xs ++ Array.replicate (n - xs.size) false
 
-/-- Finds out where the variable of a binder stands. -/
 def tie (t : Told) (b : Binder) : Told :=
   let roots := b.body :: match b.kind with | .fold _ a => [a] | .quant _ => []
   (roots.foldl (init := (t, (∅ : Std.HashSet Nat))) fun s r => walk W.graph enter r s).1
@@ -184,7 +170,7 @@ where
                 let (f, t) := t.needFunction f
                 let (p, t) := t.argPlace f j
                 let t := t.join p b.var
-                if k < 0 && (b.kind matches .fold .sum _) then { t with behind := t.behind.insert b.node } else t
+                if k < 0 && (b.kind matches .fold .sum _) then { t with readsEarlier := t.readsEarlier.insert b.node } else t
               | none => t
         | .app .eq [x, y] =>
             let t := if isVar W b.level x && closed y then t.stand b.var y else t
@@ -208,7 +194,6 @@ where
         | _ => t
       ((t, seen.insert i), true)
 
-/-- Takes note of all that a part is made of. -/
 def learn (t : Told) (i : Nat) : Told :=
   let old := t.binders.size
   let t := walk W.graph enter i { t with live := pad t.live W.graph.size }
@@ -230,8 +215,6 @@ where
         | .fold g l _ _ c a => bind (.fold g a) l c
         | _ => t, true)
 
-/-! ## Writing -/
-
 def show_ (t : Told) (i : Nat) : Told :=
   if t.isShown.contains i then t else { t with shown := t.shown.push i, isShown := t.isShown.insert i }
 
@@ -239,7 +222,6 @@ private def isLiteral (i : Nat) : Bool := match W.graph.nodes[i]? with
   | some (.int _) | some (.bool _) | some (.txt _) => true
   | _ => false
 
-/-- Writes what these closed parts are made of, each part once. -/
 def write (t : Told) (is : List Nat) : Told :=
   let (marks, new) := is.foldl (init := (pad t.written W.graph.size, #[])) fun s i =>
     walk W.graph enter i s
@@ -261,14 +243,12 @@ where
     if s.1[i]? == some true then (s, false)
     else ((s.1.setIfInBounds i true, s.2.push i), !(n matches .quant .. | .fold ..))
 
-/-- Says that this part is true. -/
 def say (t : Told) (i : Nat) : Told :=
   let t := (t.learn W i).write W [i]
   match W.assertion i with
   | some c => t.line (Text.writeCommand t.dts c)
   | none => t
 
-/-- The lines not sent yet. -/
 def flush (t : Told) : String × Told :=
   (t.lines.foldl (init := "") fun s l => s ++ l ++ "\n", { t with lines := #[] })
 

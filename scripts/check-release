@@ -21,7 +21,8 @@ frozen=test/e2e/trace_format_$format
 # before it. The pin commit is the tag plus the pin of its release's assets. The state is read from the tree, not from
 # HEAD: while the pin commit is being made, HEAD is still the tag.
 pin=gleam/src/tazuna/internal/engine_pin.gleam
-latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) || latest=
+latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) ||
+  fail "no release tag is here, so there is nothing to compare with. Run: git fetch --tags --unshallow"
 if [ "$latest" != "v$version" ] || { scripts/engine-pin | cmp -s - "$pin" && git diff --quiet "$latest" --; }; then
   state=release
   scripts/engine-pin | cmp -s - "$pin" || fail "$pin pins a release's engine, but this is the release commit of \

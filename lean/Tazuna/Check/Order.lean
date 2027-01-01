@@ -1,17 +1,15 @@
 import Tazuna.Check.Type
 
-/-! What must be known first, for types and for functions: each comes after all that it uses. -/
-
 namespace Tazuna.Check
 
 structure Order where
   /-- each after what it uses, but for the loops -/
   sorted : Array Name := #[]
-  /-- each a loop: every one uses the next, and the last the first -/
+  /-- in each, every one uses the next, and the last the first -/
   loops : List (List Name) := []
 
-/-- `waiting` are not looked at yet, `opened` are, and wait for what they use. The path is within
-`stack`, where an opened one stands behind all that it still waits for. -/
+/-- `waiting` are not looked at yet, `opened` are, and wait for what they use. In `stack` an opened one stands behind
+all that it still waits for. -/
 private def order (uses : Name → List Name) (waiting opened stack : List Name) (o : Order) : Order :=
   match stack with
   | [] => o
@@ -40,7 +38,6 @@ decreasing_by
   · exact Prod.Lex.right _ (by omega)
   · exact Prod.Lex.right _ (by omega)
 
-/-- All that these use, in order. `all` are the ones there are. -/
 def orderOf (all : List Name) (uses : Name → List Name) (roots : List Name) : Order :=
   order uses all [] roots {}
 

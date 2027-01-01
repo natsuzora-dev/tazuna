@@ -168,8 +168,6 @@ fn apply(data: Data, event: Event) -> Data {
   }
 }
 
-// Topics
-
 pub fn orders() -> Topic(Told) {
   tazuna.topic()
 }
@@ -186,9 +184,6 @@ pub fn bills() -> Topic(Told) {
   tazuna.topic()
 }
 
-// Inputs
-
-/// One of each way to give events of a list that is written out.
 fn each_twice() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(_ask: Ask(Who, Two)) { True },
@@ -434,8 +429,6 @@ fn wait_is_over() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_news() -> Output(Data, Event) {
   tazuna.send(
     to: news(),
@@ -490,13 +483,10 @@ fn new_each_time() -> Rule(fn(Told, Instant, Past) -> Bool) {
   tazuna.rule(fn(told: Told, _at, past) { !said(past, orders(), told) })
 }
 
-// What holds always, and deadlines
-
 fn low_is_not_below() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) { data.low >= 0 })
 }
 
-/// Of what was sent, of what was heard and of the own events.
 fn all_is_as_told() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
     let sent = bag.size(tazuna.history(own.shared, orders()))

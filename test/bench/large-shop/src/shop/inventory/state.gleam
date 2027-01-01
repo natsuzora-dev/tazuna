@@ -1,5 +1,3 @@
-//// Inventory's data, the events that write them, and the rules they keep.
-
 import shop/shared.{type Line}
 import tazuna.{type Id, type OwnPast, type Rule}
 import tazuna/bag.{type Bag}
@@ -7,9 +5,6 @@ import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
-/// The stock of one SKU: the units on the shelf that no order holds, when
-/// and how much to reorder, the units written off and sold so far, whether
-/// the product is discontinued, where it sits, and when staff last counted.
 pub type StockItem {
   StockItem(
     on_hand: Int,
@@ -73,9 +68,7 @@ pub type Event {
   HoldSold(order: Id, lines: Bag(Line))
   ReturnRestocked(order: Id, lines: Bag(Line))
   SkuDiscontinued(sku: String)
-  /// The last unit of these SKUs left the shelf.
   ShelvesEmptied(skus: Bag(String))
-  /// These SKUs have units on the shelf again.
   ShelvesFilled(skus: Bag(String))
 }
 

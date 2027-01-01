@@ -26,8 +26,6 @@ fn lists() -> List(List(Int)) {
   [[], [1], [2, 1], [1, 2], [3, 3, 3], numbers()]
 }
 
-// Lists
-
 pub fn list_lengths() {
   list.map(lists(), list.length)
 }
@@ -120,8 +118,6 @@ pub fn emptiness() {
   })
 }
 
-// Tables
-
 fn ages() -> Table(String, Int) {
   table.from_list([#("ada", 36), #("bob", 7), #("cy", 36), #("bob", 8)])
 }
@@ -191,8 +187,6 @@ pub fn table_of_tables() {
   )
 }
 
-// Bags
-
 fn throws() -> Bag(Int) {
   bag.from_list(numbers())
 }
@@ -243,8 +237,6 @@ pub fn bag_picked() {
     bag.min_by(bag.from_list([4]), by: fn(_) { 0 }),
   )
 }
-
-// Time
 
 pub fn moments(step: Step) {
   let later = instant.add(step.now, duration.hours(2))
@@ -352,16 +344,12 @@ pub fn dates_made() {
   )
 }
 
-// Texts
-
 pub fn text_lengths() {
   list.map(
     ["", "abc", "é", "e\u{301}", "\u{1F600}", "日本", "\r\n"],
     string.length,
   )
 }
-
-// Read as they are written
 
 pub fn of_result() {
   let all = [Ok(3), Ok(-4), Error("no")]

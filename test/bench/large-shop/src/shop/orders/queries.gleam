@@ -1,5 +1,3 @@
-//// Orders' queries.
-
 import gleam/option.{type Option, None, Some}
 import shop/orders/state.{
   type Coupon, type Data, type Event, type Status, is_open,
@@ -9,7 +7,6 @@ import tazuna.{type Ask, type Id, type Input, type Rule}
 import tazuna/bag
 import tazuna/table
 
-/// What a customer's order page shows.
 pub type Summary {
   Summary(status: Status, units: Int, total: Int, refunded: Int)
 }
@@ -46,7 +43,6 @@ pub fn order_summary() -> Input(Data, Event) {
   )
 }
 
-/// What a checkout costs so far, once the tax service has quoted it.
 pub fn checkout_total() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Customer },
@@ -60,7 +56,6 @@ pub fn checkout_total() -> Input(Data, Event) {
   )
 }
 
-/// How many of a customer's orders wait for stock or payment.
 pub fn open_orders_for() -> Input(Data, Event) {
   tazuna.on_query(
     allows: fn(ask) { ask.who == Staff },

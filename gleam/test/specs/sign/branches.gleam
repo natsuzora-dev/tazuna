@@ -1,5 +1,3 @@
-//// Each branch tells whether it is open.
-
 import specs/sign/topics.{type Sign, type SignTurned, SignTurned}
 import tazuna.{
   type Ask, type Id, type Input, type Output, type OwnPast, type Past, type Rule,
@@ -39,8 +37,6 @@ fn apply(data: Data, event: Event) -> Data {
   Data(turns: table.insert(data.turns, branch, number))
 }
 
-// Inputs
-
 pub type Turn {
   Turn(branch: Id, to: Sign)
 }
@@ -59,8 +55,6 @@ fn turn_sign() -> Input(Data, Event) {
     ensures: [],
   )
 }
-
-// Outputs
 
 fn send_signs() -> Output(Data, Event) {
   tazuna.send(
@@ -81,8 +75,6 @@ fn numbers_go_up() -> Rule(fn(SignTurned, Instant, Past) -> Bool) {
     })
   })
 }
-
-// Always
 
 /// The next number is one above the count, so it is above all that was told.
 fn no_number_told_is_above_the_count() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {

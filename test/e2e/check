@@ -17,7 +17,6 @@ write=
 [ "${1:-}" != --write ] || { write=$1; shift; }
 export root engine
 
-# One case, in the directory $work.
 if [ -n "${E2E_WORK:-}" ]; then
   case=$here/$1
   dir=$E2E_WORK/$1

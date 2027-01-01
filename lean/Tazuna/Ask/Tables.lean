@@ -1,15 +1,11 @@
 import Tazuna.Ask.Pick
 
-/-! What a table answers for each key, asked and run. Each built-in that makes a table is followed
-through `rowAt`, the row a key names: that is what a shape of a table is a formula of. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World} {k v : Ty} {R : Reads v} {rows : List (Val × Val)}
 
-/-- `RelTable` said of the row a key names. -/
 def RelRow (I : Interp) (R : Reads v) (w : World) (row : Option (Val × Val)) (has : Exp)
     (at_ : Shape v) : Prop :=
   match row with
@@ -34,8 +30,6 @@ theorem relTable_iff {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v}
     | none =>
       rw [hf] at hr
       exact .inr ⟨fun e he hk => by simpa [hk] using List.find?_eq_none.1 hf e he, hr⟩
-
-/-! ## Making tables -/
 
 theorem relTable_empty : RelTable I R k w [] (fun _ _ => .bool false) (fun _ _ => junkOf v) :=
   fun _ _ _ _ _ => .inr ⟨nofun, den_bool _⟩
@@ -76,7 +70,6 @@ theorem rowAt_delete {key : Val} (h : Rows k v rows) (hx : Val.Has k key)
       refine rowAt_none fun e hm hs => ?_
       rw [← hs, rowAt_some h ((mem_delete h hx).1 hm).1] at hf; simp at hf
 
-/-- Of rows put in one after the other the last one of a key stays. -/
 theorem rowAt_insertAll (sv : SVal) : ∀ (es : List (Val × Val))
     {rows : List (Val × Val)}, (∀ e, e ∈ es → Val.Has k e.1 ∧ Val.Has v e.2) → Rows k v rows →
     rowAt k (es.foldl (fun es e => Table.insert (Val.eqvAt k) e.1 e.2 es) rows) sv =
@@ -212,8 +205,6 @@ theorem rel_mapValuesS {u : Ty} {R' : Reads u} {g : Val × Val → Val} {has : N
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hg
     exact hn e he
 
-/-! ## Reading tables -/
-
 theorem table_get (hk : k.simple = true) {key : Val} (hx : Val.Has k key) :
     ∀ {rows : List (Val × Val)}, Rows k v rows → Table.get (Val.eqvAt k) key rows =
       (rowAt k rows (toSVal k key)).map (·.2)
@@ -229,7 +220,6 @@ theorem table_get (hk : k.simple = true) {key : Val} (hx : Val.Has k key) :
         have hs' : ¬ toSVal k e.1 = toSVal k key := fun h => hs h.symm
         simp [hs']
 
-/-- A table as one part of a bag: for each key that is there, one item. -/
 theorem relParts_table {b : Ty} {R' : Reads b} (hk : k.simple = true)
     (h : Rows k v rows) {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v} {g : Val × Val → Val}
     {item : Nat → Exp → Shape b} {pool : String} (hr : RelTable I R k w rows has at_)
@@ -251,7 +241,6 @@ theorem relParts_table {b : Ty} {R' : Reads b} (hk : k.simple = true)
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hu
       exact hn e he
 
-/-- What is said of the row a key names, and false where there is none. -/
 def saysAt (k : Ty) (rows : List (Val × Val)) (q : Val × Val → Bool) (sv : SVal) : Bool :=
   match rowAt k rows sv with
   | some e => q e
@@ -272,7 +261,6 @@ theorem saysAt_iff {q : Val × Val → Bool} {sv : SVal} (h : Rows k v rows) :
 
 variable {has : Nat → Exp → Exp} {at_ : Nat → Exp → Shape v} {f : Exp} {q : Val × Val → Bool}
 
-/-- A condition on a key and its value, read under the binder of the key. -/
 def SaysRow (I : Interp) (w : World) (R : Reads v) (k : Ty) (rows : List (Val × Val))
     (at_ : Nat → Exp → Shape v) (f : Exp) (q : Val × Val → Bool) : Prop :=
   ∀ e, e ∈ rows → R (w.bind (toSVal k e.1)) e.2 (at_ (w.d + 1) (.bnd w.d (srtOf k))) →
@@ -353,9 +341,6 @@ theorem den_tableSize (hk : k.simple = true) (h : Rows k v rows)
   simpa [Parts.size, Parts.countBy, Parts.sumBy, Exp.add, evalE_app2, evalE_aggS, evalE_agg, evalE_int, sop,
     Exp.iteV, Exp.isLit_bool, SVal.toInt] using this
 
-/-! ## `table.from_list` of a list read by index -/
-
-/-- Whether a condition holds for some item, and if so at which index last. -/
 theorem last_index (q : Val → Bool) : ∀ ps : List Val,
     (ps.reverse.find? q = none ∧ ∀ (i : Nat) p, ps[i]? = some p → q p = false) ∨
     ∃ (i : Nat) (p : Val), ps[i]? = some p ∧ q p = true ∧ ps.reverse.find? q = some p ∧
@@ -378,7 +363,6 @@ theorem last_index (q : Val → Bool) : ∀ ps : List Val,
         | zero => omega
         | succ j => have := h j p' (by simpa using hj) hq'; omega
 
-/-- The values of a condition on the indexes of a list, as a list. -/
 theorem lists_indexes (n : Nat) (q : Nat → Bool) : Lists I .int
     (fun sv => decide (0 ≤ sv.toInt) && decide (sv.toInt < n) && q sv.toInt.toNat)
     (((List.range n).filter q).map fun i : Nat => .num (i : Int)) := by

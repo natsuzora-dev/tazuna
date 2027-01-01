@@ -1,4 +1,3 @@
--- What `Tazuna.Z3` may do, no other module may, though it imports it.
 import Tazuna.Trust
 import Tazuna.Z3
 

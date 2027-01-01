@@ -14,19 +14,14 @@ open Tazuna.Core
 
 variable {ts : Topics}
 
-/-! ## A service -/
-
-/-- Whoever acts keeps its promises in this step, where that is another party. -/
 def othersPromise {s : Service ts} (v : View ts) : Move s → Prop
   | .other p messages => brokenBySaying p v.toShared messages = []
   | _ => True
 
-/-- The others meet what falls due as the clock leaves this instant. -/
 def othersMeet {s : Service ts} (others : List (Party ts)) (v : View ts) : Move s → Prop
   | .clock => ∀ p, p ∈ others → missed p v.toShared 1 = []
   | _ => True
 
-/-- Only the others of this spec act beside the service. -/
 def byOthers {s : Service ts} (others : List (Party ts)) : Move s → Prop
   | .other p _ => p ∈ others
   | _ => True
@@ -50,9 +45,7 @@ structure RightAlone (s : Service ts) (others : List (Party ts)) : Prop where
   start : ∀ now, brokenNow s (start s now) = []
   step : ∀ v m, Reached s others v → Next s others v m → broken s v m = []
 
-/-! ## A company outside
-
-It has no code, so it is assumed to keep its word. What must be shown is that it can: a promise that
+/-! A company outside has no code, so it is assumed to keep its word. What must be shown is that it can: a promise that
 forbids what a deadline owes would stop the clock, and then every later deadline holds for nothing. -/
 
 /-- What all can see, in a run where every party keeps promises and deadlines. -/

@@ -1,5 +1,3 @@
-//// The catalog's data, the events that write them, and the rules they keep.
-
 import tazuna.{type OwnPast, type Rule}
 import tazuna/bag.{type Bag}
 import tazuna/instant.{type Instant}
@@ -62,7 +60,6 @@ pub type Event {
   ProductHidden(sku: String)
   ProductRetired(sku: String)
   CategoryCreated(code: String, title: String)
-  /// `skus` are the products that customers no longer see.
   CategoryHidden(code: String, skus: Bag(String))
   SoldOut(sku: String)
   SoldAgain(sku: String)

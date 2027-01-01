@@ -5,10 +5,10 @@ import Tazuna.Prove.Spec
 import Tazuna.Say.Step
 import Tazuna.Verify
 
-/-! **Every kind of line that a command prints**, in one table: its name, its exit code, what it claims, what to do next,
-its fields, and which theorem says what it claims. A line is a kind and a value of the type that its fields give
-(`OutputLine`), so it has each field of its kind and no other. `explain`, the exit code of a run and the tables of the documents
-are read from here. -/
+/-! **Every kind of line that a command prints**, in one table: its name, its exit code, what it claims, what to do
+next, its fields, and which theorem says what it claims. A line is a kind and a value of the type that its fields give
+(`OutputLine`), so it has each field of its kind and no other. `explain`, the exit code of a run and the tables of the
+documents are read from here. -/
 
 namespace Tazuna.Kinds
 
@@ -16,9 +16,7 @@ open Tazuna.Trace (Json InLine OutLine)
 open Tazuna.Meaning (Parts)
 open Tazuna.Say
 
-/-! ## Exit codes -/
-
-/-- How a run can end, from the best to the worst: it ends with the worst of its lines. -/
+/-- From the best to the worst: a run ends with the worst of its lines. -/
 inductive Exit where
   | ok | undecided | failure | cannotRun | internal
   deriving DecidableEq
@@ -30,16 +28,12 @@ def Exit.code : Exit → UInt32
   | .cannotRun => 3
   | .internal => 4
 
-/-- By their codes. -/
 def Exit.all : List Exit := [.ok, .failure, .undecided, .cannotRun, .internal]
 
 theorem Exit.mem_all (e : Exit) : e ∈ all := by cases e <;> decide
 
 def Exit.worse (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 
-/-! ## What a kind is -/
-
-/-- What a line is about: what stands right after its kind. -/
 inductive About where
   | rule | external | service | trace | spec | place | run | kind
 
@@ -53,13 +47,10 @@ def About.name : About → String
   | .run => "the run of tazuna"
   | .kind => "a kind of line"
 
-/-- What stands behind the claim. -/
 inductive Basis where
-  /-- These theorems say it, but for what `besides` tells. -/
+  /-- `besides` tells what these theorems do not say -/
   | theorems (names : List Lean.Name) (besides : Option String := none)
-  /-- No theorem says it, and why it is said all the same. -/
   | notProved (why : String)
-  /-- There is nothing to prove. -/
   | claimsNothing
 
 structure Info where
@@ -78,14 +69,11 @@ inductive Kind where
   | written
   | passed | differs | broken | malformed | verifyUndecided
   | checkPassed
-  /-- Gleam that the launcher could not read. -/
   | unreadSyntax
   | refused (why : Check.FindingKind) (isOne : why ≠ .bug)
   | buildFailed | arguments | system | internal
   | explain
   deriving DecidableEq
-
-/-! ## Fields that several kinds have -/
 
 def ruleName : Shape Parts := .of Parts.text .text
 def ruleNames : Shape (List Parts) := .list ruleName
@@ -99,7 +87,6 @@ private def place : List Part := [
   field "file" "the file" .text, field "line" "the line in it, the first is 1" .count,
   field "column" "the character in the line, the first is 1" .count, message]
 
-/-- An input of a trace that a finding is about. -/
 def atInputFields : List Part := [
   trace, service, field "line" "the line of the trace, the first is 1" .count,
   field "now" "the time before this line, in milliseconds" .number, field "input" "what the line says" inputShape]
@@ -113,17 +100,13 @@ def gaveUpFields : List Part := [
     Json.obj ([("in", .str x.1)] ++ if x.2 = "" then [] else [("name", .str x.2)])) .json),
   field "why" "the limit that was reached" .text]
 
-/-- Why neither a proof nor a run was found. -/
 @[reducible] def openLists : List (String × String × ((α : Type) × Shape α)) := [
   ("brokenFrom", "states in which every rule holds, and from which a step breaks this one", ⟨_, .object stepFields⟩),
   ("noMessageFound", "states in which a message of the company is due, and none was found that keeps its promises",
     ⟨_, .object Prove.noMessageFields⟩),
   ("gaveUp", "steps of which tazuna found out nothing", ⟨_, .object gaveUpFields⟩)]
 
-/-- One reason, by its place in `openLists` and its name. -/
 abbrev OpenEntry : Type := (i : Fin openLists.length) × Named openLists[i].1 openLists[i].2.2.1
-
-/-! ## The table -/
 
 private def everyRun := "In every run in which the companies outside keep their promises and deadlines, and messages and timers \
   come within their `late_by`,"
@@ -135,7 +118,6 @@ private def read := "The code was looked at, and no theorem says that this is so
 
 private def asItSays := "Do what `message` says."
 
-/-- What a finding about the code claims, and what helps most often. -/
 private def ofRefused : Check.FindingKind → String × String
   | .bug => ("", "")
   | .float => ("The spec uses a Float. Two machines can round one differently, so nothing exact can be proved of it.",
@@ -197,7 +179,6 @@ private def ofRefused : Check.FindingKind → String × String
       "Read one field in it and nothing else, and write one limit for each collection and one `OutsideIds`.")
   | .pastBounds => ("What a service starts with is more than the model lets it have.", "Raise `at_most`, or give that collection a `limit`.")
 
-/-- **The table.** -/
 def info : Kind → Info
   | .holds => {
       name := "Rule.holds", exit := .ok, about := .rule
@@ -367,16 +348,12 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | refused k h => exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨⟨k, h⟩, Check.FindingKind.mem_all k h, rfl⟩))
   | _ => simp [all]
 
-/-! ## A line -/
-
-/-- **A line**: its kind, and what its fields hold. -/
 structure OutputLine where
   kind : Kind
   holds : Row (info kind).fields
 
 def OutputLine.json (l : OutputLine) : Json := .obj (("kind", .str (info l.kind).name) :: l.holds.write (info l.kind).fields)
 
-/-- What `explain` says of a kind. -/
 def explained (k : Kind) : OutputLine :=
   let i : Info := info k
   let (theorems, notProved) : List String × Option String := match i.basis with

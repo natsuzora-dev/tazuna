@@ -6,7 +6,6 @@ namespace Tazuna.Questions
 
 open Tazuna.Core
 
-/-- What stands at the leaves of a tree, moved to where its variables have other places. -/
 abbrev Moves (leaf : List Ty → Type) : Type := {ctx ctx' : List Ty} → Ren ctx ctx' → leaf ctx → leaf ctx'
 
 variable {leaf : List Ty → Type}
@@ -31,7 +30,6 @@ variable {β : Type} (f : {ctx : List Ty} → leaf ctx → β)
 
 mutual
 
-/-- What is said of each leaf, in the order of their numbers. -/
 def ofLeaves : {ctx : List Ty} → Tree leaf ctx → List β
   | _, .leaf x => [f x]
   | _, .case _ arms => ofArms arms
@@ -44,7 +42,6 @@ def ofArms : {ctx : List Ty} → {cs : Ctors} → TreeArms leaf ctx cs → List 
 
 end
 
-/-- The numbers of the leaves that something is asked about. -/
 def leavesWhere (f : {ctx : List Ty} → leaf ctx → Bool) {ctx : List Ty} (t : Tree leaf ctx) : List Nat :=
   ((ofLeaves f t).zipIdx.filter (·.1)).map (·.2)
 

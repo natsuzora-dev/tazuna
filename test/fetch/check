@@ -44,7 +44,6 @@ done
 mkdir -p "$work/spec/src/specs"
 cp -R "$root/gleam/test/specs/to_do" "$work/spec/src/specs/"
 
-# prove <variable>..: `prove` with nothing known yet, by a user whose home is $work/user.
 prove() {
   rm -rf "$work/spec/build/tazuna"
   # The launcher reads the architecture and the user's cache directory from the environment there.
@@ -56,7 +55,6 @@ prove() {
   (cd "$work/spec" && env -i HOME="$work/user" PATH="$path" "$@" erl -noshell -pa "$dev"/erlang/*/ebin \
     -eval 'tazuna:main()' -extra prove specs/to_do/spec) >"$work/out" 2>"$work/err" </dev/null || code=$?
 }
-# expect <what was done> <exit code> <a pattern of each line>
 expect() {
   [ "$code" = "$2" ] && [ -s "$work/out" ] && ! grep -q -v "$3" "$work/out" || {
     echo "fetch: $1: it exited with $code and printed"
@@ -105,9 +103,7 @@ expect "a launcher that does not know its version" 3 "$(refused 'could not read 
 cp "$work/app" "$app"
 
 [ "$platform" != win32-x64 ] || exit 0
-# stops <what the engine does> <lines it prints whole> <what the launcher says>
 stops() {
-  # shellcheck disable=SC2016 # the engine's own $1
   printf '#!/bin/sh\ncase $1 in --ask) exec "%s" "$@" ;; esac\n%s\n' "$engine" "$1" >"$work/stops"
   chmod +x "$work/stops"
   prove TAZUNA_ENGINE="$work/stops"

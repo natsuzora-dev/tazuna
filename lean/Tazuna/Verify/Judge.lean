@@ -1,9 +1,8 @@
 import Tazuna.Verify.Judged
 
-/-! The judged rules, asked after each step of a long log. `Meaning.broken` asks an `always` rule of the
-whole past after every step. Here it is asked of what the step can have changed (`Change.still`), and the
-answer is the same, since the rule held before. The other rules are asked as `Meaning` asks them, of the
-judged part of the service. -/
+/-! The judged rules, asked after each step of a long log. `Meaning.broken` asks an `always` rule of the whole past
+after every step. Here it is asked of what the step can have changed (`Change.still`), and the answer is the same, since
+the rule held before. The other rules are asked as `Meaning` asks them, of the judged part of the service. -/
 
 namespace Tazuna.Verify
 
@@ -11,13 +10,12 @@ open Tazuna.Core Tazuna.Change Tazuna.Meaning
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)} {v : View ts}
 
-/-- What a turn adds to the past. -/
 structure Added (ts : Topics) where
   sent : List (Entry ts)
   heard : List (Entry ts)
   events : List Timed
 
-/-- A bag that got these, which for a bag that got none is one that is as before. -/
+/-- A bag that got none of these is one that is as before. -/
 def grown (added : List Val) : Look := if added.isEmpty then .any .nobody else .bag .nobody added
 
 def grownPast (added : List (Entry ts)) : Look :=
@@ -49,9 +47,6 @@ private theorem got_append {added os : List (Entry ts)} (t : ts.One) :
     Got (added.filter (·.topic == t)) (os.filter (·.topic == t)) ((added ++ os).filter (·.topic == t)) :=
   ⟨by rw [List.filter_append], fun h => by rw [List.filter_append, h, List.nil_append]⟩
 
-/-! ## What each turn adds -/
-
-/-- Those of `new ++ old` that have been heard now and had not before. -/
 def newlyHeard (new : List (Entry ts)) (old : List (Entry ts)) (heard : Std.HashSet (Key ts)) :
     Option (Key ts) → List (Entry ts)
   | none => new.filter fun e => heard.contains e.key
@@ -62,7 +57,6 @@ def Act.heardKey : Act s → Option (Key ts)
   | .arrival _ key => some key
   | _ => none
 
-/-- What an act does, worked out once for all that is asked of it. -/
 structure Did (ts : Topics) where
   outcome : Outcome
   says : List (ts.One × Val)
@@ -73,7 +67,6 @@ def Did.of (v : View ts) (a : Act s) : Did ts :=
   let says := Act.told s outcome.events
   { outcome, says, view := ⟨v.toShared.say says, a.left v outcome.events⟩ }
 
-/-- It is what `Meaning` says of the act. -/
 theorem Did.of_eq (v : View ts) (a : Act s) : Did.of v a = ⟨a.outcome v, a.says v, after v (.own a)⟩ := rfl
 
 def addedOwn (v : View ts) (a : Act s) (did : Did ts) : Added ts :=
@@ -128,7 +121,6 @@ private theorem got_heard {new old : List (Entry ts)} {heard : Std.HashSet (Key 
       rw [List.append_eq_nil_iff] at h
       rw [h.1, List.nil_append]; exact filter_or_nil h.2⟩
 
-/-- What a turn leaves is what was there and what it added. -/
 structure Grows (a : Added ts) (v v' : View ts) : Prop where
   sent : v'.sent = a.sent ++ v.sent
   heard : ∀ sel : Entry ts → Bool, Got (a.heard.filter sel)
@@ -151,9 +143,6 @@ private theorem grows_past {x : Val} {a : Added ts} {v' : View ts} (h : Grows a 
   · rw [h.events, List.map_append]
     exact grown_is (.refl _) fun h0 => by rw [h0]; rfl
 
-/-! ## The past, kept from step to step -/
-
-/-- The `OwnPast` of a state, built once and added to. -/
 structure Pasts (v : View ts) where
   sent : Val
   heard : Val
@@ -169,7 +158,6 @@ theorem Pasts.val_eq (k : Pasts v) : k.val = v.ownPast := by
 
 def Pasts.of (v : View ts) : Pasts v := ⟨_, _, _, rfl, rfl, rfl⟩
 
-/-- Each bag with what it got. -/
 def addPast (added : List (Entry ts)) : List ts.One → List Val → List Val
   | t :: topics, b :: bags =>
       .bag ((added.filter (·.topic == t)).map (·.toTimed.val) ++ b.items) :: addPast added topics bags
@@ -182,7 +170,6 @@ private theorem addPast_eq {added old : List (Entry ts)} : ∀ topics : List ts.
   | t :: topics => by
       rw [List.map_cons, addPast, addPast_eq topics, List.map_cons, List.filter_append, List.map_append]; rfl
 
-/-- The bags of a `Past`. -/
 def bagsOf : Val → List Val
   | .con _ bags => bags
   | _ => []
@@ -205,16 +192,11 @@ def Pasts.next (k : Pasts v) {a : Added ts} {v' : View ts} (h : Grows a v v') : 
     · rfl
   events_eq := by rw [h.events, k.events_eq, List.map_append]
 
-/-- The same state at another time. -/
 def Pasts.wait (k : Pasts v) (n : Nat) : Pasts (v.wait n) := ⟨k.sent, k.heard, k.events, k.sent_eq, k.heard_eq, k.events_eq⟩
 
-/-! ## The rules -/
-
-/-- Each judged `always` rule holds. -/
 def Holds (s : Service ts) (others : List (Party ts)) (v : View ts) : Prop :=
   ∀ r, r ∈ judgedAlways s others → holds r.holds (v.data, v.ownPast, ()) = true
 
-/-- Those of the rules that no longer hold. The types they take are made once for all of them. -/
 private def nowBroken {takes : List Ty} (rules : List (Rule takes)) (looks : Env Looks takes) (before after : Env Run takes) :
     List String := (rules.filter fun r => !still r.holds looks before after).map (·.name)
 
@@ -263,30 +245,23 @@ structure Rules (s : Service ts) where
   always : List (Rule [s.data, .ownPast ts s.event])
   own : List (OwnDeadline ts s.event)
 
-/-- Those that a log can judge. -/
 def judgedRules (s : Service ts) (others : List (Party ts)) : Rules s :=
   ⟨judgedParty s others, judgedAlways s others, judgedOwn s others⟩
 
-/-- The same once they are chosen. -/
 abbrev Judged (s : Service ts) (others : List (Party ts)) := { rules : Rules s // rules = judgedRules s others }
 
-/-- Those of the rules that an act breaks, where they held before it. -/
 def brokenOwn (rules : Rules s) (a : Act s) (v : View ts) (did : Did ts) (past past' : Unit → Val) : List Target :=
   let v' := did.view
   (alwaysBroken rules.always (.between s.data v.data v'.data) (addedOwn v a did) v.data v'.data past past' ++ tooLate s v') ++
     (brokenWord rules.party v.toShared did.says ++ brokenEnsures s v v' a did.outcome ++ brokenTime s v v' a)
 
-/-- The same where others say this. -/
 def brokenOther (rules : Rules s) (ms : List (ts.One × Val)) (v v' : View ts) (past past' : Unit → Val) : List Target :=
   alwaysBroken rules.always (.val v.data) (addedOther v ms) v.data v'.data past past' ++ tooLate s v'
 
-/-- The same where time goes by. No `always` rule is asked, since none can see that. -/
+/-- No `always` rule is asked, since none can see that time goes by. -/
 def brokenWait (rules : Rules s) (n : Nat) (v : View ts) (past : Unit → Val) : List Target :=
   tooLate s (v.wait n) ++ (missed rules.party v.toShared n ++ missedAmong rules.own v (past ()) n)
 
-/-! ## It is what the meaning says of the judged rules -/
-
-/-- The first list has what the second has, but for rules that are not judged. -/
 structure Judges (s : Service ts) (others : List (Party ts)) (told broken : List Target) : Prop where
   true_ : ∀ x, x ∈ told → x ∈ broken
   all : ∀ x, x ∈ broken → x ∈ told ∨ x ∈ notJudged s others
@@ -389,8 +364,6 @@ theorem wait_judges (h : Holds s others v) (n : Nat) :
   rw [none, List.nil_append] at this
   exact this
 
-/-! ## What held still holds where nothing was broken -/
-
 private theorem holds_of_nil {e : View ts}
     (h : (fail (judgedAlways s others) (e.data, e.ownPast, ())).map Target.always = []) : Holds s others e := by
   intro r hr
@@ -413,7 +386,6 @@ theorem other_holds (h : Holds s others v) (p : Party ts) (ms : List (ts.One × 
   rw [alwaysBroken_eq (other_grows p ms) (data := .val v.data) (fun _ => by rw [Is]; exact ⟨rfl, rfl⟩) h] at hb
   exact holds_of_nil (List.append_eq_nil_iff.1 hb).1
 
-/-- At the start each rule is asked in whole. -/
 def brokenStart (rules : Rules s) (v : View ts) (past : Val) : List Target :=
   (fail rules.always (v.data, past, ())).map .always ++ tooLate s v
 

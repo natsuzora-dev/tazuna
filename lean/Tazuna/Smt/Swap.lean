@@ -1,7 +1,7 @@
 import Tazuna.Smt.Differ
 
-/-! A sum of sums is the same whichever is summed first. It is what holds a sum over rows, each a sum over
-the past, against one sum over the past. -/
+/-! A sum of sums is the same whichever is summed first. It is what holds a sum over rows, each a sum over the past,
+against one sum over the past. -/
 
 namespace Tazuna.Smt
 
@@ -24,7 +24,6 @@ private theorem sumOver_congr {P : SVal → Prop} {f g : SVal → Int} (h : ∀ 
     exact congrArg List.sum (List.map_congr_left fun v hv => h v ((hx.choose_spec.2 v).2 hv))
   · rfl
 
-/-- Of few values, each with those that `Q` gives it, and these are few in all. -/
 theorem sumOver_swap {P D : SVal → Prop} {Q : SVal → SVal → Prop} {f : SVal → SVal → Int} (hp : Few P)
     (hd : Few D) (h : ∀ x y, P x → Q x y → D y) :
     sumOver P (fun x => sumOver (Q x) (f x)) = sumOver D fun y => sumOver (fun x => P x ∧ Q x y) (f · y) := by
@@ -44,7 +43,6 @@ namespace Work
 
 variable {W : Work}
 
-/-- A part of a condition that reads the variable of level `l` alone and holds for few values of it. -/
 def bound (W : Work) (l : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | fuel + 1, c =>
@@ -77,8 +75,8 @@ theorem bound_says {l : Nat} {I : Interp} {ρ : Asn} : ∀ {fuel c e : Nat}, W.b
           exact (Option.or_eq_some_iff.1 h).elim (bound_says · hc.1) fun h => bound_says h.2 hc.2
         · cases h
 
-/-- The variable of the outermost level and that of level `l` change places: the one is of level 2 then, and the
-other of the outermost. -/
+/-- The variable of the outermost level and that of level `l` change places: the one is of level 2 then, and the other
+of the outermost. -/
 def turned (l : Nat) (ρ : Asn) : Asn := lift 0 3 (lift (l + 2) 3 (ρ 0) ρ 2) (lift (l + 2) 3 (ρ 0) ρ)
 
 theorem turned_outer {l : Nat} (hl : 0 < l) (ρ : Asn) : turned l ρ 0 = ρ 2 := by
@@ -88,7 +86,6 @@ theorem turned_outer {l : Nat} (hl : 0 < l) (ρ : Asn) : turned l ρ 0 = ρ 2 :=
 theorem turned_inner {l : Nat} (hl : 0 < l) (ρ : Asn) : turned l ρ l = ρ 0 := by
   simp [turned, lift, show l ≠ 0 by omega, show l - 1 + 3 = l + 2 by omega, hl]
 
-/-- These parts so. -/
 def turn (W : Work) (l : Nat) (s t : Srt) (is : List Nat) : Option (Put W.graph fun I ρ => W.graph.worths is I (turned l ρ)) := do
   let u := W.graph.tm (.bnd 2 s) rfl
   let a ← (W.onto u.ext).moved 0 3 u.place is
@@ -107,7 +104,6 @@ def turn (W : Work) (l : Nat) (s t : Srt) (is : List Nat) : Option (Put W.graph 
       exact List.map_congr_left fun i hi => by rw [u.ext.worth (h i hi)]; rfl⟩
   else none
 
-/-- What stands in the places that `turn` gives. -/
 private theorem turned_worth {G : Graph} {l : Nat} {is js : List Nat} (hl : 0 < l) {I : Interp}
     (h : ∀ ρ, G.worths js I ρ = W.graph.worths is I (turned l ρ))
     (free : ∀ i, i ∈ is → i < W.graph.size ∧ ∀ m, m ∈ (W.infos.look i).free → m = 0 ∨ m = l) (ρ : Asn) (x y : SVal) :
@@ -117,7 +113,6 @@ private theorem turned_worth {G : Graph} {l : Nat} {is js : List Nat} (hl : 0 < 
     · rw [turned_outer hl, Asn.set_self, Asn.set_other _ _ (by omega), Asn.set_self]
     · rw [turned_inner hl, Asn.set_other _ _ (by omega), Asn.set_self, Asn.set_self]
 
-/-- A sum put into a graph. -/
 private def total (G : Graph) (l : Nat) (s : Srt) (p : String) (c a : Nat) (hc : c < G.size) (ha : a < G.size) :
     Put1 G fun I ρ => .num (sumOver (fun v => v.Has s ∧ (G.worth I c (ρ.set l v)).toBool = true)
       fun v => (G.worth I a (ρ.set l v)).toInt) :=
@@ -145,7 +140,6 @@ private theorem orders {j l c d b e : Nat} {s t : Srt} {q : String} {I : Interp}
     exact congrArg (sumOver · _) (funext fun x => propext
       ⟨fun ⟨h₁, h₂⟩ => ⟨h₁.1, h₁.2, h₂.2⟩, fun ⟨h₁, h₂, h₃⟩ => ⟨⟨h₁, h₂⟩, hy.1, h₃⟩⟩)
 
-/-- A sum over the values that two conditions hold for. -/
 private def totalBoth (G : Graph) (l : Nat) (s : Srt) (p : String) (c d a : Nat) (h : (c < G.size ∧ d < G.size) ∧ a < G.size) :
     Put1 G fun I ρ => .num (sumOver (fun v => v.Has s ∧ (G.worth I c (ρ.set l v)).toBool = true ∧
       (G.worth I d (ρ.set l v)).toBool = true) fun v => (G.worth I a (ρ.set l v)).toInt) :=
@@ -162,7 +156,6 @@ private def equal (G : Graph) (i j : Nat) (hi : i < G.size) (hj : j < G.size)
     rw [r.worth]
     simp only [Node.worth, List.map_cons, List.map_nil, sop, toBool_tf, SVal.eqv_iff, h], [i, j]⟩
 
-/-- What is summed second, where the condition on what is summed first holds. -/
 private structure Inner (G : Graph) (s : Srt) (c d b e : Nat) where
   graph : Graph
   ext : G.Ext graph
@@ -172,7 +165,6 @@ private structure Inner (G : Graph) (s : Srt) (c d b e : Nat) where
     .num (sumOver (fun v => v.Has s ∧ (G.worth I c ((ρ.set 0 y).set 2 v)).toBool = true ∧
       (G.worth I d ((ρ.set 0 y).set 2 v)).toBool = true) fun v => (G.worth I b ((ρ.set 0 y).set 2 v)).toInt)
 
-/-- The two orders, in a graph that has the parts with their variables turned. -/
 private def swapped {j l c d b e c' d' b' e' : Nat} {s t : Srt} (p q : String)
     (hj : W.graph.nodes[j]? = some (.fold .sum l t q d b)) (hc : W.only 0 c ∧ W.few 0 c = true)
     (he : W.only l e ∧ W.few l e = true)
@@ -216,8 +208,8 @@ where
       · rw [inner.worth I ρ y hy.2, toInt_num]
         simp only [(parts I ρ _ y).2.2.1, (parts I ρ _ y).1, (parts I ρ _ y).2.1]).before (far.trans one.ext)
 
-/-- **The sum of an inner sum, both ways round**: over the values that sum `i` is over, each time with what sum `j`
-is at that value; and over what `j` is over, each time over the values of `i`. -/
+/-- **The sum of an inner sum, both ways round**: over the values that sum `i` is over, each time with what sum `j` is
+at that value; and over what `j` is over, each time over the values of `i`. -/
 def swapPick (W : Work) (i j : Nat) : Option (Fact W.graph) :=
   match W.graph.nodes[i]?, hj : W.graph.nodes[j]? with
   | some (.fold .sum 0 s p c _), some (.fold .sum l t q d b) =>

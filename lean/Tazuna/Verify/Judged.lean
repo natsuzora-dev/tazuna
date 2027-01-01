@@ -1,10 +1,11 @@
 import Tazuna.Change.Still
 import Tazuna.Meaning
 
-/-! Which rules the log of one service can judge. The log has all that reached the service and all that it
-did. It lacks what others sent and never reached it, so a rule that asks about that is not judged, and
-`verify` says so. No author marks a rule: **its term decides**, read by the one evaluator over `Look`, where
-the topics of others are what may be otherwise. -/
+/-! Which rules the log of one service can judge. The log has all that reached the service and all that it did. It lacks
+what others sent and never reached it, so a rule that asks about that is not judged, and `verify` says so.
+
+No author marks a rule: **its term decides**, read by the one evaluator over `Look`, where the topics of others are what
+may be otherwise. -/
 
 namespace Tazuna.Verify
 
@@ -16,7 +17,6 @@ variable {ts : Topics} (s : Service ts) (others : List (Party ts))
 def ownOnly (t : ts.One) : Bool :=
   s.outputs.any (·.topic == t) && !others.any fun p => p.sends.any (·.topic == t)
 
-/-- A `Past` of which only the own topics are known. -/
 def pastLogged : Look :=
   .con 0 ((List.finRange ts.length).map fun t => if ownOnly s others t then .any .nobody else .any .all)
 
@@ -35,9 +35,6 @@ def doneLogged {m : Ty} (r : Term [m, .past ts] .bool) : Bool :=
 def ownDoneLogged {m : Ty} (r : Term [m, .ownPast ts s.event] .bool) : Bool :=
   quiet r (.any .nobody, ownPastLogged s others, ())
 
-/-! ## The rules that are judged -/
-
-/-- What the service says and owes, with only the promises and deadlines that are judged. -/
 def judgedParty : Party ts where
   name := s.name
   sends := s.party.sends.map fun x => { x with promises := x.promises.filter (promiseLogged s others) }
@@ -47,7 +44,6 @@ def judgedAlways : List (Rule [s.data, .ownPast ts s.event]) := s.always.filter 
 
 def judgedOwn : List (OwnDeadline ts s.event) := s.ownDeadlines.filter fun d => ownDoneLogged s others d.done
 
-/-- **The rules that are not judged**, by name. -/
 def notJudged : List Target :=
   (s.outputs.flatMap fun o =>
     (o.promises.filter (!promiseLogged s others ·)).map fun r => .promise (ts.get o.topic).name r.name) ++
@@ -55,18 +51,15 @@ def notJudged : List Target :=
   (s.deadlines.filter (!doneLogged s others ·.done)).map (.deadline ·.name) ++
   (s.ownDeadlines.filter (!ownDoneLogged s others ·.done)).map (.deadline ·.name)
 
-/-- The deadlines that are judged after each message of another that the log has. One that never came
-near this service may be missed without a word of it here. -/
+/-- The deadlines that are judged after each message of another that the log has. One that never came near this service
+may be missed without a word of it here. -/
 def judgedPartly : List Target :=
   ((s.deadlines.filter fun d => doneLogged s others d.done && !ownOnly s others d.after).map (.deadline ·.name)) ++
   (s.ownDeadlines.filter fun d => ownDoneLogged s others d.done && !d.after.all (ownOnly s others)).map
     (.deadline ·.name)
 
-/-! ## Why that is right -/
-
 variable {s others}
 
-/-- Two pasts that differ at most in what others sent. -/
 def SameOwn (s : Service ts) (others : List (Party ts)) (a b : List (Entry ts)) : Prop :=
   ∀ t, ownOnly s others t = true → a.filter (·.topic == t) = b.filter (·.topic == t)
 
@@ -86,8 +79,8 @@ private theorem quiet_run {ctx : List Ty} {t : Ty} {r : Term ctx t} {l : Env Loo
     (hq : quiet r l = true) (h : EnvIs default l o n) : run r o = run r n :=
   (look_sound r h).same (by simpa [quiet] using hq)
 
-/-- **What a judged promise says of a message is the same whatever else others sent**, so what the log
-lacks cannot change it. -/
+/-- **What a judged promise says of a message is the same whatever else others sent**, so what the log lacks cannot
+change it. -/
 theorem promise_logged {t : ts.One} {r : Rule [ts.message t, .instant, .past ts]}
     (hr : promiseLogged s others r = true) {a b : List (Entry ts)} (h : SameOwn s others a b) (m at_ : Val) :
     holds r.holds (m, at_, asPast a, ()) = holds r.holds (m, at_, asPast b, ()) :=

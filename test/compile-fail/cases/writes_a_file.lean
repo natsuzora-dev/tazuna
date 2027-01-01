@@ -1,4 +1,3 @@
--- A file is changed by a module other than `Tazuna.Dir`, under a short name of the function.
 import Tazuna.Trust
 
 open IO.FS in

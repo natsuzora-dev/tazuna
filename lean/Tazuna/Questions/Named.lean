@@ -1,7 +1,5 @@
 import Tazuna.Questions.Whole
 
-/-! The unknowns of a question have names of their own. -/
-
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Smt Tazuna.Ask

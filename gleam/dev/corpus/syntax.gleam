@@ -44,8 +44,6 @@ fn differ(a: a, b: a) -> Bool {
   a != b
 }
 
-// Numbers and texts
-
 pub fn plus() {
   on_pairs(fn(a, b) { a + b })
 }
@@ -122,8 +120,6 @@ pub fn text_equality() {
   #(equal("e\u{301}", "é"), equal("a", "a"), differ("a", "A"), equal("", " "))
 }
 
-// Bools
-
 fn truths() -> List(#(Bool, Bool)) {
   [#(True, True), #(True, False), #(False, True), #(False, False)]
 }
@@ -140,12 +136,9 @@ pub fn mixed() {
   list.map(truths(), fn(p) { p.0 || p.1 && !p.0 == p.1 })
 }
 
-/// Erlang does not work out the second part, and here nothing can fail.
 pub fn short_circuit() {
   list.map(ints(), fn(n) { n != 0 && 10 / n > 2 || n == 0 })
 }
-
-// Custom types
 
 pub type Shape {
   Circle(r: Int)
@@ -236,8 +229,6 @@ pub fn tuples() {
   let #(a, #(b, _), c) = t
   #(t.0, t.1.1, t.1.0, a, b, c, t.2)
 }
-
-// Case
 
 pub fn on_literals() {
   list.map(ints(), fn(n) {
@@ -374,8 +365,6 @@ pub fn guards() {
   })
 }
 
-// Names
-
 pub fn shadowed() {
   let x = 1
   let y = {
@@ -492,8 +481,6 @@ pub fn constants() {
   )
 }
 
-// Functions as values
-
 pub fn local_functions() {
   let add = fn(a, b) { a * 10 + b }
   let choose = fn(up) {
@@ -517,8 +504,6 @@ pub fn generic() {
 fn swap(p: Pair(a, b)) -> Pair(b, a) {
   Pair(first: p.second, second: p.first)
 }
-
-// Lists
 
 pub fn lists() {
   let end = [3, 4]
@@ -547,7 +532,6 @@ pub fn attributed() -> Int {
   7
 }
 
-/// The last statement is a `let`, which gives its value.
 pub fn ends_with_let() {
   let _x = 5
 }

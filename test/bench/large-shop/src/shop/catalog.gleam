@@ -1,5 +1,3 @@
-//// What the catalog tells the others.
-
 import tazuna.{type Topic}
 
 pub type PriceEvent {
@@ -7,11 +5,8 @@ pub type PriceEvent {
 }
 
 pub type ProductEvent {
-  /// Customers can buy the product at this price.
   ProductListed(sku: String, price: Int)
-  /// Customers can no longer buy the product.
   ProductDelisted(sku: String)
-  /// The shop will never sell the product again.
   ProductArchived(sku: String)
 }
 

@@ -2,9 +2,6 @@ import Tazuna.Explore
 import Tazuna.Kinds
 import Tazuna.Questions.Rules
 
-/-! What each command found out, as lines. All here is worked out from values: what reads, asks and writes is in
-`Tazuna.Commands`. -/
-
 namespace Tazuna.Lines
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Kinds Tazuna.Say
@@ -13,8 +10,6 @@ open Tazuna.Questions (Cause rulesOf)
 def arguments (message : String) : OutputLine := ⟨.arguments, "message" .= message, ()⟩
 def system (message : String) : OutputLine := ⟨.system, "message" .= message, ()⟩
 def internal (message : String) : OutputLine := ⟨.internal, "message" .= message, ()⟩
-
-/-! ## `check` -/
 
 /-- Where no place is known, the root module's first line stands for the spec. -/
 def ofFinding (p : Syntax.Program) (f : Check.Finding) : OutputLine :=
@@ -31,9 +26,6 @@ def checked (root : String) (c : Check.Checked) : OutputLine :=
   ⟨.checkPassed, "root" .= root, "services" .= c.spec.services.map (·.name), "externals" .= c.spec.externals.map (·.name),
     "models" .= c.models.map (·.name), ()⟩
 
-/-! ## `prove` -/
-
-/-- What is believed of each company outside, where it promises anything. -/
 def assumed (spec : Spec) : List OutputLine :=
   spec.externals.filterMap fun x =>
     let p := x.toParty
@@ -42,7 +34,6 @@ def assumed (spec : Spec) : List OutputLine :=
       p.deadlines.map fun d => ruleOfParty p (.deadline d.name)
     if rules.isEmpty then none else some ⟨.assumed, "external" .= p.name, "rules" .= rules, ()⟩
 
-/-- The kind of step that a question is about, as the `in` line of a trace calls it. -/
 private def stepAsked : Cause → String × String
   | .step s _ (.command c) => ("command", s.commands[c].name)
   | .step s _ (.arrival h) => ("arrival", s.hears[h].name)
@@ -50,7 +41,7 @@ private def stepAsked : Cause → String × String
   | .step _ _ (.says p) | .due p _ => ("sent", p.name)
   | .step _ _ .clock => ("clock", "")
 
-/-- One answer that is no proof, and `none` where it says of a state what is not so. -/
+/-- `none` where the answer says of a state what is not so. -/
 private def open_ (a : Prove.Unproved) : Option OpenEntry := match a.how with
   | .gaveUp why => some ⟨2, "gaveUp" .= ("input" .= stepAsked a.q.cause, "why" .= why.text, ())⟩
   | .open e h => match Prove.shown a.q (Prove.small ⟨e, h⟩).1 with
@@ -58,7 +49,7 @@ private def open_ (a : Prove.Unproved) : Option OpenEntry := match a.how with
     | .noMessage s => some ⟨1, "noMessageFound" .= s⟩
     | .wrong => none
 
-/-- What is said of a rule. `lookedFor` is whether a run was looked for, too, and none was found. -/
+/-- `lookedFor` is whether a run was looked for, too, and none was found. -/
 def verdict (spec : Spec) (lookedFor : Bool) (r : RuleOf) : Prove.Judged → OutputLine
   | .holds [] => ⟨.holds, "rule" .= r.parts spec, ()⟩
   | .holds restsOn => ⟨.holdsIf, "rule" .= r.parts spec, "theseHold" .= restsOn.map (·.parts spec), ()⟩
@@ -70,8 +61,6 @@ def verdict (spec : Spec) (lookedFor : Bool) (r : RuleOf) : Prove.Judged → Out
     | some x, some xs => ⟨.undecided, "rule" .= r.parts spec, ⟨x :: xs, List.cons_ne_nil _ _⟩,
         if lookedFor then some ("noRunFound" .= true, ()) else none, ()⟩
     | _, _ => internal s!"a state found for `{(r.parts spec).text}` does not break it when the step is played"
-
-/-! ## `explore` -/
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
@@ -89,31 +78,25 @@ private def tried (model : Model) (found : Explore.Explored s others) : OutputLi
     "seen" .= (aims.filter (·.2)).map (·.1.parts), "notSeen" .= (aims.filter (!·.2)).map (·.1.parts),
     "stoppedBy" .= stoppedBy, ()⟩
 
-/-- All that `explore` can be asked for: the rules, and what can happen in each service. -/
 def explorable (spec : Spec) : List Parts :=
   (rulesOf spec).map (·.parts spec) ++
     (List.finRange spec.services.length).flatMap fun i => (Explore.shows spec.services[i]).map (·.parts)
 
-/-- What a run of this service is wanted for: each rule that is open, and of what can happen all that is asked for. -/
 def wanted (spec : Spec) (isAsked : Parts → Bool) (judged : List (RuleOf × Prove.Judged)) (i : Fin spec.services.length) :
     List (Explore.Aim spec.services[i]) :=
   judged.filterMap (fun
     | (⟨.service j, t⟩, .open ..) => if j = i.1 then some (.breaks t) else none
     | _ => none) ++ (Explore.shows spec.services[i]).filter (isAsked <| ·.parts)
 
-/-- What was found in a service. -/
 structure Looked (spec : Spec) where
   service : Fin spec.services.length
   found : Explore.Explored spec.services[service] (spec.others service)
 
-/-- All that `explore` says: of each rule the run that breaks it, or else its verdict, and what else was looked for in
-each service. `fileOf` says where a run is kept. -/
 def explored (spec : Spec) (model : Model) (fileOf : Parts → String) (judged : List (RuleOf × Prove.Judged))
     (looked : List (Looked spec)) : List OutputLine :=
   let broken : List (RuleOf × OutputLine) := looked.flatMap fun l => l.found.findings.filterMap fun
     | .broken b w => some (⟨.service l.service, b.what⟩, violated (fileOf (ruleOf spec.services[l.service] b.what)) b w)
     | _ => none
-  -- a run was found for these, and is told as a mistake below
   let notWritten : List RuleOf := looked.flatMap fun l => l.found.findings.filterMap fun
     | .notWritten (.breaks t) => some ⟨.service l.service, t⟩
     | _ => none
@@ -126,15 +109,12 @@ def explored (spec : Spec) (model : Model) (fileOf : Parts → String) (judged :
       | _ => none) ++
     if l.found.findings.any (!·.aim matches .breaks _) then [tried model l.found] else []
 
-/-! ## `verify` -/
-
 private def atInput (trace service : String) (a : Verify.At) :
     (rest : List Part) → Row rest → Row (atInputFields ++ rest)
   | _, r => ("trace" .= trace, "service" .= service, "line" .= a.line, "now" .= a.now, "input" .= a.input, r)
 
 private def late (l : Verify.TooLate) : Row tooLateFields := ("rule" .= l.rule, l.late)
 
-/-- What `verify` says of the trace in this file. -/
 def judgedTrace (spec : Spec) (file : String) : Verify.Answer spec → OutputLine
   | .passed p =>
     let s := spec.services[p.service]
@@ -154,31 +134,25 @@ def judgedTrace (spec : Spec) (file : String) : Verify.Answer spec → OutputLin
         | .late what => ⟨2, "late" .= ("late" .= what.map late, ())⟩
         | .notPossible => ⟨3, "notPossible" .= ()⟩, ())⟩
 
-/-! ## `generate` -/
-
-/-- A run in a file's text that `verify` passes. -/
 abbrev Passing (spec : Spec) : Type := { text : String // ∃ p, Verify.verify spec text = .passed p }
 
 def passing? (spec : Spec) (text : String) : Option (Passing spec) := match h : Verify.verify spec text with
   | .passed p => some ⟨text, p, h⟩
   | _ => none
 
-/-- The runs of one service. -/
 structure Long (spec : Spec) where
   service : String
   runs : List (Passing spec)
   inputs : Nat
   notTaken : List Parts
 
-/-- How many runs `generate` writes for each service. -/
 def runCount : Nat := 50
 
-/-- A name for the file of the `i`th run, from 0 on. All are of one length, so they sort as the runs do. -/
+/-- All names are of one length, so they sort as the runs do. -/
 def runFile (i : Nat) : String :=
   let digits := toString (i + 1)
   "".pushn '0' ((toString runCount).length - digits.length) ++ digits ++ ".jsonl"
 
-/-- The long runs of a service, or what tazuna did wrong. -/
 def long (spec : Spec) (model : Model) (seed : Nat) (i : Fin spec.services.length) : Except String (Long spec) :=
   let s := spec.services[i]
   let made := Explore.generate model s (Explore.near s (spec.others i)) seed (runs := runCount)
@@ -192,9 +166,6 @@ def written {spec : Spec} (model : Model) (seed : Nat) (directory : String) (l :
   ⟨.written, "service" .= l.service, "model" .= model.name, "seed" .= seed, "directory" .= directory,
     "runs" .= l.runs.length, "inputs" .= l.inputs, "notTaken" .= l.notTaken, ()⟩
 
-/-! ## Names that are meant -/
-
-/-- How many letters have to be put in, taken out or changed to come from one text to the other. -/
 private def distance (a b : String) : Nat :=
   let b := b.toList
   let last := a.toList.foldl (init := List.range (b.length + 1)) fun row c =>
@@ -231,7 +202,6 @@ def noModel (root asked : String) (models : List Model) : OutputLine := argument
   if models.isEmpty then s!"`{root}` has no model. Write a function in it that returns a `tazuna.Model`, and name it with `--model`."
   else s!"`{root}` has no model `{asked}`. It has {", ".intercalate (models.map (s!"`{·.name}`"))}."
 
-/-- A name and its first parts up to each dot: all that `--only` takes for it. -/
 def withFirstParts (name : String) : List String :=
   let parts := name.splitOn "."
   (List.range parts.length).map fun n => ".".intercalate (parts.take (n + 1))

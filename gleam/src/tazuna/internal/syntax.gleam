@@ -22,12 +22,11 @@ pub type Source {
 
 pub type Finding {
   /// glance does not read the text from this byte on.
-  Unread(path: String, at: Int)
+  Unread(path: String, byte: Int)
   /// The tree printed and read again is another tree.
   Misread(path: String)
 }
 
-/// The root module and all it imports, as Lean reads them (lean/Tazuna/Syntax.lean).
 pub fn read(
   find: fn(String) -> Result(Source, Nil),
   root: String,
@@ -97,14 +96,14 @@ fn parse(source: Source) -> Result(g.Module, Finding) {
 
 pub fn reads_back(tree: g.Module) -> Bool {
   case g.module(print.module(tree)) {
-    Ok(again) -> bare(again) == bare(tree)
+    Ok(again) -> without_places(again) == without_places(tree)
     Error(_) -> False
   }
 }
 
 /// A module without places, and without what is not printed: visibility and
 /// attributes.
-fn bare(m: g.Module) -> String {
+fn without_places(m: g.Module) -> String {
   #(
     plain(m.imports, fn(x) { x }),
     plain(m.custom_types, fn(t) {
@@ -173,12 +172,10 @@ fn quote(name: String) -> StringTree {
   string_tree.from_strings(["\"", name, "\""])
 }
 
-/// Any text as JSON writes it.
 pub fn json(text: String) -> String {
   string_tree.to_string(escaped(text))
 }
 
-/// What an author may have written anything in.
 fn escaped(text: String) -> StringTree {
   let plain =
     text

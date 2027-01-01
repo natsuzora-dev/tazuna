@@ -2,12 +2,11 @@ import Tazuna.Prove.Rounds
 
 /-! Talking to a z3 process, given its two ends. Nothing here starts one.
 
-One process answers many questions. Each starts with `(reset)`, so none sees what was said for another,
-and the one answer that is believed is to a script that was sent alone. -/
+One process answers many questions. Each starts with `(reset)`, so none sees what was said for another, and the one
+answer that is believed is to a script that was sent alone. -/
 
 namespace Tazuna.Prove
 
-/-- z3 at work: where to write to it, and a line of what it prints, which ends with `lineEnd`. -/
 structure Solver where
   send : String → IO Unit
   line : IO String
@@ -31,7 +30,6 @@ def header (limits : Limits) : String := s!"\
 /-- No line z3 prints of itself is this one. -/
 private def mark : String := "tazuna: answered"
 
-/-- Sends these lines and gives all that z3 prints to them, each line with `\n` at its end. -/
 def answer (z : Solver) (lines : String) : IO String := do
   z.send s!"{lines}(echo \"{mark}\")\n"
   let rec go : Nat → String → IO String
@@ -44,7 +42,6 @@ def answer (z : Solver) (lines : String) : IO String := do
         go fuel (acc ++ l)
   go 1000000 ""
 
-/-- What the talk ends with, and the script that was asked alone, where one was. -/
 def run {α : Type} (z : Solver) (limits : Limits) (t : Talk α) : IO (α × String) := do
   z.send (header limits)
   go t ""

@@ -1,10 +1,9 @@
 import Tazuna.Ask.Shape
 
-/-! **The language, read as a question.** The same `eval` that runs a spec over values reads it over
-shapes; this file gives the one entry each form and each built-in needs for that.
+/-! **The language, read as a question.** The same `eval` that runs a spec over values reads it over shapes; this file
+gives the one entry each form and each built-in needs for that.
 
 In the order to read:
-
 - `Shape`: what is known of a value when the state is not. This file: each form and each built-in over shapes, `ask`.
 - `Unknown`: the shape of a value that nobody wrote down.
 - `Den` and `Rel`: when a shape stands for a value.
@@ -15,9 +14,8 @@ In the order to read:
 - `Valid`, `Question`: **from `unsat` to every state**, `unsat_none_breaks`.
 - `Size`: how large what is asked is.
 
-A term is read at a place, the number of binders outside, and a quantifier a built-in writes names
-its variable by it. A shape made at one place holds at every deeper one, since nothing written later
-binds a variable it reads. -/
+A term is read at a place, the number of binders outside, and a quantifier that a built-in writes names its variable by
+it. A shape made at one place holds at every deeper one, since nothing written later binds a variable it reads. -/
 
 namespace Tazuna.Ask
 
@@ -25,61 +23,46 @@ open Tazuna.Core Tazuna.Smt
 
 @[inline] def atomS {a : Atom} (e : Exp) : Shape (.atom a) := .opaque (simple_atom a) e
 
-/-- `Ok(x)` and `Error(e)` of `Result`. -/
 @[inline] def okS {ok err : Ty} (x : Shape ok) : Shape (.res ok err) := .con 0 rfl (.cons x .nil)
 @[inline] def errS {ok err : Ty} (e : Shape err) : Shape (.res ok err) :=
   .con 1 rfl (.cons e .nil)
-/-- `Nil`, and `Empty` and `Tie` of `PickError`. -/
 @[inline] def nilS : Shape .nil := .con 0 rfl .nil
 @[inline] def emptyS : Shape .pickError := .con 0 rfl .nil
 @[inline] def tieS : Shape .pickError := .con 1 rfl .nil
 
-/-! ## The forms -/
-
-/-- The fields of a constructor, as its arm wants them. -/
 def envOfFields : {fs : Fields} → FieldShapes fs → Env Shape fs.tys
   | .nil, _ => PUnit.unit
   | .cons _ _ _, .cons x xs => (x, envOfFields xs)
 
-/-- The fields of a constructor, from the terms written for them. -/
 def fieldsOfEnv : (fs : Fields) → Env Shape fs.tys → FieldShapes fs
   | .nil, _ => .nil
   | .cons _ _ r, e => .cons e.1 (fieldsOfEnv r e.2)
 
-/-- Each arm the value may take, with its condition. -/
 def armsOf {t : Ty} : {cs : Ctors} → Entries cs → Arms Shape cs t → List (Exp × Shape t)
   | _, .nil, _ => []
   | _, .absent es, arms => armsOf es (fun k _ h xs => arms (k + 1) h xs)
   | _, .present c args es, arms =>
       (c, arms 0 rfl (envOfFields args)) :: armsOf es (fun k _ h xs => arms (k + 1) h xs)
 
-/-- **`case` over a shape.** Each arm the value may take is followed once, and the answers are laid
-over each other. -/
 def shapeCase {t : Ty} {dn : String} {cs : Ctors} (x : Shape (.data dn cs)) (arms : Arms Shape cs t) :
     Shape t :=
   choose (Shape.merge ·) (junkOf t) (armsOf (entriesOf x) arms)
 
-/-- A tuple of two, read apart. -/
 def withPair {k v t : Ty} (f : Shape k → Shape v → Shape t) (p : Shape (.pair k v)) : Shape t :=
   shapeCase p arm
 where
   arm : Arms Shape (.cons "#2" (.cons none k (.cons none v .nil)) .nil) t
     | 0, _, rfl, xs => f xs.1 xs.2.1
 
-/-! ## Lists
+/-! `any`, `all`, `sum` and `contains` read a list as the parts of a bag: one part for each item where the length is
+known, and one part over the indexes where it is not. -/
 
-What a list says about its items is what the bag of them says, so `any`, `all`, `sum` and `contains`
-read a list as the parts of `bag.from_list`: one part for each item where the length is settled, and
-one part over the indexes where it is not. -/
-
-/-- The items at the indexes of a list, as one part of a bag. -/
 def indexed {a : Ty} (len : Exp) (at_ : Nat → Exp → Shape a) : Part a :=
   .over .int (poolOf (.list a)) (fun _ i => inRange len i) at_
 
 def onParts {a t : Ty} (f : Parts a → Shape t) : Shape (.list a) → Shape t :=
   onList (Shape.merge ·) (fun xs => f xs.parts) (fun len at_ => f (.cons (indexed len at_) .nil))
 
-/-- `[x, ..rest]`. -/
 def consS {a : Ty} (x : Shape a) : Shape (.list a) → Shape (.list a) :=
   onList (Shape.merge ·) (fun xs => .list (.cons x xs)) fun len at_ =>
     .seq (Exp.add (.int 1) len)
@@ -91,24 +74,19 @@ def lengthS {a : Ty} : Shape (.list a) → Shape .int :=
 def mapS {a b : Ty} (d : Nat) (f : Nat → Shape a → Shape b) : Shape (.list a) → Shape (.list b) :=
   onList (Shape.merge ·) (fun xs => .list (xs.map (f d))) (fun len at_ => .seq len (fun n i => f n (at_ n i)))
 
-/-! ## Tables -/
-
 def emptyTable {k v : Ty} : Shape (.table k v) :=
   .table (fun _ _ => .bool false) (fun _ _ => junkOf v)
 
-/-- A key put into a table: the key is there, and holds this. -/
 def insertS {k v : Ty} (key : Exp) (val : Shape v) : Shape (.table k v) → Shape (.table k v) :=
   onTable fun h a =>
     .table (fun n x => Exp.orS (Exp.eq x key) (h n x))
       (fun n x => Shape.merge (Exp.eq x key) val (a n x))
 
-/-- `table.from_list` of pairs written out: one insert after the other. -/
 def insertAll {k v : Ty} : Items (.pair k v) → Shape (.table k v) → Shape (.table k v)
   | .nil, acc => acc
   | .cons p ps, acc => insertAll ps (withPair (fun key val => insertS key.toExp val acc) p)
 
-/-- `table.from_list` of pairs read by index. A key is there where some index holds it, and its
-value is the one at the last such index, which is the one whose negation is the least. -/
+/-- A key has the value at the last index that holds it. That is the index whose negation is the least. -/
 def lastPairs {k v : Ty} (len : Exp) (at_ : Nat → Exp → Shape (.pair k v)) : Shape (.table k v) :=
   let pool := poolOf (.list (.pair k v))
   let holds := fun (n : Nat) (x : Exp) =>
@@ -122,9 +100,6 @@ def lastPairs {k v : Ty} (len : Exp) (at_ : Nat → Exp → Shape (.pair k v)) :
 def fromListS {k v : Ty} : Shape (.list (.pair k v)) → Shape (.table k v) :=
   onList (Shape.merge ·) (fun ps => insertAll ps emptyTable) lastPairs
 
-/-! ## Picking one item of a bag -/
-
-/-- The least key one part holds, and whether the part holds any item at all. -/
 def partLeast {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) : Part a → Exp × Exp
   | .one c x => (key d x, c)
   | .over s pool c x =>
@@ -139,7 +114,6 @@ def partsLeast {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) : Parts a → 
       (Exp.iteV (Exp.andS l₁.2 (Exp.impS l₂.2 (Exp.le l₁.1 l₂.1))) l₁.1 l₂.1,
         Exp.orS l₁.2 l₂.2)
 
-/-- The item whose key is the least, where exactly one is. -/
 def pickItem {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (m : Exp) : Parts a → Shape a
   | .nil => junkOf a
   | .cons (.one c x) ps =>
@@ -149,8 +123,6 @@ def pickItem {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (m : Exp) : Part
         Exp.andS (c (d + 1) (.bnd d s)) (Exp.eq (key (d + 1) (x (d + 1) (.bnd d s))) m)
       Shape.merge (.ex d s pool hit) (x d (.that d s pool hit)) (pickItem d key m ps)
 
-/-- `min_by` and `max_by`: the one item that holds the winning key, `Empty` where the bag holds
-none and `Tie` where more than one holds it. -/
 def pickS {a : Ty} (d : Nat) (key : Nat → Shape a → Exp) (ps : Parts a) :
     Shape (.res a .pickError) :=
   let m := (partsLeast d key ps).1
@@ -173,9 +145,6 @@ def modS (a b : Exp) : Exp :=
   .ite (Exp.eq b (.int 0)) (.int 0)
     (.ite (Exp.le (.int 0) a) (r a) (.app .sub [.int 0, r (.app .sub [.int 0, a])]))
 
-/-! ## The built-ins -/
-
-/-- **One entry for each built-in, over shapes.** -/
 def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
     Bi ins fns out → Nat → Env Shape ins → Funs Nat Shape fns → Shape out
   | _, _, _, .add, _, a, _ => atomS (.app .add [a.1.toExp, a.2.1.toExp])
@@ -284,7 +253,6 @@ def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
       onBag (fun ps =>
         pickS d (fun n z => .app .sub [.int 0, (f.1 n (z, PUnit.unit)).toExp]) ps) a.1
 
-/-- **Asking about a spec.** The same `eval` reads it; only these entries differ from running it. -/
 instance : Domain Shape where
   Place := Nat
   int n := atomS (.int n)
@@ -299,7 +267,6 @@ instance : Domain Shape where
     else if Exp.isLit false ce then y ()
     else Shape.merge ce (x ()) (y ())
 
-/-- **What a spec says about a state nobody wrote down**, under this many binders. -/
 def ask {ctx : List Ty} {t : Ty} (e : Term ctx t) (d : Nat) (env : Env Shape ctx) : Shape t :=
   eval e d env
 

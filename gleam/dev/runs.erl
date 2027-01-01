@@ -109,7 +109,6 @@ tazuna_spec(Services, Externals) -> {spec, Services, Externals}.
 tazuna_model(AtMost, Except, Values) -> {model, AtMost, Except, Values}.
 tazuna_limit(Of, AtMost) -> {limit, Of, AtMost}.
 
-%% What the function of this name gives, as dev/meaning.gleam has it called.
 named(Name, topic) -> Name;
 named(Name, {named, _, Part}) -> {named, Name, Part};
 named(Name, Part) -> {named, Name, Part}.
@@ -142,7 +141,6 @@ function(Name, Module, F, 1) ->
           text(Module:F({step, Now, 3}))])
      || Now <- [-86400001, 0, 1700000000123]].
 
-%% What is given to the functions of a spec: each with the text that names it.
 tried(Module, Given) ->
     Of = fun(F) -> [{text(V), V} || V <- Module:F({step, 0, 3})] end,
     Topics = lists:sort([T || T <- Given, is_binary(T)]),
@@ -182,7 +180,6 @@ tried(Module, Given) ->
           [Own("event ", {T, Nothing, Nothing, [E]}) || {T, _} = E <- Events] ++
           [Own("", {"all", Sent(Topics), Sent(Topics), Events})]}.
 
-%% A line for each way to give the function what it takes.
 ran(Name, F, Takes) ->
     [[Name, "(", lists:join(", ", [T || {T, _} <- Args]), "): ",
       text(apply(F, [V || {_, V} <- Args]))] || Args <- ways(Takes)].

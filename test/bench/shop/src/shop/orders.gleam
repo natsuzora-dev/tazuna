@@ -1,5 +1,3 @@
-//// What orders tells the others.
-
 import shop/shared.{type Line}
 import tazuna.{type Id, type Topic}
 import tazuna/bag.{type Bag}
@@ -15,7 +13,6 @@ pub type OrderPlaced {
   )
 }
 
-/// By the customer, or because it was never paid or never reserved.
 pub type OrderCancelled {
   OrderCancelled(order: Id, reason: String)
 }

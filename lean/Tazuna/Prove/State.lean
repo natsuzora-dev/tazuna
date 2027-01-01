@@ -1,19 +1,15 @@
 import Tazuna.Ask.Question
 import Tazuna.Prove.Model
 
-/-! The state a solver found, as values of the unknowns, and whether it is one.
-
-`unknown` says which symbol holds what; this reads the same symbols the other way. -/
+/-! The state a solver found, as values of the unknowns, and whether it is one. `unknown` says which symbol holds what;
+this reads the same symbols the other way. -/
 
 namespace Tazuna.Prove
 
 open Tazuna.Core Tazuna.Smt Tazuna.Ask
 
-/-! ## From the solver's values -/
-
 mutual
 
-/-- The value of a type that the solver holds as this one. -/
 def ofSVal : Ty → SVal → Val
   | .atom .bool, v => .b v.toBool
   | .atom .str, v => .s v.toStr
@@ -35,9 +31,6 @@ def ofFields : Fields → List SVal → List Val
 
 end
 
-/-! ## From the symbols -/
-
-/-- Where a value stands: as `Site`, with what the keys and indexes are worth. -/
 structure Spot where
   name : String
   srts : List Srt := []
@@ -52,7 +45,7 @@ def part (s : Spot) (p : String) : Spot := { s with name := s.name ++ "." ++ p }
 def inside (s : Spot) (p : String) (t : Srt) (v : SVal) : Spot :=
   ⟨s.name ++ "." ++ p, s.srts ++ [t], s.args ++ [v]⟩
 
-/-- What the symbol here holds: any value, where no part of the question reads it. -/
+/-- Any value, where no part of the question reads the symbol. -/
 def value (s : Spot) (t : Srt) : SVal :=
   let f := .fn s.name s.srts t
   match number[f]? with
@@ -64,7 +57,7 @@ def keys (s : Spot) (t : Srt) : List SVal :=
   | some vs => vs
   | none => []
 
-/-- How many items the list or bag here has. None where they are too many to write. -/
+/-- `none` where the items are too many to write. -/
 def count (s : Spot) (p : String) : Option Nat :=
   let n := ((s.part p).value number m .int).toInt.toNat
   if n ≤ most then some n else none
@@ -102,7 +95,6 @@ def stateFields (s : Spot) : Fields → Nat → Option (List Val)
 
 end
 
-/-- The value of each unknown. -/
 def stateOf : (us : Unknowns) → Option (Env Run us.tys)
   | [] => some PUnit.unit
   | (n, t) :: us => do return (← stateAt number m most ⟨n, [], []⟩ t, ← stateOf us)

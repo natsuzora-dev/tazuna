@@ -1,5 +1,3 @@
-//// An online shop of five services and the three companies they work with.
-
 import shop/carrier
 import shop/catalog/service as catalog
 import shop/inventory/service as inventory

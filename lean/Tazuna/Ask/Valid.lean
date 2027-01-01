@@ -1,18 +1,12 @@
 import Tazuna.Ask.Exists
 
-/-! **What the formulas say of the runs.** In a reading of a state, the facts of its unknowns hold, and the formula of
-a condition holds exactly where the condition runs to true. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
-/-! ## What is known of every value
+/-! A reading may give a length below zero, which no list has. So a question says of each length in an unknown that it
+is not, at every key and index that leads there. -/
 
-A reading may give a length below zero, which no list has. So each length on the way into an unknown
-is asked to be none, at every key and index that leads there. -/
-
-/-- True for every value of a sort; nothing where there is nothing to say. -/
 def allS (n : Nat) (s : Srt) (pool : String) (body : Exp) : Exp :=
   if Exp.isLit true body then .bool true else .all n s pool body
 
@@ -25,7 +19,6 @@ def factsParts {a : Ty} (f : Nat → Shape a → Exp) (n : Nat) : Parts a → Ex
 
 mutual
 
-/-- **The facts of a shape `unknown` made.** -/
 def facts : (t : Ty) → Nat → Shape t → Exp
   | .data _ cs, n, .data es => factsEntries cs n es
   | .list a, n, .seq len at_ =>
@@ -49,7 +42,6 @@ def factsFields : (fs : Fields) → Nat → FieldShapes fs → Exp
 
 end
 
-/-- The facts of all the unknowns. -/
 def Unknowns.facts : (us : Unknowns) → Exp
   | [] => .bool true
   | (n, t) :: us => Exp.andS (Ask.facts t 0 (unknown ⟨n, [], []⟩ t)) (facts us)
@@ -98,7 +90,6 @@ private theorem noEntry_true : ∀ {cs : Ctors} {n : Nat} {es : Entries cs}, NoE
 
 mutual
 
-/-- The facts are true of whatever stands for a value. -/
 theorem facts_true : ∀ {t : Ty} {w : World} {v : Val} {s : Shape t}, Rel I t w v s →
     Den I w (facts t w.d s) (.tf true)
   | .atom _, _, _, .opaque _ _, _ => den_bool true
@@ -158,12 +149,8 @@ theorem unknowns_true {ρ : Asn} : ∀ {us : Unknowns} {e : Env Run us.tys},
   | [], _, _ => den_bool true
   | (_, _) :: _, _, h => both (facts_true (w := ⟨0, ρ⟩) h.1) (unknowns_true h.2)
 
-/-! ## From the formulas to the runs -/
-
-/-- The formula of a condition on the unknowns. -/
 def Unknowns.formula (us : Unknowns) (x : Term us.tys .bool) : Exp := (ask x 0 us.shapes).toExp
 
-/-- What each of these is, and no more. -/
 def Unknowns.eachFacts (us : Unknowns) : List Exp := us.map fun (n, t) => Ask.facts t 0 (unknown ⟨n, [], []⟩ t)
 
 theorem facts_append {I : Interp} {ρ : Asn} {us : Unknowns} : ∀ {front : Unknowns}, Holds I ρ (front ++ us).facts →
@@ -177,11 +164,9 @@ theorem facts_append {I : Interp} {ρ : Asn} {us : Unknowns} : ∀ {front : Unkn
       have ih := facts_append h.2
       exact ⟨ih.1, fun f hf => (List.mem_cons.1 hf).elim (fun e => e ▸ h.1) (ih.2 f)⟩
 
-/-- An unknown has the name of its symbols wherever it stands, so a renamed condition has the formula that it had. -/
 theorem formula_ren {us us' : Unknowns} {r : Ren us.tys us'.tys} (h : Follows r us.shapes us'.shapes)
     (x : Term us.tys .bool) : us'.formula (x.ren r) = us.formula x := congrArg Shape.toExp (eval_ren x h)
 
-/-- In a reading of the values of its variables, a condition's formula holds exactly where the condition runs to true. -/
 theorem holds_ask {ctx : List Ty} {e : Env Run ctx} {s : Env Shape ctx} {ρ : Asn}
     (he : EnvHas e) (h : EnvRel I ⟨0, ρ⟩ e s) (x : Term ctx .bool) :
     Holds I ρ (ask x 0 s).toExp ↔ run x e = .b true := by

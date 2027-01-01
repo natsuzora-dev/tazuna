@@ -2,9 +2,9 @@ import Tazuna.Smt.Layers
 
 /-! A formula as a graph: each part stands once, and whoever uses it names its place.
 
-A spec that reads an unsettled `case` after another uses each condition again and again, so written
-out as a tree a formula doubles at each step. Here two equal parts are one node, so what is done once
-for each node is done once for each part.
+A spec that reads an unsettled `case` after another uses each condition again and again, so written out as a tree a
+formula doubles at each step. Here two equal parts are one node, so what is done once for each node is done once for
+each part.
 
 A variable is named by how many binders stand outside the one that binds it. -/
 
@@ -12,20 +12,18 @@ namespace Tazuna.Smt
 
 open Gleam (Str)
 
-/-- Whether a condition holds for every value of a sort, whether for some, and a value it holds
-for. -/
+/-- Whether a condition holds for every value of a sort, whether for some, and a value it holds for. -/
 inductive Quant where
   | all | ex
   /-- Any fixed value of the sort where there is none. -/
   | that
   deriving DecidableEq, Hashable
 
-/-- Over the values of a sort a condition holds for: the sum of an amount, and the least key. -/
 inductive Fold where
   | sum | least
   deriving DecidableEq, Hashable
 
-/-- One part. `pool` says where the search draws its instances from; the meaning ignores it. -/
+/-- `pool` says where the search draws its instances from; the meaning ignores it. -/
 inductive Node where
   | bnd (level : Nat) (s : Srt)
   | int (n : Int)
@@ -39,14 +37,12 @@ inductive Node where
 
 namespace Node
 
-/-- The parts it names. -/
 def kids : Node → List Nat
   | bnd .. | int _ | bool _ | txt _ => []
   | .at _ as | app _ as => as
   | quant _ _ _ _ b => [b]
   | fold _ _ _ _ c a => [c, a]
 
-/-- The same part with other names for the parts it names. -/
 def map (f : Nat → Nat) : Node → Node
   | .at g as => .at g (as.map f)
   | app o as => app o (as.map f)
@@ -59,12 +55,8 @@ theorem kids_map (f : Nat → Nat) : ∀ n : Node, (n.map f).kids = n.kids.map f
 
 end Node
 
-/-! ## What a part says -/
-
-/-- What each bound variable holds. -/
 abbrev Asn := Nat → SVal
 
-/-- The assignment with one level set. -/
 def Asn.set (ρ : Asn) (l : Nat) (v : SVal) : Asn := fun m => if m = l then v else ρ m
 
 theorem Asn.set_self (ρ : Asn) (l : Nat) (v : SVal) : ρ.set l v l = v := by simp [Asn.set]
@@ -75,16 +67,13 @@ theorem Asn.set_set (ρ : Asn) (l : Nat) (v u : SVal) : (ρ.set l v).set l u = �
 theorem Asn.set_other (ρ : Asn) {l m : Nat} (v : SVal) (h : m ≠ l) : ρ.set l v m = ρ m := by
   simp [Asn.set, h]
 
-/-- What a part is worth, given what the variables hold. -/
 abbrev Worth := Asn → SVal
 
-/-- A value that says whether a proposition holds. -/
 noncomputable def boolVal (P : Prop) : SVal := .tf (@decide P (Classical.propDecidable P))
 
 theorem toBool_boolVal {P : Prop} : (boolVal P).toBool = true ↔ P := by
   simp [boolVal, SVal.toBool]
 
-/-- `xs` lists the values `P` holds for, each once. -/
 def Enumerates (P : SVal → Prop) (xs : List SVal) : Prop :=
   xs.Nodup ∧ ∀ x, P x ↔ x ∈ xs
 
@@ -113,8 +102,7 @@ theorem sumOver_eq {P : SVal → Prop} {f : SVal → Int} {xs : List SVal} (h : 
   next h₂ => exact absurd ⟨xs, h⟩ h₂
 
 open Classical in
-/-- The least `k` over the values `P` holds for: the one that is reached and that nothing falls
-below. Where there is none, zero. -/
+/-- The least `k` over the values `P` holds for. Where nothing is the least, zero. -/
 noncomputable def leastOver (P : SVal → Prop) (k : SVal → Int) : Int :=
   if h : ∃ m, (∃ v, P v ∧ k v = m) ∧ ∀ v, P v → m ≤ k v then h.choose else 0
 
@@ -147,8 +135,8 @@ noncomputable def Fold.over (P : SVal → Prop) (f : SVal → Int) : Fold → SV
   | sum => .num (sumOver P f)
   | least => .num (leastOver P f)
 
-/-- **What a part says**, in a reading, given what the parts it names say. A quantifier reads over
-every value of its sort, so this is no program. -/
+/-- **What a part says**, in a reading, given what the parts it names say. A quantifier reads over every value of its
+sort, so this is no program. -/
 noncomputable def Node.worth (I : Interp) (d : Nat → Worth) : Node → Worth
   | bnd l _, ρ => ρ l
   | int n, _ => .num n
@@ -174,8 +162,6 @@ theorem Node.worth_map {I : Interp} {d : Nat → Worth} (f : Nat → Nat) (n : N
     (n.map f).worth I d = n.worth I fun j => d (f j) := by
   cases n <;> funext ρ <;> simp [map, worth, Function.comp_def]
 
-/-! ## The graph -/
-
 /-- The parts, each after those it names, and where each stands. -/
 structure Graph where
   nodes : Layers Node
@@ -189,28 +175,25 @@ def empty : Graph := ⟨{}, {}, by simp [Layers.getElem?_def], by simp [LayerMap
 
 abbrev size (G : Graph) : Nat := G.nodes.size
 
-/-- **What the part at a place says.** -/
 noncomputable def worth (I : Interp) (G : Graph) (i : Nat) : Worth :=
   match G.nodes[i]? with
   | some n => n.worth I fun j => if _ : j < i then G.worth I j else default
   | none => default
   termination_by i
 
-/-- `G'` holds every part of `G` where it was. -/
 def Ext (G G' : Graph) : Prop := ∀ (i : Nat) (n : Node), G.nodes[i]? = some n → G'.nodes[i]? = some n
 
 variable {I : Interp} {G G' : Graph}
 
-/-- The same, all of it to be shared. -/
-def settled (G : Graph) : Graph :=
-  { nodes := G.nodes.settled
-    place := G.place.settled
-    below := fun i n h => G.below i n (by rwa [Layers.getElem?_settled] at h)
-    found := fun n i h => by rw [Layers.getElem?_settled]; exact G.found n i (by rwa [LayerMap.get?_settled] at h) }
+def asShared (G : Graph) : Graph :=
+  { nodes := G.nodes.asShared
+    place := G.place.asShared
+    below := fun i n h => G.below i n (by rwa [Layers.getElem?_asShared] at h)
+    found := fun n i h => by rw [Layers.getElem?_asShared]; exact G.found n i (by rwa [LayerMap.get?_asShared] at h) }
 
-theorem ext_settled (G : Graph) : G.Ext G.settled := fun i n h => by
-  show G.nodes.settled[i]? = some n
-  rw [Layers.getElem?_settled]; exact h
+theorem ext_asShared (G : Graph) : G.Ext G.asShared := fun i n h => by
+  show G.nodes.asShared[i]? = some n
+  rw [Layers.getElem?_asShared]; exact h
 
 theorem lt_of_node {i : Nat} {n : Node} (h : G.nodes[i]? = some n) : i < G.size :=
   (Layers.getElem?_eq_some_iff.1 h).1
@@ -241,14 +224,12 @@ theorem Ext.worth (h : G.Ext G') {i : Nat} (hi : i < G.size) : G'.worth I i = G.
       have hj := G.below i n hn j hj
       ih j hj (Nat.lt_trans hj hi)
 
-/-- A graph that holds one more part, and where it stands. -/
 structure Added (G : Graph) (n : Node) where
   graph : Graph
   at_ : Nat
   ext : G.Ext graph
   node : graph.nodes[at_]? = some n
 
-/-- The part of the graph this node is, put at the end where there is none. -/
 def add (G : Graph) (n : Node) (h : ∀ j, j ∈ n.kids → j < G.size) : Added G n :=
   match hp : G.place.get? n with
   | some i => ⟨G, i, .refl G, G.found n i hp⟩
@@ -282,9 +263,6 @@ theorem Added.worth {n : Node} (a : Added G n) (h : ∀ j, j ∈ n.kids → j < 
   rw [worth_node a.node]
   exact Node.worth_congr fun j hj => a.ext.worth (h j hj)
 
-/-! ## One graph put into another -/
-
-/-- The first `k` parts of `G`, each at its place in a graph that holds `H` too. -/
 structure Copied (G H : Graph) (k : Nat) where
   graph : Graph
   places : Array Nat
@@ -292,7 +270,6 @@ structure Copied (G H : Graph) (k : Nat) where
   size : places.size = k
   same : ∀ j m, places[j]? = some m → m < graph.size ∧ ∀ I, graph.worth I m = G.worth I j
 
-/-- Where a part went. -/
 def Copied.at_ {G H : Graph} {k : Nat} (c : Copied G H k) (j : Nat) : Nat :=
   if h : j < c.places.size then c.places[j] else j
 
@@ -307,7 +284,6 @@ theorem Copied.lt {G H : Graph} {k j : Nat} (c : Copied G H k) (h : j < k) :
 theorem Copied.worth {G H : Graph} {k j : Nat} (c : Copied G H k) (h : j < k) :
     c.graph.worth I (c.at_ j) = G.worth I j := (c.same j _ (c.at_eq h)).2 I
 
-/-- The rest of `G` as well. -/
 def Copied.rest {G H : Graph} {k : Nat} (c : Copied G H k) (hk : k ≤ G.size) : Copied G H G.size :=
   if h : k < G.size then
     let n := G.nodes[k]

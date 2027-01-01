@@ -1,39 +1,32 @@
 import Tazuna.Explore.Held
 import Tazuna.Explore.Random
 
-/-! New values of a type. A rule breaks where two things meet: an order and the message about it, a number
-and the limit that the code writes. So most values are made of what stands in the state and in the text, and
-those of one value mostly of what stands together in one row or one message. -/
+/-! New values of a type. A rule breaks where two things meet: an order and the message about it, a number and the limit
+that the code writes. So most values are made of what stands in the state and in the text, and those of one value mostly
+of what stands together in one row or one message. -/
 
 namespace Tazuna.Explore
 
 open Tazuna.Core
 
-/-- What new values are made from. -/
 structure Around where
-  /-- in the text of the spec, and what the model adds -/
   written : Held
-  /-- in each row, and in the data as a whole -/
   rows : Array Held
-  /-- in each message and event so far -/
   past : Array Held
   now : Int
-  /-- the first id from outside that nothing in the state has -/
   newId : Int
-  /-- how many such ids to choose from -/
   newIds : Nat
 
 namespace Around
 
-/-- Something to make a value from: mostly a row, since most of what was is over. -/
-def some_ (a : Around) (of : Held → Bool := fun _ => true) : Draw (Option Held) := do
+/-- Mostly a row, since most of what was is over. -/
+def someHeld (a : Around) (of : Held → Bool := fun _ => true) : Draw (Option Held) := do
   let (rows, past) := (a.rows.filter of, a.past.filter of)
   if past.isEmpty || (!rows.isEmpty && (← Draw.often 85)) then Draw.oneOf rows else Draw.oneOf past
 
-/-- A value that something in the state has, mostly the one in focus. -/
 private def fromState {α : Type} (a : Around) (focus : Held) (of : Held → Array α) : Draw (Option α) := do
   if (of focus).size > 0 && (← Draw.often 70) then Draw.oneOf (of focus)
-  else match ← a.some_ fun h => (of h).size > 0 with
+  else match ← a.someHeld fun h => (of h).size > 0 with
     | some h => Draw.oneOf (of h)
     | none => return none
 
@@ -85,12 +78,10 @@ private def atom (a : Around) (focus : Held) : Atom → Draw Val
     return .n (d + (← near))
   | .fresh => return .n 0
 
-/-- How many items a new collection gets. -/
 private def count : Draw Nat := Draw.among #[0, 1, 1, 1, 2, 2] 1
 
 mutual
 
-/-- A value of this type. A whole one of the state's is as likely as one that is put together. -/
 def draw (a : Around) (focus : Held) : Ty → Draw Val
   | .atom x => a.atom focus x
   | .data name cs => do
@@ -126,7 +117,6 @@ end
 
 mutual
 
-/-- How many parts of it can be drawn again. -/
 private def parts : Ty → Val → Nat
   | .data _ cs, .con k xs => partsCtor cs k xs + if cs.count > 1 then 1 else 0
   | _, _ => 1
@@ -147,7 +137,6 @@ end
 
 mutual
 
-/-- The value with part `i` of it drawn again. -/
 private def redrawPart (a : Around) (focus : Held) : Ty → Val → Nat → Draw Val
   | .data n cs, .con k xs, i => do
     if i < partsCtor cs k xs then return .con k (← a.redrawCtor focus cs k xs i) else a.draw focus (.data n cs)
@@ -169,14 +158,11 @@ private def redrawFields (a : Around) (focus : Held) : Fields → List Val → N
 
 end
 
-/-- The value with one part of it drawn again. -/
 def redraw (a : Around) (t : Ty) (v : Val) : Draw Val := do
-  a.redrawPart ((← a.some_).elim {} id) t v (← Draw.below (parts t v))
+  a.redrawPart ((← a.someHeld).elim {} id) t v (← Draw.below (parts t v))
 
-/-- A value made in the main of one thing that the state holds. -/
-def one (a : Around) (t : Ty) : Draw Val := do a.draw ((← a.some_).elim {} id) t
+def one (a : Around) (t : Ty) : Draw Val := do a.draw ((← a.someHeld).elim {} id) t
 
-/-- A value with this constructor. -/
 def oneOfCtor (a : Around) (focus : Held) (t : Ty) (k : Nat) : Draw Val := match t with
   | .data _ cs => do
     let v ← a.draw focus t

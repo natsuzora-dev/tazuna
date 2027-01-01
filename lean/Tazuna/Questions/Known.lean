@@ -1,8 +1,8 @@
 import Tazuna.Questions.Fact
 import Tazuna.Meaning.Kept
 
-/-! **What is known of every state of a run in which nothing was broken yet**, in the words of the
-meaning, and that each step keeps it. A fact of a question says one of these; see `Questions.Facts`. -/
+/-! **What is known of every state of a run in which nothing was broken yet**, in the words of the meaning, and that
+each step keeps it. A fact of a question says one of these; see `Questions.Facts`. -/
 
 namespace Tazuna.Questions
 
@@ -10,45 +10,35 @@ open Tazuna.Core Tazuna.Meaning
 
 variable {ts : Topics}
 
-/-- What all can see. -/
 structure SharedKnown (kept : RuleOf → Prop) (peers : List (Peer ts)) (sh : Shared ts) : Prop where
   fits : ∀ e, e ∈ sh.sent → e.message.Fits sh.step (ts.message e.topic) ∧ e.time ≤ sh.now ∧ e.step < sh.step
   apart : sh.sent.Pairwise fun a b => a.key ≠ b.key
-  /-- of two messages, the one of no later step was sent no later -/
   order : ∀ a, a ∈ sh.sent → ∀ b, b ∈ sh.sent → a.step ≤ b.step → a.time ≤ b.time
-  /-- each of these promises was kept, judged by the past of the message -/
   promises : ∀ p, p ∈ peers → ∀ x, x ∈ p.party.sends → onlyOne peers x.topic = true →
     ∀ r, r ∈ x.promises → kept ⟨p.who, .promise (ts.get x.topic).name r.name⟩ → ∀ e, e ∈ sh.sent → e.topic = x.topic →
       holds r.holds (e.message, .n e.time, asPast (e.before sh.sent), ()) = true
-  /-- and each of these deadlines met where the clock has left it, by what had been sent then -/
   deadlines : ∀ p, p ∈ peers → ∀ d, d ∈ p.party.deadlines → kept ⟨p.who, .deadline d.name⟩ → ∀ e, e ∈ sh.sent →
     e.topic = d.after → ∀ t, dueTime d.due e.toTimed = some t → t < sh.now →
       holds d.done (e.message, asPast (sh.sent.filter (·.time ≤ t)), ()) = true
 
-/-- And what a service has for itself. -/
 structure Known (kept : RuleOf → Prop) (s : Service ts) (around : Around ts) (v : View ts) : Prop where
   shared : SharedKnown kept (withSelf s around) v.toShared
   data : v.data.Fits v.step s.data
   events : ∀ e, e ∈ v.events → e.message.Fits v.step s.event ∧ e.time ≤ v.now
-  /-- only what was sent is heard, so nothing of this step or a later one -/
   heard : ∀ k, v.heard.contains k = true → k.2.1 < v.step
   arrived : ∀ h, h ∈ s.hears → ∀ n, h.lateBy = .atMost n → ∀ e, e ∈ v.sent → e.topic = h.topic →
     v.heard.contains e.key = true ∨ v.now ≤ e.time + n
-  /-- none of these rules of its own is broken now -/
   now : ∀ t, kept ⟨around.me, t⟩ → t ∉ brokenNow s v
 
 theorem Known.fits {kept : RuleOf → Prop} {s : Service ts} {around : Around ts} {v : View ts}
     (h : Known kept s around v) : Fits s v :=
   ⟨h.data, h.events, h.shared.fits, h.shared.apart⟩
 
-/-! ## What all can see is kept -/
-
 theorem mem_leaving {sh : Shared ts} {ms : List (ts.One × Val)} {e : Entry ts}
     (h : e ∈ sh.leaving ms) : (e.topic, e.message) ∈ ms ∧ e.time = sh.now ∧ e.step = sh.step := by
   obtain ⟨⟨⟨t, m⟩, i⟩, hm, rfl⟩ := List.mem_map.1 h
   exact ⟨List.fst_mem_of_mem_zipIdx hm, rfl, rfl⟩
 
-/-- What one party promises of the messages that it says. -/
 theorem said_keeps {p : Party ts} {sh : Shared ts} {ms : List (ts.One × Val)} {x : Sends ts}
     (hx : x ∈ p.sends) {r} (hr : r ∈ x.promises)
     (h : .promise (ts.get x.topic).name r.name ∉ brokenBySaying p sh ms) {e : Entry ts} (he : e ∈ sh.leaving ms) (ht : e.topic = x.topic) :
@@ -87,7 +77,6 @@ theorem before_say (h : SharedKnown kept peers sh) (ms : List (ts.One × Val)) {
   have := (h.fits e he).2.2
   simp; omega
 
-/-- **Whoever says something, and breaks none of these promises.** -/
 theorem SharedKnown.say (h : SharedKnown kept peers sh) {q : Peer ts} (hq : q ∈ peers) {ms : List (ts.One × Val)}
     (can : canSay q.party sh ms = true) (keeps : ∀ t, kept ⟨q.who, t⟩ → t ∉ brokenBySaying q.party sh ms) :
     SharedKnown kept peers (sh.say ms) where
@@ -151,7 +140,6 @@ theorem met_done {d : Deadline ts} {p : Party ts} (hd : d ∈ p.deadlines) (h : 
   have lt : sh.now < sh.now + 1 := by omega
   simpa [lt] using this
 
-/-- **The clock goes on**, and none of these deadlines is missed in the instant that it leaves. -/
 theorem SharedKnown.wait (h : SharedKnown kept peers sh)
     (met : ∀ p, p ∈ peers → ∀ t, kept ⟨p.who, t⟩ → t ∉ missed p.party sh 1) : SharedKnown kept peers (sh.wait 1) where
   fits e he := by
@@ -174,22 +162,16 @@ theorem SharedKnown.start (peers : List (Peer ts)) (now : Int) :
     SharedKnown kept peers { now, step := 0, sent := [] } :=
   ⟨nofun, .nil, nofun, fun _ _ _ _ _ _ _ _ => nofun, fun _ _ _ _ _ => nofun⟩
 
-/-! ## What a service has is kept -/
-
 variable {s : Service ts} {around : Around ts} {v : View ts}
 
-/-- What can happen next as far as the others are concerned: one of them acts, and breaks none
-of these promises. -/
 def Fair (kept : RuleOf → Prop) (others : List (Peer ts)) (v : View ts) : Move s → Prop
   | .other p ms => ∃ q, q ∈ others ∧ q.party = p ∧ ∀ t, kept ⟨q.who, t⟩ → t ∉ brokenBySaying p v.toShared ms
   | _ => True
 
-/-- The others miss none of these deadlines as the clock leaves this instant. -/
 def Meets (kept : RuleOf → Prop) (others : List (Peer ts)) (v : View ts) : Move s → Prop
   | .clock => ∀ q, q ∈ others → ∀ t, kept ⟨q.who, t⟩ → t ∉ missed q.party v.toShared 1
   | _ => True
 
-/-- What is broken after a step was broken in it. -/
 theorem brokenNow_sub {m : Move s} {t : Target} (h : t ∈ brokenNow s (after v m)) : t ∈ broken s v m := by
   cases m with
   | own a => exact List.mem_append_left _ h
@@ -205,7 +187,6 @@ theorem known_start (now : Int) (h : ∀ t, kept ⟨around.me, t⟩ → t ∉ br
   arrived _ _ _ _ _ := nofun
   now := h
 
-/-- **A step in which the service breaks none of these rules leaves what is known.** -/
 theorem Known.step (h : Known kept s around v) {m : Move s} (hc : can v m = true)
     (fair : Fair kept around.others v m) (meets : Meets kept around.others v m)
     (hb : ∀ t, kept ⟨around.me, t⟩ → t ∉ broken s v m) : Known kept s around (after v m) := by

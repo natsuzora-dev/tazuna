@@ -4,10 +4,9 @@ import Tazuna.Smt.Text
 
 /-! What a formula is worth in the state a solver found.
 
-The solver gives a value to each name it was told of. From them come the functions, each known at the
-arguments it was asked at and one value elsewhere, and a binder is read over the values that stand
-where its variable does. That is a guess at a reading and nothing rests on it: it says what to pick
-next, and which state to run. -/
+The solver gives a value to each name it was told of. From them come the functions, each known at the arguments it was
+asked at and one value elsewhere, and a binder is read over the values that stand where its variable does. That is a
+guess at a reading and nothing rests on it: it says what to pick next, and which state to run. -/
 
 namespace Tazuna.Prove
 
@@ -29,31 +28,27 @@ end
 
 instance : Hashable SVal := ⟨hashVal⟩
 
-/-- What was found, and what has been worked out from it. -/
 structure Found where
-  /-- the value of each part the solver gave one -/
   given : Std.HashMap Nat SVal := ∅
   /-- each function, by its number, at the arguments it was asked at -/
   rows : Std.HashMap (Nat × List SVal) SVal := ∅
   /-- the same with the last argument left out: what stands for every argument that was not asked at -/
-  rest : Std.HashMap (Nat × List SVal) SVal := ∅
+  withoutLast : Std.HashMap (Nat × List SVal) SVal := ∅
   /-- the keys of each table, by its number and what leads to it -/
   keys : Std.HashMap (Nat × List SVal) (List SVal) := ∅
-  /-- the values each binder is read over -/
   things : Std.HashMap Nat (Array SVal) := ∅
   worked : Std.HashMap (Nat × List SVal) SVal := ∅
 
-/-- A function at arguments. A table holds no key but those it was asked for. -/
+/-- A table holds no key but those it was asked for. -/
 def Found.call (m : Found) (f : FSym) (n : Nat) (xs : List SVal) : SVal :=
   match m.rows[(n, xs)]? with
   | some v => v
   | none => match f with
     | .keys .. => .tf false
-    | .fn _ _ s => match m.rest[(n, xs.dropLast)]? with
+    | .fn _ _ s => match m.withoutLast[(n, xs.dropLast)]? with
       | some v => v
       | none => s.junk
 
-/-- What each variable holds, by its level. -/
 abbrev Holding := List (Nat × SVal)
 
 def Holding.get (ρ : Holding) (l : Nat) : SVal := match ρ.lookup l with
@@ -62,7 +57,6 @@ def Holding.get (ρ : Holding) (l : Nat) : SVal := match ρ.lookup l with
 
 variable (W : Work) (number : Std.HashMap FSym Nat)
 
-/-- What a part is worth. -/
 def worth (i : Nat) (ρ : Holding) (m : Found) : SVal × Found :=
   if h : i < W.graph.size then
     let free := (W.infos.look i).free
@@ -148,12 +142,9 @@ where
         (v :: vs, m)
   termination_by (i, 0, as.length)
 
-/-! ## What the state is needed for
+/-! A solver gives a value to every name, also where what is said holds whatever the value is. Counting those in would
+fill the state with rows nobody asked for. So only what makes the facts true is kept. -/
 
-A solver gives a value to every name, also where what is said holds whatever the value is. Counting
-those in would fill the state with rows nobody asked for. So only what makes the facts true is kept. -/
-
-/-- The closed parts whose values make what is said true, each once. -/
 structure Needed where
   found : Found
   marks : Std.HashSet Nat := ∅
@@ -209,12 +200,9 @@ where
         all as (fun j hj => h j (List.mem_cons_of_mem _ hj)) (need a N)
   termination_by (i, 0, as.length)
 
-/-! ## A body at a part
+/-! Where a pick has said a body at a part, the solver knows it by a name of its own and gives it a value. That is what
+counts: read over the things, a sum inside would miss what is left of it. -/
 
-Where a pick has said a body at a part, the solver knows it by a name of its own and gives it a value.
-That is what counts: read over the things, a sum inside would miss what is left of it. -/
-
-/-- The part a pick made of `i` with `t` for the variable of level `l`, where one did. -/
 def image (l t i : Nat) (seen : Std.HashMap Nat Nat) : Option (Nat × Std.HashMap Nat Nat) :=
   if h : i < W.graph.size then
     if (W.infos.look i).free.isEmpty then some (i, seen)

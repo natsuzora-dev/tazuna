@@ -1,8 +1,8 @@
 import Tazuna.Questions.Run
 import Tazuna.Questions.Known
 
-/-! **Every fact of a question is true of what is known.** So a question may take them all, and none
-hides a state that a run leads to. -/
+/-! **Every fact of a question is true of what is known.** So a question may take them all, and none hides a state that
+a run leads to. -/
 
 namespace Tazuna.Questions
 
@@ -10,7 +10,6 @@ open Tazuna.Core Tazuna.Meaning
 
 variable {ts : Topics} {ctx : List Ty} {e : Env Run ctx}
 
-/-- The terms of the clock stand for these numbers. -/
 structure Clock.At (c : Clock ctx) (e : Env Run ctx) (sh : Shared ts) : Prop where
   now : run c.now e = .n sh.now
   step : run c.step e = .n sh.step
@@ -23,8 +22,6 @@ theorem Clock.At.ren {c : Clock ctx} {sh : Shared ts} (h : c.At e sh) {ctx' : Li
 theorem Clock.At.val {c : Clock ctx} {sh : Shared ts} (h : c.At e sh) : run c.val e = sh.stepVal := by
   change Val.con 0 [run c.now e, run c.fresh e] = _
   rw [h.now, h.fresh]; rfl
-
-/-! ## What was sent -/
 
 section
 
@@ -112,8 +109,6 @@ theorem is_deadlineMet (he : EnvHas e) (h : run sent e = entriesVal heard l) {d 
 
 end
 
-/-! ## Rows -/
-
 theorem is_eachRow {data event : Ty} (he : EnvHas e) {t : Timer data event} {d : Term ctx data} {dv : Val}
     (hd : run d e = dv) {body : Term (.instant :: t.key :: t.value :: ctx) .bool} :
     (eachRow t d body).Is e ↔ ∀ r, r ∈ dueRows t dv →
@@ -152,7 +147,6 @@ theorem is_eachRow {data event : Ty} (he : EnvHas e) {t : Timer data event} {d :
   · intro h x hx
     exact (one x hx).2 fun n hn => h ⟨x.1, x.2, n⟩ (List.mem_filterMap.2 ⟨x, hx, by simp [hn]⟩)
 
-/-- That no row is too late, or will be once the clock has gone on. -/
 theorem is_rowsBy {data event : Ty} (he : EnvHas e) {t : Timer data event} {d : Term ctx data} {dv : Val}
     (hd : run d e = dv) {now : Term ctx .instant} {n : Int} (hn : run now e = .n n) (goesOn : Bool) :
     (∀ p, p ∈ rowsBy d now goesOn t → p.Is e) ↔ ∀ x, x ∈ lastFirings t dv → n + (if goesOn then 1 else 0) ≤ x := by
@@ -188,8 +182,6 @@ theorem is_heardBy {data event : Ty} {sent : Term ctx (EntriesTy ts)} {v : View 
     cases goesOn with
     | false => exact (is_notAfter hw hl).trans (by simp)
     | true => exact (is_before hw hl).trans (by simp; omega)
-
-/-! ## Ids -/
 
 section
 
@@ -282,8 +274,6 @@ theorem is_noneNew {labels : List Gleam.Str} {fresh : Term ctx .fresh} {t : Ty} 
 
 end
 
-/-! ## All of them -/
-
 section
 
 variable {kept : RuleOf → Prop}
@@ -297,7 +287,6 @@ theorem ruleSays_true {e : Env Run ctx} {who : Who} {t : Target}
     {p : Unit → Term ctx .bool} (h : kept ⟨who, t⟩ → (p ()).Is e) :
     ∀ g, g ∈ ruleSays who t p → g.of kept → g.says.Is e := fun g hg hk => by
   obtain rfl := List.mem_singleton.1 hg; exact h (hk _ rfl)
-
 
 theorem promisesKept_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedKnown kept peers sh)
     {sent : Term ctx (EntriesTy ts)} {heard : Std.HashSet (Key ts)} (hs : run sent e = entriesVal heard sh.sent)
@@ -358,7 +347,6 @@ theorem factsShared_true {near : Near ts} {peers : List (Peer ts)} {sh : Shared 
     exact (is_notAfter (run_sentAt rfl) (run_sentAt rfl)).2
       (h.order a ha b hb ((is_le (run_stepOf rfl) (run_stepOf rfl)).1 hk))
 
-/-- **What a question takes as given is true** in every state in which nothing was broken yet. -/
 theorem facts_true {s : Service ts} {around : Around ts} {v : View ts} (h : Known kept s around v)
     (he : EnvHas e) {st : Term ctx (StateTy ts s.data s.event)} (hs : run st e = v.value) {c : Clock ctx}
     (hc : c.At e v.toShared) :
@@ -402,7 +390,6 @@ theorem facts_true {s : Service ts} {around : Around ts} {v : View ts} (h : Know
       simpa using h.arrived i hi n hn a ha hta) p hp
   · exact factsShared_true h.shared he hsent hc g hg hk
 
-/-- What was promised of a message that was sent is true of it. -/
 theorem promisedOf_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedKnown kept peers sh)
     {sent : Term ctx (EntriesTy ts)} {heard} (hs : run sent e = entriesVal heard sh.sent) {a : Entry ts}
     (ha : a ∈ sh.sent) {t : ts.One} (ht : a.topic = t) {x : Term ctx (EntryTy (ts.message t))}
@@ -426,7 +413,6 @@ theorem promisedOf_true {peers : List (Peer ts)} {sh : Shared ts} (h : SharedKno
     · cases hr
   · cases hg
 
-/-- And no id of this step was there before. -/
 theorem factsNew_true {s : Service ts} {around : Around ts} {v : View ts} (h : Known kept s around v)
     (he : EnvHas e) {st : Term ctx (StateTy ts s.data s.event)} (hs : run st e = v.value) {c : Clock ctx}
     (hc : c.At e v.toShared) (labels : List Gleam.Str) :

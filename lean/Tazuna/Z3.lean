@@ -1,16 +1,15 @@
 import Tazuna.Sha256
 import Tazuna.Toolchain
 
-/-! The one module of the engine that starts a process. It starts one file, the z3 beside the engine, where that is
-an official build of the one version that tazuna is checked with, and always with the same arguments: z3 then reads
-what it is sent and prints its answers, both through a pipe. Nothing here knows what is said.
-
-`Tazuna.Trust` lets no other module start a process. -/
+/-! The one module of the engine that starts a process: `Tazuna.Trust` lets no other. It starts one file, the z3 beside
+the engine, where that is an official build of the one version that tazuna is checked with, and always with the same
+arguments: z3 then reads what it is sent and prints its answers, both through a pipe. Nothing here knows what is
+said. -/
 
 namespace Tazuna
 
-/-- A z3 executable whose hash is that of an official build. Only `Z3.beside` makes one. A file that changed after
-it was read is outside what the type can say. -/
+/-- A z3 executable whose hash is that of an official build. Only `Z3.beside` makes one. A file that changed after it
+was read is outside what the type can say. -/
 structure Z3 where
   private mk ::
   path : String
@@ -18,8 +17,7 @@ structure Z3 where
   digest : String
 
 /-- The z3 beside the engine, and none from anywhere else, so no `PATH` decides which one answers. The path is made
-absolute once, so the file that is read here is the one that is started. No message names a directory of the
-machine. -/
+absolute once, so the file that is read here is the one that is started. No message names a directory of the machine. -/
 def Z3.beside : IO Z3 := do
   let path := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
   unless ← path.pathExists do
@@ -32,7 +30,6 @@ def Z3.beside : IO Z3 := do
       user cache directory, and the next run fetches both again")
   return ⟨path.toString, digest⟩
 
-/-- A z3 at work. -/
 structure Z3.Running where
   private mk ::
   private child : IO.Process.Child { stdin := .piped, stdout := .piped, stderr := .null }
@@ -57,7 +54,6 @@ def send (z : Running) (text : String) : IO Unit := do
   z.child.stdin.putStr text
   z.child.stdin.flush
 
-/-- What each line that it prints ends with. -/
 def lineEnd : String := if System.Platform.isWindows then "\r\n" else "\n"
 
 /-- The next line that it prints, and nothing once it has ended. -/

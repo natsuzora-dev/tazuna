@@ -19,9 +19,6 @@ rule does not hold after the move. -/
 theorem open_not_true {q : Questions.Question} {e : Env Run q.us.tys} (h : Breaks q.us q.breaks e) :
     ¬ q.True := fun ht => by have := q.true_iff.1 ht e h.1; rw [h.2] at this; cases this
 
-/-! ## The cells are what the rounds say -/
-
-/-- The cells are of these questions, and what they say was proved was. -/
 structure Holds (qs : List Questions.Question) (cells : List Cell) : Prop where
   questions : cells.map (·.q) = qs
   proved : ∀ c, c ∈ cells → ∀ left lead, c.state = .proved left lead → Proved (c.asked left)
@@ -41,7 +38,6 @@ private theorem answer_ok {c : Cell} {left : List RuleOf} {a : Answered} (ha : a
     unfold Cell.asked at h ⊢; split at h <;> rename_i hl <;> simp only [hl] at h ⊢ <;> exact h
   · exact hc
 
-/-- After the first answers. -/
 private theorem first_ok : ∀ {as : List Answered}, (∀ a, a ∈ as → a.Given) →
     Holds (as.map (·.q)) (as.map Cell.first) := fun {as} ha =>
   ⟨by rw [List.map_map]; rfl, fun c hc left _ h => by
@@ -134,8 +130,6 @@ theorem whole_ok {js : List (RuleOf × Judged)} (h : (whole spec).Gives js) :
     obtain ⟨cells, h1, h⟩ := Plan.gives_bind h
     exact ⟨_, (show _ = _ from h).symm, leaveOut_ok hc h1⟩
 
-/-! ## What a verdict says -/
-
 private theorem mem_restingOn {open_ : List RuleOf} {cells : List Cell} {r : RuleOf} (set : List RuleOf) (h : r ∈ set) :
     r ∈ restingOn open_ cells set := by
   fun_induction restingOn open_ cells set with
@@ -153,7 +147,6 @@ private theorem restingOn_closed {open_ : List RuleOf} {cells : List Cell} (set 
       decide_eq_false_iff_not, decide_eq_true_eq, not_and, not_exists] at this
     exact Classical.byContradiction fun hn => this ⟨hn, ho⟩ r ht hr
 
-/-- What such a cell says: its question is true of these rules, where all are that its proof is given. -/
 private theorem cell_true {c : Cell} (hn : c.q.us.Named) {left : List RuleOf} {lead : Lead} (hs : c.state = .proved left lead)
     (hp : Proved (c.asked left)) {these : RuleOf → Prop} (sub : ∀ r, r ∈ c.takes → these r) : c.q.TrueOf these := by
   have sub : ∀ p, p ∈ (c.asked left).premises → ∀ r, p.rule = some r → these r := fun p hm r hr => sub r (by
@@ -171,8 +164,8 @@ private theorem all_named {q : Questions.Question} (h : q ∈ allOf spec) : q.us
   · obtain ⟨i, _, h⟩ := List.mem_flatMap.1 h; exact questions_named q h
   · obtain ⟨x, _, h⟩ := List.mem_flatMap.1 h; exact words_named q h
 
-/-- The rules that a verdict of `holds` speaks of, and what is known of them: each is assumed, or was proved
-with nothing but the others of them given. They are those that rest on no open rule but these. -/
+/-- The rules that a verdict of `holds` speaks of, and what is known of them: each is assumed, or was proved with
+nothing but the others of them given. They are those that rest on no open rule but these. -/
 private theorem judged {cells : List Cell} (hc : Holds (allOf spec) cells)
     {r : RuleOf} {restsOn : List RuleOf} (h : (r, .holds restsOn) ∈ judge spec cells) :
     ∃ these : RuleOf → Prop, these r ∧ ∀ x, these x → x ∈ restsOn ∨
@@ -280,9 +273,6 @@ theorem word_if (h : (whole spec).Gives js) {x : Fin spec.externals.length} {d :
   obtain ⟨these, hr, hall⟩ := judged hc hr
   exact word_shown hd ((hall _ hr).resolve_left not).2 (all_shared (hold_together (judged_shown hall) run) everyone_is)
 
-/-! ## Where every rule holds -/
-
-/-- Then nothing rests on anything. -/
 private theorem all_judged (h : (whole spec).Gives js) (all : ∀ x, x ∈ js → x.2 = .holds []) (x : RuleOf) :
     x ∉ atStart spec ∧ ∀ q, q ∈ allOf spec → q.rule = x → q.TrueOf fun _ => True := by
   obtain ⟨cells, rfl, hc⟩ := whole_ok h
@@ -324,9 +314,7 @@ theorem all_hold (h : (whole spec).Gives js) (all : ∀ x, x ∈ js → x.2 = .h
   have unbroken := hold_together shown run
   exact ⟨unbroken, endless.keeps unbroken, endless.meets unbroken, time_never_stops endless unbroken⟩
 
-/-! ## A party alone
-
-`explore` runs one service among others that say anything that keeps their word, though the spec may have them say
+/-! `explore` runs one service among others that say anything that keeps their word, though the spec may have them say
 less. What holds, holds there too, so no run of `explore` ends against a verdict of `prove`. -/
 
 private theorem alone {these : RuleOf → Prop} (shown : ∀ x, these x → Assumed [] x ∨ ShownBy spec these x)

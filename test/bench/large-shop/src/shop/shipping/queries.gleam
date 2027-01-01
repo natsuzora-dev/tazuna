@@ -1,5 +1,3 @@
-//// Shipping's queries.
-
 import gleam/option.{type Option, None, Some}
 import shop/shared.{type Caller, type ShippingMethod, Customer, Staff, Warehouse}
 import shop/shipping/state.{

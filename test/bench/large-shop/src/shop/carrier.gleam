@@ -1,6 +1,3 @@
-//// The carrier sells shipping labels and reports what happens to each
-//// parcel.
-
 import shop/shared.{type Address, type Line, type ShippingMethod}
 import tazuna.{type Id, type Past, type Rule, type Topic}
 import tazuna/bag.{type Bag}
@@ -17,7 +14,6 @@ pub type LabelRequest {
   )
 }
 
-/// A label for a parcel the customer sends back.
 pub type ReturnLabelRequest {
   ReturnLabelRequest(order: Id, from: Address)
 }

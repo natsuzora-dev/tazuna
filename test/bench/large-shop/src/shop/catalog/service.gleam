@@ -1,5 +1,3 @@
-//// Catalog: staff describe, price and list the products the shop sells.
-
 import shop/catalog.{
   PriceChanged, ProductArchived, ProductDelisted, ProductListed,
 }

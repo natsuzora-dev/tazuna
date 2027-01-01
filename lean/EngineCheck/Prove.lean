@@ -23,11 +23,10 @@ open Tazuna.Questions (allOf)
 open Tazuna.Meaning (Target RuleOf Who)
 
 inductive Suite where
-  /-- the rules that it does not prove, those that the start breaks, and what the other rules have to rest on -/
+  /-- the rules that it does not prove, those that the start breaks, and those that the other rules have to rest on -/
   | spec (spec : Core.Spec) (open_ atStart rests : List String)
   | small (cases : List Small.Case)
 
-/-- The specs that `gleam/dev/tries.gleam` wrote, each on a line. -/
 def fromText (path : String) : IO (List (String × (Unit → Suite))) := do
   ((← IO.FS.readFile path).splitOn "\n").filter (!·.isEmpty) |>.mapM fun line => do
     let j ← IO.ofExcept (Lean.Json.parse line)
@@ -41,8 +40,8 @@ def fromText (path : String) : IO (List (String × (Unit → Suite))) := do
     | .error fs => throw (IO.userError s!"{name}: {"\n".intercalate (fs.toList.map (·.show p))}")
 
 open Tazuna.Core in
-/-- A lamp that is off at first and stays as it is, and has to be on. Each step keeps that, so only the start says
-no. `Check` refuses such a spec, so no text comes to this. -/
+/-- Each step keeps the lamp off, so only the start breaks the rule. `Check` refuses such a spec, so it is built
+here. -/
 def lamp : Suite :=
   let breaks := ["lamp.always.it_is_on"]
   .spec (atStart := breaks) (open_ := breaks) (rests := [])
@@ -70,7 +69,8 @@ def showNote (rule : String) (a : Settled) : String :=
   let source := match a.note.source with | .glance => "glance" | .kept => "kept" | .asked => "asked"
   s!"  {pad 28 a.q.move}{pad 44 rule} {pad 7 source}{pad 8 (Outcome.word a.how)} {a.note.cost.rounds} rounds, {a.note.cost.picks} picks, {a.note.cost.parts} parts"
 
-/-- The questions whose goal is `False`: of what is given and has no state, anything follows. -/
+/-- The same questions with the goal `False`. If one is proved, its premises contradict each other, and then they prove
+anything. -/
 def premisesAlone (qs : List Questions.Question) : List Questions.Question :=
   (qs.foldl (init := ([] : List Questions.Question)) fun seen q =>
     if seen.any (fun s => s.move == q.move && s.rule.who == q.rule.who) then seen else
@@ -80,7 +80,6 @@ def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.h
   | .noProof (.open ..) => none
   | how => some s!"{a.q.move}: whether what is given has a state: {Outcome.word how}"
 
-/-- An open answer, and what in it is not as it has to be: the move, played, has to break the rule. -/
 def showIn (rule : String) (a : Unproved) : List String × List String := match a.how with
   | .open e h =>
     let said (what : String) (step : List (String × Trace.Json)) : List String :=
@@ -91,7 +90,6 @@ def showIn (rule : String) (a : Unproved) : List String × List String := match 
     | .wrong => ([], [s!"NOT BROKEN as it is played: {a.q.move}: {rule}"])
   | .gaveUp why => ([s!"  {a.q.move}: {rule}: {why.text}"], [])
 
-/-- Runs one, and gives what was asked, what there is to say and what is not as foreseen. -/
 def Suite.run (c : Crew) (premises : Bool) :
     Suite → IO (List (List Settled) × (RuleOf → String) × List String × List String)
   | .spec of open_ atStart rests => do
@@ -140,7 +138,6 @@ def Suite.run (c : Crew) (premises : Bool) :
         if !ok then wrong := wrong ++ [s!"NOT FORESEEN {x.name}: {Outcome.word a.how}"]
       return ([as], name, says, wrong)
 
-/-- One that adds up the nanoseconds in which its z3 is waited for. -/
 def timed (waited : IO.Ref Nat) (w : Keep.Worker) : Keep.Worker :=
   { w with solver.line := do
       let start ← IO.monoNanosNow

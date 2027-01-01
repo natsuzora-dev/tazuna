@@ -1,5 +1,3 @@
-//// Orders' data, the events that write them, and the rules they keep.
-
 import gleam/option.{type Option, None, Some}
 import shop/shared.{
   type Address, type Country, type Line, type ShippingMethod, Line, max_fee,
@@ -11,7 +9,6 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type Status {
-  /// The customer is still checking out.
   Draft
   AwaitingStock
   AwaitingPayment
@@ -20,7 +17,6 @@ pub type Status {
   Delivered
   ReturnOpen
   Returned
-  /// Delivered, and the return window has closed.
   Closed
   Cancelled(reason: Reason)
 }
@@ -99,14 +95,10 @@ pub type ReturnRequest {
   )
 }
 
-/// What orders knows of a product from the catalog and inventory.
 pub type Listing {
   Listing(price: Int, listed: Bool, in_stock: Bool)
 }
 
-/// Orders by id, what orders knows of each product by SKU, coupons by code,
-/// the latest return of each order by the order's id, and the fee of each
-/// shipping method in cents.
 pub type Data {
   Data(
     orders: Table(Id, Order),
@@ -128,9 +120,7 @@ pub type Event {
   ShippingAddressSet(order: Id, address: Address)
   BillingAddressSet(order: Id, address: Address)
   ShippingMethodChosen(order: Id, method: ShippingMethod, fee: Int)
-  /// What the checkout pays tax on has changed.
   TaxAsked(order: Id, country: Country, goods: Int, shipping: Int)
-  /// The tax service's quote for a checkout of these goods and shipping.
   TaxQuoted(order: Id, goods: Int, shipping: Int, tax: Int)
   CheckoutAbandoned(order: Id)
   OrderPlaced(
@@ -397,7 +387,6 @@ fn update(data: Data, order: Id, change: fn(Order) -> Order) -> Data {
   }
 }
 
-/// Ends the order's return with `outcome`, and moves the order to `status`.
 fn end_return(
   data: Data,
   order: Id,
@@ -436,7 +425,6 @@ fn update_listing(
   }
 }
 
-/// Waiting for stock or payment: the payment window runs.
 pub fn is_open(status: Status) -> Bool {
   case status {
     AwaitingStock | AwaitingPayment -> True
@@ -444,7 +432,6 @@ pub fn is_open(status: Status) -> Bool {
   }
 }
 
-/// Placed and not yet handed to the carrier, so it can still be cancelled.
 pub fn is_cancellable(status: Status) -> Bool {
   case status {
     AwaitingStock | AwaitingPayment | Confirmed -> True
@@ -452,7 +439,6 @@ pub fn is_cancellable(status: Status) -> Bool {
   }
 }
 
-/// Paid for, and not cancelled.
 pub fn is_paid(status: Status) -> Bool {
   case status {
     Confirmed | Shipped | Delivered | ReturnOpen | Returned | Closed -> True
@@ -464,8 +450,6 @@ pub fn is_open_return(status: ReturnStatus) -> Bool {
   status == Requested || status == Accepted
 }
 
-/// The event that leaves the customer with an order, which closes at once
-/// where its return window has passed meanwhile.
 pub fn keep_order(
   data: Data,
   order: Id,

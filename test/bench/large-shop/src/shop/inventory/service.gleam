@@ -1,6 +1,3 @@
-//// Inventory: staff and the warehouse keep the stock of each product, and
-//// inventory holds stock for orders and reorders from suppliers.
-
 import gleam/option.{type Option, None, Some}
 import shop/catalog.{type ProductEvent, ProductArchived}
 import shop/inventory.{
@@ -65,8 +62,6 @@ pub fn service() -> Service {
   )
 }
 
-/// Holds stock for a new order, puts it back when the order is withdrawn,
-/// and counts it as sold when the order is paid.
 fn hear_order() -> Input(Data, Event) {
   tazuna.on_message(
     from: orders.order_events(),
@@ -125,7 +120,6 @@ fn hear_product() -> Input(Data, Event) {
   )
 }
 
-/// Puts returned lines back on the shelf.
 fn hear_return() -> Input(Data, Event) {
   tazuna.on_message(
     from: shipping.return_parcel_events(),

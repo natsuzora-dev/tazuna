@@ -1,17 +1,12 @@
 import Tazuna.Ask.Reading
 import Tazuna.Ask.Sorted
 
-/-! `==` asked is `==` run, at every type. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World}
 
-/-! ## Lists -/
-
-/-- What is read off a list, in each of the ways one can be written. -/
 theorem RelList.on {a : Ty} {R : Reads a} {β : Type} {P : β → Prop} {join : Exp → β → β → β}
     {f : Items a → β} {g : Exp → (Nat → Exp → Shape a) → β} {xs : List Val}
     (hj : ∀ {c x y} {b : Bool}, Den I w c (.tf b) → (b = true → P x) → (b = false → P y) →
@@ -45,7 +40,6 @@ theorem listAll2_iff (eq : Val → Val → Bool) : ∀ {xs ys : List Val}, listA
         exact ⟨hr 0 x y rfl rfl, by simpa using hl, fun i u v hu hv =>
           hr (i + 1) u v (by simpa using hu) (by simpa using hv)⟩
 
-/-- A condition on each item and its index, counted from `j`. -/
 def allFrom (q : Nat → Val → Bool) : Nat → List Val → Bool
   | _, [] => true
   | j, x :: xs => q j x && allFrom q (j + 1) xs
@@ -90,7 +84,6 @@ theorem den_sameItems {a : Ty} {R : Reads a} {same : Shape a → Shape a → Exp
   | [], _, .cons .., _, h, _, _ | _ :: _, _, .nil, _, h, _, _ => h.elim
   | _, [], _, .cons .., _, h, _ | _, _ :: _, _, .nil, _, h, _ => h.elim
 
-/-- What `eq` says of an item and the one at the same index of the other list, if there is one. -/
 private def atIndex (eq : Val → Val → Bool) (ys : List Val) (i : Nat) (u : Val) : Bool :=
   match ys[i]? with
   | some v => eq u v
@@ -109,7 +102,6 @@ theorem listAll2_flip (eq : Val → Val → Bool) : ∀ xs ys : List Val,
   | [], [] | [], _ :: _ | _ :: _, [] => rfl
   | _ :: xs, _ :: ys => by rw [listAll2, listAll2, listAll2_flip eq xs ys]
 
-/-- A quantifier over the whole numbers. -/
 theorem den_all_int {pool : String} {body : Exp} {q : Int → Bool} {b : Bool}
     (h : ∀ j, Den I (w.bind (.num j)) body (.tf (q j))) (hb : b = true ↔ ∀ j, q j = true) :
     Den I w (.all w.d .int pool body) (.tf b) := by
@@ -191,8 +183,6 @@ theorem den_sameLists {a : Ty} {R : Reads a} {same : Nat → Shape a → Shape a
           simp only [Int.toNat_natCast, hu] at this
           simpa [hi] using this
 
-/-! ## Tables -/
-
 theorem subset_of_length {xs ys : List SVal} (hx : xs.Nodup)
     (hs : ∀ x, x ∈ xs → x ∈ ys) (hl : ys.length ≤ xs.length) : ∀ y, y ∈ ys → y ∈ xs := by
   intro y hm
@@ -215,7 +205,6 @@ theorem rowsIncluded_iff {eqK eqV : Val → Val → Bool} {ys : List (Val × Val
   | [] => by simp [rowsIncluded]
   | x :: xs => by simp [rowsIncluded, rowsIncluded_iff (xs := xs)]
 
-/-- The row whose key is this value to the solver. -/
 def rowAt (k : Ty) (rows : List (Val × Val)) (sv : SVal) : Option (Val × Val) :=
   rows.find? fun e => toSVal k e.1 = sv
 
@@ -247,7 +236,6 @@ theorem mem_of_rowAt {k : Ty} {rows : List (Val × Val)} {sv : SVal} {e : Val ×
     (h : rowAt k rows sv = some e) : e ∈ rows ∧ toSVal k e.1 = sv :=
   ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
-/-- Whether two tables say the same of a key. -/
 private def sameAt (k : Ty) (eq : Val → Val → Bool) (xs ys : List (Val × Val)) (sv : SVal) : Bool :=
   match rowAt k xs sv, rowAt k ys sv with
   | some e, some g => eq e.2 g.2
@@ -353,18 +341,13 @@ theorem den_sameTable {k v : Ty} (hk : k.simple = true) {R : Reads v}
     exact den_andS (den_eq (r := true) hh hh' (by simp)) fun _ =>
       den_impS (y := false) hh nofun
 
-/-! ## Every type -/
-
 private theorem succ_beq (k j : Nat) : (k + 1 == j + 1) = (k == j) := by simp
 
-/-- The first of two entries of one constructor: both hold and their fields agree. -/
 private theorem den_sameHead {a b f : Exp} {p q r : Bool} (ha : Den I w a (.tf p))
     (hb : Den I w b (.tf q)) (hf : p = true → q = true → Den I w f (.tf r)) :
     Den I w (Exp.andS a (Exp.andS b f)) (.tf (p && (q && r))) :=
   den_andS ha fun hp => den_andS hb fun hq => hf hp hq
 
-/-- Where one side has no entry that holds, nothing is equal. The other side's conditions are ones,
-which is what `RelEntries` or `NoEntry` say of them. -/
 private def Settled (I : Interp) (w : World) : {cs : Ctors} → Entries cs → Prop
   | _, .nil => True
   | _, .absent es => Settled I w es
@@ -409,7 +392,6 @@ private theorem den_sameEntries_none : ∀ {cs : Ctors} {es gs : Entries cs},
 
 mutual
 
-/-- **`==` asked is `==` run.** -/
 theorem Rel.same : ∀ {t : Ty} {w : World} {u v : Val} {x y : Shape t},
     Val.Has t u → Val.Has t v → Rel I t w u x → Rel I t w v y →
     Den I w (sameExp w.d x y) (.tf (Val.eqvAt t u v))

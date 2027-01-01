@@ -1,9 +1,6 @@
-//// What the clinic, its text company and the insurer tell each other.
-
 import tazuna.{type Id, type Topic}
 import tazuna/instant.{type Instant}
 
-/// What happens to appointments. No remark is ever in it.
 pub type News {
   Booked(appointment: Id, patient: Id, doctor: Id, at: Instant)
   Cancelled(appointment: Id)
@@ -29,7 +26,6 @@ pub fn signs() -> Topic(SignTurned) {
   tazuna.topic()
 }
 
-/// Does the insurer pay?
 pub type Question {
   Question(appointment: Id, patient: Id)
 }

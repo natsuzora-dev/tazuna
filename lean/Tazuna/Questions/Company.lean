@@ -1,11 +1,11 @@
 import Tazuna.Questions.Goal
 import Tazuna.Questions.Question
 
-/-! **Whether a company outside can keep its word.** It has no code, so tazuna looks for a message that it
-could send as a deadline is due: one made of what is at hand. One question for each deadline asks whether,
-whatever was said before, one of these messages keeps its promises, settles what is owed, and leaves
-nothing that was settled unsettled. Where it is true, so is `CanMeet`: see `can_settle`. Where one is open, a state was
-found in which none of these messages will do; another may, and then a spec has to make it plainer. -/
+/-! **Whether a company outside can keep its word.** It has no code, so tazuna looks for a message that it could send as
+a deadline is due: one made of what is at hand. One question for each deadline asks whether, whatever was said before,
+one of these messages keeps its promises, settles what is owed, and leaves nothing that was settled unsettled. Where it
+is true, so is `CanMeet`: see `can_settle`. Where one is open, a state was found in which none of these messages will
+do; another may, and then a spec has to make it plainer. -/
 
 namespace Tazuna.Questions
 
@@ -13,9 +13,6 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
 variable {ts : Topics} {ctx : List Ty}
 
-/-! ## What is at hand -/
-
-/-- Terms of any types. -/
 abbrev Pool (ctx : List Ty) : Type := List ((t : Ty) × Term ctx t)
 
 def Pool.ren {ctx' : List Ty} (p : Pool ctx) (r : Ren ctx ctx') : Pool ctx' := p.map fun ⟨t, x⟩ => ⟨t, x.ren r⟩
@@ -23,15 +20,12 @@ def Pool.ren {ctx' : List Ty} (p : Pool ctx) (r : Ren ctx ctx') : Pool ctx' := p
 def Pool.of (p : Pool ctx) (t : Ty) : List (Term ctx t) :=
   p.filterMap fun ⟨u, x⟩ => if h : u = t then some (h ▸ x) else none
 
-/-- What is asked once the parts of a value have names. -/
 abbrev Ask (ctx : List Ty) : Type := {ctx' : List Ty} → Ren ctx ctx' → Pool ctx' → Term ctx' .bool
 
-/-- Whether a value of these fields can be counted up. -/
 def counts : Fields → Bool
   | .nil => false
   | .cons _ t r => t == .int || counts r
 
-/-- The same fields, each number one more. -/
 def countedUp : (fs : Fields) → Ren fs.tys ctx → Terms ctx fs.tys
   | .nil, _ => .nil
   | .cons _ t r, f => .cons (if h : t = .int then h ▸ Term.add (h ▸ .var (f (t := t) .here)) (.int 1) else .var (f .here))
@@ -39,8 +33,8 @@ def countedUp : (fs : Fields) → Ren fs.tys ctx → Terms ctx fs.tys
 
 mutual
 
-/-- Takes a value apart, down to what is no custom type, and gives all its parts; and of what holds numbers
-also the same with each of them one more, since messages are often counted. -/
+/-- Takes a value apart, down to what is no custom type, and gives all its parts; and of what holds numbers also the
+same with each of them one more, since messages are often counted. -/
 def opened : {ctx : List Ty} → (t : Ty) → Term ctx t → Ask ctx → Term ctx .bool
   | _, .data n cs, x, k =>
       .case x (openedArms cs (fun i _ h xs => ⟨.data n cs, .con i h xs⟩) fun r pool => k r (⟨_, x.ren r⟩ :: pool))
@@ -70,9 +64,8 @@ private def orElse {α : Type} (a b : List α) : List α := if a.isEmpty then b 
 
 mutual
 
-/-- Values of a type, made of what is at hand: those of the type itself where there are any, and else one of
-each constructor, of such values again. A number may also be one more than one at hand: messages are often
-counted. -/
+/-- Values of a type, made of what is at hand: those of the type itself where there are any, and else one of each
+constructor, of such values again. -/
 def made (p : Pool ctx) (now : Term ctx .instant) (fresh : Term ctx .fresh) : (t : Ty) → List (Term ctx t)
   | .atom .int => orElse (p.of .int ++ (p.of .int).map (Term.add · (.int 1))) [.int 0]
   | .atom a => orElse (p.of (.atom a)) (match a with
@@ -103,12 +96,8 @@ def madeFields (p : Pool ctx) (now : Term ctx .instant) (fresh : Term ctx .fresh
 
 end
 
-/-! ## One message -/
-
-/-- All that was sent, as a rule is given it. -/
 def allSent (sent : Term ctx (EntriesTy ts)) : Term ctx (.past ts) := State.pastWhere sent fun _ => .bool true
 
-/-- A message of this party on this topic will do now. -/
 def willDo (p : Party ts) (outside : List (Party ts)) (d : Deadline ts)
     (entry : Term ctx (EntryTy (ts.message d.after))) (sent : Term ctx (EntriesTy ts)) (now : Term ctx .instant)
     (t : ts.One) (m : Term ctx (ts.message t)) : Term ctx .bool :=
@@ -127,12 +116,8 @@ def willDo (p : Party ts) (outside : List (Party ts)) (d : Deadline ts)
           (d'.done.app (Term.args2 m next)).wk) (.bool true)]
       else [])
 
-/-- One of these holds. -/
 def oneOf (ps : List (Term ctx .bool)) : Term ctx .bool := ps.foldr Term.or (.bool false)
 
-/-! ## The questions -/
-
-/-- What is not known as a deadline is due. -/
 abbrev owed (ts : Topics) (d : Deadline ts) : Unknowns :=
   [("entry", EntryTy (ts.message d.after)), ("sent", EntriesTy ts), ("now", .instant), ("step", .int), ("fresh", .fresh)]
 
@@ -140,7 +125,6 @@ def owedClock (d : Deadline ts) : Clock (owed ts d).tys := ⟨Term.v2, Term.v3, 
 def owedSent (d : Deadline ts) : Term (owed ts d).tys (EntriesTy ts) := Term.v1
 def owedEntry (d : Deadline ts) : Term (owed ts d).tys (EntryTy (ts.message d.after)) := Term.v0
 
-/-- What is known then: it was sent, it is due now and is not settled, and all kept their word so far. -/
 def owedGiven (peers : List (Peer ts)) (d : Deadline ts) : List (Given (owed ts d).tys) :=
   inEveryRun ([ Term.anyOf (on (owedSent d) d.after) (Term.same Term.v0 (owedEntry d).wk)
   , ifSome (d.due.app (Term.args2 (message (owedEntry d)) (sentAt (owedEntry d))))
@@ -149,7 +133,6 @@ def owedGiven (peers : List (Peer ts)) (d : Deadline ts) : List (Given (owed ts 
     (List.finRange ts.length).flatMap fun t => noneNew [str!"new"] (owedClock d).fresh (on (owedSent d) t)) ++
   factsShared {} peers (owedSent d) (owedClock d)
 
-/-- For each deadline of the party: there is something that it can say. -/
 def wordQuestions (p : Peer ts) (outside : List (Party ts)) (peers : List (Peer ts)) : List Question :=
   p.party.deadlines.map fun d =>
     { cause := .due p.party d, rule := ⟨p.who, .deadline d.name⟩, setup := { us := owed ts d, given := fun _ => owedGiven peers d }

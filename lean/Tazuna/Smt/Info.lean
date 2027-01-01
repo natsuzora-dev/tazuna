@@ -1,14 +1,11 @@
 import Tazuna.Smt.Graph
 
-/-! What can be told of each part of a graph from the way it is written: the variables it reads, its
-sort, and which of its variables it holds only few values of.
-
-It is told once for each part, from what is told of the parts it names. -/
+/-! What can be told of each part of a graph from the way it is written: the variables it reads, its sort, and which of
+its variables it holds only few values of. It is told once for each part, from what is told of the parts it names. -/
 
 namespace Tazuna.Smt
 
-/-- Where a condition holds, the variable of this level is one of few values once the others are
-given. -/
+/-- Where a condition holds, the variable of this level is one of few values once the others are given. -/
 structure Tie where
   level : Nat
   given : List Nat
@@ -16,14 +13,11 @@ structure Tie where
 structure Info where
   /-- the levels of the variables it reads -/
   free : List Nat
-  /-- none where an operator or a symbol is given what is not of its sorts -/
+  /-- `none` where an operator or a symbol is given what is not of its sorts -/
   srt : Option Srt
-  /-- none where it is never true -/
+  /-- `none` where it is never true -/
   ties : Option (List Tie)
 
-/-! ## What it means -/
-
-/-- What `Tie` says of a condition. -/
 def Tie.Holds (d : Worth) (t : Tie) : Prop :=
   ∀ ρ : Asn, Few fun v => ∃ ρ' : Asn, (∀ m, m ∈ t.given → ρ' m = ρ m) ∧ ρ' t.level = v ∧
     (d ρ').toBool = true
@@ -50,7 +44,6 @@ theorem Few.each {Q : SVal → SVal → Prop} (hq : ∀ u, Few (Q u)) :
       · exact .inl h
       · exact .inr ⟨u, hu, h⟩
 
-/-- Few values, and few for each of them. -/
 theorem Few.bind {P : SVal → Prop} {Q : SVal → SVal → Prop} (hp : Few P) (hq : ∀ u, Few (Q u)) :
     Few fun v => ∃ u, P u ∧ Q u v := by
   obtain ⟨xs, hx⟩ := hp
@@ -62,9 +55,6 @@ theorem few_between (a b : Int) : Few fun v => ∃ n, v = .num n ∧ a ≤ n ∧
   ⟨(List.range (b - a).toNat).map fun i => .num (a + (i : Nat)), fun v ⟨n, hv, h₁, h₂⟩ =>
     List.mem_map.2 ⟨(n - a).toNat, by rw [List.mem_range]; omega, by rw [hv]; congr 1; omega⟩⟩
 
-/-! ## Telling it -/
-
-/-- These and those, each once. -/
 def join' (a b : List Nat) : List Nat := a ++ b.filter (!a.contains ·)
 
 theorem mem_join' {a b : List Nat} {l : Nat} : l ∈ join' a b ↔ l ∈ a ∨ l ∈ b := by
@@ -95,7 +85,6 @@ def either : Option (List Tie) → Option (List Tie) → Option (List Tie)
   | some a, some b => some <| a.flatMap fun t =>
       (b.filter (·.level == t.level)).map fun u => ⟨t.level, join' t.given u.given⟩
 
-/-- Under a binder that says there is a value, what is given that value is given what ties it. -/
 def under (m : Nat) (ts : List Tie) : List Tie :=
   ts.flatMap fun t =>
     if t.level == m then []
@@ -112,7 +101,6 @@ theorem Tie.Holds.mono {d e : Worth} {t : Tie} (h : t.Holds e)
     (hd : ∀ ρ, (d ρ).toBool = true → (e ρ).toBool = true) : t.Holds d :=
   fun ρ => (h ρ).mono fun _ ⟨ρ', h₁, h₂, h₃⟩ => ⟨ρ', h₁, h₂, hd ρ' h₃⟩
 
-/-- What is said of a condition's ties. -/
 def Tied (d : Worth) (o : Option (List Tie)) : Prop :=
   (o = none → ∀ ρ, (d ρ).toBool = false) ∧ ∀ ts, o = some ts → ∀ t, t ∈ ts → t.Holds d
 
@@ -216,9 +204,6 @@ theorem Tied.under {d e : Worth} {m : Nat} {o : Option (List Tie)} (hd : Tied d 
       exact ⟨ρ'.set m x, fun k hk => by rw [Asn.set_other _ _ (by rintro rfl; exact hm hk)]; exact h₁ k hk,
         by rw [Asn.set_other _ _ hl]; exact h₂, hx⟩
 
-/-! ## The table -/
-
-/-- What is told of the first `k` parts. -/
 structure Infos (G : Graph) (k : Nat) where
   arr : Layers Info
   size : arr.size = k
@@ -246,19 +231,16 @@ def srts (s : Infos G k) : List Nat → Option (List Srt)
     | some x, some xs => some (x :: xs)
     | _, _ => none
 
-/-- The level of the variable a part is, where it is one. -/
 def _root_.Tazuna.Smt.Graph.var? (G : Graph) (i : Nat) : Option Nat :=
   match G.nodes[i]? with
   | some (.bnd l _) => some l
   | _ => none
 
-/-- A variable equal to `b`. -/
 def eqTie (s : Infos G k) (a b : Nat) : Option (List Tie) :=
   match G.var? a with
   | some l => some [⟨l, (s.look b).free⟩]
   | none => some []
 
-/-- A whole number from one bound up to another. -/
 def rangeTie (s : Infos G k) (a b : Nat) : Option (List Tie) :=
   match G.nodes[a]?, G.nodes[b]? with
   | some (.app .le [lo, x]), some (.app .lt [y, hi]) =>
@@ -268,7 +250,6 @@ def rangeTie (s : Infos G k) (a b : Nat) : Option (List Tie) :=
       else some []
   | _, _ => some []
 
-/-- The key a table is asked for. -/
 def keyTie (s : Infos G k) (as : List Nat) : Option (List Tie) :=
   match as.getLast?.bind G.var? with
   | some l => some [⟨l, s.frees as.dropLast⟩]
@@ -280,7 +261,6 @@ def appTies (s : Infos G k) : SOp Alts → List Nat → Option (List Tie)
   | .eq, [a, b] => Tie.both (s.eqTie a b) (s.eqTie b a)
   | _, _ => some []
 
-/-- What is told of a part over parts that are told of. -/
 def tell (s : Infos G k) : Node → Info
   | .bnd l t => ⟨[l], some t, some []⟩
   | .int _ => ⟨[], some .int, some []⟩
@@ -295,8 +275,6 @@ def tell (s : Infos G k) : Node → Info
         match q with | .ex => (s.look b).ties.map (Tie.under l) | .all | .that => some []⟩
   | .fold _ l _ _ c a =>
       ⟨(join' (s.look c).free (s.look a).free).filter (· != l), some .int, some []⟩
-
-/-! ### It is so -/
 
 theorem mem_frees {s : Infos G k} {l : Nat} : ∀ {as : List Nat},
     l ∈ s.frees as ↔ ∃ a, a ∈ as ∧ l ∈ (s.look a).free
@@ -509,16 +487,14 @@ def push (s : Infos G k) {n : Node} (h : G.nodes[k]? = some n) : Infos G (k + 1)
       exact s.tell_says (G.below _ _ h) I
     · exact s.says i info hi I
 
-/-- The rest of the table. What is told already is kept, so a part is told of once. -/
 def rest {k : Nat} (s : Infos G k) (hk : k ≤ G.size) : Infos G G.size :=
   if h : k < G.size then (s.push (Layers.getElem?_eq_getElem h)).rest h
   else ⟨s.arr, s.size.trans (by omega), s.says⟩
   termination_by G.size - k
 
-def settled (s : Infos G k) : Infos G k :=
-  ⟨s.arr.settled, by rw [Layers.size_settled, s.size], fun i info h => s.says i info (by rwa [Layers.getElem?_settled] at h)⟩
+def asShared (s : Infos G k) : Infos G k :=
+  ⟨s.arr.asShared, by rw [Layers.size_asShared, s.size], fun i info h => s.says i info (by rwa [Layers.getElem?_asShared] at h)⟩
 
-/-- The table of a graph that holds every part of this one. -/
 def onto {H : Graph} (s : Infos G G.size) (h : G.Ext H) : Infos H H.size :=
   have le : G.size ≤ H.size := by
     cases hs : G.size with

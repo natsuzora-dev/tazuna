@@ -1,7 +1,5 @@
 import Tazuna.Questions.Kept
 
-/-! Each move of a service against its questions. -/
-
 namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
@@ -23,13 +21,10 @@ private theorem record_of_has {n : String} {l l' : Option String} {a b : Ty} {x 
   | 0, [], hx | 0, [_], hx | 0, _ :: _ :: _ :: _, hx | _ + 1, _, hx =>
     simp [Val.HasCtors, Val.HasFields] at hx
 
-/-! ## A command -/
-
 private theorem moved {c c' : List Ty} {a : Ty} {r : Ren c c'} {e : Env Run c} {e' : Env Run c'}
     (h : Follows r e e') (es : List (Term c a)) : (es.map (·.ren r)).map (run · e') = es.map (run · e) := by
   rw [List.map_map]; exact List.map_congr_left fun x _ => run_ren h x
 
-/-- What was so stays so where nothing happened. -/
 private theorem refused_nothing {a : Act s} (h : (a.outcome v).events = []) (hk : ∀ i k, a ≠ .arrival i k) :
     brokenNow s (after v (.own a)) = brokenNow s v ∧ brokenBySaying s.party v.toShared (a.says v) = [] := by
   have says : a.says v = [] := by unfold Act.says; rw [h]; rfl
@@ -118,8 +113,6 @@ theorem command_kept (known : Known kept s around v) {i : Fin s.commands.length}
       exact absurd (hs.symm.trans hf) (by simp)
     · exact absurd hm (by simp [brokenTime])
 
-/-! ## A message that arrives -/
-
 theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key : Key ts}
     (hc : can v (.own (s := s) (.arrival i key)) = true) {t : Target}
     {stated} (shown : AllTrue kept (arrival (s := s) around stated i) t) : t ∉ broken s v (.own (.arrival i key)) := by
@@ -165,8 +158,6 @@ theorem hear_kept (known : Known kept s around v) {i : Fin s.hears.length} {key 
   have h := goals_hold known (a := .arrival i key) hc answers
   simp only [broken, brokenEnsures, brokenTime, List.append_nil, List.mem_append, not_or]
   exact h
-
-/-! ## A timer that fires -/
 
 private theorem table_get_of {k w : Ty} {rows : List (Val × Val)} {key val : Val} (h : Rows k w rows)
     (hm : (key, val) ∈ rows) : Table.get (Val.eqvAt k) key rows = some val := by
@@ -270,8 +261,6 @@ theorem fire_kept (known : Known kept s around v) {f : Fin s.timers.length} {key
       · exact run_field (k := 0) (hq .here) rfl
       · exact run_field (k := 1) (hq .here) rfl
 
-/-! ## What another party says -/
-
 private theorem run_eachEntry {ctx : List Ty} {e : Env Run ctx} : ∀ (ts : Topics)
     (f : (t : ts.One) → Term ctx (.bag (EntryTy (ts.message t)))),
     Run.list (entryBags ts) (evalArgs (eachEntry ts f) () e) = (List.finRange ts.length).map fun t => run (f t) e
@@ -364,8 +353,6 @@ theorem other_kept (known : Known kept s around v) {q : Peer ts} (hq : q ∈ aro
     have henv := congr (congrArg Prod.mk (State.run_data hst)) (congrArg (·, PUnit.unit) (State.run_ownPast hafter))
     have goal := (congrArg (fun q => (run r.holds q).toBool = true) henv).mp goal
     exact absurd (goal.symm.trans hf) (by simp)
-
-/-! ## The clock -/
 
 private theorem run_ofOwn {ctx : List Ty} {e : Env Run ctx} {st : Term ctx (StateTy ts s.data s.event)}
     (h : run st e = v.value) : ∀ a : Option ts.One, run (ofOwn st a) e =

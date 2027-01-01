@@ -13,7 +13,6 @@ pub fn spec() -> tazuna.Spec {
   ])
 }
 
-/// All that this spec counts on from the card company.
 fn card_company() -> tazuna.External {
   tazuna.external(
     "card_company",

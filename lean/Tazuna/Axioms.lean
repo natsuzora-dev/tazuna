@@ -4,7 +4,7 @@ import Main
 import Tazuna.Trust
 import Tazuna.All
 
-/-! The whole-program checks of the engine, in the one module that reaches all of it, `Main` included: the checks of
+/-! The checks of the whole program, in the one module that reaches all of it, `Main` included: the checks of
 `Tazuna.Trust`, and that each theorem has a use. -/
 
 #check_tazuna_axioms
@@ -13,14 +13,12 @@ import Tazuna.All
 
 open Lean Elab Command
 
-/-- A theorem that Lean made of a declaration. -/
 def generatedTheorem (env : Environment) : Name → Bool
   | n@(.str p s) => s.startsWith "eq_" ||
     s ∈ ["eq", "inj", "injEq", "sizeOf_spec", "congr_simp", "brecOn", "ofNat_ctorIdx"] || n.isInternal ||
     (getStructureInfo? env p).any (·.fieldNames.contains (.mkSimple s))
   | _ => true
 
-/-- The theorems that `explain` names. -/
 def explained : List Name := Tazuna.Kinds.all.flatMap fun k => match (Tazuna.Kinds.info k).basis with
   | .theorems names _ => names
   | _ => []

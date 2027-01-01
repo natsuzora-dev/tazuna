@@ -4,13 +4,16 @@ import Tazuna.Explore
 import Tazuna.Questions.Rules
 import Lean.Data.Json.Parser
 
-/-! Whether `explore` and `generate` do on the specs in `gleam/test` what is foreseen, each spec with its first model.
+/-! Whether `explore` does on the specs in `gleam/test` what is foreseen, each spec with its first model.
 
     engine-check explore <programs.jsonl> [quick] [seed=<n>] [<part of a name>..]
         what `explore` finds against what the file foresees and what `verify` says of each run
 
 With `quick`, it looks in a spec with a mistake for the rules only that have to break by it, and in a right one less
-long for a broken rule. The time for each spec goes to the standard error output. -/
+long for a broken rule. The time for each spec goes to the standard error output.
+
+`generate` is not run here. It hands each of its runs to `verify` itself and refuses one that does not pass
+(`Lines.passing?`), and `scripts/check-todo-sample` and `scripts/check-shop-sample` run it. -/
 
 namespace EngineCheck.Explore
 
@@ -20,9 +23,7 @@ structure Entry where
   name : String
   spec : Spec
   model : Model
-  /-- what a run has to break -/
   breaks : List String
-  /-- It has a mistake, by which a run breaks a rule or one is not proved. -/
   planted : Bool
   unshown : List String
 
@@ -44,8 +45,7 @@ variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
 def said {s : Service ts} (a : Aim s) : String := a.parts.text
 
-/-- What was found and not foreseen, or the other way round. With a mistake in the spec only rules are held
-against it, since the mistake may well keep something from happening. -/
+/-- With a mistake in the spec only rules are held against it, since the mistake may keep something from happening. -/
 def differences (e : Entry) (fs : List (Finding s others)) : List String :=
   fs.filterMap fun f =>
     let what := said f.aim
@@ -56,10 +56,9 @@ def differences (e : Entry) (fs : List (Finding s others)) : List String :=
     | .notFound .. => if !e.planted && !e.unshown.contains what then some s!"NOT SHOWN {what}" else none
     | .notWritten _ => some s!"NOT WRITTEN {what}"
 
-/-- What `verify` has to say of the run: that this rule is broken, where a log can show it, or that all is well. -/
 def verifyAgrees (spec : Spec) : Finding s others → Bool
   | .broken b w => match Verify.verify spec w.text with
-    -- it stops at a rule that it can judge, and leaves out what else breaks there
+    -- `verify` stops at the first rule that it can judge, and leaves out what else breaks there
     | .stopped _ (.broken _ rules _) => rules.contains b.what || (Verify.notJudged s others).contains b.what
     | .passed p => p.notJudged.contains b.what
     | _ => false
@@ -68,11 +67,9 @@ def verifyAgrees (spec : Spec) : Finding s others → Bool
     | _ => false
   | _ => true
 
-/-- The rules of a service. -/
 def rulesOf (spec : Spec) (i : Fin spec.services.length) : List (Aim spec.services[i]) :=
   (Questions.rulesOf spec).filterMap fun r => if r.who == .service i then some (.breaks r.target) else none
 
-/-- What is found of these. -/
 def found (model : Model) (s : Service ts) (others : List (Party ts)) (wanted : List (Aim s)) (seed : Nat)
     (effort : Effort := {}) : List (Finding s others) := (explore model s others (wanted.map (·, none)) (seed := seed) (effort := effort)).findings
 

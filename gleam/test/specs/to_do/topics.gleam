@@ -1,5 +1,3 @@
-//// What passes between the todo service and the company that mails.
-
 import tazuna.{type External, type Topic}
 
 pub type Mail {

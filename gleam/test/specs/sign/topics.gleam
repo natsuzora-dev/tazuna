@@ -1,5 +1,3 @@
-//// What the branches tell.
-
 import tazuna.{type Id, type Topic}
 
 pub type Sign {

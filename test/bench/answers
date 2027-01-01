@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps in <out directory> what each command says of the shop bench and the runs that it writes, for test/bench/same-answers.
+# Keeps in <out directory> what each command says of the shop bench and the runs that it writes.
 # Usage: test/bench/answers <engine> <run directory> <out directory>, after gleam/ has built and scripts/z3
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +13,6 @@ for command in prove explore generate; do
   code=0
   "$here/run" $spec "$engine" "$run" $command "$@" || code=$?
   cp "$run/$command.jsonl" "$out/"
-  # Every rule of the spec holds.
   [ $code = 0 ] || { cat "$run/$command.jsonl"; echo "answers: $command exited $code"; exit 1; }
   spec=again
 done

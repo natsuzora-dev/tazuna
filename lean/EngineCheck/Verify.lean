@@ -28,7 +28,6 @@ def specs (path : String) : IO (List (String × Spec)) := do
 
 def nameOf (path : String) : String := (path.splitOn "/").getLast?.elim path id
 
-/-- The service that a trace names, and its `in` lines. -/
 def inLines (spec : Spec) (text : String) : Except String (Fin spec.services.length × List InLine) :=
   match readTrace text with
   | .error (l, b) => .error s!"line {l}: {b.message}"
@@ -46,7 +45,7 @@ variable {ts : Topics}
 
 def ms (ns : Nat) : String := s!"{ns / 1000000} ms"
 
-/-- The `in` lines of round `k`, where each round before made `made` ids of each label. -/
+/-- `made` is how many ids of each label a round makes. -/
 def roundOf (k made : Nat) (line : String) : String :=
   let line := line.replace "@" (toString k)
   match line.splitOn "%" with
@@ -62,7 +61,6 @@ def long (spec : Spec) (n : Nat) (text : String) : Except String String := do
   let (once, body) := if body.contains "---" then (body.takeWhile (· != "---"), (body.dropWhile (· != "---")).drop 1) else ([], body)
   let sample ← recorded spec ("\n".intercalate (header ++ once ++ body.map (roundOf 0 0)))
   let size := (sample.splitOn "\n").length
-  -- A round makes as many as the largest `%<k>` that it speaks of.
   let made := (body.flatMap fun l => ((l.splitOn "%").drop 1).filterMap fun p =>
     (String.ofList (p.toList.takeWhile (·.isDigit))).toNat?).foldl max 0
   let rounds := max 1 (n / (size - 2))

@@ -4,10 +4,10 @@ import Tazuna.Sha256
 
 /-! What is kept of the answer to a question, and what it is worth when it is read again.
 
-A proof is kept as what was picked and the hash of the script that z3 said `unsat` to: the script is made again
-from the question and those picks, and is the one that was asked where its hash is that one. A state is run again.
-So what a file says is believed in one thing only: that z3 said `unsat` to the script of that hash.
-That there was no answer proves nothing. -/
+A proof is kept as what was picked and the hash of the script that z3 said `unsat` to: the script is made again from the
+question and those picks, and is the one that was asked where its hash is that one. A state is run again. So what a file
+says is believed in one thing only: that z3 said `unsat` to the script of that hash. That there was no answer proves
+nothing. -/
 
 namespace Tazuna.Keep
 
@@ -17,8 +17,6 @@ inductive Kept where
   | proof (picks : List Pick) (script : String)
   | state (values : List Val)
   | gaveUp (why : Why)
-
-/-! ## As text -/
 
 namespace Kept
 
@@ -119,7 +117,6 @@ def write : Kept → String
       | .unread => ["unread"]
       | .unconfirmed => ["unconfirmed"]) ++ "\n"
 
-/-- None where it does not read as something that `write` wrote. -/
 def read (t : String) : Option Kept :=
   match (Smt.Text.tokens (.word []) [] t.toList).bind (Smt.Text.parse [] []) with
   | some [.list [.word "proof", .list picks, .word script]] => (picks.mapM pick?).map (.proof · script)
@@ -136,8 +133,6 @@ def read (t : String) : Option Kept :=
 
 end Kept
 
-/-! ## Kept, and read again -/
-
 def hash (script : String) : String := Sha256.hex script.toUTF8
 
 variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
@@ -151,14 +146,11 @@ private def envOf : (ts : List Ty) → List Val → Option (Env Run ts)
   | _ :: ts, v :: vs => (envOf ts vs).map (v, ·)
   | _, _ => none
 
-/-- What is kept of an answer. `script` is what was said to z3 last, of which it said `unsat`. -/
 def keep (o : Outcome us breaks) (script : String) : Kept := match o with
   | .proved picks => .proof picks (hash script)
   | .noProof (.open e _) => .state (values e)
   | .noProof (.gaveUp why) => .gaveUp why
 
-/-- The answer again. None where what is kept is no answer to this question: another script, or a state that is
-none of it. -/
 def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (q.us.question q.breaks)) :
     Option (Outcome q.us q.breaks) := match k with
   | .proof picks script => (Smt.text (picks.foldl Said.pick said).script).bind fun t =>
@@ -166,8 +158,6 @@ def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (q.us.question 
   | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.breaks e).map fun h => .noProof <| .open e h.down
   | .gaveUp why => some (.noProof <| .gaveUp why)
 
-/-- **What is read again as proved is a proof**, where z3 said `unsat` only of scripts that no model satisfies,
-and said it of the script of this hash. -/
 theorem Kept.recall_proof {k : Kept} {q : Questions.Question} {said : Said (q.us.question q.breaks)}
     {picks : List Pick} (h : k.recall q said = some (.proved picks))
     (told : ∀ picks script, k = .proof picks script →

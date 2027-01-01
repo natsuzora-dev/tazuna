@@ -1,8 +1,8 @@
 import Tazuna.Trace.Value
 import Std.Data.HashMap
 
-/-! Which id of the spec each name of the trace is. The two are one to one by construction: a name is
-given once, to an id that has none. -/
+/-! Which id of the spec each name of the trace is. The two are one to one by construction: a name is given once, to an
+id that has none. -/
 
 namespace Tazuna.Verify
 
@@ -20,7 +20,6 @@ namespace Names
 
 def none_ : Names := ⟨{}, {}, fun _ _ h => by simp at h⟩
 
-/-- What the reader of a trace asks for. -/
 def made (n : Names) (name : String) : Option Ident := n.ids[name]?.map fun i => .made i.1 i.2
 
 theorem one_to_one (n : Names) {a b : String} {i : Ident} (ha : n.made a = some i) (hb : n.made b = some i) :
@@ -32,7 +31,6 @@ theorem one_to_one (n : Names) {a b : String} {i : Ident} (ha : n.made a = some 
   subst this
   exact Option.some.inj ((n.back a _ hx).symm.trans (n.back b _ hy))
 
-/-- Names that know what `n` knows. -/
 abbrev More (n : Names) := { m : Names // Knows n.made m.made }
 
 def More.refl (n : Names) : More n := ⟨n, fun _ _ h => h⟩

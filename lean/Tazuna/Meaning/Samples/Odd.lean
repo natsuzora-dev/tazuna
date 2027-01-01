@@ -1,14 +1,12 @@
 import Tazuna.Meaning.Run
 import Tazuna.Meaning.Fit
 
-/-! Small services that go wrong in one way each: circles between parties, circles in time, and
-instants that are over. Each says what the meaning answers there. -/
+/-! Small services that go wrong in one way each: circles between parties, circles in time, and instants that are over.
+Each says what the meaning answers there. -/
 
 namespace Tazuna.Meaning.Odd
 
 open Tazuna.Core
-
-/-! Every message is an instant, so a message can name a time. -/
 
 @[reducible] def topics : Topics := [⟨"go", .instant⟩, ⟨"left", .instant⟩, ⟨"right", .instant⟩]
 @[reducible] def go : topics.One := ⟨0, by decide⟩
@@ -25,9 +23,7 @@ private def someSent (past : Term ctx (.past topics)) (t : topics.One) : Term ct
 
 private def asker : Party topics := { name := "asker", sends := [{ topic := go, promises := [] }], deadlines := [] }
 
-/-! ## Two that wait for each other
-
-After `go` each owes its word, and each says it only when it has heard the other's. -/
+/-! Two that wait for each other: after `go` each owes its word, and each says it only when it has heard the other's. -/
 
 @[reducible] def Said : Ty := .record "Said" (.cons none .instant .nil)
 
@@ -57,8 +53,6 @@ private def goes {s p : _} : Turn s [asker, p] := .other ⟨0, by simp⟩ [(go, 
 #guard (brokenBy (r 10) [asker, (l 9).party] 0 [goes, .wait 10] (.wait 1)).isEmpty
 #guard (runFrom (r 10) [asker, (l 9).party] 0 [goes, .wait 10]).any (·.theirs == [.deadline "in_time"])
 
-/-! ## Two messages that vouch for each other -/
-
 private def hasOther (name : String) (t : topics.One) : Rule [.instant, .instant, .past topics] :=
   ⟨name, someSent Term.v2 t⟩
 
@@ -77,9 +71,6 @@ private def nothing : Shared topics := { now := 0, step := 0, sent := [] }
 #guard brokenBySaying { voucher with sends := [{ topic := left, promises := [hasOther "with_left" left] }] }
   nothing [(left, .n 1)] == [.promise "left" "with_left"]
 
-/-! ## An instant that is over at the sending -/
-
-/-- The message says itself when it wants its answer. -/
 private def onTime : Party topics where
   name := "on_time"
   sends := [{ topic := right, promises := [] }]
@@ -92,10 +83,7 @@ private def late : Shared topics := { nothing with now := 100 }
 #guard missed onTime ((late.say [(left, .n 7)]).say [(right, .n 0)]) 1 == []
 #guard missed onTime ((late.say [(left, .n 7)]).wait 1) 1000 == []
 
-/-! ## Rows of timers -/
-
-/-- Rows on two sides, each with its time. A row that fires goes to the other side, `later`
-milliseconds on. -/
+/-- Rows on two sides, each with its time. A row that fires goes to the other side, `later` milliseconds on. -/
 @[reducible] def Side : Ty := .table .id .instant
 @[reducible] def Sides : Ty := .record "Sides" (.cons (some "a") Side (.cons (some "b") Side .nil))
 @[reducible] def Moved : Ty := .data "Moved"
@@ -144,20 +132,17 @@ private def day : Int := 86400000
 -- A timer without a limit owes nothing, so no row is too late for it.
 #guard brokenBy (swing 1 .noLimit) [] day [] (.own (puts 0)) == []
 
--- Two timers that feed each other in one instant: the first firing is already to blame, and no run of
--- them has to be followed to its end. A millisecond later is fine.
+-- Two timers that feed each other in one instant: the first firing is already to blame, and no run of them has to be
+-- followed to its end. A millisecond later is fine.
 #guard brokenBy (swing 0) [] 0 [.own (puts 5), .wait 5] (.own fires) == [.timeStands]
 #guard brokenBy (swing 1) [] 0 [.own (puts 5), .wait 5] (.own fires) == []
 #guard brokenBy (swing 0 .noLimit) [] 0 [.own (puts 5), .wait 5] (.own fires) == []
-
-/-! ## A company whose promises forbid what it owes -/
 
 private def mute : Party topics where
   name := "mute"
   sends := [{ topic := right, promises := [⟨"never", .bool false⟩] }]
   deadlines := [{ name := "answers", after := left, due := Term.some_ Term.v1, done := someSent Term.v1 right }]
 
-/-- What it may say with its promises kept is nothing at all. -/
 private theorem mute_silent {sh : Shared topics} : ∀ {messages}, canSay mute sh messages = true →
     brokenBySaying mute sh messages = [] → messages = []
   | [], _, _ => rfl
@@ -170,8 +155,8 @@ private theorem mute_silent {sh : Shared topics} : ∀ {messages}, canSay mute s
     have := List.flatMap_eq_nil_iff.1 this ⟨right, [⟨"never", .bool false⟩]⟩ (by simp [mute])
     simp [fail, holds, run, eval, Domain.bool, Val.toBool] at this
 
-/-- So once an answer is owed it cannot be given, and the question of the spec is not true. Without that
-question the clock would stand still there, and all that is due later would hold for nothing. -/
+/-- Once an answer is owed it cannot be given, and the question of the spec is not true. Without that question the clock
+would stand still there, and all that is due later would hold for nothing. -/
 theorem mute_cannot {sh : Shared topics} (d : Deadline topics) (owed : unmetOf d sh 1 ≠ []) :
     ¬ CanMeet mute [mute] sh d := by
   intro can
@@ -181,8 +166,6 @@ theorem mute_cannot {sh : Shared topics} (d : Deadline topics) (owed : unmetOf d
   exact hno (show e ∈ unmetOf d sh 1 by rw [he]; simp)
 
 #guard mute.deadlines.any fun d => (unmetOf d (nothing.say [(left, .n 0)]) 1).length == 1
-
-/-! ## What `Check` refuses -/
 
 private def hasty : Service topics :=
   { l 10 with hears := [{ name := "hear", topic := right, lateBy := .atMost 1, events := .leaf [] },

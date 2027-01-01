@@ -1,6 +1,3 @@
-//// A harder one, to test the grammar: a device renews its lease each minute.
-//// A lease ends when no renewal was heard for five minutes.
-
 import gleam/option.{Some}
 import specs/lease/topics.{type Ending, type Renewal, LeaseEnded, Renewal}
 import tazuna.{
@@ -13,7 +10,6 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type Data {
-  /// When each lease ends, and the newest renewal heard.
   Data(ends: Table(Id, Instant), newest: Table(Id, Int))
 }
 
@@ -50,8 +46,6 @@ fn apply(data: Data, event: Event) -> Data {
   }
 }
 
-// Inputs
-
 fn hear_renewals() -> Input(Data, Event) {
   tazuna.on_message(
     from: topics.renewals(),
@@ -80,8 +74,6 @@ fn lease_ran_out() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_endings() -> Output(Data, Event) {
   tazuna.send(
     to: topics.endings(),
@@ -108,8 +100,6 @@ fn no_renewed_lease_ends() -> Rule(fn(Ending, Instant, Past) -> Bool) {
     })
   })
 }
-
-// Always
 
 fn what_was_heard_is_known() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
@@ -153,8 +143,6 @@ fn a_renewal_heard_is_over_or_ends_in_time() -> Rule(
   })
 }
 
-// Deadlines
-
 fn a_silent_lease_ends_in_seven_minutes() -> Deadline(Past) {
   tazuna.deadline(
     after: topics.renewals(),
@@ -165,7 +153,6 @@ fn a_silent_lease_ends_in_seven_minutes() -> Deadline(Past) {
   )
 }
 
-/// The lease has ended, or a newer renewal was sent.
 fn is_over(renewal: Renewal, past: Past) -> Bool {
   bag.any(tazuna.history(past, topics.endings()), satisfying: fn(sent) {
     sent.message == LeaseEnded(renewal.lease)

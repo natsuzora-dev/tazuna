@@ -1,6 +1,3 @@
-//// Users add tasks and complete them. An hour after a task is added, if it is
-//// still open, a reminder is mailed.
-
 import gleam/option.{None, Some}
 import specs/to_do/topics.{Mail}
 import tazuna.{
@@ -12,7 +9,6 @@ import tazuna/duration
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
-/// The open tasks. Completing a task removes it.
 pub type Data {
   Data(tasks: Table(Id, Task))
 }
@@ -71,12 +67,9 @@ fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
 
-/// The job that mails runs once a minute.
 fn lateness() -> duration.Duration {
   duration.minutes(1)
 }
-
-// Inputs
 
 fn add() -> Input(Data, Event) {
   tazuna.on_command(
@@ -155,8 +148,6 @@ fn remind() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_mails() -> Output(Data, Event) {
   tazuna.send(
     to: topics.mails(),
@@ -169,8 +160,6 @@ fn send_mails() -> Output(Data, Event) {
     promises: [],
   )
 }
-
-// What always holds
 
 fn no_title_is_empty() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _past) {
@@ -204,8 +193,6 @@ fn is_settled(past: OwnPast(Event), task: Id) -> Bool {
     }
   })
 }
-
-// What must happen in time
 
 fn an_added_task_is_reminded_or_done_in_time() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(

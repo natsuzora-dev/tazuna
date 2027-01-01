@@ -1,14 +1,11 @@
 import Tazuna.Trace.Json
 
-/-! The lines of a trace, format 2. **The format stands here and nowhere else**: `kinds` is read by the
-reader, by the writer and by the table of the documents. What a value looks like is in `Trace.Value`. -/
+/-! The lines of a trace. **The format stands here and nowhere else**: `kinds` is read by the reader, by the writer and
+by the table of the documents. What a value looks like is in `Trace.Value`. -/
 
 namespace Tazuna.Trace
 
-/-- The number of this format, which the header names. -/
 def format : Nat := 2
-
-/-! ## The lines -/
 
 inductive AskKind where
   | command | query
@@ -18,35 +15,30 @@ def AskKind.name : AskKind → String
   | .command => "command"
   | .query => "query"
 
-/-- One message that another party sent: how later lines name it, and what it is. -/
+/-- `id` is how later lines name it. -/
 structure Sent where
   id : String
   topic : String
   value : Json
 
-/-- What reaches a service, or happens around it. -/
 inductive InLine where
   /-- So many milliseconds go by. -/
   | clock (advance : Nat)
   | ask (kind : AskKind) (name id : String) (caller payload : Json)
-  /-- Another party has sent these together. The service does not see them yet. `ago` says how long before
-  this line that was, where the recorder knows. -/
+  /-- Another party has sent these together. The service does not see them yet. `ago` says how long before this line
+  that was, where the recorder knows. -/
   | sent (party : String) (ago : Option Nat) (messages : List Sent)
   /-- A message reaches the service. A second such line is a copy. -/
   | arrival (of : String)
   | timer (name : String) (key : Json)
 
-/-- What an ask is answered with. -/
 inductive Reply where
   | accepted
   | resolved (result : Json)
   | rejected (why : Json)
-  /-- `allows` did not let the caller in. -/
   | badCaller
-  /-- These rules of `requires` do not hold. -/
   | badPayload (rules : List String)
 
-/-- What a service did. -/
 inductive OutLine where
   | response (to : String) (reply : Reply)
   | event (value : Json)
@@ -56,9 +48,6 @@ inductive Line where
   | in_ (line : InLine)
   | out (line : OutLine)
 
-/-! ## Keys and what stands at them -/
-
-/-- A JSON form: what it is called, how it is read and how it is written. -/
 structure Form (α : Type) where
   what : String
   read : Json → Except String α
@@ -87,7 +76,6 @@ def list {α : Type} (f : Form α) : Form (List α) where
 
 end Form
 
-/-- Some keys of an object, all of which it must have, with what is read from them and written at them. -/
 structure Keys (α : Type) where
   keys : List (String × String)
   read : List (String × Json) → Except String α
@@ -111,7 +99,6 @@ def and {α β : Type} (a : Keys α) (b : Keys β) : Keys (α × β) where
 
 infixr:35 " &&& " => Keys.and
 
-/-- An object with exactly these keys, besides the `fixed` ones, that are looked at before. -/
 def readAll {α : Type} (k : Keys α) (fixed : List String) (fields : List (String × Json)) : Except String α := do
   match fields.find? fun f => !(fixed ++ k.keys.map (·.1)).contains f.1 with
   | some f => .error s!"such a line has no key `{f.1}`"
@@ -126,8 +113,6 @@ def form {α : Type} (what : String) (k : Keys α) : Form α where
 
 end Keys
 
-/-! ## The kinds of lines -/
-
 /-- A kind of line: what it always says, the keys that differ from line to line, and which lines it is. -/
 structure LineKind where
   {Holds : Type}
@@ -135,7 +120,6 @@ structure LineKind where
   keys : Keys Holds
   make : Holds → Line
   is : Line → Option Holds
-  /-- For a reader of the documents. -/
   means : String
 
 open Keys Form
@@ -216,7 +200,6 @@ def Line.write (l : Line) : Json := match kinds.findSome? fun k => (k.is l).map 
   | some fields => .obj fields
   | none => .null
 
-/-- Every line is of a kind, so what is written says what the line says. -/
 theorem Line.write_obj (l : Line) : ∃ fields, l.write = .obj fields := by
   rcases l with l | l
   · cases l with
@@ -283,7 +266,6 @@ def headerKeys : Keys (Nat × String) := key "format" nat &&& key "service" text
 
 def header (service : String) : Json := .obj (headerKeys.write (format, service))
 
-/-- The table of the kinds, for the documents. -/
 def table : List String :=
   ["| Line | Other keys | It says |", "| --- | --- | --- |"] ++ kinds.map fun k =>
     let fixed := ", ".intercalate (k.says.map fun (a, b) => s!"`\"{a}\":\"{b}\"`")

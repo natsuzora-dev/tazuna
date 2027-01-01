@@ -1,8 +1,8 @@
 import Tazuna.Verify.Run
 
-/-! The trace that a service of the spec itself would leave: each `in` line is played, and the lines of what
-the spec does are written after it. New ids are named in the order they appear, by the label that the spec made
-each under: `task1`, `task2` and `user1`. -/
+/-! The trace that a service of the spec itself would leave: each `in` line is played, and the lines of what the spec
+does are written after it. New ids are named in the order they appear, by the label that the spec made each under:
+`task1`, `task2` and `user1`. -/
 
 namespace Tazuna.Verify
 
@@ -22,7 +22,6 @@ def Recorder.next (r : Recorder ts) (label : String) : Nat :=
   let first := (r.last[label]?).elim 1 (· + 1)
   ((List.range (r.names.ids.size + 1)).find? fun k => !r.names.ids.contains s!"{label}{first + k}").elim first (first + ·)
 
-/-- The next names go to these ids, where they have none. -/
 def Recorder.name (r : Recorder ts) (ids : List MadeId) : Recorder ts :=
   ids.foldl (fun r i =>
     if r.names.names.contains i then r
@@ -33,7 +32,6 @@ def Recorder.name (r : Recorder ts) (ids : List MadeId) : Recorder ts :=
       | some m => { r with names := m.1, last := r.last.insert label n }
       | none => r) r
 
-/-- The turn that this line is, where it is one, and what comes out after it. -/
 def Recorder.play (s : Service ts) (others : List (Party ts)) (r : Recorder ts) (i : InLine) :
     Except (Option Bad) (Option (Turn s others) × List OutLine × Recorder ts) :=
   match meansOf r.names.made s others r.seen r.view i with
@@ -59,7 +57,6 @@ def record (s : Service ts) (others : List (Party ts)) (ins : List InLine) : Exc
       | .ok (_, outs, r) => go r (n + 1) ((outs.map Line.out).reverse ++ .in_ i :: acc) is
   go { view := start s 0 } 1 [] ins
 
-/-- As the text of a file. -/
 def traceText (service : String) (lines : List Line) : String :=
   (header service).text ++ "\n" ++ String.join (lines.map fun l => l.write.text ++ "\n")
 

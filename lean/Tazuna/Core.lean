@@ -9,6 +9,5 @@ import Tazuna.Core.Old
 import Tazuna.Core.Spec
 import Tazuna.Core.Model
 
-/-! `Core`: the types, the terms, every built-in, the one evaluator, and a spec as data. It is the
-meaning of what a spec's functions compute, and it knows nothing of states, steps, questions or
-solvers. -/
+/-! The types, the terms, every built-in, the one evaluator, and a spec as data: the meaning of what a spec's functions
+compute. It knows nothing of states, steps, questions or solvers. -/

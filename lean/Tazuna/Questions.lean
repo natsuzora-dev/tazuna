@@ -4,7 +4,6 @@ import Tazuna.Questions.Word
 /-! What z3 is asked of a spec, and that it is enough. In the order to read:
 
 What is asked, each a term over a state that nobody has written down:
-
 - `Near`: the parties as one of them sees the others, and whose word a service needs.
 - `Fact`: what is given of every state that a run leads to. Nothing else is ever taken.
 - `Goal`: what has to hold after an act. `Branch`: one question for each leaf of what an input answers.
@@ -12,7 +11,6 @@ What is asked, each a term over a state that nobody has written down:
 - `Company`: every question about a company outside. `Rules`: **all of a spec**, `allOf`, and about which rules.
 
 That it is enough:
-
 - `Known`: what is so in every state of a run in which nothing was broken yet. `Run` and `Facts`: so each fact is true.
 - `After`: what the terms of an act give is what `Meaning` gives after it. `Came`: a run comes to one leaf.
 - `Kept`, `Cover`: each move of a service against its questions.

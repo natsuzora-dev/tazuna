@@ -15,7 +15,6 @@ namespace EngineCheck.Gleam
 
 open Tazuna Tazuna.Check Tazuna.Syntax Tazuna.Core
 
-/-- The atom that Gleam makes of a constructor's name. -/
 def atomOf (name : String) : String :=
   String.ofList (name.toList.zipIdx.flatMap fun (c, i) => if c.isUpper && i != 0 then ['_', c.toLower] else [c.toLower])
 
@@ -29,7 +28,6 @@ def sorted (xs : List String) : String := ", ".intercalate (xs.mergeSort fun a b
 
 mutual
 
-/-- The term that Erlang has for a value. What has no order is in the order of its text. -/
 def termOf : Ty → Val → String
   | .atom .id, .id (.made step label) => s!"id({step}, {textOf label.1})"
   | .atom .bool, .b x => toString x
@@ -53,14 +51,12 @@ def ofFields : Fields → List Val → List String
 
 end
 
-/-- The moments at which a function that takes a step is run, as `runs:main` has them. -/
 def moments : List Int := [-86400001, 0, 1700000000123]
 
 def publicOf (p : Program) : List Name :=
   let defs := (p.modules.find? (·.name == p.root)).elim [] (·.defs)
   (((defs.filter (·.isPublic)).map (·.name)).mergeSort fun a b => !(b < a)).map (⟨p.root, ·⟩)
 
-/-- What a function or a part gives: its name, what it was given, and that. -/
 structure Said where
   name : String
   given : String := ""
@@ -68,14 +64,10 @@ structure Said where
 
 def Said.line (s : Said) : String := s!"{s.name}{s.given}: {s.gives}"
 
-/-! ## The parts of a spec
+/-! Each function of a spec is run on all that the functions `tried_..` beside it give, as `runs:parts` does. -/
 
-Each function in it is run on all that the functions `tried_..` beside it give, as `runs:parts` does. -/
-
-/-- A value with the text that names it. -/
 abbrev Given := String × Val
 
-/-- What is given to the functions of a spec. Of a past there are a few, each with what is in it. -/
 structure Tried where
   (who what data event message : List Given)
 
@@ -85,7 +77,6 @@ section
 
 variable (t : Tried) (ts : Topics)
 
-/-- What is on each topic, by what is said of it. -/
 def sent : List Given :=
   let on (has : Topic → Bool) : Val := .con 0 (ts.map fun x => if has x then timed t.message else .bag [])
   ("nothing", on fun _ => false) :: ("all", on fun _ => true) :: ts.map fun x => (x.name, on (·.name == x.name))
@@ -103,11 +94,9 @@ end
 def instants : List Given := [0, 2000].map fun n => (toString n, .n n)
 def steps : List Given := [0, 2000].map fun n => (s!"\{step, {n}, 3}", .con 0 [.n n, .n 3])
 
-/-- Two values in a record. -/
 def both (name : String) (xs ys : List Given) : List Given :=
   xs.flatMap fun x => ys.map fun y => (s!"\{{name}, {x.1}, {y.1}}", .con 0 [x.2, y.2])
 
-/-- Each way to give a term what it takes, with what it gives then. -/
 def ran (name : String) {ctx : List Ty} {t : Ty} (e : Term ctx t) (takes : List (List Given)) : List Said :=
   (ways ctx takes).map fun (given, env) => ⟨name, s!"({", ".intercalate given})", termOf t (run e env)⟩
 where
@@ -171,7 +160,6 @@ def external (x : External ts) : List Said :=
   ⟨s!"{x.name}.receives", "", s!"[{", ".intercalate (x.receives.map fun r => textOf (ts.get r).name)}]"⟩ ::
     x.sends.flatMap (promises t x.name) ++ deadlines t x.name x.deadlines
 
-/-- The data at the place of a limit, with how much may be there. -/
 def limit (name : String) (s : Service ts) (l : Limit) : List Said := t.data.map fun d =>
   let rec at_ : List Nat → Ty → Val → String
     | k :: ks, .data _ (.cons _ fs .nil), .con _ xs => match fs.tys[k]?, xs[k]? with
@@ -189,7 +177,6 @@ def model (spec : Spec) (m : Model) : List Said :=
 
 end
 
-/-- What `tried_..` gives in the root module, at the first step. -/
 def triedOf (p : Program) : Except (Array Finding) Tried := do
   let of (what : String) : Except (Array Finding) (List Given) := do
     match ← termsOf p [⟨p.root, s!"tried_{what}"⟩] with
@@ -207,7 +194,6 @@ def parts (p : Program) : Except (Array Finding) (List Said) := do
   -- as `lists:usort` has them
   return (lines.mergeSort fun a b => !(b.line < a.line)).eraseDupsBy fun a b => a.line == b.line
 
-/-- What each gives, by its name and the moment it is run at. -/
 def values (p : Program) : Except (Array Finding) (List Said) := do
   if (publicOf p).any (·.name == "spec") then return ← parts p
   (← termsOf p (publicOf p)).flatMapM fun (n, ⟨ctx, t, e⟩) => do

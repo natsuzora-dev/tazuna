@@ -1,6 +1,3 @@
-//// Members borrow books for 14 days. A book that is still out then is
-//// overdue. Staff keep notes about a loan, which nobody else hears.
-
 import gleam/option.{type Option, None, Some}
 import specs/library/topics.{type News}
 import tazuna.{
@@ -14,7 +11,6 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type Data {
-  /// The books that are out, by book.
   Data(loans: Table(Id, Loan))
 }
 
@@ -88,8 +84,6 @@ fn change_loan(data: Data, book: Id, with: fn(Loan) -> Loan) -> Data {
 fn time_to_read() -> Duration {
   duration.days(14)
 }
-
-// Inputs
 
 pub type Borrow {
   Borrow(book: Id, member: Id)
@@ -175,8 +169,6 @@ fn book_is_due() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_news() -> Output(Data, Event) {
   tazuna.send(
     to: topics.news(),
@@ -229,8 +221,6 @@ fn is_over(lent: News, past: Past) -> Bool {
     !is_lent(later.message) && later.message.loan == lent.loan
   })
 }
-
-// Always
 
 fn a_book_that_is_out_was_told_as_lent() -> Rule(
   fn(Data, OwnPast(Event)) -> Bool,
@@ -292,8 +282,6 @@ fn a_loan_is_of_one_book() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
     })
   })
 }
-
-// Deadlines
 
 fn overdue_within_a_day_unless_returned() -> Deadline(Past) {
   tazuna.deadline(

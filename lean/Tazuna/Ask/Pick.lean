@@ -1,15 +1,10 @@
 import Tazuna.Ask.Same
 
-/-! The item of a bag whose key is the least, asked and run: `min_by`, and `max_by` with the key's
-sign turned round. -/
-
 namespace Tazuna.Ask
 
 open Tazuna.Core Tazuna.Smt
 
 variable {I : Interp} {w : World}
-
-/-! ## A settled constructor -/
 
 theorem noEntry_none : ∀ cs : Ctors, NoEntry I w (Entries.none cs)
   | .nil => trivial
@@ -32,9 +27,6 @@ theorem rel_ok {a b : Ty} {x : Val} {s : Shape a} (h : Rel I a w x s) :
 theorem rel_err {a b : Ty} {x : Val} {s : Shape b} (h : Rel I b w x s) :
     Rel I (.res a b) w (.con 1 [x]) (errS s) := rel_con _ ⟨h, rfl⟩
 
-/-! ## The least key -/
-
-/-- The least of the keys, reached by one of the items. -/
 def Least (g : Val → Int) (xs : List Val) (m : Int) : Prop :=
   (∃ u, u ∈ xs ∧ g u = m) ∧ ∀ u, u ∈ xs → m ≤ g u
 
@@ -59,7 +51,6 @@ private theorem foldl_least (g : Val → Int) : ∀ (xs : List Val) (i : Int),
         refine ⟨h₁.imp id fun ⟨u, hu, h⟩ => ⟨u, by simp [hu], h⟩, h₂, ?_⟩
         exact fun u hu => (List.mem_cons.1 hu).elim (fun e => by subst e; omega) (h₃ u)
 
-/-- The one of these items, or why there is none. -/
 def oneOf : List Val → Option (Option Val)
   | [u] => some (some u)
   | _ => some none
@@ -71,7 +62,6 @@ theorem pickBy_least (g : Val → Int) (x : Val) (xs : List Val) : ∃ m, Least 
   refine ⟨h₁.elim (fun h => ⟨x, by simp, h.symm⟩) fun ⟨u, hu, h⟩ => ⟨u, by simp [hu], h⟩, ?_⟩
   exact fun u hu => (List.mem_cons.1 hu).elim (fun e => e ▸ h₂) (h₃ u)
 
-/-- The greatest key is the one whose negation is the least. -/
 theorem pickBy_neg (g : Val → Int) : ∀ xs : List Val,
     pickBy (· > ·) g xs = pickBy (· < ·) (fun u => 0 - g u) xs
   | [] => rfl
@@ -97,8 +87,6 @@ theorem pickBy_neg (g : Val → Int) : ∀ xs : List Val,
       rw [h xs _ _ rfl, Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
       dsimp only
       omega
-
-/-! ## Asked -/
 
 variable {a : Ty} {R : Reads a}
 

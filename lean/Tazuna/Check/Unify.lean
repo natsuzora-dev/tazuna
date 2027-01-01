@@ -1,13 +1,12 @@
 import Tazuna.Check.Type
 
-/-! Finding types: what must hold for two types to be one. Nothing rests on this being right: a term
-is checked against its type when it is written, so a wrong answer here is a fault that is reported,
-never a verdict. -/
+/-! Nothing rests on this being right: a term is checked against its type when it is written, so a wrong answer here is
+a fault that is reported, never a verdict. -/
 
 namespace Tazuna.Check
 
-/-- What is known of the holes: `is` has for each what it is, which is itself while it is `open_`. No
-hole that is known stands within what another one is. -/
+/-- `is` has for each hole what it is, which is itself while it is `open_`. No hole that is known stands within what
+another one is. -/
 structure Holes where
   open_ : List Nat := []
   is : Array MTy := #[]
@@ -20,7 +19,6 @@ def fresh (h : Holes) : MTy × Holes :=
 
 def resolve (h : Holes) (t : MTy) : MTy := t.map (fun n => (h.is[n]?).elim (.hole n) id) .var
 
-/-- `n` is `t`. -/
 private def fill (h : Holes) (n : Nat) (t : MTy) : Holes :=
   let put := MTy.map (fun m => if m == n then t else .hole m) .var
   { h with open_ := h.open_.erase n, is := h.is.map put }
@@ -38,7 +36,6 @@ private theorem weight_zip : ∀ (xs ys : List MTy) (rest : List (MTy × MTy)),
       simp only [List.zip_cons_cons, List.cons_append, weight, MTy.sizeAll]
       omega
 
-/-- With the equations solved, or `none` where they cannot be. -/
 private def solve (h : Holes) (eqs : List (MTy × MTy)) : Option Holes :=
   match eqs with
   | [] => some h

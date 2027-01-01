@@ -1,11 +1,10 @@
 import Tazuna.Core.Term
 
-/-! Renaming, so that a term can stand under any binder, and short ways of writing the terms a spec is made of. Nothing
-here adds to the language: each is a term of the forms above. -/
+/-! Renaming, and short ways of writing the terms a spec is made of. Nothing here adds to the language: each is a term
+of the forms above. -/
 
 namespace Tazuna.Core
 
-/-- The place of the `k`-th of a list of types, in front of a context. -/
 def Var.ofIndex {ctx : List Ty} {t : Ty} :
     (ts : List Ty) → (k : Nat) → ts[k]? = some t → Var (ts ++ ctx) t
   | _ :: _, 0, h => by
@@ -15,8 +14,6 @@ def Var.ofIndex {ctx : List Ty} {t : Ty} :
       simp only [List.getElem?_cons_succ] at h
       exact .there (Var.ofIndex (ctx := ctx) ts n h)
 
-/-! ## Renaming -/
-
 def Ren (ctx ctx' : List Ty) : Type := {t : Ty} → Var ctx t → Var ctx' t
 
 @[inline] def Ren.lift {ctx ctx'} (r : Ren ctx ctx') {u : Ty} : Ren (u :: ctx) (u :: ctx') :=
@@ -24,8 +21,7 @@ def Ren (ctx ctx' : List Ty) : Type := {t : Ty} → Var ctx t → Var ctx' t
     | .here => .here
     | .there v => .there (r v)
 
-/-- Under these binders, where `to` is the context that comes out. A variable holds its context, so whoever renames many
-makes it once. -/
+/-- `to` is the context that comes out. A variable holds its context, so whoever renames many makes it once. -/
 def Ren.under {ctx ctx' : List Ty} {t : Ty} (r : Ren ctx ctx') :
     (bs to : List Ty) → bs ++ ctx' = to → Var (bs ++ ctx) t → Var to t
   | [], _, h, v => h ▸ r v
@@ -65,13 +61,10 @@ def Lams.ren : {ctx ctx' : List Ty} → {as : List Arg} → Ren ctx ctx' → Lam
 
 end
 
-/-- One more binding in front of the context. -/
 def Term.wk {ctx t u} (x : Term ctx t) : Term (u :: ctx) t := Term.ren (fun v => .there v) x
 
 def Term.wk2 {ctx t u w} (x : Term ctx t) : Term (u :: w :: ctx) t := x.wk.wk
 def Term.wk3 {ctx t u w y} (x : Term ctx t) : Term (u :: w :: y :: ctx) t := x.wk.wk.wk
-
-/-! ## Writing terms -/
 
 namespace Term
 
@@ -80,16 +73,13 @@ def args2 {ctx a b} (x : Term ctx a) (y : Term ctx b) : Terms ctx [a, b] := .con
 def args3 {ctx a b c} (x : Term ctx a) (y : Term ctx b) (z : Term ctx c) : Terms ctx [a, b, c] :=
   .cons x (.cons y (.cons z .nil))
 
-/-- A built-in with no function argument. -/
 @[inline] def op {ctx ins out} (b : Bi ins [] out) (args : Terms ctx ins) : Term ctx out :=
   .bi b args .nil
 
-/-- A built-in with one function argument. -/
 @[inline] def op1 {ctx ins out} {a : Arg} (b : Bi ins [a] out) (args : Terms ctx ins)
     (f : Term (a.under ++ ctx) a.ty) : Term ctx out :=
   .bi b args (.cons f .nil)
 
-/-- The place of a variable, counted from the innermost binder. -/
 def v0 {ctx t} : Term (t :: ctx) t := .var .here
 def v1 {ctx t u} : Term (t :: u :: ctx) u := .var (.there .here)
 def v2 {ctx t u w} : Term (t :: u :: w :: ctx) w := .var (.there (.there .here))
@@ -98,21 +88,16 @@ def v3 {ctx t u w x} : Term (t :: u :: w :: x :: ctx) x :=
 def v4 {ctx t u w x y} : Term (t :: u :: w :: x :: y :: ctx) y :=
   .var (.there (.there (.there (.there .here))))
 
-/-- A record: a custom type with one constructor. -/
 @[inline] def rcd {ctx dname cname fs} (args : Terms ctx fs.tys) :
     Term ctx (.data dname (.cons cname fs .nil)) := .con 0 rfl args
 
-/-- Reading a field of a record, which is a `case` with one arm. -/
 @[inline] def field {ctx dname cname fs t} (k : Nat) (r : Term ctx (.data dname (.cons cname fs .nil)))
     (hk : fs.tys[k]? = some t := by rfl) : Term ctx t :=
   .case r (.cons (.var (Var.ofIndex fs.tys k hk)) .nil)
 
-/-- All fields of a record at once: in the body each is a variable. -/
 @[inline] def fields {ctx dname cname fs t} (r : Term ctx (.data dname (.cons cname fs .nil))) (body : Term (fs.tys ++ ctx) t) :
     Term ctx t := .case r (.cons body .nil)
 
-/-- One constructor of a custom type. The proof says which one, so the fields are known before they
-are written. -/
 @[inline] def inj {ctx dname cs fs} (k : Nat) (h : cs.at? k = some fs) (args : Terms ctx fs.tys) :
     Term ctx (.data dname cs) := .con k h args
 
@@ -132,21 +117,17 @@ are written. -/
 @[inline] def same {ctx t} (a b : Term ctx t) : Term ctx .bool := op (.eq t) (args2 a b)
 @[inline] def ne {ctx t} (a b : Term ctx t) : Term ctx .bool := not (same a b)
 
-/-- `&&`, `||` and `=>`, each a `case` on a `Bool` that does not run the arm it does not take. -/
 @[inline] def and {ctx} (a b : Term ctx .bool) : Term ctx .bool := .ite a b (.bool false)
 @[inline] def or {ctx} (a b : Term ctx .bool) : Term ctx .bool := .ite a (.bool true) b
 @[inline] def imp {ctx} (a b : Term ctx .bool) : Term ctx .bool := .ite a b (.bool true)
 
-/-- A list a spec writes out. -/
 def listOf {ctx a} : List (Term ctx a) → Term ctx (.list a)
   | [] => op (.listNil a) .nil
   | x :: xs => op (.listCons a) (args2 x (listOf xs))
 
-/-- `instant.add(t, d)`. -/
 @[inline] def later {ctx} (t : Term ctx .instant) (d : Term ctx .duration) : Term ctx .instant :=
   op .instantAdd (args2 t d)
 
-/-- `bag.any` and `bag.all`: the body sees the item first. -/
 @[inline] def anyOf {ctx a} (b : Term ctx (.bag a)) (f : Term (a :: ctx) .bool) : Term ctx .bool :=
   op1 (.bagAny a) (args1 b) f
 @[inline] def allOf {ctx a} (b : Term ctx (.bag a)) (f : Term (a :: ctx) .bool) : Term ctx .bool :=

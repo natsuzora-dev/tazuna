@@ -37,11 +37,9 @@ fn wrongs() -> List(Wrong) {
   let syntax = fn(old, new, seen) { Wrong("corpus/syntax", old, new, seen) }
   let parts = fn(old, new, seen) { Wrong("corpus/parts", old, new, seen) }
   [
-    // An argument in the place of another.
     syntax("fn(a, b) { a - b })", "fn(a, b) { b - a })", ["minus"]),
     syntax("sub(minus: 3, from: 10)", "sub(3, 10)", ["calls"]),
     syntax("10 |> sub(3, _)", "10 |> sub(3)", ["pipes"]),
-    // A clause before the one that it follows.
     syntax(
       "_, 0 if n > 50 -> 1\n      _, 0 -> 2",
       "_, 0 -> 2\n      _, 0 if n > 50 -> 1",
@@ -69,7 +67,6 @@ fn wrongs() -> List(Wrong) {
   })",
       ["remainder"],
     ),
-    // A name that is another's again, or the other's too soon.
     syntax("let x = x + 10\n", "let _ = x + 10\n", ["shadowed"]),
     syntax("let n = 50\n", "let n = 3\n", ["captured"]),
     syntax("fn(m) { m + n }\n  let n = 50", "fn(m) { m + 50 }\n  let n = 50", [
@@ -81,14 +78,12 @@ fn wrongs() -> List(Wrong) {
       "table.merge(over, ages()), table.merge(ages(), over)",
       ["table_merged"],
     ),
-    // The last item of a list for each.
     parts(
       "Ok(\n        list.flat_map([ask.what.a, ask.what.b], fn(n) { [Moved(n), Moved(-n)] }),",
       "Ok(\n        list.flat_map([ask.what.b, ask.what.b], fn(n) { [Moved(n), Moved(-n)] }),",
       ["desk.each_twice.events"],
     ),
     parts("[told.other, told.n]", "[told.n, told.n]", ["desk.hear_order.events"]),
-    // One part, or what it is given, in the place of another.
     parts("#(4, 1)", "#(1, 4)", ["desk.start"]),
     parts("n, data.low))", "data.low, n))", ["desk.apply"]),
     parts(
@@ -143,7 +138,6 @@ fn with_deprecated(module: String, text: String) -> String {
 
 const nothing = "  panic as \"tazuna's functions run only in the engine\"\n}"
 
-/// The module with a call of `runs` for each function that does nothing.
 fn running(module: String, text: String) -> String {
   let assert Ok(short) = string.split(module, "/") |> list.last
   text
@@ -164,8 +158,6 @@ fn running(module: String, text: String) -> String {
   |> string.drop_start(string.length("\npub fn "))
 }
 
-/// The module with each function that returns a part of a spec saying its own
-/// name, as the engine names the part.
 fn naming(text: String) -> String {
   let in = fn(text, before) {
     let assert [first, ..rest] = string.split(text, before)
@@ -283,7 +275,6 @@ pub fn main() -> Nil {
     })
   let assert Ok(Nil) =
     simplifile.write("build/meaning.wrong.jsonl", string.concat(wrong))
-  // The functions that differ, a line for each wrong program.
   let seen =
     list.map(wrongs(), fn(w) {
       string.join(list.map(w.seen, fn(f) { w.module <> "." <> f }), " ") <> "\n"

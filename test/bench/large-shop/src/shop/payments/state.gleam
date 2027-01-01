@@ -1,5 +1,3 @@
-//// Payments' data, the events that write them, and the rules they keep.
-
 import tazuna.{type Id, type OwnPast, type Rule}
 import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
@@ -9,12 +7,10 @@ pub type Status {
   Charging
   Captured(transaction: String)
   Declined
-  /// The charge took too long, and payments asked the gateway to void it.
   Voiding
   Voided
   Refunding(transaction: String)
   Refunded
-  /// The gateway refused the refund; staff retry it or refund by hand.
   Refused(transaction: String)
   Disputed(transaction: String)
   ChargedBack
@@ -53,7 +49,6 @@ pub type Data {
 }
 
 pub type Event {
-  /// The first charge of an order, or another attempt at it.
   ChargeStarted(order: Id, amount: Int, answer_by: Instant)
   ChargeRetried(order: Id, amount: Int, attempt: Int, answer_by: Instant)
   ChargeCaptured(order: Id, transaction: String)
@@ -74,7 +69,6 @@ pub type Event {
 
 pub const max_attempts: Int = 3
 
-/// How long the gateway may take to answer a charge before payments voids it.
 pub fn time_to_answer() -> Duration {
   duration.minutes(10)
 }

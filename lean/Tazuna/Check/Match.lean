@@ -2,30 +2,26 @@ import Tazuna.Check.Value
 
 /-! `case` as `Core` has it: one constructor at a time, with an arm for each.
 
-The clauses become a graph of tests in which what is left to do after two tests is one node when it is
-the same work. A clause, or a node, that several tests lead to is not written again for each of them:
-the tests then only say which one it is, as a value of a type made for this `case`, and one more `case`
-on that value goes on. So each body stands in the term once, and clauses that follow one another add to
-the term and do not multiply it. -/
+The clauses become a graph of tests in which what is left to do after two tests is one node when it is the same work. A
+clause, or a node, that several tests lead to is not written again for each of them: the tests then only say which one
+it is, as a value of a type made for this `case`, and one more `case` on that value goes on. So each body stands in the
+term once, and clauses that follow one another add to the term and do not multiply it. -/
 
 namespace Tazuna.Check
 
 open Core
 
-/-- A pattern whose names are the numbers of locals. The type is that of what it is matched with. -/
 inductive Pat where
   | any
   | bind (l : Nat) (p : Pat)
   | ctor (t : MTy) (k : Nat) (fields : List Pat)
   | int (n : Int)
   | str (s : Gleam.Str)
-  /-- `[]` or `[_, ..]` of a list of these -/
   | empty (item : MTy) (isEmpty : Bool)
   deriving Inhabited
 
 namespace Pat
 
-/-- What a test asks of a value. -/
 inductive Test where
   | ctor (k : Nat)
   | int (n : Int)
@@ -39,14 +35,13 @@ structure Row where
   index : Nat
   deriving BEq, Hashable
 
-/-- Something found while a row is made flat. -/
 structure Flat where
   tests : List (Nat × Test) := []
   binds : List (Nat × Nat) := []
-  /-- the variables that are known to be of a constructor, with its fields -/
+  /-- a variable, the constructor that it is known to be of, and the variables of its fields -/
   facts : List (Nat × Nat × List Nat) := []
 
-/-- The variables of the values looked at. A field has one variable in all clauses. -/
+/-- A field has one variable in all clauses. -/
 structure Places where
   tys : Std.HashMap Nat Ty := {}
   fields : Std.HashMap (Nat × Nat) (List Nat) := {}
@@ -82,13 +77,9 @@ private def flattenAll (at_ : Option Place) : List Nat → List Pat → Flat →
 
 end
 
-/-! ### The graph -/
-
 inductive Node where
   | leaf (row : Nat)
-  /-- whether the guard of this row holds -/
   | guard (row yes no : Nat)
-  /-- an arm for each constructor -/
   | switch (n : Nat) (arms : List (List Nat × Nat))
   | ask (n : Nat) (t : Test) (yes no : Nat)
 
@@ -100,14 +91,12 @@ private def weight : List Row → Nat
   | [] => 0
   | r :: rs => r.tests.length + 1 + weight rs
 
-/-- What is left of the rows where value `n` is so, or `none` for a row that this rules out. -/
 private def left (keep : Test → Option Bool) (n : Nat) (rows : List Row) : List Row :=
   match rows with
   | [] => []
   | r :: rs => match r.tests.lookup n with
     | none => r :: left keep n rs
     | some t => match keep t with
-      -- the test is done
       | some true => { r with tests := r.tests.eraseP (·.1 == n) } :: left keep n rs
       | some false => r :: left keep n rs
       | none => left keep n rs
@@ -137,7 +126,6 @@ private abbrev Draw := StateT Graph Option
 private def Graph.add (rows : List Row) (x : Node) : Draw Nat := modifyGet fun g =>
   (g.nodes.size, { nodes := g.nodes.push x, seen := g.seen.insert rows g.nodes.size })
 
-/-- The node for these rows; `none` where no row is left. -/
 private def draw (places : Places) (guarded : Nat → Bool) (rows : List Row) : Draw Nat := do
   if let some i := (← get).seen[rows]? then return i
   match rows with
@@ -178,17 +166,12 @@ decreasing_by
   · apply left_lt; split <;> simp
   · apply left_lt; split <;> simp_all
 
-/-! ### The term -/
-
-/-- One clause, once its body is known. -/
 structure Clause where
-  /-- the variables that the body takes from the tests, each with its type -/
   takes : List (Nat × Ty)
   guard : Option Rough
   body : Rough
   deriving Inhabited
 
-/-- What a row gives to its clause, for what the clause takes. -/
 structure Row.Gives where
   clause : Nat
   gives : List Nat
@@ -200,7 +183,6 @@ private def childrenOf : Node → List Nat
   | .switch _ arms => arms.map (·.2)
   | .ask _ _ yes no => [yes, no]
 
-/-- So little that several tests may each have it. -/
 private def tiny : Rough → Bool
   | .con _ _ _ args => args.all fun
     | .con _ _ _ args => args.all (·.small)
@@ -210,7 +192,6 @@ private def tiny : Rough → Bool
 private def named (takes : List (Nat × Ty)) (gives : List Nat) (x : Rough) : Rough :=
   (takes.zip gives).foldr (fun ((n, t), m) x => if n == m then x else .let_ n t (.var m) x) x
 
-/-- `top` are the variables of what the `case` is on, which are known everywhere. -/
 private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (nodes : Array Node) (clauses : Array Clause) :
     Rough :=
   let row (i : Nat) : Row.Gives := (rows[i]?).elim default id
@@ -221,7 +202,6 @@ private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (n
     let c := clause r.clause
     named c.takes r.gives ((c.guard).elim (.bool true) id)
   let root := nodes.size - 1
-  -- node `i`, where some nodes that it leads to may be written as something else
   let writeFrom (i : Nat) (leaf : Nat → Rough) (other : Nat → Option Rough) : Rough :=
     -- a node leads only to earlier ones
     let needed := (List.range (i + 1)).foldr (init := (({} : Std.HashSet Nat).insert i)) fun j needed =>
@@ -254,7 +234,6 @@ private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (n
   if shared.isEmpty && !again then
     writeFrom root (fun i => let r := row i; let c := clause r.clause; named c.takes r.gives c.body) fun _ => none
   else
-    -- what each node reads that is not known everywhere
     let needs : Array (List Nat) := nodes.foldl (init := #[]) fun done x =>
       let child (i : Nat) : List Nat := (done[i]?).elim [] id
       let own := match x with
@@ -264,7 +243,6 @@ private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (n
         | .switch n arms => n :: arms.flatMap fun ((ns : List Nat), i) => (child i).filter (!ns.contains ·)
       done.push (own.filter (!top.contains ·)).eraseDups
     let fieldsOf (ts : List (Nat × Ty)) : Fields := ts.foldr (fun t r => .cons none t.2 r) .nil
-    -- the ways to go on from here: these nodes, or a clause
     let ways (after : List Nat) : List (String × List (Nat × Ty)) :=
       after.map (fun i => (s!"Next{i}", ((needs[i]?).elim [] id).map fun n => (n, tyOf n))) ++
         clauses.toList.zipIdx.map fun (c, i) => (s!"Clause{i}", c.takes)
@@ -284,38 +262,31 @@ private def write (places : Places) (top : List Nat) (rows : Array Row.Gives) (n
 
 end Pat
 
-/-- A clause as it was written: its alternatives, each with a pattern for each subject. -/
 structure Clause where
   rows : List (List Pat)
-  /-- the locals that it binds, with their types -/
   binds : List (Nat × MTy)
   guard : Option ((Nat → Option Any) → B Any)
   body : (Nat → Option Any) → B Any
 
-/-- A clause whose body is there. -/
 private structure Built where
-  /-- each local with its variable -/
+  /-- a local, its variable and its type -/
   own : List (Nat × Nat × MTy)
   guard : Option Rough
-  /-- what the clause's pattern says of the values around it -/
   facts : List (Nat × Nat × List Nat)
-  /-- of several alternatives: a variable for each field of a name that is of one constructor in all of them, and what
-  it is in each -/
+  /-- of several alternatives: a variable for each field of a name that is of one constructor in all of them, its type
+  and what it is in each -/
   fields : List (Nat × Ty × List Nat) := []
   body : Any
 
 open Pat in
-/-- What a clause takes from the tests, and what each of its alternatives gives for it. `from_` has the variable
-that a value looked at is read from: the body may read it from there again. -/
+/-- `from_` has the variable that a value looked at is read from: the body may read it from there again. -/
 private def Built.clause (b : Built) (places : Places) (from_ : List (Nat × Nat)) (rows : List Flat) (tys : List (Nat × Ty)) (body : Rough) :
     Pat.Clause × List (List Nat) :=
   let used := (b.guard.elim {} Rough.vars).insertMany (Rough.vars body)
-  -- a field that the clause does not take has no name in it
   let clause (takes : List (Nat × Ty)) : Pat.Clause :=
     let knowing (r : Rough) : Rough := b.facts.foldr (init := r) fun (n, k, ns) r =>
       .known n k (ns.map fun n => if takes.any (·.1 == n) then some n else none) r
     { takes, guard := b.guard.map knowing, body := knowing body }
-  -- the fields of what is known are read where it is
   let used := b.facts.foldl (fun (u : Std.HashSet Nat) (n, _, ns) =>
     if u.contains n || (from_.lookup n).any u.contains then u.insertMany ns else u) used
   match rows with
@@ -331,9 +302,8 @@ private def Built.clause (b : Built) (places : Places) (from_ : List (Nat × Nat
     (clause takes, rows.zipIdx.map fun (f, i) => takes.map fun t => given i f t.1)
 
 open Pat in
-/-- `case` on these, each with its type. -/
 def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List Clause) : B Any := do
-  -- a name for each value, but for what is no term, which only a name can match
+  -- A name for each value, but for what is no term, which only a name can match.
   let tops ← every (fun (t, x) => do
     match x with
     | { shape := .data, val := .code r } =>
@@ -344,12 +314,10 @@ def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List 
     | x => return (← B.fresh, none, x)) subjects
   let top := tops.map (·.1)
   let places : Places := { tys := .ofList (tops.filterMap fun (n, t, _) => t.map fun t => (n, t.1)) }
-  -- what is no term is itself wherever it is named
   let given (n : Nat) : Option Any := (tops.find? (·.1 == n)).bind fun (_, t, x) => if t.isNone then some x else none
   let (flats, places) ← (clauses.mapM fun (c : Clause) => c.rows.mapM fun ps => do
     let f ← flattenAll at_ top ps {}
     return { f with tests := f.tests.reverse, facts := f.facts.reverse }).run places
-  -- an arm that no pattern names the fields of has variables for them too, that are nothing else's
   let asked := (flats.flatMap fun rows => rows.flatMap fun f => f.tests.map (·.1)).eraseDups
   let mut fields := places.fields
   for n in asked do
@@ -361,7 +329,6 @@ def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List 
   let places := { places with fields }
   let built ← every (fun ((c : Clause), (rows : List Flat)) => do
     let one := match rows with | [f] => some f | _ => none
-    -- alternatives have their names in different places, so the clause has variables of its own
     let own ← c.binds.mapM fun (l, t) => do
       match one with
       | some f => return (l, ((f.binds.lookup l).elim 0 id), t)
@@ -382,7 +349,6 @@ def matchOn (at_ : Option Place) (subjects : List (MTy × Any)) (clauses : List 
           let ns := List.range' (← B.freshes first.length) first.length
           let tys := first.map fun n => (places.tys[n]?).elim .bool id
           return ((n, k, ns), (ns.zip tys).zipIdx.map fun ((n, t), i) => (n, t, each.map fun ns => (ns[i]?).elim 0 id))
-        -- what all of them say of a value that has a name around the `case`
         let common := (rows.head?).elim [] fun f => f.facts.filter fun x => rows.all (·.facts.contains x)
         let same := common.flatMap fun (_, _, ns) => ns.map fun n => (n, (places.tys[n]?).elim Ty.bool id, rows.map fun _ => n)
         pure (common ++ alike.map (·.1), same ++ alike.flatMap (·.2))

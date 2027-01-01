@@ -1,12 +1,12 @@
 import Tazuna.Core
 
-/-! What a step can change of a rule's answer. A rule on the past reads all of it, so judging it again
-after every step of a long log costs the square of its length, or worse. But a step adds a little and
-changes a little, and most of what a rule says is not about that.
+/-! What a step can change of a rule's answer. A rule on the past reads all of it, so judging it again after every step
+of a long log costs the square of its length, or worse. But a step adds a little and changes a little, and most of what
+a rule says is not about that.
 
-So a term is read once more by the one evaluator, over `Look`: what is known of a value **before and
-after** a change, where one part of it, `x`, is any value at all. The answer tells for which `x` the value
-may have changed. `bag.all(events, fn(x) { .. })` is then asked again only of those `x`.
+So a term is read once more by the one evaluator, over `Look`: what is known of a value **before and after** a change,
+where one part of it, `x`, is any value at all. The answer tells for which `x` the value may have changed.
+`bag.all(events, fn(x) { .. })` is then asked again only of those `x`.
 
 Whatever is not known is said to be able to change, so a term is never misread, only read again. -/
 
@@ -17,33 +17,27 @@ open Tazuna.Core
 /-- A way into a value, the last step first: which constructor, and which of its fields. -/
 abbrev Path := List (Nat × Nat)
 
-/-- Item `i`; junk where the list is too short, which no value of a type has. -/
 def nth {α : Type} (junk : α) : List α → Nat → α
   | [], _ => junk
   | x :: _, 0 => x
   | _ :: xs, i + 1 => nth junk xs i
 
-/-- What stands there; junk where the value is of another constructor. -/
 def part : Path → Val → Val
   | [], x => x
   | (k, i) :: p, x => match part p x with
     | .con j xs => if j == k then nth default xs i else default
     | _ => default
 
-/-- What may be so of `x`. -/
 inductive Need where
-  /-- The part of `x` at this place is this value. `flip` is the side it stands on. -/
-  | is (path : Path) (ty : Ty) (value : Val) (flip : Bool)
-  /-- There is no first constructor there. A value of a type with one constructor always has it. -/
-  | odd (path : Path)
+  | is (path : Path) (ty : Ty) (value : Val) (valueLeft : Bool)
+  | notFirst (path : Path)
 
 def Need.meets : Need → Val → Bool
-  | .is p t v flip, x => if flip then Val.eqvAt t v (part p x) else Val.eqvAt t (part p x) v
-  | .odd p, x => match part p x with
+  | .is p t v valueLeft, x => if valueLeft then Val.eqvAt t v (part p x) else Val.eqvAt t (part p x) v
+  | .notFirst p, x => match part p x with
     | .con 0 _ => false
     | _ => true
 
-/-- Some of all `x`: those that meet one of the needs, or every one. -/
 inductive Which where
   | all
   | oneOf (needs : List Need)
@@ -60,7 +54,6 @@ def or : Which → Which → Which
   | .oneOf a, .oneOf b => .oneOf (a ++ b)
   | _, _ => .all
 
-/-- At least those that are in both. -/
 def and : Which → Which → Which
   | .all, b => b
   | a, .all => a
@@ -70,27 +63,24 @@ def ors (l : List Which) : Which := l.foldr or nobody
 
 end Which
 
-/-- What is known of a value before and after. `changed` are the `x` for which nothing is known. -/
+/-- What is known of a value before and after. Of the `x` in `changed` nothing is known. For every other `x` the value
+is as it was, or differs only as its constructor here says. -/
 inductive Look where
-  /-- This value, before and after. -/
   | val (v : Val)
-  /-- This part of `x`, before and after. -/
   | part (path : Path)
   | con (k : Nat) (fields : List Look)
-  /-- A `Bool` that is as before; it is true only for `yes` and false only for `no`. -/
+  /-- it is true only for `yes` and false only for `no` -/
   | truth (changed yes no : Which)
-  /-- A bag that got these items. -/
+  /-- a bag that got these items -/
   | bag (changed : Which) (added : List Val)
-  /-- A table in which no other rows came, went or changed. -/
+  /-- a table in which no other rows came, went or changed -/
   | table (changed : Which) (rows : List (Val × Val))
-  /-- As before. -/
   | any (changed : Which)
 
 namespace Look
 
 mutual
 
-/-- The `x` for which the value may not be what it was. -/
 def changes : Look → Which
   | .val _ | .part _ => .nobody
   | .con _ fields => changesAll fields
@@ -103,33 +93,28 @@ def changesAll : List Look → Which
 
 end
 
-/-- The `x` for which it may be `True`, where it is as before. -/
 def yes : Look → Which
   | .val v => if v.toBool then .all else .nobody
   | .truth _ y _ => y
   | _ => .all
 
-/-- The `x` for which it may be `False`. -/
 def no : Look → Which
   | .val v => if v.toBool then .nobody else .all
   | .truth _ _ n => n
   | _ => .all
 
-/-- Field `i` of a value of constructor `k`. -/
 def field (l : Look) (k i : Nat) : Look := match l with
   | .con _ fields => nth (.val default) fields i
   | .val (.con _ xs) => .val (nth default xs i)
   | .part p => .part ((k, i) :: p)
   | l => .any l.changes
 
-/-- Its constructor, where that is known. -/
 def ctor : Look → Option Nat
   | .con k _ | .val (.con k _) => some k
   | _ => none
 
 mutual
 
-/-- The `x` for which the two may be equal. -/
 def meet : Ty → Look → Look → Which
   | t, .val v, .val w => if Val.eqvAt t v w then .all else .nobody
   | t, .part p, .val v => .oneOf [.is p t v false]
@@ -141,7 +126,6 @@ def meet : Ty → Look → Look → Which
   | _, _, _ => .all
 termination_by t _ _ => sizeOf t
 
-/-- `k` is the constructor and `m` counts down to it. -/
 def meetCtor : Ctors → (k m : Nat) → Look → Look → Which
   | .nil, _, _, _, _ => .all
   | .cons _ fs _, k, 0, a, b => meetFields fs k 0 a b
@@ -155,28 +139,23 @@ termination_by fs _ _ _ _ => sizeOf fs
 
 end
 
-/-- `q` leads through a field of the first constructor of what `p` leads to. -/
 def within (p : Path) : Path → Bool
   | [] => false
   | (k, _) :: q => (k == 0 && q == p) || within p q
 
-/-- What the one arm of a `case` gives, where what stands at `p` has the first constructor. -/
 def guard (p : Path) (l : Look) : Look :=
-  let odd : Which := .oneOf [.odd p]
+  let notFirst : Which := .oneOf [.notFirst p]
   match l with
-  | .part q => if within p q then .part q else .any odd
-  | .truth c y n => .truth (c.or odd) y n
-  | l => .any (l.changes.or odd)
+  | .part q => if within p q then .part q else .any notFirst
+  | .truth c y n => .truth (c.or notFirst) y n
+  | l => .any (l.changes.or notFirst)
 
-/-- One of the two, and which is not known. -/
 def join (a b : Look) : Look := .truth (a.changes.or b.changes) (a.yes.or b.yes) .all
 
 end Look
 
-/-- The carrier of what is known. As with `Run`, a value says itself what it is. -/
 @[reducible] def Looks : Ty → Type := fun _ => Look
 
-/-- As before, but for the `x` for which one of these, asked of what is new, may give the answer that counts. -/
 def touched (c g : Which) (side : Look → Which) (rs : List Look) : Look :=
   .any (c.or (g.or (.ors (rs.map fun r => r.changes.or (side r)))))
 
@@ -184,12 +163,10 @@ def Looks.list : (fs : Fields) → Env Looks fs.tys → List Look
   | .nil, _ => []
   | .cons _ _ r, e => e.1 :: Looks.list r e.2
 
-/-- The fields of a value of constructor `k`, from field `i` on. -/
 def Looks.fill (l : Look) (k : Nat) : (fs : Fields) → (i : Nat) → Env Looks fs.tys
   | .nil, _ => PUnit.unit
   | .cons _ _ r, i => (l.field k i, Looks.fill l k r (i + 1))
 
-/-- Any values at all, the same before and after. -/
 def unknown : (ts : List Ty) → Env Looks ts
   | [] => PUnit.unit
   | _ :: ts => (.any .nobody, unknown ts)
@@ -198,7 +175,6 @@ def changesEnv : {ts : List Ty} → Env Looks ts → Which
   | [], _ => .nobody
   | _ :: _, e => e.1.changes.or (changesEnv e.2)
 
-/-- The `x` for which one of these functions may give something else than before. -/
 def changesFns : {as : List Arg} → Funs Unit Looks as → Which
   | [], _ => .nobody
   | a :: _, f => (f.1 () (unknown a.under)).changes.or (changesFns f.2)
@@ -208,25 +184,20 @@ def known : {ts : List Ty} → Env Looks ts → Option (Env Run ts)
   | _ :: _, (.val v, e) => (known e).map (v, ·)
   | _, _ => none
 
-/-- What is said of any built-in: with the same arguments it gives the same. -/
 def general {ins : List Ty} {out : Ty} : {fns : List Arg} → Bi ins fns out → Env Looks ins → Funs Unit Looks fns → Look
   | [], b, a, _ => match known a with
     | some vs => .val (Run.bi b vs PUnit.unit)
     | none => .any (changesEnv a)
   | _ :: _, _, a, f => .any ((changesEnv a).or (changesFns f))
 
-/-- `==`. -/
 def Look.same (t : Ty) (a b : Look) : Look := match a, b with
   | .val v, .val w => .val (.b (Val.eqvAt t v w))
   | a, b => .truth (a.changes.or b.changes) (Look.meet t a b) .all
 
-/-- `!`. -/
 def Look.not : Look → Look
   | .val v => .val (.b (!v.toBool))
   | a => .truth a.changes a.no a.yes
 
-/-- More is known where a collection is asked for one item, or for those that something is true of: only
-what was added or changed can make a difference. -/
 def Looks.bi : {ins : List Ty} → {fns : List Arg} → {out : Ty} → Bi ins fns out → Env Looks ins →
     Funs Unit Looks fns → Look
   | _, _, _, .eq t, a, _ => Look.same t a.1 a.2.1
@@ -266,13 +237,11 @@ def Looks.bi : {ins : List Ty} → {fns : List Arg} → {out : Ty} → Bi ins fn
     | _ => general (.tableFilter k v hk) a f
   | _, _, _, b, a, f => general b a f
 
-/-- The arm of constructor `k`. -/
 def Looks.arm {cs : Ctors} {t : Ty} (l : Look) (bs : Arms Looks cs t) (k : Nat) : Look :=
   match h : cs.at? k with
   | some fs => bs k h (Looks.fill l k fs 0)
   | none => .val default
 
-/-- One of the first `m` arms. -/
 def Looks.arms {cs : Ctors} {t : Ty} (l : Look) (bs : Arms Looks cs t) : (m : Nat) → Look
   | 0 => .val default
   | m + 1 => (Looks.arm l bs m).join (Looks.arms l bs m)

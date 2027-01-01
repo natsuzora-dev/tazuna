@@ -1,6 +1,3 @@
-//// Hears the news, and texts a patient who missed an appointment, unless the
-//// doctor is closed as far as it knows.
-
 import gleam/option.{None, Some}
 import specs/clinic/topics.{type SignTurned, type Text, Closed, Text}
 import tazuna.{
@@ -13,14 +10,12 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type Data {
-  /// The newest sign heard of each doctor, and the missed appointments seen.
   Data(signs: Table(Id, SignTurned), seen: Table(Id, Nil))
 }
 
 pub type Event {
   SignHeard(turn: SignTurned)
   TextNeeded(appointment: Id, patient: Id, doctor: Id)
-  /// The doctor is closed, as far as we know.
   TextSkipped(appointment: Id)
 }
 
@@ -49,8 +44,6 @@ fn apply(data: Data, event: Event) -> Data {
       Data(..data, seen: table.insert(data.seen, appointment, Nil))
   }
 }
-
-// Inputs
 
 fn hear_news() -> Input(Data, Event) {
   tazuna.on_message(
@@ -90,8 +83,6 @@ fn hear_signs() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn send_texts() -> Output(Data, Event) {
   tazuna.send(
     to: topics.texts(),
@@ -123,8 +114,6 @@ fn one_text_for_an_appointment() -> Rule(fn(Text, Instant, Past) -> Bool) {
   })
 }
 
-// Always
-
 fn an_appointment_with_a_text_was_seen() -> Rule(
   fn(Data, OwnPast(Event)) -> Bool,
 ) {
@@ -154,7 +143,6 @@ fn an_appointment_seen_is_settled() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   })
 }
 
-/// We have written, or decided that we need not.
 fn is_settled(own: OwnPast(Event), appointment: Id) -> Bool {
   bag.any(own.events, satisfying: fn(event) {
     case event.message {
@@ -164,8 +152,6 @@ fn is_settled(own: OwnPast(Event), appointment: Id) -> Bool {
     }
   })
 }
-
-// Deadlines
 
 fn a_missed_patient_is_texted_or_skipped_in_time() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(

@@ -1,8 +1,8 @@
 import Tazuna.Trace.Value
 import Std.Data.HashMap
 
-/-! What an id stands for: the word that is closest to it in the text of the spec, which is the label of its
-field or the constructor around it. -/
+/-! What an id stands for: the word that is closest to it in the text of the spec, which is the label of its field or
+the constructor around it. -/
 
 namespace Tazuna.Plain
 
@@ -14,15 +14,14 @@ private def isGeneral (ctor : String) : Bool :=
 private def lowerWords (s : String) : String :=
   String.ofList (s.toList.zipIdx.flatMap fun (c, i) => if c.isUpper then (if i = 0 then [c.toLower] else ['_', c.toLower]) else [c])
 
-/-- The key of a row is the id of what stands there, in most tables. No label has a space, so it is told apart from
-an id that is labelled so. -/
+/-- The key of a row is the id of what stands there, in most tables. No label has a space, so it is told apart from an
+id that is labelled so. -/
 private def keyWord (near : String) : Ty → String
   | .data name _ => (if isGeneral name then near else lowerWords name) ++ " key"
   | _ => near ++ " key"
 
-/-- The word for a field of this constructor, from its label. The labels of an `Ask` and of a `Row` are the language's and
-say nothing of an id: what is asked with has none, and the parts of a row are called as in their table. `rest` are the
-fields after it. -/
+/-- The labels of an `Ask` and of a `Row` are the language's and say nothing of an id: what is asked with has none, and
+the parts of a row are called as in their table. `rest` are the fields after it. -/
 private def wordOf (ctor near : String) (label : Option String) (rest : Fields) : String :=
   match ctor, label, rest with
   | "Ask", some "who", _ => "caller"
@@ -31,12 +30,10 @@ private def wordOf (ctor near : String) (label : Option String) (rest : Fields) 
   | "Row", some "value", _ | _, some "id", _ | _, none, _ => near
   | _, some l, _ => l
 
-/-- Says little of what an id is: the key of a table, or an ask that is an id and no more. -/
 def isVague (word : String) : Bool := word.endsWith " key" || word == "id"
 
 mutual
 
-/-- Each part that has no parts, with the word that stands closest to it. -/
 def atoms (near : String) : Ty → Val → List (String × Atom × Val)
   | .atom a, v => [(near, a, v)]
   | .data _ cs, .con k xs => atomsCtor near cs k xs
@@ -60,7 +57,6 @@ end
 
 mutual
 
-/-- The value with each of those changed. -/
 def mapAtoms (f : String → Atom → Val → Val) (near : String) : Ty → Val → Val
   | .atom a, v => f near a v
   | .data _ cs, .con k xs => .con k (mapCtor f near cs k xs)
@@ -83,13 +79,11 @@ private def mapFields (f : String → Atom → Val → Val) (ctor near : String)
 
 end
 
-/-- The ids from outside in this value, each with its word. -/
 def called (near : String) (t : Ty) (v : Val) : List (Int × String) :=
   (atoms near t v).filterMap fun
     | (word, _, .id (.outside n)) => some (n, word)
     | _ => none
 
-/-- The value with its ids renamed, each by its word. -/
 def renamed (f : String → Ident → Ident) (near : String) : Ty → Val → Val :=
   mapAtoms (fun word _ => fun | .id i => .id (f word i) | v => v) near
 
@@ -113,8 +107,7 @@ def mapIdsRows (f : Ident → Ident) : List (Val × Val) → List (Val × Val)
 
 end
 
-/-- A text for each id from outside: its first word and a number. None reads as one of `made`, which are the
-labels of what the service made. -/
+/-- A text for each id from outside. None reads as one of `made`, the labels of what the service made. -/
 def namesOf (made : List String) (ids : List (Int × String)) : Ident → Ident :=
   let (names, _) := ids.foldl (fun (names, count) (n, word) =>
     if names.contains n then (names, count) else

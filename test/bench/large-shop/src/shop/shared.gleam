@@ -1,7 +1,3 @@
-//// What the shop's services share: who asks them, an order's lines, and
-//// where and how they are shipped.
-
-/// Who sends the shop's commands and queries from outside.
 pub type Caller {
   Customer
   Staff
@@ -34,10 +30,8 @@ pub fn is_complete(address: Address) -> Bool {
   address.name != "" && address.street != "" && address.city != ""
 }
 
-/// The most a shipment may cost the customer, in cents.
 pub const max_fee: Int = 100_000
 
-/// Goes on only when `unless` holds.
 pub fn refuse(
   unless holds: Bool,
   with refusal: refusal,

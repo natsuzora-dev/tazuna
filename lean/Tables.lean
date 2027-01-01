@@ -9,13 +9,8 @@ import Tazuna.Commands
 
 open Tazuna Tazuna.Kinds Tazuna.CommandLine Tazuna.Say
 
-/-! ## The launcher's lines -/
-
-/-- A line that the launcher prints itself. What it fills in stands here as a text or a number that is found again. -/
 structure Own where
-  /-- what the Gleam function is called -/
   name : String
-  /-- each with its type and what stands for it -/
   fills : List (String × String × String)
   line : OutputLine
 
@@ -31,7 +26,6 @@ def owns : List Own := [
 
 def gleamText (s : String) : String := "\"" ++ (s.replace "\\" "\\\\").replace "\"" "\\\"" ++ "\""
 
-/-- The line's text as Gleam puts it together. -/
 def pieces : String → List (String × String × String) → List String
   | text, [] => [gleamText text]
   | text, (name, type, mark) :: rest => match text.splitOn mark with
@@ -102,8 +96,6 @@ pub fn path_too_long(path: String) -> String \{
 }
 "
 
-/-! ## The documents' tables -/
-
 def kindsTable : List String :=
   let cell (s : String) : String := s.replace "|" "\\|"
   ["| Kind | Exit code | About | What it claims | What to do next |", "| --- | --- | --- | --- | --- |"] ++
@@ -117,22 +109,17 @@ def kindsTable : List String :=
         ["| Field | What it says |", "| --- | --- |"] ++
           (info k).fields.flatMap fun (p : Say.Part) => p.fields.map fun (name, about) => s!"| `{name}` | {cell about} |")
 
-/-- What a command line may be. -/
 def commandsTable : List String := ["```text"] ++ CommandLine.commands.map (·.usage) ++ ["```"]
 
-/-! ## The texts that `explain` prints -/
-
-/-- What stands between backticks. -/
 def ticked (s : String) : List String :=
   ((s.splitOn "`").zipIdx.filter (·.2 % 2 == 1)).map (·.1)
 
-/-- Names that the texts take from the specs' language, from a trace, from what a field may hold, and from the file
-system. -/
+/-- Names that the texts may use and that are no kind, field or command: from the specs' language, a trace, what a field
+may hold, and the file system. -/
 def elsewhere : List String :=
   ["late_by", "can_keep", "always", "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible",
    "examples/generated", "gleam build"]
 
-/-- The names in a kind's texts, but for what they say of a place in the spec's Gleam, that name no field of it, no kind, no command and nothing `elsewhere`. -/
 def unknownNames : Kind → List String
   | .refused .. => []
   | k =>

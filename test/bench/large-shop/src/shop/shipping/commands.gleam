@@ -1,5 +1,3 @@
-//// Shipping's commands, with what they are asked and why they refuse.
-
 import gleam/option.{None}
 import shop/shared.{
   type Address, type Caller, type ShippingMethod, Staff, Warehouse, is_complete,
@@ -36,7 +34,6 @@ pub type NewRate {
   NewRate(method: ShippingMethod, fee: Int)
 }
 
-/// Asks the carrier for a label for the shipment.
 pub fn buy_label(order: Id, shipment: Shipment) -> Event {
   LabelRequested(
     order:,

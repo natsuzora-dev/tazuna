@@ -1,5 +1,3 @@
-//// What the todo list sends to the mail company.
-
 import tazuna.{type Topic}
 
 pub type Mail {

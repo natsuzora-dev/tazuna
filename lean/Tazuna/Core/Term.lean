@@ -3,46 +3,34 @@ import Tazuna.Gleam
 
 /-! Terms, typed by construction: a term that has no meaning cannot be written.
 
-Every built-in of the library is one entry of `Bi`, which says what it is called and what it takes.
-A built-in takes values and functions: `ins` are the values, `fns` the functions, each with the
-variables it binds. The variables a form binds are listed innermost first, so the first one listed
-is `.here` and is the function's first parameter. -/
+A built-in takes values and functions: `ins` are the values, `fns` the functions, each with the variables it binds. The
+variables a form binds are listed innermost first, so the first one listed is `.here` and is the function's first
+parameter. -/
 
 namespace Tazuna.Core
 
-/-- A place in the context. -/
 inductive Var : List Ty → Ty → Type where
   | here {t ctx} : Var (t :: ctx) t
   | there {t u ctx} : Var ctx t → Var (u :: ctx) t
 
-/-- A function a built-in takes: the variables it binds for it, innermost first, which are its
-parameters in order, and the type its body has. -/
 structure Arg where
   under : List Ty
   ty : Ty
 
-/-- **The built-ins.** One entry for each function of the library, with the types it takes and
-gives; `Domain.bi` says what it means. -/
 inductive Bi : List Ty → List Arg → Ty → Type where
-  /-- `+`, `-`, `*`, `/`, `%` on whole numbers. -/
   | add : Bi [.int, .int] [] .int
   | sub : Bi [.int, .int] [] .int
   | mul : Bi [.int, .int] [] .int
   | div : Bi [.int, .int] [] .int
   | mod : Bi [.int, .int] [] .int
-  /-- `<` and `<=`; `Check` writes `>` and `>=` with the arguments the other way round. -/
+  /-- `Check` writes `>` and `>=` with the arguments the other way round. -/
   | lt : Bi [.int, .int] [] .bool
   | le : Bi [.int, .int] [] .bool
-  /-- `!`; `&&` and `||` are `case` on a `Bool`. -/
   | not : Bi [.bool] [] .bool
-  /-- `==` at any type. `!=` is `not` of it. -/
   | eq (t : Ty) : Bi [t, t] [] .bool
-  /-- `tazuna/string.length`: the number of code points. -/
+  /-- the number of code points -/
   | strLength : Bi [.str] [] .int
-  /-- `<>`. -/
   | strAppend : Bi [.str, .str] [] .str
-  /-- `tazuna.new_id(step, label)`: the id this step makes under this label. The argument is
-      the step's `Fresh`. -/
   | newId (label : Gleam.Str) : Bi [.fresh] [] .id
   | instantAdd : Bi [.instant, .duration] [] .instant
   | instantDiff : Bi [.instant, .instant] [] .duration
@@ -57,7 +45,6 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | dateFromEpochDay : Bi [.int] [] .date
   | dateAddDays : Bi [.date, .int] [] .date
   | dateDaysBetween : Bi [.date, .date] [] .int
-  /-- `[]` and `[x, ..rest]`. -/
   | listNil (a : Ty) : Bi [] [] (.list a)
   | listCons (a : Ty) : Bi [a, .list a] [] (.list a)
   | listLength (a : Ty) : Bi [.list a] [] .int
@@ -84,7 +71,7 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | tableAll (k v : Ty) (hk : k.simple = true) : Bi [.table k v] [⟨[k, v], .bool⟩] .bool
   | bagFromList (a : Ty) : Bi [.list a] [] (.bag a)
   | bagInsert (a : Ty) : Bi [.bag a, a] [] (.bag a)
-  /-- The items of both. The library has no such function: what is sent in a step joins the past by it. -/
+  /-- The library has no such function: what is sent in a step joins the past by it. -/
   | bagAppend (a : Ty) : Bi [.bag a, .bag a] [] (.bag a)
   | bagSize (a : Ty) : Bi [.bag a] [] .int
   | bagContains (a : Ty) : Bi [.bag a, a] [] .bool
@@ -99,38 +86,32 @@ inductive Bi : List Ty → List Arg → Ty → Type where
 
 mutual
 
-/-- A term of type `t` in a context. -/
 inductive Term : List Ty → Ty → Type where
   | var {ctx t} (v : Var ctx t) : Term ctx t
   | int {ctx} (n : Int) : Term ctx .int
   | bool {ctx} (x : Bool) : Term ctx .bool
   | str {ctx} (s : Gleam.Str) : Term ctx .str
-  /-- A built-in: its values, then its functions. -/
   | bi {ctx ins fns out} (b : Bi ins fns out) (args : Terms ctx ins) (fs : Lams ctx fns) :
       Term ctx out
-  /-- One constructor of a custom type, with a term for each of its fields. -/
   | con {ctx name cs fs} (k : Nat) (h : cs.at? k = some fs) (args : Terms ctx fs.tys) :
       Term ctx (.data name cs)
-  /-- `case`: one arm for each constructor, each binding all of its fields. Reading `r.x` and
-      writing `R(..r, x: 1)` are `case` on a type with one constructor. -/
+  /-- Each arm binds all fields of its constructor. Reading `r.x` and writing `R(..r, x: 1)` are `case` on a type with
+  one constructor. -/
   | case {ctx name cs t} (scr : Term ctx (.data name cs)) (bs : Branches ctx cs t) : Term ctx t
-  /-- `case` on a `Bool`, lazy in both arms, which `&&`, `||` and the `case` a spec writes are; a
-      rule that reads the past would otherwise pay for the arm it does not take. -/
+  /-- `case` on a `Bool`, and so `&&` and `||`. Only the arm that is taken is run: a rule that reads the past would
+  otherwise pay for the other one. -/
   | ite {ctx t} (c : Term ctx .bool) (a b : Term ctx t) : Term ctx t
   | let_ {ctx u t} (e : Term ctx u) (body : Term (u :: ctx) t) : Term ctx t
 
-/-- One term for each of a list of types. -/
 inductive Terms : List Ty → List Ty → Type where
   | nil {ctx} : Terms ctx []
   | cons {ctx t ts} (x : Term ctx t) (xs : Terms ctx ts) : Terms ctx (t :: ts)
 
-/-- One arm for each constructor, each under that constructor's fields. -/
 inductive Branches : List Ty → Ctors → Ty → Type where
   | nil {ctx t} : Branches ctx .nil t
   | cons {ctx n fs r t} (b : Term (fs.tys ++ ctx) t) (bs : Branches ctx r t) :
       Branches ctx (.cons n fs r) t
 
-/-- One body for each function a built-in takes, under the variables it binds for it. -/
 inductive Lams : List Ty → List Arg → Type where
   | nil {ctx} : Lams ctx []
   | cons {ctx a as} (f : Term (a.under ++ ctx) a.ty) (fs : Lams ctx as) : Lams ctx (a :: as)

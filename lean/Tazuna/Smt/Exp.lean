@@ -1,9 +1,7 @@
 import Tazuna.Smt.Graph
 
-/-! A formula, and the ways it is written.
-
-A formula is a place in a graph of its own. What is put together from several is put into one graph,
-so a part two of them share stands once. -/
+/-! A formula is a place in a graph of its own. What is put together from several is put into one graph, so a part two
+of them share stands once. -/
 
 namespace Tazuna.Smt
 
@@ -14,15 +12,12 @@ structure Exp where
   root : Nat
   inside : root < graph.size
 
-/-- **What a formula says**, in a reading, given what its free variables hold. -/
 noncomputable def evalE (I : Interp) (ρ : Asn) (e : Exp) : SVal := e.graph.worth I e.root ρ
 
 noncomputable def evalEL (I : Interp) (ρ : Asn) (es : List Exp) : List SVal := es.map (evalE I ρ)
 
-/-- A formula is true under a reading. -/
 def Holds (I : Interp) (ρ : Asn) (e : Exp) : Prop := (evalE I ρ e).toBool = true
 
-/-- These formulas in one graph, each at its place. -/
 structure Joined (es : List Exp) where
   graph : Graph
   roots : List Nat
@@ -32,7 +27,7 @@ structure Joined (es : List Exp) where
 
 namespace Joined
 
-/-- One more formula. The smaller of the two graphs is put into the other. -/
+/-- The smaller of the two graphs is put into the other. -/
 def cons (e : Exp) {es : List Exp} (j : Joined es) : Joined (e :: es) :=
   if j.graph.size ≤ e.graph.size then
     let c := j.graph.copyTo e.graph
@@ -65,7 +60,6 @@ def cons (e : Exp) {es : List Exp} (j : Joined es) : Joined (e :: es) :=
 
 end Joined
 
-/-- Formulas in one graph, so that what they share stands once. -/
 def join : (es : List Exp) → Joined es
   | [] => ⟨.empty, [], rfl, by simp, fun _ _ => rfl⟩
   | [e] => ⟨e.graph, [e.root], rfl, by simp [e.inside], fun _ _ => rfl⟩
@@ -73,7 +67,6 @@ def join : (es : List Exp) → Joined es
 
 namespace Exp
 
-/-- One node over the parts of a graph. -/
 def over (G : Graph) (n : Node) (h : ∀ j, j ∈ n.kids → j < G.size) : Exp :=
   let a := G.add n h
   ⟨a.graph, a.at_, a.lt⟩
@@ -81,7 +74,6 @@ def over (G : Graph) (n : Node) (h : ∀ j, j ∈ n.kids → j < G.size) : Exp :
 theorem evalE_over {I : Interp} {ρ : Asn} {G : Graph} {n : Node} (h : ∀ j, j ∈ n.kids → j < G.size) :
     evalE I ρ (over G n h) = n.worth I (G.worth I) ρ := congrFun ((G.add n h).worth h) ρ
 
-/-- The variable the binder with this many binders outside it bound. -/
 def bnd (level : Nat) (s : Srt) : Exp := over .empty (.bnd level s) (by simp [Node.kids])
 def int (n : Int) : Exp := over .empty (.int n) (by simp [Node.kids])
 def bool (b : Bool) : Exp := over .empty (.bool b) (by simp [Node.kids])
@@ -89,7 +81,6 @@ def txt (s : Str) : Exp := over .empty (.txt s) (by simp [Node.kids])
 
 instance : Inhabited Exp := ⟨.int 0⟩
 
-/-- A function symbol at its arguments. -/
 def «at» (f : FSym) (args : List Exp) : Exp :=
   let j := join args
   over j.graph (.at f j.roots) j.lt
@@ -111,11 +102,11 @@ private def fold (g : Fold) (level : Nat) (s : Srt) (pool : String) (cond amount
   match join [cond, amount] with
   | ⟨G, [c, a], _, lt, _⟩ => over G (.fold g level s pool c a) lt
 
-/-- **The aggregate.** Over the values of the sort that `cond` holds for, the sum of `amount`. `size`
-and `count` are this with `amount` one. -/
+/-- Over the values of the sort that the condition holds for, the sum of an amount. `size` and `count` are this with the
+amount one. -/
 def agg : Nat → Srt → String → Exp → Exp → Exp := fold .sum
-/-- The least `key` over the values of the sort that `cond` holds for; zero where there is no least
-one. `max_by` is this with the key's sign turned round. -/
+/-- The least `key` over the values of the sort that `cond` holds for; zero where there is no least one. `max_by` is
+this with the key's sign turned round. -/
 def least : Nat → Srt → String → Exp → Exp → Exp := fold .least
 
 end Exp
@@ -166,8 +157,6 @@ theorem evalE_least (l : Nat) (s : Srt) (p : String) (c a : Exp) : evalE I ρ (.
 
 end
 
-/-! ## Writing formulas -/
-
 namespace Exp
 
 @[inline] def eq (a b : Exp) : Exp := .app .eq [a, b]
@@ -176,8 +165,8 @@ namespace Exp
 @[inline] def add (a b : Exp) : Exp := .app .add [a, b]
 @[inline] def ite (c a b : Exp) : Exp := .app .ite [c, a, b]
 
-/-- `and` and `or` where one side is already settled: the `case` a spec writes does not run the arm
-it does not take, and a formula must not carry it either. -/
+/-- `and` and `or` where one side is already settled: the `case` a spec writes does not run the arm it does not take,
+and a formula must not carry it either. -/
 def isLit (b : Bool) (e : Exp) : Bool := e.graph.nodes[e.root]'e.inside == .bool b
 
 theorem isLit_bool (b c : Bool) : isLit b (.bool c) = (c == b) := by
@@ -194,7 +183,6 @@ def orS (a b : Exp) : Exp :=
   if isLit false a then b else if isLit false b then a
   else if isLit true a || isLit true b then .bool true else .app .or [a, b]
 
-/-- Whether a part can be told to be a condition from its outermost node. -/
 def _root_.Tazuna.Smt.Node.isCond : Node → Bool
   | .bool _ | .quant .all .. | .quant .ex .. => true
   | .at f _ => f.cod == .bool
@@ -202,7 +190,6 @@ def _root_.Tazuna.Smt.Node.isCond : Node → Bool
   | .app o [_, _] => match o with | .le | .lt | .eq | .and | .or | .imp => true | _ => false
   | _ => false
 
-/-- What a formula denies, where that is a condition. -/
 def denied (a : Exp) : Option Exp :=
   match h : a.graph.nodes[a.root]'a.inside with
   | .app .not [x] =>
@@ -221,29 +208,23 @@ def impS (a b : Exp) : Exp :=
   if isLit false a || isLit true b then .bool true else if isLit true a then b
   else if isLit false b then negS a else .app .imp [a, b]
 
-/-- `ite` between two values. -/
 def iteV (c a b : Exp) : Exp :=
   if isLit true c then a else if isLit false c then b else .app .ite [c, a, b]
 
-/-- `ite` between two conditions, which `and` and `or` say as well where one of them is settled. At
-any other sort they do not, so a value takes `iteV`. -/
+/-- `ite` between two conditions, which `and` and `or` say as well where one of them is settled. At any other sort they
+do not, so a value takes `iteV`. -/
 def iteS (c a b : Exp) : Exp :=
   if isLit true c then a else if isLit false c then b
   else if isLit false b then andS c a else if isLit true a then orS c b
   else .app .ite [c, a, b]
 
-/-! ## How large a formula is -/
-
-/-- How many parts there are in the graph. Each is written once. -/
 def shared (e : Exp) : Nat := e.graph.size
 
-/-- How many nodes a formula would have, were each part written out wherever it is used. -/
 def nodes (e : Exp) : Nat :=
   let sizes := e.graph.nodes.foldl (init := #[]) fun (acc : Array Nat) n =>
     acc.push (1 + (n.kids.filterMap (acc[·]?)).sum)
   (sizes[e.root]?).elim 0 id
 
-/-- Whether two formulas are written alike. -/
 instance : BEq Exp where
   beq a b := match (join [a, b]).roots with
     | [i, j] => i == j
@@ -251,10 +232,8 @@ instance : BEq Exp where
 
 end Exp
 
-/-! ## The short ways of writing a formula say what the long ones say
-
-`andS` and the rest leave out what is already settled. A reader of a question sees the short form, so
-each is proved to say what the form it stands for says. -/
+/-! `andS` and the rest leave out what is already settled. A reader of a question sees the short form, so each is proved
+to say what the form it stands for says. -/
 
 theorem evalE_app1 (I : Interp) (ρ : Asn) (o : SOp Alts) (a : Exp) :
     evalE I ρ (.app o [a]) = sop o [evalE I ρ a] := by simp [evalE_app, evalEL]
@@ -285,7 +264,6 @@ theorem evalE_andS (I : Interp) (ρ : Asn) (a b : Exp) :
     rcases h' with h' | h' <;> rw [toBool_of_isLit h' I ρ] <;> simp [evalE_bool, SVal.toBool]
   · simp [evalE_app2, sop, SVal.toBool]
 
-/-- What `isCond` tells is so: the value is a truth value. -/
 theorem isCond_tf {I : Interp} {d : Nat → Worth} {n : Node} (h : n.isCond = true) (ρ : Asn) :
     ∃ b, n.worth I d ρ = .tf b := by
   unfold Node.isCond at h
@@ -303,7 +281,6 @@ theorem isCond_tf {I : Interp} {d : Nat → Worth} {n : Node} (h : n.isCond = tr
       | (simp only [Node.worth, List.map_cons, List.map_nil, sop]; split <;> exact ⟨_, rfl⟩)
   · cases h
 
-/-- A formula that denies a condition is worth what the condition is not. -/
 theorem denied_tf {a x : Exp} (h : a.denied = some x) (I : Interp) (ρ : Asn) :
     ∃ b, evalE I ρ x = .tf b ∧ evalE I ρ a = .tf !b := by
   unfold Exp.denied at h

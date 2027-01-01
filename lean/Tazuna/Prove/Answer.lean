@@ -1,7 +1,5 @@
 import Tazuna.Smt.Text
 
-/-! What a solver prints: its verdict, and the values it gives to names. -/
-
 namespace Tazuna.Prove
 
 open Tazuna.Smt

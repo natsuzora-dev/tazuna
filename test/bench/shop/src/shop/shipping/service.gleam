@@ -1,7 +1,3 @@
-//// Shipping: once an order is paid, shipping books a parcel with the carrier
-//// and follows the carrier's scans. A parcel not delivered five days after
-//// booking is reported late, and the customer hears about it.
-
 import gleam/option.{type Option, None, Some}
 import shop/carrier.{
   type BookingReply, type Scan, Booked, CarrierBusy, NotBooked, Parcel,
@@ -144,7 +140,6 @@ fn set_state(data: Data, id: Id, state: ShipState) -> Data {
   update(data, id, fn(s) { Shipment(..s, state:) })
 }
 
-/// Moves every parcel with the tracking number from one state to another.
 fn scanned(
   data: Data,
   tracking: String,
@@ -168,8 +163,6 @@ fn is_travelling(state: ShipState) -> Bool {
 fn is_not_yet_booked(state: ShipState) -> Bool {
   state == Pending || state == Booking || state == Stuck
 }
-
-// Inputs
 
 pub type AddressChange {
   AddressChange(order: Id, address: String)
@@ -207,7 +200,6 @@ fn the_parcel_goes_to_the_new_address() -> Rule(
   })
 }
 
-/// Staff book a stuck parcel again, usually after fixing its address.
 fn rebook() -> Input(Data, Event) {
   tazuna.on_command(
     allows: fn(ask) { ask.who == Staff },
@@ -363,8 +355,6 @@ fn tracking() -> Input(Data, Event) {
   )
 }
 
-// Outputs
-
 fn tell_deliveries() -> Output(Data, Event) {
   tazuna.send(
     to: shipping.deliveries(),
@@ -414,8 +404,6 @@ fn mail_customer() -> Output(Data, Event) {
     promises: [],
   )
 }
-
-// Always
 
 fn every_parcel_has_an_address() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, _own) {
@@ -510,8 +498,6 @@ fn has_ended_or_is_late(own: OwnPast(Event), id: Id) -> Bool {
     }
   })
 }
-
-// Deadlines
 
 fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> Deadline(
   OwnPast(Event),

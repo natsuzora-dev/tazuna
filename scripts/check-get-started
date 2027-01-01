@@ -1,9 +1,9 @@
 #!/bin/sh
-# Runs a doc's getting started as a newcomer would, so the doc cannot drift from the package: the lines between the
-# doc's `<!-- get-started -->` and `<!-- /get-started -->` comments, its sh blocks in order in one shell started in
-# <directory>, with its one gleam block written to src/my_spec.gleam where it appears. Every command must exit 0, and
-# every line its json blocks quote must be printed. The block's `gleam add tazuna` adds this tree's gleam/ package, or,
-# given a version, that version from Hex. A section with no such line, no gleam block or nothing marked fails.
+# Runs a doc's getting started as a newcomer would: the lines between the doc's `<!-- get-started -->` and
+# `<!-- /get-started -->` comments, its sh blocks in order in one shell started in <directory>, with its one gleam block
+# written to src/my_spec.gleam where it appears. Every command must exit 0, and every line its json blocks quote must be
+# printed. The block's `gleam add tazuna` adds this tree's gleam/ package, or, given a version, that version from Hex.
+# A section with no such line, no gleam block or nothing marked fails.
 # Usage: scripts/check-get-started <doc.md> <directory> [<version>]
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)

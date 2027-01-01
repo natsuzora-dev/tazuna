@@ -1,18 +1,12 @@
 import Tazuna.Smt.Text
 
-/-! Small scripts, and picks that do not fit.
-
-z3 answers each text here as its comment says. -/
+/-! Small scripts, and picks that do not fit. What is checked here is which text a script has and how much a pick adds to
+it. What z3 says to them is in `answers`, and `engine-check solver` asks it. -/
 
 namespace Tazuna.Smt.Examples
 
 open Gleam (Str)
 
-/-! ## Picks that need no thought
-
-A search will choose. These only show what picks add. -/
-
-/-- The closed binders, each with its place and its sort. -/
 def binders (W : Work) : List (Nat × Node × Srt) :=
   (List.range W.graph.size).filterMap fun i =>
     if W.closed i then match W.graph.nodes[i]? with
@@ -20,29 +14,25 @@ def binders (W : Work) : List (Nat × Node × Srt) :=
     | _ => none
     else none
 
-/-- Every `all` is reached, and every sum: it is not below zero, or something it is over is. -/
 def reachAll (W : Work) : List Pick := (binders W).filterMap fun
   | (i, .quant .all .., _) => some (.reached i)
   | (i, .fold .sum .., _) => some (.differ [(1, i)] [])
   | _ => none
 
-/-- Every `all` at every value that was reached. -/
 def atReached (W : Work) : List Pick := (binders W).flatMap fun
   | (i, .quant .all .., s) => (binders W).filterMap fun
     | (t, .quant .that .., u) => if s = u then some (.at i t) else none
     | _ => none
   | _ => []
 
-/-- The formulas with these steps, each step chosen from what those before it made. -/
 def after (fs : List Exp) (steps : List (Work → List Pick)) : Said (All fs) :=
   steps.foldl (fun s step => (step s.work).foldl Said.pick s) (.start fs)
 
-/-- The parts that are such nodes. -/
 def find (fs : List Exp) (ps : List Pick) (p : Node → Bool) : List Nat :=
   let G := (ps.foldl Said.pick (Said.start fs)).work.graph
   (List.range G.size).filter fun i => (G.nodes[i]?).any p
 
-/-- The one part that is; where there is not one, a place past every graph here, and no pick fits it. -/
+/-- Where there is not one such part, a place past every graph here, which no pick fits. -/
 def only (fs : List Exp) (p : Node → Bool) : Nat := match find fs [] p with
   | [i] => i
   | _ => 1000000
@@ -60,7 +50,6 @@ def isAll : Node → Bool
   | .quant .all .. => true
   | _ => false
 
-/-- How many sums and leasts a formula has, and how many are seen to be over finitely many. -/
 def finite (e : Exp) : Nat × Nat :=
   let W := (Said.start [e]).work
   let seen := (List.range W.graph.size).filterMap fun i => match (W.graph.nodes[i]? : Option Node) with
@@ -68,24 +57,18 @@ def finite (e : Exp) : Nat × Nat :=
     | _ => none
   (seen.length, seen.countP id)
 
-/-- What picks add to the script: its assertions. -/
 def asserts (cs : List Command) : Nat := cs.countP fun | .assert _ => true | _ => false
-
-/-! ## Scripts -/
 
 private def f (e : Exp) : Exp := .at (.fn "f" [.int] .int) [e]
 private def has (k : Exp) : Exp := .at (.keys "t" [] .int) [k]
 private def x : Exp := .bnd 0 .int
 private def a : Exp := .at (.fn "a" [] .int) []
 
-/-! ### An `all`, at a value -/
-
 private def positive : List Exp :=
   [.all 0 .int "Int" (Exp.lt (.int 0) (f x)), Exp.lt (f (.int 3)) (.int 1)]
 private def three : Nat := only positive (· == .int 3)
 private def whole : Nat := only positive isAll
 
--- Without a pick nothing is known of the `all`, and z3 answers `sat`; with it, `unsat`.
 #guard text (script positive []) == some "\
 (set-logic ALL)
 (declare-fun f0 (Int) Int)
@@ -110,10 +93,8 @@ private def whole : Nat := only positive isAll
 (check-sat)
 "
 
-/-! ### Shared parts
-
-`x + x`, forty times over: written out it is 2 ^ 40 parts. The pick below adds the function, what it
-is at 3, forty sums, `<`, `=>` and the assertion. -/
+/-! `x + x`, forty times over: written out it is 2 ^ 40 parts. The pick below adds the function, what it is at 3, forty
+sums, `<`, `=>` and the assertion. -/
 
 private def doubled : Nat → Exp
   | 0 => f x
@@ -122,8 +103,6 @@ private def shared : List Exp := [.all 0 .int "Int" (Exp.lt (.int 0) (doubled 40
 
 #guard (script shared []).length == 6
 #guard (script shared [.at (only shared isAll) (only shared (· == .int 3))]).length == 6 + 2 + 40 + 3
-
-/-! ### A sum, where one entry changes -/
 
 private def amount : Exp := f x
 private def changed : Exp := .ite (Exp.eq x a) (Exp.add (f x) (.int 1)) (f x)
@@ -139,14 +118,8 @@ private def grownPicks : List Pick := match sums, atA with
 
 #guard grownPicks.length == 2
 #guard asserts (script grown []) == 2
--- `unsat`; with either pick alone, `sat`.
 #guard asserts (script grown grownPicks) == 4
 
-/-! ### The other binders
-
-z3 answers `sat` to each without its picks, and `unsat` with them. -/
-
-/-- Something is below `a` and above it. -/
 private def between : List Exp := [.ex 0 .int "Int" (.app .and [Exp.lt x a, Exp.lt a x])]
 private def betweenPicks : List Pick := [.reached (only between fun | .quant .ex .. => true | _ => false)]
 
@@ -175,7 +148,12 @@ private def innerPicks : List Pick := (find inner [] isSum).map .outermost
 #guard asserts (after nothing nothingPicks).script == 5
 #guard asserts (script inner innerPicks) == 3
 
-/-! ## Mistakes -/
+/-- Nothing is known of a binder without its picks, and with them each of these is a contradiction. -/
+def answers : List (List Command × String) :=
+  [(positive, [.at whole three]), (grown, grownPicks), (between, betweenPicks), (other, otherPicks), (below, belowPicks),
+    (inner, innerPicks)].flatMap (fun (fs, ps) => [(script fs [], "sat"), (script fs ps, "unsat")]) ++
+  [(script nothing [], "sat"), ((after nothing nothingPicks).script, "unsat")] ++
+  grownPicks.map fun p => (script grown [p], "sat")
 
 private def adds (fs : List Exp) (p : Pick) : Bool := script fs [p] != script fs []
 
@@ -188,7 +166,6 @@ private def truth : List Exp := positive ++ [.bool true]
 #guard !adds positive (.at whole 1000) && !adds positive (.reached 1000)
 #guard !adds positive (.outermost 1000) && !adds positive (.differ [(1, 1000)] [])
 
-/-- A sum over what this holds for. -/
 private def over (c : Exp) : List Exp := [Exp.lt (.agg 0 .int "Int" c (f x)) (.int 0)]
 private def differs (c : Exp) : Bool :=
   (find (over c) [] isSum).any fun i => adds (over c) (.differ [(1, i)] [])
@@ -215,8 +192,6 @@ private def twoSorts : List Exp :=
 #guard (find twoSorts [] isSum).length == 2
 #guard (find twoSorts [] isSum).all fun i => adds twoSorts (.differ [(1, i)] [])
 #guard !adds twoSorts (.differ ((find twoSorts [] isSum).map ((1, ·))) [])
-
-/-! ## What a text says -/
 
 private def one : List Command :=
   [.const 0 .int, .define 1 .bool (.app .lt [.name 0, .int (-5)]), .assert (.name 1)]

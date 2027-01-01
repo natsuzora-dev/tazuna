@@ -1,7 +1,7 @@
 import Tazuna.Gleam
 
-/-! JSON as a trace holds it: whole numbers of any size, and objects that keep every key in the order it
-stands in, so that a key that is there twice is seen. -/
+/-! JSON as a trace holds it: whole numbers of any size, and objects that keep every key in the order it stands in, so
+that a key that is there twice is seen. -/
 
 namespace Tazuna.Trace
 
@@ -15,8 +15,6 @@ inductive Json where
   deriving Inhabited
 
 namespace Json
-
-/-! ## Writing -/
 
 def hexDigit (n : Nat) : Char := Char.ofNat (if n < 10 then 48 + n else 87 + n)
 
@@ -52,8 +50,6 @@ def fieldTexts : List (String × Json) → List String
   | (k, j) :: fs => (textStr k ++ ":" ++ text j) :: fieldTexts fs
 
 end
-
-/-! ## Reading -/
 
 abbrev Rest := List Char
 

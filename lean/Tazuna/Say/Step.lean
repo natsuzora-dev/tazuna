@@ -10,8 +10,6 @@ namespace Tazuna.Say
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning
 
-/-! ## The fields -/
-
 def messageFields : List Part := [
   field "id" "what the other fields call this message" .text,
   field "at" "when it was sent" .number,
@@ -26,11 +24,9 @@ def eventFields : List Part := [
 private def now := field "now" "the time, in milliseconds as all times are" .number
 private def sent := field "sent" "every message sent so far, by topic" (.byName (.list (.object messageFields)))
 
-/-- All that a service has. -/
 def stateFields : List Part := [now, field "data" "the data of the service" .json, sent,
   field "events" "every event of the service so far" (.list (.object eventFields))]
 
-/-- What a company outside can see. -/
 def outsideFields : List Part := [now, sent]
 
 private def ofWhat := "the `id` of the message or the event, or the key of the row, that this is about"
@@ -58,43 +54,33 @@ abbrev Step : Type := Row stepFields
 abbrev Late : Type := Row lateFields
 abbrev Waiting : Type := Row waitingFields
 
-/-! ## What they hold -/
-
 variable {ts : Topics}
 
-/-- Everything sent, in the order it was sent. -/
 def inOrder (sh : Shared ts) : List (Entry ts) :=
   sh.sent.mergeSort fun a b => a.step < b.step || (a.step == b.step && a.nth ≤ b.nth)
 
-/-- What a message is called that is the `n`th to be sent, from 0 on. -/
 def messageName (n : Nat) : String := s!"message{n + 1}"
 
 private def nameIn (sh : Shared ts) (e : Entry ts) : String := messageName ((inOrder sh).findIdx (·.key == e.key))
 
-/-- How values are written, and what a message and an event are called. -/
 structure Calls (ts : Topics) where
   ident : Ident → Json
   message : Entry ts → Json
-  /-- by its place in `View.events` -/
   event : Nat → Timed → Json
 
-/-- The own events, the first one first, each with its place in the view. -/
 private def eventsOf (v : View ts) : List (Timed × Nat) :=
   v.events.zipIdx.reverse.mergeSort fun a b => a.1.time ≤ b.1.time
 
 private def eventName (v : View ts) (i : Nat) : String := s!"event{(eventsOf v).findIdx (·.2 == i) + 1}"
 
-/-- Messages by numbers, in their order. -/
 def Calls.shared (ident : Ident → Json) (sh : Shared ts) : Calls ts :=
   { ident, message := fun e => .str (nameIn sh e), event := fun _ _ => .null }
 
-/-- Messages and events by numbers, in their order. -/
 def Calls.numbered (ident : Ident → Json) (v : View ts) : Calls ts :=
   { Calls.shared ident v.toShared with event := fun i _ => .str (eventName v i) }
 
 variable (calls : Calls ts)
 
-/-- Of these, what a deadline names an instant for that `stillGood` takes, and is not done. -/
 private def openOf {α : Type} {m past : Ty} (due : Term [m, .instant] (.opt .instant)) (done : Term [m, past] .bool)
     (pastVal : Val) (after : List α) (timed : α → Timed) (call : α → Json) (isMeant : Int → Bool) : List Late :=
   after.filterMap fun x =>
@@ -110,8 +96,8 @@ private def tooLateRows {data event : Ty} (t : Timer data event) (d : Val) (now 
   | .atMost ms => (dueRows t d).filterMap fun r =>
       if r.time + ms < now then some ("of" .= writeVal calls.ident t.key r.key, "by" .= (r.time + ms : Int), ()) else none
 
-/-- What was not done in time, where this rule is broken as so many milliseconds go by from `v`, or by a step from `v`
-to `v'`. -/
+/-- What was not done in time, where this rule is broken as `n` milliseconds go by from `v`, or by a step from `v` to
+`v'`. -/
 def lateIn (s : Service ts) (v v' : View ts) (n : Nat) : Target → List Late
   | .deadline name =>
     let isMeant (t : Int) : Bool := v.now ≤ t && t < v.now + n
@@ -124,7 +110,6 @@ def lateIn (s : Service ts) (v v' : View ts) (n : Nat) : Target → List Late
   | .rowTooLate name => (s.timers.filter (·.name == name)).flatMap fun t => tooLateRows calls t v'.data v'.now
   | _ => []
 
-/-- What a party outside owes from now on by this deadline, and until when. -/
 def owedFrom (d : Deadline ts) (sh : Shared ts) : List Late := openOfParty calls d sh (sh.now ≤ ·)
 
 /-- What a service still waits for: messages on their way, and rows due by then whose timer has not fired. Each with the
@@ -138,7 +123,6 @@ def openIn (s : Service ts) (v : View ts) (by_ : Int) : List (Parts × Json × O
   s.timers.flatMap fun t => ((dueRows t v.data).filter (·.time ≤ by_)).map fun r =>
     (lateBy s t.name, writeVal calls.ident t.key r.key, last t.lateBy r.time)
 
-/-- What may still happen in time: what the service waits for, and what others owe. -/
 def waitingIn (s : Service ts) (others : List (Party ts)) (v : View ts) : List Waiting :=
   let mine : List Waiting := (openIn calls s v v.now).map fun (rule, of, t) =>
     ("rule" .= rule.text, "of" .= of, t.map ("by" .= ·, ()), ())
@@ -146,9 +130,6 @@ def waitingIn (s : Service ts) (others : List (Party ts)) (v : View ts) : List W
     ("rule" .= (ruleOfParty p (.deadline d.name)).text, "of" .= of.value, some ("by" .= t.value, ()), ())
   mine ++ owed
 
-/-! From here on all is called by its number. -/
-
-/-- Only the topics on which something was sent. -/
 private def sentRows (ident : Ident → Json) (sh : Shared ts) (heard : Entry ts → Option Bool) :
     List (String × List (Row messageFields)) :=
   (List.finRange ts.length).filterMap fun t =>
@@ -163,11 +144,9 @@ def stateOf (ident : Ident → Json) (s : Service ts) (v : View ts) : Row stateF
     "events" .= (eventsOf v).map (fun (e, i) =>
       ("id" .= eventName v i, "at" .= e.time, "value" .= writeVal ident s.event e.message, ())), ())
 
-/-- The state as a company outside sees it. -/
 def outsideOf (ident : Ident → Json) (sh : Shared ts) : Row outsideFields := 
   ("now" .= sh.now, "sent" .= sentRows ident sh (fun _ => none), ())
 
-/-- **The step of `move` from `v`, for someone who asks why it breaks this rule.** `input` is the move as a line. -/
 def stepOf (ident : Ident → Json) (s : Service ts) (others : List (Party ts)) (v : View ts) (move : Move s) (input : InLine) (target : Target) : Step :=
   let calls := Calls.numbered ident v
   let v' := after v move

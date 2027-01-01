@@ -1,19 +1,15 @@
 import Tazuna.Smt.Script
 
-/-! A script as text, in SMT-LIB.
-
-`read` says what a text of commands says, and `text` gives a script's text only where `read` gives
-that very script back. So nothing of the writing is trusted: not an operator's name, not an escape,
-not the number of a datatype, a function or a definition. What is trusted is that the solver reads
-the text as `read` does, and `read` is short. -/
+/-! A script as text, in SMT-LIB. `read` says what a text of commands says, and `text` gives a script's text only where
+`read` gives that very script back. So nothing of the writing is trusted: not an operator's name, not an escape, not the
+number of a datatype, a function or a definition. What is trusted is that the solver reads the text as `read` does, and
+`read` is short. -/
 
 namespace Tazuna.Smt
 
 open Gleam (Str)
 
 namespace Text
-
-/-! ## Reading -/
 
 inductive Token where
   | opens | closes
@@ -29,8 +25,8 @@ def digit? (c : Char) : Option Nat :=
   if c.isDigit then some (c.toNat - '0'.toNat)
   else if 'a' ≤ c ∧ c ≤ 'f' then some (c.toNat - 'a'.toNat + 10) else none
 
-/-- What a quoted text stands for: a character is itself or `\\u{h}`, of one to five digits. The first
-argument is the escape one is in: its number so far, and how many digits it has. -/
+/-- What a quoted text stands for: a character is itself or `\u{h}`, of one to five digits, and no other `\` is read.
+The first argument is the escape one is in: its number so far, and how many digits it has. -/
 def unescape : Option (Nat × Nat) → List Char → Option (List Char)
   | none, [] => some []
   | some _, [] => none
@@ -42,8 +38,8 @@ def unescape : Option (Nat × Nat) → List Char → Option (List Char)
       | some d => if k < 5 then unescape (some (16 * n + d, k + 1)) cs else none
       | none => none
 
-/-- Where in a text one stands: in a word, whose letters so far are these from the last; in a quoted
-text; or past its closing quote, which a second quote may not follow. -/
+/-- Where in a text one stands: in a word, whose letters so far are these from the last; in a quoted text; or past its
+closing quote, which a second quote may not follow. -/
 inductive At where
   | word (w : List Char)
   | quoted (s : List Char)
@@ -54,7 +50,6 @@ def inWord (c : Char) : Bool := c.isAlphanum || "_-+*/<=>.".contains c
 def endWord (w : List Char) (acc : List Token) : List Token :=
   if w.isEmpty then acc else .word (.ofList w.reverse) :: acc
 
-/-- The tokens of a text, from the last, after these. -/
 def tokens : At → List Token → List Char → Option (List Token)
   | .word w, acc, [] => some (endWord w acc)
   | .word w, acc, c :: cs =>
@@ -78,8 +73,8 @@ def tokens : At → List Token → List Char → Option (List Token)
       | ' ' | '\n' => tokens (.word []) acc cs
       | _ => none
 
-/-- The expressions of these tokens, read from the last. `xs` is what the innermost parenthesis holds
-so far, `outer` what those around it do. -/
+/-- The expressions of these tokens, read from the last. `xs` is what the innermost parenthesis holds so far, `outer`
+what those around it do. -/
 def parse : List SExp → List (List SExp) → List Token → Option (List SExp)
   | xs, [], [] => some xs
   | _, _ :: _, [] => none
@@ -93,7 +88,6 @@ def nat? (cs : List Char) : Option Nat :=
   if !cs.isEmpty && cs.all Char.isDigit then
     some (cs.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0) else none
 
-/-- The number of a name that starts with this letter. -/
 def named? (c : Char) (w : String) : Option Nat := match w.toList with
   | d :: ds => if c = d then nat? ds else none
   | [] => none
@@ -120,13 +114,11 @@ def arg? : SExp → Option Arg
       | none => (named? 's' w).map .name
   | _ => none
 
-/-- The operators that have one name whatever they are given. -/
 def operators : List (String × SOp Alts) :=
   [("+", .add), ("-", .sub), ("*", .mul), ("div", .div), ("mod", .mod), ("<=", .le), ("<", .lt),
     ("=", .eq), ("and", .and), ("or", .or), ("not", .not), ("=>", .imp), ("ite", .ite),
     ("str.len", .strLen), ("str.++", .strApp)]
 
-/-- An operator or a function, given these. -/
 def applied? (dts : Array Alts) (as : List Arg) : SExp → Option Body
   | .word w => match operators.lookup w, named? 'f' w, parts? 'c' w, parts? 'g' w with
       | some o, _, _, _ => some (.app o as)
@@ -139,13 +131,11 @@ def applied? (dts : Array Alts) (as : List Arg) : SExp → Option Body
       | _ => none
   | _ => none
 
-/-- What a name stands for: what is applied, or alone what takes nothing. -/
 def body? (dts : Array Alts) : SExp → Option Body
   | .list (f :: x :: xs) => do applied? dts (← (x :: xs).mapM arg?) f
   | .word w => applied? dts [] (.word w)
   | _ => none
 
-/-- The fields of a constructor, each a selector of its own number and its sort. -/
 def fields? (dts : Array Alts) (d k : Nat) : Nat → List SExp → Option Srts
   | _, [] => some .nil
   | j, .list [.word g, s] :: xs =>
@@ -161,7 +151,6 @@ def alts? (dts : Array Alts) (d : Nat) : Nat → List SExp → Option Alts
       else none
   | _, _ => none
 
-/-- One command, and the datatypes declared after it. -/
 def command? (dts : Array Alts) : SExp → Option (Command × Array Alts)
   | .list [.word "declare-datatype", .word d, .list cs] =>
       if named? 'D' d = some dts.size then
@@ -175,7 +164,6 @@ def command? (dts : Array Alts) : SExp → Option (Command × Array Alts)
   | .list [.word "assert", a] => (arg? a).map fun a => (.assert a, dts)
   | _ => none
 
-/-- The commands from here to the question, from the last, after these. -/
 def commands (dts : Array Alts) (acc : List Command) : List SExp → Option (List Command)
   | [.list [.word "check-sat"]] => some acc
   | x :: xs => match command? dts x with
@@ -183,13 +171,10 @@ def commands (dts : Array Alts) (acc : List Command) : List SExp → Option (Lis
       | none => none
   | [] => none
 
-/-- **What a text says.** -/
 def read (t : String) : Option (List Command) :=
   match (tokens (.word []) [] t.toList).bind (parse [] []) with
   | some (.list [.word "set-logic", .word "ALL"] :: xs) => (commands #[] [] xs).map .reverse
   | _ => none
-
-/-! ## Writing -/
 
 def group (xs : List String) : String := s!"({" ".intercalate xs})"
 
@@ -209,7 +194,7 @@ section
 
 variable (number : Std.HashMap Alts Nat)
 
-/-- The number of a datatype. One that is not declared has none, and then `read` finds none. -/
+/-- One that is not declared has no number, and then `read` finds none. -/
 def dtOf (cs : Alts) : String := match number[cs]? with
   | some d => toString d
   | none => "?"
@@ -257,8 +242,7 @@ def write (cs : List Command) : String :=
 
 end Text
 
-/-- **The text of a script.** None where it would not be read as the script, as where a name in it is
-of no sort. -/
+/-- `none` where it would not be read as the script, as where a name in it is of no sort. -/
 def text (cs : List Command) : Option String :=
   let t := Text.write cs
   if Text.read t = some cs then some t else none

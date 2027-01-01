@@ -1,5 +1,3 @@
-//// What the services of the library tell each other and the post.
-
 import tazuna.{type Id, type Topic}
 
 pub type News {

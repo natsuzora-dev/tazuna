@@ -1,13 +1,11 @@
 import Tazuna.Meaning.Kept
 
-/-! The state of a service as one value of the language, and what a rule is given as terms over it. A
-question about a service has the state as an unknown of type `State`, so it can speak of the past with
-no form of its own: `bag.filter` and `bag.map` say it all. That the terms give what the meaning gives is
-`run_past`, `run_ownPast` and `run_before`. -/
+/-! The state of a service as one value of the language, and what a rule is given as terms over it. A question about a
+service has the state as an unknown of type `State`, so it can speak of the past with no form of its own: `bag.filter`
+and `bag.map` say it all. That the terms give what the meaning gives is `run_past`, `run_ownPast` and `run_before`. -/
 
 namespace Tazuna.Core
 
-/-- One value for each topic, from what is said of each. -/
 def Terms.each {ctx : List Ty} : (ts : Topics) →
     ((t : ts.One) → Term ctx (.bag (.timed (ts.message t)))) → Terms ctx (Ty.bags ts).tys
   | [], _ => .nil
@@ -35,13 +33,11 @@ theorem run_fields {ctx : List Ty} {name c : String} {fs : Fields} {t : Ty} {r :
   change Domain.case (V := Run) (run r e) _ = _
   rw [hr, ← Env.appendFields_eq]; rfl
 
-/-- One of the variables that the fields are. -/
 theorem run_fieldVar {ctx : List Ty} {fs : Fields} {k : Nat} {t : Ty} (hk : fs.tys[k]? = some t) {xs : List Val} {x : Val}
     {e : Env Run ctx} (hx : xs[k]? = some x) :
     run (.var (Var.ofIndex fs.tys k hk)) (Env.append (Run.fill fs xs) e) = x := by
   rw [← Env.appendFields_eq]; exact lookup_fill fs k hk hx
 
-/-- Reading a field of a record gives the value in its place. -/
 theorem run_field {ctx : List Ty} {name c : String} {fs : Fields} {t : Ty} {k : Nat}
     {r : Term ctx (.data name (.cons c fs .nil))} {hk : fs.tys[k]? = some t} {e : Env Run ctx}
     {xs : List Val} {x : Val} (hr : run r e = .con 0 xs) (hx : xs[k]? = some x) :
@@ -80,9 +76,6 @@ open Tazuna.Core
 
 variable {ts : Topics}
 
-/-! ## The type of a state -/
-
-/-- One sent message as a service has it: `heard` says whether it has reached the service. -/
 @[reducible] def EntryTy (m : Ty) : Ty :=
   .record "Entry" (.cons (some "message") m (.cons (some "at") .instant (.cons (some "step") .int
     (.cons (some "nth") .int (.cons (some "heard") .bool .nil)))))
@@ -98,13 +91,10 @@ theorem entryBags_at : ∀ (ts : Topics) (t : ts.One),
 
 @[reducible] def EntriesTy (ts : Topics) : Ty := .record "Entries" (entryBags ts)
 
-/-- The state of a service with this data and these events. The clock and the number of the step are
-beside it, since a clock move changes only them. -/
+/-- The clock and the number of the step are beside it, since a clock move changes only them. -/
 @[reducible] def StateTy (ts : Topics) (data event : Ty) : Ty :=
   .record "State" (.cons (some "data") data (.cons (some "sent") (EntriesTy ts)
     (.cons (some "events") (.bag (.timed event)) .nil)))
-
-/-! ## The value -/
 
 def Entry.val (heard : Std.HashSet (Key ts)) (e : Entry ts) : Val :=
   .con 0 [e.message, .n e.time, .n e.step, .n e.nth, .b (heard.contains e.key)]
@@ -123,8 +113,6 @@ private theorem entries_has : ∀ (ts : Topics) {f : ts.One → Val},
       simp only [List.length_cons, List.finRange_succ, List.map_cons, List.map_map, entryBags, Val.HasFields]
       exact ⟨h ⟨0, Nat.succ_pos _⟩, entries_has ts fun t => h t.succ⟩
 
-/-- The state of a run is a value of its type, so what a question says of all such values it says of
-this one. -/
 theorem value_has {s : Service ts} {v : View ts} (h : Fits s v) :
     Val.Has (StateTy ts s.data s.event) v.value := by
   have h1 := h.data.has
@@ -142,8 +130,6 @@ theorem value_has {s : Service ts} {v : View ts} (h : Fits s v) :
   simp only [View.value, entriesVal, Val.Has, Val.HasCtors, Val.HasFields, and_true]
   exact ⟨h1, h2, by simpa only [Val.Has] using h3⟩
 
-/-! ## What a rule is given, as terms -/
-
 namespace State
 
 variable {ctx : List Ty} {d event : Ty}
@@ -151,7 +137,6 @@ variable {ctx : List Ty} {d event : Ty}
 def data (s : Term ctx (StateTy ts d event)) : Term ctx d := Term.field 0 s
 def sent (s : Term ctx (StateTy ts d event)) : Term ctx (EntriesTy ts) := Term.field 1 s
 
-/-- The entries that are to be kept, as a `Past`. -/
 def pastWhere (sent : Term ctx (EntriesTy ts))
     (keep : (t : ts.One) → Term (EntryTy (ts.message t) :: ctx) .bool) : Term ctx (.past ts) :=
   each_ (entryBags ts) sent (entryBags_at ts)
@@ -166,15 +151,12 @@ where
           (Term.args1 (.var (Var.ofIndex fs.tys t.1 (at_ t)))) ((keep t).ren (Ren.lift r))))
         (Term.rcd (Term.args2 (Term.field 0 Term.v0) (Term.field 1 Term.v0)))))
 
-/-- What was sent, as a rule is given it. -/
 def past (s : Term ctx (StateTy ts d event)) : Term ctx (.past ts) :=
   pastWhere (sent s) fun _ => .bool true
 
 def ownPast (s : Term ctx (StateTy ts d event)) : Term ctx (.ownPast ts event) :=
   Term.rcd (Term.args3 (past s) (pastWhere (sent s) fun _ => Term.field 4 Term.v0) (Term.field 2 s))
 
-/-- What a promise on a message is given: all that left by its step, but itself. The message is named by
-its topic, its step and its place in the step. -/
 def before (sent : Term ctx (EntriesTy ts)) (topic : ts.One) (step nth : Var ctx .int) :
     Term ctx (.past ts) :=
   pastWhere sent fun t => Term.and (Term.le (Term.field 2 Term.v0) (.var (.there step)))
@@ -182,8 +164,6 @@ def before (sent : Term ctx (EntriesTy ts)) (topic : ts.One) (step nth : Var ctx
       Term.not (Term.and (Term.same (Term.field 2 Term.v0) (.var (.there step)))
         (Term.same (Term.field 3 Term.v0) (.var (.there nth))))
     else .bool true)
-
-/-! ## They give what the meaning gives -/
 
 theorem run_pastWhere {r : Term ctx (EntriesTy ts)}
     {keep : (t : ts.One) → Term (EntryTy (ts.message t) :: ctx) .bool} {e : Env Run ctx}
