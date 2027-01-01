@@ -1,22 +1,24 @@
 # Runs at once in one package say what one does, with nothing known yet and with all of it, and leave what one does.
-# What one does to another depends on the moment, and two seldom meet: so many are started at once, again and again.
-# `check` does least, so most of them are of it.
 mv examples .examples
 ok=yes
-# at_once <how many> <what one alone prints> <commands>
-at_once() {
-  for n in $(seq "$1"); do eval "$3" >.out."$n" 2>.err."$n" & done
-  wait
-  for n in $(seq "$1"); do
-    diff "$2" .out."$n" || { ok=; echo "^ one of $1 at once: $3. On standard error it said:"; tail -5 .err."$n"; }
-  done
-}
 for known in nothing all all; do
   [ $known = all ] || rm -rf build/tazuna
   rm -rf examples
-  at_once 4 .out 'tazuna prove specs/to_do/spec; tazuna generate specs/to_do/spec --model small'
+  for n in 1 2 3 4; do
+    { tazuna prove specs/to_do/spec; tazuna generate specs/to_do/spec --model small; } >.out.$n 2>.err.$n &
+  done
+  wait
+  for n in 1 2 3 4; do
+    diff .out .out.$n || { ok=; echo "^ one of 4 at once, with $known known. On standard error it said:"; tail -5 .err.$n; }
+  done
   diff -r .examples examples || ok=
 done
+# Those seldom meet in the short moment when the launcher hands its spec to the engine, since `gleam build` lets one pass
+# after another. So 8 processes do only that, 100 times each.
 tazuna check specs/to_do/spec >.checked 2>/dev/null
-for again in 1 2 3 4 5 6 7 8; do at_once 12 .checked 'tazuna check specs/to_do/spec'; done
+cp "$case/hand_over.script" .
+erl -noshell -pa "$E2E_WORK"/.dev/erlang/*/ebin -eval "{ok, _} = file:script('hand_over.script'), halt()" \
+  -extra "$engine" specs/to_do/spec </dev/null >.handed 2>.err || ok=
+sort .handed | uniq -c >.kinds
+[ "$(wc -l <.handed)" -eq 800 ] && sort -u .handed | diff .checked - || { ok=; echo "^ 800 at once, and how many said what:"; cat .kinds .err; }
 [ -n "$ok" ] && [ -z "$(find build/tazuna -name '*.part')" ]

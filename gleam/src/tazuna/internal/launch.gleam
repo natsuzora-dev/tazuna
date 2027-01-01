@@ -73,7 +73,8 @@ fn on_spec(engine: String, args: List(String), root: String) -> Int {
   }
 }
 
-fn hand_over(
+/// Public for the test that hands over many at once.
+pub fn hand_over(
   engine: String,
   args: List(String),
   root: String,

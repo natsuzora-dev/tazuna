@@ -1,0 +1,6 @@
+%% What `after` runs: the launcher's last step, which writes the spec for the engine and starts it, by 8 at once.
+[Engine, Root] = tazuna_launch_ffi:argv(),
+{ok, Program} = tazuna@internal@syntax:read(tazuna@internal@project:find([<<"src">>]), Root),
+Check = fun(_) -> tazuna@internal@launch:hand_over(Engine, [<<"check">>, Root], Root, Program) end,
+Runs = [spawn_monitor(fun() -> lists:foreach(Check, lists:seq(1, 100)) end) || _ <- lists:seq(1, 8)],
+[receive {_, Ref, _, _, _} -> ok end || {_, Ref} <- Runs].
