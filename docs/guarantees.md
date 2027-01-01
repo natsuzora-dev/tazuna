@@ -85,7 +85,7 @@ It says nothing about the rules.
 These are assumed and not proved.
 Nothing in tazuna can check them for you.
 
-- **Externals keep their word.** Their promises and deadlines are taken as true. `External.assumed` names each external.
+- **Externals keep their word.** Their promises and deadlines are taken as true. `External.assumed` lists them for each external that has any.
 - **`late_by` is kept.** Your queue delivers a message, and your program fires a timer, no later than the spec says.
 - **One step at a time.** A service takes one input, does all that it causes, and then takes the next. If your program works on several at once, the result must be the same as if it did not.
 - **The data stays.** A run starts from the start state of the spec, and nothing is lost on the way.
