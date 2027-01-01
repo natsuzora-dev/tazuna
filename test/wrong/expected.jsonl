@@ -110,6 +110,6 @@
 == todo_
 {"kind":"Restricted.todo","file":"todo_.gleam","line":16,"column":3,"message":"`todo` gives no value. Write this part before it is proved."}
 == unheard
-{"kind":"Illegal.unheard","file":"unheard.gleam","line":25,"column":14,"message":"`heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask what was sent with `history`."}
+{"kind":"Illegal.unheard","file":"unheard.gleam","line":25,"column":14,"message":"`heard` asks for `topics.counts`, and this service has no `on_message` of it, so nothing is ever heard there. Add the input, or ask `sent` instead of `heard`."}
 == unwritten_events
 {"kind":"Restricted.unwrittenEvents","file":"unwritten_events.gleam","line":24,"column":3,"message":"How many events this gives shows only when it runs, and a proof goes through the events of a step one by one. Let one event hold the whole list, such as `LinesAdded(List(Line))`, and let `apply` go through it; or write the events out, such as `[Added(line)]`, and choose between such lists with `case`."}

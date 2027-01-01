@@ -26,7 +26,7 @@ fn insurer() -> tazuna.External {
 
 fn only_what_was_asked() -> Rule(fn(Reply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: Reply, _sent_at, past) {
-    bag.any(tazuna.history(past, topics.questions()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, topics.questions()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })

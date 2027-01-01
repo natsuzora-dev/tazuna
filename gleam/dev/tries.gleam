@@ -99,6 +99,7 @@ fn all() -> List(Try) {
     parcels(),
     invoices(),
     votes(),
+    parking(),
   ])
 }
 
@@ -301,7 +302,7 @@ fn charge() -> List(Try) {
           "fn answers_in_five_minutes() ->",
           "fn one_reply_in_five_minutes() -> Rule(fn(CardReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(_reply, now, past) {
-    bag.all(tazuna.history(past, topics.card_replies()), satisfying: fn(sent) {
+    bag.all(tazuna.sent(past, topics.card_replies()), satisfying: fn(sent) {
       instant.is_after(now, instant.add(sent.at, duration.minutes(5)))
     })
   })
@@ -536,7 +537,7 @@ fn lease() -> List(Try) {
       option.Some(instant.add(sent_at, duration.minutes(1)))
     },
     done: fn(renewal: Renewal, past) {
-      bag.any(tazuna.history(past, topics.renewals()), satisfying: fn(sent) {
+      bag.any(tazuna.sent(past, topics.renewals()), satisfying: fn(sent) {
         sent.message.lease == renewal.lease
         && sent.message.number > renewal.number
       })
@@ -733,7 +734,7 @@ fn stock() -> List(Try) {
   fn(topics.Reserved, Instant, Past) -> Bool,
 ) {
   tazuna.rule(fn(new: topics.Reserved, _sent_at, past) {
-    bag.all(tazuna.history(past, topics.reservations()), satisfying: fn(sent) {
+    bag.all(tazuna.sent(past, topics.reservations()), satisfying: fn(sent) {
       sent.message.order != new.order || sent.message.item == new.item
     })
   })
@@ -1299,6 +1300,31 @@ fn votes() -> List(Try) {
         "poll.always.all_tallies_are_all_ballots",
         "poll.always.the_ballots_for_all_choices_are_all_ballots",
       ],
+    ),
+  ]
+}
+
+fn parking() -> List(Try) {
+  let change = fn(name, old, new, breaks) {
+    let changes = [Change("garage", old, new)]
+    planted("parking: " <> name, "parking", changes, [breaks])
+  }
+  [
+    right("parking"),
+    change(
+      "a begun minute is given away",
+      "duration.divide(rounded_up, by: minute)",
+      "duration.divide(length, by: minute)",
+      "garage.always.each_begun_minute_is_paid",
+    ),
+    change(
+      "a bit too early is a minute too early",
+      "let over = duration.divide(over, by: minute)",
+      "let over = case instant.is_before(step.now, until) {
+            True -> duration.divide(over, by: minute) - 1
+            False -> duration.divide(over, by: minute)
+          }",
+      "garage.always.less_than_a_minute_off_is_on_time",
     ),
   ]
 }

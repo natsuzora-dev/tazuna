@@ -100,7 +100,7 @@ fn wrongs() -> List(Wrong) {
     parts("Told(other: n, n: 7)", "Told(n, 7)", ["desk.bills.messages"]),
     parts(
       "bag.size(tazuna.heard(own, orders()))",
-      "bag.size(tazuna.history(own.shared, orders()))",
+      "bag.size(tazuna.sent(own.shared, orders()))",
       [
         "desk.always.all_is_as_told",
       ],

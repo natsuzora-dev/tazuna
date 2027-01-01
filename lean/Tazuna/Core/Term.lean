@@ -42,6 +42,7 @@ inductive Bi : List Ty → List Arg → Ty → Type where
   | durationHours : Bi [.int] [] .duration
   | durationDays : Bi [.int] [] .duration
   | durationAdd : Bi [.duration, .duration] [] .duration
+  | durationDivide : Bi [.duration, .duration] [] .int
   | dateFromEpochDay : Bi [.int] [] .date
   | dateAddDays : Bi [.date, .int] [] .date
   | dateDaysBetween : Bi [.date, .date] [] .int

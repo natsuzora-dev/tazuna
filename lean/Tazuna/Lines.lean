@@ -144,7 +144,7 @@ structure Long (spec : Spec) where
   service : String
   runs : List (Passing spec)
   inputs : Nat
-  notTaken : List Parts
+  notSeen : List Parts
 
 def runCount : Nat := 50
 
@@ -159,12 +159,12 @@ def long (spec : Spec) (model : Model) (seed : Nat) (i : Fin spec.services.lengt
   let tasks := made.runs.map fun r => Task.spawn fun _ => passing? spec r.text
   let runs := tasks.filterMap Task.get
   if runs.length != runCount then .error s!"of {runCount} runs of `{s.name}`, {runs.length} were written and pass `verify`"
-  else .ok { service := s.name, runs, notTaken := made.notTaken.map (·.parts)
+  else .ok { service := s.name, runs, notSeen := made.notSeen.map (·.parts)
              inputs := (made.runs.map fun r => r.lines.countP (· matches .in_ _)).sum }
 
 def written {spec : Spec} (model : Model) (seed : Nat) (directory : String) (l : Long spec) : OutputLine :=
   ⟨.written, "service" .= l.service, "model" .= model.name, "seed" .= seed, "directory" .= directory,
-    "runs" .= l.runs.length, "inputs" .= l.inputs, "notTaken" .= l.notTaken, ()⟩
+    "runs" .= l.runs.length, "inputs" .= l.inputs, "notSeen" .= l.notSeen, ()⟩
 
 private def distance (a b : String) : Nat :=
   let b := b.toList

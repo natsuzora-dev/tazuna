@@ -174,7 +174,7 @@ private def ofRefused : Check.FindingKind → String × String
       "Add the missing `send` to a service, or write in an external that it `sends` them. Or take away what waits for them.")
   | .otherEvent => ("An own deadline after `own_events` takes them for events of another type than those of its service.",
       "Take the type of the service's events, or let the deadline be after a topic.")
-  | .unheard => ("A rule asks what was heard on a topic that the service has no `on_message` for.", "Add the input, or ask `history`.")
+  | .unheard => ("A rule asks what was heard on a topic that the service has no `on_message` for.", "Add the input, or ask `sent`.")
   | .noDelay => ("A message has to be heard in the instant it is sent. Two services that answer each other would stop the clock.",
       "Give `late_by` a duration above zero.")
   | .minimum => ("A number is below the least that it can be.", "Write the number that `message` names, or more.")
@@ -255,7 +255,7 @@ def info : Kind → Info
       fields := [service, model, field "seed" "the number that the runs were drawn from" .count,
         field "directory" "where the files are" .text, field "runs" "how many runs there are" .count,
         field "inputs" "how many inputs they have in all" .count,
-        field "notTaken" "what happens in none of them, so a test that plays them says nothing of it. Some of it may be what never happens" ruleNames] }
+        field "notSeen" "what happens in none of them, so a test that plays them says nothing of it. Some of it may be what never happens" ruleNames] }
   | .passed => {
       name := "Verify.passed", exit := .ok, about := .trace
       claims := "The trace tells of one run of the service, from its start on: each input can happen then, and what comes out is what \
@@ -275,7 +275,8 @@ def info : Kind → Info
         "If `cause` is `late` and its `rule` has `late_by` in it: the program was slower than the spec lets it be."]
       basis := .notProved "The spec was run on the inputs, and what came out was compared."
       fields := atInputFields ++ [oneOf "cause" "what differs" [
-        ("outputs", [field "onlyInSpec" "what the spec does here and the trace has not" (.list outputShape),
+        ("outputs", [field "onlyInSpec" "what the spec does here and the trace has not. `{\"new\":\"task\"}` in it is an id \
+            that `new_id` makes with this label, and that the trace has not named yet" (.list outputShape),
           field "onlyInTrace" "what the trace has here and the spec does not do" (.list outputShape)]),
         ("notDue", [perhaps [field "due" "when this row is due; not there where the timer has no such row" .number]]),
         ("late", [late]),

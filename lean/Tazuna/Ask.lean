@@ -169,6 +169,7 @@ def biS : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
   | _, _, _, .durationHours, _, a, _ => atomS (.app .mul [a.1.toExp, .int 3600000])
   | _, _, _, .durationDays, _, a, _ => atomS (.app .mul [a.1.toExp, .int 86400000])
   | _, _, _, .durationAdd, _, a, _ => atomS (.app .add [a.1.toExp, a.2.1.toExp])
+  | _, _, _, .durationDivide, _, a, _ => atomS (divS a.1.toExp a.2.1.toExp)
   | _, _, _, .dateFromEpochDay, _, a, _ => atomS a.1.toExp
   | _, _, _, .dateAddDays, _, a, _ => atomS (.app .add [a.1.toExp, a.2.1.toExp])
   | _, _, _, .dateDaysBetween, _, a, _ => atomS (.app .sub [a.2.1.toExp, a.1.toExp])

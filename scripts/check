@@ -55,6 +55,11 @@ for table in kinds trace commands; do
   "$bin/tables" $table | diff docs/tables/$table.md - || fail "Run: lean/.lake/build/bin/tables $table >docs/tables/$table.md"
 done
 
+# The player that the page on traces shows is the one that samples/todo runs.
+sed -n '/^function replay(/,/^}/p' docs/traces.md >"$out/player.mjs"
+sed -n '/^function replay(/,/^}/p' samples/todo/web/replay.mjs | diff "$out/player.mjs" - ||
+  fail "docs/traces.md shows another player than samples/todo/web/replay.mjs."
+
 test/meaning "$bin/engine-check"
 "$bin/engine-check" solver || fail "z3 does not mean what the engine does, or the engine believes what is no answer."
 

@@ -124,7 +124,7 @@ private def service (s : ServicePart) : Found (Service ts) := do
   for (n, at_) in s.heard.reverse do
     unless s.inputs.any fun i => match i.2.2 with | .message _ t _ _ => t == n | _ => false do
       let _ ← attempt (Found.say (α := Unit) .unheard at_ s!"`heard` asks for `{n.text}`, and this service has no `on_message` of it, \
-        so nothing is ever heard there. Add the input, or ask what was sent with `history`.")
+        so nothing is ever heard there. Add the input, or ask `sent` instead of `heard`.")
   let name ← attempt (nameText free s.name)
   let start ← attempt (s.start.term free [] data)
   let apply ← attempt (s.apply.term free [data, event] data)

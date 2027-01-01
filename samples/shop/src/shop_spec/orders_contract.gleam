@@ -76,7 +76,7 @@ pub fn is_confirmed_or_cancelled(past: Past, order: Id) -> Bool {
 }
 
 pub fn was_sent(past: Past, message: OrderMessage) -> Bool {
-  bag.any(tazuna.history(past, order_messages()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, order_messages()), satisfying: fn(sent) {
     sent.message == message
   })
 }

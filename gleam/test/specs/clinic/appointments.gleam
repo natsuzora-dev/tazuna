@@ -376,13 +376,13 @@ fn is_booking(message: News) -> Bool {
 }
 
 fn was_booked(past: Past, id: Id) -> Bool {
-  bag.any(tazuna.history(past, topics.news()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, topics.news()), satisfying: fn(sent) {
     is_booking(sent.message) && sent.message.appointment == id
   })
 }
 
 fn has_ended(past: Past, id: Id) -> Bool {
-  bag.any(tazuna.history(past, topics.news()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, topics.news()), satisfying: fn(sent) {
     !is_booking(sent.message) && sent.message.appointment == id
   })
 }
@@ -429,7 +429,7 @@ fn send_signs() -> Output(Data, Event) {
 
 fn numbers_go_up() -> Rule(fn(topics.SignTurned, Instant, Past) -> Bool) {
   tazuna.rule(fn(turn: topics.SignTurned, _sent_at, past) {
-    bag.all(tazuna.history(past, topics.signs()), satisfying: fn(earlier) {
+    bag.all(tazuna.sent(past, topics.signs()), satisfying: fn(earlier) {
       earlier.message.doctor != turn.doctor
       || earlier.message.number < turn.number
     })
@@ -463,7 +463,7 @@ fn each_appointment_stands_as_was_told() -> Rule(
 
 fn each_booking_told_is_known() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    bag.all(tazuna.history(own.shared, topics.news()), satisfying: fn(told) {
+    bag.all(tazuna.sent(own.shared, topics.news()), satisfying: fn(told) {
       case told.message {
         topics.Booked(appointment:, at:, ..) ->
           case table.get(data.appointments, appointment) {
@@ -479,7 +479,7 @@ fn each_booking_told_is_known() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
 /// The next number is one above the count, so it is above all that was told.
 fn no_number_told_is_above_the_count() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    bag.all(tazuna.history(own.shared, topics.signs()), satisfying: fn(told) {
+    bag.all(tazuna.sent(own.shared, topics.signs()), satisfying: fn(told) {
       case table.get(data.turns, told.message.doctor) {
         Ok(last) -> told.message.number <= last
         Error(Nil) -> False

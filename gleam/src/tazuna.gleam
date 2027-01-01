@@ -103,11 +103,11 @@ pub fn deadline(
 
 /// All that was sent on the topic in earlier steps, and the other messages of the same step.
 /// So no rule can depend on an order inside a step.
-pub fn history(_past: Past, _topic: Topic(message)) -> Bag(Timed(message)) {
+pub fn sent(_past: Past, _topic: Topic(message)) -> Bag(Timed(message)) {
   panic as "tazuna's functions run only in the engine"
 }
 
-/// Those of `history` that have reached this service, each once.
+/// Those of `sent` that have reached this service, each once.
 pub fn heard(
   _own: OwnPast(event),
   _topic: Topic(message),
@@ -185,10 +185,10 @@ pub type External
 pub type Spec
 
 /// A topic that an external hears.
-pub type Taken
+pub type ExternalInput
 
 /// A topic that an external sends on.
-pub type Promised
+pub type ExternalOutput
 
 /// `start` is the data at first, and `apply` says how an event changes it. `always` must be true after each step.
 ///
@@ -209,15 +209,15 @@ pub fn service(
 /// What the spec counts on from someone outside. It is assumed, never proved.
 pub fn external(
   _name: String,
-  inputs _inputs: List(Taken),
-  outputs _outputs: List(Promised),
+  inputs _inputs: List(ExternalInput),
+  outputs _outputs: List(ExternalOutput),
   deadlines _deadlines: List(Deadline(Past)),
 ) -> External {
   panic as "tazuna's functions run only in the engine"
 }
 
 /// The external hears this topic.
-pub fn receives(from _from: Topic(message)) -> Taken {
+pub fn receives(from _from: Topic(message)) -> ExternalInput {
   panic as "tazuna's functions run only in the engine"
 }
 
@@ -225,7 +225,7 @@ pub fn receives(from _from: Topic(message)) -> Taken {
 pub fn sends(
   to _to: Topic(message),
   promises _promises: List(Rule(fn(message, Instant, Past) -> Bool)),
-) -> Promised {
+) -> ExternalOutput {
   panic as "tazuna's functions run only in the engine"
 }
 

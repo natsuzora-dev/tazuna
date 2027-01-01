@@ -98,7 +98,7 @@ fn ask_card() -> Output(Data, Event) {
 
 fn only_what_orders_asked_for() -> Rule(fn(TakeMoney, Instant, Past) -> Bool) {
   tazuna.rule(fn(asked: TakeMoney, _sent_at, past) {
-    bag.any(tazuna.history(past, topics.charges()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, topics.charges()), satisfying: fn(sent) {
       sent.message == Charge(asked.order, asked.amount)
     })
   })
@@ -106,7 +106,7 @@ fn only_what_orders_asked_for() -> Rule(fn(TakeMoney, Instant, Past) -> Bool) {
 
 fn one_card_order_for_an_order() -> Rule(fn(TakeMoney, Instant, Past) -> Bool) {
   tazuna.rule(fn(asked: TakeMoney, _sent_at, past) {
-    !bag.any(tazuna.history(past, topics.card_orders()), satisfying: fn(sent) {
+    !bag.any(tazuna.sent(past, topics.card_orders()), satisfying: fn(sent) {
       sent.message.order == asked.order
     })
   })
@@ -133,7 +133,7 @@ fn answer_charge() -> Output(Data, Event) {
 
 fn only_what_was_asked() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: ChargeReply, _sent_at, past) {
-    bag.any(tazuna.history(past, topics.charges()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, topics.charges()), satisfying: fn(sent) {
       sent.message == reply.charge
     })
   })
@@ -141,10 +141,9 @@ fn only_what_was_asked() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
 
 fn one_reply_for_a_charge() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: ChargeReply, _sent_at, past) {
-    !bag.any(
-      tazuna.history(past, topics.charge_replies()),
-      satisfying: fn(sent) { sent.message.charge == reply.charge },
-    )
+    !bag.any(tazuna.sent(past, topics.charge_replies()), satisfying: fn(sent) {
+      sent.message.charge == reply.charge
+    })
   })
 }
 
@@ -164,12 +163,11 @@ fn each_order_stands_as_was_told() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
 fn each_order_told_of_is_known() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
     let is_known = fn(order) { table.get(data.orders, order) != Error(Nil) }
-    bag.all(
-      tazuna.history(own.shared, topics.card_orders()),
-      satisfying: fn(sent) { is_known(sent.message.order) },
-    )
+    bag.all(tazuna.sent(own.shared, topics.card_orders()), satisfying: fn(sent) {
+      is_known(sent.message.order)
+    })
     && bag.all(
-      tazuna.history(own.shared, topics.charge_replies()),
+      tazuna.sent(own.shared, topics.charge_replies()),
       satisfying: fn(sent) { is_known(sent.message.charge.order) },
     )
   })
@@ -204,13 +202,13 @@ fn a_card_reply_heard_settled_its_order() -> Rule(
 }
 
 fn was_asked(past: Past, asked: TakeMoney, when: fn(Instant) -> Bool) -> Bool {
-  bag.any(tazuna.history(past, topics.card_orders()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, topics.card_orders()), satisfying: fn(sent) {
     sent.message == asked && when(sent.at)
   })
 }
 
 fn was_answered(past: Past, order: Id) -> Bool {
-  bag.any(tazuna.history(past, topics.charge_replies()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, topics.charge_replies()), satisfying: fn(sent) {
     sent.message.charge.order == order
   })
 }
@@ -221,7 +219,7 @@ fn each_charge_is_answered_in_ten_minutes() -> Deadline(Past) {
     by: fn(_asked, sent_at) { Some(instant.add(sent_at, duration.minutes(10))) },
     done: fn(asked, past) {
       bag.any(
-        tazuna.history(past, topics.charge_replies()),
+        tazuna.sent(past, topics.charge_replies()),
         satisfying: fn(answer) { answer.message.charge == asked },
       )
     },

@@ -106,7 +106,7 @@ fn a_loan_is_remembered_when_its_letter_left() -> Rule(
       has_letter(own.shared, loan)
     })
     && bag.all(
-      tazuna.history(own.shared, topics.letters()),
+      tazuna.sent(own.shared, topics.letters()),
       satisfying: fn(letter) {
         table.get(data.written, letter.message.loan) == Ok(Nil)
       },
@@ -129,13 +129,13 @@ fn a_letter_within_five_minutes_of_overdue() -> Deadline(Past) {
 }
 
 fn has_letter(past: Past, loan: Id) -> Bool {
-  bag.any(tazuna.history(past, topics.letters()), satisfying: fn(letter) {
+  bag.any(tazuna.sent(past, topics.letters()), satisfying: fn(letter) {
     letter.message.loan == loan
   })
 }
 
 fn was_said(past: Past, topic: Topic(message), message: message) -> Bool {
-  bag.any(tazuna.history(past, topic), satisfying: fn(said) {
+  bag.any(tazuna.sent(past, topic), satisfying: fn(said) {
     said.message == message
   })
 }

@@ -96,7 +96,8 @@ async function replay(lines: Line[], name: ServiceName): Promise<Recorder> {
       case "timer": {
         const key = withOwnIds(line.key);
         const due = (await service.wake()).find((job) => timers[job.timer] === line.name && job.key === key);
-        if (due) await service.run(due);
+        if (!due) throw new Error(`nothing is due for ${JSON.stringify(line)}`);
+        await service.run(due);
         break;
       }
     }

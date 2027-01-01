@@ -30,6 +30,7 @@ Find out, from the person or from what they gave you:
 - How late may a message arrive, and how late may a timer fire?
 
 If you have no answer, ask. If you cannot ask, take the weaker choice, `NoLimit` and no promise, and say so.
+Then write no deadline that needs the limit, and tell the person that `verify` will not find a message or a timer that never comes.
 
 ## Write the spec in this order
 
@@ -105,6 +106,9 @@ What the language does not have, and what to write instead:
 - No recursion and no patterns on lists. Use a table or a bag, with the functions of `tazuna/table` and `tazuna/bag`.
 - No order of ids. For a queue, give each entry a number that the data counts up, pick with `bag.min_by`, and write an `always` rule that no two have the same number and each is below the next one.
 - No `Float`, and no clock to read. The time comes from `step.now`.
+
+Ask of each state of a thing whether it can be left when the other side never answers, such as an order that waits for a payment.
+tazuna does not tell you when it cannot, unless you write a deadline for it.
 
 A rule or a deadline about something that happened needs a partner: an `always` rule that says what the data or the sent messages hold since then.
 

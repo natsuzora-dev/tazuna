@@ -15,11 +15,12 @@
 -export([string_length/1, date_from_epoch_day/1, date_add_days/2,
          date_days_between/2]).
 -export([duration_milliseconds/1, duration_seconds/1, duration_minutes/1,
-         duration_hours/1, duration_days/1, duration_add/2]).
+         duration_hours/1, duration_days/1, duration_add/2,
+         duration_divide/2]).
 -export([instant_add/2, instant_diff/2, instant_is_before/2,
          instant_is_after/2]).
 -export([tazuna_new_id/2, tazuna_topic/0, tazuna_own_events/0, tazuna_rule/1,
-         tazuna_deadline/3, tazuna_history/2, tazuna_heard/2,
+         tazuna_deadline/3, tazuna_sent/2, tazuna_heard/2,
          tazuna_on_command/4, tazuna_on_query/3, tazuna_on_message/3,
          tazuna_on_timer/4, tazuna_send/3, tazuna_service/8,
          tazuna_external/4, tazuna_receives/1, tazuna_sends/2, tazuna_spec/2,
@@ -77,6 +78,8 @@ duration_minutes(N) -> N * 60000.
 duration_hours(N) -> N * 3600000.
 duration_days(N) -> N * 86400000.
 duration_add(A, B) -> A + B.
+duration_divide(_, 0) -> 0;
+duration_divide(A, B) -> A div B.
 
 instant_add(I, D) -> I + D.
 instant_diff(From, To) -> To - From.
@@ -90,7 +93,7 @@ tazuna_topic() -> topic.
 tazuna_own_events() -> own_events.
 tazuna_rule(Holds) -> {rule, Holds}.
 tazuna_deadline(After, By, Done) -> {deadline, After, By, Done}.
-tazuna_history({past, Sent, _}, Topic) -> bag_from_list(maps:get(Topic, Sent)).
+tazuna_sent({past, Sent, _}, Topic) -> bag_from_list(maps:get(Topic, Sent)).
 tazuna_heard({own_past, {past, _, Heard}, _}, Topic) ->
     bag_from_list(maps:get(Topic, Heard)).
 tazuna_on_command(Allows, Requires, Events, Ensures) ->

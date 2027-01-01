@@ -17,32 +17,31 @@ for (const file of readdirSync(from)) {
 
 function replay([header, ...lines]) {
   const trace = [header];
-  const record = (line) => trace.push(line);
   let now = 0;
-  const todo = createTodo({ now: () => now, record });
-
-  // The program has names of its own for the tasks that it makes.
-  const ownNames = new Map();
+  const todo = createTodo({ now: () => now, record: (line) => trace.push(line) });
+  // For each id that the spec made, the one that the program made.
+  const ids = new Map();
+  const own = (id) => (id.made ? { made: ids.get(id.made) } : id);
   let lastAdded;
-
   for (const line of lines) {
     if (line.in === "clock") {
-      record(line);
+      trace.push(line);
       now += line.advance;
       todo.sendDueReminders();
     } else if (line.in === "command" && line.name === "add") {
-      record(line);
+      trace.push(line);
       lastAdded = todo.add(line.id, line.payload);
     } else if (line.in === "command" && line.name === "complete") {
-      // An id that the service made is an object, any other id is a text.
-      const { made } = line.payload;
-      const task = made ? ownNames.get(made) : line.payload;
-      record({ ...line, payload: made ? { made: task } : task });
-      todo.complete(line.id, task);
-    } else if (line.out === "event" && line.value.Added) {
-      ownNames.set(line.value.Added.task.made, lastAdded);
+      const task = own(line.payload);
+      trace.push({ ...line, payload: task });
+      todo.complete(line.id, task.made ?? task);
+    } else if (line.in === "timer" && trace.some((each) => each.in === "timer" && each.key.made === own(line.key).made)) {
+      // The program sent this reminder by itself when its time came.
+    } else if (line.in) {
+      throw new Error(`Not done: ${JSON.stringify(line)}`);
+    } else if (line.value?.Added) {
+      ids.set(line.value.Added.task.made, lastAdded);
     }
-    // Nothing is done for a timer line: the program finds out by itself what is due.
   }
   return trace;
 }

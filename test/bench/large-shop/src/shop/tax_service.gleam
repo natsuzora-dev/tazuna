@@ -37,7 +37,7 @@ pub fn external() -> tazuna.External {
 
 fn only_what_was_asked() -> Rule(fn(TaxQuote, Instant, Past) -> Bool) {
   tazuna.rule(fn(quote: TaxQuote, _sent_at, past) {
-    bag.any(tazuna.history(past, requests()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, requests()), satisfying: fn(sent) {
       sent.message == quote.asked
     })
   })

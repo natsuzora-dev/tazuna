@@ -324,7 +324,7 @@ fn every_total_is_positive() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
 fn the_data_agree_with_what_was_sent() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, past: OwnPast(Event)) {
     bag.all(
-      tazuna.history(past.shared, orders_contract.order_messages()),
+      tazuna.sent(past.shared, orders_contract.order_messages()),
       satisfying: fn(sent) {
         case sent.message, table.get(data.orders, sent.message.order) {
           orders_contract.Placed(order:, ..), Ok(found) ->

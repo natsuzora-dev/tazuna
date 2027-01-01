@@ -15,11 +15,12 @@ The language is a new one, so a spec and its traces from 0.9.0 have to be writte
 - A topic carries messages between services. `send` and `sends` say what is promised of each message, and `on_message` and `receives` hear it.
 - `deadlines` of a service or an external are what others may rest on. `own_deadlines` are the service's own.
 - An external states promises and deadlines, which are assumed and listed in `External.assumed`. `prove` checks that each of its deadlines can be met with its promises kept.
-- A rule can ask what was sent, with `history` and `heard`, and what the service did, with `own_events`.
+- A rule can ask what was sent with `sent`, what the service heard with `heard`, and what it did with `own_events`.
 - `Rule.holdsIf` names the rules that a proof rests on.
 - `verify` judges deadlines, and reports a message or a timer that came after its `late_by`.
 - A spec may use type aliases, unqualified imports, list spreads, field access on variants and record updates of types with several variants.
 - `table.merge` and `duration.days`.
+- `duration.divide` makes a number of a length of time, such as the minutes to pay for.
 
 ### Changed
 
@@ -60,7 +61,7 @@ The language is a new one, so a spec and its traces from 0.9.0 have to be writte
 | Someone outside | `external_command`, `external_query` | `external`, `sends`, `receives` |
 | Rules | `rule("name", ...)`, `invariants`, `ensures` | `rule`, `always`, `ensures`, `promises` |
 | Deadlines | `deadlines`: one event after another | `deadlines`, `own_deadlines`, with `by` and `done` |
-| The past, for rules | none | `history`, `heard`, `own_events` |
+| The past, for rules | none | `sent`, `heard`, `own_events` |
 | New ids | `fresh` | `new_id` |
 | The model | `model`, `scope`, `bounds` | `model`, `limit` |
 | `check`, `verify`, `explain` | the same flags | the same flags |

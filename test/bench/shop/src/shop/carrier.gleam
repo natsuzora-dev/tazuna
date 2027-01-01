@@ -49,7 +49,7 @@ pub fn external() -> tazuna.External {
 
 fn only_what_was_asked() -> Rule(fn(BookingReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: BookingReply, _sent_at, past) {
-    bag.any(tazuna.history(past, bookings()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, bookings()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })

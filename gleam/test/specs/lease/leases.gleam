@@ -91,7 +91,7 @@ fn send_endings() -> Output(Data, Event) {
 /// ago keeps nothing: a row may end in just that millisecond.
 fn no_renewed_lease_ends() -> Rule(fn(Ending, Instant, Past) -> Bool) {
   tazuna.rule(fn(ending: Ending, now, past) {
-    !bag.any(tazuna.history(past, topics.renewals()), satisfying: fn(sent) {
+    !bag.any(tazuna.sent(past, topics.renewals()), satisfying: fn(sent) {
       let is_old =
         !instant.is_before(now, instant.add(sent.at, duration.minutes(5)))
       let is_on_its_way =
@@ -154,10 +154,10 @@ fn a_silent_lease_ends_in_seven_minutes() -> Deadline(Past) {
 }
 
 fn is_over(renewal: Renewal, past: Past) -> Bool {
-  bag.any(tazuna.history(past, topics.endings()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, topics.endings()), satisfying: fn(sent) {
     sent.message == LeaseEnded(renewal.lease)
   })
-  || bag.any(tazuna.history(past, topics.renewals()), satisfying: fn(sent) {
+  || bag.any(tazuna.sent(past, topics.renewals()), satisfying: fn(sent) {
     sent.message.lease == renewal.lease && sent.message.number > renewal.number
   })
 }

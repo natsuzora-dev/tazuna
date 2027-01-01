@@ -65,7 +65,7 @@ private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (
 
 structure Generated (s : Service ts) (others : List (Party ts)) where
   runs : List (WrittenRun s others)
-  notTaken : List (Aim s)
+  notSeen : List (Aim s)
 
 def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed : Nat := 1) (runs : Nat := 50)
     (steps : Nat := 40) : Generated s others := Id.run do
@@ -74,6 +74,6 @@ def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed :
     S.kinds.map .turn ++ ((shows s).filter (·.isOfAsk)).toArray.map .ask
   let mut l : Long s others := { known := { after := .none_ kinds.size } }
   for i in [0:runs] do l := ((longRun S kinds steps l).run (seedOf seed.toUInt64 i)).1
-  return { runs := l.runs.reverse, notTaken := (shows s).filter (!l.happened.contains ·) }
+  return { runs := l.runs.reverse, notSeen := (shows s).filter (!l.happened.contains ·) }
 
 end Tazuna.Explore

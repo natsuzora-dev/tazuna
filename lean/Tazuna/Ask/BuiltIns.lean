@@ -383,6 +383,8 @@ theorem bi_rel : ∀ {ins : List Ty} {fns : List Arg} {out : Ty}
     exact rel_num int (den_app2 (o := .mul) (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case div =>
     exact rel_num int (den_divS (hr.1.num int he.1) (hr.2.1.num int he.2.1))
+  case durationDivide =>
+    exact rel_num int (den_divS (hr.1.num dur he.1) (hr.2.1.num dur he.2.1))
   case mod =>
     exact rel_num int (den_modS (hr.1.num int he.1) (hr.2.1.num int he.2.1))
   case lt => exact rel_tf (den_lt (hr.1.num int he.1) (hr.2.1.num int he.2.1))

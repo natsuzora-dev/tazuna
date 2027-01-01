@@ -80,7 +80,7 @@ pub fn external() -> tazuna.External {
 
 fn only_asked_labels() -> Rule(fn(LabelReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: LabelReply, _sent_at, past) {
-    bag.any(tazuna.history(past, label_requests()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, label_requests()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -90,7 +90,7 @@ fn only_asked_return_labels() -> Rule(
   fn(ReturnLabelReply, Instant, Past) -> Bool,
 ) {
   tazuna.rule(fn(reply: ReturnLabelReply, _sent_at, past) {
-    bag.any(tazuna.history(past, return_label_requests()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, return_label_requests()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })

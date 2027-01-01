@@ -271,6 +271,23 @@ pub fn durations() {
   })
 }
 
+pub fn durations_divided() {
+  let minute = duration.minutes(1)
+  list.map([-60_001, -60_000, -59_999, 0, 59_999, 60_000, 60_001], fn(n) {
+    let length = duration.milliseconds(n)
+    #(
+      duration.divide(length, by: minute),
+      duration.divide(length, by: duration.minutes(-1)),
+      duration.divide(length, by: duration.milliseconds(0)),
+      duration.divide(minute, by: length),
+      duration.divide(
+        duration.add(length, duration.milliseconds(59_999)),
+        by: minute,
+      ),
+    )
+  })
+}
+
 pub fn ids(step: Step) {
   let task: Id = tazuna.new_id(step, "task")
   let again = tazuna.new_id(step, "task")

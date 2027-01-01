@@ -69,7 +69,7 @@ fn send_signs() -> Output(Data, Event) {
 
 fn numbers_go_up() -> Rule(fn(SignTurned, Instant, Past) -> Bool) {
   tazuna.rule(fn(turn: SignTurned, _sent_at, past) {
-    bag.all(tazuna.history(past, topics.signs()), satisfying: fn(earlier) {
+    bag.all(tazuna.sent(past, topics.signs()), satisfying: fn(earlier) {
       earlier.message.branch != turn.branch
       || earlier.message.number < turn.number
     })
@@ -79,7 +79,7 @@ fn numbers_go_up() -> Rule(fn(SignTurned, Instant, Past) -> Bool) {
 /// The next number is one above the count, so it is above all that was told.
 fn no_number_told_is_above_the_count() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    bag.all(tazuna.history(own.shared, topics.signs()), satisfying: fn(told) {
+    bag.all(tazuna.sent(own.shared, topics.signs()), satisfying: fn(told) {
       case table.get(data.turns, told.message.branch) {
         Ok(last) -> told.message.number <= last
         Error(Nil) -> False

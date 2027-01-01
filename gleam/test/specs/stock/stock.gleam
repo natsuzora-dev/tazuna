@@ -199,7 +199,7 @@ fn left_is_what_came_less_what_went() -> Rule(fn(Data, OwnPast(Event)) -> Bool) 
 
 fn what_is_told_adds_up() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(_data, own: OwnPast(Event)) {
-    let told = tazuna.history(own.shared, topics.reservations())
+    let told = tazuna.sent(own.shared, topics.reservations())
     bag.all(own.events, satisfying: fn(event) {
       case event.message {
         OrderTaken(order:, lines:) ->

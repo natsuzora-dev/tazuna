@@ -266,6 +266,7 @@ def bi : {ins : List Ty} → {fns : List Arg} → {out : Ty} →
   | _, _, _, .durationHours, a, _ => .n (a.1.toInt * hour)
   | _, _, _, .durationDays, a, _ => .n (a.1.toInt * day)
   | _, _, _, .durationAdd, a, _ => .n (a.1.toInt + a.2.1.toInt)
+  | _, _, _, .durationDivide, a, _ => .n (Gleam.div a.1.toInt a.2.1.toInt)
   | _, _, _, .dateFromEpochDay, a, _ => .n a.1.toInt
   | _, _, _, .dateAddDays, a, _ => .n (a.1.toInt + a.2.1.toInt)
   | _, _, _, .dateDaysBetween, a, _ => .n (a.2.1.toInt - a.1.toInt)

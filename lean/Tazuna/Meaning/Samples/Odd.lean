@@ -19,7 +19,7 @@ private def ms (n : Int) : Term ctx .duration := Term.op .durationMilliseconds (
 private def isEmpty {a : Ty} (b : Term ctx (.bag a)) : Term ctx .bool :=
   Term.same (Term.op (.bagSize a) (Term.args1 b)) (.int 0)
 private def someSent (past : Term ctx (.past topics)) (t : topics.One) : Term ctx .bool :=
-  Term.not (isEmpty (Term.history past t))
+  Term.not (isEmpty (Term.sent past t))
 
 private def asker : Party topics := { name := "asker", sends := [{ topic := go, promises := [] }], deadlines := [] }
 

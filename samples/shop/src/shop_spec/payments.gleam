@@ -142,7 +142,7 @@ fn every_order_is_charged_once() -> Rule(fn(Request, Instant, Past) -> Bool) {
     case request {
       Charge(order:, ..) ->
         !bag.any(
-          tazuna.history(past, payment_gateway.gateway_requests()),
+          tazuna.sent(past, payment_gateway.gateway_requests()),
           satisfying: fn(sent) { sent.message.order == order },
         )
       Refund(..) -> True
@@ -169,7 +169,7 @@ fn tell_others() -> Output(Data, Event) {
 fn no_confirmed_order_is_refunded() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(_data, past: OwnPast(Event)) {
     bag.all(
-      tazuna.history(past.shared, payment_gateway.gateway_requests()),
+      tazuna.sent(past.shared, payment_gateway.gateway_requests()),
       satisfying: fn(sent) {
         case sent.message {
           Refund(order:, ..) ->
@@ -194,7 +194,7 @@ fn a_cancelled_order_has_its_money_back_in_7_minutes() -> Deadline(
     },
     done: fn(cancelled: OrderMessage, past: OwnPast(Event)) {
       bag.all(
-        tazuna.history(past.shared, payment_gateway.gateway_replies()),
+        tazuna.sent(past.shared, payment_gateway.gateway_replies()),
         satisfying: fn(sent) {
           case sent.message {
             Charged(order:, amount:) if order == cancelled.order ->
@@ -214,7 +214,7 @@ fn every_charge_is_known() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
       orders_contract.was_sent(past.shared, Cancelled(order:))
     }
     bag.all(
-      tazuna.history(past.shared, payment_gateway.gateway_requests()),
+      tazuna.sent(past.shared, payment_gateway.gateway_requests()),
       satisfying: fn(sent) {
         case sent.message, table.get(data.payments, sent.message.order) {
           Charge(order:, amount:), Ok(payment) ->
@@ -244,13 +244,13 @@ fn no_charge_is_asked_long_after_a_cancellation() -> Rule(
 ) {
   tazuna.rule(fn(_data, past: OwnPast(Event)) {
     bag.all(
-      tazuna.history(past.shared, payment_gateway.gateway_requests()),
+      tazuna.sent(past.shared, payment_gateway.gateway_requests()),
       satisfying: fn(asked) {
         case asked.message {
           Charge(order:, ..) -> {
             let a_minute_before = instant.add(asked.at, duration.minutes(-1))
             !bag.any(
-              tazuna.history(past.shared, orders_contract.order_messages()),
+              tazuna.sent(past.shared, orders_contract.order_messages()),
               satisfying: fn(sent) {
                 sent.message == Cancelled(order:)
                 && instant.is_before(sent.at, a_minute_before)

@@ -48,7 +48,7 @@ fn only_what_was_asked_is_answered() -> Rule(fn(Reply, Instant, Past) -> Bool) {
 
 fn no_order_is_answered_twice() -> Rule(fn(Reply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: Reply, _sent_at, past) {
-    !bag.any(tazuna.history(past, gateway_replies()), satisfying: fn(sent) {
+    !bag.any(tazuna.sent(past, gateway_replies()), satisfying: fn(sent) {
       sent.message.order == reply.order
     })
   })
@@ -71,13 +71,13 @@ fn every_charge_is_answered_in_5_minutes() -> Deadline(Past) {
 }
 
 pub fn was_asked(past: Past, request: Request) -> Bool {
-  bag.any(tazuna.history(past, gateway_requests()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, gateway_requests()), satisfying: fn(sent) {
     sent.message == request
   })
 }
 
 pub fn has_replied(past: Past, reply: Reply) -> Bool {
-  bag.any(tazuna.history(past, gateway_replies()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, gateway_replies()), satisfying: fn(sent) {
     sent.message == reply
   })
 }

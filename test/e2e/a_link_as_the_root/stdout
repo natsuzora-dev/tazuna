@@ -6,4 +6,4 @@
 {"kind":"Rule.holds","rule":"todo.late_by.remind"}
 {"kind":"Rule.holds","rule":"todo.time_goes_on"}
 {"kind":"Explore.tried","service":"todo","model":"small","newRuns":18,"steps":322,"seen":["todo.on_command.add.Ok","todo.on_command.add.invalid","todo.on_command.complete.Ok","todo.on_command.complete.Error.NoSuchTask","todo.on_query.open_tasks","todo.events.Added","todo.events.Completed","todo.events.Reminded","todo.messages.mails.Mail","todo.on_timer.remind","todo.met.an_added_task_is_reminded_or_done_in_time"],"notSeen":[]}
-{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":[]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notSeen":[]}

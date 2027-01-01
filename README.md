@@ -15,9 +15,8 @@ You write the design in Gleam. This is the spec.
 
 **Do my rules always hold?**
 `prove` answers for each rule: it holds, it holds as long as some other rules do, or `prove` could not decide.
-`holds` means that no run breaks the rule: however long it is, however much data there is, and in whatever order messages arrive.
+`holds` means that no run breaks the rule, however long it is, as long as others do [what the spec counts on](docs/guarantees.md#ruleholds).
 A run is what happens from the start, one step after another.
-It holds as long as externals keep their promises and deadlines, and messages and timers come no later than the spec says.
 
 **If not, how does it break?**
 `explore` looks for a run that breaks the rule, and writes that run down.

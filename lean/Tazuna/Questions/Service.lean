@@ -295,7 +295,7 @@ def other (based : Based s around) (p : Peer ts) : List Question :=
 def ofOwn {ctx : List Ty} (st : Term ctx (StateTy ts s.data s.event)) :
     (after : Option ts.One) → Term ctx (.bag (.timed (ts.orEvents s.event after)))
   | none => Term.field 2 st
-  | some t => Term.history (State.past st) t
+  | some t => Term.sent (State.past st) t
 
 def ownDue {ctx : List Ty} (st : Term ctx (StateTy ts s.data s.event)) (now : Term ctx .instant)
     (d : OwnDeadline ts s.event) : Term ctx .bool :=

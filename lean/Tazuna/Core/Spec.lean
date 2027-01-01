@@ -50,7 +50,7 @@ theorem bags_at : ∀ (ts : Topics) (t : ts.One),
 
 end Ty
 
-def Term.history {ctx : List Ty} {ts : Topics} (past : Term ctx (.past ts)) (t : ts.One) :
+def Term.sent {ctx : List Ty} {ts : Topics} (past : Term ctx (.past ts)) (t : ts.One) :
     Term ctx (.bag (.timed (ts.message t))) := Term.field t.1 past (Ty.bags_at ts t)
 
 @[inline] def Term.message {ctx : List Ty} {m : Ty} (x : Term ctx (.timed m)) : Term ctx m := Term.field 0 x

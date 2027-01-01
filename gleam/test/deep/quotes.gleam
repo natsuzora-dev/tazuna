@@ -64,7 +64,7 @@ pub fn small() -> tazuna.Model {
 fn only_what_was_asked() -> Rule(fn(Price, Instant, Past) -> Bool) {
   tazuna.rule(fn(price: Price, _at, past) {
     price.cents > 0
-    && bag.any(tazuna.history(past, wanted()), satisfying: fn(sent) {
+    && bag.any(tazuna.sent(past, wanted()), satisfying: fn(sent) {
       sent.message.quote == price.quote
     })
   })

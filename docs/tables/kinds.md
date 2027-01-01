@@ -46,7 +46,7 @@
 | `Illegal.hearsItself` | 1 | a place in the code | A service hears a topic that it sends on. | Do it in the step that sends, or later by a timer. |
 | `Illegal.nobodyHears` | 1 | a place in the code | Messages are sent on a topic, and no service and no external hears them. | Add the missing `on_message` to a service, or write in an external that it `receives` them. |
 | `Illegal.nobodySends` | 1 | a place in the code | A topic is heard, received by an external or waited for by a deadline, and no service and no external sends on it. What is said of its messages holds for none. | Add the missing `send` to a service, or write in an external that it `sends` them. Or take away what waits for them. |
-| `Illegal.unheard` | 1 | a place in the code | A rule asks what was heard on a topic that the service has no `on_message` for. | Add the input, or ask `history`. |
+| `Illegal.unheard` | 1 | a place in the code | A rule asks what was heard on a topic that the service has no `on_message` for. | Add the input, or ask `sent`. |
 | `Illegal.otherEvent` | 1 | a place in the code | An own deadline after `own_events` takes them for events of another type than those of its service. | Take the type of the service's events, or let the deadline be after a topic. |
 | `Illegal.noDelay` | 1 | a place in the code | A message has to be heard in the instant it is sent. Two services that answer each other would stop the clock. | Give `late_by` a duration above zero. |
 | `Illegal.minimum` | 1 | a place in the code | A number is below the least that it can be. | Write the number that `message` names, or more. |
@@ -103,14 +103,8 @@
 | `noMessageFound` | states in which a message of the external is due, and none was found that keeps its promises. Each id is a text |
 | `noMessageFound.state` | what the external sees: the time, and all that was sent |
 | `noMessageFound.state.now` | the time, in milliseconds as all times are |
-| `noMessageFound.state.sent` | every message sent so far, by topic |
-| `noMessageFound.state.sent.id` | what the other fields call this message |
-| `noMessageFound.state.sent.at` | when it was sent |
-| `noMessageFound.state.sent.value` | the message |
-| `noMessageFound.state.sent.heard` | whether it has reached the service; only for a topic that the service hears |
-| `noMessageFound.due` | what is due now by this deadline |
-| `noMessageFound.due.of` | the `id` of the message or the event, or the key of the row, that this is about |
-| `noMessageFound.due.by` | the last instant at which it was in time |
+| `noMessageFound.state.sent` | every message sent so far, by topic. It has the fields of [`brokenFrom.state.sent`](#ruleundecided) |
+| `noMessageFound.due` | what is due now by this deadline. It has the fields of [`brokenFrom.late`](#ruleundecided) |
 | `gaveUp` | steps of which tazuna found out nothing |
 | `gaveUp.input` | the kind of step that was asked about |
 | `gaveUp.why` | the limit that was reached |
@@ -122,29 +116,7 @@
 | --- | --- |
 | `rule` | the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. `can_keep.<deadline>`: the external can meet this deadline and keep its promises |
 | `trace` | the file with the run |
-| `lastStep` | the step that breaks the rule |
-| `lastStep.state` | all that the service has before the step |
-| `lastStep.state.now` | the time, in milliseconds as all times are |
-| `lastStep.state.data` | the data of the service |
-| `lastStep.state.sent` | every message sent so far, by topic |
-| `lastStep.state.sent.id` | what the other fields call this message |
-| `lastStep.state.sent.at` | when it was sent |
-| `lastStep.state.sent.value` | the message |
-| `lastStep.state.sent.heard` | whether it has reached the service; only for a topic that the service hears |
-| `lastStep.state.events` | every event of the service so far |
-| `lastStep.state.events.id` | what the other fields call this event |
-| `lastStep.state.events.at` | when it happened |
-| `lastStep.state.events.value` | the event |
-| `lastStep.input` | the one thing that happens, as a line of a trace |
-| `lastStep.outputs` | what the service does then, as lines of a trace; not there where time goes by or another sends |
-| `lastStep.dataAfter` | the data after the step |
-| `lastStep.late` | for a deadline or a timer, what was not done in time |
-| `lastStep.late.of` | the `id` of the message or the event, or the key of the row, that this is about |
-| `lastStep.late.by` | the last instant at which it was in time |
-| `lastStep.waitingFor` | where the clock breaks a deadline, what may still come in time; not there where nothing may |
-| `lastStep.waitingFor.rule` | the name of what says how long it may take |
-| `lastStep.waitingFor.of` | the `id` of the message or the event, or the key of the row, that this is about |
-| `lastStep.waitingFor.by` | the last instant for it; not there where there is no limit |
+| `lastStep` | the step that breaks the rule. It has the fields of [`brokenFrom`](#ruleundecided) |
 
 ## `External.assumed`
 
@@ -175,7 +147,7 @@
 | `directory` | where the files are |
 | `runs` | how many runs there are |
 | `inputs` | how many inputs they have in all |
-| `notTaken` | what happens in none of them, so a test that plays them says nothing of it. Some of it may be what never happens |
+| `notSeen` | what happens in none of them, so a test that plays them says nothing of it. Some of it may be what never happens |
 
 ## `Verify.passed`
 
@@ -197,7 +169,7 @@
 | `now` | the time before this line, in milliseconds |
 | `input` | what the line says |
 | `cause` | what differs: `outputs`, `notDue`, `late`, `notPossible` |
-| `onlyInSpec` | what the spec does here and the trace has not |
+| `onlyInSpec` | what the spec does here and the trace has not. `{"new":"task"}` in it is an id that `new_id` makes with this label, and that the trace has not named yet |
 | `onlyInTrace` | what the trace has here and the spec does not do |
 | `due` | when this row is due; not there where the timer has no such row |
 | `late` | what was not done in time |
@@ -215,10 +187,7 @@
 | `now` | the time before this line, in milliseconds |
 | `input` | what the line says |
 | `rules` | the names of the rules |
-| `late` | for a deadline or a timer, what was not done in time |
-| `late.rule` | the name of what says so |
-| `late.of` | the `id` of the message or the event, or the key of the row, that this is about |
-| `late.by` | the last instant at which it was in time |
+| `late` | for a deadline or a timer, what was not done in time. It has the fields of [`late`](#verifydiffers) |
 
 ## `Verify.malformed`
 

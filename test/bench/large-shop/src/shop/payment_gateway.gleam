@@ -122,7 +122,7 @@ pub fn external() -> tazuna.External {
 
 fn only_asked_charges() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: ChargeReply, _sent_at, past) {
-    bag.any(tazuna.history(past, charges()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, charges()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -130,7 +130,7 @@ fn only_asked_charges() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
 
 fn only_asked_voids() -> Rule(fn(VoidReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: VoidReply, _sent_at, past) {
-    bag.any(tazuna.history(past, voids()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, voids()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -138,7 +138,7 @@ fn only_asked_voids() -> Rule(fn(VoidReply, Instant, Past) -> Bool) {
 
 fn only_asked_refunds() -> Rule(fn(RefundReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: RefundReply, _sent_at, past) {
-    bag.any(tazuna.history(past, refunds()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, refunds()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -146,7 +146,7 @@ fn only_asked_refunds() -> Rule(fn(RefundReply, Instant, Past) -> Bool) {
 
 fn only_sent_evidence() -> Rule(fn(EvidenceReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: EvidenceReply, _sent_at, past) {
-    bag.any(tazuna.history(past, evidence()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, evidence()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })

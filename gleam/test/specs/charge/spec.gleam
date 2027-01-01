@@ -36,17 +36,16 @@ fn answers_in_five_minutes() -> Deadline(Past) {
     after: topics.card_orders(),
     by: fn(_asked, sent_at) { Some(instant.add(sent_at, duration.minutes(5))) },
     done: fn(asked, past) {
-      bag.any(
-        tazuna.history(past, topics.card_replies()),
-        satisfying: fn(answer) { answer.message.asked == asked },
-      )
+      bag.any(tazuna.sent(past, topics.card_replies()), satisfying: fn(answer) {
+        answer.message.asked == asked
+      })
     },
   )
 }
 
 fn only_what_was_asked() -> Rule(fn(CardReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: CardReply, _sent_at, past) {
-    bag.any(tazuna.history(past, topics.card_orders()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, topics.card_orders()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -54,7 +53,7 @@ fn only_what_was_asked() -> Rule(fn(CardReply, Instant, Past) -> Bool) {
 
 fn one_reply_for_an_order() -> Rule(fn(CardReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: CardReply, _sent_at, past) {
-    !bag.any(tazuna.history(past, topics.card_replies()), satisfying: fn(sent) {
+    !bag.any(tazuna.sent(past, topics.card_replies()), satisfying: fn(sent) {
       sent.message.asked == reply.asked
     })
   })

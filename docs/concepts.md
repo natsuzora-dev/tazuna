@@ -18,7 +18,7 @@ The language has 19 functions:
 | What an external hears and sends | `receives`, `sends` |
 | Give a new thing an id | `new_id` |
 | What must be true, or done in time | `rule`, `deadline` |
-| What has happened, for a rule to ask | `history`, `heard`, `own_events` |
+| What has happened, for a rule to ask | `sent`, `heard`, `own_events` |
 | How far `explore` looks | `model`, `limit` |
 
 Tables, bags, dates and times have modules of their own, such as `tazuna/table`.
@@ -83,7 +83,7 @@ Others never see an event.
 Put into a message only what its hearers need, and make the message from the event in `send`.
 
 A topic carries messages of one type.
-One service or external sends on it, and any number hear it.
+One service or external sends on it, and at least one must hear it.
 A service hears a topic in one `on_message`, and never a topic that it sends on itself.
 Topics and message types stand in a module that the services share.
 
@@ -93,6 +93,7 @@ A message arrives late, and in any order, across topics too.
 It may arrive more than once, and each arrival runs `events` again.
 `late_by: AtMost(...)` says that it arrives at least once, and no later than that after it was sent.
 `NoLimit` says that it may come after any time, or never.
+Then no deadline can rest on it, and `verify` cannot say that it never came. The same is true of a timer.
 
 So a service keeps in its data what tells a copy apart: an id, a number, or a status.
 For example, a library's mail service keeps the loans for which it already wrote a letter (made up).
@@ -110,6 +111,8 @@ In the todo, `apply` stores the time of the reminder with the task.
 
 No scheduler fires at the exact time, so a timer says how late it may be: `late_by`.
 With `NoLimit`, it may fire any time after it is due, or never.
+
+`duration.divide` makes a number of a length of time, such as the minutes of a ride to pay for.
 
 Dates have no time zone, and no calendar is built in beyond `tazuna/calendar`.
 A time zone or a list of holidays changes over the years, so let it come from outside, as a command or a message.
@@ -163,7 +166,6 @@ The todo's deadline needs "a task stays in the table until it is completed or re
 ## What others may rest on
 
 tazuna checks each service against the others' promises and deadlines, not their code.
-So a service may rest on a promise of another, but never on its `always` rules or its own deadlines.
 If your service counts on something from another, that other must promise it.
 Two services may rest on each other's promises.
 
@@ -262,6 +264,7 @@ Small numbers are a good start, as long as two things can differ.
 ## What Gleam a spec may use
 
 A spec is Gleam, but not all of Gleam.
+From Gleam's own library, most of `gleam/bool`, `gleam/int`, `gleam/option` and `gleam/result` can be used, and of `gleam/list` these: `all`, `any`, `append`, `contains`, `count`, `filter`, `filter_map`, `flat_map`, `flatten`, `length`, `map` and `reverse`.
 A function may not call itself, and a `Float` is not allowed: count cents or milliseconds in an `Int`.
 `check` prints a line for each such place and says what to write instead.
 

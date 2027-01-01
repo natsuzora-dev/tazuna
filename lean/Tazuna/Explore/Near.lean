@@ -20,7 +20,7 @@ private def asks (ts : Topics) : {ctx : List Ty} → {t : Ty} → Term ctx t →
   | _, _, .con _ _ args => asksAll ts args
   | _, _, .case (name := name) (cs := cs) of arms =>
     asks ts of ++ match arms with
-      -- `history` is a field of the past
+      -- `sent` is a field of the past
       | .cons (.var v) _ => if Ty.data name cs == .past ts then [place v] else []
       | arms => asksArms ts arms
   | _, _, .ite c a b => asks ts c ++ asks ts a ++ asks ts b

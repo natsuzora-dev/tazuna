@@ -12,7 +12,7 @@ fn renewed_within_a_minute() -> tazuna.Deadline(Past) {
       option.Some(instant.add(sent_at, duration.minutes(1)))
     },
     done: fn(renewal: Renewal, past) {
-      bag.any(tazuna.history(past, topics.renewals()), satisfying: fn(sent) {
+      bag.any(tazuna.sent(past, topics.renewals()), satisfying: fn(sent) {
         sent.message.lease == renewal.lease
         && sent.message.number > renewal.number
       })

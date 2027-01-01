@@ -23,7 +23,7 @@ fn devices() -> tazuna.External {
 
 fn numbers_go_up() -> Rule(fn(Renewal, Instant, Past) -> Bool) {
   tazuna.rule(fn(renewal: Renewal, _sent_at, past) {
-    bag.all(tazuna.history(past, topics.renewals()), satisfying: fn(earlier) {
+    bag.all(tazuna.sent(past, topics.renewals()), satisfying: fn(earlier) {
       earlier.message.lease != renewal.lease
       || earlier.message.number < renewal.number
     })

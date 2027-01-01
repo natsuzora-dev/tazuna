@@ -359,7 +359,7 @@ private theorem run_ofOwn {ctx : List Ty} {e : Env Run ctx} {st : Term ctx (Stat
       .bag ((v.about a).map (·.val))
   | none => run_field (k := 2) h rfl
   | some t => by
-      have : run (Term.history (State.past st) t) e = .bag ((v.sent.filter (·.topic == t)).map (·.toTimed.val)) :=
+      have : run (Term.sent (State.past st) t) e = .bag ((v.sent.filter (·.topic == t)).map (·.toTimed.val)) :=
         run_field (State.run_past h) (by simp)
       refine this.trans ?_
       exact congrArg Val.bag ((List.map_map (l := v.sent.filter (·.topic == t))

@@ -97,7 +97,7 @@ fn ask_charge() -> Output(Data, Event) {
 
 fn one_charge_for_an_order() -> Rule(fn(Charge, Instant, Past) -> Bool) {
   tazuna.rule(fn(asked: Charge, _sent_at, past) {
-    !bag.any(tazuna.history(past, topics.charges()), satisfying: fn(earlier) {
+    !bag.any(tazuna.sent(past, topics.charges()), satisfying: fn(earlier) {
       earlier.message.order == asked.order
     })
   })

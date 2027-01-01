@@ -41,7 +41,7 @@ pub fn small() -> tazuna.Model {
 fn numbers_go_up() -> Rule(fn(Seen, Instant, Past) -> Bool) {
   tazuna.rule(fn(seen: Seen, _at, past) {
     seen.number > 0
-    && bag.all(tazuna.history(past, sightings()), satisfying: fn(sent) {
+    && bag.all(tazuna.sent(past, sightings()), satisfying: fn(sent) {
       sent.message.parcel != seen.parcel || sent.message.number < seen.number
     })
   })

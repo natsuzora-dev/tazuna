@@ -96,18 +96,37 @@ pub fn path_too_long(path: String) -> String \{
 }
 "
 
+def cell (s : String) : String := s.replace "|" "\\|"
+
+/-- The fields of each kind. What a field holds is told once: a later field that holds the same links to the first. -/
+def fieldTables : List String := Id.run do
+  let mut out := []
+  let mut told : List (List (String × String) × String) := []
+  for k in Kinds.all do
+    if k matches .refused .. then continue
+    let name := (info k).name
+    let fields := (info k).fields.flatMap fun (p : Say.Part) => p.fields
+    out := out ++ ["", s!"## `{name}`", ""] ++
+      if fields.isEmpty then ["It has no fields but `kind`."] else ["| Field | What it says |", "| --- | --- |"]
+    let mut linked : Option String := none
+    for (field, about) in fields do
+      if linked.any fun l => field.startsWith (l ++ ".") then continue
+      let within := fields.filterMap fun (f, a) => (f.dropPrefix? (field ++ ".")).map (·.toString, a)
+      let mut about := about
+      if let some first := told.lookup within then
+        about := s!"{about}. It has the fields of {first}"
+        linked := some field
+      else if !within.isEmpty then
+        told := (within, s!"[`{field}`](#{(name.replace "." "").toLower})") :: told
+      out := out ++ [s!"| `{field}` | {cell about} |"]
+  return out
+
 def kindsTable : List String :=
-  let cell (s : String) : String := s.replace "|" "\\|"
   ["| Kind | Exit code | About | What it claims | What to do next |", "| --- | --- | --- | --- | --- |"] ++
   Kinds.all.map (fun k =>
     let i := info k
     s!"| `{i.name}` | {i.exit.code} | {i.about.name} | {cell i.claims} | {cell ("<br>".intercalate i.next)} |") ++
-  Kinds.all.flatMap fun k => match k with
-    | .refused .. => []
-    | k => ["", s!"## `{(info k).name}`", ""] ++
-      (if (info k).fields.isEmpty then ["It has no fields but `kind`."] else
-        ["| Field | What it says |", "| --- | --- |"] ++
-          (info k).fields.flatMap fun (p : Say.Part) => p.fields.map fun (name, about) => s!"| `{name}` | {cell about} |")
+  fieldTables
 
 def commandsTable : List String := ["```text"] ++ CommandLine.commands.map (·.usage) ++ ["```"]
 
@@ -118,7 +137,8 @@ def ticked (s : String) : List String :=
 may hold, and the file system. -/
 def elsewhere : List String :=
   ["late_by", "can_keep", "late_by.<timer>", "time_goes_on", "can_keep.<deadline>", "met.<deadline>", "always",
-   "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible", "made", "examples/generated", "gleam build"]
+   "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible", "made", "new_id",
+   "{\"new\":\"task\"}", "examples/generated", "gleam build"]
 
 def unknownNames : Kind → List String
   | .refused .. => []

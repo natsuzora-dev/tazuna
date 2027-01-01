@@ -93,7 +93,7 @@ pub fn small() -> tazuna.Model {
 
 fn only_what_was_asked() -> Rule(fn(Hold, Instant, Past) -> Bool) {
   tazuna.rule(fn(hold: Hold, _at, past) {
-    bag.any(tazuna.history(past, holds_wanted()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, holds_wanted()), satisfying: fn(sent) {
       sent.message.rental == hold.rental
     })
   })

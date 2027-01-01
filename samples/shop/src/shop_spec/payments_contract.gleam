@@ -27,7 +27,7 @@ pub fn only_what_was_due_is_taken() -> Rule(
 }
 
 pub fn was_sent(past: Past, message: PaymentMessage) -> Bool {
-  bag.any(tazuna.history(past, payment_messages()), satisfying: fn(sent) {
+  bag.any(tazuna.sent(past, payment_messages()), satisfying: fn(sent) {
     sent.message == message
   })
 }

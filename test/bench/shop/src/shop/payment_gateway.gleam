@@ -83,7 +83,7 @@ pub fn external() -> tazuna.External {
 
 fn only_asked_charges() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: ChargeReply, _sent_at, past) {
-    bag.any(tazuna.history(past, charges()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, charges()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -91,7 +91,7 @@ fn only_asked_charges() -> Rule(fn(ChargeReply, Instant, Past) -> Bool) {
 
 fn only_asked_refunds() -> Rule(fn(RefundReply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: RefundReply, _sent_at, past) {
-    bag.any(tazuna.history(past, refunds()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, refunds()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })
@@ -99,7 +99,7 @@ fn only_asked_refunds() -> Rule(fn(RefundReply, Instant, Past) -> Bool) {
 
 fn only_asked_scores() -> Rule(fn(RiskScore, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: RiskScore, _sent_at, past) {
-    bag.any(tazuna.history(past, risk_questions()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, risk_questions()), satisfying: fn(sent) {
       sent.message == reply.asked
     })
   })

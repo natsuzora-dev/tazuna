@@ -458,7 +458,7 @@ fn send_bills() -> Output(Data, Event) {
 }
 
 fn said(past: Past, on: Topic(Told), told: Told) -> Bool {
-  bag.any(tazuna.history(past, on), fn(earlier) { earlier.message == told })
+  bag.any(tazuna.sent(past, on), fn(earlier) { earlier.message == told })
 }
 
 fn told_before() -> Rule(fn(Told, Instant, Past) -> Bool) {
@@ -469,7 +469,7 @@ fn told_before() -> Rule(fn(Told, Instant, Past) -> Bool) {
 
 fn not_early() -> Rule(fn(Told, Instant, Past) -> Bool) {
   tazuna.rule(fn(told: Told, at: Instant, past) {
-    bag.all(tazuna.history(past, answers()), fn(earlier) {
+    bag.all(tazuna.sent(past, answers()), fn(earlier) {
       instant.is_before(earlier.at, at) || earlier.message.n == told.n
     })
   })
@@ -489,7 +489,7 @@ fn low_is_not_below() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
 
 fn all_is_as_told() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    let sent = bag.size(tazuna.history(own.shared, orders()))
+    let sent = bag.size(tazuna.sent(own.shared, orders()))
     let heard = bag.size(tazuna.heard(own, orders()))
     let answered = bag.size(tazuna.heard(own, answers()))
     let moved =

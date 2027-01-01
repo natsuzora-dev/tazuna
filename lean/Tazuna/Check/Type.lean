@@ -149,7 +149,7 @@ def keyRefusal (key : String) : Refusal :=
     being alike, so no row could be found by one. Use an id for the key, or a custom type or a tuple without them."⟩
 
 def isPart (n : Name) : Bool := n.module == "tazuna" && ["Topic", "Rule", "Deadline", "Input", "Output", "Service",
-  "External", "Spec", "Taken", "Promised", "Model", "CollectionLimit"].contains n.name
+  "External", "Spec", "ExternalInput", "ExternalOutput", "Model", "CollectionLimit"].contains n.name
 
 mutual
 

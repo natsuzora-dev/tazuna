@@ -220,7 +220,7 @@ gleam run -m tazuna -- generate todo_spec --model small
 ```
 
 ```json
-{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":[]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notSeen":[]}
 ```
 
 `web/replay.mjs` gives the inputs of each run to the program and writes what the program did to `traces/`, one trace for each run.

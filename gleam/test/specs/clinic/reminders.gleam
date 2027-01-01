@@ -100,7 +100,7 @@ fn send_texts() -> Output(Data, Event) {
 
 fn only_for_a_missed_appointment() -> Rule(fn(Text, Instant, Past) -> Bool) {
   tazuna.rule(fn(text: Text, _sent_at, past) {
-    bag.any(tazuna.history(past, topics.news()), satisfying: fn(sent) {
+    bag.any(tazuna.sent(past, topics.news()), satisfying: fn(sent) {
       sent.message == topics.Missed(text.appointment, text.patient, text.doctor)
     })
   })
@@ -108,7 +108,7 @@ fn only_for_a_missed_appointment() -> Rule(fn(Text, Instant, Past) -> Bool) {
 
 fn one_text_for_an_appointment() -> Rule(fn(Text, Instant, Past) -> Bool) {
   tazuna.rule(fn(text: Text, _sent_at, past) {
-    !bag.any(tazuna.history(past, topics.texts()), satisfying: fn(earlier) {
+    !bag.any(tazuna.sent(past, topics.texts()), satisfying: fn(earlier) {
       earlier.message.appointment == text.appointment
     })
   })
@@ -118,7 +118,7 @@ fn an_appointment_with_a_text_was_seen() -> Rule(
   fn(Data, OwnPast(Event)) -> Bool,
 ) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    bag.all(tazuna.history(own.shared, topics.texts()), satisfying: fn(text) {
+    bag.all(tazuna.sent(own.shared, topics.texts()), satisfying: fn(text) {
       table.get(data.seen, text.message.appointment) == Ok(Nil)
     })
   })

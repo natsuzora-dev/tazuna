@@ -36,6 +36,7 @@ private def inCore : List (String × String × InCore) :=
    ("tazuna/duration", "milliseconds", one .durationMilliseconds), ("tazuna/duration", "seconds", one .durationSeconds),
    ("tazuna/duration", "minutes", one .durationMinutes), ("tazuna/duration", "hours", one .durationHours),
    ("tazuna/duration", "days", one .durationDays), ("tazuna/duration", "add", one .durationAdd),
+   ("tazuna/duration", "divide", one .durationDivide),
    ("tazuna/date", "from_epoch_day", one .dateFromEpochDay), ("tazuna/date", "add_days", one .dateAddDays),
    ("tazuna/date", "days_between", one .dateDaysBetween),
    ("gleam/list", "length", list fun a => ⟨.listLength a⟩), ("gleam/list", "contains", list fun a => ⟨.listContains a⟩),
@@ -229,7 +230,7 @@ private def language : List (String × Builtin) :=
           | _ => .topic <$> topicOf at_ after
         return .data (.named at_ none (.deadline { after, due := ← by_.toBody at_ bys, done := ← done.toBody at_ dones }))
       | _, _ => B.bug at_ "a deadline is wanted"),
-   ("history", function fun _ _ at_ args => do
+   ("sent", function fun _ _ at_ args => do
       match args with
       | [past, topic] => return .code (← bagOf at_ (← topicOf at_ topic) (← past.toCode at_))
       | _ => B.bug at_ "a past and a topic are wanted"),

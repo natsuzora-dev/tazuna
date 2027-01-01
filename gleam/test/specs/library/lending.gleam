@@ -204,7 +204,7 @@ fn once_for_each_loan() -> Rule(fn(News, Instant, Past) -> Bool) {
 }
 
 fn was_lent(past: Past, loan: Id) -> Bool {
-  bag.any(tazuna.history(past, topics.news()), satisfying: fn(earlier) {
+  bag.any(tazuna.sent(past, topics.news()), satisfying: fn(earlier) {
     is_lent(earlier.message) && earlier.message.loan == loan
   })
 }
@@ -217,7 +217,7 @@ fn is_lent(message: News) -> Bool {
 }
 
 fn is_over(lent: News, past: Past) -> Bool {
-  bag.any(tazuna.history(past, topics.news()), satisfying: fn(later) {
+  bag.any(tazuna.sent(past, topics.news()), satisfying: fn(later) {
     !is_lent(later.message) && later.message.loan == lent.loan
   })
 }
@@ -253,7 +253,7 @@ fn found_overdue_means_told() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
 /// So its timer still runs, and early enough for the deadline.
 fn a_loan_told_and_not_over_is_out() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
   tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
-    bag.all(tazuna.history(own.shared, topics.news()), satisfying: fn(told) {
+    bag.all(tazuna.sent(own.shared, topics.news()), satisfying: fn(told) {
       case told.message {
         topics.BookLent(loan:, book:, ..) ->
           is_over(told.message, own.shared)
@@ -297,7 +297,7 @@ fn overdue_within_a_day_unless_returned() -> Deadline(Past) {
 }
 
 fn was_said(past: Past, topic: Topic(message), message: message) -> Bool {
-  bag.any(tazuna.history(past, topic), satisfying: fn(said) {
+  bag.any(tazuna.sent(past, topic), satisfying: fn(said) {
     said.message == message
   })
 }

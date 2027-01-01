@@ -46,7 +46,7 @@ pub fn small() -> tazuna.Model {
 
 fn each_votes_once() -> Rule(fn(Vote, Instant, Past) -> Bool) {
   tazuna.rule(fn(vote: Vote, _at, past) {
-    bag.all(tazuna.history(past, votes()), satisfying: fn(sent) {
+    bag.all(tazuna.sent(past, votes()), satisfying: fn(sent) {
       sent.message.voter != vote.voter
     })
   })

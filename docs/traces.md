@@ -1,6 +1,7 @@
 # Traces
 
 This page is for whoever writes a recorder: the part of your program, or of its tests, that writes down what the program did.
+It also shows a [player](#a-player), which gives your program the inputs of a run.
 `verify` compares what it wrote with the spec.
 The spec language is on the [concepts](concepts.md) page.
 
@@ -146,13 +147,69 @@ A passing trace speaks of your program only if the trace is true.
 - `clock` lines say how much time went by.
 - The run starts from the start state of the spec, and no data is lost on the way.
 
-## Examples of recorders
+## A player
 
-[`replay.mjs` of the todo](../samples/todo/web/replay.mjs) is a small one.
-It gives the inputs of a trace to the program and writes what the program did.
-The [shop](../samples/shop/web/README.md) has one too.
+A player gives the inputs of a run that tazuna wrote to your program, while your recorder writes down what the program does.
+`verify` then compares the new trace with the spec.
 
-The inputs for such a test come from `explore`, which writes them to `examples/generated/`, and from `generate`, which writes them to `examples/generated_runs/<service>/`.
+Give your program the runs of both commands:
+
+- `explore` writes one for each thing that can happen, to `examples/generated/`.
+- `generate` writes long ones, to `examples/generated_runs/<service>/`.
+
+This is the player of the [todo sample](../samples/todo/README.md).
+It takes the lines of one run and returns the lines of the new trace.
+`createTodo` makes the program, which calls `record` with each `out` line, and with a `timer` line when it sends a reminder.
+
+```js
+function replay([header, ...lines]) {
+  const trace = [header];
+  let now = 0;
+  const todo = createTodo({ now: () => now, record: (line) => trace.push(line) });
+  // For each id that the spec made, the one that the program made.
+  const ids = new Map();
+  const own = (id) => (id.made ? { made: ids.get(id.made) } : id);
+  let lastAdded;
+  for (const line of lines) {
+    if (line.in === "clock") {
+      trace.push(line);
+      now += line.advance;
+      todo.sendDueReminders();
+    } else if (line.in === "command" && line.name === "add") {
+      trace.push(line);
+      lastAdded = todo.add(line.id, line.payload);
+    } else if (line.in === "command" && line.name === "complete") {
+      const task = own(line.payload);
+      trace.push({ ...line, payload: task });
+      todo.complete(line.id, task.made ?? task);
+    } else if (line.in === "timer" && trace.some((each) => each.in === "timer" && each.key.made === own(line.key).made)) {
+      // The program sent this reminder by itself when its time came.
+    } else if (line.in) {
+      throw new Error(`Not done: ${JSON.stringify(line)}`);
+    } else if (line.value?.Added) {
+      ids.set(line.value.Added.task.made, lastAdded);
+    }
+  }
+  return trace;
+}
+```
+
+**Give every input, and stop at one that the player does not know.**
+Say that the player passes over `timer` lines in silence, and that the program never sends a reminder.
+If `late_by` of that timer is `NoLimit`, every trace still passes.
+So at a `timer` line, let the program do what is due, or make sure that it has done so.
+
+**Keep a table of ids.**
+`{"made":"task1"}` in an input is an id that the service made earlier in the run, and your program made another one for it.
+The `out` lines of the run show where the service made it: here, in `Added`.
+Give your program its own id, and write that one in the new trace.
+Look for such an id wherever an input has an `Id`: all ids are of one type, so a run may have the id of a task where you expect that of a user.
+
+**Keep a made id and a plain one apart.**
+`{"made":"task1"}` and `"task1"` are two ids, and one run may have both.
+So let your program make ids that no plain id of a run is equal to, such as `task-1` here.
+
+The [shop](../samples/shop/web/README.md) has a player for three services.
 
 ## Traces written by hand
 
