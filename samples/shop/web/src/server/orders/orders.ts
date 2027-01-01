@@ -25,9 +25,9 @@ export const TIME_TO_PAY_MS = 15 * 60_000;
 const openStatuses: readonly OrderStatus[] = ["awaiting_stock", "awaiting_payment"];
 
 const moves = {
-  requestPayment: { from: ["awaiting_stock"], to: "awaiting_payment" },
-  confirm: { from: ["awaiting_payment"], to: "confirmed" },
-} as const satisfies Record<string, { from: readonly OrderStatus[]; to: OrderState["status"] }>;
+  requestPayment: { from: "awaiting_stock", to: "awaiting_payment" },
+  confirm: { from: "awaiting_payment", to: "confirmed" },
+} as const satisfies Record<string, { from: OrderStatus; to: OrderState["status"] }>;
 
 /** A mail the provider writes from one of its templates, which hold the wording, and the values it fills in. */
 export interface Mail {
@@ -66,10 +66,10 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
   }
 
   const move = (tx: Tx, order: OrderRow, name: keyof typeof moves) =>
-    update(tx, order, moves[name].from, { status: moves[name].to, cancelReason: null });
+    update(tx, order, [moves[name].from], { status: moves[name].to, cancelReason: null });
 
-  function cancel(tx: Tx, order: OrderRow, reason: CancelReason) {
-    if (!update(tx, order, openStatuses, { status: "cancelled", cancelReason: reason })) return false;
+  function cancel(tx: Tx, order: OrderRow, reason: CancelReason, from = openStatuses) {
+    if (!update(tx, order, from, { status: "cancelled", cancelReason: reason })) return false;
     emit(tx, { type: "order.cancelled", payload: { orderId: order.id, reason } });
     return true;
   }
@@ -82,10 +82,10 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
   const mailCancelled = (order: OrderRow) => mail(order, "order_cancelled");
 
-  function cancelFor(orderId: string, reason: CancelReason) {
+  function cancelFor(orderId: string, reason: CancelReason, from: OrderStatus) {
     const cancelled = db.transaction((tx) => {
       const order = find(tx, orderId);
-      return order && cancel(tx, order, reason) ? order : undefined;
+      return order && cancel(tx, order, reason, [from]) ? order : undefined;
     });
     if (cancelled) mailCancelled(cancelled);
   }
@@ -138,7 +138,10 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
         tx.insert(orderLines)
           .values(numbered.map((line) => ({ orderId: order.id, ...line })))
           .run();
-        emit(tx, { type: "order.placed", payload: { orderId: order.id, email, lines, total: order.totalCents } });
+        emit(tx, {
+          type: "order.placed",
+          payload: { orderId: order.id, email, lines, total: order.totalCents, payBy: order.payBy },
+        });
         return { ok: true, order: view(order, numbered) } as const;
       });
     },
@@ -175,19 +178,19 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       });
     },
 
-    stockUnavailable: (orderId: string) => cancelFor(orderId, "out_of_stock"),
+    stockUnavailable: (orderId: string) => cancelFor(orderId, "out_of_stock", "awaiting_stock"),
 
     paymentCaptured(orderId: string) {
       const confirmed = db.transaction((tx) => {
         const order = find(tx, orderId);
         if (!order || !move(tx, order, "confirm")) return undefined;
-        emit(tx, { type: "order.confirmed", payload: { orderId } });
+        emit(tx, { type: "order.confirmed", payload: { orderId, paid: order.totalCents } });
         return order;
       });
       if (confirmed) mail(confirmed, "order_confirmed");
     },
 
-    paymentFailed: (orderId: string) => cancelFor(orderId, "payment_failed"),
+    paymentFailed: (orderId: string) => cancelFor(orderId, "payment_failed", "awaiting_payment"),
 
     expiredOrders(): string[] {
       return db

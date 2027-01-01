@@ -107,8 +107,7 @@ test("a payment the gateway takes after the customer cancels is refunded", async
   await expect(status(page)).toHaveText("Waiting for payment");
   await page.getByRole("button", { name: "Cancel order" }).click();
   await expect(status(page)).toHaveText("Cancelled because you cancelled it");
-  await request.post("/__test/paygate/settle", { data: { outcome: "approve" } });
-  await expect(await paymentOf(page, orderId)).toHaveText("$12.00 Refunding");
+  await expect(await paymentOf(page, orderId)).toHaveText("$12.00 Charging, then refund");
   await request.post("/__test/paygate/settle", { data: { outcome: "approve" } });
   await page.getByRole("button", { name: "Find" }).click();
   await expect(page.getByRole("form", { name: "Find a payment" }).getByRole("status")).toHaveText("$12.00 Refunded");

@@ -28,7 +28,7 @@ export function signIns(app: { request(path: string, init: RequestInit): Respons
 export function testShop(only: readonly ServiceName[] = serviceNames) {
   const clock = new ManualClock(Date.UTC(2026, 0, 1));
   const mailer = new LoggingMailer(() => {});
-  const paygate = new SimulatedPaygate((event) => webhook(event).then(() => {}));
+  const paygate = new SimulatedPaygate(clock, (event) => webhook(event).then(() => {}));
   const services = createServices({ clock, mailer, gateway: paygate, webhookSecret });
   const shop = createShop({
     services: serviceNames.filter((name) => only.includes(name)).map((name) => services[name]),

@@ -1,3 +1,0 @@
-{"format":1,"service":"orders"}
-{"caller":{"Customer":{}},"id":"1","in":"request","name":"place_order","payload":{"NewOrder":{"email":"a","lines":[{"Line":{"quantity":14,"sku":"a"}},{"Line":{"quantity":15,"sku":"a"}}]}}}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["each_quantity_is_1_to_10"],"to":"1"}

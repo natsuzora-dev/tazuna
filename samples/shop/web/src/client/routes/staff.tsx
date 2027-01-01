@@ -142,11 +142,11 @@ function Restock() {
 
 const paymentLabels = {
   charging: "Charging",
+  unwanted: "Charging, then refund",
   captured: "Captured",
   declined: "Declined",
-  refunding: "Refunding",
   refunded: "Refunded",
-  refund_refused: "Refund refused: refund by hand",
+  skipped: "Never charged",
 } as const;
 
 function PaymentLookup() {
@@ -164,7 +164,8 @@ function PaymentLookup() {
       result={
         lookup.data && (
           <span className="flex flex-wrap items-center gap-2">
-            {money(lookup.data.amount)} <Badge variant="outline">{paymentLabels[lookup.data.status]}</Badge>
+            {lookup.data.amount !== null && money(lookup.data.amount)}{" "}
+            <Badge variant="outline">{paymentLabels[lookup.data.status]}</Badge>
           </span>
         )
       }

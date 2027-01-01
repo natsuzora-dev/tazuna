@@ -7,9 +7,15 @@ export const stock = sqliteTable("stock", { sku: text().primaryKey(), onHand: in
   check("stock_on_hand", sql`${t.onHand} >= 0`),
 ]);
 
+export const reservationStatuses = ["held", "closed"] as const;
+
+/**
+ * A closed order keeps its row: its events may be delivered twice and in any order, and `order.placed` must not hold
+ * units for it again.
+ */
 export const reservations = sqliteTable("reservations", {
   orderId: text().primaryKey(),
-  reservedAt: integer().notNull(),
+  status: text({ enum: reservationStatuses }).notNull(),
 });
 
 export const reservationLines = sqliteTable(

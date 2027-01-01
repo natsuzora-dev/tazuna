@@ -1,0 +1,11 @@
+--- a/web/src/server/inventory/inventory.ts
++++ b/web/src/server/inventory/inventory.ts
+@@ -91,7 +91,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
+         );
+         const available = [...wanted].every(([sku, units]) => {
+           const have = onHand.get(sku);
+-          return have !== undefined && units <= have;
++          return have !== undefined && units < have;
+         });
+         if (!available) {
+           close(tx, orderId);

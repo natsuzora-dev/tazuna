@@ -9,8 +9,7 @@ export function paymentsRoutes(payments: Payments, webhookSecret: string) {
     .get("/payments/:orderId", requireRole("staff"), (c) => {
       const payment = payments.get(c.req.param("orderId"));
       if (!payment) return problem(c, 404, "payment_not_found", "No payment for this order");
-      const { amountCents, status, transactionId } = payment;
-      return c.json({ amount: amountCents, status, transactionId }, 200);
+      return c.json({ amount: payment.amountCents, status: payment.status }, 200);
     })
     .post(webhookPath, async (c) => {
       const body = await c.req.text();
@@ -19,8 +18,10 @@ export function paymentsRoutes(payments: Payments, webhookSecret: string) {
       }
       const event = webhookEvent.safeParse(JSON.parse(body));
       if (!event.success) return problem(c, 400, "validation_failed", "Unknown webhook event");
-      const report = payments.gatewayReported(event.data);
-      if (!report.ok) return problem(c, 404, report.error, "Unknown reference");
+      const { type, orderId, amount } = event.data;
+      if (!payments.get(orderId)) return problem(c, 404, "payment_not_found", "No payment for this order");
+      if (type === "charge.succeeded") payments.chargeSucceeded(orderId, amount);
+      else payments.chargeFailed(orderId);
       return c.json({ received: true }, 200);
     });
 }

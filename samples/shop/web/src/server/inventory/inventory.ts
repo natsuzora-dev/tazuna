@@ -13,7 +13,10 @@ export interface Line {
 export type InventoryEvent =
   | { type: "stock.restocked"; payload: { sku: string; units: number } }
   | { type: "stock.reserved"; payload: { orderId: string; lines: Line[] } }
-  | { type: "stock.reservation_failed"; payload: { orderId: string } };
+  | { type: "stock.reservation_failed"; payload: { orderId: string } }
+  | { type: "stock.sold"; payload: { orderId: string } }
+  | { type: "stock.released"; payload: { orderId: string; lines: Line[] } }
+  | { type: "stock.order_skipped"; payload: { orderId: string } };
 
 export function openInventoryDb(file = ":memory:") {
   return openDatabase(file, schema, `${import.meta.dirname}/migrations`);
@@ -48,8 +51,15 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
       .orderBy(asc(reservationLines.position))
       .all();
 
-  const isReserved = (tx: Tx, orderId: string) =>
-    tx.select().from(reservations).where(eq(reservations.orderId, orderId)).get() !== undefined;
+  const statusOf = (tx: Tx, orderId: string) =>
+    tx.select().from(reservations).where(eq(reservations.orderId, orderId)).get()?.status;
+
+  const close = (tx: Tx, orderId: string) =>
+    tx
+      .insert(reservations)
+      .values({ orderId, status: "closed" })
+      .onConflictDoUpdate({ target: reservations.orderId, set: { status: "closed" } })
+      .run();
 
   return {
     onHand: (sku: string) => db.select().from(stock).where(eq(stock.sku, sku)).get()?.onHand ?? 0,
@@ -69,7 +79,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
 
     reserve(orderId: string, lines: Line[]) {
       db.transaction((tx) => {
-        if (isReserved(tx, orderId) || lines.some((line) => line.quantity <= 0)) return;
+        if (statusOf(tx, orderId)) return;
         const wanted = unitsBySku(lines);
         const onHand = new Map(
           tx
@@ -84,11 +94,12 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
           return have !== undefined && units <= have;
         });
         if (!available) {
+          close(tx, orderId);
           emit(tx, { type: "stock.reservation_failed", payload: { orderId } });
           return;
         }
         moveShelf(tx, lines, "take off");
-        tx.insert(reservations).values({ orderId, reservedAt: clock.now() }).run();
+        tx.insert(reservations).values({ orderId, status: "held" }).run();
         if (lines.length > 0) {
           tx.insert(reservationLines)
             .values(lines.map((line, position) => ({ orderId, position, ...line })))
@@ -100,14 +111,26 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
 
     release(orderId: string) {
       db.transaction((tx) => {
-        if (!isReserved(tx, orderId)) return;
-        moveShelf(tx, reservedLines(tx, orderId), "put back");
-        tx.delete(reservations).where(eq(reservations.orderId, orderId)).run();
+        const status = statusOf(tx, orderId);
+        if (status === "closed") return;
+        close(tx, orderId);
+        if (status === "held") {
+          const lines = reservedLines(tx, orderId);
+          moveShelf(tx, lines, "put back");
+          emit(tx, { type: "stock.released", payload: { orderId, lines } });
+        } else {
+          emit(tx, { type: "stock.order_skipped", payload: { orderId } });
+        }
       });
     },
 
     sell(orderId: string) {
-      db.delete(reservations).where(eq(reservations.orderId, orderId)).run();
+      db.transaction((tx) => {
+        const status = statusOf(tx, orderId);
+        if (status === "closed") return;
+        close(tx, orderId);
+        emit(tx, { type: status === "held" ? "stock.sold" : "stock.order_skipped", payload: { orderId } });
+      });
     },
   };
 }

@@ -1,7 +1,7 @@
-# The shop's web implementation
+# The shop's program
 
-This is the shop of `../spec` as a team would build it: a React app in the browser, and one Node server that runs the three services and serves the app.
-It shows how to turn an app's runs into traces that `verify` can judge.
+This is the shop of `../src` as a team would build it: a React app in the browser, and one Node server with the three services.
+It shows how to write down what your program does, so that `verify` can compare it with the spec.
 Only the directory `tazuna/` knows the spec, and the app never imports it.
 
 ## Run the shop
@@ -13,64 +13,60 @@ npm start
 ```
 
 The server listens on http://localhost:3000 and keeps its databases in `data/`.
-For development, run `npm run dev:api` and `npm run dev` side by side, so that Vite serves the app on port 5173 and passes `/api` to the server.
+For development, run `npm run dev:api` and `npm run dev` side by side.
 `npm test` runs the services' tests.
 
-## First, know the boundary
+Anyone can sign in as customer or staff, the gateway takes every charge, and mails are only logged: see `src/server/fakes/` and `src/server/platform/session.ts`.
 
-A recorder writes what crosses a service's boundary.
-So first list how inputs reach each service and how its outputs leave it.
+## How the services talk
 
-In this app:
+- Each service is a module in `src/server/` with a database, routes and an outbox of its own. An outbox is a table of events to be sent, written in the same transaction as the change.
+- `src/server/platform/relay.ts` delivers the events to the other services, each at least once. So a service must expect a message twice, and after later ones: inventory and payments keep the orders that are over.
+- Orders looks for unpaid orders every 5 seconds. The spec allows a minute.
+- The gateway answers a charge by a signed webhook.
 
-- Each service is a module below `src/server/`, with its own SQLite database, its own routes below `/api/<service>` and its own outbox, which is a table of events to be sent. No service reads another's tables or calls its code.
-- A service writes the events that it publishes to its outbox in the same transaction as the change. The relay, `src/server/platform/relay.ts`, delivers them to the subscribers, each at least once.
-- Orders cancels unpaid orders in a scheduled job. The scheduler in `src/server/main.ts` wakes every 5 seconds, well within the minute that the spec allows. Every service reads the time from a `Clock` handed to it, so tests move a `ManualClock` and do not wait.
-- Payments sends charges and refunds to the gateway, and learns each result from the gateway's signed webhook.
-- `src/server/fakes/` has a gateway that approves every charge in `npm start`, and a mailer that logs.
-- Sign-in is a stand-in, where anyone can sign in as customer or staff. A real shop replaces `src/server/platform/session.ts` with its identity provider and keeps the `requireRole` checks.
+## What is written down
 
-## Then map it to the spec's names
+`tazuna/recorder.ts` wraps a service, and writes a [trace](../../../docs/traces.md) of it:
 
-`tazuna/mapping.ts` says which route is which command or query, which published event is which event of the spec, and which webhook answers which request.
+| | In the trace |
+| --- | --- |
+| A request | a `command` or `query` line, and its response |
+| A message of another service | a `sent` line when it is sent, and an `arrival` line when it gets here |
+| A message that comes twice | a second `arrival` line with the same id |
+| A message that never comes | `sent` without `arrival`. Once it is later than the spec allows, `verify` says so |
+| A webhook | `sent` and `arrival` at once. `ago` is how long it was on its way, by the time in the webhook |
+| A job of the scheduler | a `timer` line |
+| Time | a `clock` line before the next input. Times in values count from the start of the trace |
+| An id that the service made | `{"made":"..."}`. Any other id is a plain text |
+| An event in the outbox | the spec's `event`, and the `message` that the others get |
+| A mail, or a request to the gateway | a `message` line |
 
-Some of the app is not in the spec, and the mapping leaves it out:
+One input is written at a time, with all that it leads to, also when requests come side by side.
+All three services run in one process here, so `tazuna/recorded-shop.ts` tells the others when one sends. Where each runs on its own, write `sent` when the message arrives, with the `ago` that its time of sending gives. A message that never comes is then not seen.
 
-- Reads that the spec does not have, such as the prices at `GET /api/orders/prices`, and sign-in, are not recorded.
-- A request that does not parse at the app's edge, such as an order whose email is no address, never reaches the service, so it has no line. `unparsed` in `mapping.ts` recognizes it with the app's own schema.
-- An own command, such as `hold_stock` or `confirm_order`, has no route, and no trace of the spec sends one from outside.
+## Which name is which
 
-## Record
+`tazuna/mapping.ts` is the one place where the names of the program and of the spec meet.
+It leaves out what the spec does not speak of: email addresses, why an order was cancelled, the price list, the stock and payment pages, and signing in.
+An event that it does not know stops the recording.
 
-`tazuna/recorder.ts` writes one [trace](../../../docs/traces.md) for each service.
-Each input is an `in` line, and its response, the events published and the requests sent follow as `out` lines.
+## Play the spec's runs
 
-The recorder keeps the [four things that a recorder must keep](../../../docs/traces.md#what-a-recorder-must-keep):
+Run `explore` and `generate` first, as [the sample's page](../README.md) does. Then:
 
-- `traceFaithful`: it wraps each way an input can come, which are the mapped routes, the webhook, the relay's deliveries, and the scheduler's wake-ups and jobs. It writes the `in` line before the service takes the input. The mapping writes each line from the request, response, event or call itself.
-- `inputsOneAtATime`: the app works concurrently, so the recorder lets one input at a time into each service.
-- `timeOnClockLines`: it writes a clock line with how far the services' `Clock` has moved since the last one.
-- `stateDurable`: each recorded run starts the shop on new databases in memory and keeps them to the end, with no restart.
+```sh
+npm run verify
+```
 
-The events of the spec come from the outbox, so the recorder reads them there.
-An outbox event that `mapping.ts` does not name stops the recording, because no trace is better than one that leaves something out.
+`tazuna/replay.ts` gives the inputs of each run in `../examples/` to one service, writes what it did to `traces/`, and `verify` compares.
 
-## Replay the spec's traces
+## Write down the end-to-end tests
 
-`tazuna/recorded-shop.ts` builds the services on databases in memory, each with a recorder.
-`tazuna/replay.ts` feeds the `in` lines of the spec's traces to one service at a time and writes the service's own trace.
+```sh
+npx playwright install chromium
+npm run e2e
+npm run verify:e2e
+```
 
-Two inputs need care:
-
-- A response of the mailer has no counterpart, as the shop reads no delivery reports. The replay writes that line itself.
-- The spec takes the email of an order as any text, such as `MUG`, which stands for an address already parsed. The replay sends it as an address at the reserved domain `replay.invalid`, and the recorder reads it back as the same text.
-
-Run `generate` in `../spec` first, so that the [long runs](../README.md#run-the-commands) are there too.
-Then `npm run verify` replays the traces in `../spec/examples/` into `traces/examples/` and verifies them.
-
-## Record the end-to-end tests
-
-`e2e/server.ts` gives each Playwright test a shop of its own and records it, one trace for each service.
-Run `npx playwright install chromium` once.
-Then `npm run e2e` builds the app, starts `e2e/server.ts` and runs the tests in `e2e/`.
-`npm run verify:e2e` verifies the traces in `e2e-traces/`.
+Each test has a shop of its own, and leaves one trace for each service in `e2e-traces/`.

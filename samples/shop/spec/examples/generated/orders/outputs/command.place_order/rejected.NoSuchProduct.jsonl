@@ -1,3 +1,0 @@
-{"format":1,"service":"orders"}
-{"caller":{"Customer":{}},"id":"1","in":"request","name":"place_order","payload":{"NewOrder":{"email":"","lines":[{"Line":{"quantity":1,"sku":"b"}},{"Line":{"quantity":2,"sku":"order"}}]}}}
-{"out":"response","outcome":"rejected","rejection":{"NoSuchProduct":{}},"to":"1"}

@@ -1,3 +1,0 @@
-{"format":1,"service":"inventory"}
-{"caller":{"Customer":{}},"id":"1","in":"request","name":"stock_level","payload":"b"}
-{"out":"response","outcome":"resolved","result":0,"to":"1"}

@@ -1,3 +1,0 @@
-{"format":1,"service":"inventory"}
-{"caller":{"Customer":{}},"id":"1","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"a","units":2}}}
-{"cause":"callers","out":"response","outcome":"invalid","to":"1"}

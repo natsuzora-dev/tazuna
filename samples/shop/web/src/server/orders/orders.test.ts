@@ -10,7 +10,7 @@ async function shopWithMugs() {
 const twoMugs = { email: "ann@example.com", lines: [{ sku: "MUG", quantity: 2 }] };
 
 function deliver(shop: ReturnType<typeof testShop>, type: string, orderId: string) {
-  return shop.orders.handle({ id: 0, type, payload: { orderId } });
+  return shop.orders.handle({ id: 0, occurredAt: 0, type, payload: { orderId } });
 }
 
 describe("orders", () => {
@@ -21,7 +21,13 @@ describe("orders", () => {
     expect(placed.body).toMatchObject({ total: 2400, status: "awaiting_stock", payBy: shop.clock.now() + 900_000 });
     expect(shop.published(shop.orders).at(-1)).toEqual({
       type: "order.placed",
-      payload: { orderId: placed.body.id, email: "ann@example.com", lines: twoMugs.lines, total: 2400 },
+      payload: {
+        orderId: placed.body.id,
+        email: "ann@example.com",
+        lines: twoMugs.lines,
+        total: 2400,
+        payBy: placed.body.payBy,
+      },
     });
   });
 
@@ -96,6 +102,15 @@ describe("orders", () => {
       body: { type: "order_not_open" },
     });
     expect((await shop.call("customer", "POST", "/api/orders/orders/nope/cancel")).status).toBe(404);
+  });
+
+  it("leaves a cancelled order cancelled when its payment arrives late", async () => {
+    const shop = await shopWithMugs();
+    const { body: order } = await shop.call("customer", "POST", "/api/orders/orders", twoMugs);
+    await deliver(shop, "stock.reserved", order.id);
+    await shop.call("customer", "POST", `/api/orders/orders/${order.id}/cancel`);
+    await deliver(shop, "payment.captured", order.id);
+    expect((await shop.call("customer", "GET", `/api/orders/orders/${order.id}`)).body.status).toBe("cancelled");
   });
 
   it("cancels an order when stock is short or the payment fails", async () => {

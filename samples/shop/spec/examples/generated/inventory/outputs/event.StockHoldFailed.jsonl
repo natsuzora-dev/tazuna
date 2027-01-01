@@ -1,3 +1,0 @@
-{"format":1,"service":"inventory"}
-{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":1,"sku":"a"}}],"order":"0"}}}
-{"out":"event","value":{"StockHoldFailed":{"order":"0"}}}

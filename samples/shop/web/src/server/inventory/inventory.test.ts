@@ -14,9 +14,15 @@ type Shop = ReturnType<typeof testShop>;
 const placed = (shop: Shop, orderId: string, lines: { sku: string; quantity: number }[]) =>
   shop.inventory.handle({
     id: 0,
+    occurredAt: 0,
     type: "order.placed",
-    payload: { orderId, email: "ann@example.com", lines, total: 1 },
+    payload: { orderId, email: "ann@example.com", lines, total: 1, payBy: 1 },
   });
+
+const cancelled = (shop: Shop, orderId: string) =>
+  shop.inventory.handle({ id: 0, occurredAt: 0, type: "order.cancelled", payload: { orderId, reason: "customer" } });
+const confirmed = (shop: Shop, orderId: string) =>
+  shop.inventory.handle({ id: 0, occurredAt: 0, type: "order.confirmed", payload: { orderId, paid: 1 } });
 
 const onHand = async (shop: Shop, sku: string) =>
   (await shop.call("customer", "GET", `/api/inventory/stock?sku=${sku}`)).body.onHand;
@@ -68,9 +74,19 @@ describe("inventory", () => {
     const shop = await shopWithStock({ MUG: 5 });
     await placed(shop, "o1", [{ sku: "MUG", quantity: 2 }]);
     await placed(shop, "o2", [{ sku: "MUG", quantity: 3 }]);
-    await shop.inventory.handle({ id: 0, type: "order.cancelled", payload: { orderId: "o1", reason: "customer" } });
-    await shop.inventory.handle({ id: 0, type: "order.confirmed", payload: { orderId: "o2" } });
-    await shop.inventory.handle({ id: 0, type: "order.cancelled", payload: { orderId: "o2", reason: "customer" } });
+    await cancelled(shop, "o1");
+    await confirmed(shop, "o2");
+    await cancelled(shop, "o2");
     expect(await onHand(shop, "MUG")).toBe(2);
+  });
+
+  it("holds nothing for an order whose end it has already heard of", async () => {
+    const shop = await shopWithStock({ MUG: 5 });
+    await cancelled(shop, "o1");
+    await placed(shop, "o1", [{ sku: "MUG", quantity: 2 }]);
+    await placed(shop, "o2", [{ sku: "MUG", quantity: 2 }]);
+    await cancelled(shop, "o2");
+    await placed(shop, "o2", [{ sku: "MUG", quantity: 2 }]);
+    expect(await onHand(shop, "MUG")).toBe(5);
   });
 });

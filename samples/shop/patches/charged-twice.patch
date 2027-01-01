@@ -1,0 +1,10 @@
+--- a/src/shop_spec/payments.gleam
++++ b/src/shop_spec/payments.gleam
+@@ -123,7 +123,6 @@ fn ask_gateway() -> Output(Data, Event) {
+     },
+     promises: [
+       no_charge_is_for_nothing(),
+-      every_order_is_charged_once(),
+     ],
+   )
+ }

@@ -2,23 +2,22 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 /**
- * The payment gateway's API as the shop uses it. A charge or refund request returns at once; the gateway reports
- * the outcome later through a webhook that names the request's reference.
+ * The payment gateway's API as the shop uses it. An order's id is the reference of its one charge. The gateway reports
+ * later, through a webhook, whether it took the money.
  */
 export interface PaymentGateway {
-  createCharge(request: { reference: string; orderId: string; amount: number }): Promise<void>;
-  createRefund(request: { reference: string; transaction: string; amount: number }): Promise<void>;
+  createCharge(request: { orderId: string; amount: number }): Promise<void>;
+  createRefund(request: { orderId: string; amount: number }): Promise<void>;
 }
 
-export const chargeFailures = z.enum(["card_declined", "insufficient_funds"]);
-export const refundFailures = z.enum(["refund_window_closed"]);
-
-export const webhookEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("charge.succeeded"), reference: z.string(), transaction: z.string() }),
-  z.object({ type: z.literal("charge.failed"), reference: z.string(), failureCode: chargeFailures }),
-  z.object({ type: z.literal("refund.succeeded"), reference: z.string() }),
-  z.object({ type: z.literal("refund.failed"), reference: z.string(), failureCode: refundFailures }),
-]);
+/** The gateway may post one event more than once, each time with the same `id`. */
+export const webhookEvent = z.object({
+  id: z.string(),
+  type: z.enum(["charge.succeeded", "charge.failed"]),
+  createdAt: z.int(),
+  orderId: z.string(),
+  amount: z.int(),
+});
 
 export type WebhookEvent = z.infer<typeof webhookEvent>;
 

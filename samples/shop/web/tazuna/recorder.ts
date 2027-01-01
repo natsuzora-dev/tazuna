@@ -1,210 +1,246 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Mailer } from "../src/server/orders/index.ts";
-import { type PaymentGateway, webhookEvent } from "../src/server/payments/index.ts";
+import {
+  type PaymentGateway,
+  signatureHeader,
+  verifySignature,
+  webhookEvent,
+  webhookPath,
+} from "../src/server/payments/index.ts";
 import type { Clock } from "../src/server/platform/clock.ts";
 import type { Env } from "../src/server/platform/http.ts";
 import type { DomainEvent, Message } from "../src/server/platform/outbox.ts";
 import type { Service, ServiceName } from "../src/server/platform/service.ts";
 import {
+  type Command,
   callers,
-  gatewayResponse,
-  type IdOf,
-  mappings,
-  type RequestOp,
-  type ServiceMapping,
-  specMail,
-  webhookRoute,
+  charge,
+  hears,
+  mail,
+  publishedAs,
+  type Query,
+  refund,
+  reply,
+  routes,
+  senders,
+  timers,
+  typesOn,
+  type Writer,
 } from "./mapping.ts";
-import { type Header, type Json, type Line, parseJson, type Response, variant } from "./trace.ts";
+import { type Header, type Json, type Line, parseJson, type Response, type TraceMessage, variant } from "./trace.ts";
 
+/** Writes the trace of one service. */
 export class Recorder {
-  readonly header: Header;
   readonly lines: Line[] = [];
-  readonly mapping: ServiceMapping;
+  /** The ids that the service made, in their order. */
+  readonly made: string[] = [];
+  readonly service: ServiceName;
   readonly #clock: Clock;
+  readonly #start: number;
   #time: number;
-  readonly #made = new Set<string>();
-  #queue: Promise<unknown> = Promise.resolve();
+  readonly #sent = new Set<string>();
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(service: ServiceName, clock: Clock) {
-    this.header = { format: 1, service };
-    this.mapping = mappings[service];
+    this.service = service;
     this.#clock = clock;
-    this.#time = clock.now();
+    this.#start = clock.now();
+    this.#time = this.#start;
   }
 
-  readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
+  readonly writer: Writer = {
+    id: (id) => (this.made.includes(id) ? { made: id } : id),
+    time: (time) => time - this.#start,
+  };
+
+  /**
+   * Runs `work` once all earlier work is done, so that the `out` lines of one input never stand below another. Only a
+   * clock line moves the time of a trace, so the time that went by is written first.
+   */
+  oneAtATime<T>(work: () => T | Promise<T>): Promise<T> {
+    const run = this.#last.then(() => {
+      const now = this.#clock.now();
+      if (now > this.#time) this.write({ in: "clock", advance: now - this.#time });
+      this.#time = now;
+      return work();
+    });
+    this.#last = run.catch(() => {});
+    return run;
+  }
 
   write(line: Line): void {
     this.lines.push(line);
   }
 
-  /** The time that passed since the last clock line, which is the only line that moves the service's time. */
-  writeClock(): void {
-    const now = this.#clock.now();
-    this.write({ in: "clock", advance: now - this.#time });
-    this.#time = now;
+  /** Someone sent this message. It may reach the service later, more than once, or never. */
+  writeSent(message: TraceMessage, sentAt: number): void {
+    if (this.#sent.has(message.id)) return;
+    this.#sent.add(message.id);
+    const by = senders[message.topic];
+    if (!by) throw new Error(`the mapping does not know who sends on ${message.topic}`);
+    this.write({ in: "sent", by, ago: Math.max(0, this.#time - sentAt), messages: [message] });
   }
 
-  writePublished(event: DomainEvent): void {
-    const { makes, value } = this.mapping.publication(event);
-    for (const id of makes) this.#made.add(id);
-    this.write({ out: "event", value: value(this.id) });
+  /** The message reaches the service. A second arrival of the same message is a copy. */
+  writeArrival(message: TraceMessage, sentAt: number): void {
+    this.writeSent(message, sentAt);
+    this.write({ in: "arrival", of: message.id });
   }
 
-  input<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(work);
-    this.#queue = run.catch(() => {});
-    return run;
+  writeEvent(event: DomainEvent): void {
+    const { event: own, message, makes } = publishedAs(event);
+    this.made.push(...(makes?.(event.payload) ?? []));
+    this.write({ out: "event", value: own(event.payload, this.writer) });
+    if (message) this.write({ out: "message", topic: message.topic, value: message.value(event.payload, this.writer) });
   }
 
-  jsonl(): string {
-    return [this.header, ...this.lines].map((line) => `${JSON.stringify(line)}\n`).join("");
+  /** The message that another service's event carries, as this service's trace writes it. */
+  message(event: Message): TraceMessage | undefined {
+    const { message } = publishedAs(event);
+    if (!message || !hears[this.service].includes(message.topic)) return undefined;
+    const { topic, value } = message;
+    return { id: `${senders[topic]}-${event.id}`, topic, value: value(event.payload, this.writer) };
+  }
+
+  jsonl(): Promise<string> {
+    const header: Header = { format: 2, service: this.service };
+    return this.oneAtATime(() => [header, ...this.lines].map((line) => `${JSON.stringify(line)}\n`).join(""));
   }
 }
 
-const validationFailure = z.object({
+const invalid = z.object({
   type: z.literal("validation_failed"),
   errors: z.array(z.object({ path: z.string() })),
 });
+const problem = z.object({ type: z.string() });
 
-const problemType = z.object({ type: z.string() });
-
-function specResponse(op: RequestOp, status: number, body: Json): Response {
+function responseOf(route: Command | Query, status: number, body: Json): Response {
   if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
-  const invalid = validationFailure.safeParse(body);
-  if (status === 400 && invalid.success) {
-    const paths = invalid.data.errors.map((error) => error.path);
-    const rules = (op.kind === "command" ? (op.rules ?? []) : [])
-      .filter(([pattern]) => paths.some((path) => pattern.test(path)))
-      .map(([, rule]) => rule);
-    return { outcome: "invalid", cause: "rules", rules };
-  }
-  if (op.kind === "query") return { outcome: "resolved", result: op.result(status, body) };
+  if (route.kind === "query") return { outcome: "resolved", result: route.result(status, body) };
   if (status < 300) return { outcome: "accepted" };
-  const problem = problemType.safeParse(body);
-  const rejection = problem.success ? op.rejections?.[problem.data.type] : undefined;
-  if (rejection) return { outcome: "rejected", rejection: variant(rejection) };
-  throw new Error(`${op.name}: no spec response for ${status} ${JSON.stringify(body)}`);
+  const failure = invalid.safeParse(body);
+  if (failure.success) {
+    const broken = ([path]: [RegExp, string]) => failure.data.errors.some((error) => path.test(error.path));
+    return { outcome: "invalid", cause: "rules", rules: route.rules.filter(broken).map(([, rule]) => rule) };
+  }
+  const refusal = route.refusals[problem.parse(body).type];
+  if (!refusal) throw new Error(`${route.name}: the mapping does not know the answer ${JSON.stringify(body)}`);
+  return { outcome: "rejected", rejection: variant(refusal) };
 }
 
-export function recordService(service: Service, recorder: Recorder): Service {
-  const { mapping } = recorder;
-  const prefix = `/api/${service.name}`;
-  let seen = service.outbox.after(0).at(-1)?.id ?? 0;
+/**
+ * The same service, with each of its inputs and outputs written down. `tellOthers` gets each event that it publishes,
+ * because a message is in the trace of the service that hears it from the moment it is sent.
+ */
+export function recordService(
+  service: Service,
+  {
+    recorder,
+    webhookSecret,
+    tellOthers,
+  }: { recorder: Recorder; webhookSecret: string; tellOthers: (event: Message) => void },
+): Service {
+  let lastSeen = 0;
 
-  function published() {
-    for (const message of service.outbox.after(seen)) {
-      seen = message.id;
-      recorder.writePublished(message);
+  async function input<T>(work: () => Promise<T>): Promise<T> {
+    const result = await work();
+    for (const event of service.outbox.after(lastSeen)) {
+      lastSeen = event.id;
+      recorder.writeEvent(event);
+      tellOthers(event);
     }
+    return result;
   }
 
-  const routes = mapping.requests.map((op) => ({
-    op,
-    method: op.route.method,
-    pattern: new URLPattern({ pathname: prefix + op.route.path }),
+  const prefix = `/api/${service.name}`;
+  const patterns = routes[service.name].map((route) => ({
+    route,
+    pattern: new URLPattern({ pathname: prefix + route.path }),
   }));
-  const webhook = service.name === webhookRoute.service ? prefix + webhookRoute.path : undefined;
 
   const recorded = new Hono<Env>()
-    .use(async (c, next) => {
-      if (c.req.method === webhookRoute.method && c.req.path === webhook) {
-        return recorder.input(async () => {
-          const event = webhookEvent.safeParse(JSON.parse(await c.req.text()));
-          if (!event.success) return next();
-          recorder.write(gatewayResponse(event.data));
+    .post(webhookPath, async (c, next) => {
+      const body = await c.req.text();
+      if (!verifySignature(body, c.req.header(signatureHeader), webhookSecret)) return next();
+      const event = webhookEvent.safeParse(JSON.parse(body));
+      if (!event.success) return next();
+      await recorder.oneAtATime(() =>
+        input(async () => {
+          recorder.writeArrival(reply(event.data, recorder.writer), event.data.createdAt);
           await next();
-          published();
-        });
-      }
-      const route = routes.find(
-        ({ method, pattern }) => method === c.req.method && pattern.test({ pathname: c.req.path }),
+        }),
       );
-      const role = c.var.role;
-      if (!route || !role) return next();
-      await recorder.input(async () => {
-        const text = c.req.method === "GET" ? "" : await c.req.text();
-        const body = text ? parseJson(text) : null;
-        if (route.op.kind === "command" && route.op.unparsed?.(body)) return next();
-        const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
-        const payload = route.op.payload({ params, query: new URL(c.req.url).searchParams, body }, recorder.id);
-        const to = c.var.requestId;
-        recorder.write({ in: "request", id: to, name: route.op.name, caller: variant(callers[role]), payload });
-        await next();
-        const sent = await c.res.clone().text();
-        recorder.write({ out: "response", to, ...specResponse(route.op, c.res.status, sent ? parseJson(sent) : null) });
-        published();
-      });
+    })
+    .use(async (c, next) => {
+      const { role, requestId: id } = c.var;
+      const pathname = c.req.path;
+      const found = patterns.find(({ route, pattern }) => route.method === c.req.method && pattern.test({ pathname }));
+      if (!found || !role) return next();
+      const { route, pattern } = found;
+      const text = route.method === "GET" ? "" : await c.req.text();
+      const body = text ? parseJson(text) : null;
+      if (route.kind === "command" && route.isLeftOut?.(body)) return next();
+      const params = pattern.exec({ pathname })?.pathname.groups ?? {};
+      await recorder.oneAtATime(() =>
+        input(async () => {
+          const payload = route.payload({ params, body }, recorder.writer);
+          recorder.write({ in: route.kind, name: route.name, id, caller: variant(callers[role]), payload });
+          await next();
+          const answer = await c.res.clone().text();
+          const response = responseOf(route, c.res.status, answer ? parseJson(answer) : null);
+          recorder.write({ out: "response", to: id, ...response });
+        }),
+      );
     })
     .route("/", service.routes);
-
-  const unmapped = service.subscribes.filter((type) => !mapping.inbound.some((entry) => entry.type === type));
-  if (unmapped.length > 0)
-    throw new Error(`${service.name} consumes ${unmapped.join()}, which the mapping does not know`);
-  const specSubscriptions = mapping.inbound.map((entry) => entry.type);
 
   return {
     ...service,
     routes: recorded,
-    subscribes: specSubscriptions,
-    async handle(message: Message) {
-      const inbound = mapping.inbound.find((entry) => entry.type === message.type);
-      if (!inbound) throw new Error(`${service.name} got ${message.type}, which it does not subscribe to`);
-      await recorder.input(async () => {
-        const value = variant(inbound.variant, inbound.toSpec(message.payload, recorder.id));
-        recorder.write({ in: "event", declaredBy: inbound.declaredBy, name: inbound.topic, value });
-        await service.handle(message);
-        published();
-      });
-    },
-    wake: () =>
-      recorder.input(async () => {
-        recorder.writeClock();
-        return service.wake();
-      }),
+    // The spec's service hears every message of a topic, also those that the program has no use for.
+    subscribes: hears[service.name].flatMap(typesOn),
+    handle: (event) =>
+      recorder.oneAtATime(() =>
+        input(async () => {
+          const message = recorder.message(event);
+          if (!message) throw new Error(`${service.name} does not hear ${event.type}`);
+          recorder.writeArrival(message, event.occurredAt);
+          await service.handle(event);
+        }),
+      ),
+    wake: () => recorder.oneAtATime(() => service.wake()),
     run: (job) =>
-      recorder.input(async () => {
-        const timer = mapping.timers[job.timer];
-        if (!timer) throw new Error(`${service.name} ran a ${job.timer} job, which the mapping does not know`);
-        recorder.write({ in: "timer", machine: timer.machine, key: timer.key(job.key, recorder.id) });
-        await service.run(job);
-        published();
-      }),
+      recorder.oneAtATime(() =>
+        input(async () => {
+          const name = timers[job.timer];
+          if (!name) throw new Error(`the mapping does not know the timer ${job.timer}`);
+          recorder.write({ in: "timer", name, key: recorder.writer.id(job.key) });
+          await service.run(job);
+        }),
+      ),
   };
 }
 
 export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
-  let sent = 0;
   return {
-    send(mail) {
-      recorder.write({
-        out: "request",
-        external: "mailer",
-        name: "send",
-        id: `mail-${++sent}`,
-        payload: specMail(mail, recorder.id),
-      });
-      return mailer.send(mail);
+    send(sent) {
+      recorder.write({ out: "message", topic: "mails", value: mail(sent, recorder.writer) });
+      return mailer.send(sent);
     },
   };
 }
 
 export function recordGateway(gateway: PaymentGateway, recorder: Recorder): PaymentGateway {
-  const out = (name: string, id: string, payload: Json) =>
-    recorder.write({ out: "request", external: "payment_gateway", name, id, payload });
+  const write = (value: ReturnType<typeof charge>) =>
+    recorder.write({ out: "message", topic: "gateway_requests", value });
   return {
     createCharge(request) {
-      out(
-        "charge",
-        request.reference,
-        variant("Charge", { order: recorder.id(request.orderId), amount: request.amount }),
-      );
+      write(charge(request, recorder.writer));
       return gateway.createCharge(request);
     },
     createRefund(request) {
-      out("refund", request.reference, variant("Refund", { transaction: request.transaction, amount: request.amount }));
+      write(refund(request, recorder.writer));
       return gateway.createRefund(request);
     },
   };

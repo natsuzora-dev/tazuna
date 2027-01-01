@@ -1,0 +1,12 @@
+--- a/web/src/server/payments/payments.ts
++++ b/web/src/server/payments/payments.ts
+@@ -76,8 +76,7 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock:
+     chargeSucceeded(orderId: string, amount: number) {
+       afterCommit((tx) => {
+         const status = find(tx, orderId)?.status;
+-        if (status === "unwanted") return refund(tx, orderId, amount);
+-        if (status === "charging") {
++        if (status === "charging" || status === "unwanted") {
+           setStatus(tx, orderId, "captured");
+           emit(tx, { type: "payment.captured", payload: { orderId, amount } });
+         }

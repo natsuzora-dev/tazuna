@@ -18,6 +18,7 @@ const env = {
 mkdirSync(env.dataDir, { recursive: true });
 const clock = systemClock;
 const paygate = new SimulatedPaygate(
+  clock,
   (event) => postWebhook(shop.app, event, env.webhookSecret).then(() => {}),
   "approve",
 );

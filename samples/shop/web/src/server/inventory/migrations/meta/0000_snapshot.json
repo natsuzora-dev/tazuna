@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9034fa50-ca10-4437-a544-fb11e02a097d",
+  "id": "f0571f15-6646-4599-975e-d896b9b9389e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "outbox": {
@@ -124,9 +124,9 @@
           "notNull": true,
           "autoincrement": false
         },
-        "reserved_at": {
-          "name": "reserved_at",
-          "type": "integer",
+        "status": {
+          "name": "status",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

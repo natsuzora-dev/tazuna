@@ -19,6 +19,7 @@ rmSync(traceDir, { recursive: true, force: true });
 function build(title: string) {
   const clock = new ManualClock(start);
   const paygate = new SimulatedPaygate(
+    clock,
     (event) => postWebhook(recorded.shop.app, event, webhookSecret).then(() => {}),
     "approve",
   );
@@ -69,7 +70,7 @@ const app = new Hono()
     for (const [service, { recorder }] of recorded) {
       if (recorder.lines.length === 0) continue;
       mkdirSync(join(traceDir, service), { recursive: true });
-      writeFileSync(join(traceDir, service, `${title}.jsonl`), recorder.jsonl());
+      writeFileSync(join(traceDir, service, `${title}.jsonl`), await recorder.jsonl());
     }
     shops.delete(c.req.header(testShopHeader) ?? "");
     return c.body(null, 204);

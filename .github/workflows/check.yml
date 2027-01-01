@@ -45,6 +45,8 @@ jobs:
         run: scripts/check-readme README.md
       - name: The same of the todo sample
         run: scripts/check-readme samples/todo/README.md
+      - name: The same of the shop sample, which plays the spec's runs to its program
+        run: scripts/check-readme samples/shop/README.md
       # The sample is user documentation, so its program must work as its README says.
       - name: Check the shop sample's program
         working-directory: samples/shop/web
@@ -55,6 +57,7 @@ jobs:
           npm test
           npx playwright install --with-deps chromium
           npm run e2e
+          npm run verify:e2e
           # Generated files the typecheck reads must be what their generators make now: e2e's vite build rewrote the
           # route tree, and db:generate writes a migration for any schema change.
           git diff --exit-code -- src/client/routeTree.gen.ts ||

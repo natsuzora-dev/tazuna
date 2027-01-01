@@ -8,7 +8,7 @@ import { createPayments, type PaymentsDb } from "./payments.ts";
 import { paymentsRoutes } from "./routes.ts";
 
 export type { PaymentGateway, WebhookEvent } from "./gateway.ts";
-export { chargeFailures, refundFailures, sign, signatureHeader, webhookEvent, webhookPath } from "./gateway.ts";
+export { sign, signatureHeader, verifySignature, webhookEvent, webhookPath } from "./gateway.ts";
 export { openPaymentsDb, type PaymentStatus, type PaymentsEvent } from "./payments.ts";
 export type { PaymentsApi } from "./routes.ts";
 export { paymentStatuses } from "./schema.ts";
@@ -24,8 +24,9 @@ export function paymentsService(deps: {
     name: "payments",
     routes: paymentsRoutes(payments, deps.webhookSecret),
     ...consumer<OrdersEvent>({
-      "order.payment_requested": on(z.object({ orderId: z.string(), amount: z.int() }), ({ orderId, amount }) =>
-        payments.charge(orderId, amount),
+      "order.payment_requested": on(
+        z.object({ orderId: z.string(), amount: z.int().positive() }),
+        ({ orderId, amount }) => payments.charge(orderId, amount),
       ),
       "order.cancelled": on(z.object({ orderId: z.string() }), ({ orderId }) => payments.orderCancelled(orderId)),
     }),

@@ -1,3 +1,0 @@
-{"format":1,"service":"orders"}
-{"caller":{"Staff":{}},"id":"1","in":"request","name":"place_order","payload":{"NewOrder":{"email":"a","lines":[]}}}
-{"cause":"callers","out":"response","outcome":"invalid","to":"1"}

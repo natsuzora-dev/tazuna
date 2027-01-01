@@ -1,0 +1,10 @@
+--- a/src/shop_spec/orders.gleam
++++ b/src/shop_spec/orders.gleam
+@@ -274,7 +274,6 @@ fn tell_others() -> Output(Data, Event) {
+     promises: [
+       orders_contract.every_quantity_is_positive(),
+       orders_contract.no_payment_is_due_for_nothing(),
+-      orders_contract.no_order_is_both_confirmed_and_cancelled(),
+     ],
+   )
+ }

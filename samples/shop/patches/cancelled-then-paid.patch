@@ -1,0 +1,14 @@
+--- a/src/shop_spec/orders.gleam
++++ b/src/shop_spec/orders.gleam
+@@ -221,8 +221,9 @@ fn hear_payments() -> Input(Data, Event) {
+     late_by: AtMost(duration.minutes(1)),
+     events: fn(data: Data, message: PaymentMessage, _step) {
+       case table.get(data.orders, message.order), message {
+-        Ok(Order(status: AwaitingPayment, total:, ..)), PaymentTaken(order:, ..)
+-        -> [OrderConfirmed(order:, paid: total)]
++        Ok(Order(total:, ..)), PaymentTaken(order:, ..) -> [
++          OrderConfirmed(order:, paid: total),
++        ]
+         Ok(Order(status: AwaitingPayment, ..)), PaymentFailed(order:) -> [
+           OrderCancelled(order:),
+         ]

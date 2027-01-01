@@ -1,18 +1,18 @@
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Clock } from "../platform/clock.ts";
 import { openDatabase } from "../platform/db.ts";
 import { publish } from "../platform/outbox.ts";
-import type { PaymentGateway, WebhookEvent } from "./gateway.ts";
+import type { PaymentGateway } from "./gateway.ts";
 import * as schema from "./schema.ts";
 import { payments } from "./schema.ts";
 
 export type PaymentsEvent =
   | { type: "payment.charge_started"; payload: { orderId: string; amount: number } }
-  | { type: "payment.captured"; payload: { orderId: string; transaction: string } }
+  | { type: "payment.captured"; payload: { orderId: string; amount: number } }
   | { type: "payment.declined"; payload: { orderId: string } }
-  | { type: "payment.refund_started"; payload: { orderId: string; transaction: string; amount: number } }
-  | { type: "payment.refunded"; payload: { orderId: string } }
-  | { type: "payment.refund_failed"; payload: { orderId: string } };
+  | { type: "payment.unwanted"; payload: { orderId: string; amount: number } }
+  | { type: "payment.refunded"; payload: { orderId: string; amount: number } }
+  | { type: "payment.skipped"; payload: { orderId: string } };
 
 export function openPaymentsDb(file = ":memory:") {
   return openDatabase(file, schema, `${import.meta.dirname}/migrations`);
@@ -20,90 +20,78 @@ export function openPaymentsDb(file = ":memory:") {
 
 export type PaymentsDb = ReturnType<typeof openPaymentsDb>;
 type Tx = Parameters<Parameters<PaymentsDb["transaction"]>[0]>[0];
-type Payment = typeof payments.$inferSelect;
-export type PaymentStatus = Payment["status"];
+export type PaymentStatus = (typeof payments.$inferSelect)["status"];
 type GatewayCall = () => Promise<void>;
 
 export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: Clock; gateway: PaymentGateway }) {
   const emit = (tx: Tx, event: PaymentsEvent) => publish(tx, event, clock.now());
-  const set = (tx: Tx, orderId: string, change: Partial<Payment>) =>
-    tx.update(payments).set(change).where(eq(payments.orderId, orderId)).run();
+
+  const find = (tx: Tx | PaymentsDb, orderId: string) =>
+    tx.select().from(payments).where(eq(payments.orderId, orderId)).get();
+
+  const setStatus = (tx: Tx, orderId: string, status: PaymentStatus) =>
+    tx.update(payments).set({ status }).where(eq(payments.orderId, orderId)).run();
 
   function afterCommit(work: (tx: Tx) => GatewayCall | undefined) {
     const call = db.transaction(work);
     call?.().catch((error) => console.error("payment gateway call failed", error));
   }
 
-  function refundIfCancelled(tx: Tx, payment: Payment): GatewayCall | undefined {
-    if (payment.status !== "captured" || !payment.orderCancelled || payment.transactionId === null) return;
-    const { orderId, amountCents: amount, transactionId: transaction } = payment;
-    const reference = `refund-${orderId}`;
-    set(tx, orderId, { status: "refunding", refundReference: reference });
-    emit(tx, { type: "payment.refund_started", payload: { orderId, transaction, amount } });
-    return () => gateway.createRefund({ reference, transaction, amount });
+  function refund(tx: Tx, orderId: string, amount: number): GatewayCall {
+    setStatus(tx, orderId, "refunded");
+    emit(tx, { type: "payment.refunded", payload: { orderId, amount } });
+    return () => gateway.createRefund({ orderId, amount });
   }
 
   return {
-    get: (orderId: string) => db.select().from(payments).where(eq(payments.orderId, orderId)).get(),
+    get: (orderId: string) => find(db, orderId),
 
     charge(orderId: string, amount: number) {
       afterCommit((tx) => {
-        if (amount <= 0 || tx.select().from(payments).where(eq(payments.orderId, orderId)).get()) return;
-        const reference = `charge-${orderId}`;
-        tx.insert(payments)
-          .values({
-            orderId,
-            amountCents: amount,
-            status: "charging",
-            chargeReference: reference,
-            createdAt: clock.now(),
-          })
-          .run();
+        if (find(tx, orderId)) return;
+        tx.insert(payments).values({ orderId, amountCents: amount, status: "charging" }).run();
         emit(tx, { type: "payment.charge_started", payload: { orderId, amount } });
-        return () => gateway.createCharge({ reference, orderId, amount });
+        return () => gateway.createCharge({ orderId, amount });
       });
     },
 
     orderCancelled(orderId: string) {
       afterCommit((tx) => {
-        const payment = tx.select().from(payments).where(eq(payments.orderId, orderId)).get();
-        if (!payment) return;
-        set(tx, orderId, { orderCancelled: true });
-        return refundIfCancelled(tx, { ...payment, orderCancelled: true });
+        const payment = find(tx, orderId);
+        if (!payment) {
+          tx.insert(payments).values({ orderId, status: "skipped" }).run();
+          emit(tx, { type: "payment.skipped", payload: { orderId } });
+          return;
+        }
+        const { status, amountCents: amount } = payment;
+        if (amount === null) return;
+        if (status === "captured") return refund(tx, orderId, amount);
+        if (status === "charging") {
+          setStatus(tx, orderId, "unwanted");
+          emit(tx, { type: "payment.unwanted", payload: { orderId, amount } });
+        }
       });
     },
 
-    gatewayReported(event: WebhookEvent): { ok: true } | { ok: false; error: "payment_not_found" } {
-      const payment = db
-        .select()
-        .from(payments)
-        .where(or(eq(payments.chargeReference, event.reference), eq(payments.refundReference, event.reference)))
-        .get();
-      if (!payment) return { ok: false, error: "payment_not_found" };
-      const { orderId } = payment;
+    chargeSucceeded(orderId: string, amount: number) {
       afterCommit((tx) => {
-        switch (event.type) {
-          case "charge.succeeded": {
-            const { transaction } = event;
-            set(tx, orderId, { status: "captured", transactionId: transaction });
-            emit(tx, { type: "payment.captured", payload: { orderId, transaction } });
-            return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
-          }
-          case "charge.failed":
-            set(tx, orderId, { status: "declined" });
-            emit(tx, { type: "payment.declined", payload: { orderId } });
-            return;
-          case "refund.succeeded":
-            set(tx, orderId, { status: "refunded" });
-            emit(tx, { type: "payment.refunded", payload: { orderId } });
-            return;
-          case "refund.failed":
-            if (payment.status === "refunding") set(tx, orderId, { status: "refund_refused" });
-            emit(tx, { type: "payment.refund_failed", payload: { orderId } });
-            return;
+        const status = find(tx, orderId)?.status;
+        if (status === "unwanted") return refund(tx, orderId, amount);
+        if (status === "charging") {
+          setStatus(tx, orderId, "captured");
+          emit(tx, { type: "payment.captured", payload: { orderId, amount } });
         }
       });
-      return { ok: true };
+    },
+
+    chargeFailed(orderId: string) {
+      afterCommit((tx) => {
+        const status = find(tx, orderId)?.status;
+        if (status === "charging" || status === "unwanted") {
+          setStatus(tx, orderId, "declined");
+          emit(tx, { type: "payment.declined", payload: { orderId } });
+        }
+      });
     },
   };
 }

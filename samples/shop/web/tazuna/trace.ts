@@ -3,63 +3,45 @@ import { z } from "zod";
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const json: z.ZodType<Json> = z.json();
 
-/** A spec value's fields, by label. */
-export type Fields = Record<string, Json>;
-
-/** A value of one of the spec's custom types: an object whose one key names the variant and holds its fields. */
-const tagged = z
+/** A value of one of the spec's types: an object whose one key names the variant and holds its fields. */
+export type Value = Record<string, Record<string, Json>>;
+const value: z.ZodType<Value> = z
   .record(z.string(), z.record(z.string(), json))
-  .refine((value) => Object.keys(value).length === 1, "a custom type's value names one variant");
-export type Tagged = Record<string, Fields>;
+  .refine((each) => Object.keys(each).length === 1, "a value names one variant");
 
-export const variant = (name: string, fields: Fields = {}): Tagged => ({ [name]: fields });
+export const variant = (name: string, fields: Record<string, Json> = {}): Value => ({ [name]: fields });
 
-/** The variant's name and its fields. */
-export function variantOf(value: Tagged): [string, Fields] {
-  const [entry] = Object.entries(value);
-  if (!entry) throw new Error("a custom type's value names no variant");
+export function variantOf(given: Json): [string, Record<string, Json>] {
+  const [entry] = Object.entries(value.parse(given));
+  if (!entry) throw new Error("a value names no variant");
   return entry;
 }
 
-/** The fields of a value written as a custom type's. */
-export const fieldsOf = (value: Json): Fields => variantOf(tagged.parse(value))[1];
-
-/** An id as a trace writes it: `{ fresh: id }` for an id the service made, the id itself for one from outside. */
-export type TraceId = string | { fresh: string };
+const message = z.object({ id: z.string(), topic: z.string(), value });
+export type TraceMessage = z.infer<typeof message>;
 
 const response = z.union([
   z.object({ outcome: z.literal("accepted") }),
   z.object({ outcome: z.literal("resolved"), result: json }),
-  z.object({ outcome: z.literal("rejected"), rejection: tagged }),
+  z.object({ outcome: z.literal("rejected"), rejection: value }),
   z.object({ outcome: z.literal("invalid"), cause: z.literal("callers") }),
   z.object({ outcome: z.literal("invalid"), cause: z.literal("rules"), rules: z.array(z.string()) }),
 ]);
 export type Response = z.infer<typeof response>;
 
-const externalResponse = z.union([z.object({ ok: json }), z.object({ error: tagged })]);
-export type ExternalResponse = z.infer<typeof externalResponse>;
-
-/** Only a clock line moves the service's time, by `advance` milliseconds, so no other line holds a time. */
-const inLine = z.union([
-  z.object({ in: z.literal("request"), id: z.string(), name: z.string(), caller: tagged, payload: json }),
-  z.object({ in: z.literal("event"), declaredBy: z.string(), name: z.string(), value: tagged }),
-  z.object({ in: z.literal("response"), to: z.string() }).and(externalResponse),
-  z.object({ in: z.literal("clock"), advance: z.number().int().nonnegative() }),
-  z.object({ in: z.literal("timer"), machine: z.string(), key: json }),
-]);
-
-const outLine = z.union([
+const line = z.union([
+  z.object({ in: z.literal("clock"), advance: z.int().nonnegative() }),
+  z.object({ in: z.enum(["command", "query"]), name: z.string(), id: z.string(), caller: value, payload: json }),
+  z.object({ in: z.literal("sent"), by: z.string(), ago: z.int().nonnegative(), messages: z.array(message) }),
+  z.object({ in: z.literal("arrival"), of: z.string() }),
+  z.object({ in: z.literal("timer"), name: z.string(), key: json }),
   z.object({ out: z.literal("response"), to: z.string() }).and(response),
-  z.object({ out: z.literal("event"), value: tagged }),
-  z.object({ out: z.literal("request"), external: z.string(), name: z.string(), id: z.string(), payload: json }),
+  z.object({ out: z.literal("event"), value }),
+  z.object({ out: z.literal("message"), topic: z.string(), value }),
 ]);
-
-const line = z.union([inLine, outLine]);
 export type Line = z.infer<typeof line>;
-export type InLine = z.infer<typeof inLine>;
-export type OutLine = z.infer<typeof outLine>;
 
-const header = z.object({ format: z.literal(1), service: z.string() });
+const header = z.object({ format: z.literal(2), service: z.string() });
 export type Header = z.infer<typeof header>;
 
 export function parseTrace(text: string): { header: Header; lines: Line[] } {
@@ -70,6 +52,4 @@ export function parseTrace(text: string): { header: Header; lines: Line[] } {
   return { header: header.parse(first), lines: rest.map((each) => line.parse(each)) };
 }
 
-export function parseJson(text: string): Json {
-  return json.parse(JSON.parse(text));
-}
+export const parseJson = (text: string): Json => json.parse(JSON.parse(text));

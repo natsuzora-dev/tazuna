@@ -1,308 +1,212 @@
 # The shop sample
 
-A small online shop has three services that talk through events, two external systems (a payment gateway and a mail provider), a deadline and money.
-`spec/` is its spec, and `web/` is an implementation as a team would build it.
-This page reads four lines that tazuna printed for the shop, to decide what to fix.
-It takes the [todo tutorial](../todo/README.md) as known.
+A customer places an order. The shop holds the units, charges the customer, and confirms the order or cancels it within 16 minutes.
+Three services do this, and each rests on what the others promise.
 
-## The shop
+| Service | What it does | What the others may rest on |
+| --- | --- | --- |
+| [orders](src/shop_spec/orders.gleam) | takes orders, and decides | [orders_contract](src/shop_spec/orders_contract.gleam): no order is both confirmed and cancelled, each is one of them in 16 minutes, and no order or payment is for nothing |
+| [inventory](src/shop_spec/inventory.gleam) | holds the units of an order | [inventory_contract](src/shop_spec/inventory_contract.gleam): only its messages |
+| [payments](src/shop_spec/payments.gleam) | charges, and gives money back | [payments_contract](src/shop_spec/payments_contract.gleam): only what was due is taken |
+| [payment gateway](src/shop_spec/payment_gateway.gleam), not ours | takes the money | each charge is answered once, in 5 minutes |
+| [mail provider](src/shop_spec/mail_provider.gleam), not ours | writes to the customer | nothing |
 
-An order goes through these steps:
+- `web/` is the program: a web shop in TypeScript. [Its README](web/README.md) shows how its runs are written down.
+- `patches/` holds the changes that this page tries.
 
-1. A customer places an order. Orders prices each line from its price list and publishes `OrderOpened`.
-2. Inventory holds the stock for all lines of the order or for none, and publishes `StockReserved` or `StockShort`.
-3. Once the stock is held, orders publishes `PaymentDue` with the total.
-4. Payments charges it at the gateway and publishes `PaymentTaken` or `PaymentFailed`.
-5. Orders confirms a paid order and mails the customer.
+New here? Start with the [todo sample](../todo/README.md), which explains each command.
 
-The timer of the machine `payment_window` cancels an order that is not paid within 15 minutes.
-It may fire up to a minute late, so the deadline promises 16 minutes.
-The gateway may take the money after the cancellation, so payments refunds a late charge too.
+## Before you start
 
-`spec/src/shop_spec.gleam` has `spec()` and `model()`.
-Each service is a module in `spec/src/shop_spec/`, such as `orders.gleam`, with what other services may see: its data, its topic and the events on it.
-The rest of a service is in the directory of the same name, so the service itself is `orders/service.gleam`.
-A service records events of its own under other names than those that it publishes: orders records `OrderPlaced` and publishes `OrderOpened`.
-
-## Run the commands
-
-You need Gleam and Erlang/OTP as in the [README](../../README.md#get-started), and Node 24 or later.
-Run these in `spec/`:
+You need the [Gleam and Erlang/OTP of the README](../../README.md#get-started), and Node 24 or later.
+The sample uses the tazuna of the repository it lies in, so clone the repository at the tag of a release:
 
 ```sh
-gleam run -m tazuna -- check shop_spec
-gleam run -m tazuna -- prove shop_spec --model model
-gleam run -m tazuna -- explore shop_spec --model model
-gleam run -m tazuna -- generate shop_spec --model model --seed 3
+git clone --branch v0.9.0 https://github.com/natsuzora-dev/tazuna.git
+cd tazuna/samples/shop
 ```
 
-`check` accepts each service:
+Every command below runs in `samples/shop`.
 
-```json
-{"kind":"Check.passed","service":"orders"}
-{"kind":"Check.passed","service":"inventory"}
-{"kind":"Check.passed","service":"payments"}
-```
+<!-- scripts/check-readme runs what stands between these comments, and compares each json block with what was printed. -->
+<!-- run -->
 
-`prove` shows that every property holds, each with `stepsWithinBounds` in `assumes`.
-`explore` reaches every output kind and writes a trace for each to `examples/generated/`.
-`generate` writes 50 long runs of each service to `examples/generated_runs/`, and `kindsNotTaken` is empty for each, so every kind of input is in some run.
-The command names seed 3 because with some seeds, such as 2, no run has the timer of an order's payment window.
-Git ignores the directory, so run `generate` before you verify the implementation.
-
-Then run these in `web/`:
+## Do the services fit together?
 
 ```sh
-npm ci
-npm run verify
-npx playwright install chromium
-npm run e2e
-npm run verify:e2e
+gleam run -m tazuna -- prove shop_spec
 ```
-
-`npm ci` installs the app's packages.
-`npm run verify` feeds the inputs of the traces in `spec/examples/generated/` and `spec/examples/generated_runs/` to the service that each trace names, records what it does, and runs `verify` on that.
-`npx playwright install chromium` installs the browser for the tests.
-`npm run e2e` runs them, recording one trace for each service and test, and `npm run verify:e2e` verifies those.
-[The web README](web/README.md) describes the recorder.
-
-Every trace passes, as this one does:
 
 ```json
-{"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/examples/generated/payments/outputs/event.RefundCompleted.jsonl"}
+{"kind":"Rule.holds","rule":"orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled"}
+{"kind":"Rule.holds","rule":"orders.deadlines.every_order_is_confirmed_or_cancelled_in_16_minutes"}
+{"kind":"Rule.holds","rule":"inventory.always.no_confirmed_order_loses_its_units"}
+{"kind":"Rule.holds","rule":"inventory.own_deadlines.no_units_are_held_after_17_minutes"}
+{"kind":"Rule.holds","rule":"payments.own_deadlines.a_cancelled_order_has_its_money_back_in_7_minutes"}
+{"kind":"External.assumed","external":"payment_gateway","rules":[...,"payment_gateway.deadlines.every_charge_is_answered_in_5_minutes"]}
 ```
 
-Each of the next four sections applies one patch, two to the spec and two to the implementation.
-In `spec/` or `web/`, `git apply <patch>` applies one and `git apply -R <patch>` undoes it, so undo each before you apply the next.
-For the first section, run this in `spec/`:
+Each service is proved alone. Of the others it knows only what they promise.
+The 17 minutes of inventory are the 16 of orders, and one for the message.
+The last line is what nobody proves: what we count on from the gateway.
+
+### A promise is left out
+
+Orders still never confirms and cancels the same order, but no longer promises it:
 
 ```sh
-git apply without-quantity-check.patch
+git apply patches/promise-left-out.patch
 ```
 
-CI checks that the commands still print the lines shown.
-
-## Inventory trusted another service's event
-
-<!-- break spec/without-quantity-check.patch -->
-
-### The change
-
-The patch is `spec/without-quantity-check.patch`.
-The own command `hold_stock` holds stock for the lines of an `OrderOpened` event.
-Patched, it takes the event's quantities on trust:
-
-```gleam
-...
-use <- tazuna.require(
-  table.get(ctx.data.holds, order) == Error(Nil),
-  or: AlreadyHeld,
-)
-case
-  bag.all(lines, satisfying: fn(line) {
-    state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
-  })
-{
-  True -> Ok([state.StockHeld(order:, lines:)])
-  False -> Ok([state.StockHoldFailed(order:)])
-}
+<!-- exits 2 -->
+```sh
+gleam run -m tazuna -- prove shop_spec
 ```
-
-### The line
-
-Run `prove` again.
-It leaves the invariant `every_held_quantity_is_positive` undecided.
-Parts are left out as `...`, and the first of four `open` entries is whole:
 
 ```json
-{"id":"inventory/properties/invariant.every_held_quantity_is_positive","kind":"Target.undecided","open":[{"after":{"data":{"Data":{"holds":[["zzzzzz",[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}]]],"stock":[["zz",21656]]}},"fresh":1,"machines":{},"nextId":0,"now":0,"pending":[]},"input":{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":-31891,"sku":"z"}},{"Line":{"quantity":-21655,"sku":"zz"}}],"order":"zzzzzz"}}},"inputKind":{"declaredBy":"orders","name":"order_events","tag":"event","variant":"OrderOpened"},"out":[],"outcome":{"cause":"invariant","rules":[{"rule":"every_held_quantity_is_positive"},{"rule":"every_held_sku_has_a_stock_level"}],"tag":"fault"},"question":{"declaredBy":"orders","name":"order_events","tag":"event"},"state":{"data":{"Data":{"holds":[],"stock":[["zz",1]]}},"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[]},"tag":"notInductive"},{...,"variant":"PaymentDue"},...},{...,"variant":"OrderPaid"},...},{...,"variant":"OrderWithdrawn"},...}],"scope":{"bounds":{"except":[],"maxItems":2},"model":"model"},"service":"inventory","target":{"rule":"every_held_quantity_is_positive","tag":"invariant"}}
+{"kind":"Rule.undecided","rule":"inventory.always.no_confirmed_order_loses_its_units","brokenFrom":[{"state":{...,"sent":{"order_messages":[{"id":"message1","at":0,"value":{"Cancelled":{"order":"order1"}},"heard":false},{"id":"message2","at":0,"value":{"Confirmed":{"order":"order1"}},"heard":false}]},...},"input":{"in":"arrival","of":"message1"},"outputs":[{"out":"event","value":{"Released":{"order":"order1","lines":[]}}}],...}
+{"kind":"Rule.undecided","rule":"payments.always.no_confirmed_order_is_refunded",...}
 ```
 
-### How to read it
+Orders has sent both `Cancelled` and `Confirmed` for one order. Inventory puts the units back, and payments the money.
+It is the two others that can no longer be proved, and not orders.
 
-Read the entry in `open`:
-
-- `tag` is `notInductive`, so this is a counterexample to induction: a state in which every invariant holds, and an input that breaks one from there.
-- There are four entries, one for each kind of event on the topic `order_events`. They share one `question`, which is the topic, and so they show the same counterexample.
-- `input` is an `OrderOpened` event with the quantities -31891 and -21655. The solver chose these values, and names such as `"zzzzzz"`.
-- `outcome` is a fault that breaks two invariants, for two reasons. The quantities are negative. And the SKU `"z"` has no stock level, which the comparison with the stock let through, because a negative number is below any stock.
-
-### Whose mistake it is
-
-This is a [real mistake](../../docs/concepts.md#a-counterexample-to-induction-is-a-decision-about-the-spec) of the spec.
-The state hardly matters: from any state in which the order holds nothing yet, the step holds a negative quantity.
-Orders never sends a quantity below 1, but inventory takes an event as [any value of its type](../../docs/concepts.md#what-comes-from-outside-is-any-value) and must not depend on what orders sends.
-
-### The fix
-
-Refuse an order with a quantity that is not positive:
-
-```gleam
-...
-use <- tazuna.require(
-  table.get(ctx.data.holds, order) == Error(Nil),
-  or: AlreadyHeld,
-)
-use <- tazuna.require(
-  bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
-  or: QuantityNotPositive,
-)
-...
+```sh
+git apply -R patches/promise-left-out.patch
 ```
 
-<!-- /break -->
+### Can the gateway do what we count on?
 
-## The deadline failed from a state that no run reaches
+Payments no longer promises the gateway that it charges each order once:
 
-<!-- break spec/without-window-invariant.patch -->
-
-### The change
-
-The patch is `spec/without-window-invariant.patch`.
-The machine `payment_window` keeps one instance for each open order.
-Its timer moves the instance from `Running` to `Passed`, and entering `Passed` cancels the order.
-Patched, the machine has no invariants:
-
-```gleam
-invariants: [],
+```sh
+git apply patches/charged-twice.patch
 ```
 
-### The line
-
-Run `prove` again.
-It leaves the deadline undecided.
-The state after the step is left out:
+<!-- exits 2 -->
+```sh
+gleam run -m tazuna -- prove shop_spec
+```
 
 ```json
-{"id":"orders/properties/deadline.a_placed_order_is_confirmed_or_cancelled_in_time","kind":"Target.undecided","open":[{"after":{...},"breaks":["passes"],"input":{"advance":1,"in":"clock"},"inputKind":{"tag":"clock"},"out":[],"outcome":{"tag":"accepted"},"question":{"tag":"clock"},"state":{"data":{"Data":{"orders":[[{"fresh":"id1"},{"Order":{"email":"","lines":[],"pay_by":-60000,"status":{"AwaitingStock":{}},"total":1}}]],"prices":[]}},"fresh":1,"machines":{"payment_window":[{"key":{"fresh":"id1"},"state":{"Passed":{}}}]},"nextId":0,"now":0,"pending":[]},"tag":"notInductive","trigger":{"OrderPlaced":{"email":"zzz","lines":[],"order":{"fresh":"id1"},"total":17}}}],"scope":{"bounds":{"except":[{"field":["orders"],"maxItems":3}],"maxItems":2},"model":"model"},"service":"orders","target":{"deadline":"a_placed_order_is_confirmed_or_cancelled_in_time","tag":"deadline","within":960000}}
+{"kind":"Rule.undecided","rule":"payment_gateway.can_keep.every_charge_is_answered_in_5_minutes","noMessageFound":[{"state":{"now":300000,"sent":{"gateway_replies":[{"id":"message3","at":0,"value":{"Charged":{"order":"order1","amount":1}}}],"gateway_requests":[{"id":"message1","at":0,"value":{"Charge":{"order":"order1","amount":2}}},{"id":"message2","at":0,"value":{"Charge":{"order":"order1","amount":1}}}]}},"due":[{"of":"message1","by":300000}]}]}
+{"kind":"Rule.holdsIf","rule":"payments.own_deadlines.a_cancelled_order_has_its_money_back_in_7_minutes","theseHold":["payment_gateway.can_keep.every_charge_is_answered_in_5_minutes"]}
 ```
 
-### How to read it
+We count on one answer for each order, and on an answer to each charge. With two charges for one order, nobody can do both.
+What rests on a thing that nobody can do is worth nothing, so `prove` says so.
 
-Read the entry in `open`:
-
-- `tag` is `notInductive` again.
-- `input` is a clock line.
-- `breaks` is `passes`: time moves past the moment by which the event in `trigger` had to be answered. The other values are `opensLate`, where an event that `after` picks gets no due time in time, and `movesLater`, where a waiting due time goes or moves later before its event comes.
-- In `state`, the order's instance is already `Passed`, yet the order is still `AwaitingStock`, and its `pay_by` lies before `now`.
-
-### Whose mistake it is
-
-No run reaches that state, because the step that fires the timer also cancels the order.
-So the service does the right thing here, and the spec lacks a fact.
-
-### The fix
-
-State the fact as an invariant of the machine:
-
-```gleam
-invariants: [
-  tazuna.rule(
-    "a_passed_payment_window_has_cancelled_its_order",
-    fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
-      ctx.state == Running
-    },
-  ),
-],
+```sh
+git apply -R patches/charged-twice.patch
 ```
 
-An instance exists only while its order is open, so this says that no open order has a passed payment window.
-Then `prove` shows the deadline, and the new invariant too.
+## A mistake in the spec
 
-<!-- /break -->
+Orders forgets to check that an order still waits for its payment when it hears that the money was taken:
 
-## The implementation kept a late charge
-
-<!-- break web/kept-charge.patch -->
-
-### The change
-
-The patch is `web/kept-charge.patch`, an edit made on purpose.
-In `web/src/server/payments/payments.ts`, the case `charge.succeeded` refunds a charge that the gateway took after the order was cancelled:
-
-```ts
-return refundIfCancelled(tx, { ...payment, status: "captured", transactionId: transaction });
+```sh
+git apply patches/cancelled-then-paid.patch
 ```
 
-The edit puts `return;` there, so the charge is kept.
-
-### The line
-
-Run `npm run verify` again.
-`examples/generated/payments/outputs/event.RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
-Only `examples/generated_runs/payments/20.jsonl` fails.
-It is one of the long runs of `generate`:
+<!-- exits 1 -->
+```sh
+gleam run -m tazuna -- explore shop_spec --model small
+```
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"ChargeCaptured\":{\"order\":\"0\",\"transaction\":\"\"}}}","{\"out\":\"event\",\"value\":{\"RefundStarted\":{\"amount\":2,\"order\":\"0\",\"transaction\":\"\"}}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"Refund\":{\"amount\":2,\"transaction\":\"\"}}}"],"kind":"Verify.differs","line":21,"trace":"../web/traces/examples/generated_runs/payments/20.jsonl"}
+{"kind":"Rule.violated","rule":"orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled","trace":"examples/generated/orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled.jsonl",...}
+{"kind":"Rule.holdsIf","rule":"inventory.always.no_confirmed_order_loses_its_units","theseHold":["orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled"]}
+{"kind":"Rule.holdsIf","rule":"payments.always.no_confirmed_order_is_refunded","theseHold":["orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled"]}
 ```
 
-### How to read it
+`holdsIf` names whom the broken promise reaches. The run is in the file that `trace` names, and ends so:
 
-- `kind` is `Verify.differs`, so the trace of the implementation does not match the spec.
-- `line` is 21, which is the `in` line whose outputs differ.
-- `cause` is `window`, which says that it is the `out` lines that differ.
-- `expected` has the captured charge, the start of a refund and the refund request to the gateway.
-- `actual` has only the captured charge.
-
-### Whose mistake it is
-
-The spec refunds and the implementation does not, so the implementation is wrong.
-In that run the order is withdrawn while its charge is at the gateway, and only then does the gateway answer.
-A test written by hand tends to miss that order of inputs.
-
-### The fix
-
-Restore the call to `refundIfCancelled`.
-
-<!-- /break -->
-
-## The implementation never held the last units
-
-<!-- break web/last-units.patch -->
-
-### The change
-
-The patch is `web/last-units.patch`, also an edit made on purpose.
-In `web/src/server/inventory/inventory.ts`, a hold succeeds when the units wanted are at most the units on the shelf:
-
-```ts
-return have !== undefined && units <= have;
+```sh
+tail -n 8 examples/generated/orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled.jsonl
 ```
-
-The edit makes `units <= have` into `units < have`, so the last units are never held.
-
-### The line
-
-Run `npm run verify` again.
-`examples/generated/inventory/outputs/event.StockHeld.jsonl` still passes, since its run opens an order without lines.
-Some of the long runs fail, and this is the line for one:
 
 ```json
-{"actual":["{\"out\":\"event\",\"value\":{\"StockHoldFailed\":{\"order\":\"0\"}}}"],"assumes":[{"checkedBy":"recorder","tag":"traceFaithful"},{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"StockHeld\":{\"lines\":[{\"Line\":{\"quantity\":1,\"sku\":\"a\"}}],\"order\":\"0\"}}}"],"kind":"Verify.differs","line":32,"trace":"../web/traces/examples/generated_runs/inventory/40.jsonl"}
+{"out":"message","topic":"order_messages","value":{"Cancelled":{"order":{"made":"order1"}}}}
+{"in":"sent","by":"payments","ago":0,"messages":[{"id":"...","topic":"payment_messages","value":{"PaymentTaken":{"order":{"made":"order1"},"amount":...}}}]}
+{"out":"message","topic":"order_messages","value":{"Confirmed":{"order":{"made":"order1"}}}}
 ```
 
-### How to read it
+`in` lines with `sent` say that a message is on its way, and `arrival` that it is there.
 
-- `kind` is `Verify.differs` again.
-- `line` is 32, where the trace opens an order for one unit of product `a`, of which it has put one unit in stock.
-- `cause` is `window`, so the `out` lines differ.
-- `expected` is `StockHeld`.
-- `actual` is `StockHoldFailed`.
+```sh
+git apply -R patches/cancelled-then-paid.patch
+```
 
-### Whose mistake it is
+## Does the program do what the spec says?
 
-The implementation is wrong.
-The run finds the mistake only because two numbers happen to be equal.
-Half of the time an input takes a number that the state holds, such as the units on the shelf.
-Otherwise it takes 0, 1, 2 or a number near one in the spec.
-So an order often asks for exactly what is in stock.
+Write 50 long runs for each service. In them, messages come late, twice, in any order, or not yet:
 
-A run that needs a number which the spec only computes, such as the sum of two orders, can be missing.
-So write tests of your own for the runs that your users depend on, record them, and verify those traces too.
+```sh
+gleam run -m tazuna -- generate shop_spec --model small
+```
 
-### The fix
+```json
+{"kind":"Generate.written","service":"payments","model":"small","seed":1,"directory":"examples/generated_runs/payments","runs":50,"inputs":2014,"notTaken":[]}
+```
 
-Restore `<=`.
+`npm run verify` plays them to the program, one service at a time, and compares:
 
-<!-- /break -->
+```sh
+(cd web && npm ci --ignore-scripts)
+npm --prefix web run verify
+```
+
+```json
+{"kind":"Verify.passed","trace":"web/traces/generated_runs/payments/13.jsonl","service":"payments","notJudged":[...,"payments.own_deadlines.a_cancelled_order_has_its_money_back_in_7_minutes"]}
+```
+
+All pass. `notJudged` are rules that ask about messages which payments may not have got, such as an answer of the gateway on its way.
+
+### The money of a cancelled order is kept
+
+The gateway takes the money after the order was cancelled, and the program forgets to give it back:
+
+```sh
+git apply patches/kept-charge.patch
+```
+
+<!-- exits 1 -->
+```sh
+npm --prefix web run verify
+```
+
+```json
+{"kind":"Verify.differs","trace":"web/traces/generated_runs/payments/13.jsonl","service":"payments","line":24,"now":300000,"input":{"in":"arrival","of":"message10"},"cause":"outputs","onlyInSpec":[{"out":"event","value":{"RefundAsked":{"order":"order2","amount":6}}},{"out":"message","topic":"gateway_requests","value":{"Refund":{"order":"order2","amount":6}}}],"onlyInTrace":[{"out":"event","value":{"ChargeTaken":{"order":"order2","amount":6}}},{"out":"message","topic":"payment_messages","value":{"PaymentTaken":{"order":"order2","amount":6}}}]}
+```
+
+```sh
+git apply -R patches/kept-charge.patch
+```
+
+### The last unit is never sold
+
+The program writes `<` where it means `<=`:
+
+```sh
+git apply patches/last-units.patch
+```
+
+<!-- exits 1 -->
+```sh
+npm --prefix web run verify
+```
+
+```json
+{"kind":"Verify.differs","trace":"web/traces/generated_runs/inventory/01.jsonl","service":"inventory","line":25,"now":0,"input":{"in":"arrival","of":"orders-6"},"cause":"outputs","onlyInSpec":[{"out":"event","value":{"Held":{"order":"order2","lines":[{"Line":{"sku":"b","quantity":1}}]}}},{"out":"message","topic":"stock_messages","value":{"StockHeld":{"order":"order2"}}}],"onlyInTrace":[{"out":"event","value":{"Short":{"order":"order2"}}},{"out":"message","topic":"stock_messages","value":{"StockShort":{"order":"order2"}}}]}
+```
+
+```sh
+git apply -R patches/last-units.patch
+```
+
+<!-- /run -->
+
+## Where to go next
+
+- [The program](web/README.md): how to write down what your own services do.
+- [Concepts](../../docs/concepts.md): before your own spec.

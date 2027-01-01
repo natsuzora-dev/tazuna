@@ -5,31 +5,24 @@ export { outbox } from "../platform/outbox.ts";
 
 export const paymentStatuses = [
   "charging",
+  /** The order was cancelled while the gateway had the charge. */
+  "unwanted",
   "captured",
   "declined",
-  "refunding",
   "refunded",
-  /** The gateway refused the refund; staff refund the customer by hand. */
-  "refund_refused",
+  /** The order was cancelled before its payment was due. */
+  "skipped",
 ] as const;
 
 export const payments = sqliteTable(
   "payments",
   {
     orderId: text().primaryKey(),
-    amountCents: integer().notNull(),
+    amountCents: integer(),
     status: text({ enum: paymentStatuses }).notNull(),
-    transactionId: text(),
-    orderCancelled: integer({ mode: "boolean" }).notNull().default(false),
-    chargeReference: text().notNull().unique(),
-    refundReference: text().unique(),
-    createdAt: integer().notNull(),
   },
   (t) => [
     check("payments_amount", sql`${t.amountCents} > 0`),
-    check(
-      "payments_transaction",
-      sql`${t.status} not in ('captured', 'refunding', 'refund_refused') or ${t.transactionId} is not null`,
-    ),
+    check("payments_skipped", sql`(${t.status} = 'skipped') = (${t.amountCents} is null)`),
   ],
 );

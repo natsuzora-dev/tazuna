@@ -32,5 +32,5 @@ it("cancels an unpaid order when its payment window ends and puts its stock back
   expect((await shop.call("customer", "GET", "/api/inventory/stock?sku=MUG")).body.onHand).toBe(5);
   await shop.paygate.settle("approve");
   await shop.settled();
-  expect((await shop.call("staff", "GET", `/api/payments/payments/${order.id}`)).body.status).toBe("refunding");
+  expect((await shop.call("staff", "GET", `/api/payments/payments/${order.id}`)).body.status).toBe("refunded");
 });

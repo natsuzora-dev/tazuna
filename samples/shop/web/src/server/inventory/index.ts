@@ -10,7 +10,7 @@ export { type InventoryEvent, openInventoryDb } from "./inventory.ts";
 export type { InventoryApi } from "./routes.ts";
 
 const aboutOrder = z.object({ orderId: z.string() });
-const placed = aboutOrder.extend({ lines: z.array(z.object({ sku: z.string(), quantity: z.int() })) });
+const placed = aboutOrder.extend({ lines: z.array(z.object({ sku: z.string(), quantity: z.int().positive() })) });
 
 export function inventoryService(deps: { db: InventoryDb; clock: Clock }): Service<never> {
   const inventory = createInventory(deps);

@@ -15,8 +15,10 @@ export interface DomainEvent {
   payload: unknown;
 }
 
+/** An event on its way to another service. It may be delivered more than once, each time with the same `id`. */
 export interface Message extends DomainEvent {
   id: number;
+  occurredAt: number;
 }
 
 type Db = BaseSQLiteDatabase<"sync", unknown, Record<string, unknown>>;
@@ -32,7 +34,10 @@ export interface OutboxReader {
 }
 
 export function outboxReader(db: Db): OutboxReader {
-  const select = () => db.select({ id: outbox.id, type: outbox.type, payload: outbox.payload }).from(outbox);
+  const select = () =>
+    db
+      .select({ id: outbox.id, type: outbox.type, payload: outbox.payload, occurredAt: outbox.occurredAt })
+      .from(outbox);
   return {
     unpublished: () => select().where(isNull(outbox.publishedAt)).orderBy(asc(outbox.id)).all(),
     markPublished: (ids, now) => {
