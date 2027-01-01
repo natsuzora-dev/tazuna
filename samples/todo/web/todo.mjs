@@ -13,7 +13,7 @@ export function createTodo({ now, record }) {
   return {
     add(ask, title) {
       if (title === "") {
-        answer(ask, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
+        answer(ask, { outcome: "invalid", cause: "requires", rules: ["title_is_not_empty"] });
         return;
       }
       added += 1;
@@ -28,7 +28,7 @@ export function createTodo({ now, record }) {
 
     complete(ask, task) {
       if (!tasks.has(task)) {
-        answer(ask, { outcome: "rejected", rejection: { NoSuchTask: {} } });
+        answer(ask, { outcome: "refused", refusal: { NoSuchTask: {} } });
         return;
       }
       tasks.delete(task);

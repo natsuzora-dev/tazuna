@@ -1,16 +1,16 @@
 {"format":2,"service":"notes"}
-{"in":"command","name":"keep","id":"a1","caller":{"User":{}},"payload":{"Note":{"day":-1,"at":-5,"lasts":1000,"amounts":[1,2,2],"names":[["a",false],["b",true]],"big":123456789012345678901,"text":"für \"q\"\n","maybe":{"Some":{"0":-3}},"pair":[7,"x"],"items":[{"Ok":{"0":null}},{"Error":{"0":"n9"}}]}}}
+{"in":"command","name":"keep","id":"a1","who":{"User":{}},"what":{"Note":{"day":-1,"at":-5,"lasts":1000,"amounts":[1,2,2],"names":[["a",false],["b",true]],"big":123456789012345678901,"text":"für \"q\"\n","maybe":{"Some":{"0":-3}},"pair":[7,"x"],"items":[{"Ok":{"0":null}},{"Error":{"0":"n9"}}]}}}
 {"out":"response","outcome":"accepted","to":"a1"}
 {"out":"event","value":{"Noted":{"note":{"made":"n1"},"what":{"Note":{"day":-1,"at":-5,"lasts":1000,"amounts":[1,2,2],"names":[["a",false],["b",true]],"big":123456789012345678901,"text":"für \"q\"\n","maybe":{"Some":{"0":-3}},"pair":[7,"x"],"items":[{"Ok":{"0":null}},{"Error":{"0":"n9"}}]}}}}}
 {"out":"message","topic":"news","value":{"Noted":{"note":{"made":"n1"},"what":{"Note":{"day":-1,"at":-5,"lasts":1000,"amounts":[1,2,2],"names":[["a",false],["b",true]],"big":123456789012345678901,"text":"für \"q\"\n","maybe":{"Some":{"0":-3}},"pair":[7,"x"],"items":[{"Ok":{"0":null}},{"Error":{"0":"n9"}}]}}}}}
-{"in":"query","name":"last","id":"a2","caller":{"User":{}},"payload":null}
+{"in":"query","name":"last","id":"a2","who":{"User":{}},"what":null}
 {"out":"response","outcome":"resolved","to":"a2","result":{"Some":{"0":{"made":"n1"}}}}
-{"in":"command","name":"drop","id":"a3","caller":{"Robot":{}},"payload":{"Drop":{"note":{"made":"n1"},"sure":true}}}
-{"out":"response","outcome":"invalid","cause":"callers","to":"a3"}
-{"in":"command","name":"drop","id":"a4","caller":{"User":{}},"payload":{"Drop":{"note":{"made":"n1"},"sure":false}}}
-{"out":"response","outcome":"invalid","cause":"rules","to":"a4","rules":["is_sure"]}
-{"in":"command","name":"drop","id":"a5","caller":{"User":{}},"payload":{"Drop":{"note":"n9","sure":true}}}
-{"out":"response","outcome":"rejected","to":"a5","rejection":{"NotThere":{"note":"n9"}}}
+{"in":"command","name":"drop","id":"a3","who":{"Robot":{}},"what":{"Drop":{"note":{"made":"n1"},"sure":true}}}
+{"out":"response","outcome":"invalid","cause":"allows","to":"a3"}
+{"in":"command","name":"drop","id":"a4","who":{"User":{}},"what":{"Drop":{"note":{"made":"n1"},"sure":false}}}
+{"out":"response","outcome":"invalid","cause":"requires","to":"a4","rules":["is_sure"]}
+{"in":"command","name":"drop","id":"a5","who":{"User":{}},"what":{"Drop":{"note":"n9","sure":true}}}
+{"out":"response","outcome":"refused","to":"a5","refusal":{"NotThere":{"note":"n9"}}}
 {"in":"clock","advance":1000}
 {"in":"timer","name":"fade","key":{"made":"n1"}}
 {"out":"event","value":{"Dropped":{"note":{"made":"n1"}}}}

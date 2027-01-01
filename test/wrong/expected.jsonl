@@ -1,7 +1,7 @@
 == alike_names
 {"kind":"Illegal.duplicateName","file":"alike_names.gleam","line":11,"column":5,"message":"Two of the events of `payments` are `PaidOut` and `Paidout`, which differ only in capital letters. `explore` keeps a file for each, and some disks take the two names for one. Rename one of them."}
 == annotation_needed
-{"kind":"Restricted.annotationNeeded","file":"annotation_needed.gleam","line":9,"column":3,"message":"Nothing says what type the caller of this command has. Write the type of the parameter in one of the functions that are given it."}
+{"kind":"Restricted.annotationNeeded","file":"annotation_needed.gleam","line":9,"column":3,"message":"Nothing says what type the `who` of this command has. Write the type of the parameter in one of the functions that are given it."}
 == annotation_needed_topic
 {"kind":"Restricted.annotationNeeded","file":"annotation_needed_topic.gleam","line":15,"column":1,"message":"Nothing says what the messages of `news` are. Write the type that the function returns, such as `tazuna.Topic(Order)`."}
 == assert_

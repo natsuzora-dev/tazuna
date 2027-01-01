@@ -44,9 +44,9 @@ async function replay(lines: Line[], name: ServiceName): Promise<Recorder> {
 
   async function ask(line: Extract<Line, { in: "command" | "query" }>) {
     const route = routes[name].find((each) => each.name === line.name);
-    const role = roles.find((each) => callers[each] === variantOf(line.caller)[0]);
+    const role = roles.find((each) => callers[each] === variantOf(line.who)[0]);
     if (!route || !role) throw new Error(`the mapping does not know ${JSON.stringify(line)}`);
-    const { params = {}, body } = route.request(withOwnIds(line.payload));
+    const { params = {}, body } = route.request(withOwnIds(line.what));
     const path = route.path.replace(":id", encodeURIComponent(params.id ?? ""));
     await shop.app.request(`/api/${name}${path}`, {
       method: route.method,

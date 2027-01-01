@@ -64,11 +64,11 @@ structure Info where
   fields : List Part
 
 inductive Kind where
-  | holds | holdsIf | undecided | violated
+  | holds | holdsIf | undecided | broken
   | assumed
   | tried
   | written
-  | passed | differs | broken | malformed | verifyUndecided
+  | passed | differs | verifyBroken | malformed | verifyUndecided
   | checkPassed
   | unreadSyntax
   | refused (why : Check.FindingKind) (isOne : why ≠ .bug)
@@ -219,8 +219,8 @@ def info : Kind → Info
         from it was run, and it breaks the rule."
       fields := [rule, anyOf openLists,
         perhaps [field "noRunFound" "`true` where `explore` looked for a run too; it does not say that there is none" .bool]] }
-  | .violated => {
-      name := "Rule.violated", exit := .failure, about := .rule
+  | .broken => {
+      name := "Rule.broken", exit := .failure, about := .rule
       claims := "The run in `trace` begins at the start of the service. The other services and the externals keep their promises and deadlines before its \
         last step, and their promises in it. The last step breaks the rule."
       next := ["Read `lastStep`, and then the run.", "Change the service or the rule.", "Run `explore` again."]
@@ -281,7 +281,7 @@ def info : Kind → Info
         ("notDue", [perhaps [field "due" "when this row is due; not there where the timer has no such row" .number]]),
         ("late", [late]),
         ("notPossible", [])]] }
-  | .broken => {
+  | .verifyBroken => {
       name := "Verify.broken", exit := .failure, about := .trace
       claims := "Up to this line the service did what the spec says, and by doing so it breaks these rules here."
       next := ["See whether the other services and the externals kept their promises in this trace.",
@@ -349,7 +349,7 @@ def info : Kind → Info
         perhaps [field "notProved" "what no theorem says, and why it is claimed all the same" .text]] }
 
 def all : List Kind :=
-  [.holds, .holdsIf, .undecided, .violated, .assumed, .tried, .written, .passed, .differs, .broken, .malformed,
+  [.holds, .holdsIf, .undecided, .broken, .assumed, .tried, .written, .passed, .differs, .verifyBroken, .malformed,
     .verifyUndecided, .checkPassed, .unreadSyntax] ++
   Check.FindingKind.all.map (fun k => .refused k.1 k.2) ++ [.buildFailed, .arguments, .system, .internal, .explain]
 

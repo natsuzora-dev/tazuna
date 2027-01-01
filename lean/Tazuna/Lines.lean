@@ -64,9 +64,9 @@ def verdict (spec : Spec) (lookedFor : Bool) (r : RuleOf) : Prove.Judged → Out
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-private def violated (file : String) (b : Explore.Broken s others) (w : Explore.WrittenRun s others) : OutputLine :=
+private def brokenLine (file : String) (b : Explore.Broken s others) (w : Explore.WrittenRun s others) : OutputLine :=
   match Explore.lastStep b w with
-  | some step => ⟨.violated, "rule" .= ruleOf s b.what, "trace" .= file, "lastStep" .= step, ()⟩
+  | some step => ⟨.broken, "rule" .= ruleOf s b.what, "trace" .= file, "lastStep" .= step, ()⟩
   | none => internal s!"the last step of the run that breaks `{(ruleOf s b.what).text}` cannot be shown"
 
 private def tried (model : Model) (found : Explore.Explored s others) : OutputLine :=
@@ -95,7 +95,7 @@ structure Looked (spec : Spec) where
 def explored (spec : Spec) (model : Model) (fileOf : Parts → String) (judged : List (RuleOf × Prove.Judged))
     (looked : List (Looked spec)) : List OutputLine :=
   let broken : List (RuleOf × OutputLine) := looked.flatMap fun l => l.found.findings.filterMap fun
-    | .broken b w => some (⟨.service l.service, b.what⟩, violated (fileOf (ruleOf spec.services[l.service] b.what)) b w)
+    | .broken b w => some (⟨.service l.service, b.what⟩, brokenLine (fileOf (ruleOf spec.services[l.service] b.what)) b w)
     | _ => none
   let notWritten : List RuleOf := looked.flatMap fun l => l.found.findings.filterMap fun
     | .notWritten (.breaks t) => some ⟨.service l.service, t⟩
@@ -127,7 +127,7 @@ def judgedTrace (spec : Spec) (file : String) : Verify.Answer spec → OutputLin
     match why with
     | .bad line why => ⟨.malformed, "trace" .= file, "line" .= line, "message" .= why.message, ()⟩
     | .undecided line => ⟨.verifyUndecided, "trace" .= file, "service" .= s.name, "line" .= line, ()⟩
-    | .broken a rules l => ⟨.broken, atInput file s.name a _ ("rules" .= rules.map (ruleOf s), "late" .= l.map late, ())⟩
+    | .broken a rules l => ⟨.verifyBroken, atInput file s.name a _ ("rules" .= rules.map (ruleOf s), "late" .= l.map late, ())⟩
     | .differs a why => ⟨.differs, atInput file s.name a _ (match why with
         | .outs onlyInSpec onlyInTrace => ⟨0, "outputs" .= ("onlyInSpec" .= onlyInSpec, "onlyInTrace" .= onlyInTrace, ())⟩
         | .timerNotDue due => ⟨1, "notDue" .= (due.map ("due" .= ·, ()), ())⟩

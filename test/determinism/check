@@ -60,7 +60,7 @@ edit spec.gleam 's/mail\.service\(\)\]/mail.service(), tasks.service()]/; s/\[po
 for name in plain moved listed beside; do (said "$name") & done
 wait
 
-grep -q Rule.violated "$work/plain/said" || fail "no rule breaks, so no run is compared"
+grep -q Rule.broken "$work/plain/said" || fail "no rule breaks, so no run is compared"
 same plain moved "a module of their own for the types"
 # In the order of the list, but what is said of each is the same.
 for name in plain listed; do

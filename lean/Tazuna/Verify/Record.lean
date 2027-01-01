@@ -38,7 +38,7 @@ def Recorder.play (s : Service ts) (others : List (Party ts)) (r : Recorder ts) 
   | .error b => .error (some b)
   | .ok (turn, e) =>
     let ids := e.events.flatMap madeIn ++ (match e.reply with
-      | some (_, .rejected _ v) => madeIn v
+      | some (_, .refused _ v) => madeIn v
       | _ => [])
     let r' := r.name ids
     let outs := e.lines (r'.names.show (Reader.of r'.names []))

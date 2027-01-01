@@ -30,10 +30,10 @@ function replay([header, ...lines]) {
       todo.sendDueReminders();
     } else if (line.in === "command" && line.name === "add") {
       trace.push(line);
-      lastAdded = todo.add(line.id, line.payload);
+      lastAdded = todo.add(line.id, line.what);
     } else if (line.in === "command" && line.name === "complete") {
-      const task = own(line.payload);
-      trace.push({ ...line, payload: task });
+      const task = own(line.what);
+      trace.push({ ...line, what: task });
       todo.complete(line.id, task.made ?? task);
     } else if (line.in === "timer" && trace.some((each) => each.in === "timer" && each.key.made === own(line.key).made)) {
       // The program sent this reminder by itself when its time came.

@@ -153,7 +153,7 @@ def stepOf (ident : Ident → Json) (s : Service ts) (others : List (Party ts)) 
   let reply : List OutLine := match move, input with
     | .own (.command c ask), .ask _ _ id .. => match (Act.command c ask).outcome v with
       | .done _ => [.response id .accepted]
-      | .refused why => [.response id (.rejected (writeVal ident s.commands[c].refusal why))]
+      | .refused why => [.response id (.refused (writeVal ident s.commands[c].refusal why))]
     | _, _ => []
   let does := match move with
     | .own a => some (

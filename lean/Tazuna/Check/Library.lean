@@ -191,8 +191,8 @@ private def bagOf (at_ : Option Place) (topic : Name) (past : Rough) : B Rough :
 
 private def ask (at_ : Option Place) (what : String) : MTy → B Unit
   | .fn [.con _ [caller, payload]] _ => do
-    written_ at_ s!"the caller of this {what}" caller
-    written_ at_ s!"the payload of this {what}" payload
+    written_ at_ s!"the `who` of this {what}" caller
+    written_ at_ s!"the `what` of this {what}" payload
   | _ => return
 
 private def language : List (String × Builtin) :=

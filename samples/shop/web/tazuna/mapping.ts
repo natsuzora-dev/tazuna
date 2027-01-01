@@ -199,10 +199,10 @@ interface Route {
   method: "GET" | "POST";
   /** The route under `/api/<service>`. */
   path: string;
-  /** The spec's payload, read off an HTTP request. */
-  payload(request: { params: Record<string, string | undefined>; body: Json }, write: Writer): Json;
-  /** The HTTP request for a payload of the spec. */
-  request(payload: Json): { params?: Record<string, string>; body?: Json };
+  /** What the ask is for, as the spec has it, read off an HTTP request. */
+  what(request: { params: Record<string, string | undefined>; body: Json }, write: Writer): Json;
+  /** The HTTP request that asks for it. */
+  request(what: Json): { params?: Record<string, string>; body?: Json };
 }
 
 export interface Command extends Route {
@@ -221,8 +221,8 @@ export interface Query extends Route {
 }
 
 const byId = {
-  payload: ({ params }: { params: Record<string, string | undefined> }, write: Writer) => write.id(params.id ?? ""),
-  request: (payload: Json) => ({ params: { id: z.string().parse(payload) } }),
+  what: ({ params }: { params: Record<string, string | undefined> }, write: Writer) => write.id(params.id ?? ""),
+  request: (what: Json) => ({ params: { id: z.string().parse(what) } }),
 };
 
 const newPrice = z.object({ sku: z.string(), price: z.number() });
@@ -243,8 +243,8 @@ export const routes: Record<ServiceName, (Command | Query)[]> = {
       name: "set_price",
       method: "POST",
       path: "/prices",
-      payload: ({ body }) => variant("NewPrice", newPrice.parse(body)),
-      request: (payload) => ({ body: variantOf(payload)[1] }),
+      what: ({ body }) => variant("NewPrice", newPrice.parse(body)),
+      request: (what) => ({ body: variantOf(what)[1] }),
       rules: [
         [/^sku$/, "sku_is_not_empty"],
         [/^price$/, "price_is_positive"],
@@ -256,8 +256,8 @@ export const routes: Record<ServiceName, (Command | Query)[]> = {
       name: "place_order",
       method: "POST",
       path: "/orders",
-      payload: ({ body }) => orderedLines.parse(body).lines.map(line),
-      request: (payload) => ({ body: { email: "ann@example.com", lines: specLines.parse(payload) } }),
+      what: ({ body }) => orderedLines.parse(body).lines.map(line),
+      request: (what) => ({ body: { email: "ann@example.com", lines: specLines.parse(what) } }),
       rules: [
         [/^lines$/, "order_has_lines"],
         [/^lines\.\d+\.quantity$/, "every_quantity_is_1_to_10"],
@@ -293,8 +293,8 @@ export const routes: Record<ServiceName, (Command | Query)[]> = {
       name: "restock",
       method: "POST",
       path: "/deliveries",
-      payload: ({ body }) => variant("Delivery", delivery.parse(body)),
-      request: (payload) => ({ body: variantOf(payload)[1] }),
+      what: ({ body }) => variant("Delivery", delivery.parse(body)),
+      request: (what) => ({ body: variantOf(what)[1] }),
       rules: [
         [/^sku$/, "sku_is_not_empty"],
         [/^units$/, "units_are_positive"],

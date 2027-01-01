@@ -1,7 +1,7 @@
 explain Rule.holds
 explain Rule.holdsIf
 explain Rule.undecided
-explain Rule.violated
+explain Rule.broken
 explain External.assumed
 explain Explore.tried
 explain Generate.written

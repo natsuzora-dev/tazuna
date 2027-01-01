@@ -61,9 +61,9 @@ def Expected.lines {event : Ty} (e : Expected ts event) (ident : Ident → Json)
     | some (to, w) => [.response to (match w with
         | .accepted => .accepted
         | .resolved t v => .resolved (writeVal ident t v)
-        | .rejected t v => .rejected (writeVal ident t v)
-        | .badCaller => .badCaller
-        | .badPayload rules => .badPayload rules)]) ++
+        | .refused t v => .refused (writeVal ident t v)
+        | .notAllowed => .notAllowed
+        | .notAsRequired rules => .notAsRequired rules)]) ++
   e.events.map (fun v => .event (writeVal ident event v)) ++
   e.messages.map fun (t, v) => .message (ts.get t).name (writeVal ident (ts.message t) v)
 
@@ -76,7 +76,7 @@ def normal (r : Reader) (ident : Ident → Json) (event : Ty) (want : Option Wan
   | .message topic j, _ => (named "topic of this spec" topic (place? Topic.name ts topic)).bind fun t =>
       (again s!"a message on `{topic}`" (ts.message t) j).map (.message topic)
   | .response to (.resolved j), some (.resolved t _) => (again "the result" t j).map fun j => .response to (.resolved j)
-  | .response to (.rejected j), some (.rejected t _) => (again "the rejection" t j).map fun j => .response to (.rejected j)
+  | .response to (.refused j), some (.refused t _) => (again "the refusal" t j).map fun j => .response to (.refused j)
   | o, _ => .ok o
 
 /-- Why the lines do not fit. New ids are alike here, so that a pair which differs only in them is not told, unless
@@ -109,7 +109,7 @@ def fits (n : Names) (now : Int) (i : Item) (e : Expected ts s.event) (data : Un
   let outs := i.outs.map (·.2)
   let events := eventsOf outs
   let whys := match replies outs, e.reply with
-    | [(_, .rejected j)], some (_, .rejected t v) => some (t, v, j)
+    | [(_, .refused j)], some (_, .refused t v) => some (t, v, j)
     | _, _ => none
   let r := Reader.of n (events ++ (whys.map fun x => x.2.2).toList)
   let trace := (mapOk (fun (t, j) => (readVal r.made t j).map (t, ·))

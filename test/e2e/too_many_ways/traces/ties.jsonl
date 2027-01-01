@@ -1,5 +1,5 @@
 {"format":2,"service":"ties"}
-{"in":"command","name":"tie","id":"1","caller":{"User":{}},"payload":null}
+{"in":"command","name":"tie","id":"1","who":{"User":{}},"what":null}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"Tied":{"one":{"made":"x0"},"to":{"made":"x1"}}}}
 {"out":"event","value":{"Tied":{"one":{"made":"x1"},"to":{"made":"x2"}}}}

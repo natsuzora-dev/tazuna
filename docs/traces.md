@@ -15,14 +15,14 @@ In this trace of the [todo sample](../samples/todo/README.md), a task is added, 
 
 ```json
 {"format":2,"service":"todo"}
-{"in":"command","name":"add","id":"a1","caller":{"User":{}},"payload":"Buy milk"}
+{"in":"command","name":"add","id":"a1","who":{"User":{}},"what":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"a1"}
 {"out":"event","value":{"Added":{"task":{"made":"t-7"},"title":"Buy milk","remind_at":3600000}}}
 {"in":"clock","advance":3600000}
 {"in":"timer","name":"remind","key":{"made":"t-7"}}
 {"out":"event","value":{"Reminded":{"task":{"made":"t-7"},"title":"Buy milk"}}}
 {"out":"message","topic":"mails","value":{"Mail":{"subject":"Buy milk"}}}
-{"in":"command","name":"complete","id":"a2","caller":{"User":{}},"payload":{"made":"t-7"}}
+{"in":"command","name":"complete","id":"a2","who":{"User":{}},"what":{"made":"t-7"}}
 {"out":"response","outcome":"accepted","to":"a2"}
 {"out":"event","value":{"Completed":{"task":{"made":"t-7"}}}}
 ```
@@ -49,7 +49,8 @@ Each `id` that you give names one command, query or message, and no other.
 `topic` is the name of the topic.
 
 Your program must say what it did in the terms of the spec, its events too, even if it stores no events itself.
-A command that is turned away has the outcome `invalid`, and one that is refused has `rejected` with the reason.
+A command that is turned away has the outcome `invalid`, with `allows` or `requires` as its `cause`.
+One that is refused has the outcome `refused`, with the reason in `refusal`.
 
 Write a `timer` line each time your program acts on a due row, also when nothing comes of it.
 
@@ -177,10 +178,10 @@ function replay([header, ...lines]) {
       todo.sendDueReminders();
     } else if (line.in === "command" && line.name === "add") {
       trace.push(line);
-      lastAdded = todo.add(line.id, line.payload);
+      lastAdded = todo.add(line.id, line.what);
     } else if (line.in === "command" && line.name === "complete") {
-      const task = own(line.payload);
-      trace.push({ ...line, payload: task });
+      const task = own(line.what);
+      trace.push({ ...line, what: task });
       todo.complete(line.id, task.made ?? task);
     } else if (line.in === "timer" && trace.some((each) => each.in === "timer" && each.key.made === own(line.key).made)) {
       // The program sent this reminder by itself when its time came.

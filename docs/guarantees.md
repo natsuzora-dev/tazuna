@@ -43,7 +43,7 @@ Where every line about a rule is `Rule.holds`, there is more (`all_hold`):
 The rule is never broken in any run in which the externals keep their word and the rules in `theseHold` are not broken (`holds_if`).
 If one of those is broken, this one may be too.
 
-### `Rule.violated`
+### `Rule.broken`
 
 There is a run of the service that breaks the rule, and `trace` holds it (`Broken.not_right`).
 In that run, the other services and the externals are anyone who keeps their promises and deadlines.

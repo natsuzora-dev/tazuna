@@ -1,7 +1,7 @@
 0 explain Rule.holds
 0 explain Rule.holdsIf
 0 explain Rule.undecided
-0 explain Rule.violated
+0 explain Rule.broken
 0 explain External.assumed
 0 explain Explore.tried
 0 explain Generate.written

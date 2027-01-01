@@ -23,15 +23,15 @@ export type TraceMessage = z.infer<typeof message>;
 const response = z.union([
   z.object({ outcome: z.literal("accepted") }),
   z.object({ outcome: z.literal("resolved"), result: json }),
-  z.object({ outcome: z.literal("rejected"), rejection: value }),
-  z.object({ outcome: z.literal("invalid"), cause: z.literal("callers") }),
-  z.object({ outcome: z.literal("invalid"), cause: z.literal("rules"), rules: z.array(z.string()) }),
+  z.object({ outcome: z.literal("refused"), refusal: value }),
+  z.object({ outcome: z.literal("invalid"), cause: z.literal("allows") }),
+  z.object({ outcome: z.literal("invalid"), cause: z.literal("requires"), rules: z.array(z.string()) }),
 ]);
 export type Response = z.infer<typeof response>;
 
 const line = z.union([
   z.object({ in: z.literal("clock"), advance: z.int().nonnegative() }),
-  z.object({ in: z.enum(["command", "query"]), name: z.string(), id: z.string(), caller: value, payload: json }),
+  z.object({ in: z.enum(["command", "query"]), name: z.string(), id: z.string(), who: value, what: json }),
   z.object({ in: z.literal("sent"), by: z.string(), ago: z.int().nonnegative(), messages: z.array(message) }),
   z.object({ in: z.literal("arrival"), of: z.string() }),
   z.object({ in: z.literal("timer"), name: z.string(), key: json }),

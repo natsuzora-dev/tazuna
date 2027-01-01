@@ -1,9 +1,9 @@
 {"format":2,"service":"todo"}
-{"in":"command","name":"add","id":"a@","caller":{"User":{}},"payload":"milk @"}
+{"in":"command","name":"add","id":"a@","who":{"User":{}},"what":"milk @"}
 {"in":"clock","advance":1000}
-{"in":"command","name":"add","id":"b@","caller":{"User":{}},"payload":"bread"}
+{"in":"command","name":"add","id":"b@","who":{"User":{}},"what":"bread"}
 {"in":"clock","advance":1000}
-{"in":"command","name":"complete","id":"c@","caller":{"User":{}},"payload":{"made":"task%1"}}
+{"in":"command","name":"complete","id":"c@","who":{"User":{}},"what":{"made":"task%1"}}
 {"in":"clock","advance":3599001}
 {"in":"timer","name":"remind","key":{"made":"task%2"}}
-{"in":"query","name":"open_tasks","id":"q@","caller":{"User":{}},"payload":null}
+{"in":"query","name":"open_tasks","id":"q@","who":{"User":{}},"what":null}

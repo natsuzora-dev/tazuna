@@ -1,11 +1,11 @@
 {"format":2,"service":"todo"}
-{"in":"command","name":"add","id":"first","caller":{"User":{}},"payload":"Buy milk"}
+{"in":"command","name":"add","id":"first","who":{"User":{}},"what":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"first"}
 {"out":"event","value":{"Added":{"task":{"made":"milk"},"title":"Buy milk","remind_at":3600000}}}
 {"in":"clock","advance":3600000}
 {"in":"timer","name":"remind","key":{"made":"milk"}}
 {"out":"event","value":{"Reminded":{"task":{"made":"milk"},"title":"Buy milk"}}}
 {"out":"message","topic":"mails","value":{"Mail":{"subject":"Buy milk"}}}
-{"in":"command","name":"complete","id":"second","caller":{"User":{}},"payload":{"made":"milk"}}
+{"in":"command","name":"complete","id":"second","who":{"User":{}},"what":{"made":"milk"}}
 {"out":"response","outcome":"accepted","to":"second"}
 {"out":"event","value":{"Completed":{"task":{"made":"milk"}}}}

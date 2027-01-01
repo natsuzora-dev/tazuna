@@ -1,5 +1,5 @@
 {"format":2,"service":"todo"}
-{"in":"command","name":"add","id":"1","caller":{"User":{}},"payload":"milk"}
+{"in":"command","name":"add","id":"1","who":{"User":{}},"what":"milk"}
 {"out":"event","value":{"Added":{"task":{"made":"t-7"},"title":"milk","remind_at":3600000}}}
 {"out":"response","outcome":"accepted","to":"1"}
 {"in":"clock","advance":1.5}

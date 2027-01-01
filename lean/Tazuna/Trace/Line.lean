@@ -24,7 +24,7 @@ structure Sent where
 inductive InLine where
   /-- So many milliseconds go by. -/
   | clock (advance : Nat)
-  | ask (kind : AskKind) (name id : String) (caller payload : Json)
+  | ask (kind : AskKind) (name id : String) (who what : Json)
   /-- Another party has sent these together. The service does not see them yet. `ago` says how long before this line
   that was, where the recorder knows. -/
   | sent (party : String) (ago : Option Nat) (messages : List Sent)
@@ -35,9 +35,9 @@ inductive InLine where
 inductive Reply where
   | accepted
   | resolved (result : Json)
-  | rejected (why : Json)
-  | badCaller
-  | badPayload (rules : List String)
+  | refused (why : Json)
+  | notAllowed
+  | notAsRequired (rules : List String)
 
 inductive OutLine where
   | response (to : String) (reply : Reply)
@@ -131,10 +131,10 @@ def messageForm : Form Sent :=
 
 private def askKind (k : AskKind) (means : String) : LineKind where
   says := [("in", k.name)]
-  keys := key "name" text &&& key "id" text &&& key "caller" json &&& key "payload" json
-  make := fun (name, id, caller, payload) => .in_ (.ask k name id caller payload)
+  keys := key "name" text &&& key "id" text &&& key "who" json &&& key "what" json
+  make := fun (name, id, who, what) => .in_ (.ask k name id who what)
   is
-    | .in_ (.ask j name id caller payload) => if j = k then some (name, id, caller, payload) else none
+    | .in_ (.ask j name id who what) => if j = k then some (name, id, who, what) else none
     | _ => none
   means
 
@@ -164,18 +164,18 @@ def kinds : List LineKind := [
     make := fun (to, r) => .out (.response to (.resolved r))
     is := fun | .out (.response to (.resolved r)) => some (to, r) | _ => none
     means := "The answer to a query." },
-  { says := [("out", "response"), ("outcome", "rejected")], keys := key "to" text &&& key "rejection" json
-    make := fun (to, r) => .out (.response to (.rejected r))
-    is := fun | .out (.response to (.rejected r)) => some (to, r) | _ => none
+  { says := [("out", "response"), ("outcome", "refused")], keys := key "to" text &&& key "refusal" json
+    make := fun (to, r) => .out (.response to (.refused r))
+    is := fun | .out (.response to (.refused r)) => some (to, r) | _ => none
     means := "The command was refused, with the reason that the spec gives." },
-  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "callers")], keys := key "to" text
-    make := fun to => .out (.response to .badCaller)
-    is := fun | .out (.response to .badCaller) => some to | _ => none
+  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "allows")], keys := key "to" text
+    make := fun to => .out (.response to .notAllowed)
+    is := fun | .out (.response to .notAllowed) => some to | _ => none
     means := "`allows` does not let this caller ask." },
-  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "rules")]
+  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "requires")]
     keys := key "to" text &&& key "rules" (list text)
-    make := fun (to, rs) => .out (.response to (.badPayload rs))
-    is := fun | .out (.response to (.badPayload rs)) => some (to, rs) | _ => none
+    make := fun (to, rs) => .out (.response to (.notAsRequired rs))
+    is := fun | .out (.response to (.notAsRequired rs)) => some (to, rs) | _ => none
     means := "These rules of `requires` do not hold of what was asked." },
   { says := [("out", "event")], keys := key "value" json
     make := fun v => .out (.event v), is := fun | .out (.event v) => some v | _ => none
@@ -251,9 +251,9 @@ theorem Line.read_write (l : Line) : Line.read l.write = .ok l := by
     | _ => rfl
   · cases l with
     | response to r => cases r with
-      | badPayload rs =>
+      | notAsRequired rs =>
         have hm : (Form.list text).read ((Form.list text).write rs) = .ok rs := list_read_write (fun _ => rfl) rs
-        change Line.read (.obj [("out", .str "response"), ("outcome", .str "invalid"), ("cause", .str "rules"),
+        change Line.read (.obj [("out", .str "response"), ("outcome", .str "invalid"), ("cause", .str "requires"),
           ("to", .str to), ("rules", (Form.list text).write rs)]) = _
         revert hm
         generalize (Form.list text).write rs = j

@@ -32,9 +32,9 @@ def Bad.of (what : String) : Unread → Bad
 inductive Want where
   | accepted
   | resolved (t : Ty) (v : Val)
-  | rejected (t : Ty) (v : Val)
-  | badCaller
-  | badPayload (rules : List String)
+  | refused (t : Ty) (v : Val)
+  | notAllowed
+  | notAsRequired (rules : List String)
 
 structure Expected (ts : Topics) (event : Ty) where
   reply : Option (String × Want) := none
@@ -53,9 +53,9 @@ def areVals (t : Ty) (vs : List Val) (js : List Json) : Bool := match mapOk (rea
   | .error _ => false
 
 def Want.is : Want → Reply → Bool
-  | .accepted, .accepted | .badCaller, .badCaller => true
-  | .resolved t v, .resolved j | .rejected t v, .rejected j => isVal made t v j
-  | .badPayload rules, .badPayload rules' => rules.isPerm rules'
+  | .accepted, .accepted | .notAllowed, .notAllowed => true
+  | .resolved t v, .resolved j | .refused t v, .refused j => isVal made t v j
+  | .notAsRequired rules, .notAsRequired rules' => rules.isPerm rules'
   | _, _ => false
 
 def replies (outs : List OutLine) : List (String × Reply) :=
@@ -92,14 +92,14 @@ abbrev Seen (ts : Topics) := Std.HashMap String (Key ts)
 
 def turnedAway {caller payload : Ty} (allows : Term [.ask caller payload] .bool) (rules : List (Rule [payload]))
     (who what : Val) : Want :=
-  if holds allows (.con 0 [who, what], ()) then .badPayload (fail rules (what, ())) else .badCaller
+  if holds allows (.con 0 [who, what], ()) then .notAsRequired (fail rules (what, ())) else .notAllowed
 
 variable {made}
 
 def actOuts {s : Service ts} (v : View ts) (a : Act s) (id : String) : Expected ts s.event where
   reply := match a with
     | .command c _ => some (id, match a.outcome v with
-        | .refused why => .rejected s.commands[c].refusal why
+        | .refused why => .refused s.commands[c].refusal why
         | .done _ => .accepted)
     | _ => none
   events := (a.outcome v).events
@@ -128,16 +128,16 @@ def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : Vi
         let a : Act s := .timer t k
         (some (.own a), actOuts v a "")
   | .ask .command name id who what => (named "command of this service" name (place? Command.name s.commands name)).bind fun c =>
-      (readAt made "the caller" s.commands[c].caller who).bind fun who =>
-        (readAt made "the payload" s.commands[c].payload what).map fun what =>
+      (readAt made "`who`" s.commands[c].caller who).bind fun who =>
+        (readAt made "`what`" s.commands[c].payload what).map fun what =>
           let ask := Val.con 0 [who, what]
           if letsIn s.commands[c].allows s.commands[c].requires ask then
             let a : Act s := .command c ask
             (some (.own a), actOuts v a id)
           else (none, { reply := some (id, turnedAway s.commands[c].allows s.commands[c].requires who what) })
   | .ask .query name id who what => (named "query of this service" name (place? Query.name s.queries name)).bind fun q =>
-      (readAt made "the caller" s.queries[q].caller who).bind fun who =>
-        (readAt made "the payload" s.queries[q].payload what).map fun what =>
+      (readAt made "`who`" s.queries[q].caller who).bind fun who =>
+        (readAt made "`what`" s.queries[q].payload what).map fun what =>
           (none, { reply := some (id, match answer s.queries[q] v (.con 0 [who, what]) with
             | some r => .resolved s.queries[q].answer r
             | none => turnedAway s.queries[q].allows s.queries[q].requires who what) })

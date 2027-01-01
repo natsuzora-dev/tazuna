@@ -170,12 +170,12 @@ gleam run -m tazuna -- explore shop_spec --model small
 ```
 
 ```json
-{"kind":"Rule.violated","rule":"orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled","trace":"examples/generated/orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled.jsonl","lastStep":{"state":{...,"status":{"Cancelled":{}}...},"input":{"in":"arrival","of":"message6"},"outputs":[...,{"out":"message","topic":"order_messages","value":{"Confirmed":...}},...],...}}
+{"kind":"Rule.broken","rule":"orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled","trace":"examples/generated/orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled.jsonl","lastStep":{"state":{...,"status":{"Cancelled":{}}...},"input":{"in":"arrival","of":"message6"},"outputs":[...,{"out":"message","topic":"order_messages","value":{"Confirmed":...}},...],...}}
 {"kind":"Rule.holdsIf","rule":"inventory.always.no_confirmed_order_loses_its_units","theseHold":["orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled"]}
 {"kind":"Rule.holdsIf","rule":"payments.always.no_confirmed_order_is_refunded","theseHold":["orders.promises.order_messages.no_order_is_both_confirmed_and_cancelled"]}
 ```
 
-Two rules are now violated: this promise, and the rule that is there for the proof.
+Two rules are now broken: this promise, and the rule that is there for the proof.
 In `lastStep` of the first line above, the order is `Cancelled` in `state`, `input` is the arrival of a message, and `outputs` has `Confirmed`.
 The two [`holdsIf`](../../docs/concepts.md#a-rule-that-holds-as-long-as-others-do) lines show whom this broken promise reaches: `theseHold` names it.
 

@@ -116,17 +116,17 @@ const invalid = z.object({
 const problem = z.object({ type: z.string() });
 
 function responseOf(route: Command | Query, status: number, body: Json): Response {
-  if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
+  if (status === 401 || status === 403) return { outcome: "invalid", cause: "allows" };
   if (route.kind === "query") return { outcome: "resolved", result: route.result(status, body) };
   if (status < 300) return { outcome: "accepted" };
   const failure = invalid.safeParse(body);
   if (failure.success) {
     const broken = ([path]: [RegExp, string]) => failure.data.errors.some((error) => path.test(error.path));
-    return { outcome: "invalid", cause: "rules", rules: route.rules.filter(broken).map(([, rule]) => rule) };
+    return { outcome: "invalid", cause: "requires", rules: route.rules.filter(broken).map(([, rule]) => rule) };
   }
   const refusal = route.refusals[problem.parse(body).type];
   if (!refusal) throw new Error(`${route.name}: the mapping does not know the answer ${JSON.stringify(body)}`);
-  return { outcome: "rejected", rejection: variant(refusal) };
+  return { outcome: "refused", refusal: variant(refusal) };
 }
 
 /**
@@ -184,8 +184,8 @@ export function recordService(
       const params = pattern.exec({ pathname })?.pathname.groups ?? {};
       await recorder.oneAtATime(() =>
         input(async () => {
-          const payload = route.payload({ params, body }, recorder.writer);
-          recorder.write({ in: route.kind, name: route.name, id, caller: variant(callers[role]), payload });
+          const what = route.what({ params, body }, recorder.writer);
+          recorder.write({ in: route.kind, name: route.name, id, who: variant(callers[role]), what });
           await next();
           const answer = await c.res.clone().text();
           const response = responseOf(route, c.res.status, answer ? parseJson(answer) : null);

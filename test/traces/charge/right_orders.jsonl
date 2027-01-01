@@ -1,9 +1,9 @@
 {"format":2,"service":"orders"}
-{"in":"command","name":"place","id":"a","caller":{"Customer":{}},"payload":7}
+{"in":"command","name":"place","id":"a","who":{"Customer":{}},"what":7}
 {"out":"response","outcome":"accepted","to":"a"}
 {"out":"message","topic":"charges","value":{"Charge":{"order":{"made":"A"},"amount":7}}}
 {"out":"event","value":{"Placed":{"order":{"made":"A"},"amount":7}}}
-{"in":"command","name":"place","id":"b","caller":{"Customer":{}},"payload":7}
+{"in":"command","name":"place","id":"b","who":{"Customer":{}},"what":7}
 {"out":"response","outcome":"accepted","to":"b"}
 {"out":"message","topic":"charges","value":{"Charge":{"order":{"made":"B"},"amount":7}}}
 {"out":"event","value":{"Placed":{"order":{"made":"B"},"amount":7}}}

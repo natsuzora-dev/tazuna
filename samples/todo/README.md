@@ -94,14 +94,14 @@ cat examples/by_hand/reminder.jsonl
 
 ```json
 {"format":2,"service":"todo"}
-{"in":"command","name":"add","id":"first","caller":{"User":{}},"payload":"Buy milk"}
+{"in":"command","name":"add","id":"first","who":{"User":{}},"what":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"first"}
 {"out":"event","value":{"Added":{"task":{"made":"milk"},"title":"Buy milk","remind_at":3600000}}}
 {"in":"clock","advance":3600000}
 {"in":"timer","name":"remind","key":{"made":"milk"}}
 {"out":"event","value":{"Reminded":{"task":{"made":"milk"},"title":"Buy milk"}}}
 {"out":"message","topic":"mails","value":{"Mail":{"subject":"Buy milk"}}}
-{"in":"command","name":"complete","id":"second","caller":{"User":{}},"payload":{"made":"milk"}}
+{"in":"command","name":"complete","id":"second","who":{"User":{}},"what":{"made":"milk"}}
 {"out":"response","outcome":"accepted","to":"second"}
 {"out":"event","value":{"Completed":{"task":{"made":"milk"}}}}
 ```
@@ -200,7 +200,7 @@ gleam run -m tazuna -- explore todo_spec --model small
 ```
 
 ```json
-{"kind":"Rule.violated","rule":"todo.own_deadlines.a_task_is_completed_or_reminded_in_time","trace":"examples/generated/todo.own_deadlines.a_task_is_completed_or_reminded_in_time.jsonl","lastStep":{"state":{"now":3660000,"data":{"Data":{"tasks":[[{"made":"task1"},{"Task":{"title":"a","reminder":{"Waiting":{"until":3600000}}}}]]}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Added":{"task":{"made":"task1"},"title":"a","remind_at":3600000}}}]},"input":{"in":"clock","advance":1},"late":[{"of":"event1","by":3660000}],"waitingFor":[{"rule":"todo.late_by.remind","of":{"made":"task1"},"by":3900000}]}}
+{"kind":"Rule.broken","rule":"todo.own_deadlines.a_task_is_completed_or_reminded_in_time","trace":"examples/generated/todo.own_deadlines.a_task_is_completed_or_reminded_in_time.jsonl","lastStep":{"state":{"now":3660000,"data":{"Data":{"tasks":[[{"made":"task1"},{"Task":{"title":"a","reminder":{"Waiting":{"until":3600000}}}}]]}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Added":{"task":{"made":"task1"},"title":"a","remind_at":3600000}}}]},"input":{"in":"clock","advance":1},"late":[{"of":"event1","by":3660000}],"waitingFor":[{"rule":"todo.late_by.remind","of":{"made":"task1"},"by":3900000}]}}
 ```
 
 The deadline passes at 61 minutes (`late`), and the reminder may come as late as 65 (`waitingFor`).

@@ -24,7 +24,7 @@ The language is a new one, so a spec and its traces from 0.9.0 have to be writte
 
 ### Changed
 
-- `prove` gives one verdict for each rule: `Rule.holds`, `Rule.holdsIf` or `Rule.undecided`, and `explore` also `Rule.violated`. An undecided line shows a state from which a step breaks the rule, or says that a limit was reached.
+- `prove` gives one verdict for each rule: `Rule.holds`, `Rule.holdsIf` or `Rule.undecided`, and `explore` also `Rule.broken`. An undecided line shows a state from which a step breaks the rule, or says that a limit was reached.
 - `prove` takes no `--model` and no `--only`, since a proof needs no bounds and judges every rule.
 - `explore --only` takes the name of a rule or of something that can happen, or its first parts up to a dot.
 - A message comes after it was sent, in any order and perhaps more than once. In 0.9.0, a subscribed event could hold any value at any time.
@@ -68,8 +68,12 @@ The language is a new one, so a spec and its traces from 0.9.0 have to be writte
 | `prove` | `--model`, `--only`, `--jobs` | `--jobs` |
 | `explore` | `--model`, `--only`, `--jobs` | `--model`, `--only`, `--jobs` |
 | `generate` | `--model`, `--seed` | `--model`, `--seed` |
+| A rule that a run breaks | `Target.violated` | `Rule.broken` |
 | Trace format | 1 | 2 |
 | Inputs in a trace | `request`, `response`, `event`, `timer`, `clock` | `command`, `query`, `sent`, `arrival`, `timer`, `clock` |
+| Who asks in a trace, and for what | `caller`, `payload` | `who`, `what` |
+| An ask that is turned away | `"cause":"callers"`, `"cause":"rules"` | `"cause":"allows"`, `"cause":"requires"` |
+| A command that is refused | `"outcome":"rejected"`, `rejection` | `"outcome":"refused"`, `refusal` |
 | What goes to others in a trace | `"out":"request"` | `"out":"message"` |
 | An id that the service made | `{"fresh":"id1"}` | `{"made":"id1"}` |
 
