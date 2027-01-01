@@ -139,7 +139,8 @@ type Ended {
   Ended(status: Int, lines: Int, unfinished: Bool)
 }
 
-fn start(path: String, args: List(String)) -> Int {
+/// Public for the test that starts many at once.
+pub fn start(path: String, args: List(String)) -> Int {
   case guard(fn() { spawn(path, args) }) {
     Error(crash) -> crashed(crash)
     Ok(Error(message)) ->

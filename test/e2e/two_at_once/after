@@ -14,11 +14,12 @@ for known in nothing all all; do
   diff -r .examples examples || ok=
 done
 # Those seldom meet in the short moment when the launcher hands its spec to the engine, since `gleam build` lets one pass
-# after another. So 8 processes do only that, 100 times each.
-tazuna check specs/to_do/spec >.checked 2>/dev/null
+# after another. So 8 processes do only that, 100 times each, and as often have the engine print many lines. Every line
+# has to come from each of the 800.
+{ tazuna check specs/to_do/spec; tazuna explain; } 2>/dev/null | sort >.expected
 cp "$case/hand_over.script" .
 erl -noshell -pa "$E2E_WORK"/.dev/erlang/*/ebin -eval "{ok, _} = file:script('hand_over.script'), halt()" \
   -extra "$engine" specs/to_do/spec </dev/null >.handed 2>.err || ok=
-sort .handed | uniq -c >.kinds
-[ "$(wc -l <.handed)" -eq 800 ] && sort -u .handed | diff .checked - || { ok=; echo "^ 800 at once, and how many said what:"; cat .kinds .err; }
+sort .handed | uniq -c | sed 's/^ *//' >.kinds
+sed 's/^/800 /' .expected | diff - .kinds || { ok=; echo "^ 800 at once, and how many said each line"; cat .err; }
 [ -n "$ok" ] && [ -z "$(find build/tazuna -name '*.part' -o -name '*.json')" ]
