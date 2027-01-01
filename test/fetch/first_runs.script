@@ -1,0 +1,12 @@
+%% First runs at once, 5 times over: 4 processes find the engine while the user's cache, which the argument names, is
+%% empty, and each has to get one that runs.
+[Cache] = tazuna_launch_ffi:argv(),
+First = fun() -> exit(tazuna_launch_ffi:guard(fun() -> tazuna@internal@engine:find([]) end)) end,
+Round = fun(_) ->
+    ok = file:del_dir_r(Cache),
+    Runs = [spawn_monitor(First) || _ <- lists:seq(1, 4)],
+    [receive {_, Ref, _, _, Found} -> Found end || {_, Ref} <- Runs]
+end,
+Refused = [Found || Found <- lists:flatmap(Round, lists:seq(1, 5)), element(1, Found) =/= ok orelse element(1, element(2, Found)) =/= ok],
+[io:format("~tp~n", [R]) || R <- Refused],
+halt(length(Refused)).

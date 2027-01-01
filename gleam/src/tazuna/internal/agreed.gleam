@@ -62,9 +62,12 @@ pub const ask_flag = "--ask"
 /// Before a command line about a spec, with the path of the spec's program.
 pub const program_flag = "--program"
 
-/// After that path: the end of the standard input says that the launcher is
-/// gone.
+/// Before all else: the end of the standard input says that the launcher is
+/// gone, and after `end_line` the engine waits for a byte there.
 pub const watch_flag = "--watch-stdin"
+
+/// After the last line that the engine prints.
+pub const end_line = "--end"
 
 /// The codes that the engine ends with.
 pub const exit_codes = [0, 1, 2, 3, 4]

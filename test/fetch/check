@@ -44,8 +44,10 @@ done
 mkdir -p "$work/spec/src/specs"
 cp -R "$root/gleam/test/specs/to_do" "$work/spec/src/specs/"
 
-prove() {
-  rm -rf "$work/spec/build/tazuna"
+# launch <what Erlang evaluates> <its arguments> [<variable>=<value>..]
+launch() {
+  eval=$1 words=$2
+  shift 2
   # The launcher reads the architecture and the user's cache directory from the environment there.
   if [ "$platform" = win32-x64 ]; then
     mkdir -p "$work/user"
@@ -53,7 +55,11 @@ prove() {
   fi
   code=0
   (cd "$work/spec" && env -i HOME="$work/user" PATH="$path" "$@" erl -noshell -pa "$dev"/erlang/*/ebin \
-    -eval 'tazuna:main()' -extra prove specs/to_do/spec) >"$work/out" 2>"$work/err" </dev/null || code=$?
+    -eval "$eval" -extra $words) >"$work/out" 2>"$work/err" </dev/null || code=$?
+}
+prove() {
+  rm -rf "$work/spec/build/tazuna"
+  launch 'tazuna:main()' 'prove specs/to_do/spec' "$@"
 }
 expect() {
   [ "$code" = "$2" ] && [ -s "$work/out" ] && ! grep -q -v "$3" "$work/out" || {
@@ -78,6 +84,8 @@ expect "a release with another engine" 3 "$(refused '.*this package pins')"
 mv "$work/good.gz" "$release/tazuna-engine-$platform.gz"
 prove
 expect "a first run" 0 "$right"
+launch "{ok, _} = file:script('$(native "$root/test/fetch/first_runs.script")')" "$(native "$kept")"
+[ "$code" = 0 ] || { echo "fetch: of 20 first runs, 4 at once, these failed:"; cat "$work/out"; tail -5 "$work/err"; exit 1; }
 rm -r "$release"
 # An empty XDG_CACHE_HOME counts as unset, as its specification says.
 prove XDG_CACHE_HOME=
@@ -104,7 +112,7 @@ cp "$work/app" "$app"
 
 [ "$platform" != win32-x64 ] || exit 0
 stops() {
-  printf '#!/bin/sh\ncase $1 in --ask) exec "%s" "$@" ;; esac\n%s\n' "$engine" "$1" >"$work/stops"
+  printf '#!/bin/sh\ncase $2 in --ask) exec "%s" "$@" ;; esac\n%s\n' "$engine" "$1" >"$work/stops"
   chmod +x "$work/stops"
   prove TAZUNA_ENGINE="$work/stops"
   [ "$code" = 4 ] && [ "$(grep -c . "$work/out")" = $(($2 + 1)) ] &&
@@ -116,4 +124,6 @@ stops() {
 }
 stops "printf '{\"kind\":'; kill -ABRT \$\$" 0 "the engine stopped in the middle of a line, with exit status 134"
 stops "echo '{}'; kill -ABRT \$\$" 1 "the engine stopped before it was done, with exit status 134"
-stops "exit 0" 0 "the engine stopped before it printed a line, with exit status 0"
+stops "exit 0" 0 "the engine stopped before it was done, with exit status 0"
+stops "echo '{}'" 1 "the engine stopped before it was done, with exit status 0"
+stops "echo '{}'; echo --end; read -r _; kill -KILL \$\$" 1 "the engine stopped before it was done, with exit status 137"

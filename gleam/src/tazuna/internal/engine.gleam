@@ -3,7 +3,6 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/string
 import simplifile
 import tazuna/internal/agreed
 import tazuna/internal/digest
@@ -31,15 +30,16 @@ pub fn find(args: List(String)) -> Result(Engine, String) {
     Ok(path) -> Ok(path)
     Error(Nil) -> fetch(system.name(), version)
   })
-  use #(status, out) <- result.try(
-    result.map_error(capture(path, [agreed.ask_flag, ..args]), fn(e) {
-      "could not run " <> path <> ": " <> e
-    }),
+  use asked <- result.try(
+    run(path, [agreed.ask_flag, ..args], [], list.prepend)
+    |> result.map_error(fn(e) { "could not run " <> path <> ": " <> e }),
   )
-  case status, string.split(string.replace(out, "\r\n", "\n"), "\n") {
-    0, [printed, "", ..] if printed == version -> Ok(Engine(path, None))
-    0, [printed, root, ..] if printed == version -> Ok(Engine(path, Some(root)))
-    _, _ ->
+  case asked {
+    Ended(0, True, _, ["", printed]) if printed == version ->
+      Ok(Engine(path, None))
+    Ended(0, True, _, [root, printed]) if printed == version ->
+      Ok(Engine(path, Some(root)))
+    _ ->
       Error(
         path
         <> " is not the tazuna-engine "
@@ -47,6 +47,23 @@ pub fn find(args: List(String)) -> Result(Engine, String) {
         <> " that this package runs. Let TAZUNA_ENGINE name that one, or unset it, and the engine is fetched.",
       )
   }
+}
+
+/// How a run of the engine ended. `whole`: it said that it had printed its
+/// last line. `unfinished`: it stopped in the middle of a line, which went to
+/// the standard error output.
+pub type Ended(out) {
+  Ended(status: Int, whole: Bool, unfinished: Bool, out: out)
+}
+
+/// Runs the engine, folding each line that it prints.
+pub fn run(
+  path: String,
+  args: List(String),
+  from: out,
+  take: fn(out, String) -> out,
+) -> Result(Ended(out), String) {
+  spawn(path, [agreed.watch_flag, ..args], agreed.end_line, from, take)
 }
 
 fn fetch(name: String, version: String) -> Result(String, String) {
@@ -187,8 +204,14 @@ fn download(version: String, asset: String) -> Result(BitArray, String) {
 @external(erlang, "tazuna_launch_ffi", "getenv")
 fn getenv(name: String) -> Result(String, Nil)
 
-@external(erlang, "tazuna_launch_ffi", "capture")
-fn capture(path: String, args: List(String)) -> Result(#(Int, String), String)
+@external(erlang, "tazuna_launch_ffi", "spawn")
+fn spawn(
+  path: String,
+  args: List(String),
+  end: String,
+  from: out,
+  take: fn(out, String) -> out,
+) -> Result(Ended(out), String)
 
 @external(erlang, "tazuna_launch_ffi", "version")
 fn version() -> Result(String, String)

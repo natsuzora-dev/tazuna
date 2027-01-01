@@ -126,29 +126,24 @@ private def start (root path : String) (what : OfSpec) (stop : Halt) : Out Unit 
   | .verify directory => verify directory c
 
 /-- Ends the process once the launcher is gone, as by Ctrl-C or a closed terminal: nobody would read the rest. No
-signal of the terminal reaches the engine, since Erlang starts it in a session of its own. -/
-private def watch (stop : Halt) : IO Unit := do
+signal of the terminal reaches the engine, since Erlang starts it in a session of its own. The task is done once the
+launcher answers `endLine`. -/
+private def watch (stop : Halt) : IO (Task (Except IO.Error Unit)) := do
   let stdin ← IO.getStdin
-  let _ ← IO.asTask (prio := .dedicated) do
-    repeat if (← stdin.read 1).isEmpty then break
-    try (← stop.get) catch _ => pure ()
-    IO.Process.forceExit (α := Unit) Exit.cannotRun.code.toUInt8
+  IO.asTask (prio := .dedicated) do
+    if (← stdin.read 1).isEmpty then
+      try (← stop.get) catch _ => pure ()
+      IO.Process.forceExit Exit.cannotRun.code.toUInt8
 
-def run : List String → Out Unit
+def run (stop : Halt) : List String → Out Unit
   | [] => refused []
   | flag :: rest =>
     if flag == askFlag then do
       IO.println version
       IO.println (match Order.read rest with | .ok (.spec root _) => root | _ => "")
     else if flag == programFlag then match rest with
-      | path :: rest => do
-        let watched := rest.head? == some watchFlag
-        let line := if watched then rest.tail else rest
-        match Order.read line with
-        | .ok (.spec root what) =>
-          let stop ← IO.mkRef (pure ())
-          if watched then watch stop
-          start root path what stop
+      | path :: line => match Order.read line with
+        | .ok (.spec root what) => start root path what stop
         | _ => refused line
       | [] => say (Lines.internal s!"the launcher gave no path after {programFlag}")
     else match Order.read (flag :: rest) with
@@ -164,10 +159,16 @@ where
 says what went wrong. `forceExit` waits for no thread that still reads the standard input. -/
 def main (args : List String) : IO Unit := do
   let worst ← IO.mkRef Exit.ok
+  let stop ← IO.mkRef (pure ())
+  let (launcher, args) ← match args with
+    | flag :: rest => if flag == watchFlag then pure (some (← watch stop), rest) else pure (none, args)
+    | [] => pure (none, [])
   try
-    try run args worst
+    try run stop args worst
     catch e => say (Lines.system (toString e)) worst
+    if launcher.isSome then IO.println endLine
     (← IO.getStdout).flush
+    if let some answered := launcher then let _ ← IO.wait answered
   catch _ => worst.modify (Exit.cannotRun.worse ·)
   IO.Process.forceExit (← worst.get).code.toUInt8
 

@@ -65,9 +65,12 @@ pub const ask_flag = {gleamText askFlag}
 /// Before a command line about a spec, with the path of the spec's program.
 pub const program_flag = {gleamText programFlag}
 
-/// After that path: the end of the standard input says that the launcher is
-/// gone.
+/// Before all else: the end of the standard input says that the launcher is
+/// gone, and after `end_line` the engine waits for a byte there.
 pub const watch_flag = {gleamText watchFlag}
+
+/// After the last line that the engine prints.
+pub const end_line = {gleamText endLine}
 
 /// The codes that the engine ends with.
 pub const exit_codes = [{", ".intercalate (Exit.all.map fun e => toString e.code)}]

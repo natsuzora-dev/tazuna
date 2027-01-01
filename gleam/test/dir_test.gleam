@@ -147,12 +147,10 @@ fn may_call(from: String, module: String, function: String) -> Bool {
     -> True
     _, "tazuna_dir_ffi", _ -> False
     "tazuna_launch_ffi", "erlang", "open_port"
-    | "tazuna@internal@engine", "tazuna_launch_ffi", "capture"
+    | "tazuna@internal@engine", "tazuna_launch_ffi", "spawn"
     | "tazuna@internal@launch", "tazuna_launch_ffi", "gleam_build"
-    | "tazuna@internal@launch", "tazuna_launch_ffi", "spawn"
     -> True
-    _, "tazuna_launch_ffi", "capture"
-    | _, "tazuna_launch_ffi", "gleam_build"
+    _, "tazuna_launch_ffi", "gleam_build"
     | _, "tazuna_launch_ffi", "spawn"
     | _, "erlang", "open_port"
     | _, "erlang", "apply"

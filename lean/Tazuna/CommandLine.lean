@@ -116,8 +116,13 @@ def askFlag : String := "--ask"
 /-- Before a line about a spec, with the path of the file that the launcher wrote the spec's program to. -/
 def programFlag : String := "--program"
 
-/-- After that path: the standard input is a pipe that the launcher holds open, so its end says that the launcher is
-gone. -/
+/-- Before all else, as the launcher starts the engine: the standard input is a pipe that the launcher holds open, so its
+end says that the launcher is gone. And after its last line the engine prints `endLine`, and waits for a byte there. So
+the launcher has read every line before the engine ends, or sees that `endLine` is missing: on Windows, what a program
+printed last can be lost when it ends. -/
 def watchFlag : String := "--watch-stdin"
+
+/-- It is no line of JSON and no root module. -/
+def endLine : String := "--end"
 
 end Tazuna.CommandLine

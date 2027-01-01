@@ -6,7 +6,7 @@
 set -eu
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-printf '#!/bin/sh\n[ "$1" != --program ] || cp "$2" "%s"\nexec "%s" "$@"\n' "$4" "$1" >"$work/engine"
+printf '#!/bin/sh\n[ "$2" != --program ] || cp "$3" "%s"\nexec "%s" "$@"\n' "$4" "$1" >"$work/engine"
 chmod +x "$work/engine"
 TAZUNA_ENGINE="$work/engine" erl -noshell -pa "$2"/erlang/*/ebin -eval 'tazuna:main()' -extra check "$3" \
   </dev/null >"$work/out" 2>&1 || { cat "$work/out"; exit 1; }

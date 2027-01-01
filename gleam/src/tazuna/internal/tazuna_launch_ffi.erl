@@ -1,7 +1,7 @@
 -module(tazuna_launch_ffi).
 -behaviour(gen_event).
 -export([init/1, handle_event/2, handle_call/2]).
--export([exit_on_sigterm/0, unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/2, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, gunzip/1, sha256_hex/1]).
+-export([exit_on_sigterm/0, unicode_stdout/0, argv/0, getenv/1, spawn/5, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, gunzip/1, sha256_hex/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -33,39 +33,39 @@ getenv(Name) ->
         Value -> {ok, unicode:characters_to_binary(Value)}
     end.
 
-%% Runs the engine, printing its whole lines only, so a UTF-8 sequence split across reads stays intact. A line the
-%% engine left unfinished is no line, so it goes to standard error, and the result says so.
-spawn(Path, Args) ->
-    case run(Path, Args, [{line, 65536}], fun relay/2, {0, []}) of
-        {ok, {Status, {Lines, Partial}}} ->
+%% Runs the engine, folding each of its lines into Acc with Take, and says whether End came after them all. The engine
+%% then waits for a byte, so none of its lines is still unread when it ends. A line that it left unfinished is no line, so
+%% it goes to standard error, and the result says so.
+spawn(Path, Args, End, Acc, Take) ->
+    Hear = fun(Port, Data, Heard) -> hear(Port, Data, Heard, End, Take) end,
+    case run(Path, Args, [{line, 65536}], Hear, {[], false, Acc}) of
+        {ok, {Status, {Partial, Whole, Out}}} ->
             Unfinished = iolist_size(Partial) > 0,
             case Unfinished of
                 true -> ok = file:write(standard_error, [Partial, $\n]);
                 false -> ok
             end,
-            {ok, {ended, Status, Lines, Unfinished}};
+            {ok, {ended, Status, Whole, Unfinished, Out}};
         {error, Reason} -> {error, Reason}
     end.
 
-relay({noeol, Part}, {Lines, Partial}) -> {Lines, [Partial, Part]};
-relay({eol, Line}, {Lines, Partial}) ->
-    io:put_chars([Partial, Line, $\n]),
-    {Lines + 1, []}.
-
-capture(Path, Args) ->
-    case run(Path, Args, [], fun(Data, Out) -> [Out, Data] end, []) of
-        {ok, {Status, Out}} ->
-            case unicode:characters_to_binary(Out) of
-                Text when is_binary(Text) -> {ok, {Status, Text}};
-                _ -> {ok, {Status, <<"bytes that are not UTF-8">>}}
-            end;
-        {error, Reason} -> {error, Reason}
+%% Only whole lines are taken, so a UTF-8 sequence split across reads stays intact.
+hear(_, {noeol, Part}, {Partial, Whole, Acc}, _, _) -> {[Partial, Part], Whole, Acc};
+hear(Port, {eol, Part}, {Partial, _, Acc}, End, Take) ->
+    case iolist_to_binary([Partial, Part]) of
+        End ->
+            port_command(Port, <<"\n">>),
+            {[], true, Acc};
+        Line -> {[], false, Take(Acc, Line)}
     end.
 
 %% Runs Path with Args, folding each piece of its standard output into Acc with Handle, and returns its exit status
 %% with the folded Acc. The port reports the end of the output and the exit status in either order, and a process that
-%% is killed can report its status first, so both are awaited, and no output is lost.
+%% is killed can report its status first, so both are awaited. Windows reports both as soon as the process has ended, and
+%% what is still in the pipe is lost then. A port that fails, as by a write to a program that was just killed, ends this
+%% process too unless it traps exits.
 run(Path, Args, Options, Handle, Acc) ->
+    process_flag(trap_exit, true),
     Spawn = {spawn_executable, unicode:characters_to_list(Path)},
     try open_port(Spawn, [{args, [unicode:characters_to_list(A) || A <- Args]},
                           exit_status, eof, binary, use_stdio | Options]) of
@@ -83,16 +83,17 @@ run(Path, Args, Options, Handle, Acc) ->
 %% of its own on every system but Windows, so its process group holds the program and what it started, and nothing else.
 end_group({unix, _}, {os_pid, Pid}, Status) when Status > 128 ->
     Kill = ["kill -9 -", integer_to_binary(Pid), " 2>/dev/null"],
-    _ = run(<<"/bin/sh">>, [<<"-c">>, iolist_to_binary(Kill)], [], fun(_, Acc) -> Acc end, ok),
+    _ = run(<<"/bin/sh">>, [<<"-c">>, iolist_to_binary(Kill)], [], fun(_, _, Acc) -> Acc end, ok),
     ok;
 end_group(_, _, _) -> ok.
 
 drain(_, _, Acc, Status, true) when is_integer(Status) -> {Status, Acc};
 drain(Port, Handle, Acc, Status, Eof) ->
     receive
-        {Port, {data, Data}} -> drain(Port, Handle, Handle(Data, Acc), Status, Eof);
+        {Port, {data, Data}} -> drain(Port, Handle, Handle(Port, Data, Acc), Status, Eof);
         {Port, eof} -> drain(Port, Handle, Acc, Status, true);
-        {Port, {exit_status, Code}} -> drain(Port, Handle, Acc, Code, Eof)
+        {Port, {exit_status, Code}} -> drain(Port, Handle, Acc, Code, Eof);
+        {'EXIT', Port, Reason} -> error(Reason)
     end.
 
 %% Runs `gleam build` in the current directory. Gleam's own lines reach the user as Gleam prints them: its standard
@@ -102,7 +103,7 @@ gleam_build() ->
     case os:find_executable("gleam") of
         false -> {error, <<"there is no gleam on PATH">>};
         Gleam ->
-            ToStderr = fun(Data, ok) -> _ = file:write(standard_error, Data), ok end,
+            ToStderr = fun(_, Data, ok) -> _ = file:write(standard_error, Data), ok end,
             case run(Gleam, ["build"], [], ToStderr, ok) of
                 {ok, {Status, ok}} -> {ok, Status};
                 {error, Reason} -> {error, Reason}

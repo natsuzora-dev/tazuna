@@ -54,7 +54,15 @@ stopped z3 KILL 3
 tail -1 "$work/out" | grep -q '^{"kind":"System.error","message":"z3 stopped' ||
   { echo "stopped: with z3 killed, the run said:"; cat "$work/out"; exit 1; }
 
-# The engine is run alone from there on.
+# The engine is run alone from there on. Once all is printed it waits to hear that all was read, and a launcher that is
+# gone by then does not leave it waiting.
+mkfifo "$work/in"
+"$work/bin/engine" --watch-stdin explain <"$work/in" >"$work/out" 2>&1 &
+exec 3>"$work/in"
+await '[ "$(tail -1 "$work/out")" = --end ]' && [ -n "$(running engine)" ] ||
+  { echo "stopped: the engine did not wait after its last line:"; cat "$work/out"; exit 1; }
+exec 3>&-
+await '[ -z "$(running)" ]' || { echo "stopped: left waiting after the last line: $(running)"; exit 1; }
 rm -rf build/tazuna
 program=$work/program.json
 "$here/../spec-program" "$TAZUNA_ENGINE" "$dev" specs/to_do/spec "$program"

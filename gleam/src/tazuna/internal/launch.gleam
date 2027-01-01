@@ -80,12 +80,7 @@ pub fn hand_over(engine: String, args: List(String), program: String) -> Int {
     Error(message) -> print([agreed.system(message)])
     Ok(Nil) -> {
       let code =
-        start(engine, [
-          agreed.program_flag,
-          dir.path(dir.Build, names),
-          agreed.watch_flag,
-          ..args
-        ])
+        start(engine, [agreed.program_flag, dir.path(dir.Build, names), ..args])
       dir.remove(dir.Build, names)
       code
     }
@@ -133,31 +128,23 @@ pub fn place(text: String, byte: Int) -> #(Int, Int) {
   #(list.length(lines), list.length(string.to_utf_codepoints(last)) + 1)
 }
 
-/// `unfinished`: the engine stopped in the middle of a line, which went to the
-/// standard error output.
-type Ended {
-  Ended(status: Int, lines: Int, unfinished: Bool)
-}
-
 /// Public for the test that starts many at once.
 pub fn start(path: String, args: List(String)) -> Int {
-  case guard(fn() { spawn(path, args) }) {
+  let told = fn(_, line) { io.println(line) }
+  case guard(fn() { engine.run(path, args, Nil, told) }) {
     Error(crash) -> crashed(crash)
     Ok(Error(message)) ->
       print([agreed.system("could not run " <> path <> ": " <> message)])
-    Ok(Ok(Ended(status, lines, unfinished))) ->
-      case
-        !unfinished && lines > 0 && list.contains(agreed.exit_codes, status)
-      {
+    Ok(Ok(engine.Ended(status, whole, unfinished, Nil))) ->
+      case whole && list.contains(agreed.exit_codes, status) {
         True -> status
         False ->
           print([
             agreed.internal(
               "the engine stopped "
-              <> case unfinished, lines {
-                True, _ -> "in the middle of a line"
-                False, 0 -> "before it printed a line"
-                False, _ -> "before it was done"
+              <> case unfinished {
+                True -> "in the middle of a line"
+                False -> "before it was done"
               }
               <> ", with exit status "
               <> int.to_string(status),
@@ -184,9 +171,6 @@ fn argv() -> List(String)
 
 @external(erlang, "tazuna_launch_ffi", "gleam_build")
 fn gleam_build() -> Result(Int, String)
-
-@external(erlang, "tazuna_launch_ffi", "spawn")
-fn spawn(path: String, args: List(String)) -> Result(Ended, String)
 
 @external(erlang, "tazuna_launch_ffi", "guard")
 fn guard(f: fn() -> a) -> Result(a, String)
