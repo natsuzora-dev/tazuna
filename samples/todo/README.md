@@ -96,7 +96,7 @@ gleam run -m tazuna -- prove todo_spec
 ```
 
 ```json
-{"kind":"Rule.undecided","rule":"todo.own_deadlines.a_task_is_completed_or_reminded_in_time","brokenFrom":[{"state":{"now":3660000,"data":{"Data":{"tasks":[]}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Added":{"task":"task1","title":"a","remind_at":3660000}}}]},"input":{"in":"clock","advance":1},"late":[{"of":"event1","by":3660000}],"waitingFor":[]}]}
+{"kind":"Rule.undecided","rule":"todo.own_deadlines.a_task_is_completed_or_reminded_in_time","brokenFrom":[{"state":{"now":3660000,"data":{"Data":{"tasks":[]}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Added":{"task":"task1","title":"a","remind_at":3660000}}}]},"input":{"in":"clock","advance":1},"late":[{"of":"event1","by":3660000}]}]}
 ```
 
 In `state`, a task was added 61 minutes ago, and it was neither completed nor reminded of. But `tasks` is empty.
@@ -116,7 +116,7 @@ gleam run -m tazuna -- explore todo_spec --model small
 ```
 
 ```json
-{"kind":"Explore.tried","service":"todo","model":"small","newRuns":16,"steps":320,"seen":["todo.on_command.add.Ok",...,"todo.met.a_task_is_completed_or_reminded_in_time"],"notSeen":[]}
+{"kind":"Explore.tried","service":"todo","model":"small","newRuns":17,"steps":321,"seen":["todo.on_command.add.Ok",...,"todo.met.a_task_is_completed_or_reminded_in_time"],"notSeen":[]}
 ```
 
 Each thing in `seen` has a run of its own in `examples/generated/`.
@@ -154,7 +154,7 @@ gleam run -m tazuna -- generate todo_spec --model small
 ```
 
 ```json
-{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":["todo.on_command.complete.invalid"]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":[]}
 ```
 
 Play their inputs to the program, and compare what it did with the spec:
@@ -188,7 +188,7 @@ gleam run -m tazuna -- verify todo_spec traces
 ```
 
 ```json
-{"kind":"Verify.differs","trace":"traces/01.jsonl","service":"todo","line":20,"now":3660000,"input":{"in":"timer","name":"remind","key":{"made":"task-2"}},"cause":"notDue"}
+{"kind":"Verify.differs","trace":"traces/01.jsonl","service":"todo","line":33,"now":10860000,"input":{"in":"timer","name":"remind","key":{"made":"task-2"}},"cause":"notDue"}
 ```
 
 The program sent a reminder of `task-2` where none was due: the task was completed before.

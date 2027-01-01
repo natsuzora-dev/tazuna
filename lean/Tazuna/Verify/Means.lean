@@ -112,7 +112,7 @@ an ask that the service does not let in. -/
 def meansOf (s : Service ts) (others : List (Party ts)) (seen : Seen ts) (v : View ts) :
     InLine → Except Bad (Option (Turn s others) × Expected ts s.event)
   | .clock n => .ok (some (.wait n), {})
-  | .sent party _ ms => (named "other party of this spec" party (place? Party.name others party)).bind fun p =>
+  | .sent party _ ms => (named "other service or external of this spec" party (place? Party.name others party)).bind fun p =>
       (mapOk (readSent made) ms).bind fun vs =>
         match vs.find? fun m => !others[p].sends.any (·.topic == m.1) with
         | some m => .error (.noSuch s!"topic that `{party}` sends on" (ts.get m.1).name)

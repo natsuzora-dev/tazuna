@@ -6,16 +6,11 @@ import Tazuna.Verify.Record
 its `in` lines, and `verify` judges it. An id is called by what it stands for, as `task1` or `user1`, a made one by the
 label that the spec gives it.
 
-What is said of a run is said of the lines: the turns that `written` gives back are read from them. -/
+What is said of a run is said of the lines: the steps that `written` gives back are read from them. -/
 
 namespace Tazuna.Explore
 
 open Tazuna.Core Tazuna.Trace Tazuna.Meaning Tazuna.Verify Tazuna.Plain Tazuna.Say
-
-inductive Step {ts : Topics} (s : Service ts) (others : List (Party ts)) where
-  | turn (t : Turn s others)
-  | query (q : Fin s.queries.length) (ask : Val)
-  | turnedAway (c : Fin s.commands.length) (ask : Val)
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
@@ -43,7 +38,9 @@ private def nameIds (steps : List (Step s others)) : List (Step s others) :=
 structure WrittenRun (s : Service ts) (others : List (Party ts)) where
   lines : List Line
   names : Names
-  turns : List (Turn s others)
+  steps : List (Step s others)
+
+def WrittenRun.turns (w : WrittenRun s others) : List (Turn s others) := w.steps.filterMap Step.turn?
 
 private structure Writer (ts : Topics) where
   base : Recorder ts
@@ -63,33 +60,49 @@ private def Writer.line (w : Writer ts) (st : Step s others) : Option (InLine ×
       ⟨messageName (w.base.view.sent.length + i), (ts.get t).name, show_ (ts.message t) m⟩), w)
   | .turn (.wait n) => some (.clock n, w)
 
+private def played (r : Recorder ts) (i : InLine) : Option (Step s others × List OutLine × Recorder ts) := do
+  let (turn, outs, r') ← (r.play s others i).toOption
+  let ask (caller payload : Ty) (who what : Json) : Option Val := do
+    let read (t : Ty) (j : Json) : Option Val := (readVal r.names.made t j).toOption
+    return .con 0 [← read caller who, ← read payload what]
+  let step ← match turn, i with
+    | some t, _ => some (.turn t)
+    | none, .ask .command name _ who what => do
+      let c ← place? Command.name s.commands name
+      pure (.turnedAway c (← ask s.commands[c].caller s.commands[c].payload who what))
+    | none, .ask .query name _ who what => do
+      let q ← place? Query.name s.queries name
+      pure (.query q (← ask s.queries[q].caller s.queries[q].payload who what))
+    | none, _ => none
+  return (step, outs, r')
+
 /-- `none` where a line cannot say what a step is. -/
 def written (steps : List (Step s others)) : Option (WrittenRun s others) := do
   let mut w : Writer ts := { base := { view := start s 0 } }
   let mut lines : List Line := []
-  let mut turns := []
+  let mut read := []
   for st in nameIds steps do
     let (i, w') ← w.line st
-    let (t, outs, r) ← (w.base.play s others i).toOption
+    let (step, outs, r) ← played w.base i
     w := { w' with base := r }
     lines := (outs.map Line.out).reverse ++ .in_ i :: lines
-    turns := t.toList ++ turns
-  return { lines := lines.reverse, names := w.base.names, turns := turns.reverse }
+    read := step :: read
+  return { lines := lines.reverse, names := w.base.names, steps := read.reverse }
 
 def WrittenRun.json (w : WrittenRun s others) : List Json := header s.name :: w.lines.map Line.write
 
 def WrittenRun.text (w : WrittenRun s others) : String := String.join (w.json.map fun j => j.text ++ "\n")
 
-def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Turn s others)) := do
+def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option (List (Step s others)) := do
   let (service, lines) ← (readTrace text).toOption
   if service != s.name then none
   let mut r : Recorder ts := { view := start s 0 }
-  let mut turns := []
+  let mut steps := []
   for (_, l) in lines do
     if let .in_ i := l then
-      let (t, _, next) ← (r.play s others i).toOption
+      let (step, _, next) ← played r i
       r := next
-      turns := t.toList ++ turns
-  return turns.reverse
+      steps := step :: steps
+  return steps.reverse
 
 end Tazuna.Explore

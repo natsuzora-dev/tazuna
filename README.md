@@ -137,7 +137,7 @@ gleam run -m tazuna -- explore my_spec --model small
 ```
 
 ```json
-{"kind":"Rule.violated","rule":"seats.always.free_is_never_negative","trace":"examples/generated/seats.always.free_is_never_negative.jsonl","lastStep":{"state":{"now":0,"data":{"Data":{"free":0}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Taken":{}}},{"id":"event2","at":0,"value":{"Taken":{}}}]},"input":{"in":"command","name":"take","id":"ask3","caller":null,"payload":null},"outputs":[{"out":"event","value":{"Taken":{}}}],"dataAfter":{"Data":{"free":-1}}}}
+{"kind":"Rule.violated","rule":"seats.always.free_is_never_negative","trace":"examples/generated/seats.always.free_is_never_negative.jsonl","lastStep":{"state":{"now":0,"data":{"Data":{"free":0}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Taken":{}}},{"id":"event2","at":0,"value":{"Taken":{}}}]},"input":{"in":"command","name":"take","id":"ask3","caller":null,"payload":null},"outputs":[{"out":"response","outcome":"accepted","to":"ask3"},{"out":"event","value":{"Taken":{}}}],"dataAfter":{"Data":{"free":-1}}}}
 ```
 
 No seat is free (`state`), a visitor takes one, and then -1 are free (`dataAfter`).

@@ -1,19 +1,17 @@
 import EngineCheck.Args
 import Tazuna.Check
 import Tazuna.Explore
-import Tazuna.Questions.Rules
+import Tazuna.Lines
 import Lean.Data.Json.Parser
 
-/-! Whether `explore` does on the specs in `gleam/test` what is foreseen, each spec with its first model.
+/-! Whether `explore` and `generate` do on the specs in `gleam/test` what is foreseen, each spec with its first model.
 
     engine-check explore <programs.jsonl> [quick] [seed=<n>] [<part of a name>..]
-        what `explore` finds against what the file foresees and what `verify` says of each run
+        what `explore` finds against what the file foresees and what `verify` says of each run, and whether `verify`
+        passes each run of `generate` of a right spec
 
 With `quick`, it looks in a spec with a mistake for the rules only that have to break by it, and in a right one less
-long for a broken rule. The time for each spec goes to the standard error output.
-
-`generate` is not run here. It hands each of its runs to `verify` itself and refuses one that does not pass
-(`Lines.passing?`), and `scripts/check-readme` runs it on the todo sample. -/
+long for a broken rule. The time for each spec goes to the standard error output. -/
 
 namespace EngineCheck.Explore
 
@@ -62,7 +60,7 @@ def verifyAgrees (spec : Spec) : Finding s others → Bool
     | .stopped _ (.broken _ rules _) => rules.contains b.what || (Verify.notJudged s others).contains b.what
     | .passed p => p.notJudged.contains b.what
     | _ => false
-  | .shown _ _ _ w => match Verify.verify spec w.text with
+  | .shown _ _ w _ => match Verify.verify spec w.text with
     | .passed _ => true
     | _ => false
   | _ => true
@@ -112,6 +110,12 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"  VERIFY SAYS OTHERWISE {said f.aim}"
         if let .broken b _ := f then kinds := (ruleKind b.what) :: kinds
     IO.eprintln s!"  {((← IO.monoNanosNow) - t0) / 1000000} ms {e.name}"
+  let generated := (all.filter (!·.planted)).flatMap fun e => (List.finRange e.spec.services.length).map fun i =>
+    (e.name, Task.spawn fun _ => match Lines.long e.spec e.model seed i with | .error why => some why | .ok _ => none)
+  for (name, wrong) in generated do
+    if let some why := wrong.get then
+      bad := true
+      IO.println s!"{name}\n  GENERATE: {why}"
   if quick then
     for k in ["promise", "ensures", "always", "deadline", "rowTooLate", "timeStands"] do
       if !kinds.contains k then

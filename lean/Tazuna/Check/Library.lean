@@ -132,8 +132,8 @@ private def overCore : List (String × String × Builtin) :=
    ("gleam/result", "values", flat held), ("gleam/option", "values", flat held)]
 
 private def namelessText (what example_ : String) : String := s!"{what} is written in place here, so it has no name. Write a \
-  function that returns it, such as `{example_}`, and call that function here: the function's name is what a finding and a \
-  verdict call it."
+  function that returns it, such as `{example_}`, and call that function here: a verdict calls it by the name of that \
+  function."
 
 private def partsText : String := "The parts of a spec are listed one by one where they belong, so that all of them can be \
   read there. Write this list out: no `case`, no `list.map` and no fold makes one."

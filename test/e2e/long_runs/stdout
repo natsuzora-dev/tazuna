@@ -1,5 +1,5 @@
-{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":["todo.on_command.complete.invalid"]}
-{"kind":"Generate.written","service":"todo","model":"small","seed":2,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":["todo.on_command.complete.invalid"]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":[]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":2,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":[]}
 {"kind":"Verify.passed","trace":"examples/generated_runs/todo/01.jsonl","service":"todo"}
 {"kind":"Verify.passed","trace":"examples/generated_runs/todo/02.jsonl","service":"todo"}
 {"kind":"Verify.passed","trace":"examples/generated_runs/todo/03.jsonl","service":"todo"}

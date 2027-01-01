@@ -34,7 +34,7 @@ private def ofWhat := "the `id` of the message or the event, or the key of the r
 def lateFields : List Part := [field "of" ofWhat .json, field "by" "the last instant at which it was in time" .number]
 
 def waitingFields : List Part := [
-  field "rule" "the name of what lets it still be open" .text,
+  field "rule" "the name of what says how long it may take" .text,
   field "of" ofWhat .json,
   perhaps [field "by" "the last instant for it; not there where there is no limit" .number]]
 
@@ -45,10 +45,10 @@ def stepFields : List Part := [
   field "state" "all that the service has before the step" (.object stateFields),
   field "input" "the one thing that happens, as a line of a trace" inputShape,
   perhaps [
-    field "outputs" "what the service does then, as lines of a trace; not there where the service does nothing" (.list outputShape),
+    field "outputs" "what the service does then, as lines of a trace; not there where time goes by or another sends" (.list outputShape),
     field "dataAfter" "the data after the step" .json],
   some? "late" "for a deadline or a timer, what was not done in time" (.object lateFields),
-  perhaps [field "waitingFor" "where the clock breaks a deadline, what may still happen in time" (.list (.object waitingFields))]]
+  some? "waitingFor" "where the clock breaks a deadline, what may still come in time; not there where nothing may" (.object waitingFields)]
 
 abbrev Step : Type := Row stepFields
 abbrev Late : Type := Row lateFields
@@ -150,15 +150,20 @@ def outsideOf (ident : Ident → Json) (sh : Shared ts) : Row outsideFields :=
 def stepOf (ident : Ident → Json) (s : Service ts) (others : List (Party ts)) (v : View ts) (move : Move s) (input : InLine) (target : Target) : Step :=
   let calls := Calls.numbered ident v
   let v' := after v move
+  let reply : List OutLine := match move, input with
+    | .own (.command c ask), .ask _ _ id .. => match (Act.command c ask).outcome v with
+      | .done _ => [.response id .accepted]
+      | .refused why => [.response id (.rejected (writeVal ident s.commands[c].refusal why))]
+    | _, _ => []
   let does := match move with
     | .own a => some (
-        "outputs" .= (a.outcome v).events.map (fun x => .event (writeVal ident s.event x)) ++
+        "outputs" .= reply ++ (a.outcome v).events.map (fun x => .event (writeVal ident s.event x)) ++
           (a.says v).map (fun (t, m) => .message (ts.get t).name (writeVal ident (ts.message t) m)),
         "dataAfter" .= writeVal ident s.data v'.data, ())
     | _ => none
   let waiting := match move, target with
-    | .clock, .deadline _ => some ("waitingFor" .= waitingIn calls s others v, ())
-    | _, _ => none
-  ("state" .= stateOf ident s v, "input" .= input, does, "late" .= lateIn calls s v v' 1 target, waiting, ())
+    | .clock, .deadline _ => waitingIn calls s others v
+    | _, _ => []
+  ("state" .= stateOf ident s v, "input" .= input, does, "late" .= lateIn calls s v v' 1 target, "waitingFor" .= waiting, ())
 
 end Tazuna.Say

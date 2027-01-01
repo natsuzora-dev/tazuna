@@ -194,9 +194,10 @@ private def often (tries : Tries us) : Nat → BreakingState us breaks → Break
   | 0, e => (e, false)
   | n + 1, e => (step tries e).elim (e, false) fun e => ((often tries n e).1, true)
 
-/-- An id of an earlier step is one from outside, since no rule can tell them apart. -/
-private def fromOutside (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
-  let fresh := unknown "fresh" us e
+/-- An id of an earlier step is one from outside, since no rule can tell them apart. Where nothing depends on it, z3 may
+give one of this step too: those go with `all`. -/
+private def fromOutside (all : Bool) (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
+  let fresh := if all then none else unknown "fresh" us e
   let made := ((partsOf (fun _ _ v => Trace.madeIn v) us e).filter fun x => !fresh.any (·.toInt == x.1)).eraseDups
   mapState (fun _ _ => mapIds fun
     | .made n l => match made.findIdx? (· == (n, l)) with
@@ -207,7 +208,7 @@ private def fromOutside (us : Unknowns) (e : Env Run us.tys) : Env Run us.tys :=
 /-- The number of tries is bounded by how much there is in the state. -/
 def small (e : BreakingState us breaks) : BreakingState us breaks := Id.run do
   let counting : Int := 1000000000
-  let mut e := orSame (counted counting us) (orSame (fromOutside us) e)
+  let mut e := orSame (counted counting us) ((tried (fromOutside true us e.1)).elim (orSame (fromOutside false us) e) id)
   for _ in [0:8] do
     let mut again := false
     for (tries, most) in [(dropped us, 200), (merged us, 50), (nearZero us, 50), (plain us counting, 100)] do

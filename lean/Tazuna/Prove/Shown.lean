@@ -10,7 +10,7 @@ namespace Tazuna.Prove
 open Tazuna.Core Tazuna.Meaning Tazuna.Questions Tazuna.Trace Tazuna.Ask Tazuna.Plain Tazuna.Say
 
 def noMessageFields : List Part := [
-  field "state" "what the company sees: the time, and all that was sent" (.object outsideFields),
+  field "state" "what the external sees: the time, and all that was sent" (.object outsideFields),
   field "due" "what is due now by this deadline" (.list (.object lateFields))]
 
 def Why.text : Why → String

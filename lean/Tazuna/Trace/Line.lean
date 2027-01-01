@@ -148,7 +148,7 @@ def kinds : List LineKind := [
   { says := [("in", "sent")], keys := key "by" text &&& key "ago" (orNull nat) &&& key "messages" (list messageForm)
     make := fun (party, ago, messages) => .in_ (.sent party ago messages)
     is := fun | .in_ (.sent party ago messages) => some (party, ago, messages) | _ => none
-    means := "Another party has sent these messages together, `ago` milliseconds before this line; `null` where that is \
+    means := "Another service or an external has sent these messages together, `ago` milliseconds before this line; `null` where that is \
       not known. The service does not see them yet." },
   { says := [("in", "arrival")], keys := key "of" text
     make := fun m => .in_ (.arrival m), is := fun | .in_ (.arrival m) => some m | _ => none

@@ -29,8 +29,8 @@ private def nameText (free : Free) (b : Body) : Found String := do
     let ok := match n.1.toList with
       | c :: cs => c.isLower && cs.all fun c => c.isLower || c.isDigit || c == '_'
       | [] => false
-    if ok then return n.1 else .say .nameCharacters b.at_ s!"The name `{n.1}` is not in snake case. A finding and a verdict \
-      write it beside the names of functions, so give it a small letter first and then small letters, digits and `_`."
+    if ok then return n.1 else .say .nameCharacters b.at_ s!"The name `{n.1}` is not in snake case. A verdict \
+      writes it beside the names of functions, so give it a small letter first and then small letters, digits and `_`."
   | _ => Rough.bug "a name is no text"
 
 private def delayTy : Ty :=
@@ -217,8 +217,8 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
   | .sameName w n =>
     let (at_, what, why) := match w with
       | .topics => (topicAt n, "Two topics", "A verdict names a topic by it, so nobody could tell which of them it speaks of.")
-      | .parties => ((last services (·.1 == n) (·.2.at_)).or (last externals (·.1 == n) (·.2.at_)), "Two parties",
-          "A verdict names a party by it, so nobody could tell which of them it speaks of.")
+      | .parties => ((last services (·.1 == n) (·.2.at_)).or (last externals (·.1 == n) (·.2.at_)), "Two services or externals",
+          "A verdict names them by it, so nobody could tell which of them it speaks of.")
       | .promises p t => (last sents (fun s => s.1 == p && s.2.topic.name == t) fun s => ruleAt s.2.promises n,
           s!"Two promises on `{t}`", twoRules)
       | .inputs s => (last (inputs s) (·.1.name == n) (·.2.1), s!"Two inputs of `{s}`",

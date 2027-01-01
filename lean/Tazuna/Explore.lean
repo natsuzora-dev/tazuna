@@ -25,8 +25,8 @@ variable {ts : Topics}
 
 inductive Finding (s : Service ts) (others : List (Party ts)) where
   | broken (run : Broken s others) (lines : WrittenRun s others)
-  /-- The last turn of the run shows this. It may break a rule too, but none is broken before it. -/
-  | shown (what : Aim s) (run : Shown s others) (shows : reaches what run.turns = true) (lines : WrittenRun s others)
+  /-- The last step of the run shows this. It may break a rule too, but none is broken before it. -/
+  | shown (what : Aim s) (run : Shown s others) (lines : WrittenRun s others) (shows : reaches what lines.steps = true)
   | notFound (what : Aim s)
   /-- A run was found, and what its lines say is not that run: a mistake of tazuna. -/
   | notWritten (what : Aim s)
@@ -38,18 +38,18 @@ def Finding.aim : Finding s others → Aim s
   | .shown a .. | .notFound a | .notWritten a => a
 
 def Finding.lines : Finding s others → Option (WrittenRun s others)
-  | .broken _ w | .shown _ _ _ w => some w
+  | .broken _ w | .shown _ _ w _ => some w
   | _ => none
 
-private def told (what : Aim s) (run : List (Turn s others)) : Finding s others :=
-  match written (run.map .turn) with
+private def told (what : Aim s) (run : List (Step s others)) : Finding s others :=
+  match written run with
   | none => .notWritten what
   | some w => match what with
     | .breaks t => match Broken.of w.turns t with
       | some b => .broken b w
       | none => .notWritten what
     | what => match Shown.of w.turns with
-      | some r => if h : reaches what r.turns = true then .shown what r h w else .notWritten what
+      | some r => if h : reaches what w.steps = true then .shown what r w h else .notWritten what
       | none => .notWritten what
 
 /-- What a run that was written before still shows. The model has to let it be, as if it were found now. -/
@@ -76,16 +76,21 @@ def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted 
     fun (a, t) => (a, t.get)
   let missing := known.filterMap fun (a, f) => if f.isNone then some a else none
   let S : Setting s (near s others) := .of model s (near s others) mayBreak
-  let found := search S effort missing seed.toUInt64
+  let (asks, turns) := missing.partition (·.isOfAsk)
+  let found := search S effort turns seed.toUInt64
   let tasks := known.map fun (a, f) => match f with
     | some f => Task.pure f
     | none => Task.spawn fun _ =>
-      match (found.paths a).map fun path => shorten S.rules a path.reverse with
-      | run :: runs =>
-        let least := runs.foldl (fun least run => if run.length < least.length then run else least) run
-        ((written (least.map .turn)).bind (reread s others ·.text)).elim (.notWritten a) (told a)
-      | [] => .notFound a
-  { findings := tasks.map Task.get, runs := found.walks, steps := found.steps }
+      let run : Option (List (Step s (near s others))) :=
+        if a.isOfAsk then ((askThat S.start a 1000).run (seed.toUInt64)).1.map fun step => [plainAsk a 50 step]
+        else match (found.paths a).map fun path => shorten S.rules a path.reverse with
+          | run :: runs => some ((runs.foldl (fun least run => if run.length < least.length then run else least) run).map .turn)
+          | [] => none
+      match run with
+      | some run => ((written run).bind (reread s others ·.text)).elim (.notWritten a) (told a)
+      | none => .notFound a
+  -- an ask is a run of one step
+  { findings := tasks.map Task.get, runs := found.walks + asks.length, steps := found.steps + asks.length }
 
 /-- `none` is a mistake of tazuna. -/
 def lastStep (b : Broken s others) (w : WrittenRun s others) : Option Say.Step := do

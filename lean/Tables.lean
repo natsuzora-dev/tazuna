@@ -101,7 +101,7 @@ def kindsTable : List String :=
   ["| Kind | Exit code | About | What it claims | What to do next |", "| --- | --- | --- | --- | --- |"] ++
   Kinds.all.map (fun k =>
     let i := info k
-    s!"| `{i.name}` | {i.exit.code} | {i.about.name} | {cell i.claims} | {cell i.next} |") ++
+    s!"| `{i.name}` | {i.exit.code} | {i.about.name} | {cell i.claims} | {cell ("<br>".intercalate i.next)} |") ++
   Kinds.all.flatMap fun k => match k with
     | .refused .. => []
     | k => ["", s!"## `{(info k).name}`", ""] ++
@@ -117,7 +117,7 @@ def ticked (s : String) : List String :=
 /-- Names that the texts may use and that are no kind, field or command: from the specs' language, a trace, what a field
 may hold, and the file system. -/
 def elsewhere : List String :=
-  ["late_by", "can_keep", "always", "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible",
+  ["late_by", "can_keep", "always", "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible", "made",
    "examples/generated", "gleam build"]
 
 def unknownNames : Kind → List String
@@ -127,7 +127,7 @@ def unknownNames : Kind → List String
   let fields := i.fields.flatMap fun (p : Say.Part) => p.fields.map (·.1)
   let known := fields ++ fields.flatMap (·.splitOn ".") ++ Kinds.all.map (info · |>.name) ++
     CommandLine.commands.map (·.name) ++ elsewhere
-  ((i.claims :: i.next :: i.fields.flatMap fun (p : Say.Part) => p.fields.map (·.2)).flatMap ticked).filter (!known.contains ·)
+  ((i.claims :: i.next ++ i.fields.flatMap fun (p : Say.Part) => p.fields.map (·.2)).flatMap ticked).filter (!known.contains ·)
 
 #guard Kinds.all.flatMap unknownNames == []
 

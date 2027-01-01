@@ -11,15 +11,17 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-def reaches (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
+def reaches (aim : Aim s) (steps : List (Step s others)) : Bool := match steps.getLast? with
   | none => false
   | some last =>
-    match turns.dropLast.foldlM next (start s 0) with
+    let turns := steps.dropLast.filterMap Step.turn?
+    match turns.foldlM next (start s 0) with
     | none => false
-    | some v => (match aim with
-      | .breaks what => what ∈ brokenBy s others 0 turns.dropLast last
-      | aim => (next v last).isSome && ((Taken.of v last).shows v).contains aim) &&
-      (runFrom s others 0 turns.dropLast).any (·.mine.isEmpty)
+    | some v => (match aim, last with
+      | .breaks what, .turn t => what ∈ brokenBy s others 0 turns t
+      | .breaks _, _ => false
+      | aim, last => last.turn?.all (fun t => (next v t).isSome) && (last.shows v).contains aim) &&
+      (runFrom s others 0 turns).any (·.mine.isEmpty)
 
 def isClean (turns : List (Turn s others)) : Bool := (runFrom s others 0 turns).any (·.mine.isEmpty)
 
@@ -75,6 +77,19 @@ private def smallerTurn : Turn s others → List (Turn s others)
       ms.zipIdx.flatMap fun ((t, m), i) => (smaller plainAtom (ts.message t) m).map fun x => .other p (ms.set i (t, x))
   | .wait n => (plainer n).filterMap fun m => if 0 < m then some (.wait m.toNat) else none
   | _ => []
+
+private def smallerAsk : Step s others → List (Step s others)
+  | .turn _ => []
+  | .turnedAway c ask =>
+    (smaller plainAtom (.ask s.commands[c].caller s.commands[c].payload) ask).map (.turnedAway c)
+  | .query q ask => (smaller plainAtom (.ask s.queries[q].caller s.queries[q].payload) ask).map (.query q)
+
+/-- An ask at the start of the service that still shows this, in at most so many smaller steps. -/
+def plainAsk (aim : Aim s) : Nat → Step s others → Step s others
+  | 0, step => step
+  | n + 1, step => match (smallerAsk step).find? fun x => (x.shows (start s 0)).contains aim with
+    | some step => plainAsk aim n step
+    | none => step
 
 /-- One id for each word that an id from outside stands under, where the run is still good: that a book and a member are
 the same would only puzzle who reads it. -/

@@ -39,7 +39,7 @@ inductive About where
 
 def About.name : About → String
   | .rule => "a rule"
-  | .external => "a party outside"
+  | .external => "an external"
   | .service => "a service"
   | .trace => "a trace"
   | .spec => "the spec"
@@ -58,7 +58,8 @@ structure Info where
   exit : Exit
   about : About
   claims : String
-  next : String
+  /-- one thing after the other, each for who reads the line -/
+  next : List String
   basis : Basis
   fields : List Part
 
@@ -101,14 +102,15 @@ def gaveUpFields : List Part := [
   field "why" "the limit that was reached" .text]
 
 @[reducible] def openLists : List (String × String × ((α : Type) × Shape α)) := [
-  ("brokenFrom", "states in which every rule holds, and from which a step breaks this one", ⟨_, .object stepFields⟩),
-  ("noMessageFound", "states in which a message of the company is due, and none was found that keeps its promises",
+  ("brokenFrom", "states in which every rule holds, and from which a step breaks this one. An id with `made` is one that this \
+    step makes. Any other is a text, also where the service made it before", ⟨_, .object stepFields⟩),
+  ("noMessageFound", "states in which a message of the external is due, and none was found that keeps its promises. Each id is a text",
     ⟨_, .object Prove.noMessageFields⟩),
   ("gaveUp", "steps of which tazuna found out nothing", ⟨_, .object gaveUpFields⟩)]
 
 abbrev OpenEntry : Type := (i : Fin openLists.length) × Named openLists[i].1 openLists[i].2.2.1
 
-private def everyRun := "In every run in which the companies outside keep their promises and deadlines, and messages and timers \
+private def everyRun := "In every run in which the externals keep their promises and deadlines, and messages and timers \
   come within their `late_by`,"
 
 private def believed := "That z3 is right where it finds no way to break a rule is believed, not proved. That tazuna reads a \
@@ -116,7 +118,7 @@ private def believed := "That z3 is right where it finds no way to break a rule 
 
 private def read := "The code was looked at, and no theorem says that this is so."
 
-private def asItSays := "Do what `message` says."
+private def asItSays := ["Do what `message` says."]
 
 private def ofRefused : Check.FindingKind → String × String
   | .bug => ("", "")
@@ -148,7 +150,7 @@ private def ofRefused : Check.FindingKind → String × String
   | .unwrittenEvents => ("How many events a step gives shows only when it runs. A proof goes through them one by one.",
       "Let one event hold the whole list, or write the events out.")
   | .noSpec => ("The root module has no function `spec`.", "Write `pub fn spec() -> tazuna.Spec`, or name another module.")
-  | .notFunctionBody => ("A part of the spec is written in place, so it has no name for a verdict to call it by.",
+  | .notFunctionBody => ("A part of the spec is written in place, so it has no name for a verdict to use.",
       "Write a function that returns it, and call that function here.")
   | .nameNotLiteral => ("A name or a label is computed. Which one it is has to stand in the text.", "Write it as a text between quotes.")
   | .nameCharacters => ("A name is not in snake case, as the names of functions are that stand beside it in a verdict.",
@@ -183,9 +185,9 @@ def info : Kind → Info
   | .holds => {
       name := "Rule.holds", exit := .ok, about := .rule
       claims := everyRun ++ " the rule is never broken, whatever happens to the other rules of the spec. For a name with \
-        `can_keep`: whenever this deadline of the company is due, there is something it can say that keeps the deadline and \
-        breaks none of its promises. Where every rule of the spec holds, time can also go on from each moment of such a run."
-      next := "Nothing."
+        `can_keep`: whenever this deadline of the external is due, there is a message that it can send to keep the \
+        deadline, and that breaks none of its promises. Where every rule of the spec holds, time can also go on from each moment of such a run."
+      next := ["Nothing."]
       basis := .theorems [``Prove.holds_always, ``Prove.holds_in_step_if, ``Prove.word_if, ``Prove.all_hold] believed
       fields := [rule] }
   | .holdsIf => {
@@ -193,7 +195,7 @@ def info : Kind → Info
       claims := "The rule holds as long as the rules in `theseHold` do. " ++ everyRun ++ " and in which none of those is broken, \
         this one is never broken. In the step that breaks one of them it may be broken too. For a name with `can_keep`, \
         `Rule.holds` says what it means that it holds."
-      next := "Settle the rules in `theseHold` first. Each has a line of its own."
+      next := ["Settle the rules in `theseHold`. Each has a line of its own."]
       basis := .theorems [``Prove.holds_if, ``Prove.holds_in_step_if, ``Prove.word_if] believed
       fields := [rule, field "theseHold" "the names of the rules that it needs" ruleNames] }
   | .undecided => {
@@ -202,37 +204,41 @@ def info : Kind → Info
         and all that is known of every state holds there; whether any run comes to that state is not known. Of a kind of \
         step that is not named here, it is shown that it keeps the rule, or keeps it as long as the other rules hold. \
         `noMessageFound` does not say that there is no such message."
-      next := "Ask whether `state` can happen. If it can, change the service or the rule. If it cannot, add an `always` rule that \
-        says so. For `noMessageFound`, let the company promise less, or give it more time. For `gaveUp`, write what the \
-        step needs as an `always` rule of its own, or split the rule in two. \
-        If the rule adds up sums, keep each inner sum in the data, with an `always` rule that says what it is, and add up \
-        what is kept. `explore` looks for a run."
+      next := [
+        "If the line has `brokenFrom`: look at `state`, and ask whether the service can ever be in it.",
+        "If it cannot, write an `always` rule that says so, and run `prove` again.",
+        "If it can, the spec is wrong. Change the service or the rule.",
+        "If you do not know, run `explore`. It looks for a run that breaks the rule.",
+        "If the line has `noMessageFound`: let the external promise less, or give it more time.",
+        "If the line has `gaveUp`: split the rule in two, or write what the step needs as an `always` rule of its own.",
+        "If the line has `gaveUp` and the rule adds up sums: keep each inner sum in the data, with an `always` rule that says what \
+          it is, and add up what is kept."]
       basis := .theorems [``Prove.open_not_true] "The theorem is about the state as z3 found it, made smaller by tazuna. The step \
         from it was run, and it breaks the rule."
       fields := [rule, anyOf openLists,
         perhaps [field "noRunFound" "`true` where `explore` looked for a run too; it does not say that there is none" .bool]] }
   | .violated => {
       name := "Rule.violated", exit := .failure, about := .rule
-      claims := "The run in `trace` begins at the start of the service. The other parties keep their promises and deadlines before its \
+      claims := "The run in `trace` begins at the start of the service. The other services and the externals keep their promises and deadlines before its \
         last step, and their promises in it. The last step breaks the rule."
-      next := "Read `lastStep` first, then the run. Change the service or the rule, and run `explore` again."
+      next := ["Read `lastStep`, and then the run.", "Change the service or the rule.", "Run `explore` again."]
       basis := .theorems [``Explore.Broken.not_right]
       fields := [rule, field "trace" "the file with the run" .text, field "lastStep" "the step that breaks the rule" (.object stepFields)] }
   | .assumed => {
       name := "External.assumed", exit := .ok, about := .external
       claims := "Nothing. It says what every claim about a rule counts on."
-      next := "Make sure that the company really promises this, and watch it when it runs."
+      next := ["Make sure that the external really promises this.", "Watch whether it keeps to it once the program runs."]
       basis := .claimsNothing
-      fields := [field "external" "the name of the company or program outside" .text,
+      fields := [field "external" "the name of the external" .text,
         field "rules" "the names of what it promises" ruleNames] }
   | .tried => {
       name := "Explore.tried", exit := .ok, about := .service
-      claims := "Each thing in `seen` happens in the last step of a run of this service, in the file with its name in \
+      claims := "Each thing in `seen` happens at the end of a run of this service, in the file with its name in \
         `examples/generated`. Nothing is claimed of what is in `notSeen`: these runs did not show it, and another run may."
-      next := "For each thing in `notSeen` that should happen, look for what is missing in the service, or give the model more \
-        `values` or more room."
-      basis := .theorems [``Explore.Shown.reached] "The theorem says that each run ends where a run of the spec can end. What its last \
-        step shows was looked up by running it."
+      next := ["For each thing in `notSeen`, ask whether it should happen.", "If it should, look for what keeps the service from it.",
+        "If nothing does, give the model more `values` or more room."]
+      basis := .theorems [``Explore.Shown.reached] "The theorem says that each run ends where a run of the spec can end. What \
+        happens at its end was found by running it."
       fields := [service, model, field "newRuns" "how many runs were tried, beside those of an earlier `explore` that still serve" .count,
         field "steps" "how many steps they had in all" .count,
         field "seen" "what happened in a run" ruleNames, field "notSeen" "what happened in none" ruleNames,
@@ -240,20 +246,20 @@ def info : Kind → Info
   | .written => {
       name := "Generate.written", exit := .ok, about := .service
       claims := "Each file in `directory` is a run of the service from its start, and `verify` passes it."
-      next := "Give the inputs of each run to your implementation, record what it does, and `verify` that."
+      next := ["Play the inputs of each run to your program, and record what it does.", "Run `verify` on what was recorded."]
       basis := .theorems [``Verify.verify_passed] "The theorem says what it means that `verify` passes a run. Each run was given to it \
         before it was written, and none is written that it does not pass."
       fields := [service, model, field "seed" "the number that the runs were drawn from" .count,
         field "directory" "where the files are" .text, field "runs" "how many runs there are" .count,
         field "inputs" "how many inputs they have in all" .count,
-        field "notTaken" "what happens in none of them, so a test that plays them says nothing of it" ruleNames] }
+        field "notTaken" "what happens in none of them, so a test that plays them says nothing of it. Some of it may be what never happens" ruleNames] }
   | .passed => {
       name := "Verify.passed", exit := .ok, about := .trace
       claims := "The trace tells of one run of the service, from its start on: each input can happen then, and what comes out is what \
-        the spec does. No rule of the service is broken in it, but perhaps those in `notJudged`. Whether the other parties \
-        keep their word in it is not looked at. All this is true of the real program as long as its recorder writes down \
+        the spec does. No rule of the service is broken in it, but perhaps those in `notJudged`. Whether the other services \
+        and the externals keep their promises in it is not looked at. All this is true of the real program as long as its recorder writes down \
         every input and output, one input after the other, writes down the time that goes by, and the program loses none of its data."
-      next := "Nothing."
+      next := ["Nothing."]
       basis := .theorems [``Verify.verify_passed] "The theorem is about the trace. What the recorder has to do, no theorem can say."
       fields := [trace, service,
         some? "notJudged" "rules that ask about messages of others that this trace may lack; nothing is said of them" ruleName,
@@ -262,8 +268,8 @@ def info : Kind → Info
   | .differs => {
       name := "Verify.differs", exit := .failure, about := .trace
       claims := "Up to this line the trace agrees with the spec. Here the trace says one thing and the spec another."
-      next := "Decide which of the two is right, and change the other. For `late` with a `late_by` in it, the program was slower \
-        than the spec lets it be."
+      next := ["Decide which of the two is right, and change the other.",
+        "If `cause` is `late` and its `rule` has `late_by` in it: the program was slower than the spec lets it be."]
       basis := .notProved "The spec was run on the inputs, and what came out was compared."
       fields := atInputFields ++ [oneOf "cause" "what differs" [
         ("outputs", [field "onlyInSpec" "what the spec does here and the trace has not" (.list outputShape),
@@ -274,8 +280,8 @@ def info : Kind → Info
   | .broken => {
       name := "Verify.broken", exit := .failure, about := .trace
       claims := "Up to this line the service did what the spec says, and by doing so it breaks these rules here."
-      next := "See whether the other parties kept their word in this trace. If they did, the spec is wrong and not the program: \
-        run `prove` or `explore`."
+      next := ["See whether the other services and the externals kept their promises in this trace.",
+        "If they did, the spec is wrong and not the program. Run `prove`."]
       basis := .theorems [``Verify.own_judges, ``Verify.other_judges, ``Verify.wait_judges] "The theorems say that a rule named here is broken. \
         That the trace agrees with the spec up to this line was found by running the spec."
       fields := atInputFields ++ [field "rules" "the names of the rules" ruleNames,
@@ -283,36 +289,36 @@ def info : Kind → Info
   | .malformed => {
       name := "Verify.malformed", exit := .failure, about := .trace
       claims := "This line cannot stand in a trace of this spec. Nothing is said of the program."
-      next := "Change what records the trace, as `message` says."
+      next := ["Change what records the trace, as `message` says."]
       basis := .notProved "The line was read by the trace format and the types of the spec."
       fields := [trace, field "line" "the line of the trace, the first is 1" .count, message] }
   | .verifyUndecided => {
       name := "Verify.undecided", exit := .undecided, about := .trace
       claims := "Nothing. tazuna reached its limit at this line before it knew which name of the trace is which id of the spec."
-      next := "Record a shorter trace."
+      next := ["Record a shorter trace."]
       basis := .claimsNothing
       fields := [trace, service, field "line" "the line of the trace, the first is 1" .count] }
   | .checkPassed => {
       name := "Check.passed", exit := .ok, about := .spec
       claims := "The spec can be read, and its parts fit together. Nothing is said of its rules."
-      next := "Run `prove`."
+      next := ["Run `prove`."]
       basis := .notProved "That tazuna reads a spec as Gleam runs it is tested."
       fields := [field "root" "the module with the function `spec`" .text, field "services" "the names of its services" (.list .text),
-        field "externals" "the names of the companies and programs outside" (.list .text),
+        field "externals" "the names of its externals" (.list .text),
         field "models" "the names that `--model` takes" (.list .text)] }
   | .unreadSyntax => {
       name := "Restricted.unreadSyntax", exit := .failure, about := .place
       claims := "Gleam takes this code, and the parser that tazuna reads specs with does not."
-      next := "Write that code in another way. What older Gleam takes is read."
+      next := ["Write that code in another way. What older Gleam takes is read."]
       basis := .notProved read, fields := place }
   | .refused k _ => {
       name := k.name, exit := .failure, about := .place
-      claims := (ofRefused k).1, next := (ofRefused k).2 ++ " `message` says more of this place."
+      claims := (ofRefused k).1, next := [(ofRefused k).2]
       basis := .notProved read, fields := place }
   | .buildFailed => {
       name := "Build.failed", exit := .failure, about := .run
       claims := "`gleam build` refused the code. What it says is on the standard error output."
-      next := "Change what Gleam names, and run the command again."
+      next := ["Change what Gleam names.", "Run the command again."]
       basis := .claimsNothing, fields := [] }
   | .arguments => {
       name := "Usage.arguments", exit := .cannotRun, about := .run
@@ -326,15 +332,15 @@ def info : Kind → Info
   | .internal => {
       name := "Internal.error", exit := .internal, about := .run
       claims := "tazuna has a bug. Lines printed before this one stand."
-      next := "Report it, with the spec and the command, at github.com/natsuzora-dev/tazuna/issues."
+      next := ["Report it, with the spec and the command, at github.com/natsuzora-dev/tazuna/issues."]
       basis := .claimsNothing, fields := [message] }
   | .explain => {
       name := "Explain.kind", exit := .ok, about := .kind
       claims := "What a line of the kind `name` says."
-      next := "Nothing.", basis := .claimsNothing
+      next := ["Nothing."], basis := .claimsNothing
       fields := [field "name" "the name of the kind" .text, field "exit" "the exit code that a run has for it, where no line is worse" .count,
         field "about" "what such a line is about" .text, field "claims" "all that such a line claims" .text,
-        field "next" "what to do then" .text, field "fields" "each field with what it says; a dot stands before a field within another" (.byName .text),
+        field "next" "what to do then, one thing after the other" (.list .text), field "fields" "each field with what it says; a dot stands before a field within another" (.byName .text),
         field "theorems" "the theorems in tazuna's Lean code that say what it claims" (.list .text),
         perhaps [field "notProved" "what no theorem says, and why it is claimed all the same" .text]] }
 

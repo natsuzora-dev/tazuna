@@ -180,6 +180,16 @@ def TurnKind.draw (S : Setting s others) (n : Node s others) (late : Bool) : Tur
     return (← oneSaid n p ((← n.around.someHeld).elim {} id) topic (← Draw.below (kindsOf (ts.message topic)))).map (.other p)
   | .wait => drawWait S n late
 
+/-- An ask that takes no turn and shows this. -/
+def askThat (n : Node s others) (what : Aim s) (tries : Nat) : Draw (Option (Step s others)) := do
+  for _ in [0:tries] do
+    let step : Step s others ← match what with
+      | .turnsAway c => pure (.turnedAway c (← n.around.one (.ask s.commands[c].caller s.commands[c].payload)))
+      | .answers q | .turnsAwayQuery q => pure (.query q (← n.around.one (.ask s.queries[q].caller s.queries[q].payload)))
+      | _ => return none
+    if (step.shows n.view).contains what then return some step
+  return none
+
 def TurnKind.draws : TurnKind s others → Nat
   | .command _ => 8
   | .arrival | .again => 3
