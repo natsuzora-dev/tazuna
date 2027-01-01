@@ -7,7 +7,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 
 ### Fixed
 
-- On Windows, one of several commands that ran at once in one project could end in `System.error` instead of its answer.
+- On Windows, one of several commands that ran at once in one project, or that fetched the engine at once, could end in `System.error` instead of its answer.
 - On Windows, a command could seldom end without its last lines. None are lost now, on any system, and a run that is cut short always ends in `Internal.error`.
 
 ## [0.10.0] - 2027-01-01

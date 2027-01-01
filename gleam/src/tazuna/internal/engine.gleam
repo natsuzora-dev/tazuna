@@ -138,21 +138,8 @@ fn install_engine(
   sha256: String,
 ) -> Result(String, String) {
   let path = dir.path(cache, names)
-  case simplifile.is_file(path) {
-    Ok(True) -> {
-      use bits <- result.try(
-        result.map_error(simplifile.read_bits(path), fn(e) {
-          "could not read " <> path <> ": " <> simplifile.describe_error(e)
-        }),
-      )
-      use _ <- result.try(pinned(
-        path <> " has",
-        bits,
-        sha256,
-        "; delete it, and the next run fetches it again",
-      ))
-      Ok(path)
-    }
+  use _ <- result.try(case simplifile.is_file(path) {
+    Ok(True) -> Ok(Nil)
     _ -> {
       use bits <- result.try(download(version, asset))
       use _ <- result.try(pinned(
@@ -161,10 +148,21 @@ fn install_engine(
         sha256,
         "",
       ))
-      use _ <- result.try(dir.write(cache, names, bits, executable: True))
-      Ok(path)
+      dir.write(cache, names, bits, executable: True)
     }
-  }
+  })
+  use bits <- result.try(
+    result.map_error(simplifile.read_bits(path), fn(e) {
+      "could not read " <> path <> ": " <> simplifile.describe_error(e)
+    }),
+  )
+  use _ <- result.try(pinned(
+    path <> " has",
+    bits,
+    sha256,
+    "; delete it, and the next run fetches it again",
+  ))
+  Ok(path)
 }
 
 fn pinned(

@@ -32,9 +32,10 @@ pub fn path(target: WriteTarget, names: List(String)) -> String {
   string.join([root(target), ..names], "/")
 }
 
-/// Writes `bits` to the file the names lead to, whole: to a part file that
-/// no other writer names, then renamed over the file, so a killed or
-/// concurrent run never leaves part of it for the next run to read.
+/// Writes `bits` to the file the names lead to, whole, unless there is one,
+/// which then stays. It goes to a part file that no other writer names, which
+/// then gets the name, so a killed or concurrent run never leaves part of it
+/// for the next run to read.
 pub fn write(
   target: WriteTarget,
   names: List(String),
@@ -69,9 +70,26 @@ pub fn write(
         |> result.map_error(simplifile.describe_error)
       False -> Ok(Nil)
     })
-    simplifile.rename(part, file) |> result.map_error(simplifile.describe_error)
+    let placed = place(part, file)
+    let _ = simplifile.delete_file(part)
+    placed
   }
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
+}
+
+/// A link and no rename: that replaces what another run has just put there, and
+/// on Windows the file is then gone for a moment, or is not replaced while
+/// someone reads it.
+fn place(part: String, file: String) -> Result(Nil, String) {
+  case simplifile.create_link(part, file), simplifile.is_file(file) {
+    Ok(Nil), _ | Error(simplifile.Eexist), Ok(True) -> Ok(Nil)
+    Error(simplifile.Eexist), _ ->
+      Error(simplifile.describe_error(simplifile.Eexist))
+    // Not every file system has links.
+    Error(_), _ ->
+      simplifile.rename(part, file)
+      |> result.map_error(simplifile.describe_error)
+  }
 }
 
 /// Deletes the file, where the system lets it: a file that stays does no harm.

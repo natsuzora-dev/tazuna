@@ -65,13 +65,14 @@ pub fn a_name_that_climbs_out_is_refused_test() {
   let assert [#(_, "kept")] = outside_files(outside)
 }
 
-pub fn a_file_under_the_target_is_written_whole_test() {
+pub fn a_file_under_the_target_is_written_once_test() {
   let #(target, _) = linked()
   let assert Ok(Nil) =
     dir.write(target, ["1", "engine"], text("x"), executable: True)
   let assert Ok("x") = simplifile.read(dir.path(target, ["1", "engine"]))
   let assert Ok(Nil) =
     dir.write(target, ["1", "engine"], text("y"), executable: True)
+  let assert Ok("x") = simplifile.read(dir.path(target, ["1", "engine"]))
   let assert Ok(["engine"]) = simplifile.read_directory(dir.path(target, ["1"]))
 }
 
