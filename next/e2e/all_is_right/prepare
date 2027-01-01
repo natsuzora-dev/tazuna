@@ -1,3 +1,0 @@
-# The second `explore` finds each run in the files of the first.
-mkdir -p src/specs
-cp -R "$next/gleam/test/specs/charge" src/specs/

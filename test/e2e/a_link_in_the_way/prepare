@@ -1,0 +1,5 @@
+mkdir -p src/specs
+cp -R "$root/gleam/test/specs/to_do" src/specs/
+mkdir -p outside build/tazuna
+echo kept >outside/kept
+ln -s ../../outside build/tazuna/prove-cache

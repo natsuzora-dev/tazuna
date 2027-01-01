@@ -2,34 +2,31 @@
 ////
 //// Lean gives a spec its meaning, so the bodies here only let a spec
 //// compile; Gleam never runs them.
-////
-//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
-//// in lean/. DO NOT EDIT.
 
 import tazuna/duration
 
 /// A point in time, to the millisecond.
 ///
 /// No spec can write one.
-/// It comes from the `now` of a context, from an input, or from moving another by a duration.
+/// It comes from a `Step`, from a `Timed`, from an input, or from moving another by a duration.
 pub type Instant
 
 /// The instant the duration later (earlier when it is negative).
 pub fn add(_instant: Instant, _duration: duration.Duration) -> Instant {
-  panic as "tazuna's built-ins run only in the engine"
+  panic as "tazuna's functions run only in the engine"
 }
 
 /// The duration from the first instant to the second: negative when it is earlier.
 pub fn diff(from _from: Instant, to _to: Instant) -> duration.Duration {
-  panic as "tazuna's built-ins run only in the engine"
+  panic as "tazuna's functions run only in the engine"
 }
 
 /// Whether the first instant is earlier than the second.
 pub fn is_before(_instant: Instant, _other: Instant) -> Bool {
-  panic as "tazuna's built-ins run only in the engine"
+  panic as "tazuna's functions run only in the engine"
 }
 
 /// Whether the first instant is later than the second.
 pub fn is_after(_instant: Instant, _other: Instant) -> Bool {
-  panic as "tazuna's built-ins run only in the engine"
+  panic as "tazuna's functions run only in the engine"
 }

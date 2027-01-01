@@ -1,4 +1,0 @@
-# A book that is out is lent once more.
-mkdir -p src/specs
-cp -R "$next/gleam/test/specs/library" src/specs/
-perl -0pi -e 's/Ok\(_\) -> Error\(AlreadyOut\)\s*Error\(Nil\) ->/_ ->/' src/specs/library/lending.gleam

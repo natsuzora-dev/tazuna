@@ -1,61 +1,36 @@
-//// Orders' commands from placing on: cancellations, returns, refunds,
-//// coupons, and the own commands that move an order on as other services
-//// report back. `checkout.gleam` holds the checkout's commands.
+//// Orders' commands from placing on: cancellations, returns, refunds and
+//// coupons. `checkout.gleam` holds the checkout's commands.
 
-import shop/caller
-import shop/orders
-import shop/orders/state
-import tazuna
+import shop/orders/state.{
+  type Data, type Event, type ReturnReason, type ReturnRequest, ByCustomer,
+  ByShop, ConfirmationResent, Coupon, CouponCreated, CouponDeactivated,
+  Delivered, OrderCancelled, RefundGranted, Requested, ReturnAccepted,
+  ReturnRejected, ReturnRequested, ReturnWithdrawn, StaffDecision,
+  is_cancellable, is_open_return, is_paid, keep_order, time_to_ship_back,
+}
+import shop/shared.{type Caller, Customer, Staff, refuse}
+import tazuna.{type Ask, type Change, type Id, type Input, type Rule, type Step}
 import tazuna/instant
 import tazuna/table
 
-pub type Rejection {
+pub type Refusal {
   NoSuchOrder
-  NoSuchProduct
-  ProductNotListed
-  OutOfStock
-  NotADraft
-  LineExists
-  NoSuchLine
   NoSuchCoupon
   CouponExists
   CouponInactive
-  CouponUsedUp
-  CouponAlreadyApplied
-  BelowCouponMinimum
-  NoCoupon
-  NoRate
-  NoLines
-  MissingShippingAddress
-  MissingBillingAddress
-  MissingShippingMethod
-  TaxNotQuoted
-  PricesChanged
-  NothingToPay
-  NotOpen
   NotCancellable
-  NotAwaitingStock
-  NotAwaitingPayment
   NotConfirmed
-  NotShipped
   NotDelivered
   NotPaid
-  AlreadyShipped
   ReturnWindowClosed
   NoSuchReturn
   ReturnNotOpen
   ReturnNotRequested
-  ReturnNotAccepted
   RefundTooLarge
-  UnknownRefund
-}
-
-pub type Cancellation {
-  Cancellation(order: tazuna.Id, reason: orders.ShopReason)
 }
 
 pub type ReturnClaim {
-  ReturnClaim(order: tazuna.Id, reason: orders.ReturnReason)
+  ReturnClaim(order: Id, reason: ReturnReason)
 }
 
 pub type NewCoupon {
@@ -63,150 +38,163 @@ pub type NewCoupon {
 }
 
 pub type Refund {
-  Refund(order: tazuna.Id, amount: Int)
-}
-
-pub type Dispatch {
-  Dispatch(order: tazuna.Id, tracking: String)
+  Refund(order: Id, amount: Int)
 }
 
 pub const max_coupon_uses: Int = 1000
 
-fn order_of(
-  data: orders.Data,
-  order: tazuna.Id,
-  then: fn(orders.Order) -> Result(List(state.Event), Rejection),
-) -> Result(List(state.Event), Rejection) {
-  use found <- table.lookup(data.orders, order, or: NoSuchOrder)
-  then(found)
-}
-
-pub fn cancel_order() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        state.is_cancellable(found.status),
-        or: NotCancellable,
-      )
-      Ok([state.OrderCancelled(order: ctx.payload, reason: orders.ByCustomer)])
+pub fn cancel_order() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.orders, ask.what, or: NoSuchOrder)
+      use <- refuse(unless: is_cancellable(found.status), with: NotCancellable)
+      Ok([
+        OrderCancelled(order: ask.what, email: found.email, reason: ByCustomer),
+      ])
     },
     ensures: [],
   )
 }
 
-pub fn request_return() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  ReturnClaim,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, ReturnClaim),
-    ) {
-      let ReturnClaim(order:, reason:) = ctx.payload
-      use found <- order_of(ctx.data, order)
-      use <- tazuna.require(found.status == orders.Delivered, or: NotDelivered)
-      use <- tazuna.require(
-        !instant.is_after(ctx.now, found.return_by),
-        or: ReturnWindowClosed,
+pub fn request_return() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, ReturnClaim), step: Step) {
+      let ReturnClaim(order:, reason:) = ask.what
+      use found <- table.lookup(data.orders, order, or: NoSuchOrder)
+      use <- refuse(unless: found.status == Delivered, with: NotDelivered)
+      use <- refuse(
+        unless: !instant.is_after(step.now, found.return_by),
+        with: ReturnWindowClosed,
       )
-      Ok([
-        state.ReturnRequested(
-          order:,
-          reason:,
-          amount: found.total - found.refunded,
-        ),
-      ])
+      let amount = found.total - found.refunded
+      Ok([ReturnRequested(order:, reason:, amount:, at: step.now)])
     },
     ensures: [],
   )
 }
 
 fn open_return_of(
-  data: orders.Data,
-  order: tazuna.Id,
-  then: fn(orders.ReturnRequest) -> Result(List(state.Event), Rejection),
-) -> Result(List(state.Event), Rejection) {
+  data: Data,
+  order: Id,
+  then: fn(ReturnRequest) -> Result(List(Event), Refusal),
+) -> Result(List(Event), Refusal) {
   use found <- table.lookup(data.returns, order, or: NoSuchReturn)
-  use <- tazuna.require(state.is_open_return(found.status), or: ReturnNotOpen)
+  use <- refuse(unless: is_open_return(found.status), with: ReturnNotOpen)
   then(found)
 }
 
-pub fn withdraw_return() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use _found <- open_return_of(ctx.data, ctx.payload)
-      Ok([state.ReturnWithdrawn(order: ctx.payload)])
+pub fn withdraw_return() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      use _found <- open_return_of(data, ask.what)
+      Ok(keep_order(data, ask.what, ReturnWithdrawn(order: ask.what), step.now))
     },
     ensures: [],
   )
 }
 
-pub fn create_coupon() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  NewCoupon,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("code_is_not_empty", fn(payload: NewCoupon) {
-        payload.code != ""
-      }),
-      tazuna.rule("amount_off_is_positive", fn(payload: NewCoupon) {
-        payload.amount_off > 0
-      }),
-      tazuna.rule("minimum_is_not_negative", fn(payload: NewCoupon) {
-        payload.min_subtotal >= 0
-      }),
-      tazuna.rule("uses_are_1_to_the_most_a_coupon_has", fn(payload: NewCoupon) {
-        payload.uses >= 1 && payload.uses <= max_coupon_uses
-      }),
+pub fn create_coupon() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [
+      code_is_not_empty(),
+      amount_off_is_positive(),
+      minimum_is_not_negative(),
+      uses_are_1_to_the_most_a_coupon_has(),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, NewCoupon),
-    ) {
-      let p = ctx.payload
-      use <- tazuna.require(
-        table.get(ctx.data.coupons, p.code) == Error(Nil),
-        or: CouponExists,
+    events: fn(data: Data, ask: Ask(Caller, NewCoupon), _step) {
+      let NewCoupon(code:, amount_off:, min_subtotal:, uses:) = ask.what
+      use <- refuse(
+        unless: table.get(data.coupons, code) == Error(Nil),
+        with: CouponExists,
       )
+      let coupon =
+        Coupon(amount_off:, min_subtotal:, uses_left: uses, active: True)
+      Ok([CouponCreated(code:, coupon:)])
+    },
+    ensures: [],
+  )
+}
+
+fn code_is_not_empty() -> Rule(fn(NewCoupon) -> Bool) {
+  tazuna.rule(fn(new: NewCoupon) { new.code != "" })
+}
+
+fn amount_off_is_positive() -> Rule(fn(NewCoupon) -> Bool) {
+  tazuna.rule(fn(new: NewCoupon) { new.amount_off > 0 })
+}
+
+fn minimum_is_not_negative() -> Rule(fn(NewCoupon) -> Bool) {
+  tazuna.rule(fn(new: NewCoupon) { new.min_subtotal >= 0 })
+}
+
+fn uses_are_1_to_the_most_a_coupon_has() -> Rule(fn(NewCoupon) -> Bool) {
+  tazuna.rule(fn(new: NewCoupon) {
+    new.uses >= 1 && new.uses <= max_coupon_uses
+  })
+}
+
+pub fn deactivate_coupon() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      use found <- table.lookup(data.coupons, ask.what, or: NoSuchCoupon)
+      use <- refuse(unless: found.active, with: CouponInactive)
+      Ok([CouponDeactivated(code: ask.what)])
+    },
+    ensures: [],
+  )
+}
+
+pub fn staff_cancel_order() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.orders, ask.what, or: NoSuchOrder)
+      use <- refuse(unless: is_cancellable(found.status), with: NotCancellable)
+      let reason = ByShop(reason: StaffDecision)
+      Ok([OrderCancelled(order: ask.what, email: found.email, reason:)])
+    },
+    ensures: [the_order_is_cancelled()],
+  )
+}
+
+fn the_order_is_cancelled() -> Rule(
+  fn(Change(Data), Ask(Caller, Id), Step) -> Bool,
+) {
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, Id), _step) {
+    case table.get(data.after.orders, ask.what) {
+      Ok(found) -> !is_cancellable(found.status)
+      Error(Nil) -> False
+    }
+  })
+}
+
+pub fn accept_return() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      use request <- open_return_of(data, ask.what)
+      use <- refuse(
+        unless: request.status == Requested,
+        with: ReturnNotRequested,
+      )
+      use found <- table.lookup(data.orders, ask.what, or: NoSuchOrder)
       Ok([
-        state.CouponCreated(
-          code: p.code,
-          coupon: orders.Coupon(
-            amount_off: p.amount_off,
-            min_subtotal: p.min_subtotal,
-            uses_left: p.uses,
-            active: True,
-          ),
+        ReturnAccepted(
+          order: ask.what,
+          email: found.email,
+          from: found.shipping_address,
+          ship_back_by: instant.add(step.now, time_to_ship_back()),
         ),
       ])
     },
@@ -214,107 +202,17 @@ pub fn create_coupon() -> tazuna.Command(
   )
 }
 
-pub fn deactivate_coupon() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, String)) {
-      use found <- table.lookup(ctx.data.coupons, ctx.payload, or: NoSuchCoupon)
-      use <- tazuna.require(found.active, or: CouponInactive)
-      Ok([state.CouponDeactivated(code: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn staff_cancel_order() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        state.is_cancellable(found.status),
-        or: NotCancellable,
+pub fn reject_return() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      use request <- open_return_of(data, ask.what)
+      use <- refuse(
+        unless: request.status == Requested,
+        with: ReturnNotRequested,
       )
-      Ok([
-        state.OrderCancelled(
-          order: ctx.payload,
-          reason: orders.ByShop(reason: orders.StaffDecision),
-        ),
-      ])
-    },
-    ensures: [
-      tazuna.rule(
-        "the_order_is_cancelled",
-        fn(after: tazuna.After(orders.Data, caller.Caller, tazuna.Id)) {
-          case table.get(after.data.orders, after.ctx.payload) {
-            Ok(found) -> !state.is_cancellable(found.status)
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
-  )
-}
-
-pub fn accept_return() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- open_return_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == orders.Requested,
-        or: ReturnNotRequested,
-      )
-      Ok([state.ReturnAccepted(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn reject_return() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- open_return_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == orders.Requested,
-        or: ReturnNotRequested,
-      )
-      Ok([state.ReturnRejected(order: ctx.payload)])
+      Ok(keep_order(data, ask.what, ReturnRejected(order: ask.what), step.now))
     },
     ensures: [],
   )
@@ -322,247 +220,36 @@ pub fn reject_return() -> tazuna.Command(
 
 /// Staff refund part of a paid order, as a goodwill gesture or for a
 /// missing item.
-pub fn refund_order() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  Refund,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("amount_is_positive", fn(payload: Refund) {
-        payload.amount > 0
-      }),
-    ],
-    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, Refund)) {
-      let Refund(order:, amount:) = ctx.payload
-      use found <- order_of(ctx.data, order)
-      use <- tazuna.require(state.is_paid(found.status), or: NotPaid)
-      use <- tazuna.require(
-        amount <= found.total - found.refunded,
-        or: RefundTooLarge,
+pub fn refund_order() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [amount_is_positive()],
+    events: fn(data: Data, ask: Ask(Caller, Refund), _step) {
+      let Refund(order:, amount:) = ask.what
+      use found <- table.lookup(data.orders, order, or: NoSuchOrder)
+      use <- refuse(unless: is_paid(found.status), with: NotPaid)
+      use <- refuse(
+        unless: amount <= found.total - found.refunded,
+        with: RefundTooLarge,
       )
-      Ok([state.RefundGranted(order:, amount:)])
+      Ok([RefundGranted(order:, amount:)])
     },
     ensures: [],
   )
 }
 
-pub fn resend_confirmation() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, [caller.Customer]),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(state.is_paid(found.status), or: NotConfirmed)
-      Ok([state.ConfirmationResent(order: ctx.payload)])
-    },
-    ensures: [],
-  )
+fn amount_is_positive() -> Rule(fn(Refund) -> Bool) {
+  tazuna.rule(fn(new: Refund) { new.amount > 0 })
 }
 
-pub fn request_payment() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == orders.AwaitingStock,
-        or: NotAwaitingStock,
-      )
-      Ok([state.PaymentRequested(order: ctx.payload, amount: found.total)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn confirm_order() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == orders.AwaitingPayment,
-        or: NotAwaitingPayment,
-      )
-      Ok([state.OrderConfirmed(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn cancel_order_for_reason() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  Cancellation,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, Cancellation)) {
-      let order = ctx.payload.order
-      use found <- order_of(ctx.data, order)
-      use <- tazuna.require(state.is_open(found.status), or: NotOpen)
-      Ok([
-        state.OrderCancelled(
-          order:,
-          reason: orders.ByShop(reason: ctx.payload.reason),
-        ),
-      ])
-    },
-    ensures: [],
-  )
-}
-
-pub fn mark_shipped() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  Dispatch,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, Dispatch)) {
-      let Dispatch(order:, tracking:) = ctx.payload
-      use found <- order_of(ctx.data, order)
-      use <- tazuna.require(found.status == orders.Confirmed, or: NotConfirmed)
-      Ok([state.OrderShipped(order:, tracking:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn mark_delivered() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(found.status == orders.Shipped, or: NotShipped)
-      Ok([state.OrderDelivered(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Closes a delivered order once its return window passes.
-pub fn close_order() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      use found <- order_of(ctx.data, ctx.payload)
-      use <- tazuna.require(found.status == orders.Delivered, or: NotDelivered)
-      Ok([state.OrderClosed(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Takes back an accepted return the warehouse received, and refunds what
-/// is left of the return's amount.
-pub fn receive_return() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      let order = ctx.payload
-      use found <- order_of(ctx.data, order)
-      use request <- table.lookup(ctx.data.returns, order, or: NoSuchReturn)
-      use <- tazuna.require(
-        request.status == orders.Accepted,
-        or: ReturnNotAccepted,
-      )
-      let left = found.total - found.refunded
-      let amount = case request.amount < left {
-        True -> request.amount
-        False -> left
-      }
-      case amount > 0 {
-        True ->
-          Ok([
-            state.ReturnReceived(order:),
-            state.RefundGranted(order:, amount:),
-          ])
-        False -> Ok([state.ReturnReceived(order:)])
-      }
-    },
-    ensures: [],
-  )
-}
-
-/// Ends an accepted return whose parcel did not come back in time.
-pub fn expire_return() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, tazuna.Id)) {
-      use found <- table.lookup(ctx.data.returns, ctx.payload, or: NoSuchReturn)
-      use <- tazuna.require(
-        found.status == orders.Accepted,
-        or: ReturnNotAccepted,
-      )
-      Ok([state.ReturnLapsed(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Takes back a refund the gateway refused, so staff can grant it again.
-/// The amount comes from payments, so it is checked against what was
-/// granted.
-pub fn record_refund_failure() -> tazuna.OwnCommand(
-  orders.Data,
-  state.Event,
-  Refund,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, Refund)) {
-      let Refund(order:, amount:) = ctx.payload
-      use found <- order_of(ctx.data, order)
-      use <- tazuna.require(
-        amount > 0 && amount <= found.refunded,
-        or: UnknownRefund,
-      )
-      Ok([state.RefundReversed(order:, amount:)])
+pub fn resend_confirmation() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff || ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.orders, ask.what, or: NoSuchOrder)
+      use <- refuse(unless: is_paid(found.status), with: NotConfirmed)
+      Ok([ConfirmationResent(order: ask.what, email: found.email)])
     },
     ensures: [],
   )

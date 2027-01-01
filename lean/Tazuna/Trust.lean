@@ -22,18 +22,15 @@ def registers (env : Environment) (n : Name) : Bool :=
   ((env.find? init).bind (·.value?)).any fun v =>
     [``Lean.Elab.Command.addLinter, ``Lean.Option.register].any v.getAppFn.isConstOf
 
-/-- The modules that change files themselves. `Tazuna.Dir` is the engine's writer, whose operations take a place under a
-write target and never follow a symbolic link. The other two are developer tools, no part of the engine: gen-dsl
-rewrites the repository's generated files, and smt-check runs its fake solvers and answer caches in temporary
-directories it makes the working directory. Their compiled code may reach a native action; what it calls outside them
-may not. -/
-def writers : List Name := [`Tazuna.Dir, `GenDsl, `SmtCheck]
+/-- The module that changes files: its operations take a place under a write target and never follow a symbolic link.
+Its compiled code may reach a native action; what it calls outside it may not. -/
+def writers : List Name := [`Tazuna.Dir]
 
-/-- The module of the engine of 0.10.0 that starts z3, and the native actions its own code may call: it starts a
-process, writes to its pipe and reads a line from it. It may do nothing else, so what else it reaches is refused as in
-any other module. That it starts one file only is said by its text, as what `Tazuna.Dir` writes is. -/
+/-- The module that starts z3, and the native actions its own code may call: it starts a process, writes to its pipe
+and reads a line from it. What else it reaches is refused as in any other module. That it starts one file only is said
+by its text, as what `Tazuna.Dir` writes is. -/
 def starter : Name × List Name :=
-  (`Next.Z3, [``IO.Process.spawn, ``IO.FS.Handle.putStr, ``IO.FS.Handle.flush, ``IO.FS.Handle.getLine])
+  (`Tazuna.Z3, [``IO.Process.spawn, ``IO.FS.Handle.putStr, ``IO.FS.Handle.flush, ``IO.FS.Handle.getLine])
 
 /-- The declaration the compiler made the compiled function `n` from: `n` without the components it adds to its copies
 and specializations, such as `f._redArg`, `f._boxed` or `f._at_.g.spec_1`. Only for naming `n` in a message: the
@@ -221,7 +218,7 @@ elab_rules : command
     throwError "these modules do not import Tazuna.Linter, so its linters skip them: {unlinted.toList}"
 
 /-- No compiled code that runs when the executable `root` runs, outside the `writers`, reaches a native action that may
-change files, start a process or load code, but through `Tazuna.Dir`, or `Next.Z3` to start z3; none is an
+change files, start a process or load code, but through `Tazuna.Dir`, or `Tazuna.Z3` to start z3; none is an
 `@[export]`, which the walk would not see called; and no two modules' compiled code defines one name. What runs is the
 `main` of whichever module `root` links defines it and, at startup, each initializer and each constant of a module
 `root` links, and what they reach: an elaborator or a macro the root's modules declare runs only while they build. The toolchain's own initializers and constants are the trusted base's.
@@ -273,7 +270,7 @@ elab_rules : command
     named := named.insert (compiledBase n)
     writing := writing.push <| m!"{n} reaches {a}" ++ if p.length > 1 then m!" through {p.dropLast}" else m!""
   unless writing.isEmpty do
-    throwError "only Tazuna.Dir changes files, starts a process or loads code, and Next.Z3 starts z3, but this \
+    throwError "only Tazuna.Dir changes files, starts a process or loads code, and Tazuna.Z3 starts z3, but this \
       compiled code may too: \
       {MessageData.joinSep writing.toList ", "}"
   if let some r := root then modifyEnv (writesChecked.addEntry · r.getId)

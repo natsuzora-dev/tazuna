@@ -1,61 +1,29 @@
-//// What other services see of orders: its data, and the sources `order
-//// placed` and `order cancelled` with the events they carry.
-//// `orders/service.gleam` defines the service.
+//// What orders tells the others.
 
-import shop/shared
-import tazuna
-import tazuna/bag
-import tazuna/instant
-import tazuna/table
+import shop/shared.{type Line}
+import tazuna.{type Id, type Topic}
+import tazuna/bag.{type Bag}
 
-pub type Status {
-  AwaitingStock
-  AwaitingPayment
-  Paid
-  Delivered
-  Returned
-  Cancelled
-}
-
-pub type Order {
-  Order(
-    customer: String,
-    email: String,
-    address: String,
-    lines: bag.Bag(shared.Line),
-    total: Int,
-    status: Status,
-    pay_by: instant.Instant,
-  )
-}
-
-/// Orders by id, and the catalog's current price per SKU in cents.
-pub type Data {
-  Data(orders: table.Table(tazuna.Id, Order), prices: table.Table(String, Int))
-}
-
-pub fn order_placed_events() -> tazuna.Topic(OrderPlaced) {
-  tazuna.topic()
-}
-
-pub fn order_cancelled_events() -> tazuna.Topic(OrderCancelled) {
-  tazuna.topic()
-}
-
-/// An order was placed.
 pub type OrderPlaced {
   OrderPlaced(
-    order: tazuna.Id,
+    order: Id,
     customer: String,
     email: String,
     address: String,
-    lines: bag.Bag(shared.Line),
+    lines: Bag(Line),
     total: Int,
   )
 }
 
-/// An order was cancelled, by the customer or because it was never paid or
-/// never reserved.
+/// By the customer, or because it was never paid or never reserved.
 pub type OrderCancelled {
-  OrderCancelled(order: tazuna.Id, reason: String)
+  OrderCancelled(order: Id, reason: String)
+}
+
+pub fn placed() -> Topic(OrderPlaced) {
+  tazuna.topic()
+}
+
+pub fn cancelled() -> Topic(OrderCancelled) {
+  tazuna.topic()
 }

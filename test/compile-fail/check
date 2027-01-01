@@ -1,12 +1,10 @@
 #!/bin/sh
 # Mistakes the types reject. Each Gleam case in cases/ must fail `gleam build` on the line after the one marked
-# `// mismatch` with a type mismatch, or after the one marked `// arity` with a type given too few or too many
-# arguments: a case that compiles, or fails elsewhere, means a DSL type stopped saying it. The project is
-# test/spec-package's, so a new release of a dependency cannot change what a case meets. Each Lean case must fail on
-# the line after the one marked `-- refused <text>`, with an error that says the text: a case that builds a checked spec
-# without check, for want of the proof that check built it, the only wall Lean has (`constructor` reaches even a private
-# constructor); or a case whose code changes files outside Tazuna.Dir, at #check_tazuna_writes, or that no module it
-# imports passed that check, at #tazuna_writes_checked.
+# `// mismatch`, with a type mismatch: a case that compiles, or fails elsewhere, means a type of tazuna stopped saying
+# it. The project is test/spec-package's, so a new release of a dependency cannot change what a case meets. Each Lean
+# case must fail on the line after the one marked `-- refused <text>`, with an error that says the text: a z3 that is
+# made without a look at its file; or a case whose code changes files outside Tazuna.Dir, at #check_tazuna_writes, or
+# that no module it imports passed that check, at #tazuna_writes_checked.
 # Usage: test/compile-fail/check (after gleam/ and lean/ have built, so gleam/build/packages holds the locked versions)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,15 +17,14 @@ set -- "$here"/cases/*.gleam
 [ -f "$1" ] || { echo "compile-fail: cases/ holds no case"; exit 1; }
 for case in "$@"; do
   name=$(basename "$case")
-  [ "$(grep -c -E '// (mismatch|arity)$' "$case")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; status=1; continue; }
-  mark=$(grep -n -E '// (mismatch|arity)$' "$case")
+  [ "$(grep -c '// mismatch$' "$case")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; status=1; continue; }
+  mark=$(grep -n '// mismatch$' "$case")
   line=$((${mark%%:*} + 1))
-  case $mark in *arity) error='Incorrect arity' ;; *) error='Type mismatch' ;; esac
   cp "$case" "$work/src/compile_fail.gleam"
   if out=$(cd "$work" && gleam build 2>&1); then
     echo "compile-fail: $name compiled"; status=1; continue
   fi
-  printf '%s\n' "$out" | grep -q "^error: $error" &&
+  printf '%s\n' "$out" | grep -q '^error: Type mismatch' &&
     printf '%s\n' "$out" | grep -q "compile_fail.gleam:$line:" ||
     { printf 'compile-fail: %s failed otherwise than at line %s\n%s\n' "$name" "$line" "$out"; status=1; }
 done
@@ -44,17 +41,26 @@ done
 # A case's module is named by its path below cases/, so cases/Lean/x.lean is the module Lean.x.
 set -- "$here"/cases/*.lean "$here"/cases/*/*.lean
 [ -f "$1" ] || { echo "compile-fail: cases/ holds no Lean case"; exit 1; }
-for case in "$@"; do
-  name=$(basename "$case")
-  [ "$(grep -c '^-- refused ' "$case")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; status=1; continue; }
-  mark=$(grep -n '^-- refused ' "$case")
+refused() {
+  name=$(basename "$1")
+  [ "$(grep -c '^-- refused ' "$1")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; return 1; }
+  mark=$(grep -n '^-- refused ' "$1")
   line=$((${mark%%:*} + 1))
   text=${mark#*:-- refused }
-  if out=$(cd "$lean_dir" && lake env lean --root="$here/cases" "$case" 2>&1); then
-    echo "compile-fail: $name compiled"; status=1; continue
+  if out=$(cd "$lean_dir" && lake env lean --root="$here/cases" "$1" 2>&1); then
+    echo "compile-fail: $name compiled"
+    return 1
   fi
-  printf '%s\n' "$out" | grep -q "^$case:$line:[0-9]*: error" &&
-    printf '%s\n' "$out" | grep -qF "$text" ||
-    { printf 'compile-fail: %s failed otherwise than with "%s" at line %s\n%s\n' "$name" "$text" "$line" "$out"; status=1; }
+  printf '%s\n' "$out" | grep -q "^$1:$line:[0-9]*: error" && printf '%s\n' "$out" | grep -qF "$text" ||
+    { printf 'compile-fail: %s failed otherwise than with "%s" at line %s\n%s\n' "$name" "$text" "$line" "$out"; return 1; }
+}
+# Four at a time.
+n=0
+for case in "$@"; do
+  (refused "$case" || touch "$work/failed") &
+  n=$((n + 1))
+  [ $((n % 4)) != 0 ] || wait
 done
+wait
+[ ! -e "$work/failed" ] || status=1
 exit $status

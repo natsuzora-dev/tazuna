@@ -1,73 +1,12 @@
 #!/bin/sh
-# Fails when a Markdown file but the changelog, which names what a version took away, names something tazuna does not
-# have, so a rename cannot leave the docs behind: a command or flag the engine's usage does not list, a kind of output
-# line `explain` does not list, a function of a tazuna module that module does not define, a group of kinds (`Prove.*`)
-# `explain` has no kind of, an exit code `explain` does not give the kind the same line names, any other identifier in
-# backticks that no file but Markdown holds, or a link to a file or heading the repository does not have. A link into
-# this repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
-# checked against the working tree. The changelog's first versioned entry, below any [Unreleased], is the package's
-# version, and any other x.y.z in Markdown is that version, the Gleam floor, or one the docs name on purpose: the last
-# TypeScript release. The tables in next/ are of the engine of 0.10.0, which prints them: scripts/check compares them.
-# Usage: scripts/check-doc-names <engine>
+# Fails where a Markdown file names what is not there: a file, a heading, another release than the last one in a link
+# to GitHub, or another version in its text than that, the Gleam floor or 0.6.1, the last TypeScript release. The
+# changelog's first entry with a version is the last release.
+# Usage: scripts/check-doc-names
 set -eu
 cd "$(dirname "$0")/.."
-kinds=$("$1" explain | sed 's/.*"explained":"\([^"]*\)".*/\1/')
-usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
-docs=$(git ls-files '*.md' ':!next')
-current=$(git ls-files '*.md' ':!next' ':!gleam/CHANGELOG.md')
-[ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$current" ] ||
-  { echo "check-doc-names: $1 printed no kinds or no usage, or git lists no Markdown file"; exit 1; }
+docs=$(git ls-files '*.md')
 bad=""
-
-for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $current | sed 's/.* //' | sort -u); do
-  printf '%s\n' "$usage" | tr '|' '\n' | grep -q "^ *$command " || bad="$bad
-command $command"
-done
-for flag in $(grep -h 'tazuna -- ' $current | grep -o -- ' --[a-z][a-z-]*' | sort -u) $(grep -ho '`--[a-z][a-z-]*' $current | tr -d '`' | sort -u); do
-  case "$usage" in *"[$flag "* | *" $flag "*) ;; *) bad="$bad
-flag $flag" ;; esac
-done
-
-names=$(grep -ho '`[A-Za-z_][A-Za-z0-9_.]*\(()\)\{0,1\}`' $current | tr -d '`' | sed 's/()$//' | sort -u)
-groups=$(printf '%s\n' "$kinds" | sed 's/\..*//' | sort -u)
-modules=$(git ls-files 'gleam/src/tazuna/*.gleam' | sed 's|.*/||; s|\.gleam$||')
-for name in $names; do
-  prefix=${name%%.*}
-  last=${name##*.}
-  if [ "$prefix" != "$name" ] && printf '%s\n' "$groups" | grep -qx "$prefix"; then
-    printf '%s\n' "$kinds" | grep -qxF "$name" || bad="$bad
-kind $name"
-  elif [ "$prefix.$last" = "$name" ] && printf '%s\n' tazuna $modules | grep -qx "$prefix"; then
-    file=gleam/src/tazuna/$prefix.gleam
-    [ "$prefix" = tazuna ] && file=gleam/src/tazuna.gleam
-    grep -q "^pub fn $last(" "$file" || bad="$bad
-function $name"
-  else
-    git grep -qwF "$last" -- ':!*.md' || bad="$bad
-name $name"
-  fi
-done
-
-for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $current | tr -d '`' | sed 's/\.\*$//' | sort -u); do
-  printf '%s\n' "$groups" | grep -qx "$group" || bad="$bad
-group $group.*"
-done
-
-# A line that states one exit code, as in "`Target.undecided`, which exits 2", states the exit of
-# each kind it names.
-codes=$("$1" explain | sed -n 's/.*"exit":\([0-9]*\),"explained":"\([^"]*\)".*/\2 \1/p')
-claims=$(grep -hE 'exits? [0-9]' $current | grep '`[A-Z][A-Za-z]*\.[A-Za-z]*`' || true)
-while IFS= read -r line; do
-  stated=$(printf '%s\n' "$line" | grep -oE 'exits? [0-9]+' | sed 's/.* //' | sort -u)
-  [ -n "$line" ] && [ "$(printf '%s\n' "$stated" | wc -l)" -eq 1 ] || continue
-  for kind in $(printf '%s\n' "$line" | grep -o '`[A-Z][A-Za-z]*\.[A-Za-z]*`' | tr -d '`'); do
-    code=$(printf '%s\n' "$codes" | awk -v kind="$kind" '$1 == kind { print $2 }')
-    [ -z "$code" ] || [ "$code" = "$stated" ] || bad="$bad
-exit $kind: the docs say it exits $stated, explain $code"
-  done
-done <<EOF
-$claims
-EOF
 
 # A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
 anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }
@@ -108,15 +47,15 @@ first=$(sed -n '/^## \[Unreleased\]$/d; s/^## \[\([^]]*\)\].*/\1/p' gleam/CHANGE
 [ "$first" = "$version" ] || bad="$bad
 changelog: its first versioned entry is $first, not $version"
 gleam_floor=$(scripts/toolchain gleam)
-for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!next' ':!gleam/CHANGELOG.md' | sort -u); do
+for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!gleam/CHANGELOG.md' | sort -u); do
   case $v in
     "$version" | "$gleam_floor" | 0.6.1) ;;
     *) bad="$bad
-version $v: $(git grep -lF "$v" -- '*.md' ':!next' ':!gleam/CHANGELOG.md' | paste -sd' ' -) name it, but tazuna is $version" ;;
+version $v: $(git grep -lF "$v" -- '*.md' ':!gleam/CHANGELOG.md' | paste -sd' ' -) name it, but tazuna is $version" ;;
   esac
 done
 
 if [ -n "$bad" ]; then
-  echo "The docs name what tazuna does not have:$bad"
+  echo "The docs name what is not there:$bad"
   exit 1
 fi

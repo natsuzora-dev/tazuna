@@ -1,5 +1,0 @@
-{"col":3,"file":"src/m.gleam","kind":"Illegal.minimum","line":62,"number":"cascade_limit","value":-1}
-{"col":17,"file":"src/m.gleam","kind":"Illegal.minimum","line":45,"number":"late_by_at_most","value":-1}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.minimum","line":53,"number":"within","value":-1}
-{"col":15,"file":"src/models.gleam","kind":"Illegal.minimum","line":56,"model":"model","number":"max_items","value":-1}
-{"col":39,"file":"src/models.gleam","kind":"Illegal.minimum","line":57,"model":"model","number":"outside_ids","value":-1}

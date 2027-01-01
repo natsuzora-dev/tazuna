@@ -1,4 +1,0 @@
-{"format":1,"service":"meter"}
-{"caller":{"Driver":{}},"id":"1","in":"request","name":"pay","payload":[]}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Paid":{"coins":0}}}

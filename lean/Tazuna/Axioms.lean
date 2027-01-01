@@ -2,129 +2,74 @@ import Lean.Elab.Command
 import Lean.Meta.Tactic.Simp.SimpTheorems
 import Main
 import Tazuna.Trust
-import Tazuna.Cli.Verify
-import Tazuna.Cli.Prove
-import Tazuna.Cli.Final
-import Tazuna.Cli.Generate
-import Tazuna.Explore.Walk
-import Tazuna.Cli.Explain
-import Tazuna.Semantics.After
-import Tazuna.Smt.Prove
-import Tazuna.Smt.Reached
-import Tazuna.Smt.Cti
-import Tazuna.Semantics.LoadExamples
-import Tazuna.Semantics.Eval
-import Tazuna.Semantics.StepExamples
-import Tazuna.Semantics.RunExamples
-import Tazuna.Semantics.Reach
-import Tazuna.Semantics.PendingInv
-import Tazuna.Semantics.Settle
-import Tazuna.Semantics.TargetsCover
-import Tazuna.Semantics.StepReorder
-import Tazuna.Semantics.StepSame
-import Tazuna.Smt.Sorts
-import Tazuna.Smt.DecodeTotal
-import Tazuna.Semantics.Fire
-import Tazuna.Smt.Step
-import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.CheckedState
-import Tazuna.Smt.LayoutCovers
-import Tazuna.Smt.StepNoGap
-import Tazuna.Smt.Solver
-import Tazuna.Smt.TermTable
-import Tazuna.Smt.TableExamples
-import Tazuna.Smt.AsksExamples
-import Tazuna.Trace.Line
-import Tazuna.Trace.WireThm
-import Tazuna.Wire.Thm
-import Tazuna.Ir.SurfaceThm
-import Tazuna.Ir.TypeTextInj
-import Tazuna.Trace.Examples
-import Tazuna.Version
+import Tazuna.All
 
-/-! The build's whole-program checks, here because this module reaches every module of the engine through its
-imports (scripts/layers), `Main` included: the trusted base and that every theorem is used by a root. -/
+/-! The whole-program checks of the engine, in the one module that reaches all of it, `Main` included: its trusted
+base is Lean's kernel, compiler and library, nothing that it declares adds to that, and each theorem has a use. -/
 
 #check_tazuna_axioms
-#check_tazuna_links Main
+#check_tazuna_links Tazuna.All
 #check_tazuna_writes Main
 
-def generatedTheorem (env : Lean.Environment) : Lean.Name → Bool
+open Lean Elab Command
+
+/-- A theorem that Lean made of a declaration. -/
+def generatedTheorem (env : Environment) : Name → Bool
   | n@(.str p s) => s.startsWith "eq_" ||
     s ∈ ["eq", "inj", "injEq", "sizeOf_spec", "congr_simp", "brecOn", "ofNat_ctorIdx"] || n.isInternal ||
-    (Lean.getStructureInfo? env p).any (·.fieldNames.contains (.mkSimple s))
+    (getStructureInfo? env p).any (·.fieldNames.contains (.mkSimple s))
   | _ => true
 
-/-! `simp` uses a lemma proved
-by `rfl` without naming it in the proof, so those are not checked. -/
+/-- The theorems that `explain` names. -/
+def explained : List Name := Tazuna.Kinds.all.flatMap fun k => match (Tazuna.Kinds.info k).basis with
+  | .theorems names _ => names
+  | _ => []
 
-open Lean Elab Command in
+/-- Every theorem is used by the engine, by a theorem that `explain` names, or by one of these, which are there for
+the reader: what they say is the reason for what the code beside them does. `simp` uses a lemma proved by `rfl`
+without naming it in the proof, so those are not checked. -/
 elab "#check_tazuna_reach" : command => do
   let env ← getEnv
-  -- What the build keeps although no other root uses it, besides the theorems explain names.
   let tops := [
-    ``Tazuna.Cli.engine,
-    ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all,
-    ``Tazuna.Smt.StateField.mem_all, ``Tazuna.LineUnit.mem_all,
-    ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
-    ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
-    ``Tazuna.Ir.Ty.deq_bag_perm, ``Tazuna.Ir.Literal.parseStr_printStr,
-    ``Tazuna.Trace.TraceFile.read_wires, ``Tazuna.Trace.Line.parse_print,
-    ``Tazuna.Trace.dec_parse_print_enc,
-    ``Tazuna.Cli.irWire_readProgram,
-    -- The examples' services, which their `#guard`s step: a step runs only on a `Runnable` service; and the fact their
-    -- findings `#guard`s give check that the types they name are within the table.
-    ``Tazuna.Ir.StepExamples.runnable_svc, ``Tazuna.Ir.StepExamples.runnable_loop,
-    ``Tazuna.Ir.StepExamples.runnable_asking, ``Tazuna.Ir.StepExamples.runnable_keyed,
-    ``Tazuna.Ir.RunExamples.runnable_lax,
-    ``Tazuna.Ir.exhaustive?_none,
-    ``Tazuna.Cli.separatorFree_of_nameOk,
-    ``Tazuna.Ir.rootFuns_eq,
-    ``Tazuna.Smt.decode_run,
-    ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.Script.plan_agrees, ``Tazuna.Smt.Script.written_plan,
-    ``Tazuna.Smt.maxItems_le_count,
+    ``Tazuna.Ask.Ty.key_inj,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
-    ``Tazuna.Ir.TypeText.ty_inj, ``Tazuna.Cli.faults_targeted,
-    ``Tazuna.Smt.Request.text_text, ``Tazuna.Smt.Told.keyed_text, ``Tazuna.Smt.TypedScript.holdsAt_iff,
-    ``Tazuna.Smt.QuestionEnv.boundRequest_posed, ``Tazuna.Smt.QuestionEnv.targetRequest_posed, ``Tazuna.Smt.QuestionEnv.goalRequest_posed,
-    ``Tazuna.Smt.VarQuestion.request_posed, ``Tazuna.Smt.stepAsk_sorts, ``Tazuna.Smt.deadline_sorts,
-    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
-    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Kind.line_print]
-  let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
-    | .ok b => pure b
-    | .error e => throwError "could not read the theorems explain names: {e}"
-  let roots := tops ++ backing.eraseDups
-  let misplaced := backing.eraseDups.filter fun n =>
-    match n.components, (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) |>.map (·.components) with
-    | `Tazuna :: ns :: _, some (`Tazuna :: d :: _ :: _) =>
-      !(d == ns || (ns == `Ir && d == `Semantics))
-    | _, _ => true
-  unless misplaced.isEmpty do throwError "explain names theorems outside the directory their name says: {misplaced}"
-  let bare ← match unsafe env.evalConst (List String) (← getOptions) ``Tazuna.Kind.bare with
-    | .ok b => pure b
-    | .error e => throwError "could not read which kinds explain backs with nothing: {e}"
-  unless bare.isEmpty do
-    throwError "these kinds name no theorem and no reason, or judge nothing while exiting as a failure: {bare}"
+    ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero,
+    ``Tazuna.Keep.Kept.recall_proof,
+    ``Tazuna.Kinds.Exit.mem_all, ``Tazuna.Kinds.mem_all,
+    ``Tazuna.Meaning.Odd.mute_cannot,
+    ``Tazuna.Meaning.Parts.text_inj, ``Tazuna.Meaning.Target.parts_inj,
+    ``Tazuna.Meaning.mayWait_iff, ``Tazuna.Meaning.waiting_at_once,
+    ``Tazuna.Meaning.Reached.fits, ``Tazuna.Meaning.new_id_is_new,
+    ``Tazuna.Prove.proof_of_proved,
+    ``Tazuna.Prove.all_alone, ``Tazuna.Prove.holds_alone, ``Tazuna.Prove.word_alone,
+    ``Tazuna.Say.anyOf_some,
+    ``Tazuna.Sha256.space_not_mem_hex,
+    ``Tazuna.Smt.read_text, ``Tazuna.Smt.script_sound,
+    ``Tazuna.Trace.Line.read_write, ``Tazuna.Trace.Line.write_obj, ``Tazuna.Trace.numberOf_inj,
+    ``Tazuna.Verify.always_logged, ``Tazuna.Verify.done_logged, ``Tazuna.Verify.ownDone_logged,
+    ``Tazuna.Verify.promise_logged]
+  let explained := explained.eraseDups
+  let said := tops ++ explained
+  for n in said do
+    unless (env.find? n) matches some (.thmInfo _) do throwError "{n} is no theorem"
   let mut used : NameSet := {}
-  let mut usedByOther : NameSet := {}
-  let mut todo := roots
+  let mut ofOthers : NameSet := {}
+  let mut todo := `main :: said
   repeat
     let n :: rest := todo | break
     todo := rest
     if used.contains n then continue
     used := used.insert n
     let some ci := env.find? n | throwError "{n} is missing"
-    -- A theorem proved in a mutual block uses the block's other theorems; that use is not another root's.
+    -- A theorem of a mutual block uses the others of it, which is no use by another.
     let block := match ci with
       | .thmInfo t => t.all
       | _ => [n]
     let uses := ci.getUsedConstantsAsSet.toList
-    usedByOther := uses.foldl (fun acc m => if !block.contains m && roots.contains m then acc.insert m else acc)
-      usedByOther
+    ofOthers := uses.foldl (fun acc m => if block.contains m then acc else acc.insert m) ofOthers
     todo := (uses ++ block).filter (!used.contains ·) ++ todo
-  let inner := tops.filter fun n => usedByOther.contains n || backing.contains n
-  unless inner.isEmpty do
-    throwError "another root uses these tops or explain names them; drop them from the tops: {inner}"
+  let inner := tops.filter fun n => ofOthers.contains n || explained.contains n
+  unless inner.isEmpty do throwError "these have a use, so they need not stand in the list: {inner}"
   let mut unused := #[]
   for (n, ci) in env.constants.toList do
     unless (`Tazuna).isPrefixOf n && ci matches .thmInfo _ do continue
@@ -132,6 +77,6 @@ elab "#check_tazuna_reach" : command => do
     if (← liftCoreM (Meta.isRflTheorem n)) then continue
     unused := unused.push n
   unless unused.isEmpty do
-    throwError "no root uses these theorems; delete them or name their user: {unused.qsort (·.toString < ·.toString)}"
+    throwError "nothing uses these theorems; delete them or name their use: {unused.qsort (·.toString < ·.toString)}"
 
 #check_tazuna_reach

@@ -1,0 +1,2 @@
+mkdir -p src/specs
+cp -R "$root/gleam/test/specs/to_do" src/specs/

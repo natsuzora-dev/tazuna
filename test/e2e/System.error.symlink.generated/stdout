@@ -1,3 +1,0 @@
-{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"alpha","turns":0,"values":{"dates":[],"ints":[-1,0,1,2,49,50,51],"outsideIds":0,"stringLengths":[],"strings":[]}}
-{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"amber","turns":0,"values":{"dates":[],"ints":[-1,0,1,2,49,50,51],"outsideIds":0,"stringLengths":[],"strings":[]}}
-{"kind":"System.error","message":"examples/generated/amber/properties is a symbolic link: tazuna creates, overwrites and deletes no file through one"}

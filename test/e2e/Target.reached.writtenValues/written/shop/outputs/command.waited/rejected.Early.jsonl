@@ -1,3 +1,0 @@
-{"format":1,"service":"shop"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"waited","payload":null}
-{"out":"response","outcome":"rejected","rejection":{"Early":{}},"to":"1"}

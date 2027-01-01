@@ -1,5 +1,0 @@
-check m
-prove m --model model
-explore m --model model
-generate m --model model
-verify m traces

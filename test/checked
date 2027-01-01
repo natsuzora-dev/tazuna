@@ -1,0 +1,35 @@
+#!/bin/sh
+# What the engine itself says of the specs in test/wrong, and of the traces in test/traces.
+# Usage: test/checked <engine> wrong | traces, once test/wrong and gleam/ have built
+set -eu
+engine=$1
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# programs <root>..: writes each spec's program to $work/<n>.json, from 1 on.
+programs() {
+  (cd ../gleam && gleam run -m read -- "$work/all" "$@") >&2
+  awk -v dir="$work" '{ print >(dir "/" NR ".json"); close(dir "/" NR ".json") }' "$work/all"
+}
+case $2 in
+  wrong)
+    set -- $(cd wrong/src && printf '%s\n' *.gleam | sed 's/\.gleam$//' | grep -v -x 'base\|topics')
+    programs "$@"
+    n=0
+    for root in "$@"; do
+      n=$((n + 1))
+      echo "== $root"
+      "$engine" --program "$work/$n.json" check "$root" | sed 's/"\.\.\/test\/wrong\/src\//"/'
+    done
+    ;;
+  traces)
+    set -- $(cd traces && for d in */; do echo "${d%/}"; done | grep -v -x played)
+    # shellcheck disable=SC2046 # one word for each spec
+    programs $(printf 'specs/%s/spec\n' "$@")
+    n=0
+    for spec in "$@"; do
+      n=$((n + 1))
+      (cd traces && "$engine" --program "$work/$n.json" verify "specs/$spec/spec" "$spec") || [ $? -lt 3 ]
+    done
+    ;;
+esac

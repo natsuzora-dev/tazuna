@@ -1,3 +1,0 @@
-{"format":1,"service":"counter"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"stepped","payload":2}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["near_zero"],"to":"1"}

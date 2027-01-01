@@ -1,3 +1,0 @@
-{"format":1,"service":"pool"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"mark","payload":"1"}
-{"out":"response","outcome":"accepted","to":"1"}

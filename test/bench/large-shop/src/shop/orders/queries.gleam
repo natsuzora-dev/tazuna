@@ -1,112 +1,90 @@
 //// Orders' queries.
 
-import gleam/option
-import shop/caller
-import shop/orders
-import shop/orders/state
-import tazuna
+import gleam/option.{type Option, None, Some}
+import shop/orders/state.{
+  type Coupon, type Data, type Event, type Status, is_open,
+}
+import shop/shared.{type Caller, Customer, Staff}
+import tazuna.{type Ask, type Id, type Input, type Rule}
 import tazuna/bag
 import tazuna/table
 
 /// What a customer's order page shows.
 pub type Summary {
-  Summary(status: orders.Status, units: Int, total: Int, refunded: Int)
+  Summary(status: Status, units: Int, total: Int, refunded: Int)
 }
 
-pub fn order_status() -> tazuna.Query(
-  orders.Data,
-  caller.Caller,
-  tazuna.Id,
-  option.Option(orders.Status),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, tazuna.Id)) {
-      case table.get(ctx.data.orders, ctx.payload) {
-        Ok(found) -> option.Some(found.status)
-        Error(Nil) -> option.None
+pub fn order_status() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Option(Status) {
+      case table.get(data.orders, ask.what) {
+        Ok(found) -> Some(found.status)
+        Error(Nil) -> None
       }
     },
   )
 }
 
-pub fn order_summary() -> tazuna.Query(
-  orders.Data,
-  caller.Caller,
-  tazuna.Id,
-  option.Option(Summary),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, tazuna.Id)) {
-      case table.get(ctx.data.orders, ctx.payload) {
+pub fn order_summary() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Option(Summary) {
+      case table.get(data.orders, ask.what) {
         Ok(found) ->
-          option.Some(Summary(
+          Some(Summary(
             status: found.status,
             units: bag.sum(found.lines, of: fn(line) { line.quantity }),
             total: found.total,
             refunded: found.refunded,
           ))
-        Error(Nil) -> option.None
+        Error(Nil) -> None
       }
     },
   )
 }
 
 /// What a checkout costs so far, once the tax service has quoted it.
-pub fn checkout_total() -> tazuna.Query(
-  orders.Data,
-  caller.Caller,
-  tazuna.Id,
-  option.Option(Int),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, tazuna.Id)) {
-      case table.get(ctx.data.orders, ctx.payload) {
-        Ok(found) if found.tax != option.None -> option.Some(found.total)
-        _ -> option.None
+pub fn checkout_total() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Option(Int) {
+      case table.get(data.orders, ask.what) {
+        Ok(found) if found.tax != None -> Some(found.total)
+        _ -> None
       }
     },
   )
 }
 
 /// How many of a customer's orders wait for stock or payment.
-pub fn open_orders_for() -> tazuna.Query(
-  orders.Data,
-  caller.Caller,
-  String,
-  Int,
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("email_is_not_empty", fn(email: String) { email != "" }),
-    ],
-    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, String)) {
-      table.count(ctx.data.orders, where: fn(_order, found) {
-        found.email == ctx.payload && state.is_open(found.status)
+pub fn open_orders_for() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [email_is_not_empty()],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Int {
+      table.count(data.orders, where: fn(_order, found) {
+        found.email == ask.what && is_open(found.status)
       })
     },
   )
 }
 
-pub fn coupon_status() -> tazuna.Query(
-  orders.Data,
-  caller.Caller,
-  String,
-  option.Option(orders.Coupon),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, String)) {
-      case table.get(ctx.data.coupons, ctx.payload) {
-        Ok(found) -> option.Some(found)
-        Error(Nil) -> option.None
+fn email_is_not_empty() -> Rule(fn(String) -> Bool) {
+  tazuna.rule(fn(email: String) { email != "" })
+}
+
+pub fn coupon_status() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Option(Coupon) {
+      case table.get(data.coupons, ask.what) {
+        Ok(found) -> Some(found)
+        Error(Nil) -> None
       }
     },
   )

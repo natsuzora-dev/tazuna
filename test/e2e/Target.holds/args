@@ -1,3 +1,0 @@
-prove m --model model
-prove same_type_bounds --model model
-prove capture_bound --model model

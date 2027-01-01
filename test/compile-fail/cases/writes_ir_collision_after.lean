@@ -2,9 +2,9 @@
 import Tazuna.Trust
 import Tazuna.Dir
 
-def Tazuna.Dir.spawn._closed_0 : IO Unit := IO.FS.removeFile "a"
+def Tazuna.Dir.Place.fitsWhole._closed_0 : IO Unit := IO.FS.removeFile "a"
 
-def bad : IO Unit := Tazuna.Dir.spawn._closed_0
+def bad : IO Unit := Tazuna.Dir.Place.fitsWhole._closed_0
 
--- refused Tazuna.Dir.spawn._closed_0 is compiled in each of
+-- refused Tazuna.Dir.Place.fitsWhole._closed_0 is compiled in each of
 #check_tazuna_writes

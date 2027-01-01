@@ -1,9 +1,0 @@
-{"format":1,"service":"alarms"}
-{"caller":{"Opener":{}},"id":"1","in":"request","name":"open","payload":50}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Opened":{"key":50}}}
-{"advance":40,"in":"clock"}
-{"advance":50,"in":"clock"}
-{"caller":{"Opener":{}},"id":"2","in":"request","name":"arm","payload":50}
-{"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"Armed":{"key":50}}}

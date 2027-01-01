@@ -1,6 +1,0 @@
-{"format":1,"service":"pool"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"make","payload":null}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Made":{"id":{"fresh":"p"}}}}
-{"out":"event","value":{"Made":{"id":{"fresh":"q"}}}}
-{"caller":{"User":{}},"id":"2","in":"request","name":"mark","payload":{"fresh":"p"}}

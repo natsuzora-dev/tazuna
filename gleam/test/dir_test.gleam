@@ -5,8 +5,9 @@ import gleam/list
 import gleam/option.{None}
 import gleam/string
 import simplifile
+import tazuna/internal/agreed
 import tazuna/internal/dir
-import tazuna/internal/protocol
+import tazuna/internal/launch
 
 /// A fresh user cache directory and, beside it, `outside` with one file, and
 /// a link `link` at the write target's root to `outside`.
@@ -85,7 +86,7 @@ pub fn a_name_past_255_bytes_is_refused_test() {
   let names = ["new", string.repeat("あ", 100)]
   let assert Error(message) =
     dir.write(target, names, text("x"), executable: False)
-  let assert True = message == protocol.path_too_long(dir.path(target, names))
+  let assert True = message == agreed.path_too_long(dir.path(target, names))
   let assert Ok(False) = simplifile.is_directory(dir.path(target, ["new"]))
 }
 
@@ -94,14 +95,14 @@ pub fn a_path_past_the_limit_creates_no_directory_test() {
   let names = list.append(list.repeat(string.repeat("d", 250), 17), ["file"])
   let assert Error(message) =
     dir.write(target, names, text("x"), executable: False)
-  let assert True = message == protocol.path_too_long(dir.path(target, names))
+  let assert True = message == agreed.path_too_long(dir.path(target, names))
   let assert Ok(False) =
     simplifile.is_directory(dir.path(target, [string.repeat("d", 250)]))
 }
 
 /// The part file a file is written through has a name of fixed length, so a
 /// file whose name fits is written: one named by the pid and a counter after
-/// a 248-character name, the IR of a 240-character root module, passed 255.
+/// a 248-character name, the program of a 240-character root module, passed 255.
 pub fn a_name_of_250_characters_is_written_test() {
   let #(target, _) = linked()
   let names = [string.repeat("a", 250)]
@@ -109,9 +110,9 @@ pub fn a_name_of_250_characters_is_written_test() {
   let assert Ok("x") = simplifile.read(dir.path(target, names))
 }
 
-pub fn the_ir_name_is_as_long_for_any_root_test() {
-  let assert [short] = dir.ir("m")
-  let assert [long] = dir.ir(string.repeat("m", 240))
+pub fn the_program_name_is_as_long_for_any_root_test() {
+  let assert [short] = launch.program_file("m")
+  let assert [long] = launch.program_file(string.repeat("m", 240))
   let assert True = string.length(short) == string.length(long)
   let assert True = short != long
 }
@@ -126,15 +127,23 @@ const launch_ffi = "src/tazuna/internal/tazuna_launch_ffi.erl"
 const packages = ["gleam", "glance", "simplifile", "tazuna"]
 
 /// What the launcher calls of simplifile outside `dir.gleam`: each only reads.
-const simplifile_reads = ["describe_error", "is_file", "read", "read_bits"]
+const simplifile_reads = [
+  "describe_error", "is_file", "read", "read_bits", "read_directory",
+]
 
-/// Each function of the launcher's FFI, with the one Gleam module that binds
+/// The launcher itself, which a spec's modules would import with `tazuna` were
+/// it not only named there.
+const launcher = #("tazuna@internal@launch", "main", "src/tazuna.gleam")
+
+/// Each function of the launcher's FFI and of Erlang's own, with the one Gleam module that binds
 /// it, privately: the programs `spawn`, `capture` and `gleam_build` start and
 /// the files `write_new` makes are reached only through that module's checks.
 const bindings = [
+  #("binary", "match", "src/tazuna/internal/syntax.gleam"),
+  #("binary", "replace", "src/tazuna/internal/syntax.gleam"),
   #("tazuna_dir_ffi", "write_new", dir_module),
   #("tazuna_dir_ffi", "random_hex", dir_module),
-  #("tazuna_dir_ffi", "sha256_hex", dir_module),
+  #("tazuna_launch_ffi", "sha256_hex", "src/tazuna/internal/digest.gleam"),
   #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "exit_on_sigterm", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
@@ -144,7 +153,7 @@ const bindings = [
   #("tazuna_launch_ffi", "exit", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "getenv", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "capture", "src/tazuna/internal/engine.gleam"),
-  #("tazuna_launch_ffi", "system_name", dir_module),
+  #("tazuna_launch_ffi", "system_name", "src/tazuna/internal/system.gleam"),
   #("tazuna_launch_ffi", "version", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "read_url", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "gunzip", "src/tazuna/internal/engine.gleam"),
@@ -225,6 +234,7 @@ fn gleam_changes(f: String, source: String) -> List(String) {
           ) ->
             case list.contains(bindings, #(m, function, f)), publicity {
               True, glance.Private -> Error(Nil)
+              False, glance.Public if #(m, function, f) == launcher -> Error(Nil)
               True, glance.Public ->
                 Ok(f <> ": binds " <> m <> ":" <> function <> " publicly")
               False, _ -> Ok(f <> ": binds " <> m <> ":" <> function)
@@ -384,7 +394,7 @@ pub fn a_planted_erlang_write_is_found_test() {
 }
 
 pub fn a_planted_ffi_binding_is_found_test() {
-  let other = "src/tazuna/internal/convert.gleam"
+  let other = "src/tazuna/internal/syntax.gleam"
   let spawn = fn(publicity) {
     "@external(erlang, \"tazuna_launch_ffi\", \"spawn\")\n"
     <> publicity

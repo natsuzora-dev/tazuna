@@ -1,2 +1,0 @@
-{"col":3,"file":"src/m.gleam","kind":"Illegal.pastBounds","line":79,"maxItems":1,"model":"model","name":"total","position":2,"role":"caller","service":"reader"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.pastBounds","line":89,"maxItems":1,"model":"model","name":"count","position":1,"role":"caller","service":"writer"}

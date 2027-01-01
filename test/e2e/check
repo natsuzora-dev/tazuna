@@ -1,119 +1,67 @@
 #!/bin/sh
-# The end-to-end cases, each a directory named by the behaviour it shows. Each runs as a user would: the launcher, run
-# in a spec package (test/spec-package's) holding a copy of the case's src/ (and traces/, when the case has it) with
-# the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of
-# args is one run in that copy, as a behaviour one root module cannot show alone needs: stdout holds the runs' lines
-# in order, and exit is the last run's code. How many turns explore takes is no behaviour, so stdout holds 0 for it. A
-# case with written/ must leave examples/generated/ equal to it, where explore writes its traces; a case with old/
-# starts with it as examples/generated/, the traces an earlier run left. old_runs/ is the same for
-# examples/generated_runs/, where generate writes. Its files are too many to keep, so a case with runs.cksum must leave
-# files whose names and contents have that checksum, and a case with runs/ must leave its files among them, which a
-# reader and a diff can see. A case with outside/ gets it in the package and a symlink to it at the path its link file
-# names, below a write target's root, and the run must leave outside/ as it was: tazuna never follows a link below a
-# root. Not on Windows, where ln -s copies the directory instead of linking it, so there is no link to refuse. A
-# behaviour no spec can reach (a converter or launcher bug, or the version line the launcher's check reads) has a file
-# direct, and each line of args runs the engine directly in the case's directory, naming the case's IR files with --ir
-# where it reads one. A case with bin/ runs a copy of the engine in a directory that holds what bin/ holds, as fakes of
-# the programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program. Each
-# test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
-# verify while it reads format n.
-# The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, no
-# target has two Target lines, and every kind of output shows in some case.
-# Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
+# What a user sees of each command. Each directory is a case. The launcher runs each line of its `args`, one after
+# another, in a Gleam package that holds the case's src/ and traces/, and the lines that all of them print have to be
+# those in `stdout`, with their exit codes in `exit`. A line is read as a shell reads it, so `""` is an empty word.
+# Where there is `prepare`, it is run in the package first, with the path of the repository as $root and the engine's
+# as $engine; where there is `after`, it has to succeed at the end, and `tazuna` runs a line in it too. A case with
+# `engine` runs the engine itself, for what no spec can bring about. One with `not_on_windows` says there why not.
+#
+# With --write, `stdout` and `exit` are written instead, to be read.
+# Usage: test/e2e/check <engine> [--write] [<case>..]
 set -eu
-cd "$(dirname "$0")"
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+engine=$1
+shift
+write=
+[ "${1:-}" != --write ] || { write=$1; shift; }
+export root engine
+
+# One case, in the directory $work.
+if [ -n "${E2E_WORK:-}" ]; then
+  case=$here/$1
+  dir=$E2E_WORK/$1
+  cp -R "$E2E_WORK/.package" "$dir"
+  mkdir -p "$dir/src"
+  for part in src traces; do
+    [ ! -d "$case/$part" ] || { mkdir -p "$dir/$part"; cp -R "$case/$part/." "$dir/$part/"; }
+  done
+  cd "$dir"
+  [ ! -f "$case/prepare" ] || . "$case/prepare"
+  tazuna() {
+    if [ -f "$case/engine" ]; then
+      "$engine" "$@" </dev/null
+    else
+      TAZUNA_ENGINE="$engine" erl -noshell -pa "$E2E_WORK"/.dev/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" </dev/null
+    fi
+  }
+  : >"$dir/.out"
+  : >"$dir/.exit"
+  : >"$dir/.err"
+  while IFS= read -r line || [ -n "$line" ]; do
+    code=0
+    eval "tazuna $line" >>.out 2>>.err || code=$?
+    echo "$code $line" >>.exit
+  done <"$case/args"
+  if [ -n "$write" ]; then
+    cp .out "$case/stdout"
+    cp .exit "$case/exit"
+  else
+    ok=yes
+    diff "$case/stdout" .out || ok=
+    diff "$case/exit" .exit || ok=
+    [ -n "$ok" ] || { echo "e2e: $1 printed other lines (<: before, >: now)."; tail -20 .err; exit 1; }
+  fi
+  [ ! -f "$case/after" ] || (. "$case/after") || { echo "e2e: what $1 leaves is not as it has to be."; exit 1; }
+  exit 0
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-kinds_exe=$1
-engine=$2
-dev=$3
-# What a run prints on standard error, such as gleam build's lines, is kept in the case's stderr, shown on a failure.
-launch() { (cd "$work/$name" && TAZUNA_ENGINE="$case_engine" erl -noshell \
-  -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" </dev/null 2>>stderr); }
-direct() { (cd "$case" && "$case_engine" "$@"); }
-run_case() {
-  runner=$1
-  out=
-  while IFS= read -r run || [ -n "$run" ]; do
-    code=0
-    set -f
-    # shellcheck disable=SC2086 # an args line holds only [A-Za-z0-9./_ -], checked below, so this only splits its words
-    set -- $run
-    set +f
-    lines=$("$runner" "$@") || code=$?
-    out=${out:+$out
-}$lines
-  done <"$case/args"
-  out=$(printf '%s\n' "$out" | sed 's/"turns":[0-9]*/"turns":0/g')
-  [ "$out" = "$(cat "$case/stdout")" ] || {
-    printf 'e2e: %s printed\n%s\n' "$case" "$out"
-    [ ! -s "$work/$name/stderr" ] || cat "$work/$name/stderr"
-    status=1
-  }
-  [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
-}
-status=0
-"$kinds_exe" */stdout ../trace-format/*/stdout || status=1
-../spec-package "$work/.package"
-for dir in */ ../trace-format/*/; do
-  case=${dir%/}
-  name=$(printf '%s' "$case" | tr / -)
-  if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
-    echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
-    status=1
-    continue
-  fi
-  case_engine=$engine
-  if [ -d "$case/outside" ]; then
-    case $(uname -s) in MINGW* | MSYS*) continue ;; esac
-  fi
-  if [ -d "$case/bin" ]; then
-    case $(uname -s) in MINGW* | MSYS*) continue ;; esac
-    mkdir "$work/$name.engine"
-    cp "$engine" "$work/$name.engine/"
-    cp -R "$case/bin/." "$work/$name.engine/"
-    case_engine=$work/$name.engine/$(basename "$engine")
-  fi
-  if [ -f "$case/direct" ]; then
-    run_case direct
-    continue
-  fi
-  mkdir "$work/$name"
-  cp -R "$work/.package/." "$work/$name/"
-  for part in src traces; do
-    if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$name/"; fi
-  done
-  if [ -d "$case/old" ]; then mkdir -p "$work/$name/examples" && cp -R "$case/old" "$work/$name/examples/generated"; fi
-  if [ -d "$case/old_runs" ]; then
-    mkdir -p "$work/$name/examples" && cp -R "$case/old_runs" "$work/$name/examples/generated_runs"
-  fi
-  if [ -d "$case/outside" ]; then
-    cp -R "$case/outside" "$work/$name/"
-    link=$(cat "$case/link")
-    mkdir -p "$work/$name/$(dirname "$link")"
-    ln -s "$work/$name/outside" "$work/$name/$link"
-  fi
-  run_case launch
-  if [ -d "$case/outside" ]; then
-    diff -r "$case/outside" "$work/$name/outside" >/dev/null ||
-      { echo "e2e: $case changed files in outside/ through a symlink"; status=1; }
-    rm -f "$work/$name/$link"
-    # The directories made for the link go too where the run left them empty, as git keeps no empty one in written/.
-    (cd "$work/$name" && rmdir -p "$(dirname "$link")" 2>/dev/null) || :
-  fi
-  if [ -d "$case/written" ]; then
-    diff -r "$case/written" "$work/$name/examples/generated" >/dev/null ||
-      { echo "e2e: $case wrote other files than $case/written"; status=1; }
-  fi
-  runs=$work/$name/examples/generated_runs
-  if [ -d "$case/runs" ]; then
-    for file in $(cd "$case/runs" && find . -type f); do
-      cmp "$case/runs/$file" "$runs/$file" || { echo "e2e: $case wrote another $file"; status=1; }
-    done
-  fi
-  if [ -f "$case/runs.cksum" ]; then
-    sum=$(cd "$runs" && find . -type f | LC_ALL=C sort | xargs cksum | cksum)
-    [ "$sum" = "$(cat "$case/runs.cksum")" ] || { echo "e2e: $case wrote runs with the checksum $sum"; status=1; }
-  fi
-done
-exit $status
+"$root/test/spec-package" "$work/.package"
+# The launcher runs from its own build, as `gleam run` would run it, and so a case's broken code cannot stop it.
+cp -R "$work/.package/build/dev" "$work/.dev"
+[ $# -gt 0 ] || set -- $(cd "$here" && for d in */; do echo "${d%/}"; done)
+case $("$root/scripts/toolchain" host) in win32-*) set -- $(for c in "$@"; do [ -f "$here/$c/not_on_windows" ] || echo "$c"; done) ;; esac
+export E2E_WORK="$work"
+printf '%s\n' "$@" | xargs -P 4 -I '{}' "$here/check" "$engine" $write '{}'

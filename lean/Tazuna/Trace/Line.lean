@@ -1,341 +1,293 @@
-import Tazuna.Trace.Wire
-import Tazuna.Wire.Thm
+import Tazuna.Trace.Json
+
+/-! The lines of a trace, format 2. **The format stands here and nowhere else**: `kinds` is read by the
+reader, by the writer and by the table of the documents. What a value looks like is in `Trace.Value`. -/
 
 namespace Tazuna.Trace
 
-/-- How the service responds to a request, as an `out` response line writes it. -/
-inductive Response where
-  | accepted
-  | resolved (result : Wire)
-  | rejected (rejection : Wire)
-  | invalidCaller
-  | invalid (rules : List String)
-deriving Inhabited, DecidableEq
+/-- The number of this format, which the header names. -/
+def format : Nat := 2
 
-/-- A line of a trace. Only a clock line moves time, by its advance in milliseconds, so no other line holds a time. -/
-inductive Line where
+/-! ## The lines -/
+
+inductive AskKind where
+  | command | query
+  deriving DecidableEq, Repr
+
+def AskKind.name : AskKind → String
+  | .command => "command"
+  | .query => "query"
+
+/-- One message that another party sent: how later lines name it, and what it is. -/
+structure Sent where
+  id : String
+  topic : String
+  value : Json
+
+/-- What reaches a service, or happens around it. -/
+inductive InLine where
+  /-- So many milliseconds go by. -/
   | clock (advance : Nat)
-  | timer (machine : String) (key : Wire)
-  | request (id name : String) (caller payload : Wire)
-  | response (to : String) (value : Except Wire Wire)
-  /-- An event of the topic `name` that the service or external `declaredBy` lists. -/
-  | event (declaredBy name : String) (value : Wire)
-  | responded (to : String) (response : Response)
-  | applied (value : Wire)
-  | sent (id external name : String) (payload : Wire)
-deriving Inhabited, DecidableEq
+  | ask (kind : AskKind) (name id : String) (caller payload : Json)
+  /-- Another party has sent these together. The service does not see them yet. `ago` says how long before
+  this line that was, where the recorder knows. -/
+  | sent (party : String) (ago : Option Nat) (messages : List Sent)
+  /-- A message reaches the service. A second such line is a copy. -/
+  | arrival (of : String)
+  | timer (name : String) (key : Json)
 
-def Line.isIn : Line → Bool
-  | .clock .. | .timer .. | .request .. | .response .. | .event .. => true
-  | .responded .. | .applied .. | .sent .. => false
+/-- What an ask is answered with. -/
+inductive Reply where
+  | accepted
+  | resolved (result : Json)
+  | rejected (why : Json)
+  /-- `allows` did not let the caller in. -/
+  | badCaller
+  /-- These rules of `requires` do not hold. -/
+  | badPayload (rules : List String)
 
-/-- The line's keys and values, keys in ascending order. -/
-def Line.kvs : Line → List (String × Wire)
-  | .clock n => [("advance", .num n), ("in", .str "clock")]
-  | .timer m k => [("in", .str "timer"), ("key", k), ("machine", .str m)]
-  | .request id n c i => [("caller", c), ("id", .str id), ("in", .str "request"), ("name", .str n), ("payload", i)]
-  | .response to (.ok v) => [("in", .str "response"), ("ok", v), ("to", .str to)]
-  | .response to (.error v) => [("error", v), ("in", .str "response"), ("to", .str to)]
-  | .event f n v => [("declaredBy", .str f), ("in", .str "event"), ("name", .str n), ("value", v)]
-  | .responded to .accepted => [("out", .str "response"), ("outcome", .str "accepted"), ("to", .str to)]
-  | .responded to (.resolved v) => [("out", .str "response"), ("outcome", .str "resolved"), ("result", v),
-      ("to", .str to)]
-  | .responded to (.rejected v) => [("out", .str "response"), ("outcome", .str "rejected"), ("rejection", v),
-      ("to", .str to)]
-  | .responded to .invalidCaller => [("cause", .str "callers"), ("out", .str "response"),
-      ("outcome", .str "invalid"), ("to", .str to)]
-  | .responded to (.invalid rs) => [("cause", .str "rules"), ("out", .str "response"),
-      ("outcome", .str "invalid"), ("rules", .arr (rs.map .str)), ("to", .str to)]
-  | .applied v => [("out", .str "event"), ("value", v)]
-  | .sent id x n i => [("external", .str x), ("id", .str id), ("name", .str n),
-      ("out", .str "request"), ("payload", i)]
+/-- What a service did. -/
+inductive OutLine where
+  | response (to : String) (reply : Reply)
+  | event (value : Json)
+  | message (topic : String) (value : Json)
 
-def Line.toWire (l : Line) : Wire := .obj l.kvs
+inductive Line where
+  | in_ (line : InLine)
+  | out (line : OutLine)
 
-def Wire.str? : Wire → Option String
-  | .str s => some s
-  | _ => none
+/-! ## Keys and what stands at them -/
 
-def Wire.strs? : Wire → Option (List String)
-  | .arr ws => ws.mapM Wire.str?
-  | _ => none
+/-- A JSON form: what it is called, how it is read and how it is written. -/
+structure Form (α : Type) where
+  what : String
+  read : Json → Except String α
+  write : α → Json
 
-/-- The JSON type a line's kind gives a key. -/
-inductive JsonType where
-  | string
-  /-- An integer that is not negative. -/
-  | nonNegativeInteger
-  | stringList
-deriving DecidableEq
+namespace Form
 
-ctor_names JsonType
+def json : Form Json := ⟨"a value", .ok, id⟩
+def text : Form String := ⟨"a text", fun | .str s => .ok s | _ => .error "no text", .str⟩
+def nat : Form Nat :=
+  ⟨"a whole number, not below 0", fun | .num (.ofNat n) => .ok n | _ => .error "no whole number from 0 on", fun n => .num n⟩
 
-inductive MalformedLine where
-  | notObject
-  | missingKey (key : String)
-  | keyType (key : String) (type : JsonType)
-  | unknownTag (key value : String)
-  | extraKey (key : String)
-deriving DecidableEq
+def orNull {α : Type} (f : Form α) : Form (Option α) where
+  what := f.what ++ ", or `null`"
+  read
+    | .null => .ok none
+    | j => some <$> f.read j
+  write := fun x => x.elim .null f.write
 
-def Wire.keys : Wire → List String
-  | .obj kvs => kvs.map (·.1)
-  | _ => []
+def list {α : Type} (f : Form α) : Form (List α) where
+  what := "an array, each item " ++ f.what
+  read
+    | .arr items => items.mapM f.read
+    | _ => .error "no array"
+  write := fun xs => .arr (xs.map f.write)
 
-namespace Line.Field
+end Form
 
-variable (kvs : List (String × Wire))
+/-- Some keys of an object, all of which it must have, with what is read from them and written at them. -/
+structure Keys (α : Type) where
+  keys : List (String × String)
+  read : List (String × Json) → Except String α
+  write : α → List (String × Json)
 
-def need (k : String) : Except MalformedLine Wire := match kvs.lookup k with
-  | some w => .ok w
-  | none => .error (.missingKey k)
+namespace Keys
 
-def str (k : String) : Except MalformedLine String := match kvs.lookup k with
-  | some (.str s) => .ok s
-  | some _ => .error (.keyType k .string)
-  | none => .error (.missingKey k)
+def none_ : Keys Unit := ⟨[], fun _ => .ok (), fun _ => []⟩
 
-/-- A count: an integer that is not negative. A clock line's advance is one, so no line moves time back. -/
-def nat (k : String) : Except MalformedLine Nat := match kvs.lookup k with
-  | some (.num n) => if 0 ≤ n then .ok n.toNat else .error (.keyType k .nonNegativeInteger)
-  | some _ => .error (.keyType k .nonNegativeInteger)
-  | none => .error (.missingKey k)
+def key {α : Type} (name : String) (f : Form α) : Keys α where
+  keys := [(name, f.what)]
+  read fields := match fields.find? (·.1 == name) with
+    | some (_, j) => (f.read j).mapError fun e => s!"at `{name}` stands {e}"
+    | none => .error s!"the key `{name}` is missing"
+  write x := [(name, f.write x)]
 
-def strs (k : String) : Except MalformedLine (List String) := match kvs.lookup k with
-  | some w => match w.strs? with
-    | some rs => .ok rs
-    | none => .error (.keyType k .stringList)
-  | none => .error (.missingKey k)
+def and {α β : Type} (a : Keys α) (b : Keys β) : Keys (α × β) where
+  keys := a.keys ++ b.keys
+  read fields := do return (← a.read fields, ← b.read fields)
+  write x := a.write x.1 ++ b.write x.2
 
-variable {kvs}
+infixr:35 " &&& " => Keys.and
 
-theorem need_iff {k : String} {w : Wire} : need kvs k = .ok w ↔ kvs.lookup k = some w := by
-  cases hk : kvs.lookup k <;> simp [need, hk]
+/-- An object with exactly these keys, besides the `fixed` ones, that are looked at before. -/
+def readAll {α : Type} (k : Keys α) (fixed : List String) (fields : List (String × Json)) : Except String α := do
+  match fields.find? fun f => !(fixed ++ k.keys.map (·.1)).contains f.1 with
+  | some f => .error s!"such a line has no key `{f.1}`"
+  | none => k.read fields
 
-theorem str_iff {k s : String} : str kvs k = .ok s ↔ kvs.lookup k = some (.str s) := by
-  cases hk : kvs.lookup k with
-  | none => simp [str, hk]
-  | some w => cases w <;> simp [str, hk]
+def form {α : Type} (what : String) (k : Keys α) : Form α where
+  what := what
+  read
+    | .obj fields => k.readAll [] fields
+    | _ => .error "no object"
+  write := fun x => .obj (k.write x)
 
-theorem nat_iff {k : String} {n : Nat} : nat kvs k = .ok n ↔ kvs.lookup k = some (.num n) := by
-  cases hk : kvs.lookup k with
-  | none => simp [nat, hk]
-  | some w =>
-    cases w with
-    | num m =>
-      by_cases hm : 0 ≤ m
-      · simp only [nat, hk, hm, ite_true, Except.ok.injEq, Option.some.injEq, Wire.num.injEq]; omega
-      · simp only [nat, hk, hm, ite_false, reduceCtorEq, Option.some.injEq, Wire.num.injEq, false_iff]; omega
-    | _ => simp [nat, hk]
+end Keys
 
-theorem map_str_inj : {a b : List String} → a.map Wire.str = b.map Wire.str → a = b
-  | [], [], _ => rfl
-  | x :: xs, y :: ys, h => by
-    simp only [List.map_cons, List.cons.injEq, Wire.str.injEq] at h
-    rw [h.1, map_str_inj h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp at h
+/-! ## The kinds of lines -/
 
-theorem strs?_map (rs : List String) : Wire.strs? (.arr (rs.map .str)) = some rs := by
-  induction rs with
-  | nil => rfl
-  | cons r rs ih => simp_all [Wire.strs?, Wire.str?, List.mapM_cons]
+/-- A kind of line: what it always says, the keys that differ from line to line, and which lines it is. -/
+structure LineKind where
+  {Holds : Type}
+  says : List (String × String)
+  keys : Keys Holds
+  make : Holds → Line
+  is : Line → Option Holds
+  /-- For a reader of the documents. -/
+  means : String
 
-theorem strs?_eq : {w : Wire} → {rs : List String} → w.strs? = some rs → w = .arr (rs.map .str)
-  | .arr ws, rs, h => by
-    simp only [Wire.strs?] at h
-    induction ws generalizing rs with
-    | nil => simp at h; subst h; rfl
-    | cons w ws ih =>
-      simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-        Option.some.injEq] at h
-      obtain ⟨r, hr, rs', hrs, rfl⟩ := h
-      cases w <;> simp [Wire.str?] at hr
-      subst hr
-      have := ih (rs := rs') hrs
-      simp only [Wire.arr.injEq] at this
-      simp [this]
-  | .null, _, h | .bool _, _, h | .num _, _, h | .str _, _, h | .obj _, _, h => by simp [Wire.strs?] at h
+open Keys Form
 
-theorem strs_iff {k : String} {rs : List String} : strs kvs k = .ok rs ↔ kvs.lookup k = some (.arr (rs.map .str)) := by
-  unfold strs
-  split
-  · rename_i w hw
-    rw [hw]
-    split
-    · rename_i rs' hs
-      simp only [Except.ok.injEq, Option.some.injEq]
-      rw [strs?_eq hs]
-      constructor
-      · rintro rfl; rfl
-      · intro e; simp only [Wire.arr.injEq] at e
-        exact map_str_inj e
-    · rename_i hs
-      simp only [reduceCtorEq, Option.some.injEq, false_iff]
-      rintro rfl; rw [strs?_map] at hs; cases hs
-  · rename_i hn; simp [hn]
+def messageForm : Form Sent :=
+  let f := (key "id" text &&& key "topic" text &&& key "value" json).form "a message with `id`, `topic` and `value`"
+  { f with read := fun j => (f.read j).map fun (id, topic, value) => { id, topic, value }
+           write := fun s => f.write (s.id, s.topic, s.value) }
 
-end Line.Field
+private def askKind (k : AskKind) (means : String) : LineKind where
+  says := [("in", k.name)]
+  keys := key "name" text &&& key "id" text &&& key "caller" json &&& key "payload" json
+  make := fun (name, id, caller, payload) => .in_ (.ask k name id caller payload)
+  is
+    | .in_ (.ask j name id caller payload) => if j = k then some (name, id, caller, payload) else none
+    | _ => none
+  means
 
-open Line.Field in
-def Line.read (kvs : List (String × Wire)) : Except MalformedLine Line := do
-  match kvs.lookup "in", kvs.lookup "out" with
-  | some _, _ => match ← str kvs "in" with
-    | "clock" => pure (.clock (← nat kvs "advance"))
-    | "timer" => pure (.timer (← str kvs "machine") (← need kvs "key"))
-    | "request" => pure (.request (← str kvs "id") (← str kvs "name") (← need kvs "caller") (← need kvs "payload"))
-    | "response" => match kvs.lookup "ok", kvs.lookup "error" with
-      | some v, _ => pure (.response (← str kvs "to") (.ok v))
-      | none, some v => pure (.response (← str kvs "to") (.error v))
-      | none, none => throw (.missingKey "ok")
-    | "event" => pure (.event (← str kvs "declaredBy") (← str kvs "name") (← need kvs "value"))
-    | t => throw (.unknownTag "in" t)
-  | none, some _ => match ← str kvs "out" with
-    | "response" => do
-      let to ← str kvs "to"
-      match ← str kvs "outcome" with
-      | "accepted" => pure (.responded to .accepted)
-      | "resolved" => pure (.responded to (.resolved (← need kvs "result")))
-      | "rejected" => pure (.responded to (.rejected (← need kvs "rejection")))
-      | "invalid" => match ← str kvs "cause" with
-        | "callers" => pure (.responded to .invalidCaller)
-        | "rules" => pure (.responded to (.invalid (← strs kvs "rules")))
-        | c => throw (.unknownTag "cause" c)
-      | o => throw (.unknownTag "outcome" o)
-    | "event" => pure (.applied (← need kvs "value"))
-    | "request" => pure (.sent (← str kvs "id") (← str kvs "external") (← str kvs "name") (← need kvs "payload"))
-    | t => throw (.unknownTag "out" t)
-  | none, none => throw (.missingKey "in")
+/-- **The format.** A line is of the first kind that it says all of. -/
+def kinds : List LineKind := [
+  { says := [("in", "clock")], keys := key "advance" nat
+    make := fun n => .in_ (.clock n), is := fun | .in_ (.clock n) => some n | _ => none
+    means := "So many milliseconds go by. No other line moves time." },
+  askKind .command "A command is asked, by the name of its function. `id` names the ask, for its response.",
+  askKind .query "A query is asked.",
+  { says := [("in", "sent")], keys := key "by" text &&& key "ago" (orNull nat) &&& key "messages" (list messageForm)
+    make := fun (party, ago, messages) => .in_ (.sent party ago messages)
+    is := fun | .in_ (.sent party ago messages) => some (party, ago, messages) | _ => none
+    means := "Another party has sent these messages together, `ago` milliseconds before this line; `null` where that is \
+      not known. The service does not see them yet." },
+  { says := [("in", "arrival")], keys := key "of" text
+    make := fun m => .in_ (.arrival m), is := fun | .in_ (.arrival m) => some m | _ => none
+    means := "A message that a `sent` line named reaches the service. A second such line is a copy." },
+  { says := [("in", "timer")], keys := key "name" text &&& key "key" json
+    make := fun (name, k) => .in_ (.timer name k), is := fun | .in_ (.timer name k) => some (name, k) | _ => none
+    means := "A timer fires at the row with this key." },
+  { says := [("out", "response"), ("outcome", "accepted")], keys := key "to" text
+    make := fun to => .out (.response to .accepted)
+    is := fun | .out (.response to .accepted) => some to | _ => none
+    means := "The command was done." },
+  { says := [("out", "response"), ("outcome", "resolved")], keys := key "to" text &&& key "result" json
+    make := fun (to, r) => .out (.response to (.resolved r))
+    is := fun | .out (.response to (.resolved r)) => some (to, r) | _ => none
+    means := "The answer to a query." },
+  { says := [("out", "response"), ("outcome", "rejected")], keys := key "to" text &&& key "rejection" json
+    make := fun (to, r) => .out (.response to (.rejected r))
+    is := fun | .out (.response to (.rejected r)) => some (to, r) | _ => none
+    means := "The command was refused, with the reason that the spec gives." },
+  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "callers")], keys := key "to" text
+    make := fun to => .out (.response to .badCaller)
+    is := fun | .out (.response to .badCaller) => some to | _ => none
+    means := "`allows` does not let this caller ask." },
+  { says := [("out", "response"), ("outcome", "invalid"), ("cause", "rules")]
+    keys := key "to" text &&& key "rules" (list text)
+    make := fun (to, rs) => .out (.response to (.badPayload rs))
+    is := fun | .out (.response to (.badPayload rs)) => some (to, rs) | _ => none
+    means := "These rules of `requires` do not hold of what was asked." },
+  { says := [("out", "event")], keys := key "value" json
+    make := fun v => .out (.event v), is := fun | .out (.event v) => some v | _ => none
+    means := "An event of the service's own." },
+  { says := [("out", "message")], keys := key "topic" text &&& key "value" json
+    make := fun (t, v) => .out (.message t v), is := fun | .out (.message t v) => some (t, v) | _ => none
+    means := "The service sent this message." }]
 
-def Line.ofWire : Wire → Except MalformedLine Line
-  | .obj kvs => do
-    let l ← Line.read kvs
-    match kvs.find? fun kv => !l.toWire.keys.contains kv.1 with
-    | some (k, _) => throw (.extraKey k)
-    | none => pure l
-  | _ => throw .notObject
+private def says (fields : List (String × Json)) (w : String × String) : Bool :=
+  fields.any fun (k, j) => k == w.1 && match j with
+    | .str v => v == w.2
+    | _ => false
 
--- Each case unfolds the reader's helpers it meets; the others go unused in that case.
-set_option linter.unusedSimpArgs false in
-theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = .ok l := by
-  simp only [Line.toWire]
-  cases l with
-  | response to r => cases r <;> simp [Line.kvs, Line.toWire, Line.ofWire, Line.read, Line.Field.need, Line.Field.str, Line.Field.nat, Line.Field.strs, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
-  | responded to a => cases a <;> simp [Line.kvs, Line.toWire, Line.ofWire, Line.read, Line.Field.need, Line.Field.str, Line.Field.nat, Line.Field.strs, Wire.keys, List.lookup, Line.Field.strs?_map, bind, Except.bind, pure, Except.pure]
-  | _ => simp [Line.kvs, Line.toWire, Line.ofWire, Line.read, Line.Field.need, Line.Field.str, Line.Field.nat, Line.Field.strs, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
+def Line.read : Json → Except String Line
+  | .obj fields => match kinds.find? fun k => k.says.all (says fields) with
+    | some k => k.make <$> k.keys.readAll (k.says.map (·.1)) fields
+    | none => .error "it is no kind of line"
+  | _ => .error "it is no object"
 
-/-- The values a line carries as given: its keys order the line itself, not these. -/
-def Line.payloads : Line → List Wire
-  | .clock _ => []
-  | .timer _ k => [k]
-  | .request _ _ c i => [c, i]
-  | .response _ (.ok v) | .response _ (.error v) | .event _ _ v | .applied v => [v]
-  | .responded _ (.resolved v) | .responded _ (.rejected v) => [v]
-  | .responded _ .accepted | .responded _ .invalidCaller | .responded _ (.invalid _) => []
-  | .sent _ _ _ i => [i]
+def Line.write (l : Line) : Json := match kinds.findSome? fun k => (k.is l).map fun x =>
+    k.says.map (fun (key, v) => (key, .str v)) ++ k.keys.write x with
+  | some fields => .obj fields
+  | none => .null
 
-theorem Line.keysAscend (l : Line) : KeysAscend l.kvs := by
-  cases l with
-  | response to r => cases r <;> simp [Line.kvs, KeysAscend]
-  | responded to a => cases a <;> simp [Line.kvs, KeysAscend]
-  | _ => simp [Line.kvs, KeysAscend]
+/-- Every line is of a kind, so what is written says what the line says. -/
+theorem Line.write_obj (l : Line) : ∃ fields, l.write = .obj fields := by
+  rcases l with l | l
+  · cases l with
+    | ask k => cases k <;> exact ⟨_, rfl⟩
+    | _ => exact ⟨_, rfl⟩
+  · cases l with
+    | response to r => cases r <;> exact ⟨_, rfl⟩
+    | _ => exact ⟨_, rfl⟩
 
-theorem canonicalAll_strs (rs : List String) : Wire.CanonicalAll (rs.map .str) :=
-  (canonicalAll_iff _).2 fun w hw => by obtain ⟨r, -, rfl⟩ := List.mem_map.1 hw; trivial
+theorem list_read_write {α : Type} {f : Form α} (h : ∀ x, f.read (f.write x) = .ok x) :
+    ∀ xs : List α, (Form.list f).read ((Form.list f).write xs) = .ok xs := by
+  have go : ∀ xs : List α, (xs.map f.write).mapM f.read = .ok xs := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => rw [List.map_cons, List.mapM_cons, h, ih]; rfl
+  exact go
 
-theorem Line.toWire_canonical (l : Line) (h : ∀ w ∈ l.payloads, w.Canonical) : l.toWire.Canonical := by
-  refine ⟨l.keysAscend, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩
-  cases l with
-  | response to r =>
-    cases r <;> simp only [Line.kvs, List.mem_cons, List.mem_nil_iff, or_false] at hkv <;>
-      rcases hkv with rfl | rfl | rfl <;> first | trivial | exact h _ (by simp [Line.payloads])
-  | responded to a =>
-    cases a <;> simp only [Line.kvs, List.mem_cons, List.mem_nil_iff, or_false] at hkv <;>
-      rcases hkv with rfl | rfl | rfl | rfl | rfl <;>
-      first | trivial | exact canonicalAll_strs _ | exact h _ (by simp [Line.payloads])
-  | _ =>
-    simp only [Line.kvs, List.mem_cons, List.mem_nil_iff, or_false] at hkv
-    rcases hkv with rfl | rfl | rfl | rfl | rfl <;> first | trivial | exact h _ (by simp [Line.payloads])
+private theorem key_read {α : Type} {name : String} {f : Form α} {fields : List (String × Json)} {n : String} {j : Json}
+    {x : α} (hj : fields.find? (·.1 == name) = some (n, j)) (hx : f.read j = .ok x) : (key name f).read fields = .ok x := by
+  simp only [key, hj, hx, Except.mapError]
 
-theorem Line.parse_print (l : Line) (h : ∀ w ∈ l.payloads, w.Canonical) :
-    Wire.parse l.toWire.print = .ok l.toWire ∧ Line.ofWire l.toWire = .ok l :=
-  ⟨Wire.parse_print _ (l.toWire_canonical h), l.ofWire_toWire⟩
+private theorem and_read {α β : Type} {a : Keys α} {b : Keys β} {fields : List (String × Json)} {x : α} {y : β}
+    (ha : a.read fields = .ok x) (hb : b.read fields = .ok y) : (a &&& b).read fields = .ok (x, y) := by
+  simp only [Keys.and, ha, hb]; rfl
 
-theorem Line.read_lookup {kvs : List (String × Wire)} {l : Line} (h : Line.read kvs = .ok l) :
-    ∀ k v, (k, v) ∈ l.kvs → kvs.lookup k = some v := by
-  unfold Line.read at h
-  repeat' (first | split at h | simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
-    MonadExceptOf.throw, Except.ok.injEq, reduceCtorEq] at h)
-  all_goals (try subst h)
-  all_goals (intro k v hkv; simp only [Line.kvs, List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at hkv)
-  all_goals (repeat' (first | (rcases hkv with ⟨rfl, rfl⟩ | hkv) | (obtain ⟨rfl, rfl⟩ := hkv)))
-  all_goals (simp only [Line.Field.str_iff, Line.Field.nat_iff, Line.Field.need_iff, Line.Field.strs_iff] at *)
-  all_goals simp_all
+private theorem read_as {k : LineKind} {fields : List (String × Json)} {x : k.Holds}
+    (hk : (kinds.find? fun k => k.says.all (says fields)) = some k)
+    (known : (fields.find? fun f => !(k.says.map (·.1) ++ k.keys.keys.map (·.1)).contains f.1) = none)
+    (hx : k.keys.read fields = .ok x) : Line.read (.obj fields) = .ok (k.make x) := by
+  simp only [Line.read, hk, Keys.readAll, known, hx]; rfl
 
-theorem KeysAscend.nodup {kvs : List (String × Wire)} (h : KeysAscend kvs) : (kvs.map Prod.fst).Nodup :=
-  List.pairwise_map.2 (h.imp fun hab e => by rw [e] at hab; exact String.lt_irrefl _ hab)
+/-- **What the writer writes, the reader reads as the same line.** -/
+theorem Line.read_write (l : Line) : Line.read l.write = .ok l := by
+  rcases l with l | l
+  · cases l with
+    | ask k => cases k <;> rfl
+    | sent p ago ms =>
+      have hm : (Form.list messageForm).read ((Form.list messageForm).write ms) = .ok ms :=
+        list_read_write (fun _ => rfl) ms
+      have ha : (orNull nat).read ((orNull nat).write ago) = .ok ago := by cases ago <;> rfl
+      change Line.read (.obj [("in", .str "sent"), ("by", .str p), ("ago", (orNull nat).write ago),
+        ("messages", (Form.list messageForm).write ms)]) = _
+      revert hm ha
+      generalize (Form.list messageForm).write ms = j, (orNull nat).write ago = a
+      intro hm ha
+      exact read_as (k := kinds[3]) (x := (p, ago, ms)) rfl rfl
+        (and_read (key_read rfl rfl) (and_read (key_read rfl ha) (key_read rfl hm)))
+    | _ => rfl
+  · cases l with
+    | response to r => cases r with
+      | badPayload rs =>
+        have hm : (Form.list text).read ((Form.list text).write rs) = .ok rs := list_read_write (fun _ => rfl) rs
+        change Line.read (.obj [("out", .str "response"), ("outcome", .str "invalid"), ("cause", .str "rules"),
+          ("to", .str to), ("rules", (Form.list text).write rs)]) = _
+        revert hm
+        generalize (Form.list text).write rs = j
+        intro hm
+        exact read_as (k := kinds[10]) (x := (to, rs)) rfl rfl (and_read (key_read rfl rfl) (key_read rfl hm))
+      | _ => rfl
+    | _ => rfl
 
-theorem eq_of_mem_iff : {a b : List (String × Wire)} → KeysAscend a → KeysAscend b → (∀ p, p ∈ a ↔ p ∈ b) → a = b
-  | [], [], _, _, _ => rfl
-  | [], y :: _, _, _, h => absurd ((h y).2 (List.mem_cons_self ..)) (by simp)
-  | x :: _, [], _, _, h => absurd ((h x).1 (List.mem_cons_self ..)) (by simp)
-  | x :: xs, y :: ys, ha, hb, h => by
-    have ha' := List.pairwise_cons.1 ha
-    have hb' := List.pairwise_cons.1 hb
-    have hxy : x = y := by
-      rcases List.mem_cons.1 ((h x).1 (List.mem_cons_self ..)) with e | hx
-      · exact e
-      rcases List.mem_cons.1 ((h y).2 (List.mem_cons_self ..)) with e | hy
-      · exact e.symm
-      exact absurd (hb'.1 x hx) (String.lt_asymm (ha'.1 y hy))
-    subst hxy
-    have hrest : ∀ p, p ∈ xs ↔ p ∈ ys := fun p => by
-      constructor
-      · intro hp
-        rcases List.mem_cons.1 ((h p).1 (List.mem_cons_of_mem _ hp)) with rfl | hq
-        · exact absurd (ha'.1 _ hp) (String.lt_irrefl _)
-        · exact hq
-      · intro hp
-        rcases List.mem_cons.1 ((h p).2 (List.mem_cons_of_mem _ hp)) with rfl | hq
-        · exact absurd (hb'.1 _ hp) (String.lt_irrefl _)
-        · exact hq
-    rw [eq_of_mem_iff ha'.2 hb'.2 hrest]
+def headerKeys : Keys (Nat × String) := key "format" nat &&& key "service" text
 
-theorem Line.ofWire_unique {w : Wire} {l : Line} (hc : w.Canonical) (h : Line.ofWire w = .ok l) : l.toWire = w := by
-  cases w with
-  | obj kvs =>
-    simp only [Line.ofWire, bind, Except.bind] at h
-    split at h
-    · cases h
-    rename_i l' hl
-    split at h
-    · cases h
-    rename_i hfind
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    have hnd := KeysAscend.nodup hc.1
-    have hlook := Line.read_lookup hl
-    have hkeys : ∀ kv ∈ kvs, kv.1 ∈ l'.toWire.keys := fun kv hkv => by
-      have := List.find?_eq_none.1 hfind kv hkv
-      simpa using this
-    show Wire.obj l'.kvs = .obj kvs
-    congr 1
-    refine eq_of_mem_iff l'.keysAscend hc.1 fun ⟨k, v⟩ => ⟨fun hm => (lookup_iff_mem hnd k v).1 (hlook k v hm), fun hm => ?_⟩
-    have hk := hkeys (k, v) hm
-    simp only [Line.toWire, Wire.keys, List.mem_map] at hk
-    obtain ⟨⟨k', v'⟩, hm', rfl⟩ := hk
-    have e1 := hlook k' v' hm'
-    have e2 := (lookup_iff_mem hnd k' v).2 hm
-    rw [e1] at e2; cases e2; exact hm'
-  | _ => simp [Line.ofWire] at h
+def header (service : String) : Json := .obj (headerKeys.write (format, service))
 
--- Lean's printer orders an object's keys, so the
--- payload's keys are in that order here.
-#guard
-  let v : Wire := .obj [("Some", .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]])])]
-  [Line.clock 0, .clock 10, .timer "timer" v, .request "1" "pair" (.obj [("User", .obj [])]) v,
-    .response "r" (.ok v), .response "r" (.error (.str "no")), .event "peer" "moved" v, .responded "1" .accepted,
-    .responded "1" (.resolved v), .responded "1" (.rejected v), .responded "1" .invalidCaller,
-    .responded "1" (.invalid ["a", "b"]), .applied v, .sent "r" "bank" "pay" v].all fun l =>
-    (Wire.parse l.toWire.print).toOption.bind (Line.ofWire · |>.toOption) == some l
+/-- The table of the kinds, for the documents. -/
+def table : List String :=
+  ["| Line | Other keys | It says |", "| --- | --- | --- |"] ++ kinds.map fun k =>
+    let fixed := ", ".intercalate (k.says.map fun (a, b) => s!"`\"{a}\":\"{b}\"`")
+    let keys := ", ".intercalate (k.keys.keys.map fun (a, b) => s!"`{a}`: {b}")
+    s!"| {fixed} | {keys} | {k.means} |"
 
 end Tazuna.Trace

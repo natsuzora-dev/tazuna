@@ -1,327 +1,128 @@
-//// Shipping's commands, with the inputs they take and the rejections they give.
+//// Shipping's commands, with what they are asked and why they refuse.
 
-import gleam/option
-import shop/caller
-import shop/orders
-import shop/shipping
-import shop/shipping/state
-import tazuna
-import tazuna/bag
+import gleam/option.{None}
+import shop/shared.{
+  type Address, type Caller, type ShippingMethod, Staff, Warehouse, is_complete,
+  max_fee, refuse,
+}
+import shop/shipping/state.{
+  type Data, type Event, type Shipment, AddressCorrected, LabelRefused,
+  LabelRequested, LabelRetried, Labelled, Labelling, Lost, Packed,
+  ParcelHandedOver, RateChanged, Shipment, ShipmentPacked, ShipmentReshipped,
+}
+import tazuna.{type Ask, type Change, type Id, type Input, type Rule, type Step}
+import tazuna/instant
 import tazuna/table
 
-pub type Rejection {
-  AlreadyShipping
-  NothingToShip
+pub type Refusal {
   NoSuchShipment
   NotLabelled
   NotPacked
-  NotDispatched
-  NotDelivered
   NotLost
   NotRefused
   AlreadyDispatched
   AlreadyReshipped
-  UnknownTracking
-  ReturnExists
-  NoSuchReturn
-  ReturnLabelNotSent
-}
-
-pub type NewShipment {
-  NewShipment(
-    order: tazuna.Id,
-    address: orders.Address,
-    method: orders.ShippingMethod,
-    lines: bag.Bag(orders.Line),
-  )
-}
-
-pub type TrackingNotice {
-  TrackingNotice(order: tazuna.Id, tracking: String)
-}
-
-pub type ReturnStart {
-  ReturnStart(order: tazuna.Id, from: orders.Address)
 }
 
 pub type Packing {
-  Packing(order: tazuna.Id, packer: String)
+  Packing(order: Id, packer: String)
 }
 
 pub type AddressFix {
-  AddressFix(order: tazuna.Id, address: orders.Address)
+  AddressFix(order: Id, address: Address)
 }
 
 pub type NewRate {
-  NewRate(method: orders.ShippingMethod, fee: Int)
+  NewRate(method: ShippingMethod, fee: Int)
 }
 
-/// Opens a shipment for a paid order. The order comes from outside, so its
-/// lines are checked here rather than trusted.
-pub fn create_shipment() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  NewShipment,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, NewShipment)) {
-      let NewShipment(order:, address:, method:, lines:) = ctx.payload
-      use <- tazuna.require(
-        table.get(ctx.data.shipments, order) == Error(Nil),
-        or: AlreadyShipping,
-      )
-      use <- tazuna.require(
-        bag.size(lines) >= 1
-          && bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
-        or: NothingToShip,
-      )
-      Ok([state.ShipmentCreated(order:, address:, method:, lines:)])
+/// Asks the carrier for a label for the shipment.
+pub fn buy_label(order: Id, shipment: Shipment) -> Event {
+  LabelRequested(
+    order:,
+    address: shipment.address,
+    method: shipment.method,
+    lines: shipment.lines,
+  )
+}
+
+pub fn pack_shipment() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [packer_is_named()],
+    events: fn(data: Data, ask: Ask(Caller, Packing), _step) {
+      let Packing(order:, packer:) = ask.what
+      use found <- table.lookup(data.shipments, order, or: NoSuchShipment)
+      use <- refuse(unless: found.status == Labelled, with: NotLabelled)
+      Ok([ShipmentPacked(order:, packer:)])
     },
     ensures: [],
   )
 }
 
-fn shipment_of(
-  data: shipping.Data,
-  order: tazuna.Id,
-  then: fn(shipping.Shipment) -> Result(List(state.Event), Rejection),
-) -> Result(List(state.Event), Rejection) {
-  use found <- table.lookup(data.shipments, order, or: NoSuchShipment)
-  then(found)
+fn packer_is_named() -> Rule(fn(Packing) -> Bool) {
+  tazuna.rule(fn(new: Packing) { new.packer != "" })
 }
 
-pub fn cancel_shipment() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, tazuna.Id)) {
-      use found <- shipment_of(ctx.data, ctx.payload)
-      case found.status {
-        shipping.Labelling
-        | shipping.LabelRefused
-        | shipping.Labelled
-        | shipping.Packed -> Ok([state.ShipmentCancelled(order: ctx.payload)])
-        _ -> Error(AlreadyDispatched)
-      }
-    },
-    ensures: [],
-  )
-}
-
-/// Records the carrier's delivery scan. The scan comes from outside, so its
-/// tracking number must be the shipment's.
-pub fn confirm_delivery() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  TrackingNotice,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, TrackingNotice)) {
-      let TrackingNotice(order:, tracking:) = ctx.payload
-      use found <- shipment_of(ctx.data, order)
-      use <- tazuna.require(
-        found.status == shipping.Dispatched,
-        or: NotDispatched,
-      )
-      use <- tazuna.require(
-        found.tracking == option.Some(tracking),
-        or: UnknownTracking,
-      )
-      Ok([state.DeliveryConfirmed(order:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn report_lost() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, tazuna.Id)) {
-      use found <- shipment_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == shipping.Dispatched,
-        or: NotDispatched,
-      )
-      Ok([state.ParcelReportedLost(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn start_return() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  ReturnStart,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, ReturnStart)) {
-      let ReturnStart(order:, from:) = ctx.payload
-      use found <- shipment_of(ctx.data, order)
-      use <- tazuna.require(
-        found.status == shipping.Delivered,
-        or: NotDelivered,
-      )
-      use <- tazuna.require(
-        table.get(ctx.data.returns, order) == Error(Nil),
-        or: ReturnExists,
-      )
-      Ok([state.ReturnLabelRequested(order:, from:)])
-    },
-    ensures: [],
-  )
-}
-
-/// Checks in a returned parcel on the carrier's scan at the warehouse.
-pub fn check_in_return() -> tazuna.OwnCommand(
-  shipping.Data,
-  state.Event,
-  TrackingNotice,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, TrackingNotice)) {
-      let TrackingNotice(order:, tracking:) = ctx.payload
-      use parcel <- table.lookup(ctx.data.returns, order, or: NoSuchReturn)
-      use <- tazuna.require(
-        parcel.status == shipping.ReturnLabelSent,
-        or: ReturnLabelNotSent,
-      )
-      use <- tazuna.require(
-        parcel.tracking == option.Some(tracking),
-        or: UnknownTracking,
-      )
-      Ok([state.ReturnCheckedIn(order:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn pack_shipment() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  Packing,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [
-      tazuna.rule("packer_is_named", fn(payload: Packing) {
-        payload.packer != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, Packing),
-    ) {
-      use found <- shipment_of(ctx.data, ctx.payload.order)
-      use <- tazuna.require(found.status == shipping.Labelled, or: NotLabelled)
+pub fn dispatch_shipment() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      use found <- table.lookup(data.shipments, ask.what, or: NoSuchShipment)
+      use <- refuse(unless: found.status == Packed, with: NotPacked)
       Ok([
-        state.ShipmentPacked(
-          order: ctx.payload.order,
-          packer: ctx.payload.packer,
+        ParcelHandedOver(
+          order: ask.what,
+          attempt: found.label_attempts,
+          tracking: found.tracking,
+          at: step.now,
+          lost_by: instant.add(step.now, state.time_to_deliver()),
         ),
       ])
     },
-    ensures: [],
+    ensures: [a_dispatched_parcel_has_a_tracking_number()],
   )
 }
 
-pub fn dispatch_shipment() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
+fn a_dispatched_parcel_has_a_tracking_number() -> Rule(
+  fn(Change(Data), Ask(Caller, Id), Step) -> Bool,
 ) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- shipment_of(ctx.data, ctx.payload)
-      use <- tazuna.require(found.status == shipping.Packed, or: NotPacked)
-      Ok([state.ParcelHandedOver(order: ctx.payload)])
-    },
-    ensures: [
-      tazuna.rule(
-        "a_dispatched_parcel_has_a_tracking_number",
-        fn(after: tazuna.After(shipping.Data, caller.Caller, tazuna.Id)) {
-          case table.get(after.data.shipments, after.ctx.payload) {
-            Ok(found) -> found.tracking != option.None
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
-  )
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, Id), _step) {
+    case table.get(data.after.shipments, ask.what) {
+      Ok(found) -> found.tracking != None
+      Error(Nil) -> False
+    }
+  })
 }
 
-pub fn retry_label() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- shipment_of(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.status == shipping.LabelRefused,
-        or: NotRefused,
-      )
-      Ok([state.LabelRetried(order: ctx.payload)])
+pub fn retry_label() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.shipments, ask.what, or: NoSuchShipment)
+      use <- refuse(unless: found.status == LabelRefused, with: NotRefused)
+      Ok([LabelRetried(order: ask.what), buy_label(ask.what, found)])
     },
     ensures: [],
   )
 }
 
-pub fn correct_address() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  AddressFix,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("address_is_complete", fn(payload: AddressFix) {
-        payload.address.name != ""
-        && payload.address.street != ""
-        && payload.address.city != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, AddressFix),
-    ) {
-      let AddressFix(order:, address:) = ctx.payload
-      use found <- shipment_of(ctx.data, order)
+pub fn correct_address() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [address_is_complete()],
+    events: fn(data: Data, ask: Ask(Caller, AddressFix), _step) {
+      let AddressFix(order:, address:) = ask.what
+      use found <- table.lookup(data.shipments, order, or: NoSuchShipment)
       case found.status {
-        shipping.LabelRefused | shipping.Labelled | shipping.Packed ->
-          Ok([state.AddressCorrected(order:, address:)])
-        shipping.Labelling -> Error(NotLabelled)
+        LabelRefused | Labelled | Packed ->
+          Ok([
+            AddressCorrected(order:, address:),
+            buy_label(order, Shipment(..found, address:)),
+          ])
+        Labelling -> Error(NotLabelled)
         _ -> Error(AlreadyDispatched)
       }
     },
@@ -329,46 +130,37 @@ pub fn correct_address() -> tazuna.Command(
   )
 }
 
-pub fn set_rate() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  NewRate,
-  tazuna.Never,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("fee_is_0_to_the_most_a_fee_can_be", fn(payload: NewRate) {
-        payload.fee >= 0 && payload.fee <= state.max_fee
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, NewRate),
+fn address_is_complete() -> Rule(fn(AddressFix) -> Bool) {
+  tazuna.rule(fn(new: AddressFix) { is_complete(new.address) })
+}
+
+pub fn set_rate() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [fee_is_0_to_the_most_a_fee_can_be()],
+    events: fn(_data: Data, ask: Ask(Caller, NewRate), _step) -> Result(
+      List(Event),
+      Refusal,
     ) {
-      Ok([state.RateChanged(method: ctx.payload.method, fee: ctx.payload.fee)])
+      Ok([RateChanged(method: ask.what.method, fee: ask.what.fee)])
     },
     ensures: [],
   )
 }
 
-pub fn reship_lost() -> tazuna.Command(
-  shipping.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- shipment_of(ctx.data, ctx.payload)
-      use <- tazuna.require(found.status == shipping.Lost, or: NotLost)
-      use <- tazuna.require(!found.reshipped, or: AlreadyReshipped)
-      Ok([state.ShipmentReshipped(order: ctx.payload)])
+fn fee_is_0_to_the_most_a_fee_can_be() -> Rule(fn(NewRate) -> Bool) {
+  tazuna.rule(fn(new: NewRate) { new.fee >= 0 && new.fee <= max_fee })
+}
+
+pub fn reship_lost() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.shipments, ask.what, or: NoSuchShipment)
+      use <- refuse(unless: found.status == Lost, with: NotLost)
+      use <- refuse(unless: !found.reshipped, with: AlreadyReshipped)
+      Ok([ShipmentReshipped(order: ask.what), buy_label(ask.what, found)])
     },
     ensures: [],
   )

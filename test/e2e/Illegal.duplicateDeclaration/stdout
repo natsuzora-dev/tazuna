@@ -1,1 +1,0 @@
-{"call":"externalCommand","col":7,"declaredBy":"mail","file":"src/m.gleam","kind":"Illegal.duplicateDeclaration","line":59,"name":"send"}

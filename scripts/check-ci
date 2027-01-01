@@ -1,25 +1,13 @@
 #!/bin/sh
+# What CI checks besides scripts/check on the same machine: what only a change to the launcher, to how z3 is run, or to
+# an order in the engine can break.
+# Usage: scripts/check-ci, after scripts/check
 set -eu
 cd "$(dirname "$0")/.."
 engine=$PWD/lean/.lake/build/bin/tazuna-engine
-out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
-# The samples job's runs of explore, by the scripts CI runs. Each builds its spec with Gleam itself, whose typer refuses
-# some programs the engine's converter reads, such as a rule lambda whose parameter only its list's type fixes. The
-# shop's implementation, which needs npm and a browser, and the platforms job's explore of the shop bench, which takes
-# minutes, run in CI alone; the bench's spec is still typed here.
-TAZUNA_ENGINE=$engine scripts/check-todo-sample "$out/todo"
-TAZUNA_ENGINE=$engine scripts/check-shop-sample "$out/shop"
-test/spec-package "$out/bench" >/dev/null
-cp -R test/bench/shop/src "$out/bench/"
-(cd "$out/bench" && gleam build >/dev/null)
 # A user with only Gleam and Erlang gets the pinned engine and the same lines.
 test/fetch/check "$engine"
 # A run that is stopped leaves no process.
 test/stopped/check "$engine" "$PWD/gleam/build/dev"
-# A line depends on the spec, model, engine and Z3 build alone, and --only only picks lines (pillar 1).
-test/determinism/check "$engine" "$PWD/gleam/build/dev"
-# The same of 0.10.0.
-next=$PWD/lean/.lake/build/bin/next-engine
-next/fetch/check "$next"
-next/stopped/check "$next" "$PWD/next/gleam/build/dev"
+# What is said of a spec depends on neither its text's order nor what ran before.
+test/determinism/check "$engine"

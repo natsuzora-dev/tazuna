@@ -1,523 +1,273 @@
-import Tazuna.Ir.Literal
-import Tazuna.Smt.Term
+import Tazuna.Smt.Script
+
+/-! A script as text, in SMT-LIB.
+
+`read` says what a text of commands says, and `text` gives a script's text only where `read` gives
+that very script back. So nothing of the writing is trusted: not an operator's name, not an escape,
+not the number of a datatype, a function or a definition. What is trusted is that the solver reads
+the text as `read` does, and `read` is short. -/
 
 namespace Tazuna.Smt
 
-open Tazuna.Ir.Literal (decimalDigits digitChar hexValue)
+open Gleam (Str)
+
+namespace Text
+
+/-! ## Reading -/
 
 inductive Token where
-  | lp
-  | rp
-  | sym (s : String)
-  | num (n : Nat)
-  | str (s : String)
-  /-- A string literal with an escape of a code point that is no Unicode scalar value, a surrogate: SMT-LIB's strings
-  hold one, and no Lean string does. -/
-  | nonScalar
-deriving DecidableEq, Repr
+  | opens | closes
+  | word (w : String)
+  | txt (s : Str)
 
 inductive SExp where
-  | sym (s : String)
-  | num (n : Nat)
-  | str (s : String)
+  | word (w : String)
+  | txt (s : Str)
   | list (xs : List SExp)
-deriving Inhabited
 
-def isDigit (c : Char) : Bool := '0' ≤ c && c ≤ '9'
+def digit? (c : Char) : Option Nat :=
+  if c.isDigit then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c ∧ c ≤ 'f' then some (c.toNat - 'a'.toNat + 10) else none
 
-def isSymChar (c : Char) : Bool := c.isAlphanum || "~!@$%^&*_-+=<>.?/".toList.contains c
+/-- What a quoted text stands for: a character is itself or `\\u{h}`, of one to five digits. The first
+argument is the escape one is in: its number so far, and how many digits it has. -/
+def unescape : Option (Nat × Nat) → List Char → Option (List Char)
+  | none, [] => some []
+  | some _, [] => none
+  | none, '\\' :: 'u' :: '{' :: cs => unescape (some (0, 0)) cs
+  | none, c :: cs => if c = '\\' then none else (unescape none cs).map (c :: ·)
+  | some (n, k), '}' :: cs =>
+      if 0 < k ∧ n.isValidChar then (unescape none cs).map (.ofNat n :: ·) else none
+  | some (n, k), c :: cs => match digit? c with
+      | some d => if k < 5 then unescape (some (16 * n + d, k + 1)) cs else none
+      | none => none
 
-def isSpace (c : Char) : Bool := c = ' ' || c = '\n' || c = '\t' || c = '\r'
+/-- Where in a text one stands: in a word, whose letters so far are these from the last; in a quoted
+text; or past its closing quote, which a second quote may not follow. -/
+inductive At where
+  | word (w : List Char)
+  | quoted (s : List Char)
+  | closed
 
-def hexChar (d : Nat) : Char := Char.ofNat (if d < 10 then 48 + d else 87 + d)
+def inWord (c : Char) : Bool := c.isAlphanum || "_-+*/<=>.".contains c
 
-def hex5 (n : Nat) : List Char := [n / 65536 % 16, n / 4096 % 16, n / 256 % 16, n / 16 % 16, n % 16].map hexChar
+def endWord (w : List Char) (acc : List Token) : List Token :=
+  if w.isEmpty then acc else .word (.ofList w.reverse) :: acc
 
-def escape (c : Char) : List Char :=
-  if c = '"' then ['"', '"']
-  else if 32 ≤ c.toNat ∧ c.toNat ≤ 126 ∧ c ≠ '\\' then [c]
-  else ['\\', 'u', '{'] ++ hex5 c.toNat ++ ['}']
+/-- The tokens of a text, from the last, after these. -/
+def tokens : At → List Token → List Char → Option (List Token)
+  | .word w, acc, [] => some (endWord w acc)
+  | .word w, acc, c :: cs =>
+      if inWord c then tokens (.word (c :: w)) acc cs
+      else
+        let acc := endWord w acc
+        match c with
+        | '(' => tokens (.word []) (.opens :: acc) cs
+        | ')' => tokens (.word []) (.closes :: acc) cs
+        | '"' => tokens (.quoted []) acc cs
+        | ' ' | '\n' => tokens (.word []) acc cs
+        | _ => none
+  | .quoted _, _, [] => none
+  | .quoted s, acc, '"' :: cs => match (unescape none s.reverse).bind (Str.of? ∘ .ofList) with
+      | some s => tokens .closed (.txt s :: acc) cs
+      | none => none
+  | .quoted s, acc, c :: cs => tokens (.quoted (c :: s)) acc cs
+  | .closed, acc, [] => some acc
+  | .closed, acc, c :: cs => match c with
+      | ')' => tokens (.word []) (.closes :: acc) cs
+      | ' ' | '\n' => tokens (.word []) acc cs
+      | _ => none
 
-def Token.chars : Token → List Char
-  | .lp => ['(']
-  | .rp => [')']
-  | .sym s => s.toList
-  | .num n => (decimalDigits n).map digitChar
-  | .str s => '"' :: s.toList.flatMap escape ++ ['"']
-  | .nonScalar => []
+/-- The expressions of these tokens, read from the last. `xs` is what the innermost parenthesis holds
+so far, `outer` what those around it do. -/
+def parse : List SExp → List (List SExp) → List Token → Option (List SExp)
+  | xs, [], [] => some xs
+  | _, _ :: _, [] => none
+  | xs, outer, .word w :: ts => parse (.word w :: xs) outer ts
+  | xs, outer, .txt s :: ts => parse (.txt s :: xs) outer ts
+  | xs, outer, .closes :: ts => parse [] (xs :: outer) ts
+  | xs, ys :: outer, .opens :: ts => parse (.list xs :: ys) outer ts
+  | _, [], .opens :: _ => none
 
-mutual
-def SExp.tokens : SExp → List Token
-  | .sym s => [.sym s]
-  | .num n => [.num n]
-  | .str s => [.str s]
-  | .list xs => .lp :: SExp.tokensList xs ++ [.rp]
-def SExp.tokensList : List SExp → List Token
-  | [] => []
-  | x :: xs => SExp.tokens x ++ SExp.tokensList xs
+def nat? (cs : List Char) : Option Nat :=
+  if !cs.isEmpty && cs.all Char.isDigit then
+    some (cs.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0) else none
+
+/-- The number of a name that starts with this letter. -/
+def named? (c : Char) (w : String) : Option Nat := match w.toList with
+  | d :: ds => if c = d then nat? ds else none
+  | [] => none
+
+/-- The numbers of a name of several, `c3_0`: constructor 0 of datatype 3. -/
+def parts? (c : Char) (w : String) : Option (List Nat) := match w.toList with
+  | d :: ds => if c = d then (ds.splitOn '_').mapM nat? else none
+  | [] => none
+
+def srt? (dts : Array Alts) : SExp → Option Srt
+  | .word "Int" => some .int
+  | .word "Bool" => some .bool
+  | .word "String" => some .str
+  | .word w => (named? 'D' w).bind (dts[·]?) |>.map .dt
+  | _ => none
+
+def arg? : SExp → Option Arg
+  | .word "true" => some (.bool true)
+  | .word "false" => some (.bool false)
+  | .txt s => some (.txt s)
+  | .list [.word "-", .word w] => (nat? w.toList).map fun n => .int (-n)
+  | .word w => match nat? w.toList with
+      | some n => some (.int n)
+      | none => (named? 's' w).map .name
+  | _ => none
+
+/-- The operators that have one name whatever they are given. -/
+def operators : List (String × SOp Alts) :=
+  [("+", .add), ("-", .sub), ("*", .mul), ("div", .div), ("mod", .mod), ("<=", .le), ("<", .lt),
+    ("=", .eq), ("and", .and), ("or", .or), ("not", .not), ("=>", .imp), ("ite", .ite),
+    ("str.len", .strLen), ("str.++", .strApp)]
+
+/-- An operator or a function, given these. -/
+def applied? (dts : Array Alts) (as : List Arg) : SExp → Option Body
+  | .word w => match operators.lookup w, named? 'f' w, parts? 'c' w, parts? 'g' w with
+      | some o, _, _, _ => some (.app o as)
+      | _, some f, _, _ => some (.call f as)
+      | _, _, some [d, k], _ => dts[d]?.map fun cs => .app (.mk cs k) as
+      | _, _, _, some [d, k, j] => dts[d]?.map fun cs => .app (.fld cs k j) as
+      | _, _, _, _ => none
+  | .list [.word "_", .word "is", .word w] => match parts? 'c' w with
+      | some [d, k] => dts[d]?.map fun cs => .app (.tst cs k) as
+      | _ => none
+  | _ => none
+
+/-- What a name stands for: what is applied, or alone what takes nothing. -/
+def body? (dts : Array Alts) : SExp → Option Body
+  | .list (f :: x :: xs) => do applied? dts (← (x :: xs).mapM arg?) f
+  | .word w => applied? dts [] (.word w)
+  | _ => none
+
+/-- The fields of a constructor, each a selector of its own number and its sort. -/
+def fields? (dts : Array Alts) (d k : Nat) : Nat → List SExp → Option Srts
+  | _, [] => some .nil
+  | j, .list [.word g, s] :: xs =>
+      if parts? 'g' g = some [d, k, j] then do return .cons (← srt? dts s) (← fields? dts d k (j + 1) xs)
+      else none
+  | _, _ :: _ => none
+
+def alts? (dts : Array Alts) (d : Nat) : Nat → List SExp → Option Alts
+  | k, .list (.word c :: fs) :: xs =>
+      if parts? 'c' c = some [d, k] then do
+        let fs ← fields? dts d k 0 fs
+        if xs.isEmpty then return .one fs else return .more fs (← alts? dts d (k + 1) xs)
+      else none
+  | _, _ => none
+
+/-- One command, and the datatypes declared after it. -/
+def command? (dts : Array Alts) : SExp → Option (Command × Array Alts)
+  | .list [.word "declare-datatype", .word d, .list cs] =>
+      if named? 'D' d = some dts.size then
+        (alts? dts dts.size 0 cs).map fun cs => (.datatype cs, dts.push cs) else none
+  | .list [.word "declare-fun", .word f, .list dom, cod] => do
+      return (.function (← named? 'f' f) (← dom.mapM (srt? dts)) (← srt? dts cod), dts)
+  | .list [.word "declare-const", .word n, s] => do
+      return (.const (← named? 's' n) (← srt? dts s), dts)
+  | .list [.word "define-fun", .word n, .list [], s, b] => do
+      return (.define (← named? 's' n) (← srt? dts s) (← body? dts b), dts)
+  | .list [.word "assert", a] => (arg? a).map fun a => (.assert a, dts)
+  | _ => none
+
+/-- The commands from here to the question, from the last, after these. -/
+def commands (dts : Array Alts) (acc : List Command) : List SExp → Option (List Command)
+  | [.list [.word "check-sat"]] => some acc
+  | x :: xs => match command? dts x with
+      | some (c, dts) => commands dts (c :: acc) xs
+      | none => none
+  | [] => none
+
+/-- **What a text says.** -/
+def read (t : String) : Option (List Command) :=
+  match (tokens (.word []) [] t.toList).bind (parse [] []) with
+  | some (.list [.word "set-logic", .word "ALL"] :: xs) => (commands #[] [] xs).map .reverse
+  | _ => none
+
+/-! ## Writing -/
+
+def group (xs : List String) : String := s!"({" ".intercalate xs})"
+
+def hex (n : Nat) : String := .ofList (Nat.toDigits 16 n)
+
+def quote (s : Str) : String :=
+  "\"" ++ String.join (s.1.toList.map fun c =>
+    if c.isAlphanum || c = ' ' then c.toString else s!"\\u\{{hex c.toNat}}") ++ "\""
+
+def writeArg : Arg → String
+  | .int n => if n < 0 then group ["-", toString n.natAbs] else toString n
+  | .bool b => toString b
+  | .txt s => quote s
+  | .name n => s!"s{n}"
+
+section
+
+variable (number : Std.HashMap Alts Nat)
+
+/-- The number of a datatype. One that is not declared has none, and then `read` finds none. -/
+def dtOf (cs : Alts) : String := match number[cs]? with
+  | some d => toString d
+  | none => "?"
+
+def writeSrt : Srt → String
+  | .int => "Int"
+  | .bool => "Bool"
+  | .str => "String"
+  | .dt cs => "D" ++ dtOf number cs
+
+def writeOp : SOp Alts → String
+  | .mk cs k => s!"c{dtOf number cs}_{k}"
+  | .fld cs k j => s!"g{dtOf number cs}_{k}_{j}"
+  | .tst cs k => s!"(_ is c{dtOf number cs}_{k})"
+  | o => match operators.find? (·.2 == o) with
+      | some (w, _) => w
+      | none => "?"
+
+def writeBody : Body → String
+  | .app o [] => writeOp number o
+  | .app o as => group (writeOp number o :: as.map writeArg)
+  | .call f [] => s!"f{f}"
+  | .call f as => group (s!"f{f}" :: as.map writeArg)
+
+def writeAlts (d : Nat) (cs : Alts) : String :=
+  group <| cs.toList.zipIdx.map fun (fs, k) =>
+    group (s!"c{d}_{k}" :: fs.toList.zipIdx.map fun (s, j) => group [s!"g{d}_{k}_{j}", writeSrt number s])
+
+def writeCommand : Command → String
+  | .datatype cs => group ["declare-datatype", s!"D{number.size}", writeAlts number number.size cs]
+  | .function f dom cod =>
+      group ["declare-fun", s!"f{f}", group (dom.map (writeSrt number)), writeSrt number cod]
+  | .const n s => group ["declare-const", s!"s{n}", writeSrt number s]
+  | .define n s b => group ["define-fun", s!"s{n}", "()", writeSrt number s, writeBody number b]
+  | .assert a => group ["assert", writeArg a]
+
 end
 
-mutual
-def SExp.layout : SExp → List Char
-  | .sym s => (Token.sym s).chars
-  | .num n => (Token.num n).chars
-  | .str s => (Token.str s).chars
-  | .list xs => '(' :: SExp.layoutList xs ++ [')']
-def SExp.layoutList : List SExp → List Char
-  | [] => []
-  | x :: xs => SExp.layout x ++ SExp.layoutRest xs
-def SExp.layoutRest : List SExp → List Char
-  | [] => []
-  | x :: xs => ' ' :: SExp.layout x ++ SExp.layoutRest xs
-end
+def write (cs : List Command) : String :=
+  let lines := cs.foldl (init := ((#["(set-logic ALL)"], ∅) : Array String × Std.HashMap Alts Nat))
+    fun (out, number) c => (out.push (writeCommand number c), match c with
+      | .datatype cs => number.insert cs number.size
+      | _ => number)
+  "\n".intercalate (lines.1.push "(check-sat)\n").toList
 
-mutual
-def SExp.write (acc : String) : SExp → String
-  | .sym s => acc ++ s
-  | .num n => acc ++ String.ofList (Token.num n).chars
-  | .str s => acc ++ String.ofList (Token.str s).chars
-  | .list xs => (SExp.writeList (acc.push '(') xs).push ')'
-def SExp.writeList (acc : String) : List SExp → String
-  | [] => acc
-  | x :: xs => SExp.writeRest (SExp.write acc x) xs
-def SExp.writeRest (acc : String) : List SExp → String
-  | [] => acc
-  | x :: xs => SExp.writeRest (SExp.write (acc.push ' ') x) xs
-end
+end Text
 
-def SExp.print (e : SExp) : String := SExp.write "" e
+/-- **The text of a script.** None where it would not be read as the script, as where a name in it is
+of no sort. -/
+def text (cs : List Command) : Option String :=
+  let t := Text.write cs
+  if Text.read t = some cs then some t else none
 
-mutual
-theorem SExp.write_eq (acc : String) : (e : SExp) → SExp.write acc e = acc ++ String.ofList e.layout
-  | .sym s => by simp [SExp.write, SExp.layout, Token.chars]
-  | .num n => by simp [SExp.write, SExp.layout]
-  | .str s => by simp only [SExp.write, SExp.layout]
-  | .list xs => by
-    rw [SExp.write, SExp.writeList_eq]
-    simp [SExp.layout, String.push_eq_append, String.ofList_append, String.append_assoc, String.ofList_cons]
-theorem SExp.writeList_eq (acc : String) : (xs : List SExp) →
-    SExp.writeList acc xs = acc ++ String.ofList (SExp.layoutList xs)
-  | [] => by simp [SExp.writeList, SExp.layoutList]
-  | x :: xs => by
-    rw [SExp.writeList, SExp.writeRest_eq, SExp.write_eq, SExp.layoutList, String.ofList_append, String.append_assoc]
-theorem SExp.writeRest_eq (acc : String) : (xs : List SExp) →
-    SExp.writeRest acc xs = acc ++ String.ofList (SExp.layoutRest xs)
-  | [] => by simp [SExp.writeRest, SExp.layoutRest]
-  | x :: xs => by
-    rw [SExp.writeRest, SExp.writeRest_eq, SExp.write_eq, SExp.layoutRest]
-    simp [String.push_eq_append, String.ofList_append, String.append_assoc, String.ofList_cons]
-end
-
-theorem SExp.print_eq_layout (e : SExp) : e.print = String.ofList e.layout := by
-  simp [SExp.print, SExp.write_eq]
-
-
-/-- A backslash that starts no `\u{...}` escape stands for
-itself, as SMT-LIB 2.6 says, so `raw` keeps what an escape in progress has read. -/
-inductive EscapeState where
-  | plain
-  | backslash
-  | u
-  | hex (value count : Nat) (raw : List Char)
-deriving DecidableEq
-
-def plainStep (c : Char) : EscapeState × List Char := if c = '\\' then (.backslash, []) else (.plain, [c])
-
-/-- The next state and the characters read, or none at an escape of a code point that is no Unicode scalar value. -/
-def decStep : EscapeState → Char → Option (EscapeState × List Char)
-  | .plain, c => some (plainStep c)
-  | .backslash, c => some (if c = 'u' then (.u, []) else let (st, out) := plainStep c; (st, '\\' :: out))
-  | .u, c => some (if c = '{' then (.hex 0 0 [], []) else let (st, out) := plainStep c; (st, ['\\', 'u'] ++ out))
-  | .hex v k raw, c =>
-    let unread := let (st, out) := plainStep c; (st, ['\\', 'u', '{'] ++ raw ++ out)
-    if c = '}' then (if 0 < k then (if v.isValidChar then some (.plain, [Char.ofNat v]) else none) else some unread)
-    else match hexValue c with
-      | some d => some (if k < 5 then (.hex (v * 16 + d) (k + 1) (raw ++ [c]), []) else unread)
-      | none => some unread
-
-def decodeFrom : EscapeState → List Char → Option (List Char)
-  | .plain, [] => some []
-  | .backslash, [] => some ['\\']
-  | .u, [] => some ['\\', 'u']
-  | .hex _ _ raw, [] => some (['\\', 'u', '{'] ++ raw)
-  | st, c :: cs => do
-    let (st', out) ← decStep st c
-    pure (out ++ (← decodeFrom st' cs))
-
-inductive Lex where
-  | idle
-  | sym (acc : List Char)
-  | num (n : Nat)
-  | str (acc : List Char)
-  | quote (acc : List Char)
-deriving DecidableEq
-
-def idleStep (c : Char) : Option (Lex × List Token) :=
-  if isSpace c then some (.idle, [])
-  else if c = '(' then some (.idle, [.lp])
-  else if c = ')' then some (.idle, [.rp])
-  else if c = '"' then some (.str [], [])
-  else if isDigit c then some (.num (c.toNat - 48), [])
-  else if isSymChar c then some (.sym [c], [])
-  else none
-
-def strToken (acc : List Char) : Token :=
-  match decodeFrom .plain acc with
-  | some cs => .str (String.ofList cs)
-  | none => .nonScalar
-
-def lexStep : Lex → Char → Option (Lex × List Token)
-  | .idle, c => idleStep c
-  | .sym acc, c =>
-    if isSymChar c then some (.sym (acc ++ [c]), [])
-    else (idleStep c).map fun (st, ts) => (st, .sym (String.ofList acc) :: ts)
-  | .num n, c =>
-    if isDigit c then some (.num (n * 10 + (c.toNat - 48)), [])
-    else (idleStep c).map fun (st, ts) => (st, .num n :: ts)
-  | .str acc, c => if c = '"' then some (.quote acc, []) else some (.str (acc ++ [c]), [])
-  | .quote acc, c =>
-    if c = '"' then some (.str (acc ++ ['"']), [])
-    else (idleStep c).map fun (st, ts) => (st, strToken acc :: ts)
-
-def lexFrom : Lex → List Char → Option (List Token)
-  | .idle, [] => some []
-  | .sym acc, [] => some [.sym (String.ofList acc)]
-  | .num n, [] => some [.num n]
-  | .str _, [] => none
-  | .quote acc, [] => some [strToken acc]
-  | st, c :: cs => do
-    let (st', ts) ← lexStep st c
-    let rest ← lexFrom st' cs
-    pure (ts ++ rest)
-
-def lex (s : String) : Option (List Token) := lexFrom .idle s.toList
-
-mutual
-def parseExp : Nat → List Token → Option (SExp × List Token)
-  | 0, _ => none
-  | _ + 1, .sym s :: r => some (.sym s, r)
-  | _ + 1, .num n :: r => some (.num n, r)
-  | _ + 1, .str s :: r => some (.str s, r)
-  | n + 1, .lp :: r => (parseItems n r).map fun (xs, r) => (.list xs, r)
-  | _ + 1, _ => none
-def parseItems : Nat → List Token → Option (List SExp × List Token)
-  | 0, _ => none
-  | _ + 1, .rp :: r => some ([], r)
-  | n + 1, ts => do
-    let (x, r) ← parseExp n ts
-    let (xs, r) ← parseItems n r
-    pure (x :: xs, r)
-end
-
-def SExp.take (ts : List Token) : Option (SExp × List Token) := parseExp (ts.length + 1) ts
-
-def SExp.parse (text : String) : Option SExp := do
-  let (e, rest) ← SExp.take (← lex text)
-  if rest.isEmpty then some e else none
-
-def Token.wf : Token → Prop
-  | .sym s => ∃ c cs, s.toList = c :: cs ∧ isDigit c = false ∧ isSymChar c = true ∧ ∀ x ∈ cs, isSymChar x = true
-  | .str s => ∀ c ∈ s.toList, c.toNat ≤ maxChar
-  | .nonScalar => False
-  | _ => True
-
-theorem hexChar_facts : ∀ d : Fin 16, hexValue (hexChar d) = some d.val ∧ hexChar d ≠ '}' ∧ hexChar d ≠ '"' := by
-  decide
-
-theorem hexValue_hexChar (d : Nat) (h : d < 16) : hexValue (hexChar d) = some d := (hexChar_facts ⟨d, h⟩).1
-
-theorem hexChar_ne_brace (d : Nat) (h : d < 16) : hexChar d ≠ '}' := (hexChar_facts ⟨d, h⟩).2.1
-
-theorem hexChar_ne_quote (d : Nat) (h : d < 16) : hexChar d ≠ '"' := (hexChar_facts ⟨d, h⟩).2.2
-
-def unquoted (c : Char) : List Char := if c = '"' then ['"'] else escape c
-
-theorem decodeFrom_hex (v k : Nat) (raw : List Char) (ds : List Nat) (hds : ∀ d ∈ ds, d < 16)
-    (hk : k + ds.length ≤ 5) (r : List Char) :
-    decodeFrom (.hex v k raw) (ds.map hexChar ++ r) =
-      decodeFrom (.hex (ds.foldl (fun a d => a * 16 + d) v) (k + ds.length) (raw ++ ds.map hexChar)) r := by
-  induction ds generalizing v k raw with
-  | nil => simp
-  | cons d ds ih =>
-    have hd := hds d (by simp)
-    have hk5 : k < 5 := by simp at hk; omega
-    simp only [List.map_cons, List.cons_append, decodeFrom, decStep, hexChar_ne_brace d hd, ite_false,
-      hexValue_hexChar d hd, hk5, ite_true, Option.bind_eq_bind, Option.bind_some, List.nil_append, List.foldl_cons]
-    rw [ih (v * 16 + d) (k + 1) _ (fun x hx => hds x (by simp [hx])) (by simp at hk; omega)]
-    have : k + 1 + ds.length = k + (ds.length + 1) := by omega
-    rw [this]
-    simp
-
-theorem decodeFrom_cons {st st' : EscapeState} {c : Char} {out : List Char} (cs : List Char)
-    (h : decStep st c = some (st', out)) : decodeFrom st (c :: cs) = (decodeFrom st' cs).map (out ++ ·) := by
-  cases st <;> simp only [decodeFrom, h, Option.bind_eq_bind, Option.bind_some] <;> cases decodeFrom st' cs <;> rfl
-
-theorem decode_unquoted (c : Char) (hc : c.toNat ≤ maxChar) (r : List Char) :
-    decodeFrom .plain (unquoted c ++ r) = (decodeFrom .plain r).map (c :: ·) := by
-  unfold unquoted escape
-  by_cases hq : c = '"'
-  · subst hq; exact decodeFrom_cons (st' := .plain) (out := ['"']) r (by decide)
-  simp only [hq, ite_false]
-  by_cases hp : 32 ≤ c.toNat ∧ c.toNat ≤ 126 ∧ c ≠ '\\'
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hp), List.singleton_append,
-      decodeFrom_cons (st' := .plain) (out := [c]) r (by simp [decStep, plainStep, hp.2.2])]
-    rfl
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false hp)]
-    have hlt : ∀ d ∈ [c.toNat / 65536 % 16, c.toNat / 4096 % 16, c.toNat / 256 % 16, c.toNat / 16 % 16, c.toNat % 16],
-        d < 16 := by intro d hd; simp at hd; omega
-    have hv : ((((0 * 16 + c.toNat / 65536 % 16) * 16 + c.toNat / 4096 % 16) * 16 + c.toNat / 256 % 16) * 16 +
-        c.toNat / 16 % 16) * 16 + c.toNat % 16 = c.toNat := by unfold maxChar at hc; omega
-    simp only [List.cons_append, List.nil_append, List.append_assoc]
-    rw [decodeFrom_cons _ (by rfl), decodeFrom_cons _ (by rfl), decodeFrom_cons _ (by rfl), hex5,
-      decodeFrom_hex 0 0 [] _ hlt (by simp)]
-    simp only [List.foldl_cons, List.foldl_nil, List.length_cons, List.length_nil, hv]
-    rw [decodeFrom_cons (st' := .plain) (out := [c]) r
-      (by simp [decStep, show c.toNat.isValidChar from c.valid])]
-    cases decodeFrom .plain r <;> simp
-
-theorem decode_unquoteds (cs : List Char) (hcs : ∀ c ∈ cs, c.toNat ≤ maxChar) :
-    decodeFrom .plain (cs.flatMap unquoted) = some cs := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    rw [List.flatMap_cons, decode_unquoted c (hcs c (by simp)), ih (fun x hx => hcs x (by simp [hx]))]
-    rfl
-
-theorem escape_no_quote (c : Char) (hq : c ≠ '"') : '"' ∉ escape c := by
-  unfold escape
-  simp only [hq, ite_false]
-  split
-  · simp; exact fun h => hq h.symm
-  · simp only [hex5, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false]
-    have h16 : ∀ n : Nat, n % 16 < 16 := fun n => Nat.mod_lt _ (by decide)
-    intro h
-    rcases h with h | h | h | h | h | h | h | h | h
-    all_goals first
-      | exact absurd h (by decide)
-      | exact hexChar_ne_quote _ (h16 _) h.symm
-
-theorem lex_str_plain (ds acc tail : List Char) (hd : '"' ∉ ds) :
-    lexFrom (.str acc) (ds ++ tail) = lexFrom (.str (acc ++ ds)) tail := by
-  induction ds generalizing acc with
-  | nil => simp
-  | cons d ds ihd =>
-    have hd' : d ≠ '"' := fun e => hd (e ▸ by simp)
-    simp only [List.cons_append, lexFrom, lexStep, hd', ite_false, Option.bind_eq_bind, Option.bind_some]
-    rw [ihd (acc ++ [d]) (fun h => hd (by simp [h]))]
-    simp
-
-theorem lex_str_body (acc cs : List Char) (r : List Char) :
-    lexFrom (.str acc) (cs.flatMap escape ++ r) = lexFrom (.str (acc ++ cs.flatMap unquoted)) r := by
-  induction cs generalizing acc with
-  | nil => simp
-  | cons c cs ih =>
-    rw [List.flatMap_cons, List.append_assoc]
-    by_cases hq : c = '"'
-    · subst hq
-      simp only [escape, ite_true, List.cons_append, List.nil_append, lexFrom, lexStep, ite_true,
-        Option.bind_eq_bind, Option.bind_some]
-      rw [ih]
-      simp [unquoted]
-    · rw [lex_str_plain (escape c) acc _ (escape_no_quote c hq), ih]
-      simp [unquoted, hq]
-
-theorem digitChar_facts : ∀ d : Fin 10, isDigit (digitChar d) = true ∧ (digitChar d).toNat - 48 = d.val := by
-  decide
-
-theorem idle_space : idleStep ' ' = some (.idle, []) := by decide
-theorem idle_lp : idleStep '(' = some (.idle, [.lp]) := by decide
-theorem idle_rp : idleStep ')' = some (.idle, [.rp]) := by decide
-theorem idle_quote : idleStep '"' = some (.str [], []) := by decide
-
-theorem idle_sym (c : Char) (hdig : isDigit c = false) (hsym : isSymChar c = true) :
-    idleStep c = some (.sym [c], []) := by
-  have hsp : isSpace c = false := by
-    cases hc : isSpace c
-    · rfl
-    · simp only [isSpace, Bool.or_eq_true, decide_eq_true_eq] at hc
-      rcases hc with ((h | h) | h) | h <;> subst h <;> exact absurd hsym (by decide)
-  have hl : c ≠ '(' := by intro e; subst e; exact absurd hsym (by decide)
-  have hr : c ≠ ')' := by intro e; subst e; exact absurd hsym (by decide)
-  have hq : c ≠ '"' := by intro e; subst e; exact absurd hsym (by decide)
-  simp [idleStep, hsp, hl, hr, hq, hdig, hsym]
-
-theorem idle_digit (d : Nat) (h : d < 10) : idleStep (digitChar d) = some (.num d, []) := by
-  have := (⟨d, h⟩ : Fin 10).isLt
-  have key : ∀ e : Fin 10, idleStep (digitChar e) = some (.num e.val, []) := by decide
-  exact key ⟨d, h⟩
-
-theorem lexFrom_cons {st st' : Lex} {c : Char} {ts : List Token} (cs : List Char) (h : lexStep st c = some (st', ts)) :
-    lexFrom st (c :: cs) = (lexFrom st' cs).map (ts ++ ·) := by
-  cases st <;> simp only [lexFrom, h, Option.bind_eq_bind, Option.bind_some] <;> cases lexFrom st' cs <;> rfl
-
-theorem lexFrom_idle {st' : Lex} {c : Char} {ts : List Token} (cs : List Char) (h : idleStep c = some (st', ts)) :
-    lexFrom .idle (c :: cs) = (lexFrom st' cs).map (ts ++ ·) := lexFrom_cons (st := .idle) cs h
-
-def Gap (rest : List Char) : Prop := ∀ c r, rest = c :: r → c = ' ' ∨ c = ')'
-
-theorem lex_pending (st : Lex) (tok : Token)
-    (hst : ∀ c, (c = ' ' ∨ c = ')') → lexStep st c = (idleStep c).map fun (s, ts) => (s, tok :: ts))
-    (hend : lexFrom st [] = some [tok]) (rest : List Char) (hg : Gap rest) :
-    lexFrom st rest = (lexFrom .idle rest).map (tok :: ·) := by
-  cases rest with
-  | nil => simp [hend, lexFrom]
-  | cons c r =>
-    rcases hg c r rfl with rfl | rfl
-    · rw [lexFrom_cons r (by rw [hst ' ' (.inl rfl), idle_space]; rfl), lexFrom_idle r idle_space]
-      cases lexFrom .idle r <;> rfl
-    · rw [lexFrom_cons r (by rw [hst ')' (.inr rfl), idle_rp]; rfl), lexFrom_idle r idle_rp]
-      cases lexFrom .idle r <;> rfl
-
-theorem lex_sym_chars (acc cs rest : List Char) (h : ∀ x ∈ cs, isSymChar x = true) :
-    lexFrom (.sym acc) (cs ++ rest) = lexFrom (.sym (acc ++ cs)) rest := by
-  induction cs generalizing acc with
-  | nil => simp
-  | cons c cs ih =>
-    rw [List.cons_append, lexFrom_cons (st' := .sym (acc ++ [c])) (ts := []) _ (by simp [lexStep, h c (by simp)]),
-      ih (acc ++ [c]) (fun x hx => h x (by simp [hx]))]
-    simp
-
-theorem lex_num_chars (acc : Nat) (ds : List Nat) (rest : List Char) (h : ∀ d ∈ ds, d < 10) :
-    lexFrom (.num acc) (ds.map digitChar ++ rest) = lexFrom (.num (ds.foldl (fun a d => a * 10 + d) acc)) rest := by
-  induction ds generalizing acc with
-  | nil => simp
-  | cons d ds ih =>
-    have hd := digitChar_facts ⟨d, h d (by simp)⟩
-    rw [List.map_cons, List.cons_append,
-      lexFrom_cons (st' := .num (acc * 10 + d)) (ts := []) _ (by simp [lexStep, hd.1, hd.2]),
-      ih _ (fun x hx => h x (by simp [hx]))]
-    simp
-
-theorem lex_atom (t : Token) (ht : t.wf) (hl : t ≠ .lp) (hr : t ≠ .rp) (rest : List Char) (hg : Gap rest) :
-    lexFrom .idle (t.chars ++ rest) = (lexFrom .idle rest).map (t :: ·) := by
-  cases t with
-  | lp => exact absurd rfl hl
-  | rp => exact absurd rfl hr
-  | nonScalar => exact ht.elim
-  | sym s =>
-    obtain ⟨c, cs, hs, hdig, hsym, hcs⟩ := ht
-    rw [Token.chars, hs, List.cons_append, lexFrom_idle _ (idle_sym c hdig hsym), lex_sym_chars [c] cs rest hcs,
-      lex_pending _ (.sym s) (fun x hx => by
-        rcases hx with rfl | rfl <;> simp [lexStep, isSymChar, ← hs, String.ofList_toList])
-        (by simp [lexFrom, ← hs, String.ofList_toList]) rest hg]
-    simp [Option.map_map, Function.comp_def]
-  | num n =>
-    have hlt := Tazuna.Ir.Literal.decimalDigits_lt n
-    have hfold := Tazuna.Ir.Literal.foldl_decimalDigits n
-    cases hds : decimalDigits n with
-    | nil => rw [Tazuna.Ir.Literal.decimalDigits] at hds; split at hds <;> simp at hds
-    | cons d ds =>
-      rw [hds] at hlt hfold
-      simp only [List.foldl_cons, Nat.zero_mul, Nat.zero_add] at hfold
-      rw [Token.chars, hds, List.map_cons, List.cons_append, lexFrom_idle _ (idle_digit d (hlt d (by simp))),
-        lex_num_chars d ds rest (fun x hx => hlt x (by simp [hx])), hfold,
-        lex_pending _ (.num n) (fun x hx => by rcases hx with rfl | rfl <;> simp [lexStep, isDigit])
-          (by simp [lexFrom]) rest hg]
-      simp [Option.map_map, Function.comp_def]
-  | str s =>
-    rw [Token.chars, List.append_assoc, List.cons_append, lexFrom_idle _ idle_quote, lex_str_body [] s.toList _,
-      List.singleton_append,
-      lexFrom_cons (st' := .quote ([] ++ s.toList.flatMap unquoted)) (ts := []) _ (by simp [lexStep]),
-      lex_pending _ (.str s) (fun x hx => by
-        rcases hx with rfl | rfl <;> simp [lexStep, strToken, decode_unquoteds s.toList ht, idle_space, idle_rp])
-        (by simp [lexFrom, strToken, decode_unquoteds s.toList ht]) rest hg]
-    simp [Option.map_map, Function.comp_def]
-
-theorem gap_layoutRest (xs : List SExp) (rest : List Char) (hg : Gap rest) : Gap (SExp.layoutRest xs ++ rest) := by
-  cases xs with
-  | nil => simpa [SExp.layoutRest] using hg
-  | cons y ys => intro c r e; simp only [SExp.layoutRest, List.cons_append, List.cons.injEq] at e; exact .inl e.1.symm
-
-mutual
-theorem lex_layout : (e : SExp) → (∀ t ∈ e.tokens, t.wf) → (rest : List Char) → Gap rest →
-    lexFrom .idle (e.layout ++ rest) = (lexFrom .idle rest).map (e.tokens ++ ·)
-  | .sym s, h, rest, hg => by
-    simpa [SExp.layout, SExp.tokens] using lex_atom (.sym s) (h _ (by simp [SExp.tokens])) nofun nofun rest hg
-  | .num n, h, rest, hg => by
-    simpa [SExp.layout, SExp.tokens] using lex_atom (.num n) (h _ (by simp [SExp.tokens])) nofun nofun rest hg
-  | .str s, h, rest, hg => by
-    simpa [SExp.layout, SExp.tokens] using lex_atom (.str s) (h _ (by simp [SExp.tokens])) nofun nofun rest hg
-  | .list xs, h, rest, hg => by
-    have hxs : ∀ t ∈ SExp.tokensList xs, t.wf := fun t ht => h t (by simp [SExp.tokens, ht])
-    rw [SExp.layout, List.append_assoc, List.cons_append, List.singleton_append, lexFrom_idle _ idle_lp,
-      lex_layoutList xs hxs (')' :: rest) (fun c r e => by cases e; exact .inr rfl), lexFrom_idle _ idle_rp]
-    simp [SExp.tokens, Option.map_map, Function.comp_def]
-theorem lex_layoutList : (xs : List SExp) → (∀ t ∈ SExp.tokensList xs, t.wf) → (rest : List Char) → Gap rest →
-    lexFrom .idle (SExp.layoutList xs ++ rest) = (lexFrom .idle rest).map (SExp.tokensList xs ++ ·)
-  | [], _, rest, _ => by simp [SExp.layoutList, SExp.tokensList]
-  | x :: xs, h, rest, hg => by
-    have hx : ∀ t ∈ x.tokens, t.wf := fun t ht => h t (by simp [SExp.tokensList, ht])
-    have hxs : ∀ t ∈ SExp.tokensList xs, t.wf := fun t ht => h t (by simp [SExp.tokensList, ht])
-    rw [SExp.layoutList, List.append_assoc, lex_layout x hx _ (gap_layoutRest xs rest hg),
-      lex_layoutRest xs hxs rest hg]
-    simp [SExp.tokensList, Option.map_map, Function.comp_def]
-theorem lex_layoutRest : (xs : List SExp) → (∀ t ∈ SExp.tokensList xs, t.wf) → (rest : List Char) → Gap rest →
-    lexFrom .idle (SExp.layoutRest xs ++ rest) = (lexFrom .idle rest).map (SExp.tokensList xs ++ ·)
-  | [], _, rest, _ => by simp [SExp.layoutRest, SExp.tokensList]
-  | x :: xs, h, rest, hg => by
-    have hx : ∀ t ∈ x.tokens, t.wf := fun t ht => h t (by simp [SExp.tokensList, ht])
-    have hxs : ∀ t ∈ SExp.tokensList xs, t.wf := fun t ht => h t (by simp [SExp.tokensList, ht])
-    rw [SExp.layoutRest, List.append_assoc, List.cons_append, lexFrom_idle _ idle_space,
-      lex_layout x hx _ (gap_layoutRest xs rest hg), lex_layoutRest xs hxs rest hg]
-    simp [SExp.tokensList, Option.map_map, Function.comp_def]
-end
-
-mutual
-theorem SExp.tokens_ne : (e : SExp) → ∃ t ts, e.tokens = t :: ts ∧ t ≠ .rp
-  | .sym _ => ⟨_, _, rfl, by simp⟩
-  | .num _ => ⟨_, _, rfl, by simp⟩
-  | .str _ => ⟨_, _, rfl, by simp⟩
-  | .list _ => ⟨_, _, rfl, by simp⟩
-end
-
-theorem SExp.tokens_length_pos (e : SExp) : 1 ≤ e.tokens.length := by
-  obtain ⟨t, ts, h, _⟩ := e.tokens_ne; rw [h]; simp
-
-theorem parseItems_cons (n : Nat) (t : Token) (ts : List Token) (h : t ≠ .rp) :
-    parseItems (n + 1) (t :: ts) = (do
-      let (x, r) ← parseExp n (t :: ts)
-      let (xs, r) ← parseItems n r
-      pure (x :: xs, r)) := by
-  cases t <;> first | exact absurd rfl h | rfl
-
-mutual
-theorem parseExp_tokens : (e : SExp) → (n : Nat) → e.tokens.length < n → (r : List Token) →
-    parseExp n (e.tokens ++ r) = some (e, r)
-  | .sym _, n + 1, _, _ => rfl
-  | .num _, n + 1, _, _ => rfl
-  | .str _, n + 1, _, _ => rfl
-  | .list xs, n + 1, h, r => by
-    simp only [SExp.tokens, List.length_cons, List.length_append] at h
-    simp only [SExp.tokens, List.cons_append, List.append_assoc, List.nil_append, parseExp]
-    rw [parseItems_tokens xs n (by omega) r]
-    rfl
-  | .sym _, 0, h, _ | .num _, 0, h, _ | .str _, 0, h, _ | .list _, 0, h, _ => by simp at h
-theorem parseItems_tokens : (xs : List SExp) → (n : Nat) → (SExp.tokensList xs).length + 1 < n →
-    (r : List Token) → parseItems n (SExp.tokensList xs ++ .rp :: r) = some (xs, r)
-  | [], n + 1, _, _ => rfl
-  | x :: xs, n + 1, h, r => by
-    have hpos := x.tokens_length_pos
-    simp only [SExp.tokensList, List.length_append] at h
-    obtain ⟨t, ts, ht, hne⟩ := x.tokens_ne
-    have hx := parseExp_tokens x n (by omega) (SExp.tokensList xs ++ .rp :: r)
-    have hxs := parseItems_tokens xs n (by omega) r
-    simp only [SExp.tokensList, List.append_assoc]
-    rw [ht] at hx ⊢
-    rw [List.cons_append, parseItems_cons n t _ hne, ← List.cons_append, hx]
-    simp only [Option.bind_eq_bind, Option.bind_some, hxs, Option.pure_def]
-  | [], 0, h, _ | _ :: _, 0, h, _ => by simp at h
-end
-
-def SExp.wf (e : SExp) : Prop := ∀ t ∈ e.tokens, t.wf
-
-theorem SExp.parse_print (e : SExp) (h : e.wf) : SExp.parse e.print = some e := by
-  have hl : lex e.print = some e.tokens := by
-    simpa [lex, SExp.print_eq_layout, lexFrom] using lex_layout e h [] (fun _ _ e => nomatch e)
-  simp only [SExp.parse, hl, Option.bind_eq_bind, Option.bind_some, SExp.take]
-  have := parseExp_tokens e (e.tokens.length + 1) (by omega) []
-  rw [List.append_nil] at this
-  rw [this]
-  rfl
+/-- **What is asked is the script**: nothing else is proved of the writing, and nothing need be. -/
+theorem read_text {cs : List Command} {t : String} (h : text cs = some t) : Text.read t = some cs := by
+  unfold text at h
+  dsimp only at h
+  split at h <;> cases h
+  assumption
 
 end Tazuna.Smt

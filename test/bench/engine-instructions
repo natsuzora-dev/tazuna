@@ -2,9 +2,10 @@
 # Fails (exit 1) when the engine retires more than 10% more or fewer instructions on a command of a bench spec than the
 # reference, so a commit that makes the engine slower fails even though wall time on a shared runner is too noisy to
 # show it. The counted run is the engine's own run of the command in the run directory test/bench/run left, whose run
-# through the launcher wrote the IR and filled the prove cache. The files that run wrote are deleted, since explore
-# would take its runs from them. The counted run starts no z3, so the count is the engine's work alone, and must print
-# what that run printed, so it is the same work. valgrind counts, as many CI runners have no counter of their own; it
+# through the launcher wrote the spec's program and kept each answer of z3. The files that run wrote are deleted, since
+# explore would take its runs from them. The counted run asks z3 nothing, so the count is the engine's work alone: for
+# prove, to make every question, where a part that is made twice instead of shared shows. It must print what that run
+# printed, so it is the same work. valgrind counts, as many CI runners have no counter of their own; it
 # takes about 30 times as long as the run. The reference <spec>/instructions.<command> is linux-x64's and the script runs
 # nowhere else: a commit that moves the count by more than 10% writes the count this script prints into the reference
 # and says why in its message, a speedup too, so the reference never drifts away from the engine it guards.
@@ -19,8 +20,8 @@ reference=$here/$1/instructions.$command
 shift 4
 [ "$(uname -sm)" = "Linux x86_64" ] ||
   { echo "engine-instructions: $reference counts linux-x64's instructions, and this is $(uname -sm)"; exit 3; }
-ir=$(find "$run/build/tazuna" -maxdepth 1 -name '*.ir*')
-[ -n "$ir" ] || { echo "engine-instructions: $run holds no IR, so test/bench/run did not run there"; exit 3; }
+program=$(find "$run/build/tazuna" -maxdepth 1 -name '*.json')
+[ -n "$program" ] || { echo "engine-instructions: $run holds no program, so test/bench/run did not run there"; exit 3; }
 cache=$run/build/tazuna/prove-cache
 answers() { find "$cache" -name '*.answer' 2>/dev/null | wc -l | tr -d ' '; }
 before=$(answers)
@@ -30,7 +31,7 @@ trap 'rm -rf "$work"' EXIT
 
 code=0
 (cd "$run" && valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null \
-  --log-file="$work/count" "$engine" --ir "$ir" "$command" m --model model "$@" >"$work/warm.jsonl" 2>"$work/err") || code=$?
+  --log-file="$work/count" "$engine" --program "$program" "$command" m "$@" >"$work/warm.jsonl" 2>"$work/err") || code=$?
 cat "$work/err" >&2
 count=$(sed -n 's/^==[0-9]*== I *refs: *//p' "$work/count" | tr -d ,)
 case $code in 3 | 4)

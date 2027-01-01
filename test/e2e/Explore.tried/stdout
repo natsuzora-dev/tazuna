@@ -1,2 +1,0 @@
-{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","turns":0,"values":{"dates":[-4,-3,-2,-1,0,1,2,3,4,20],"ints":[-4,-1,0,1,2,3,4,7],"outsideIds":3,"stringLengths":[],"strings":[]}}
-{"id":"counter/properties/deadline.acknowledged","kind":"Target.violated","service":"counter","steps":2,"target":{"deadline":"acknowledged","tag":"deadline","within":1},"trace":"examples/generated/counter/properties/deadline.acknowledged.jsonl"}

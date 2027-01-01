@@ -1,1 +1,0 @@
-{"col":15,"file":"src/m.gleam","kind":"Restricted.keptCapture","line":39,"message":"m.positive: the function kept here is the local function `$`, which Lean cannot keep as a constant: define it at the top level and pass it by name"}

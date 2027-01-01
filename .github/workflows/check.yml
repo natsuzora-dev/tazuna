@@ -24,40 +24,20 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: scripts/check
-      # The rest of scripts/check-ci, whose samples run in the samples job and whose bench spec builds in platforms.
-      - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
-      - run: test/stopped/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
-      - run: test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
-      - run: next/fetch/check "$PWD/lean/.lake/build/bin/next-engine"
-      - run: next/stopped/check "$PWD/lean/.lake/build/bin/next-engine" "$PWD/next/gleam/build/dev"
+      - run: scripts/check-ci
 
   samples:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/setup
-      - uses: ./.github/actions/lake-cache
-      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build)
-      - name: Run the README's getting started in a new project and compare the lines it quotes
-        run: scripts/check-get-started README.md "$RUNNER_TEMP"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "26"
           cache: npm
           cache-dependency-path: samples/shop/web/package-lock.json
-      # The samples are user documentation, not tests of tazuna: running them only catches a change to the DSL, to
-      # explore or to an output that leaves a README's spec, its examples/generated/ or the lines it quotes behind. They
-      # stay out of scripts/check so the commit hook does not pay for them; scripts/check-ci runs the same scripts.
-      - name: Check the todo sample, its examples and the lines its docs quote
-        run: scripts/check-todo-sample "$RUNNER_TEMP/todo"
-      - name: Check the shop sample still converts and its examples are current
-        run: scripts/check-shop-sample "$RUNNER_TEMP/shop"
-      # The shop's implementation is user documentation too: its replay and end-to-end traces must still pass verify
-      # against the spec, so a change to the trace format or to verify cannot leave the README's example behind.
-      - name: Check the shop sample's implementation against its spec
+      # The sample is user documentation, so its program must work as its README says.
+      - name: Check the shop sample's program
         working-directory: samples/shop/web
         run: |
           npm ci --ignore-scripts
@@ -66,8 +46,6 @@ jobs:
           npm test
           npx playwright install --with-deps chromium
           npm run e2e
-          npm run -s verify >"$RUNNER_TEMP/shop/verify.jsonl" || { cat "$RUNNER_TEMP/shop/verify.jsonl"; exit 1; }
-          npm run verify:e2e
           # Generated files the typecheck reads must be what their generators make now: e2e's vite build rewrote the
           # route tree, and db:generate writes a migration for any schema change.
           git diff --exit-code -- src/client/routeTree.gen.ts ||
@@ -75,8 +53,6 @@ jobs:
           npm run -s db:generate
           [ -z "$(git status --porcelain -- src/server)" ] ||
             { git status --porcelain -- src/server; echo "A schema changed without its migration. Run: npm run db:generate"; exit 1; }
-          ../../../scripts/check-breaks ../README.md web 1 "$RUNNER_TEMP/shop" npm run -s verify
-          ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   # A user resolves the package with any Gleam, OTP and dependencies in the ranges the README and gleam/gleam.toml
   # accept, so both ends of the ranges run the package's tests and the launcher's fetch. The other jobs run the floor
@@ -109,13 +85,14 @@ jobs:
       - name: Every dependency at the newest version gleam.toml accepts
         if: matrix.end == 'newest'
         run: cd gleam && gleam update
-      - run: (cd lean && lake build tazuna-engine kinds) && scripts/z3 && (cd gleam && gleam build && gleam test)
+      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build && gleam test)
       - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
-      - run: test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
+      - run: test/e2e/check "$PWD/lean/.lake/build/bin/tazuna-engine"
 
-  # Each platform a release ships gives its own answers on every push: every e2e golden, the launcher's fetch, and the
-  # shop bench's explore, which must match linux-x64's byte for byte. On a release tag, each keeps the engine and z3
-  # these checks ran, and the release workflow publishes those files and nothing it builds itself.
+  # Each platform a release ships gives its own answers on every push: every e2e case, the launcher's fetch, and what
+  # prove, explore and generate say of the shop bench, which must match linux-x64's byte for byte. On a release tag,
+  # each keeps the engine and z3 these checks ran, and the release workflow publishes those files and nothing it builds
+  # itself.
   platforms:
     strategy:
       fail-fast: false
@@ -139,13 +116,13 @@ jobs:
       run:
         shell: bash
     steps:
-      # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
+      # The expected outputs are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: setup
         uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
-      - run: (cd lean && lake build tazuna-engine kinds) && scripts/z3 && (cd gleam && gleam build)
+      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build)
       - name: The engine and z3 run on the floor the README states
         run: scripts/check-floor "${{ steps.setup.outputs.floor }}" "lean/.lake/build/bin/tazuna-engine$EXE" "lean/.lake/build/bin/z3$EXE"
       - name: The notices cover every library the engine links
@@ -154,7 +131,7 @@ jobs:
           engine="$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
           if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
           echo "ENGINE=$engine" >>"$GITHUB_ENV"
-      # check runs these two on linux-x64, except on a release tag, whose engine they must have run.
+      # check runs fetch and e2e on linux-x64, except on a release tag, whose engine they must have run.
       - name: The launcher fetches the engine
         if: matrix.platform != 'linux-x64' || startsWith(github.ref, 'refs/tags/v')
         run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
@@ -163,17 +140,19 @@ jobs:
         run: test/stopped/check "$ENGINE" "$PWD/gleam/build/dev"
       - name: Every e2e answer, byte for byte
         if: matrix.platform != 'linux-x64' || startsWith(github.ref, 'refs/tags/v')
-        run: test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
-      - name: The shop bench's explore
-        run: test/bench/explore-answers shop "$ENGINE" "$RUNNER_TEMP/shop" "$RUNNER_TEMP/answers"
-      - name: The engine's instructions on explore and generate, each within 10% of its reference
+        run: test/e2e/check "$ENGINE"
+      - name: What prove, explore and generate say of the shop bench
+        run: test/bench/answers "$ENGINE" "$RUNNER_TEMP/shop" "$RUNNER_TEMP/answers"
+      - name: The engine's instructions on each command, each within 10% of its reference
         if: matrix.platform == 'linux-x64'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq valgrind >/dev/null
-          test/bench/engine-instructions shop "$ENGINE" "$RUNNER_TEMP/shop" explore --jobs 4
-          test/bench/run large-shop "$ENGINE" "$RUNNER_TEMP/large-shop" generate
-          test/bench/engine-instructions large-shop "$ENGINE" "$RUNNER_TEMP/large-shop" generate
+          test/bench/engine-instructions shop "$ENGINE" "$RUNNER_TEMP/shop" prove --jobs 1
+          test/bench/engine-instructions shop "$ENGINE" "$RUNNER_TEMP/shop" explore --model model
+          test/bench/engine-instructions shop "$ENGINE" "$RUNNER_TEMP/shop" generate --model model
+          test/bench/run large-shop "$ENGINE" "$RUNNER_TEMP/large-shop" generate --model model
+          test/bench/engine-instructions large-shop "$ENGINE" "$RUNNER_TEMP/large-shop" generate --model model
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: answers-${{ matrix.platform }}
@@ -201,7 +180,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/answers
           pattern: answers-*
-      - name: Every platform's shop bench explore, byte for byte with linux-x64
+      - name: Every platform's answers, byte for byte with linux-x64's
         run: |
           for p in $(scripts/toolchain platforms); do
             [ "$p" != linux-x64 ] || continue

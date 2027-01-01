@@ -1,120 +1,75 @@
 #!/bin/sh
+# All that is checked before each commit, in this order: the repository, the package and the engine as they are built,
+# what the engine says where no theorem does, and what the real commands say. scripts/check-ci has the rest.
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
+bin=$PWD/lean/.lake/build/bin
+engine=$bin/tazuna-engine
+out=$PWD/gleam/build/check
+fail() { echo "$*"; exit 1; }
 
 # A tag can be moved to other code after review; a commit cannot. The release runs these actions with write access.
 unpinned=$(grep -rn 'uses: [^.]' .github | grep -v -E '@[0-9a-f]{40}( |$)' || true)
-[ -z "$unpinned" ] || { echo "Pin each action by its commit, not a tag: $unpinned"; exit 1; }
+[ -z "$unpinned" ] || fail "Pin each action by its commit, not a tag: $unpinned"
 scripts/check-toolchain
+scripts/check-release
+scripts/check-doc-names
+scripts/layers
+# gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks
+# break in Windows checkouts.
+cmp -s LICENSE gleam/LICENCE || fail "gleam/LICENCE differs from LICENSE. Run: cp LICENSE gleam/LICENCE"
+
 # Every Gleam source the repository holds is formatted: specs are what users copy. Tracked files only, since a spec
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')
-(cd gleam && gleam build --warnings-as-errors && gleam test && gleam run -m corpus_ir)
-(cd next/gleam && gleam build --warnings-as-errors && gleam test)
-scripts/layers
-(cd lean && lake build --wfail && lake exe gen-dsl ..)
+(cd gleam && gleam build --warnings-as-errors && gleam test)
+(cd lean && lake build --wfail)
+scripts/z3
 # Asked of the built checker, not its source, so a check that does not run (commented out, or under another root) fails.
-unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.toml); do
+for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lean/lakefile.toml); do
   checker=Trust.$root
   [ "$root" = Main ] && checker=Tazuna.Axioms
   printf 'import Tazuna.Trust\nimport %s\n#tazuna_writes_checked %s\n' "$checker" "$root" |
-    lake env lean --stdin >/dev/null 2>&1 || echo "$root ($checker)"
-done)
-[ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add #check_tazuna_writes <root> to the module named: $unchecked"; exit 1; }
-# The engine of 0.10.0 is a library, so no root of the loop above reaches it: its own check is asked the same way.
-printf 'import Tazuna.Trust\nimport Next.Axioms\n#tazuna_writes_checked Next.All\n' |
-  (cd lean && lake env lean --stdin) >/dev/null 2>&1 ||
-  { echo "Next/Axioms.lean does not check the trusted base of the engine of 0.10.0."; exit 1; }
-scripts/z3
-scripts/check-release
+    (cd lean && lake env lean --stdin) >/dev/null 2>&1 ||
+    fail "No module checks the trusted base of $root. Add #check_tazuna_writes $root to $checker."
+done
 
-# gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks
-# break in Windows checkouts.
-cmp -s LICENSE gleam/LICENCE || { echo "gleam/LICENCE differs from LICENSE. Run: cp LICENSE gleam/LICENCE"; exit 1; }
-
-lean/.lake/build/bin/tazuna-engine --ir gleam/build/corpus.ir.json check corpus/main ||
-  { echo "The engine did not load the converter corpus."; exit 1; }
-# Gleam has no formal semantics to prove Lean's meaning of it against, so the meaning corpus compares the two: each case's
-# value on BEAM (gleam run -m corpus_ir above) and in the engine.
-lean/.lake/build/bin/gleam-meaning gleam/build/meaning.ir.json corpus/meaning >gleam/build/meaning.engine.jsonl ||
-  { echo "The engine did not compute the meaning corpus."; exit 1; }
-diff gleam/build/meaning.beam.jsonl gleam/build/meaning.engine.jsonl ||
-  { echo "Lean's meaning of a case in gleam/dev/corpus/meaning.gleam differs from Gleam on Erlang (<: BEAM, >: engine)."; exit 1; }
-
-lean/.lake/build/bin/smt-check "$PWD/lean/.lake/build/bin/z3" "$PWD/gleam/build/steps.ir.json" || { echo "The solver check failed."; exit 1; }
-
-# What the engine of 0.10.0 reads of Gleam is not proved to mean what Gleam means either: Erlang and the engine run the
-# functions of next/gleam/dev/corpus, and each planted wrong translation has to give something else.
-(cd next/gleam && gleam run -m meaning && cd build/meaning && gleam run >../meaning.gleam.txt)
-lean/.lake/build/bin/next-check next/gleam/build/meaning.jsonl values >next/gleam/build/meaning.lean.txt
-diff next/gleam/build/meaning.gleam.txt next/gleam/build/meaning.lean.txt ||
-  { echo "A function of next/gleam/dev/corpus means something else in Lean than in Gleam (<: Gleam, >: Lean)."; exit 1; }
-lean/.lake/build/bin/next-check next/gleam/build/meaning.wrong.jsonl unlike=next/gleam/build/meaning.gleam.txt |
-  diff next/gleam/build/meaning.wrong.txt - ||
-  { echo "The comparison with Gleam does not see a planted wrong translation (<: planted, >: seen)."; exit 1; }
-
+rm -rf "$out"
+mkdir "$out"
 # What the documents and the launcher have of the engine's tables is as the engine has it.
-tables=lean/.lake/build/bin/next-tables
-$tables launcher | gleam format --stdin | diff next/gleam/src/tazuna/internal/agreed.gleam - ||
-  { echo "Run: lean/.lake/build/bin/next-tables launcher | gleam format --stdin >next/gleam/src/tazuna/internal/agreed.gleam"; exit 1; }
-for table in kinds trace; do
-  $tables $table | diff next/tables/$table.md - ||
-    { echo "Run: lean/.lake/build/bin/next-tables $table >next/tables/$table.md"; exit 1; }
+"$bin/tables" launcher | gleam format --stdin | diff gleam/src/tazuna/internal/agreed.gleam - ||
+  fail "Run: lean/.lake/build/bin/tables launcher | gleam format --stdin >gleam/src/tazuna/internal/agreed.gleam"
+for table in kinds trace commands; do
+  "$bin/tables" $table | diff docs/tables/$table.md - || fail "Run: lean/.lake/build/bin/tables $table >docs/tables/$table.md"
 done
 
-# What the real commands say. Each kind of line has an example: of each mistake that a spec may have, of right traces
-# and each kind of wrong one, and of each command as a user runs it.
-next=$PWD/lean/.lake/build/bin/next-engine
-(cd next/wrong && gleam build)
-for what in wrong traces; do
-  next/checked "$next" $what >next/gleam/build/$what.jsonl
-  diff next/$what/expected.jsonl next/gleam/build/$what.jsonl ||
-    { echo "What is said of next/$what changed (<: expected.jsonl, >: now)."; exit 1; }
-done
-next/e2e/check "$next"
+# What the engine reads of Gleam is not proved to mean what Gleam means: Erlang and the engine run the functions of
+# gleam/dev/corpus, and each planted wrong translation has to give something else.
+(cd gleam && gleam run -m meaning && cd build/meaning && gleam run >"$out/meaning.gleam.txt")
+"$bin/engine-check" gleam gleam/build/meaning.jsonl values | diff "$out/meaning.gleam.txt" - ||
+  fail "A function of gleam/dev/corpus means something else in Lean than in Gleam (<: Gleam, >: Lean)."
+"$bin/engine-check" gleam gleam/build/meaning.wrong.jsonl unlike="$out/meaning.gleam.txt" |
+  diff gleam/build/meaning.wrong.txt - ||
+  fail "The comparison with Gleam does not see a planted wrong translation (<: planted, >: seen)."
+"$bin/engine-check" solver || fail "z3 does not mean what the engine does, or the engine believes what is no answer."
 
-# The bench specs are specs. Whether their rules hold takes too long to ask here: next/bench/run.
-bench=$(mktemp -d)
-for spec in shop large-shop; do
-  next/bench/run "$spec" "$next" "$bench/$spec" check >/dev/null ||
-    { cat "$bench/$spec/check.jsonl"; echo "next/bench/$spec is no spec."; exit 1; }
-done
-rm -rf "$bench"
-unshown=$(sed -n 's/^| `\([A-Za-z]*\.[A-Za-z]*\)` | [0-9] .*/\1/p' next/tables/kinds.md | while read -r kind; do
-  grep -q -F "{\"kind\":\"$kind\"" next/wrong/expected.jsonl next/traces/expected.jsonl next/e2e/*/stdout || echo "$kind"
-done)
-[ -z "$unshown" ] || { echo "No example has a line of these kinds: $unshown"; exit 1; }
-
-# Long traces that each sample plays, recorded by the spec itself, pass.
-# shellcheck disable=SC2046 # one word for each spec
-(cd next/gleam && gleam run -m read -- build/verify.jsonl $(cd test && printf '%s/spec\n' specs/*))
-for played in next/traces/played/*.jsonl; do
-  lean/.lake/build/bin/next-verify next/gleam/build/verify.jsonl long=1000 "specs/$(basename "$played" .jsonl)/spec" "$played"
-done >next/gleam/build/played.txt
-diff next/traces/played/expected.txt next/gleam/build/played.txt ||
-  { echo "What is said of a long trace changed (<: expected.txt, >: now)."; exit 1; }
-
-# The engine of 0.10.0 asks z3 about its sample services, right and with each mistake. How many z3 it starts
-# changes no word of what it says.
-(cd next/gleam && gleam run -m tries -- build/tries.jsonl && gleam run -m tries -- kept build/kept.jsonl)
-prove=$PWD/lean/.lake/build/bin/next-prove
-"$prove" texts=next/gleam/build/tries.jsonl jobs=4 >next/gleam/build/prove.4.txt 2>/dev/null || {
-  grep -E '^[a-z0-9]|^  NOT' next/gleam/build/prove.4.txt
-  echo "The engine of 0.10.0 did not answer its sample questions as foreseen."
-  exit 1
+# The questions about the sample services, right and with each mistake. How many z3 there are changes no word.
+(cd gleam && gleam run -m tries -- build/tries.jsonl && gleam run -m tries -- kept build/kept.jsonl &&
+  gleam run -m tries -- deep build/deep.jsonl)
+prove() { "$bin/engine-check" prove "$@" 2>/dev/null; }
+prove texts=gleam/build/tries.jsonl jobs=4 >"$out/prove.txt" || {
+  grep -E '^[a-z0-9]|^  NOT' "$out/prove.txt"
+  fail "The engine did not answer its sample questions as foreseen."
 }
-for jobs in 1 3; do
-  "$prove" texts=next/gleam/build/tries.jsonl charge: jobs="$jobs" 2>/dev/null
-done >next/gleam/build/prove.txt
-"$prove" texts=next/gleam/build/tries.jsonl charge: jobs=4 >next/gleam/build/prove.once.txt 2>/dev/null
-cat next/gleam/build/prove.once.txt next/gleam/build/prove.once.txt | cmp - next/gleam/build/prove.txt ||
-  { echo "The number of z3 changes what the engine of 0.10.0 says."; exit 1; }
+for jobs in 1 3 4; do prove texts=gleam/build/tries.jsonl charge: jobs=$jobs >"$out/prove.$jobs.txt"; done
+cmp "$out/prove.1.txt" "$out/prove.4.txt" && cmp "$out/prove.3.txt" "$out/prove.4.txt" ||
+  fail "The number of z3 changes what the engine says."
 
 # Answers that it keeps. An edit asks only what it changes. A file that is cut off, that is of another question, or
 # that says of an open one that it is proved, counts as none. (One that says that the engine gave up is believed, since
 # it proves nothing.)
-kept=$("$prove" texts=next/gleam/build/kept.jsonl kept: 2>/dev/null | sed 's/ questions, / /; s/, [0-9]* known//')
+kept=$(prove texts=gleam/build/kept.jsonl kept: | sed 's/ questions, / /; s/, [0-9]* known//')
 [ "$kept" = "kept: at first: 65 28 asked
 kept: a comment: 65 0 asked
 kept: a function moved: 65 0 asked
@@ -123,16 +78,15 @@ kept: a function renamed: 65 0 asked
 kept: another amount: 65 2 asked
 30 questions asked, 0 specs not as foreseen" ] || {
   echo "$kept"
-  echo "An edit of a spec asks other questions than those that it changes."
-  exit 1
+  fail "An edit of a spec asks other questions than those that it changes."
 }
-(cd next/gleam/build && rm -rf kept && mkdir kept && cd kept && again() {
-  "$prove" texts=../tries.jsonl keep no-premises asks 2>/dev/null | sed 's/ [0-9]* asked, [0-9]* known//; s/^\([0-9]*\) questions asked, .*/\1/'
+(mkdir "$out/kept" && cd "$out/kept" && again() {
+  prove texts=../../tries.jsonl keep no-premises asks | sed 's/ [0-9]* asked, [0-9]* known//; s/^\([0-9]*\) questions asked, .*/\1/'
 }
   again >new.txt
   files=$(find build/tazuna/prove-cache -name '*.answer' | LC_ALL=C sort)
   again >kept.txt
-  [ "$(tail -1 kept.txt)" = 0 ] || { echo "Kept answers were asked again."; exit 1; }
+  [ "$(tail -1 kept.txt)" = 0 ] || fail "Kept answers were asked again."
   for wrong in cut foreign proved refused; do
     last=$(echo "$files" | tail -1)
     before=$(cat "$last")
@@ -148,37 +102,44 @@ kept: another amount: 65 2 asked
       mv "$file.new" "$file"
     done
     again >"$wrong.txt"
-    [ "$(tail -1 new.txt)" = "$(tail -1 "$wrong.txt")" ] && cmp new.txt "$wrong.txt" || {
-      echo "Kept answers that are $wrong change what the engine of 0.10.0 says."
-      exit 1
-    }
+    [ "$(tail -1 new.txt)" = "$(tail -1 "$wrong.txt")" ] && cmp new.txt "$wrong.txt" ||
+      fail "Kept answers that are $wrong change what the engine says."
   done
   sed '$d' new.txt >new.said && sed '$d' kept.txt | cmp new.said -)
 
-# Its runs: for each planted mistake that a run can show, one is found, also where it sits many steps deep; none is
+# The runs: for each planted mistake that a run can show, one is found, also where it sits many steps deep; none is
 # claimed for a right spec; and `verify` says the same of each.
-(cd next/gleam && gleam run -m tries -- deep build/deep.jsonl)
-cat next/gleam/build/deep.jsonl next/gleam/build/tries.jsonl >next/gleam/build/explore.jsonl
-explore=lean/.lake/build/bin/next-explore
-said=$($explore next/gleam/build/explore.jsonl check quick 2>/dev/null) || {
-  echo "$said" | grep -B1 '^  \|^NO'
-  echo "The runs that the engine of 0.10.0 found are not those foreseen in next/gleam/dev/tries.gleam."
-  exit 1
+cat gleam/build/deep.jsonl gleam/build/tries.jsonl >"$out/explore.jsonl"
+"$bin/engine-check" explore "$out/explore.jsonl" check quick >"$out/explore.txt" 2>/dev/null || {
+  grep -B1 '^  \|^NO' "$out/explore.txt"
+  fail "The runs that were found are not those foreseen in gleam/dev/tries.gleam."
 }
+# Long traces that each sample plays, recorded by the spec itself, pass.
+# shellcheck disable=SC2046 # one word for each spec
+(cd gleam && gleam run -m read -- build/verify.jsonl $(cd test && printf '%s/spec\n' specs/*))
+for played in test/traces/played/*.jsonl; do
+  "$bin/engine-check" verify gleam/build/verify.jsonl long=1000 "specs/$(basename "$played" .jsonl)/spec" "$played"
+done | diff test/traces/played/expected.txt - || fail "What is said of a long trace changed (<: expected.txt, >: now)."
 
-# A term built twice instead of shared grows the scripts without failing a proof, so the sizes have a
-# budget. Raise a budget only with the cause of the growth in the commit message.
-sizes=$(lean/.lake/build/bin/smt-check --sizes gleam/build/steps.ir.json lean/sizes-budget.txt) || {
-  echo "$sizes" | grep '^smt-check:'
-  echo "The step scripts grew past lean/sizes-budget.txt."
-  exit 1
-}
+# What the real commands say. Each kind of line has an example: of each mistake that a spec may have, of right traces
+# and each kind of wrong one, and of each command as a user runs it.
+(cd test/wrong && gleam build)
+for what in wrong traces; do
+  test/checked "$engine" $what | diff test/$what/expected.jsonl - ||
+    fail "What is said of test/$what changed (<: expected.jsonl, >: now)."
+done
+test/e2e/check "$engine"
+unshown=$(sed -n 's/^| `\([A-Za-z]*\.[A-Za-z]*\)` | [0-9] .*/\1/p' docs/tables/kinds.md | while read -r kind; do
+  grep -q -F "{\"kind\":\"$kind\"" test/wrong/expected.jsonl test/traces/expected.jsonl test/e2e/*/stdout || echo "$kind"
+done)
+[ -z "$unshown" ] || fail "No example has a line of these kinds: $unshown"
+# The bench specs are specs. Whether their rules hold takes too long to ask here: test/bench/run.
+bench=$(mktemp -d)
+trap 'rm -rf "$bench"' EXIT
+for spec in shop large-shop; do
+  test/bench/run "$spec" "$engine" "$bench/$spec" check >/dev/null ||
+    { cat "$bench/$spec/check.jsonl"; fail "test/bench/$spec is no spec."; }
+done
 
 test/compile-fail/check
-
-# The lines the launcher prints itself do not pass Lean's proved printer, so gleam test writes one of each kind.
-lean/.lake/build/bin/kinds --launcher gleam/build/launcher.jsonl
-test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
-
-scripts/check-doc-names "$PWD/lean/.lake/build/bin/tazuna-engine"
 test/scripts/check

@@ -1,0 +1,9 @@
+{"kind":"Rule.holds","rule":"todo.always.no_title_is_empty"}
+{"kind":"Rule.holds","rule":"todo.always.an_added_task_waits_or_is_settled"}
+{"kind":"Rule.holds","rule":"todo.ensures.add.the_new_task_is_open"}
+{"kind":"Rule.holds","rule":"todo.ensures.complete.the_task_is_gone"}
+{"kind":"Rule.holds","rule":"todo.own_deadlines.an_added_task_is_reminded_or_done_in_time"}
+{"kind":"Rule.holds","rule":"todo.late_by.remind"}
+{"kind":"Rule.holds","rule":"todo.time_goes_on"}
+{"kind":"Explore.tried","service":"todo","model":"small","newRuns":16,"steps":320,"seen":["todo.on_command.add.Ok","todo.on_command.complete.Ok","todo.on_command.complete.Error.NoSuchTask","todo.events.Added","todo.events.Completed","todo.events.Reminded","todo.messages.mails.Mail","todo.on_timer.remind","todo.met.an_added_task_is_reminded_or_done_in_time"],"notSeen":[]}
+{"kind":"Generate.written","service":"todo","model":"small","seed":1,"directory":"examples/generated_runs/todo","runs":50,"inputs":2000,"notTaken":["todo.on_command.complete.invalid"]}

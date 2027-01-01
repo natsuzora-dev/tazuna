@@ -1,7 +1,0 @@
-check m --bogus
-verify m traces --model a
-prove m --model a --model a
-prove m --model
-explore m
-prove --jobs 2
-prove m --model model --jobs 0

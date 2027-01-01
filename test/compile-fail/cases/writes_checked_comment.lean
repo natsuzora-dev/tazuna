@@ -2,8 +2,8 @@
 import Tazuna.Trust
 
 /-
-#check_tazuna_writes Kinds
+#check_tazuna_writes Main
 -/
 
--- refused no module this one imports passes #check_tazuna_writes Kinds
-#tazuna_writes_checked Kinds
+-- refused no module this one imports passes #check_tazuna_writes Main
+#tazuna_writes_checked Main

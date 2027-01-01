@@ -1,5 +1,0 @@
-{"format":1,"service":"counter"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Added":{"amount":1}}}
-{"advance":86400001,"in":"clock"}

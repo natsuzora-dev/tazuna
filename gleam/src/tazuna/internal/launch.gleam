@@ -1,18 +1,22 @@
+//// `gleam run -m tazuna -- <command>`: builds the project, reads the spec's
+//// modules and hands them to the engine, whose lines it passes on. It knows no
+//// word of the language that specs are written in: what a command line and a
+//// spec mean, the engine says.
+
 import gleam/bit_array
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/result
+import gleam/string
 import simplifile
-import tazuna/internal/convert
+import tazuna/internal/agreed.{type Line}
+import tazuna/internal/digest
 import tazuna/internal/dir
 import tazuna/internal/engine
-import tazuna/internal/ir
-import tazuna/internal/kind
-import tazuna/internal/launcher_line.{type Line}
-import tazuna/internal/protocol
-import tazuna/internal/spec_source.{type Finding, type Source, Source}
+import tazuna/internal/project
+import tazuna/internal/syntax
 
 pub fn main() -> Nil {
   exit_on_sigterm()
@@ -21,171 +25,160 @@ pub fn main() -> Nil {
 }
 
 fn run(args: List(String)) -> Int {
-  case engine.version() {
-    Error(message) -> system(message)
-    Ok(version) ->
-      case guard(fn() { engine.locate(version) }) {
-        Error(reason) -> launcher_crash(reason)
-        Ok(Error(message)) -> system(message)
-        Ok(Ok(path)) ->
-          case engine.root(path, args) {
-            Error(message) -> system(message)
-            Ok(Some(root)) -> check(path, args, root)
-            Ok(None) -> run_engine(path, args)
-          }
-      }
+  case guard(fn() { engine.find(args) }) {
+    Error(crash) -> crashed(crash)
+    Ok(Error(message)) -> print([agreed.system(message)])
+    Ok(Ok(engine.Engine(path, None))) -> start(path, args)
+    Ok(Ok(engine.Engine(path, Some(root)))) -> on_spec(path, args, root)
   }
 }
 
-fn check(engine: String, args: List(String), root: String) -> Int {
+/// What a crash of the launcher itself is told as.
+fn crashed(reason: String) -> Int {
+  print([agreed.internal("the launcher crashed: " <> reason)])
+}
+
+fn on_spec(engine: String, args: List(String), root: String) -> Int {
+  let find = project.find(["src"])
   let path = "src/" <> root <> ".gleam"
-  case simplifile.is_file(path) {
-    // Gleam owns Gleam's rules, so the converter reads only a package that
-    // builds; on a failure, Gleam's errors are the report.
-    Ok(True) ->
+  case simplifile.is_file(path), simplifile.is_file("gleam.toml") {
+    _, Ok(False) | _, Error(_) ->
+      print([
+        agreed.arguments(
+          "There is no gleam.toml here. Run tazuna in the directory of the Gleam project with the spec.",
+        ),
+      ])
+    Ok(True), _ ->
+      // Whether it is Gleam at all, Gleam says best.
       case gleam_build() {
-        Ok(0) -> convert_and_run(engine, args, root)
-        Ok(_) -> print(launcher_line.build(kind.Failed))
-        Error(message) -> system("could not run gleam build: " <> message)
+        Error(message) ->
+          print([agreed.system("could not run gleam build: " <> message)])
+        Ok(0) ->
+          case guard(fn() { syntax.read(find, root) }) {
+            Error(crash) -> crashed(crash)
+            Ok(Error(findings)) -> print(list.map(findings, finding))
+            Ok(Ok(program)) -> hand_over(engine, args, root, program)
+          }
+        Ok(_) -> print([agreed.build_failed()])
       }
-    _ -> usage(kind.Arguments, "There is no root module " <> path <> ".")
+    _, _ ->
+      print([
+        agreed.arguments(
+          "There is no module `"
+          <> root
+          <> "`: "
+          <> path
+          <> " is not there. Name the module with the function `spec`, without `src/` and `.gleam`.",
+        ),
+      ])
   }
 }
 
-fn convert_and_run(engine: String, args: List(String), root: String) -> Int {
-  case
-    guard(fn() {
-      convert.convert(source, root)
-      |> result.map(convert.ir_text)
-    })
-  {
-    Error(reason) -> engine_bug("the converter crashed: " <> reason)
-    Ok(Error(findings)) -> {
-      let lines = list.map(findings, finding_line)
-      list.each(lines, fn(l) { io.println(launcher_line.text(l)) })
-      kind.exit_code(list.map(lines, launcher_line.kind))
+fn hand_over(
+  engine: String,
+  args: List(String),
+  root: String,
+  program: String,
+) -> Int {
+  let names = program_file(root)
+  let bits = bit_array.from_string(program)
+  case dir.write(dir.Build, names, bits, executable: False) {
+    Error(message) -> print([agreed.system(message)])
+    Ok(Nil) ->
+      start(engine, [
+        agreed.program_flag,
+        dir.path(dir.Build, names),
+        agreed.watch_flag,
+        ..args
+      ])
+  }
+}
+
+/// The names, below `Build`, of the program of the spec in this module: made
+/// of a digest, so they are of one length however long the module's name is.
+pub fn program_file(root: String) -> List(String) {
+  [
+    string.slice(
+      digest.sha256(bit_array.from_string(root)),
+      0,
+      agreed.digest_length,
+    )
+    <> agreed.program_suffix,
+  ]
+}
+
+/// A module that the parser does not read, though Gleam built it.
+fn finding(f: syntax.Finding) -> Line {
+  case f {
+    syntax.Unread(path, at) -> {
+      let #(line, column) =
+        simplifile.read(path)
+        |> result.map(place(_, at))
+        |> result.unwrap(#(1, 1))
+      agreed.unread_syntax(
+        path,
+        line,
+        column,
+        "tazuna's parser does not read this code, though Gleam does. Write it in another way, as older Gleam takes it.",
+      )
     }
-    Ok(Ok(text)) -> {
-      let names = dir.ir(root)
-      case
-        dir.write(
-          dir.Build,
-          names,
-          bit_array.from_string(text),
-          executable: False,
-        )
-      {
-        Ok(Nil) ->
-          run_engine(engine, [
-            protocol.ir_flag,
-            dir.path(dir.Build, names),
-            protocol.watch_flag,
-            ..args
-          ])
-        Error(message) -> system(message)
-      }
-    }
+    syntax.Misread(path) ->
+      agreed.internal(
+        "tazuna read " <> path <> " as something else than it says",
+      )
   }
 }
 
-fn source(module: String) -> Result(Source, Nil) {
-  let path = "src/" <> module <> ".gleam"
-  simplifile.read(path)
-  |> result.map(Source(module, path, _))
-  |> result.replace_error(Nil)
+/// The line and the character in it where this byte is, both from 1 on.
+pub fn place(text: String, byte: Int) -> #(Int, Int) {
+  let before =
+    bit_array.from_string(text)
+    |> bit_array.slice(0, byte)
+    |> result.try(bit_array.to_string)
+    |> result.unwrap("")
+  let lines = string.split(before, "\n")
+  let last = result.unwrap(list.last(lines), "")
+  #(list.length(lines), list.length(string.to_utf_codepoints(last)) + 1)
 }
 
-fn run_engine(path: String, args: List(String)) -> Int {
-  case guard(fn() { spawn(path, args) }) {
-    Error(reason) -> launcher_crash(reason)
-    Ok(Error(message)) -> system("could not run " <> path <> ": " <> message)
-    Ok(Ok(ended)) -> engine_exit(ended)
-  }
-}
-
-fn launcher_crash(reason: String) -> Int {
-  engine_bug(
-    "the launcher crashed while fetching or running the engine: " <> reason,
-  )
-}
-
-/// `unfinished`: the engine stopped in the middle of a line, which the
-/// launcher sent to standard error.
+/// `unfinished`: the engine stopped in the middle of a line, which went to the
+/// standard error output.
 type Ended {
   Ended(status: Int, lines: Int, unfinished: Bool)
 }
 
-/// The engine's exit status where it printed only whole lines, at least one,
-/// and exited with a code some kind gives. Otherwise it crashed or was killed, such as
-/// by an abort (134) or a segmentation fault (139), and one `Internal.error`
-/// line says so, so a run still prints only lines and exits by the worst.
-fn engine_exit(ended: Ended) -> Int {
-  let Ended(status, lines, unfinished) = ended
-  let status_text = "exit status " <> int.to_string(status)
-  case unfinished, lines, list.contains(protocol.exit_codes, status) {
-    False, n, True if n > 0 -> status
-    True, _, _ ->
-      engine_bug(
-        "the engine stopped in the middle of a line, with "
-        <> status_text
-        <> "; the unfinished line is on standard error",
-      )
-    False, 0, _ ->
-      engine_bug(
-        "the engine stopped with " <> status_text <> " and printed no line",
-      )
-    False, _, _ ->
-      engine_bug(
-        "the engine stopped with "
-        <> status_text
-        <> ", which no kind of line exits with",
-      )
+fn start(path: String, args: List(String)) -> Int {
+  case guard(fn() { spawn(path, args) }) {
+    Error(crash) -> crashed(crash)
+    Ok(Error(message)) ->
+      print([agreed.system("could not run " <> path <> ": " <> message)])
+    Ok(Ok(Ended(status, lines, unfinished))) ->
+      case
+        !unfinished && lines > 0 && list.contains(agreed.exit_codes, status)
+      {
+        True -> status
+        // It was killed, or it crashed.
+        False ->
+          print([
+            agreed.internal(
+              "the engine stopped "
+              <> case unfinished, lines {
+                True, _ -> "in the middle of a line"
+                False, 0 -> "before it printed a line"
+                False, _ -> "before it was done"
+              }
+              <> ", with exit status "
+              <> int.to_string(status),
+            ),
+          ])
+      }
   }
 }
 
-fn print(line: Line) -> Int {
-  io.println(launcher_line.text(line))
-  kind.exit_code([launcher_line.kind(line)])
-}
-
-fn usage(k: kind.Usage, message: String) -> Int {
-  print(launcher_line.usage(k, message))
-}
-
-fn system(message: String) -> Int {
-  print(launcher_line.system(kind.SystemError, message))
-}
-
-fn engine_bug(message: String) -> Int {
-  print(launcher_line.internal(kind.InternalError, message))
-}
-
-pub fn finding_line(f: Finding) -> Line {
-  case f.kind {
-    spec_source.Refused(r, at) ->
-      launcher_line.restricted(r, f.file, at.line, at.col, f.message)
-    spec_source.ConverterBug(at) ->
-      launcher_line.internal(
-        kind.InternalError,
-        placed_message(f.file, at, f.message),
-      )
-  }
-}
-
-/// A message that starts with the spec place it is about, as the engine
-/// writes one.
-fn placed_message(file: String, at: Option(ir.At), message: String) -> String {
-  case at {
-    Some(at) ->
-      file
-      <> ":"
-      <> int.to_string(at.line)
-      <> ":"
-      <> int.to_string(at.col)
-      <> ": "
-      <> message
-    None -> file <> ":" <> message
-  }
+fn print(lines: List(Line)) -> Int {
+  list.each(lines, fn(l) { io.println(agreed.text(l)) })
+  // Of the lines that the launcher prints together, the worst is the highest.
+  list.fold(lines, 0, fn(worst, l) { int.max(worst, agreed.exit(l)) })
 }
 
 @external(erlang, "tazuna_launch_ffi", "exit_on_sigterm")

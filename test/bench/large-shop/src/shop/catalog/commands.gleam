@@ -1,13 +1,17 @@
-//// The catalog's commands, with the inputs they take and the rejections
-//// they give. Only staff edit the catalog.
+//// The catalog's commands, with what they are asked and why they refuse.
+//// Only staff edit the catalog.
 
-import shop/caller
-import shop/catalog
-import shop/catalog/state
-import tazuna
+import shop/catalog/state.{
+  type Data, type Event, type Product, type TaxClass, Archived, CategoryCreated,
+  CategoryHidden, Listed, PriceSet, ProductCreated, ProductHidden, ProductMoved,
+  ProductRenamed, ProductRetired, ProductShown, TaxClassSet, Unlisted, WeightSet,
+  max_weight_grams,
+}
+import shop/shared.{type Caller, Staff, Warehouse, refuse}
+import tazuna.{type Ask, type Change, type Input, type Rule, type Step}
 import tazuna/table
 
-pub type Rejection {
+pub type Refusal {
   ProductExists
   NoSuchProduct
   ProductIsArchived
@@ -25,7 +29,7 @@ pub type NewProduct {
     name: String,
     category: String,
     price: Int,
-    tax_class: catalog.TaxClass,
+    tax_class: TaxClass,
     weight_grams: Int,
   )
 }
@@ -39,7 +43,7 @@ pub type NewPrice {
 }
 
 pub type TaxClassChange {
-  TaxClassChange(sku: String, tax_class: catalog.TaxClass)
+  TaxClassChange(sku: String, tax_class: TaxClass)
 }
 
 pub type WeightChange {
@@ -54,347 +58,262 @@ pub type NewCategory {
   NewCategory(code: String, title: String)
 }
 
-pub fn create_product() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  NewProduct,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("sku_is_not_empty", fn(payload: NewProduct) {
-        payload.sku != ""
-      }),
-      tazuna.rule("name_is_not_empty", fn(payload: NewProduct) {
-        payload.name != ""
-      }),
-      tazuna.rule("price_is_positive", fn(payload: NewProduct) {
-        payload.price > 0
-      }),
-      tazuna.rule("weight_is_within_the_carrier_limit", fn(payload: NewProduct) {
-        payload.weight_grams >= 1
-        && payload.weight_grams <= state.max_weight_grams
-      }),
+fn is_a_weight(grams: Int) -> Bool {
+  grams >= 1 && grams <= max_weight_grams
+}
+
+pub fn create_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [
+      new_sku_is_not_empty(),
+      new_name_is_not_empty(),
+      new_price_is_positive(),
+      new_weight_is_within_the_carrier_limit(),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, NewProduct),
-    ) {
-      let p = ctx.payload
-      use <- tazuna.require(
-        table.get(ctx.data.products, p.sku) == Error(Nil),
-        or: ProductExists,
+    events: fn(data: Data, ask: Ask(Caller, NewProduct), step: Step) {
+      let NewProduct(sku:, name:, category:, price:, tax_class:, weight_grams:) =
+        ask.what
+      use <- refuse(
+        unless: table.get(data.products, sku) == Error(Nil),
+        with: ProductExists,
       )
-      use <- tazuna.require(
-        table.get(ctx.data.categories, p.category) != Error(Nil),
-        or: NoSuchCategory,
-      )
+      use _found <- table.lookup(data.categories, category, or: NoSuchCategory)
       Ok([
-        state.ProductCreated(
-          sku: p.sku,
-          name: p.name,
-          category: p.category,
-          price: p.price,
-          tax_class: p.tax_class,
-          weight_grams: p.weight_grams,
+        ProductCreated(
+          sku:,
+          name:,
+          category:,
+          price:,
+          tax_class:,
+          weight_grams:,
+          at: step.now,
         ),
       ])
     },
-    ensures: [
-      tazuna.rule(
-        "a_new_product_starts_unlisted",
-        fn(after: tazuna.After(catalog.Data, caller.Caller, NewProduct)) {
-          case table.get(after.data.products, after.ctx.payload.sku) {
-            Ok(found) -> found.visibility == catalog.Unlisted
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    ensures: [a_new_product_starts_unlisted()],
   )
+}
+
+fn new_sku_is_not_empty() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { new.sku != "" })
+}
+
+fn new_name_is_not_empty() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { new.name != "" })
+}
+
+fn new_price_is_positive() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { new.price > 0 })
+}
+
+fn new_weight_is_within_the_carrier_limit() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { is_a_weight(new.weight_grams) })
+}
+
+fn a_new_product_starts_unlisted() -> Rule(
+  fn(Change(Data), Ask(Caller, NewProduct), Step) -> Bool,
+) {
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, NewProduct), _step) {
+    case table.get(data.after.products, ask.what.sku) {
+      Ok(found) -> found.visibility == Unlisted
+      Error(Nil) -> False
+    }
+  })
 }
 
 /// The product of `sku`, if it exists and is not archived.
 fn editable(
-  data: catalog.Data,
+  data: Data,
   sku: String,
-  then: fn(catalog.Product) -> Result(List(state.Event), Rejection),
-) -> Result(List(state.Event), Rejection) {
+  then: fn(Product) -> Result(List(Event), Refusal),
+) -> Result(List(Event), Refusal) {
   use found <- table.lookup(data.products, sku, or: NoSuchProduct)
-  use <- tazuna.require(
-    found.visibility != catalog.Archived,
-    or: ProductIsArchived,
-  )
+  use <- refuse(unless: found.visibility != Archived, with: ProductIsArchived)
   then(found)
 }
 
-pub fn rename_product() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  Rename,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("name_is_not_empty", fn(payload: Rename) {
-        payload.name != ""
-      }),
-    ],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, caller.Caller, Rename)) {
-      let p = ctx.payload
-      use _found <- editable(ctx.data, p.sku)
-      Ok([
-        state.ProductRenamed(
-          sku: p.sku,
-          name: p.name,
-          description: p.description,
-        ),
-      ])
+pub fn rename_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [name_is_not_empty()],
+    events: fn(data: Data, ask: Ask(Caller, Rename), _step) {
+      let Rename(sku:, name:, description:) = ask.what
+      use _found <- editable(data, sku)
+      Ok([ProductRenamed(sku:, name:, description:)])
     },
     ensures: [],
   )
 }
 
-pub fn set_price() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  NewPrice,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("price_is_positive", fn(payload: NewPrice) {
-        payload.price > 0
-      }),
-      tazuna.rule("compare_at_is_not_negative", fn(payload: NewPrice) {
-        payload.compare_at >= 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, NewPrice),
-    ) {
-      let p = ctx.payload
-      use _found <- editable(ctx.data, p.sku)
-      use <- tazuna.require(
-        p.compare_at == 0 || p.compare_at > p.price,
-        or: CompareAtNotAbovePrice,
+fn name_is_not_empty() -> Rule(fn(Rename) -> Bool) {
+  tazuna.rule(fn(new: Rename) { new.name != "" })
+}
+
+pub fn set_price() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [price_is_positive(), compare_at_is_not_negative()],
+    events: fn(data: Data, ask: Ask(Caller, NewPrice), _step) {
+      let NewPrice(sku:, price:, compare_at:) = ask.what
+      use _found <- editable(data, sku)
+      use <- refuse(
+        unless: compare_at == 0 || compare_at > price,
+        with: CompareAtNotAbovePrice,
       )
-      Ok([state.PriceSet(sku: p.sku, price: p.price, compare_at: p.compare_at)])
+      Ok([PriceSet(sku:, price:, compare_at:)])
     },
     ensures: [],
   )
 }
 
-pub fn set_tax_class() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  TaxClassChange,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, TaxClassChange),
-    ) {
-      let p = ctx.payload
-      use _found <- editable(ctx.data, p.sku)
-      Ok([state.TaxClassSet(sku: p.sku, tax_class: p.tax_class)])
+fn price_is_positive() -> Rule(fn(NewPrice) -> Bool) {
+  tazuna.rule(fn(new: NewPrice) { new.price > 0 })
+}
+
+fn compare_at_is_not_negative() -> Rule(fn(NewPrice) -> Bool) {
+  tazuna.rule(fn(new: NewPrice) { new.compare_at >= 0 })
+}
+
+pub fn set_tax_class() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, TaxClassChange), _step) {
+      let TaxClassChange(sku:, tax_class:) = ask.what
+      use _found <- editable(data, sku)
+      Ok([TaxClassSet(sku:, tax_class:)])
     },
     ensures: [],
   )
 }
 
-pub fn set_weight() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  WeightChange,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [
-      tazuna.rule(
-        "weight_is_within_the_carrier_limit",
-        fn(payload: WeightChange) {
-          payload.weight_grams >= 1
-          && payload.weight_grams <= state.max_weight_grams
-        },
-      ),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, WeightChange),
-    ) {
-      let p = ctx.payload
-      use _found <- editable(ctx.data, p.sku)
-      Ok([state.WeightSet(sku: p.sku, weight_grams: p.weight_grams)])
+pub fn set_weight() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [weight_is_within_the_carrier_limit()],
+    events: fn(data: Data, ask: Ask(Caller, WeightChange), _step) {
+      let WeightChange(sku:, weight_grams:) = ask.what
+      use _found <- editable(data, sku)
+      Ok([WeightSet(sku:, weight_grams:)])
     },
     ensures: [],
   )
 }
 
-pub fn move_to_category() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  CategoryMove,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, CategoryMove),
-    ) {
-      let p = ctx.payload
-      use found <- editable(ctx.data, p.sku)
+fn weight_is_within_the_carrier_limit() -> Rule(fn(WeightChange) -> Bool) {
+  tazuna.rule(fn(new: WeightChange) { is_a_weight(new.weight_grams) })
+}
+
+pub fn move_to_category() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, CategoryMove), _step) {
+      let CategoryMove(sku:, category:) = ask.what
+      use found <- editable(data, sku)
+      use to <- table.lookup(data.categories, category, or: NoSuchCategory)
+      use <- refuse(
+        unless: to.visible || found.visibility != Listed,
+        with: CategoryIsHidden,
+      )
+      Ok([ProductMoved(sku:, category:)])
+    },
+    ensures: [],
+  )
+}
+
+pub fn list_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      use found <- editable(data, ask.what)
+      use <- refuse(unless: found.visibility == Unlisted, with: NotUnlisted)
       use category <- table.lookup(
-        ctx.data.categories,
-        p.category,
-        or: NoSuchCategory,
-      )
-      use <- tazuna.require(
-        category.visible || found.visibility != catalog.Listed,
-        or: CategoryIsHidden,
-      )
-      Ok([state.ProductMoved(sku: p.sku, category: p.category)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn list_product() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, caller.Caller, String)) {
-      use found <- editable(ctx.data, ctx.payload)
-      use <- tazuna.require(
-        found.visibility == catalog.Unlisted,
-        or: NotUnlisted,
-      )
-      use category <- table.lookup(
-        ctx.data.categories,
+        data.categories,
         found.category,
         or: NoSuchCategory,
       )
-      use <- tazuna.require(category.visible, or: CategoryIsHidden)
-      Ok([state.ProductShown(sku: ctx.payload)])
+      use <- refuse(unless: category.visible, with: CategoryIsHidden)
+      Ok([ProductShown(sku: ask.what, price: found.price)])
     },
     ensures: [],
   )
 }
 
-pub fn unlist_product() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, caller.Caller, String)) {
-      use found <- editable(ctx.data, ctx.payload)
-      use <- tazuna.require(found.visibility == catalog.Listed, or: NotListed)
-      Ok([state.ProductHidden(sku: ctx.payload)])
+pub fn unlist_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      use found <- editable(data, ask.what)
+      use <- refuse(unless: found.visibility == Listed, with: NotListed)
+      Ok([ProductHidden(sku: ask.what)])
     },
     ensures: [],
   )
 }
 
-pub fn archive_product() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, caller.Caller, String)) {
-      use _found <- editable(ctx.data, ctx.payload)
-      Ok([state.ProductRetired(sku: ctx.payload)])
+pub fn archive_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      use _found <- editable(data, ask.what)
+      Ok([ProductRetired(sku: ask.what)])
     },
     ensures: [],
   )
 }
 
-pub fn create_category() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  NewCategory,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("code_is_not_empty", fn(payload: NewCategory) {
-        payload.code != ""
-      }),
-      tazuna.rule("title_is_not_empty", fn(payload: NewCategory) {
-        payload.title != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, caller.Caller, NewCategory),
-    ) {
-      let p = ctx.payload
-      use <- tazuna.require(
-        table.get(ctx.data.categories, p.code) == Error(Nil),
-        or: CategoryExists,
+pub fn create_category() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [code_is_not_empty(), title_is_not_empty()],
+    events: fn(data: Data, ask: Ask(Caller, NewCategory), _step) {
+      let NewCategory(code:, title:) = ask.what
+      use <- refuse(
+        unless: table.get(data.categories, code) == Error(Nil),
+        with: CategoryExists,
       )
-      Ok([state.CategoryCreated(code: p.code, title: p.title)])
+      Ok([CategoryCreated(code:, title:)])
     },
     ensures: [],
   )
 }
 
-pub fn hide_category() -> tazuna.Command(
-  catalog.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, caller.Caller, String)) {
-      use found <- table.lookup(
-        ctx.data.categories,
-        ctx.payload,
-        or: NoSuchCategory,
-      )
-      use <- tazuna.require(found.visible, or: CategoryIsHidden)
-      Ok([state.CategoryHidden(code: ctx.payload)])
+fn code_is_not_empty() -> Rule(fn(NewCategory) -> Bool) {
+  tazuna.rule(fn(new: NewCategory) { new.code != "" })
+}
+
+fn title_is_not_empty() -> Rule(fn(NewCategory) -> Bool) {
+  tazuna.rule(fn(new: NewCategory) { new.title != "" })
+}
+
+pub fn hide_category() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      use found <- table.lookup(data.categories, ask.what, or: NoSuchCategory)
+      use <- refuse(unless: found.visible, with: CategoryIsHidden)
+      let listed =
+        table.filter(data.products, keeping: fn(_sku, product) {
+          product.category == ask.what && product.visibility == Listed
+        })
+      Ok([CategoryHidden(code: ask.what, skus: table.keys(listed))])
     },
-    ensures: [
-      tazuna.rule(
-        "no_product_of_a_hidden_category_stays_listed",
-        fn(after: tazuna.After(catalog.Data, caller.Caller, String)) {
-          table.all(after.data.products, satisfying: fn(_sku, product) {
-            product.category != after.ctx.payload
-            || product.visibility != catalog.Listed
-          })
-        },
-      ),
-    ],
+    ensures: [no_product_of_a_hidden_category_stays_listed()],
   )
+}
+
+fn no_product_of_a_hidden_category_stays_listed() -> Rule(
+  fn(Change(Data), Ask(Caller, String), Step) -> Bool,
+) {
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, String), _step) {
+    table.all(data.after.products, satisfying: fn(_sku, product) {
+      product.category != ask.what || product.visibility != Listed
+    })
+  })
 }

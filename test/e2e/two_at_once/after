@@ -1,0 +1,12 @@
+# Two runs in one package say what one does, with nothing known yet and with all of it, and leave what one does.
+mv examples .examples
+both() { tazuna prove specs/to_do/spec && tazuna generate specs/to_do/spec --model small; }
+for known in nothing all; do
+  [ $known = all ] || rm -rf build/tazuna
+  rm -rf examples
+  both >.one 2>/dev/null &
+  both >.two 2>/dev/null
+  wait $!
+  cmp .out .one && cmp .out .two && diff -r .examples examples || exit 1
+done
+[ -z "$(find build/tazuna -name '*.part')" ]

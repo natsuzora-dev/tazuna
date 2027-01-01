@@ -1,0 +1,141 @@
+import Tazuna.Prove.Samples.Small
+import Tazuna.Prove.Run
+import Tazuna.Z3
+
+/-! Whether z3 and the engine mean the same by a script, which no theorem can say: each operator, given values, has
+in z3 the value that `sop` gives it and no other. And whether an answer that is not one proves nothing. -/
+
+namespace EngineCheck.Solver
+
+open Tazuna Tazuna.Smt Tazuna.Prove
+open Gleam (Str)
+
+/-- A datatype with a constructor of no field, of one and of two. -/
+private def shape : Alts := .more .nil (.more (.cons .int .nil) (.one (.cons .str (.cons .bool .nil))))
+
+private def int (n : Int) : SVal := .num n
+private def none_ : SVal := .dat 0 []
+private def one (n : Int) : SVal := .dat 1 [int n]
+private def two (s : Str) (b : Bool) : SVal := .dat 2 [.txt s, .tf b]
+private def last : Str := ⟨.singleton (.ofNat Gleam.maxChar), by decide⟩
+
+private def sortOf : SVal → Srt
+  | .num _ => .int
+  | .tf _ => .bool
+  | .txt _ => .str
+  | .dat .. => .dt shape
+
+private def bools : List (List SVal) := [[.tf true, .tf true], [.tf true, .tf false], [.tf false, .tf true], [.tf false, .tf false]]
+
+private def numbers : List (List SVal) :=
+  [(7, 2), (-7, 2), (7, -2), (-7, -2), (-6, 3), (6, -3), (0, 5), (1, 2), (2, 2), (12345678901234567890, 11)].map
+    fun (a, b) => [int a, int b]
+
+/-- What each operator is given. Where the standard leaves the value open, by a zero or at another constructor,
+there is nothing to compare. -/
+private def given : SOp Alts → List (List SVal)
+  | .add | .sub | .mul | .div | .mod | .le | .lt => numbers
+  | .eq => numbers ++ bools ++
+      [[.txt str!"a", .txt str!"a"], [.txt str!"a", .txt str!"A"], [.txt str!"\u00e9", .txt str!"e\u0301"], [.txt str!"😀", .txt str!"😁"],
+       [none_, none_], [none_, one 0], [one 1, one 1], [one 1, one 2], [two str!"a" true, two str!"a" false]]
+  | .and | .or | .imp => bools
+  | .not => [[.tf true], [.tf false]]
+  | .ite => [[.tf true, int 1, int 2], [.tf false, .txt str!"a", .txt str!"b"], [.tf true, one 1, none_]]
+  | .strLen => [.txt str!"", .txt str!"a", .txt str!"😀", .txt str!"e\u0301", .txt str!"\\u{41}", .txt str!"\"\"\n\\", .txt str!"\u0000", .txt last].map ([·])
+  | .strApp => [[.txt str!"", .txt str!""], [.txt str!"a", .txt str!"b"], [.txt str!"\\u{4", .txt str!"1}"], [.txt str!"\"", .txt str!"\""]]
+  | .mk _ 0 => [[]]
+  | .mk _ 1 => [[int 3]]
+  | .mk .. => [[.txt str!"a", .tf true]]
+  | .fld _ 1 _ => [[one 3]]
+  | .fld .. => [[two str!"a" true]]
+  | .tst .. => [[none_], [one 1], [two str!"" false]]
+
+/-- All that a script can name. -/
+private def operators : List (SOp Alts) :=
+  Text.operators.map (·.2) ++ (List.range 3).map (.mk shape) ++ [.fld shape 1 0, .fld shape 2 0, .fld shape 2 1] ++
+    (List.range 3).map (.tst shape)
+
+mutual
+
+/-- What stands for a value in a script, with a name for each part of a datatype. -/
+private def put : SVal → StateM (Array Command) Arg
+  | .num n => return .int n
+  | .tf b => return .bool b
+  | .txt s => return .txt s
+  | .dat k xs => do
+    let args ← puts xs
+    let name := (← get).size
+    modify (·.push (.define name (.dt shape) (.app (.mk shape k) args)))
+    return .name name
+
+private def puts : List SVal → StateM (Array Command) (List Arg)
+  | [] => return []
+  | x :: xs => return (← put x) :: (← puts xs)
+
+end
+
+/-- That the operator has this value there, or that it has not. -/
+private def script (o : SOp Alts) (xs : List SVal) (value : SVal) (is : Bool) : List Command :=
+  let (said, defs) := (do
+    let args ← puts xs
+    let want ← put value
+    let n := (← get).size
+    modify (· ++ #[.define n (sortOf value) (.app o args), .define (n + 1) .bool (.app .eq [.name n, want]),
+      .define (n + 2) .bool (.app .not [.name (n + 1)])])
+    return .assert (.name (if is then n + 1 else n + 2)) : StateM (Array Command) Command).run #[]
+  .datatype shape :: defs.toList ++ [said]
+
+/-- What z3 says to a script that is asked alone. -/
+private def asked (z : Prove.Solver) (cs : List Command) : IO String := do
+  let some t := Smt.text cs | throw (.userError "a script that is no text")
+  return (← z.answer (Prove.Solver.header {} ++ t)).trimAscii.toString
+
+private def operatorsAgree (z : Prove.Solver) : IO Bool := do
+  let mut ok := true
+  for o in operators do
+    for xs in given o do
+      let value := sop o xs
+      let says := (← asked z (script o xs value true), ← asked z (script o xs value false))
+      if says != ("sat", "unsat") then
+        IO.println s!"z3 has another value for {repr (Smt.text (script o xs value true))}: {says}"
+        ok := false
+  return ok
+
+/-- A solver that prints these lines to each question, and then what it is told to print. -/
+private def player (lines : List String) (ends : Bool) : IO Prove.Solver := do
+  let left ← IO.mkRef ([] : List String)
+  return {
+    send := fun s => do
+      for l in s.splitOn "\n" do
+        if l.startsWith "(echo \"" then
+          left.modify (· ++ lines ++ if ends then [] else [((l.drop 7).dropEnd 2).toString ++ "\n"])
+    line := left.modifyGet fun
+      | [] => ("", [])
+      | l :: ls => (l, ls) }
+
+/-- What a question that holds ends with, by a solver that prints these lines. -/
+private def outcome (lines : List String) (ends : Bool := false) : IO String := do
+  let z ← player lines ends
+  let some c := Small.cases.head? | throw (.userError "no sample")
+  let (r, _) ← try z.run {} (prove {} _ _ (c.question.asked (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
+  return match r.1 with | .proved => "proved" | _ => "not proved"
+
+/-- Only `unsat`, and nothing beside it, is a proof, and a z3 that ends stops the run. -/
+private def onlyUnsatProves : IO Bool := do
+  let mut ok := true
+  for (lines, ends, want) in [(["unsat\n"], false, "proved"), (["sat\n"], false, "not proved"), (["unknown\n"], false, "not proved"),
+      (["unsat\n", "(error \"line 1\")\n"], false, "not proved"), (["(error \"unsat\")\n"], false, "not proved"),
+      ([], false, "not proved"), (["unsat\n"], true, "stops: z3 stopped: unsat\n"), ([], true, "stops: z3 stopped: ")] do
+    let got ← outcome lines ends
+    if got != want then
+      IO.println s!"A z3 that prints {lines}{if ends then " and ends" else ""}: {got}, not {want}"
+      ok := false
+  return ok
+
+def main (_ : List String) : IO UInt32 := do
+  let agree ← (← Tazuna.Z3.beside).run 1 fun zs => match zs[0]? with
+    | some z => operatorsAgree { send := z.send, line := z.line }
+    | none => return false
+  return if (← onlyUnsatProves) && agree then 0 else 1
+
+end EngineCheck.Solver

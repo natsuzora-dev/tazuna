@@ -1,4 +1,0 @@
-prove m --model model
-prove list_equality --model model
-prove list_keys --model model
-prove bag_bound --model model

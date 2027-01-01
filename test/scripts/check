@@ -2,8 +2,8 @@
 # A guard script that passes on empty input would pass a run that checked nothing. Each guard, fed an empty input, must
 # fail: scripts/check-quotes on a doc that quotes no line and on outputs that hold none of its quotes or only the parts
 # of a cut quote out of order, scripts/check-get-started on a doc with no get-started section that adds tazuna,
-# scripts/check-doc-names on an engine that prints nothing, scripts/check-breaks on a doc with no break and on a break
-# that claims nothing, and scripts/check-floor on no executable or one that states no floor.
+# scripts/check-breaks on a doc with no break and on a break that claims nothing, and scripts/check-floor on no
+# executable or one that states no floor.
 # Usage: test/scripts/check
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,8 +11,6 @@ repo=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 : >"$work/empty"
-printf '#!/bin/sh\n' >"$work/silent"
-chmod +x "$work/silent"
 printf '# A doc\n\n```json\n{"kind":"Check.passed","service":"s"}\n```\n' >"$work/quoting.md"
 status=0
 fails() {
@@ -29,7 +27,6 @@ printf '```json\n{"a":1,...,"c":3}\n```\n' >"$work/cutting.md"
 printf '{"c":3,"b":2,"a":1}\n' >"$work/reordered"
 fails "check-quotes on a cut quote whose parts are out of order" "$repo/scripts/check-quotes" "$work/cutting.md" "$work/reordered"
 fails "check-get-started on a doc with no get-started section" "$repo/scripts/check-get-started" "$work/quoting.md" "$work"
-fails "check-doc-names on an engine that prints nothing" "$repo/scripts/check-doc-names" "$work/silent"
 fails "check-breaks on a doc that shows no break" "$repo/scripts/check-breaks" "$work/quoting.md" . 1 "$work/out" true
 printf '<!-- break ./a.patch -->\n<!-- /break -->\n' >"$work/breaking.md"
 printf 'x\n' >"$work/a"

@@ -1,3 +1,0 @@
-# A link is taken away or refused, and what it names stays.
-[ "$(cat outside/kept)" = kept ] && [ "$(ls outside)" = kept ]
-[ ! -L examples/generated_runs/todo ]

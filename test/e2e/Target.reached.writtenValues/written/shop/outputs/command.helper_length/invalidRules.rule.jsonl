@@ -1,3 +1,0 @@
-{"format":1,"service":"shop"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"helper_length","payload":"aa"}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["rule"],"to":"1"}

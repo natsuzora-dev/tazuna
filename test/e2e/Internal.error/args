@@ -1,7 +1,0 @@
---ir duplicate-key.json check m
---ir ir.json check m
---ir type-arity.json check m
---ir wire-key.json check m
---ir type-name.json check m
---ir global-name.json check m
---ir lam-type.json check m

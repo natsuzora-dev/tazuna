@@ -1,4 +1,0 @@
-{"format":1,"service":"shop"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"calendar_date","payload":20544}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Done":{}}}

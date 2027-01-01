@@ -1,4 +1,0 @@
-{"format":1,"service":"alarms"}
-{"caller":{"Opener":{}},"id":"1","in":"request","name":"open","payload":11}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Opened":{"key":11}}}

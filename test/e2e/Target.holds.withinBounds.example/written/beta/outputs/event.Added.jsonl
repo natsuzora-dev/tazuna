@@ -1,4 +1,0 @@
-{"format":1,"service":"beta"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":3}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Added":{"amount":3}}}

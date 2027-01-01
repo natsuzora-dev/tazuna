@@ -1,226 +1,69 @@
-//// Payments' commands, with the inputs they take and the rejections they give.
+//// Payments' commands, with why they refuse.
 
-import shop/caller
-import shop/payments
-import shop/payments/state
-import tazuna
+import shop/payments/state.{
+  type Data, type Dispute, type Event, ChargeRetried, Charging, Declined,
+  DisputeConceded, EvidenceSubmitted, ManualRefundRecorded, Open, RefundStarted,
+  Refused, max_attempts, time_to_answer,
+}
+import shop/shared.{type Caller, Customer, Staff, refuse}
+import tazuna.{type Ask, type Change, type Id, type Input, type Rule, type Step}
+import tazuna/instant
 import tazuna/table
 
-pub type Rejection {
+pub type Refusal {
   NoSuchPayment
-  NotCaptured
-  AlreadyCharged
-  AmountNotPositive
-  RefundTooLarge
-  NotCharging
   NotDeclined
   OrderCancelled
   TooManyAttempts
   NotRefused
-  UnknownTransaction
   NoSuchDispute
-  DisputeAlreadyOpen
   DisputeNotOpen
 }
 
-pub type PaymentRequest {
-  PaymentRequest(order: tazuna.Id, amount: Int)
-}
-
-pub type DisputeNotice {
-  DisputeNotice(order: tazuna.Id, transaction: String)
-}
-
-pub fn start_charge() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  PaymentRequest,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, PaymentRequest)) {
-      let PaymentRequest(order:, amount:) = ctx.payload
-      use <- tazuna.require(
-        table.get(ctx.data.payments, order) == Error(Nil),
-        or: AlreadyCharged,
-      )
-      use <- tazuna.require(amount > 0, or: AmountNotPositive)
-      Ok([state.ChargeStarted(order:, amount:)])
+pub fn retry_payment() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      use found <- table.lookup(data.payments, ask.what, or: NoSuchPayment)
+      use <- refuse(unless: found.status == Declined, with: NotDeclined)
+      use <- refuse(unless: !found.cancelled, with: OrderCancelled)
+      use <- refuse(unless: found.attempt < max_attempts, with: TooManyAttempts)
+      Ok([
+        ChargeRetried(
+          order: ask.what,
+          amount: found.amount,
+          attempt: found.attempt + 1,
+          answer_by: instant.add(step.now, time_to_answer()),
+        ),
+      ])
     },
-    ensures: [],
+    ensures: [a_retried_payment_is_charging()],
   )
 }
 
-/// Refunds what is left of a cancelled order's charge.
-pub fn start_refund() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
+fn a_retried_payment_is_charging() -> Rule(
+  fn(Change(Data), Ask(Caller, Id), Step) -> Bool,
 ) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
-      use found <- table.lookup(
-        ctx.data.payments,
-        ctx.payload,
-        or: NoSuchPayment,
-      )
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, Id), _step) {
+    case table.get(data.after.payments, ask.what) {
+      Ok(found) -> found.status == Charging
+      Error(Nil) -> False
+    }
+  })
+}
+
+pub fn retry_refund() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.payments, ask.what, or: NoSuchPayment)
       case found.status {
-        payments.Captured(transaction:) ->
+        Refused(transaction:) ->
           Ok([
-            state.RefundStarted(
-              order: ctx.payload,
-              transaction:,
-              amount: found.amount - found.refunded,
-            ),
-          ])
-        _ -> Error(NotCaptured)
-      }
-    },
-    ensures: [],
-  )
-}
-
-/// Refunds part of a charge, as orders asks for a partial refund or a return.
-pub fn start_partial_refund() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  PaymentRequest,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, PaymentRequest)) {
-      let PaymentRequest(order:, amount:) = ctx.payload
-      use found <- table.lookup(ctx.data.payments, order, or: NoSuchPayment)
-      use <- tazuna.require(amount > 0, or: AmountNotPositive)
-      use <- tazuna.require(
-        amount <= found.amount - found.refunded,
-        or: RefundTooLarge,
-      )
-      case found.status {
-        payments.Captured(transaction:) ->
-          Ok([state.RefundStarted(order:, transaction:, amount:)])
-        _ -> Error(NotCaptured)
-      }
-    },
-    ensures: [],
-  )
-}
-
-pub fn void_charge() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
-      use found <- table.lookup(
-        ctx.data.payments,
-        ctx.payload,
-        or: NoSuchPayment,
-      )
-      use <- tazuna.require(found.status == payments.Charging, or: NotCharging)
-      Ok([state.VoidStarted(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Records a dispute the gateway reported. The notice comes from outside, so
-/// its transaction must be the one payments captured.
-pub fn open_dispute() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  DisputeNotice,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, DisputeNotice)) {
-      let DisputeNotice(order:, transaction:) = ctx.payload
-      use found <- table.lookup(ctx.data.payments, order, or: NoSuchPayment)
-      use <- tazuna.require(
-        table.get(ctx.data.disputes, order) == Error(Nil),
-        or: DisputeAlreadyOpen,
-      )
-      use <- tazuna.require(
-        found.status == payments.Captured(transaction:),
-        or: UnknownTransaction,
-      )
-      Ok([state.DisputeRecorded(order:, transaction:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn retry_payment() -> tazuna.Command(
-  payments.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- table.lookup(
-        ctx.data.payments,
-        ctx.payload,
-        or: NoSuchPayment,
-      )
-      use <- tazuna.require(found.status == payments.Declined, or: NotDeclined)
-      use <- tazuna.require(!found.cancelled, or: OrderCancelled)
-      use <- tazuna.require(
-        found.attempt < state.max_attempts,
-        or: TooManyAttempts,
-      )
-      Ok([state.ChargeRetried(order: ctx.payload, attempt: found.attempt + 1)])
-    },
-    ensures: [
-      tazuna.rule(
-        "a_retried_payment_is_charging",
-        fn(after: tazuna.After(payments.Data, caller.Caller, tazuna.Id)) {
-          case table.get(after.data.payments, after.ctx.payload) {
-            Ok(found) -> found.status == payments.Charging
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
-  )
-}
-
-pub fn retry_refund() -> tazuna.Command(
-  payments.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- table.lookup(
-        ctx.data.payments,
-        ctx.payload,
-        or: NoSuchPayment,
-      )
-      case found.status {
-        payments.Refused(transaction:) ->
-          Ok([
-            state.RefundStarted(
-              order: ctx.payload,
+            RefundStarted(
+              order: ask.what,
               transaction:,
               amount: found.amount - found.refunded,
             ),
@@ -233,27 +76,14 @@ pub fn retry_refund() -> tazuna.Command(
 }
 
 /// Staff refunded the customer outside the gateway, by bank transfer.
-pub fn record_manual_refund() -> tazuna.Command(
-  payments.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- table.lookup(
-        ctx.data.payments,
-        ctx.payload,
-        or: NoSuchPayment,
-      )
+pub fn record_manual_refund() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.payments, ask.what, or: NoSuchPayment)
       case found.status {
-        payments.Refused(..) ->
-          Ok([state.ManualRefundRecorded(order: ctx.payload)])
+        Refused(..) -> Ok([ManualRefundRecorded(order: ask.what)])
         _ -> Error(NotRefused)
       }
     },
@@ -262,67 +92,36 @@ pub fn record_manual_refund() -> tazuna.Command(
 }
 
 fn open_dispute_of(
-  data: payments.Data,
-  order: tazuna.Id,
-  then: fn(payments.Dispute) -> Result(List(state.Event), Rejection),
-) -> Result(List(state.Event), Rejection) {
+  data: Data,
+  order: Id,
+  then: fn(Dispute) -> Result(List(Event), Refusal),
+) -> Result(List(Event), Refusal) {
   use dispute <- table.lookup(data.disputes, order, or: NoSuchDispute)
-  use <- tazuna.require(state.is_answerable(dispute.status), or: DisputeNotOpen)
+  use <- refuse(unless: dispute.status == Open, with: DisputeNotOpen)
   then(dispute)
 }
 
-pub fn contest_dispute() -> tazuna.Command(
-  payments.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
-      use _dispute <- open_dispute_of(ctx.data, ctx.payload)
-      Ok([state.EvidenceSubmitted(order: ctx.payload)])
+pub fn contest_dispute() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use dispute <- open_dispute_of(data, ask.what)
+      Ok([
+        EvidenceSubmitted(order: ask.what, transaction: dispute.transaction),
+      ])
     },
     ensures: [],
   )
 }
 
-pub fn concede_dispute() -> tazuna.Command(
-  payments.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
-      use _dispute <- open_dispute_of(ctx.data, ctx.payload)
-      Ok([state.DisputeConceded(order: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Concedes a dispute nobody answered in time.
-pub fn expire_dispute() -> tazuna.OwnCommand(
-  payments.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
-      use _dispute <- open_dispute_of(ctx.data, ctx.payload)
-      Ok([state.DisputeConceded(order: ctx.payload)])
+pub fn concede_dispute() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use _dispute <- open_dispute_of(data, ask.what)
+      Ok([DisputeConceded(order: ask.what)])
     },
     ensures: [],
   )

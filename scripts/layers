@@ -1,33 +1,18 @@
 #!/bin/sh
-# Fails on a Lean import against the layer order. Trust flows one way, Gleam -> IR -> Lean semantics -> SMT, so a
-# directory of a tree (or a module at its top) imports only itself and the ones its row lists.
-# Also fails when the tree's root module does not reach every module through its imports: its checks see only those.
+# Fails on a Lean import against the layer order, in which each of the engine's directories (or a module at its top)
+# imports only itself and the ones its row lists. A reader who wants only what a spec means reads Core and Meaning:
+# they see nothing of how it is proved. Also fails when Tazuna.Axioms does not reach every module through its imports:
+# its checks see only those.
 set -eu
 cd "$(dirname "$0")/../lean"
 
-tazuna_layers='
+layers='
 Linter
-Version   Linter
-Toolchain Linter
-Sha256    Linter
-Dir       Linter
-Enum      Linter
-SortOnce  Linter
-Trust     Linter
-Wire      Linter
-Ir        Linter Version Sha256 Enum Wire
-Semantics Linter Ir Enum
-Trace     Linter Ir Semantics Wire
-Smt       Linter Toolchain Sha256 Dir Ir Semantics
-Explore   Linter SortOnce Ir Semantics Trace
-Cli       Linter Version Sha256 Dir Enum SortOnce Wire Ir Semantics Trace Smt Explore
-Axioms    Linter Trust Version Dir Wire Ir Semantics Trace Smt Explore Cli
-'
-
-# The engine of 0.10.0. A reader who wants only what a spec means reads Core and Meaning: they see nothing else.
-# Of the engine that it replaces it takes only modules that know nothing of either, and only where a row says so.
-next_layers='
+Trust  Linter
 Version Linter
+Toolchain Linter
+Sha256 Linter
+Dir    Linter
 Z3     Linter Sha256 Toolchain
 Gleam  Linter
 Core   Linter Gleam
@@ -88,10 +73,4 @@ END {
 }
 '
 
-pass() {
-  find "$1" -name '*.lean' | sort | xargs grep -HE "^import ($1|Tazuna)\\." |
-    LAYERS="$3" ROOT="$2" awk "$program"
-}
-
-pass Tazuna Tazuna.Axioms "$tazuna_layers"
-pass Next Next.Axioms "$next_layers"
+find Tazuna -name '*.lean' | sort | xargs grep -HE '^import Tazuna\.' | LAYERS="$layers" ROOT=Tazuna.Axioms awk "$program"

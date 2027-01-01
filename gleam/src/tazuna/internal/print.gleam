@@ -1,155 +1,32 @@
+//// glance's tree as Gleam text, so that what was read can be read again and
+//// compared. It adds no braces: a tree that needs some prints as another.
+
 import glance as g
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/string
-import tazuna/internal/ir.{
-  type Annotation, type Arg, type Expr, type Pat, type PatArg, type Stmt,
-  type Ty,
-}
-import tazuna/internal/names.{type Global, type Imports}
 
-pub fn round_trip(
-  imports: Imports,
-  source: g.Module,
-  types: List(ir.TypeDef),
-  constants: List(ir.Constant),
-  functions: List(ir.Function),
-) -> Result(Nil, String) {
-  let text = module(imports, types, constants, functions)
-  use printed <- result.try(
-    g.module(text)
-    |> result.replace_error("the printed IR is not Gleam:\n" <> text),
-  )
-  use _ <- result.try(
-    same(
-      "type",
-      source.custom_types,
-      printed.custom_types,
-      fn(d) { d.definition.name },
-      fn(d) {
-        let t = d.definition
-        g.CustomType(
-          ..t,
-          publicity: g.Private,
-          opaque_: False,
-          variants: list.map(t.variants, fn(v) {
-            g.Variant(..v, attributes: [])
-          }),
-        )
-      },
-    ),
-  )
-  use _ <- result.try(
-    same(
-      "constant",
-      source.constants,
-      printed.constants,
-      fn(d) { d.definition.name },
-      fn(d) { g.Constant(..d.definition, publicity: g.Private) },
-    ),
-  )
-  same(
-    "function",
-    source.functions,
-    printed.functions,
-    fn(d) { d.definition.name },
-    fn(d) { g.Function(..d.definition, publicity: g.Private) },
-  )
-}
-
-fn same(
-  what: String,
-  source: List(a),
-  printed: List(a),
-  name: fn(a) -> String,
-  normal: fn(a) -> b,
-) -> Result(Nil, String) {
-  let shown = fn(x) { without_spans(string.inspect(normal(x))) }
-  case list.length(source) == list.length(printed) {
-    False -> Error("the IR has a different number of " <> what <> "s")
-    True ->
-      list.zip(source, printed)
-      |> list.try_each(fn(p) {
-        case shown(p.0) == shown(p.1) {
-          True -> Ok(Nil)
-          False -> Error(what <> " " <> name(p.0) <> " prints back differently")
-        }
-      })
-  }
-}
-
-fn without_spans(s: String) -> String {
-  case string.split(s, "Span(") {
-    [first, ..rest] ->
-      list.fold(rest, first, fn(acc, piece) {
-        case string.split_once(piece, ")") {
-          Ok(#(_, after)) -> acc <> "Span" <> after
-          Error(_) -> acc <> "Span(" <> piece
-        }
-      })
-    [] -> s
-  }
-}
-
-fn module(
-  imports: Imports,
-  types: List(ir.TypeDef),
-  constants: List(ir.Constant),
-  functions: List(ir.Function),
-) -> String {
-  let p = Printer(imports)
-  list.flatten([
-    list.map(types, type_def(p, _)),
-    list.map(constants, fn(c) {
-      "const "
-      <> names.bare(c.name)
-      <> ": "
-      <> ty(p, c.annotation)
-      <> " = "
-      <> expr(p, c.value)
+pub fn module(m: g.Module) -> String {
+  [
+    list.map(m.imports, fn(d) { import_(d.definition) }),
+    list.map(m.type_aliases, fn(d) {
+      let a = d.definition
+      "type " <> applied(a.name, a.parameters) <> " = " <> type_(a.aliased)
     }),
-    list.map(functions, fn(f) {
-      "fn "
-      <> names.bare(f.name)
-      <> "("
-      <> commas(
-        list.map(f.params, fn(q) {
-          case q.label {
-            Some(l) -> l <> " "
-            None -> ""
-          }
-          <> q.name
-          <> ": "
-          <> ty(p, q.ty)
-        }),
-      )
-      <> ") -> "
-      <> ty(p, f.ret)
-      <> " "
-      <> body(p, f.body)
+    list.map(m.custom_types, fn(d) { custom_type(d.definition) }),
+    list.map(m.constants, fn(d) {
+      let c = d.definition
+      "const " <> c.name <> annotated(c.annotation) <> " = " <> expr(c.value)
     }),
-  ])
+    list.map(m.functions, fn(d) { function(d.definition) }),
+  ]
+  |> list.flat_map(list.reverse)
   |> string.join("\n\n")
-}
-
-type Printer {
-  Printer(imports: Imports)
 }
 
 fn commas(items: List(String)) -> String {
   string.join(items, ", ")
-}
-
-fn value(p: Printer, global: Global) -> String {
-  names.spell(p.imports, global)
-  |> result.unwrap("?" <> names.text(global))
-}
-
-fn type_name(p: Printer, global: Global) -> String {
-  names.spell(p.imports, global)
-  |> result.unwrap("?" <> names.text(global))
 }
 
 fn applied(head: String, args: List(String)) -> String {
@@ -159,199 +36,334 @@ fn applied(head: String, args: List(String)) -> String {
   }
 }
 
-fn type_def(p: Printer, t: ir.TypeDef) -> String {
-  "type "
-  <> applied(names.bare(t.name), t.params)
-  <> " {\n"
-  <> string.join(
-    list.map(t.variants, fn(v) {
-      applied(
-        v.name,
-        list.map(v.fields, fn(f) {
-          case f.0 {
-            Some(l) -> l <> ": "
-            None -> ""
-          }
-          <> ty(p, f.1)
-        }),
-      )
-    }),
-    "\n",
-  )
-  <> "\n}"
-}
-
-fn ty(p: Printer, t: Ty) -> String {
-  case t {
-    ir.Con(n, args) -> applied(type_name(p, n), list.map(args, ty(p, _)))
-    ir.Fun(ps, r) ->
-      "fn(" <> commas(list.map(ps, ty(p, _))) <> ") -> " <> ty(p, r)
-    ir.Tuple(items) -> "#(" <> commas(list.map(items, ty(p, _))) <> ")"
-    ir.Var(n) -> n
-  }
-}
-
-fn annotation(p: Printer, a: Annotation) -> String {
-  case a {
-    ir.ACon(n, args) ->
-      applied(type_name(p, n), list.map(args, annotation(p, _)))
-    ir.AFun(ps, r) ->
-      "fn("
-      <> commas(list.map(ps, annotation(p, _)))
-      <> ") -> "
-      <> annotation(p, r)
-    ir.ATuple(items) -> "#(" <> commas(list.map(items, annotation(p, _))) <> ")"
-    ir.AVar(n) -> n
-    ir.AHole(text) -> text
-  }
-}
-
-fn body(p: Printer, e: Expr) -> String {
-  case e.node {
-    ir.Block(stmts) -> block(p, stmts)
-    _ -> "{\n" <> expr(p, e) <> "\n}"
-  }
-}
-
-fn block(p: Printer, stmts: List(Stmt)) -> String {
-  "{\n" <> string.join(list.map(stmts, stmt(p, _)), "\n") <> "\n}"
-}
-
-fn stmt(p: Printer, s: Stmt) -> String {
-  case s {
-    ir.Let(_, pat, ann, v) ->
-      "let " <> pattern(p, pat) <> annotated(p, ann) <> " = " <> expr(p, v)
-    ir.Use(_, pats, call) ->
-      "use "
-      <> commas(list.map(pats, fn(q) { pattern(p, q.0) <> annotated(p, q.1) }))
-      <> " <- "
-      <> expr(p, call)
-    ir.Do(v) -> expr(p, v)
-  }
-}
-
-fn annotated(p: Printer, ann: Option(Annotation)) -> String {
-  case ann {
-    Some(a) -> ": " <> annotation(p, a)
+fn maybe(value: Option(a), show: fn(a) -> String) -> String {
+  case value {
+    Some(x) -> show(x)
     None -> ""
   }
 }
 
-fn expr(p: Printer, e: Expr) -> String {
-  let sub = expr(p, _)
-  case e.node {
-    ir.IntLit(text) | ir.StrLit(text) -> text
-    ir.Local(n) -> n
-    ir.Ref(n) -> value(p, n)
-    ir.Ctor(t, v, args) ->
-      applied(value(p, names.constructor(t, v)), list.map(args, arg(p, _)))
-    ir.Field(r, l) -> sub(r) <> "." <> l
-    ir.Index(t, k) -> sub(t) <> "." <> int.to_string(k)
-    ir.Update(t, v, r, fields) ->
-      value(p, names.constructor(t, v))
-      <> "(.."
-      <> sub(r)
-      <> string.concat(list.map(fields, fn(f) { ", " <> field_update(p, f) }))
-      <> ")"
-    ir.Call(f, args) ->
-      sub(f) <> "(" <> commas(list.map(args, arg(p, _))) <> ")"
-    ir.Capture(label, f, before, after) -> {
-      let hole = case label {
-        Some(l) -> l <> ": _"
-        None -> "_"
+fn named(name: g.AssignmentName) -> String {
+  case name {
+    g.Named(n) -> n
+    g.Discarded(n) -> "_" <> n
+  }
+}
+
+fn qualified(module: Option(String), name: String) -> String {
+  maybe(module, fn(m) { m <> "." }) <> name
+}
+
+fn import_(i: g.Import) -> String {
+  let names = fn(prefix, items: List(g.UnqualifiedImport)) {
+    list.map(items, fn(u) {
+      prefix <> u.name <> maybe(u.alias, fn(a) { " as " <> a })
+    })
+  }
+  let unqualified =
+    list.append(
+      names("type ", i.unqualified_types),
+      names("", i.unqualified_values),
+    )
+  "import "
+  <> i.module
+  <> case unqualified {
+    [] -> ""
+    _ -> ".{" <> commas(unqualified) <> "}"
+  }
+  <> maybe(i.alias, fn(a) { " as " <> named(a) })
+}
+
+fn custom_type(t: g.CustomType) -> String {
+  let opaque_ = case t.opaque_ {
+    True -> "pub opaque type "
+    False -> "type "
+  }
+  let variant = fn(v: g.Variant) {
+    applied(
+      v.name,
+      list.map(v.fields, fn(f) {
+        case f {
+          g.LabelledVariantField(item, label) -> label <> ": " <> type_(item)
+          g.UnlabelledVariantField(item) -> type_(item)
+        }
+      }),
+    )
+  }
+  opaque_
+  <> applied(t.name, t.parameters)
+  <> case t.variants {
+    [] -> ""
+    _ -> " {\n" <> string.join(list.map(t.variants, variant), "\n") <> "\n}"
+  }
+}
+
+fn function(f: g.Function) -> String {
+  "fn "
+  <> f.name
+  <> "("
+  <> commas(
+    list.map(f.parameters, fn(p) {
+      maybe(p.label, fn(l) { l <> " " }) <> named(p.name) <> annotated(p.type_)
+    }),
+  )
+  <> ")"
+  <> returned(f.return)
+  <> block(f.body)
+}
+
+fn returned(t: Option(g.Type)) -> String {
+  maybe(t, fn(t) { " -> " <> type_(t) }) <> " "
+}
+
+fn annotated(t: Option(g.Type)) -> String {
+  maybe(t, fn(t) { ": " <> type_(t) })
+}
+
+fn type_(t: g.Type) -> String {
+  case t {
+    g.NamedType(_, name, module, args) ->
+      applied(qualified(module, name), list.map(args, type_))
+    g.TupleType(_, items) -> "#(" <> commas(list.map(items, type_)) <> ")"
+    g.FunctionType(_, takes, gives) ->
+      "fn(" <> commas(list.map(takes, type_)) <> ") -> " <> type_(gives)
+    g.VariableType(_, name) -> name
+    g.HoleType(_, name) -> "_" <> name
+  }
+}
+
+fn block(statements: List(g.Statement)) -> String {
+  "{\n" <> string.join(list.map(statements, statement), "\n") <> "\n}"
+}
+
+fn statement(s: g.Statement) -> String {
+  case s {
+    g.Use(_, patterns, function) ->
+      "use "
+      <> commas(
+        list.map(patterns, fn(p) {
+          pattern(p.pattern) <> annotated(p.annotation)
+        }),
+      )
+      <> " <- "
+      <> expr(function)
+    g.Assignment(_, kind, p, annotation, value) -> {
+      let #(word, message) = case kind {
+        g.Let -> #("let ", None)
+        g.LetAssert(message) -> #("let assert ", message)
       }
-      sub(f)
+      word
+      <> pattern(p)
+      <> annotated(annotation)
+      <> " = "
+      <> expr(value)
+      <> said(message)
+    }
+    g.Assert(_, x, message) -> "assert " <> expr(x) <> said(message)
+    g.Expression(x) -> expr(x)
+  }
+}
+
+fn said(message: Option(g.Expression)) -> String {
+  maybe(message, fn(m) { " as " <> expr(m) })
+}
+
+fn expr(e: g.Expression) -> String {
+  case e {
+    g.Int(_, text) | g.Float(_, text) | g.Variable(_, text) -> text
+    g.String(_, text) -> "\"" <> text <> "\""
+    // `- 1` is a negation; `-1` would be a literal.
+    g.NegateInt(_, x) -> "- " <> expr(x)
+    g.NegateBool(_, x) -> "!" <> expr(x)
+    g.Block(_, statements) -> block(statements)
+    g.Panic(_, message) -> "panic" <> said(message)
+    g.Todo(_, message) -> "todo" <> said(message)
+    g.Tuple(_, items) -> "#(" <> commas(list.map(items, expr)) <> ")"
+    g.List(_, items, rest) ->
+      "["
+      <> commas(list.append(
+        list.map(items, expr),
+        option.values([option.map(rest, fn(r) { ".." <> expr(r) })]),
+      ))
+      <> "]"
+    g.Fn(_, params, return, body) ->
+      "fn("
+      <> commas(list.map(params, fn(p) { named(p.name) <> annotated(p.type_) }))
+      <> ")"
+      <> returned(return)
+      <> block(body)
+    g.RecordUpdate(_, module, name, record, fields) ->
+      qualified(module, name)
+      <> "("
+      <> commas([
+        ".." <> expr(record),
+        ..list.map(fields, fn(f) {
+          f.label <> ":" <> maybe(f.item, fn(x) { " " <> expr(x) })
+        })
+      ])
+      <> ")"
+    g.FieldAccess(_, x, label) -> expr(x) <> "." <> label
+    g.Call(_, f, args) ->
+      expr(f) <> "(" <> commas(list.map(args, field(_, expr))) <> ")"
+    g.TupleIndex(_, x, index) -> expr(x) <> "." <> int.to_string(index)
+    g.FnCapture(_, label, f, before, after) ->
+      expr(f)
       <> "("
       <> commas(
         list.flatten([
-          list.map(before, arg(p, _)),
-          [hole],
-          list.map(after, arg(p, _)),
+          list.map(before, field(_, expr)),
+          [maybe(label, fn(l) { l <> ": " }) <> "_"],
+          list.map(after, field(_, expr)),
         ]),
       )
       <> ")"
-    }
-    ir.Pipe(l, r) -> sub(l) <> " |> " <> sub(r)
-    ir.Lam(params, ret, b) ->
-      "fn("
-      <> commas(
-        list.map(params, fn(q) { q.name <> annotated(p, q.annotation) }),
-      )
-      <> ")"
-      <> case ret {
-        Some(a) -> " -> " <> annotation(p, a)
-        None -> ""
-      }
-      <> " "
-      <> body(p, b)
-    ir.Block(stmts) -> block(p, stmts)
-    ir.Case(subjects, clauses) ->
+    g.BitString(_, segments) -> bits(segments, expr, expr)
+    g.Case(_, subjects, clauses) ->
       "case "
-      <> commas(list.map(subjects, sub))
+      <> commas(list.map(subjects, expr))
       <> " {\n"
-      <> string.join(
-        list.map(clauses, fn(c) {
-          string.join(
-            list.map(c.alternatives, fn(alt) {
-              commas(list.map(alt, pattern(p, _)))
-            }),
-            " | ",
-          )
-          <> case c.guard {
-            Some(guard) -> " if " <> sub(guard)
-            None -> ""
-          }
-          <> " -> "
-          <> sub(c.body)
-        }),
-        "\n",
-      )
+      <> string.join(list.map(clauses, clause), "\n")
       <> "\n}"
-    ir.ListOf(items) -> "[" <> commas(list.map(items, sub)) <> "]"
-    ir.TupleOf(items) -> "#(" <> commas(list.map(items, sub)) <> ")"
-    ir.Bin(op, l, r) -> sub(l) <> " " <> ir.bin_symbol(op) <> " " <> sub(r)
-    // `- 1` is a negation; `-1` would be a literal.
-    ir.Un(op, x) -> ir.un_symbol(op) <> " " <> sub(x)
+    g.BinaryOperator(_, op, left, right) ->
+      expr(left) <> " " <> operator(op) <> " " <> expr(right)
+    g.Echo(_, x, message) ->
+      "echo" <> maybe(x, fn(x) { " " <> expr(x) }) <> said(message)
   }
 }
 
-fn arg(p: Printer, a: Arg) -> String {
-  case a {
-    ir.Positional(v) -> expr(p, v)
-    ir.Labelled(l, v) -> l <> ": " <> expr(p, v)
-    ir.Shorthand(l, _) -> l <> ":"
+fn clause(c: g.Clause) -> String {
+  string.join(
+    list.map(c.patterns, fn(row) { commas(list.map(row, pattern)) }),
+    " | ",
+  )
+  <> maybe(c.guard, fn(x) { " if " <> expr(x) })
+  <> " -> "
+  <> expr(c.body)
+}
+
+fn field(f: g.Field(a), show: fn(a) -> String) -> String {
+  case f {
+    g.LabelledField(label, _, item) -> label <> ": " <> show(item)
+    g.ShorthandField(label, _) -> label <> ":"
+    g.UnlabelledField(item) -> show(item)
   }
 }
 
-fn field_update(p: Printer, f: ir.FieldUpdate) -> String {
-  case f.shorthand {
-    True -> f.label <> ":"
-    False -> f.label <> ": " <> expr(p, f.value)
-  }
-}
-
-fn pattern(p: Printer, pat: Pat) -> String {
-  case pat.node {
-    ir.PDiscard(n) | ir.PVar(n) -> n
-    ir.PInt(text) | ir.PStr(text) -> text
-    ir.PTuple(items) -> "#(" <> commas(list.map(items, pattern(p, _))) <> ")"
-    ir.PCtor(t, v, args, spread) -> {
-      let parts =
-        list.map(args, pattern_arg(p, _))
-        |> list.append(case spread {
+fn pattern(p: g.Pattern) -> String {
+  case p {
+    g.PatternInt(_, text) | g.PatternFloat(_, text) -> text
+    g.PatternVariable(_, text) -> text
+    g.PatternString(_, text) -> "\"" <> text <> "\""
+    g.PatternDiscard(_, name) -> "_" <> name
+    g.PatternTuple(_, items) -> "#(" <> commas(list.map(items, pattern)) <> ")"
+    g.PatternList(_, items, tail) ->
+      "["
+      <> commas(list.append(
+        list.map(items, pattern),
+        option.values([option.map(tail, fn(t) { ".." <> pattern(t) })]),
+      ))
+      <> "]"
+    g.PatternAssignment(_, inner, name) -> pattern(inner) <> " as " <> name
+    g.PatternConcatenate(_, prefix, name, rest) ->
+      "\""
+      <> prefix
+      <> "\""
+      <> maybe(name, fn(n) { " as " <> named(n) })
+      <> " <> "
+      <> named(rest)
+    g.PatternBitString(_, segments) -> bits(segments, pattern, size)
+    g.PatternVariant(_, module, name, args, spread) ->
+      applied(
+        qualified(module, name),
+        list.append(list.map(args, field(_, pattern)), case spread {
           True -> [".."]
           False -> []
-        })
-      applied(value(p, names.constructor(t, v)), parts)
-    }
-    ir.PAs(q, n) -> pattern(p, q) <> " as " <> n
+        }),
+      )
   }
 }
 
-fn pattern_arg(p: Printer, a: PatArg) -> String {
-  case a {
-    ir.PPositional(q) -> pattern(p, q)
-    ir.PLabelled(l, q) -> l <> ": " <> pattern(p, q)
-    ir.PShorthand(_, l) -> l <> ":"
+fn size(s: g.BitArraySize) -> String {
+  case s {
+    g.BitArraySizeInt(_, text) | g.BitArraySizeVariable(_, text) -> text
+    g.BitArraySizeBinaryOperator(_, op, left, right) ->
+      size(left)
+      <> case op {
+        g.BitArraySizeAdd -> " + "
+        g.BitArraySizeSubtract -> " - "
+        g.BitArraySizeMultiply -> " * "
+        g.BitArraySizeDivide -> " / "
+        g.BitArraySizeRemainder -> " % "
+      }
+      <> size(right)
+    g.BitArraySizeBlock(_, inner) -> "{ " <> size(inner) <> " }"
+  }
+}
+
+fn bits(
+  segments: List(#(a, List(g.BitStringSegmentOption(b)))),
+  show: fn(a) -> String,
+  size: fn(b) -> String,
+) -> String {
+  let option = fn(o) {
+    case o {
+      g.BytesOption -> "bytes"
+      g.IntOption -> "int"
+      g.FloatOption -> "float"
+      g.BitsOption -> "bits"
+      g.Utf8Option -> "utf8"
+      g.Utf16Option -> "utf16"
+      g.Utf32Option -> "utf32"
+      g.Utf8CodepointOption -> "utf8_codepoint"
+      g.Utf16CodepointOption -> "utf16_codepoint"
+      g.Utf32CodepointOption -> "utf32_codepoint"
+      g.SignedOption -> "signed"
+      g.UnsignedOption -> "unsigned"
+      g.BigOption -> "big"
+      g.LittleOption -> "little"
+      g.NativeOption -> "native"
+      g.SizeValueOption(x) -> "size(" <> size(x) <> ")"
+      g.SizeOption(n) -> int.to_string(n)
+      g.UnitOption(n) -> "unit(" <> int.to_string(n) <> ")"
+    }
+  }
+  "<<"
+  <> commas(
+    list.map(segments, fn(s) {
+      show(s.0)
+      <> case s.1 {
+        [] -> ""
+        options -> ":" <> string.join(list.map(options, option), "-")
+      }
+    }),
+  )
+  <> ">>"
+}
+
+pub fn operator(op: g.BinaryOperator) -> String {
+  case op {
+    g.And -> "&&"
+    g.Or -> "||"
+    g.Eq -> "=="
+    g.NotEq -> "!="
+    g.LtInt -> "<"
+    g.LtEqInt -> "<="
+    g.LtFloat -> "<."
+    g.LtEqFloat -> "<=."
+    g.GtEqInt -> ">="
+    g.GtInt -> ">"
+    g.GtEqFloat -> ">=."
+    g.GtFloat -> ">."
+    g.Pipe -> "|>"
+    g.AddInt -> "+"
+    g.AddFloat -> "+."
+    g.SubInt -> "-"
+    g.SubFloat -> "-."
+    g.MultInt -> "*"
+    g.MultFloat -> "*."
+    g.DivInt -> "/"
+    g.DivFloat -> "/."
+    g.RemainderInt -> "%"
+    g.Concatenate -> "<>"
   }
 }

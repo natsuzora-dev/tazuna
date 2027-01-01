@@ -1,448 +1,387 @@
 //// The catalog: the products the shop sells, their prices, and day-long
-//// sales. Staff edit it; everyone reads prices from it.
+//// sales. Staff edit it, and everyone reads prices from it.
 
-import gleam/option
-import shop/catalog
-import shop/shared
-import tazuna
+import gleam/option.{type Option, None, Some}
+import shop/catalog.{type PriceChanged, PriceChanged}
+import shop/shared.{type Caller, Customer, Staff, refuse}
+import tazuna.{
+  type Ask, type Change, type Deadline, type Input, type Output, type OwnPast,
+  type Past, type Row, type Rule, type Service, type Step, AtMost,
+}
+import tazuna/bag
 import tazuna/duration
-import tazuna/instant
+import tazuna/instant.{type Instant}
 import tazuna/string
-import tazuna/table
+import tazuna/table.{type Table}
+
+/// Products by SKU, and the sales by SKU.
+pub type Data {
+  Data(products: Table(String, Product), sales: Table(String, Sale))
+}
+
+pub type Product {
+  Product(name: String, price: Int, active: Bool)
+}
+
+/// The percentage off, and when it ends.
+pub type Sale {
+  Sale(percent: Int, ends: Instant)
+}
 
 pub type Event {
   ProductAdded(sku: String, name: String, price: Int)
   PriceSet(sku: String, price: Int)
   ProductRetired(sku: String)
-  SaleStarted(sku: String, percent: Int)
-  SaleEnded(sku: String)
+  SaleStarted(sku: String, percent: Int, ends: Instant)
+  SaleEnded(sku: String, ends: Instant)
 }
 
-pub type Rejection {
+pub type Refusal {
   DuplicateSku
   UnknownSku
   Retired
   AlreadyOnSale
   StillOnSale
-  NotOnSale
 }
+
+pub fn service() -> Service {
+  tazuna.service(
+    "catalog",
+    start: Data(products: table.new(), sales: table.new()),
+    apply: apply,
+    inputs: [
+      add_product(),
+      change_price(),
+      retire_product(),
+      start_sale(),
+      end_sale(),
+      price_of(),
+    ],
+    outputs: [tell_prices()],
+    always: [
+      every_price_is_positive(),
+      every_product_has_a_name(),
+      every_sale_is_1_to_90_percent_off(),
+      every_sale_is_of_a_product_sold(),
+      each_sale_started_runs_or_is_over(),
+      a_sale_that_ended_is_gone(),
+    ],
+    deadlines: [],
+    own_deadlines: [a_sale_ends_within_a_day()],
+  )
+}
+
+fn apply(data: Data, event: Event) -> Data {
+  case event {
+    ProductAdded(sku:, name:, price:) -> {
+      let new = Product(name:, price:, active: True)
+      Data(..data, products: table.insert(data.products, sku, new))
+    }
+    PriceSet(sku:, price:) ->
+      update(data, sku, fn(product) { Product(..product, price:) })
+    ProductRetired(sku:) ->
+      update(data, sku, fn(product) { Product(..product, active: False) })
+    SaleStarted(sku:, percent:, ends:) ->
+      Data(..data, sales: table.insert(data.sales, sku, Sale(percent:, ends:)))
+    SaleEnded(sku:, ..) -> Data(..data, sales: table.delete(data.sales, sku))
+  }
+}
+
+fn update(data: Data, sku: String, with: fn(Product) -> Product) -> Data {
+  case table.get(data.products, sku) {
+    Ok(product) ->
+      Data(..data, products: table.insert(data.products, sku, with(product)))
+    Error(Nil) -> data
+  }
+}
+
+// Inputs
 
 pub type NewProduct {
   NewProduct(sku: String, name: String, price: Int)
 }
 
-pub type PriceChange {
-  PriceChange(sku: String, price: Int)
-}
-
-pub type SaleStart {
-  SaleStart(sku: String, percent: Int)
-}
-
-pub type SalePhase {
-  Running
-  Over
-}
-
-pub fn service() -> tazuna.Service(catalog.Data) {
-  tazuna.service(
-    name: "catalog",
-    initial: catalog.Data(products: table.new(), sales: table.new()),
-    apply: apply,
-    declarations: [
-      tazuna.declare_command(add_product()),
-      tazuna.declare_command(change_price()),
-      tazuna.declare_command(retire_product()),
-      tazuna.declare_command(start_sale()),
-      tazuna.declare_own_command(end_sale()),
-      tazuna.declare_query(price_of()),
-      tazuna.declare_topic(catalog.price_changed_events()),
+fn add_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [
+      sku_has_3_to_12_characters(),
+      name_is_not_empty(),
+      a_first_price_is_positive(),
     ],
-    subscriptions: [],
-    machines: [sale_clock()],
-    reactions: [],
-    invariants: invariants(),
-    deadlines: [a_sale_ends_within_a_day()],
-    cascade_limit: 1,
+    events: fn(data: Data, ask: Ask(Caller, NewProduct), _step) {
+      let NewProduct(sku:, name:, price:) = ask.what
+      use <- refuse(
+        unless: table.get(data.products, sku) == Error(Nil),
+        with: DuplicateSku,
+      )
+      Ok([ProductAdded(sku:, name:, price:)])
+    },
+    ensures: [the_product_is_on_sale_at_its_price()],
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(catalog.Data), event: Event) -> catalog.Data {
-  let data = ctx.data
-  case event {
-    ProductAdded(sku, name, price) ->
-      catalog.Data(
-        ..data,
-        products: table.insert(
-          data.products,
-          sku,
-          catalog.Product(name: name, price: price, active: True),
-        ),
-      )
-    PriceSet(sku, price) ->
-      case table.get(data.products, sku) {
-        Ok(product) ->
-          catalog.Data(
-            ..data,
-            products: table.insert(
-              data.products,
-              sku,
-              catalog.Product(..product, price: price),
-            ),
-          )
-        Error(Nil) -> data
-      }
-    ProductRetired(sku) ->
-      case table.get(data.products, sku) {
-        Ok(product) ->
-          catalog.Data(
-            ..data,
-            products: table.insert(
-              data.products,
-              sku,
-              catalog.Product(..product, active: False),
-            ),
-          )
-        Error(Nil) -> data
-      }
-    SaleStarted(sku, percent) ->
-      catalog.Data(
-        ..data,
-        sales: table.insert(
-          data.sales,
-          sku,
-          catalog.Sale(
-            percent: percent,
-            ends: instant.add(ctx.now, duration.hours(24)),
-          ),
-        ),
-      )
-    SaleEnded(sku) -> catalog.Data(..data, sales: table.delete(data.sales, sku))
-  }
+fn sku_has_3_to_12_characters() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) {
+    string.length(new.sku) >= 3 && string.length(new.sku) <= 12
+  })
 }
 
-pub fn add_product() -> tazuna.Command(
-  catalog.Data,
-  Event,
-  shared.Caller,
-  NewProduct,
-  Rejection,
+fn name_is_not_empty() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { new.name != "" })
+}
+
+fn a_first_price_is_positive() -> Rule(fn(NewProduct) -> Bool) {
+  tazuna.rule(fn(new: NewProduct) { new.price > 0 })
+}
+
+fn the_product_is_on_sale_at_its_price() -> Rule(
+  fn(Change(Data), Ask(Caller, NewProduct), Step) -> Bool,
 ) {
-  tazuna.command(
-    callers: tazuna.outside(shared.Staff, []),
-    validates: [
-      tazuna.rule("sku_has_3_to_12_characters", fn(payload: NewProduct) {
-        valid_sku(payload.sku)
-      }),
-      tazuna.rule("name_is_not_empty", fn(payload: NewProduct) {
-        payload.name != ""
-      }),
-      tazuna.rule("price_is_positive", fn(payload: NewProduct) {
-        payload.price > 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, shared.Caller, NewProduct),
-    ) {
-      use <- tazuna.require(
-        table.get(ctx.data.products, ctx.payload.sku) == Error(Nil),
-        or: DuplicateSku,
-      )
-      Ok([ProductAdded(ctx.payload.sku, ctx.payload.name, ctx.payload.price)])
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, NewProduct), _step) {
+    let NewProduct(sku:, name:, price:) = ask.what
+    table.get(data.after.products, sku)
+    == Ok(Product(name:, price:, active: True))
+  })
+}
+
+pub type NewPrice {
+  NewPrice(sku: String, price: Int)
+}
+
+fn change_price() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [price_is_positive()],
+    events: fn(data: Data, ask: Ask(Caller, NewPrice), _step) {
+      let NewPrice(sku:, price:) = ask.what
+      use product <- table.lookup(data.products, sku, or: UnknownSku)
+      use <- refuse(unless: product.active, with: Retired)
+      Ok([PriceSet(sku:, price:)])
     },
-    ensures: [
-      tazuna.rule(
-        "the_product_is_on_sale_at_its_price",
-        fn(after: tazuna.After(catalog.Data, shared.Caller, NewProduct)) {
-          table.get(after.data.products, after.ctx.payload.sku)
-          == Ok(catalog.Product(
-            name: after.ctx.payload.name,
-            price: after.ctx.payload.price,
-            active: True,
-          ))
-        },
-      ),
-    ],
+    ensures: [the_new_price_holds()],
   )
 }
 
-fn valid_sku(sku: String) -> Bool {
-  string.length(sku) >= 3 && string.length(sku) <= 12
+fn price_is_positive() -> Rule(fn(NewPrice) -> Bool) {
+  tazuna.rule(fn(new: NewPrice) { new.price > 0 })
 }
 
-pub fn change_price() -> tazuna.Command(
-  catalog.Data,
-  Event,
-  shared.Caller,
-  PriceChange,
-  Rejection,
+fn the_new_price_holds() -> Rule(
+  fn(Change(Data), Ask(Caller, NewPrice), Step) -> Bool,
 ) {
-  tazuna.command(
-    callers: tazuna.outside(shared.Staff, []),
-    validates: [
-      tazuna.rule("price_is_positive", fn(payload: PriceChange) {
-        payload.price > 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, shared.Caller, PriceChange),
-    ) {
-      use product <- table.lookup(
-        ctx.data.products,
-        ctx.payload.sku,
-        or: UnknownSku,
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, NewPrice), _step) {
+    case table.get(data.after.products, ask.what.sku) {
+      Ok(product) -> product.price == ask.what.price
+      Error(Nil) -> False
+    }
+  })
+}
+
+fn retire_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, String), _step) {
+      let sku = ask.what
+      use product <- table.lookup(data.products, sku, or: UnknownSku)
+      use <- refuse(unless: product.active, with: Retired)
+      use <- refuse(
+        unless: table.get(data.sales, sku) == Error(Nil),
+        with: StillOnSale,
       )
-      use <- tazuna.require(product.active, or: Retired)
-      Ok([PriceSet(ctx.payload.sku, ctx.payload.price)])
+      Ok([ProductRetired(sku:)])
     },
-    ensures: [
-      tazuna.rule(
-        "the_new_price_holds",
-        fn(after: tazuna.After(catalog.Data, shared.Caller, PriceChange)) {
-          case table.get(after.data.products, after.ctx.payload.sku) {
-            Ok(product) -> product.price == after.ctx.payload.price
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    ensures: [the_product_is_no_longer_sold()],
   )
 }
 
-pub fn retire_product() -> tazuna.Command(
-  catalog.Data,
-  Event,
-  shared.Caller,
-  String,
-  Rejection,
+fn the_product_is_no_longer_sold() -> Rule(
+  fn(Change(Data), Ask(Caller, String), Step) -> Bool,
 ) {
-  tazuna.command(
-    callers: tazuna.outside(shared.Staff, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, shared.Caller, String)) {
-      use product <- table.lookup(
-        ctx.data.products,
-        ctx.payload,
-        or: UnknownSku,
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, String), _step) {
+    case table.get(data.after.products, ask.what) {
+      Ok(product) -> !product.active
+      Error(Nil) -> False
+    }
+  })
+}
+
+pub type NewSale {
+  NewSale(sku: String, percent: Int)
+}
+
+fn start_sale() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [between_1_and_90_percent_off()],
+    events: fn(data: Data, ask: Ask(Caller, NewSale), step: Step) {
+      let NewSale(sku:, percent:) = ask.what
+      use product <- table.lookup(data.products, sku, or: UnknownSku)
+      use <- refuse(unless: product.active, with: Retired)
+      use <- refuse(
+        unless: table.get(data.sales, sku) == Error(Nil),
+        with: AlreadyOnSale,
       )
-      use <- tazuna.require(product.active, or: Retired)
-      use <- tazuna.require(
-        table.get(ctx.data.sales, ctx.payload) == Error(Nil),
-        or: StillOnSale,
-      )
-      Ok([ProductRetired(ctx.payload)])
+      let ends = instant.add(step.now, duration.hours(24))
+      Ok([SaleStarted(sku:, percent:, ends:)])
     },
-    ensures: [
-      tazuna.rule(
-        "the_product_is_no_longer_sold",
-        fn(after: tazuna.After(catalog.Data, shared.Caller, String)) {
-          case table.get(after.data.products, after.ctx.payload) {
-            Ok(product) -> !product.active
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    ensures: [the_sale_runs()],
   )
 }
 
-pub fn start_sale() -> tazuna.Command(
-  catalog.Data,
-  Event,
-  shared.Caller,
-  SaleStart,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(shared.Staff, []),
-    validates: [
-      tazuna.rule("between_1_and_90_percent_off", fn(payload: SaleStart) {
-        payload.percent >= 1 && payload.percent <= 90
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(catalog.Data, shared.Caller, SaleStart),
-    ) {
-      use product <- table.lookup(
-        ctx.data.products,
-        ctx.payload.sku,
-        or: UnknownSku,
-      )
-      use <- tazuna.require(product.active, or: Retired)
-      use <- tazuna.require(
-        table.get(ctx.data.sales, ctx.payload.sku) == Error(Nil),
-        or: AlreadyOnSale,
-      )
-      Ok([SaleStarted(ctx.payload.sku, ctx.payload.percent)])
-    },
-    ensures: [
-      tazuna.rule(
-        "the_sale_runs",
-        fn(after: tazuna.After(catalog.Data, shared.Caller, SaleStart)) {
-          case table.get(after.data.sales, after.ctx.payload.sku) {
-            Ok(sale) -> sale.percent == after.ctx.payload.percent
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
-  )
+fn between_1_and_90_percent_off() -> Rule(fn(NewSale) -> Bool) {
+  tazuna.rule(fn(new: NewSale) { new.percent >= 1 && new.percent <= 90 })
 }
 
-pub fn end_sale() -> tazuna.OwnCommand(catalog.Data, Event, String, Rejection) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(catalog.Data, String)) {
-      use _sale <- table.lookup(ctx.data.sales, ctx.payload, or: NotOnSale)
-      Ok([SaleEnded(ctx.payload)])
+fn the_sale_runs() -> Rule(fn(Change(Data), Ask(Caller, NewSale), Step) -> Bool) {
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, NewSale), _step) {
+    case table.get(data.after.sales, ask.what.sku) {
+      Ok(sale) -> sale.percent == ask.what.percent
+      Error(Nil) -> False
+    }
+  })
+}
+
+fn end_sale() -> Input(Data, Event) {
+  tazuna.on_timer(
+    rows: fn(data: Data) { data.sales },
+    due: fn(sale: Sale) { Some(sale.ends) },
+    late_by: AtMost(duration.milliseconds(0)),
+    events: fn(_data, row: Row(String, Sale), _step) {
+      [SaleEnded(sku: row.key, ends: row.value.ends)]
     },
-    ensures: [
-      tazuna.rule(
-        "the_sale_is_over",
-        fn(after: tazuna.OwnAfter(catalog.Data, String)) {
-          table.get(after.data.sales, after.ctx.payload) == Error(Nil)
-        },
-      ),
-    ],
   )
 }
 
 /// The price a customer pays today, in cents, for a product still sold.
-pub fn price_of() -> tazuna.Query(
-  catalog.Data,
-  shared.Caller,
-  String,
-  option.Option(Int),
-) {
-  tazuna.query(
-    callers: tazuna.outside(shared.Customer, [shared.Staff]),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(catalog.Data, shared.Caller, String)) {
-      case table.get(ctx.data.products, ctx.payload) {
-        Ok(product) if product.active ->
-          case table.get(ctx.data.sales, ctx.payload) {
-            Ok(sale) ->
-              option.Some(product.price * { 100 - sale.percent } / 100)
-            Error(Nil) -> option.Some(product.price)
-          }
-        _ -> option.None
+fn price_of() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Option(Int) {
+      case table.get(data.products, ask.what), table.get(data.sales, ask.what) {
+        Ok(product), Ok(sale) if product.active ->
+          Some(product.price * { 100 - sale.percent } / 100)
+        Ok(product), Error(Nil) if product.active -> Some(product.price)
+        _, _ -> None
       }
     },
   )
 }
 
-/// Each sale runs until it ends, a day after it starts, then ends itself.
-fn sale_clock() -> tazuna.Machine(catalog.Data, Event) {
-  tazuna.machine(
-    instances: fn(data: catalog.Data) { table.keys(data.sales) },
-    initial: Running,
-    on: fn(_ctx, _event) { tazuna.Stay },
-    timers: tazuna.timers(
-      due: fn(ctx: tazuna.TimerContext(catalog.Data, String, SalePhase)) {
-        case ctx.state, table.get(ctx.data.sales, ctx.key) {
-          Running, Ok(sale) ->
-            option.Some(tazuna.Timer(at: sale.ends, enter: Over))
-          _, _ -> option.None
-        }
-      },
-      lateness: tazuna.late_by_at_most(duration.milliseconds(0)),
-    ),
-    entry: fn(ctx) {
-      case ctx.state {
-        Running -> []
-        Over -> [
-          tazuna.request_command(
-            command: end_sale(),
-            payload: ctx.key,
-            on_response: fn(_response) { [] },
-          ),
+// Outputs
+
+fn tell_prices() -> Output(Data, Event) {
+  tazuna.send(
+    to: catalog.price_changes(),
+    messages: fn(event) {
+      bag.from_list(case event {
+        ProductAdded(sku:, price:, ..) | PriceSet(sku:, price:) -> [
+          PriceChanged(sku:, price:),
         ]
-      }
+        ProductRetired(..) | SaleStarted(..) | SaleEnded(..) -> []
+      })
     },
-    invariants: [
-      tazuna.rule(
-        "an_ended_sale_is_already_gone",
-        fn(ctx: tazuna.MachineContext(catalog.Data, String, SalePhase)) {
-          ctx.state == Running
-        },
-      ),
-      tazuna.rule(
-        "a_running_sales_product_is_sold",
-        fn(ctx: tazuna.MachineContext(catalog.Data, String, SalePhase)) {
-          case table.get(ctx.data.products, ctx.key) {
-            Ok(product) -> product.active
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    promises: [every_price_told_is_positive()],
   )
 }
 
-fn invariants() -> List(tazuna.Rule(catalog.Data)) {
-  [
-    tazuna.rule("every_price_is_positive", fn(data: catalog.Data) {
-      table.all(data.products, satisfying: fn(_sku, product) {
-        product.price > 0
-      })
-    }),
-    tazuna.rule("every_product_has_a_name", fn(data: catalog.Data) {
-      table.all(data.products, satisfying: fn(_sku, product) {
-        product.name != ""
-      })
-    }),
-    tazuna.rule("every_sale_is_1_to_90_percent_off", fn(data: catalog.Data) {
-      table.all(data.sales, satisfying: fn(_sku, sale) {
-        sale.percent >= 1 && sale.percent <= 90
-      })
-    }),
-    tazuna.rule("every_sale_is_of_a_product_sold", fn(data: catalog.Data) {
-      table.all(data.sales, satisfying: fn(sku, _sale) {
-        case table.get(data.products, sku) {
-          Ok(product) -> product.active
-          Error(Nil) -> False
-        }
-      })
-    }),
-  ]
+fn every_price_told_is_positive() -> Rule(
+  fn(PriceChanged, Instant, Past) -> Bool,
+) {
+  tazuna.rule(fn(told: PriceChanged, _sent_at, _past) { told.price > 0 })
 }
 
-fn a_sale_ends_within_a_day() -> tazuna.Deadline(catalog.Data, Event) {
+// Always
+
+fn every_price_is_positive() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, _own) {
+    table.all(data.products, satisfying: fn(_sku, product) { product.price > 0 })
+  })
+}
+
+fn every_product_has_a_name() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, _own) {
+    table.all(data.products, satisfying: fn(_sku, product) {
+      product.name != ""
+    })
+  })
+}
+
+fn every_sale_is_1_to_90_percent_off() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, _own) {
+    table.all(data.sales, satisfying: fn(_sku, sale) {
+      sale.percent >= 1 && sale.percent <= 90
+    })
+  })
+}
+
+fn every_sale_is_of_a_product_sold() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, _own) {
+    table.all(data.sales, satisfying: fn(sku, _sale) {
+      case table.get(data.products, sku) {
+        Ok(product) -> product.active
+        Error(Nil) -> False
+      }
+    })
+  })
+}
+
+fn each_sale_started_runs_or_is_over() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
+    bag.all(own.events, satisfying: fn(event) {
+      case event.message {
+        SaleStarted(sku:, percent:, ends:) ->
+          ends == instant.add(event.at, duration.hours(24))
+          && {
+            table.get(data.sales, sku) == Ok(Sale(percent:, ends:))
+            || has_ended(own, sku, ends)
+          }
+        _ -> True
+      }
+    })
+  })
+}
+
+fn a_sale_that_ended_is_gone() -> Rule(fn(Data, OwnPast(Event)) -> Bool) {
+  tazuna.rule(fn(data: Data, own: OwnPast(Event)) {
+    bag.all(own.events, satisfying: fn(event) {
+      case event.message {
+        SaleEnded(sku:, ends:) ->
+          !instant.is_after(ends, event.at)
+          && case table.get(data.sales, sku) {
+            Ok(sale) -> sale.ends != ends
+            Error(Nil) -> True
+          }
+        _ -> True
+      }
+    })
+  })
+}
+
+fn has_ended(own: OwnPast(Event), sku: String, ends: Instant) -> Bool {
+  bag.any(own.events, satisfying: fn(event) {
+    event.message == SaleEnded(sku:, ends:)
+  })
+}
+
+// Deadlines
+
+fn a_sale_ends_within_a_day() -> Deadline(OwnPast(Event)) {
   tazuna.deadline(
-    after: fn(event) {
+    after: tazuna.own_events(),
+    by: fn(event, at) {
       case event {
-        SaleStarted(..) -> True
-        _ -> False
+        SaleStarted(..) -> Some(instant.add(at, duration.hours(24)))
+        _ -> None
       }
     },
-    then: fn(trigger, event) {
-      case trigger, event {
-        SaleStarted(sku: started, ..), SaleEnded(sku: ended) -> started == ended
-        _, _ -> False
+    done: fn(event, own) {
+      case event {
+        SaleStarted(sku:, ends:, ..) -> has_ended(own, sku, ends)
+        _ -> True
       }
     },
-    within: duration.hours(24),
-    at: fn(data: catalog.Data, trigger) {
-      case trigger {
-        SaleStarted(sku:, ..) ->
-          case table.get(data.sales, sku) {
-            Ok(sale) -> option.Some(sale.ends)
-            Error(Nil) -> option.None
-          }
-        _ -> option.None
-      }
-    },
-  )
-}
-
-/// How far prove and explore look in this service.
-pub fn scope() -> tazuna.Scope {
-  tazuna.scope(
-    service: service(),
-    bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(of: fn(data: catalog.Data) { data.products }, max_items: 3),
-      tazuna.bound(of: fn(data: catalog.Data) { data.sales }, max_items: 2),
-    ]),
-    values: [],
   )
 }

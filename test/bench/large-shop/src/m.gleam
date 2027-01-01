@@ -6,24 +6,25 @@
 //// sample.
 
 import shop/carrier
-import shop/catalog/service as catalog_service
-import shop/inventory/service as inventory_service
+import shop/catalog/service as catalog
+import shop/inventory/service as inventory
 import shop/mailer
-import shop/orders/service as orders_service
+import shop/orders/service as orders
+import shop/orders/state
 import shop/payment_gateway
-import shop/payments/service as payments_service
-import shop/shipping/service as shipping_service
+import shop/payments/service as payments
+import shop/shipping/service as shipping
 import shop/tax_service
 import tazuna
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      tazuna.any_service(orders_service.service()),
-      tazuna.any_service(inventory_service.service()),
-      tazuna.any_service(payments_service.service()),
-      tazuna.any_service(shipping_service.service()),
-      tazuna.any_service(catalog_service.service()),
+      orders.service(),
+      inventory.service(),
+      payments.service(),
+      shipping.service(),
+      catalog.service(),
     ],
     externals: [
       payment_gateway.external(),
@@ -35,11 +36,9 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model([
-    orders_service.scope(),
-    inventory_service.scope(),
-    payments_service.scope(),
-    shipping_service.scope(),
-    catalog_service.scope(),
-  ])
+  tazuna.model(
+    at_most: 2,
+    except: [tazuna.limit(of: fn(data: state.Data) { data.orders }, at_most: 3)],
+    values: [],
+  )
 }

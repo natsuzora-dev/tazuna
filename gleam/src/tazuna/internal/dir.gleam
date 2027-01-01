@@ -1,18 +1,19 @@
-//// The launcher's only writer: every file it creates or overwrites is under
+//// The launcher's only writer. Every file that it makes or replaces is below
 //// one of its write targets, and no name below a target's root is followed
-//// as a symbolic link, so a link inside a target never takes a write outside
-//// it. `dir_test` fails on a call that changes files anywhere else.
+//// as a symbolic link, so a link in a target never takes a write outside it.
+//// `dir_test` fails on a call that changes files anywhere else.
 ////
-//// A path the launcher writes fits the limits Tazuna.Dir states, which
-//// `protocol` holds as gen-dsl writes them: the engine and the launcher take
-//// or refuse the same paths, with the same line.
+//// A path that it writes fits the limits of the engine's own writer
+//// (lean/Tazuna/Dir.lean), so both take and refuse the same paths, with the
+//// same words.
 
 import gleam/bit_array
 import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
-import tazuna/internal/protocol
+import tazuna/internal/agreed
+import tazuna/internal/system
 
 /// The working directory is the Gleam project's.
 pub type WriteTarget {
@@ -25,16 +26,6 @@ fn root(target: WriteTarget) -> String {
     Build -> "build/tazuna"
     UserCache(cache) -> cache <> "/tazuna"
   }
-}
-
-/// The names of the IR the launcher converts `root` to below `Build`: the
-/// digest of the root module's name, so its length is fixed however long the
-/// name is.
-pub fn ir(root: String) -> List(String) {
-  [
-    string.slice(sha256(bit_array.from_string(root)), 0, protocol.digest_length)
-    <> protocol.ir_suffix,
-  ]
 }
 
 pub fn path(target: WriteTarget, names: List(String)) -> String {
@@ -57,14 +48,14 @@ pub fn write(
     target,
     [
       names,
-      list.append(parent, [string.repeat("0", protocol.claim_length) <> ".part"]),
+      list.append(parent, [string.repeat("0", agreed.claim_length) <> ".part"]),
     ],
     names,
   ))
   let part =
     path(
       target,
-      list.append(parent, [random_hex(protocol.claim_length) <> ".part"]),
+      list.append(parent, [random_hex(agreed.claim_length) <> ".part"]),
     )
   {
     use _ <- result.try(
@@ -83,24 +74,6 @@ pub fn write(
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
 }
 
-/// `Other` is every system that is neither Windows nor macOS, Linux among them.
-pub type System {
-  Windows
-  Macos
-  Other
-}
-
-/// The system, from Erlang's name of it, such as `darwin/aarch64`. The
-/// prefixes are Erlang's family names, not read from the toolchain file:
-/// a system no release ships, run with `TAZUNA_ENGINE`, still needs one.
-pub fn system() -> System {
-  case system_name() {
-    "darwin/" <> _ -> Macos
-    "nt/" <> _ -> Windows
-    _ -> Other
-  }
-}
-
 fn utf8_bytes(s: String) -> Int {
   bit_array.byte_size(bit_array.from_string(s))
 }
@@ -112,10 +85,10 @@ fn fits(
   paths: List(List(String)),
   shown: List(String),
 ) -> Result(Nil, String) {
-  let #(limit, units) = case system() {
-    Windows -> #(protocol.windows_path_limit, utf16_units)
-    Macos -> #(protocol.macos_path_limit, utf8_bytes)
-    Other -> #(protocol.other_path_limit, utf8_bytes)
+  let #(limit, units) = case system.this() {
+    system.Windows -> #(agreed.windows_path_limit, utf16_units)
+    system.Macos -> #(agreed.macos_path_limit, utf8_bytes)
+    system.Other -> #(agreed.other_path_limit, utf8_bytes)
   }
   use base <- result.try(case target {
     Build ->
@@ -130,12 +103,12 @@ fn fits(
   let too_long =
     list.any(paths, fn(names) {
       list.any(list.append(root_names, names), fn(n) {
-        utf8_bytes(n) > protocol.name_limit
+        utf8_bytes(n) > agreed.name_limit
       })
       || units(base <> path(target, names)) > limit
     })
   case too_long {
-    True -> Error(protocol.path_too_long(path(target, shown)))
+    True -> Error(agreed.path_too_long(path(target, shown)))
     False -> Ok(Nil)
   }
 }
@@ -201,20 +174,3 @@ fn write_new(path: String, bits: BitArray) -> Result(Nil, String)
 
 @external(erlang, "tazuna_dir_ffi", "random_hex")
 fn random_hex(digits: Int) -> String
-
-/// The SHA-256 of the bits, in lower-case hex digits.
-pub fn sha256(bits: BitArray) -> String {
-  sha256_hex(bits)
-}
-
-@external(erlang, "tazuna_dir_ffi", "sha256_hex")
-fn sha256_hex(bits: BitArray) -> String
-
-/// The system as Erlang names it, as the toolchain file writes it for each
-/// platform.
-pub fn system_name() -> String {
-  erlang_system_name()
-}
-
-@external(erlang, "tazuna_launch_ffi", "system_name")
-fn erlang_system_name() -> String

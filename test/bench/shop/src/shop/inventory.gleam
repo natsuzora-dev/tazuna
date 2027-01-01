@@ -1,27 +1,14 @@
-//// What other services see of inventory: its data, and the source
-//// `reservation` with the events it carries. `inventory/service.gleam`
-//// defines the service.
+//// What inventory tells the others.
 
-import shop/shared
-import tazuna
-import tazuna/bag
-import tazuna/table
+import tazuna.{type Id, type Topic}
+import tazuna/bag.{type Bag}
 
-/// Units on hand per SKU, and the lines each order holds.
-pub type Data {
-  Data(
-    stock: table.Table(String, Int),
-    reservations: table.Table(tazuna.Id, bag.Bag(shared.Line)),
-  )
-}
-
-pub fn reservation_events() -> tazuna.Topic(Reservation) {
-  tazuna.topic()
-}
-
-/// The outcome of reserving an order's lines: all of them, or none and the
-/// SKUs short of stock.
+/// All of an order's lines are reserved, or none, and these SKUs are short.
 pub type Reservation {
-  Reserved(order: tazuna.Id)
-  Unavailable(order: tazuna.Id, missing: bag.Bag(String))
+  Reserved(order: Id)
+  Unavailable(order: Id, missing: Bag(String))
+}
+
+pub fn reservations() -> Topic(Reservation) {
+  tazuna.topic()
 }

@@ -1,21 +1,22 @@
 #!/bin/sh
 # Compares the tree with the release tags, the record of what shipped, so a change that breaks users never ships under a
-# number that promises otherwise. Each surface is committed text: the DSL modules, test/surface (every line kind as
-# explain prints it, and the usage line), the trace table of docs/traces.md, and the frozen cases of test/trace-format.
+# number that promises otherwise. Each surface is committed text: the modules a spec imports, docs/tables/kinds.md (each
+# kind of line) and commands.md, and for the trace format docs/tables/trace.md and the frozen cases
+# test/e2e/trace_format_<n>.
 # A surface the tag does not hold puts no constraint.
 set -eu
 cd "$(dirname "$0")/.."
 
 fail() { echo "check-release: $*"; exit 1; }
 version=$(scripts/toolchain version)
-format_of() { sed -n 's/^def formatVersion : Nat := \([0-9]*\)$/\1/p'; }
-format=$(format_of <lean/Tazuna/Trace/Run.lean)
-[ -n "$format" ] || fail "lean/Tazuna/Trace/Run.lean defines no formatVersion."
-[ -d "test/trace-format/$format" ] ||
-  fail "test/trace-format/$format is missing: each trace format keeps traces that a release must verify."
+format_of() { sed -n 's/^def format : Nat := \([0-9]*\)$/\1/p'; }
+format=$(format_of <lean/Tazuna/Trace/Line.lean)
+[ -n "$format" ] || fail "lean/Tazuna/Trace/Line.lean defines no format."
+frozen=test/e2e/trace_format_$format
+[ -d "$frozen" ] || fail "$frozen is missing: each trace format keeps a trace that a release must verify."
 
 # The tree is in one of three states. Between releases it keeps the released version, whose tag is behind HEAD, and an
-# empty engine pin, so a launcher built from it never runs a release's engine on IR this converter writes. The release
+# empty engine pin, so a launcher built from it never runs a release's engine on a program of its own. The release
 # commit names the next version, before and after its tag, with the pin still empty, and is compared with the release
 # before it. The pin commit is the tag plus the pin of its release's assets. The state is read from the tree, not from
 # HEAD: while the pin commit is being made, HEAD is still the tag.
@@ -33,7 +34,7 @@ else
   state=pinned
   tag=$latest
   git diff --quiet "$tag" -- gleam lean ":!$pin" || fail "$pin pins a release's engine, but gleam/ or lean/ changed \
-since $tag. A launcher built from the tree would run that engine on IR from another converter, so between releases \
+since $tag. A launcher built from the tree would run that engine on a program of its own, so between releases \
 the pin is empty. Run: scripts/engine-pin >$pin"
 fi
 changed() {
@@ -50,29 +51,19 @@ if [ "$state" = release ]; then
   if [ "$1" = 0 ]; then level=minor; else level=major; fi
   if [ "$1" = 0 ] && [ "$3" = 0 ]; then raised=$([ "$4" -gt "$2" ] && echo y || echo n); else
     raised=$([ "$3" -gt "$1" ] && echo y || echo n); fi
-  # The DSL is the set of its modules as well as their text, so a module added or deleted since the tag counts.
+  # The modules that a spec imports are a set as well as their text, so one added or deleted since the tag counts.
   if [ "$raised" = n ] && { { git cat-file -e "$tag:gleam/src/tazuna.gleam" 2>/dev/null &&
     ! git diff --quiet "$tag" -- gleam/src/tazuna.gleam 'gleam/src/tazuna/*.gleam' ':!gleam/src/tazuna/internal/'; } ||
-    changed test/surface/lines.jsonl test/surface/usage.txt; }; then
-    fail "the DSL, a line kind or the usage line changed since $tag, so $version must be a new $level version."
+    changed docs/tables/kinds.md docs/tables/commands.md; }; then
+    fail "a module that specs import, a kind of line or a command changed since $tag, so $version must be a new $level version."
   fi
 fi
 
-tag_format=$(git show "$tag:lean/Tazuna/Trace/Run.lean" 2>/dev/null | format_of || true)
+tag_format=$(git show "$tag:lean/Tazuna/Trace/Line.lean" 2>/dev/null | format_of || true)
 [ -n "$tag_format" ] || exit 0
-[ "$format" -ge "$tag_format" ] || fail "formatVersion is $format, less than $tag's $tag_format."
-if [ "$format" = "$tag_format" ]; then
-  # Only the table is the format; the prose around it may change. The cases' stdout is verify's lines, whose shape the
-  # line surface already holds; the cases' exit keeps every one passing. Of their spec the service is frozen, as it says
-  # what a trace may hold. An args of a tag that still names verify's model is the same without it.
-  table() { sed -n '/^<!-- gen-dsl: line kinds -->$/,/^<!-- gen-dsl: end -->$/p'; }
-  service() { sed '/^pub fn model() /,$d'; }
-  args() { sed 's/ --model [^ ]*//'; }
-  cases=test/trace-format/$format
-  [ "$(git show "$tag:docs/traces.md" | table)" = "$(table <docs/traces.md)" ] &&
-    { ! git cat-file -e "$tag:$cases" 2>/dev/null ||
-      { git diff --quiet "$tag" -- "$cases" ":!$cases/stdout" ":!$cases/args" ":!$cases/src/m.gleam" &&
-        [ "$(git show "$tag:$cases/args" | args)" = "$(args <"$cases/args")" ] &&
-        [ "$(git show "$tag:$cases/src/m.gleam" | service)" = "$(service <"$cases/src/m.gleam")" ]; }; } ||
-    fail "the trace table or test/trace-format/$format changed since $tag, so formatVersion must be more than $format."
+[ "$format" -ge "$tag_format" ] || fail "the trace format is $format, less than $tag's $tag_format."
+# The case's exit keeps its trace passing. Its stdout is verify's line, which docs/tables/kinds.md speaks for.
+if [ "$format" = "$tag_format" ] && { changed docs/tables/trace.md || { git cat-file -e "$tag:$frozen" 2>/dev/null &&
+  ! git diff --quiet "$tag" -- "$frozen" ":!$frozen/stdout"; }; }; then
+  fail "docs/tables/trace.md or $frozen changed since $tag, so the trace format must be more than $format."
 fi

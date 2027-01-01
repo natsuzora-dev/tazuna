@@ -1,0 +1,2 @@
+prove specs/to_do/spec
+generate specs/to_do/spec --model small

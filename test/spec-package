@@ -7,12 +7,11 @@
 # again on a package's first build, which does, so a test would fail whenever the network did. It has no src/: a test
 # copies the package's files beside a spec's src/ (`cp -R <directory>/. <spec directory>`), where `gleam build` then
 # compiles only the spec, as the dependencies are already built.
-# Usage: test/spec-package <directory> [<package>], where <package> is gleam, or next/gleam for 0.10.0 (after it has
-# built, so its build/packages holds the locked versions)
+# Usage: test/spec-package <directory> (after gleam/ has built, so its build/packages holds the locked versions)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$1
-package=$root/${2:-gleam}
+package=$root/gleam
 toml=$package/gleam.toml
 section() { sed -n "/^\[$1\]$/,/^\[/s/^\([a-z_]*\) = .*/\1/p" "$toml"; }
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$toml")

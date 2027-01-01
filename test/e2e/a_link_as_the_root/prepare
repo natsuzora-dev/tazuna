@@ -1,0 +1,7 @@
+# The user keeps the runs elsewhere: the directories are theirs to link, and what is below them is tazuna's.
+mkdir -p src/specs
+cp -R "$root/gleam/test/specs/to_do" src/specs/
+mkdir -p elsewhere/explored elsewhere/generated examples
+echo old >elsewhere/explored/old.jsonl
+ln -s ../elsewhere/explored examples/generated
+ln -s ../elsewhere/generated examples/generated_runs

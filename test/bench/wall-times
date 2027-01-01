@@ -1,41 +1,22 @@
 #!/bin/sh
-# Runs a bench spec as a user runs it and reports each run's wall time: check, prove from an empty cache and again from
-# the cache, and explore from prove's cache. It fails (exit 1) only on a run that exits 3, 4 or 5: wall time differs by
-# machine, so test/bench/engine-instructions is what holds the engine to a speed. It also prints the
-# prove cache's answers and size, and the kinds of the lines explore printed.
-# Usage: test/bench/wall-times <spec directory, e.g. shop> [jobs, default 4]
-# Needs the engine and the launcher built (scripts/check builds both) and z3 beside the engine (scripts/z3).
+# The seconds that each command takes on a bench spec as a user runs it: prove with nothing known and with every answer
+# kept, then explore and generate. It fails only where a command says something else than that all is right: seconds
+# differ by machine, so test/bench/engine-instructions is what holds the engine to a speed.
+# Usage: test/bench/wall-times <shop | large-shop> [<number of z3>], after gleam/ and lean/ have built and scripts/z3
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
-spec=$here/$1
+engine=$(cd "$here/../.." && pwd)/lean/.lake/build/bin/tazuna-engine
 jobs=${2:-4}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-"$repo/test/spec-package" "$work"
-cp -R "$spec/src" "$work/"
-cache=$work/build/tazuna/prove-cache
-
-run() {
-  name=$1
-  shift
-  code=0
-  (cd "$work" && TAZUNA_ENGINE="$repo/lean/.lake/build/bin/tazuna-engine" \
-    /usr/bin/time -p erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" >"$name.jsonl" 2>"$name.time") || code=$?
-  printf '%s: exit %s, %s s\n' "$name" "$code" "$(sed -n 's/^real //p' "$work/$name.time")"
-  case $code in 3 | 4 | 5)
-    cat "$work/$name.jsonl"
-    exit 1
-    ;;
-  esac
+timed() {
+  what=$1
+  spec=$2
+  shift 2
+  seconds=$("$here/run" "$spec" "$engine" "$work/run" "$@") || { cat "$work/run/$1.jsonl"; exit 1; }
+  echo "$what: $seconds s"
 }
-run check check m
-run prove.cold prove m --model model --jobs "$jobs"
-printf 'prove cache: %s answers, %s\n' "$(find "$cache" -name '*.answer' | wc -l | tr -d ' ')" \
-  "$(du -sh "$cache" | cut -f1)"
-run prove.cached prove m --model model --jobs "$jobs"
-run explore explore m --model model --jobs "$jobs"
-
-echo 'explore kinds:'
-# Each assumes entry has a kind too, so the field goes before counting the lines' own.
-sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/explore.jsonl" | grep -o '"kind":"[^"]*"' | sort | uniq -c
+timed "prove" "$1" prove --jobs "$jobs"
+timed "prove, all known" again prove --jobs "$jobs"
+timed "explore" again explore --model model --jobs "$jobs"
+timed "generate" again generate --model model

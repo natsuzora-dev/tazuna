@@ -1,3 +1,0 @@
-explore m --model model --only outside/outputs/event
-explore m --model model --only outside/outputs/command.add
-explore m --model model --only outside/outputs/command.drop

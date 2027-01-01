@@ -1,24 +1,22 @@
-//// Inventory's commands, with the inputs they take and the rejections they give.
+//// Inventory's commands, with what they are asked and why they refuse.
 
-import shop/caller
-import shop/inventory
-import shop/inventory/state
-import shop/orders
-import tazuna
+import shop/inventory/state.{
+  type Data, type Event, BinAssigned, DamageWrittenOff, Ordered,
+  ProductRestocked, ReorderCancelled, ReorderPlaced, ReorderPolicySet,
+  ReorderReceived, ShelvesEmptied, ShelvesFilled, StockCounted,
+}
+import shop/shared.{type Caller, Staff, Warehouse, refuse}
+import tazuna.{type Ask, type Id, type Input, type Rule, type Step}
 import tazuna/bag
+import tazuna/instant
 import tazuna/table
 
-pub type Rejection {
-  AlreadyHeld
-  QuantityNotPositive
+pub type Refusal {
   NoSuchSku
-  SkuDiscontinued
+  Discontinued
   NotEnoughOnHand
   NoSuchReorder
   NotOrdered
-  ReorderAlreadyOpen
-  NoReorderPolicy
-  NoSuchHold
 }
 
 pub type Delivery {
@@ -46,11 +44,7 @@ pub type NewReorder {
 }
 
 pub type ReorderReceipt {
-  ReorderReceipt(reorder: tazuna.Id, units: Int)
-}
-
-pub type Hold {
-  Hold(order: tazuna.Id, lines: bag.Bag(orders.Line))
+  ReorderReceipt(reorder: Id, units: Int)
 }
 
 pub const max_reorder_units: Int = 1000
@@ -58,388 +52,238 @@ pub const max_reorder_units: Int = 1000
 /// The supplier an automatic reorder goes to.
 pub const preferred_supplier: String = "preferred"
 
-pub fn restock_product() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  Delivery,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [
-      tazuna.rule("sku_is_not_empty", fn(payload: Delivery) {
-        payload.sku != ""
+/// The event, which SKUs it takes the last unit of or puts units back of,
+/// and what follows.
+pub fn with_shelves(
+  data: Data,
+  event: Event,
+  then: fn(Data) -> List(Event),
+) -> List(Event) {
+  let after = state.apply(data, event)
+  let emptied =
+    table.keys(
+      table.filter(after.stock, keeping: fn(sku, item) {
+        item.on_hand == 0 && state.on_hand(data, sku) > 0
       }),
-      tazuna.rule("units_are_positive", fn(payload: Delivery) {
-        payload.units > 0
+    )
+  let filled =
+    table.keys(
+      table.filter(after.stock, keeping: fn(sku, item) {
+        item.on_hand > 0 && state.on_hand(data, sku) == 0
       }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, Delivery),
-    ) {
-      use <- tazuna.require(
-        !is_discontinued(ctx.data, ctx.payload.sku),
-        or: SkuDiscontinued,
-      )
-      Ok([
-        state.ProductRestocked(sku: ctx.payload.sku, units: ctx.payload.units),
-      ])
+    )
+  case bag.size(emptied) == 0 && bag.size(filled) == 0 {
+    True -> [event, ..then(after)]
+    False -> [
+      event,
+      ShelvesEmptied(skus: emptied),
+      ShelvesFilled(skus: filled),
+      ..then(after)
+    ]
+  }
+}
+
+pub fn nothing_more(_after: Data) -> List(Event) {
+  []
+}
+
+/// Reorders a SKU that fell to its reorder point, unless a reorder of it is
+/// already on its way.
+fn reorder_if_low(data: Data, sku: String, step: Step) -> List(Event) {
+  let on_its_way =
+    table.any(data.reorders, satisfying: fn(_reorder, found) {
+      found.sku == sku && found.status == Ordered
+    })
+  case table.get(data.stock, sku) {
+    Ok(item)
+      if item.on_hand <= item.reorder_point
+      && item.reorder_units > 0
+      && !item.discontinued
+      && !on_its_way
+    -> [reorder(step, sku, item.reorder_units, preferred_supplier)]
+    _ -> []
+  }
+}
+
+fn reorder(step: Step, sku: String, units: Int, supplier: String) -> Event {
+  ReorderPlaced(
+    reorder: tazuna.new_id(step, "reorder"),
+    sku:,
+    units:,
+    supplier:,
+    expected_by: instant.add(step.now, state.time_to_deliver()),
+  )
+}
+
+pub fn restock_product() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [sku_is_not_empty(), restocked_units_are_positive()],
+    events: fn(data: Data, ask: Ask(Caller, Delivery), step: Step) {
+      let Delivery(sku:, units:) = ask.what
+      use <- refuse(unless: !is_discontinued(data, sku), with: Discontinued)
+      let restocked = ProductRestocked(sku:, units:, at: step.now)
+      Ok(with_shelves(data, restocked, nothing_more))
     },
     ensures: [],
   )
 }
 
-fn is_discontinued(data: inventory.Data, sku: String) -> Bool {
+fn sku_is_not_empty() -> Rule(fn(Delivery) -> Bool) {
+  tazuna.rule(fn(new: Delivery) { new.sku != "" })
+}
+
+fn restocked_units_are_positive() -> Rule(fn(Delivery) -> Bool) {
+  tazuna.rule(fn(new: Delivery) { new.units > 0 })
+}
+
+fn is_discontinued(data: Data, sku: String) -> Bool {
   case table.get(data.stock, sku) {
     Ok(item) -> item.discontinued
     Error(Nil) -> False
   }
 }
 
-pub fn count_stock() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  StockCount,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [
-      tazuna.rule("count_is_not_negative", fn(payload: StockCount) {
-        payload.on_hand >= 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, StockCount),
-    ) {
-      use _item <- table.lookup(ctx.data.stock, ctx.payload.sku, or: NoSuchSku)
-      Ok([
-        state.StockCounted(sku: ctx.payload.sku, on_hand: ctx.payload.on_hand),
-      ])
-    },
-    ensures: [],
-  )
-}
-
-pub fn write_off_damaged() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  Damage,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [
-      tazuna.rule("units_are_positive", fn(payload: Damage) {
-        payload.units > 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, Damage),
-    ) {
-      use item <- table.lookup(ctx.data.stock, ctx.payload.sku, or: NoSuchSku)
-      use <- tazuna.require(
-        ctx.payload.units <= item.on_hand,
-        or: NotEnoughOnHand,
-      )
-      Ok([
-        state.DamageWrittenOff(sku: ctx.payload.sku, units: ctx.payload.units),
-      ])
-    },
-    ensures: [],
-  )
-}
-
-pub fn set_reorder_policy() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  ReorderPolicy,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule("point_is_not_negative", fn(payload: ReorderPolicy) {
-        payload.point >= 0
-      }),
-      tazuna.rule(
-        "units_are_0_to_the_most_a_supplier_takes",
-        fn(payload: ReorderPolicy) {
-          payload.units >= 0 && payload.units <= max_reorder_units
-        },
-      ),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, ReorderPolicy),
-    ) {
-      let p = ctx.payload
-      use _item <- table.lookup(ctx.data.stock, p.sku, or: NoSuchSku)
-      Ok([state.ReorderPolicySet(sku: p.sku, point: p.point, units: p.units)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn assign_bin() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  BinAssignment,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [
-      tazuna.rule("bin_is_not_empty", fn(payload: BinAssignment) {
-        payload.bin != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, BinAssignment),
-    ) {
-      use _item <- table.lookup(ctx.data.stock, ctx.payload.sku, or: NoSuchSku)
-      Ok([state.BinAssigned(sku: ctx.payload.sku, bin: ctx.payload.bin)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn place_reorder() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  NewReorder,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [
-      tazuna.rule(
-        "units_are_1_to_the_most_a_supplier_takes",
-        fn(payload: NewReorder) {
-          payload.units >= 1 && payload.units <= max_reorder_units
-        },
-      ),
-      tazuna.rule("supplier_is_named", fn(payload: NewReorder) {
-        payload.supplier != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, NewReorder),
-    ) {
-      let p = ctx.payload
-      use item <- table.lookup(ctx.data.stock, p.sku, or: NoSuchSku)
-      use <- tazuna.require(!item.discontinued, or: SkuDiscontinued)
-      Ok([
-        state.ReorderPlaced(
-          reorder: new_reorder(ctx.fresh),
-          sku: p.sku,
-          units: p.units,
-          supplier: p.supplier,
+pub fn count_stock() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [count_is_not_negative()],
+    events: fn(data: Data, ask: Ask(Caller, StockCount), step: Step) {
+      let StockCount(sku:, on_hand:) = ask.what
+      use _item <- table.lookup(data.stock, sku, or: NoSuchSku)
+      Ok(
+        with_shelves(
+          data,
+          StockCounted(sku:, on_hand:, at: step.now),
+          fn(after) { reorder_if_low(after, sku, step) },
         ),
-      ])
-    },
-    ensures: [],
-  )
-}
-
-pub fn new_reorder(fresh: tazuna.Fresh) -> tazuna.Id {
-  tazuna.fresh(fresh, "reorder")
-}
-
-pub fn receive_reorder() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  ReorderReceipt,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Warehouse, []),
-    validates: [
-      tazuna.rule("units_are_positive", fn(payload: ReorderReceipt) {
-        payload.units > 0
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, ReorderReceipt),
-    ) {
-      let p = ctx.payload
-      use found <- table.lookup(ctx.data.reorders, p.reorder, or: NoSuchReorder)
-      use <- tazuna.require(found.status == inventory.Ordered, or: NotOrdered)
-      Ok([
-        state.ReorderReceived(
-          reorder: p.reorder,
-          sku: found.sku,
-          units: p.units,
-        ),
-      ])
-    },
-    ensures: [],
-  )
-}
-
-pub fn cancel_reorder() -> tazuna.Command(
-  inventory.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- table.lookup(
-        ctx.data.reorders,
-        ctx.payload,
-        or: NoSuchReorder,
       )
-      use <- tazuna.require(found.status == inventory.Ordered, or: NotOrdered)
-      Ok([state.ReorderCancelled(reorder: ctx.payload)])
     },
     ensures: [],
   )
 }
 
-pub fn hold_stock() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  Hold,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, Hold)) {
-      let Hold(order:, lines:) = ctx.payload
-      let stock = ctx.data.stock
-      use <- tazuna.require(
-        table.get(ctx.data.holds, order) == Error(Nil),
-        or: AlreadyHeld,
-      )
-      use <- tazuna.require(
-        bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
-        or: QuantityNotPositive,
-      )
-      case
-        bag.all(lines, satisfying: fn(line) {
-          state.wanted(lines, line.sku) <= state.on_hand(stock, line.sku)
-        })
-      {
-        True -> Ok([state.StockHeld(order:, lines:)])
-        False -> Ok([state.StockHoldFailed(order:)])
-      }
-    },
-    ensures: [],
-  )
+fn count_is_not_negative() -> Rule(fn(StockCount) -> Bool) {
+  tazuna.rule(fn(new: StockCount) { new.on_hand >= 0 })
 }
 
-pub fn release_hold() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, tazuna.Id)) {
-      use lines <- table.lookup(ctx.data.holds, ctx.payload, or: NoSuchHold)
-      Ok([state.HoldReleased(order: ctx.payload, lines:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn sell_held_stock() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  tazuna.Id,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, tazuna.Id)) {
-      use lines <- table.lookup(ctx.data.holds, ctx.payload, or: NoSuchHold)
-      Ok([state.HoldSold(order: ctx.payload, lines:)])
-    },
-    ensures: [],
-  )
-}
-
-/// Puts returned lines back on the shelf. The lines come from shipping, so
-/// their quantities are checked here rather than trusted.
-pub fn restock_returned() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  Hold,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, Hold)) {
-      let Hold(order:, lines:) = ctx.payload
-      use <- tazuna.require(
-        bag.all(lines, satisfying: fn(line) { line.quantity > 0 }),
-        or: QuantityNotPositive,
-      )
-      Ok([state.ReturnRestocked(order:, lines:)])
-    },
-    ensures: [],
-  )
-}
-
-pub fn discontinue_sku() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  String,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, String)) {
-      use item <- table.lookup(ctx.data.stock, ctx.payload, or: NoSuchSku)
-      use <- tazuna.require(!item.discontinued, or: SkuDiscontinued)
-      Ok([state.SkuDiscontinued(sku: ctx.payload)])
-    },
-    ensures: [],
-  )
-}
-
-/// Reorders a SKU that fell to its reorder point, unless a reorder of it is
-/// already on its way.
-pub fn auto_reorder() -> tazuna.OwnCommand(
-  inventory.Data,
-  state.Event,
-  String,
-  Rejection,
-) {
-  tazuna.own_command(
-    validates: [],
-    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, String)) {
-      let sku = ctx.payload
-      use item <- table.lookup(ctx.data.stock, sku, or: NoSuchSku)
-      use <- tazuna.require(!item.discontinued, or: SkuDiscontinued)
-      use <- tazuna.require(item.reorder_units > 0, or: NoReorderPolicy)
-      use <- tazuna.require(
-        !table.any(ctx.data.reorders, satisfying: fn(_reorder, found) {
-          found.sku == sku && found.status == inventory.Ordered
+pub fn write_off_damaged() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [damaged_units_are_positive()],
+    events: fn(data: Data, ask: Ask(Caller, Damage), step: Step) {
+      let Damage(sku:, units:) = ask.what
+      use item <- table.lookup(data.stock, sku, or: NoSuchSku)
+      use <- refuse(unless: units <= item.on_hand, with: NotEnoughOnHand)
+      Ok(
+        with_shelves(data, DamageWrittenOff(sku:, units:), fn(after) {
+          reorder_if_low(after, sku, step)
         }),
-        or: ReorderAlreadyOpen,
       )
-      Ok([
-        state.ReorderPlaced(
-          reorder: new_reorder(ctx.fresh),
-          sku:,
-          units: item.reorder_units,
-          supplier: preferred_supplier,
-        ),
-      ])
+    },
+    ensures: [],
+  )
+}
+
+fn damaged_units_are_positive() -> Rule(fn(Damage) -> Bool) {
+  tazuna.rule(fn(new: Damage) { new.units > 0 })
+}
+
+pub fn set_reorder_policy() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [
+      point_is_not_negative(),
+      units_are_0_to_the_most_a_supplier_takes(),
+    ],
+    events: fn(data: Data, ask: Ask(Caller, ReorderPolicy), _step) {
+      let ReorderPolicy(sku:, point:, units:) = ask.what
+      use _item <- table.lookup(data.stock, sku, or: NoSuchSku)
+      Ok([ReorderPolicySet(sku:, point:, units:)])
+    },
+    ensures: [],
+  )
+}
+
+fn point_is_not_negative() -> Rule(fn(ReorderPolicy) -> Bool) {
+  tazuna.rule(fn(new: ReorderPolicy) { new.point >= 0 })
+}
+
+fn units_are_0_to_the_most_a_supplier_takes() -> Rule(fn(ReorderPolicy) -> Bool) {
+  tazuna.rule(fn(new: ReorderPolicy) {
+    new.units >= 0 && new.units <= max_reorder_units
+  })
+}
+
+pub fn assign_bin() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [bin_is_not_empty()],
+    events: fn(data: Data, ask: Ask(Caller, BinAssignment), _step) {
+      let BinAssignment(sku:, bin:) = ask.what
+      use _item <- table.lookup(data.stock, sku, or: NoSuchSku)
+      Ok([BinAssigned(sku:, bin:)])
+    },
+    ensures: [],
+  )
+}
+
+fn bin_is_not_empty() -> Rule(fn(BinAssignment) -> Bool) {
+  tazuna.rule(fn(new: BinAssignment) { new.bin != "" })
+}
+
+pub fn place_reorder() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [units_are_1_to_the_most_a_supplier_takes(), supplier_is_named()],
+    events: fn(data: Data, ask: Ask(Caller, NewReorder), step: Step) {
+      let NewReorder(sku:, units:, supplier:) = ask.what
+      use item <- table.lookup(data.stock, sku, or: NoSuchSku)
+      use <- refuse(unless: !item.discontinued, with: Discontinued)
+      Ok([reorder(step, sku, units, supplier)])
+    },
+    ensures: [],
+  )
+}
+
+fn units_are_1_to_the_most_a_supplier_takes() -> Rule(fn(NewReorder) -> Bool) {
+  tazuna.rule(fn(new: NewReorder) {
+    new.units >= 1 && new.units <= max_reorder_units
+  })
+}
+
+fn supplier_is_named() -> Rule(fn(NewReorder) -> Bool) {
+  tazuna.rule(fn(new: NewReorder) { new.supplier != "" })
+}
+
+pub fn receive_reorder() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Warehouse },
+    requires: [received_units_are_positive()],
+    events: fn(data: Data, ask: Ask(Caller, ReorderReceipt), step: Step) {
+      let ReorderReceipt(reorder:, units:) = ask.what
+      use found <- table.lookup(data.reorders, reorder, or: NoSuchReorder)
+      use <- refuse(unless: found.status == Ordered, with: NotOrdered)
+      let received =
+        ReorderReceived(reorder:, sku: found.sku, units:, at: step.now)
+      Ok(with_shelves(data, received, nothing_more))
+    },
+    ensures: [],
+  )
+}
+
+fn received_units_are_positive() -> Rule(fn(ReorderReceipt) -> Bool) {
+  tazuna.rule(fn(new: ReorderReceipt) { new.units > 0 })
+}
+
+pub fn cancel_reorder() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- table.lookup(data.reorders, ask.what, or: NoSuchReorder)
+      use <- refuse(unless: found.status == Ordered, with: NotOrdered)
+      Ok([ReorderCancelled(reorder: ask.what)])
     },
     ensures: [],
   )

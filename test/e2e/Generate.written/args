@@ -1,3 +1,0 @@
-generate m --model model --seed 2
-generate m --model model
-generate refused --model model

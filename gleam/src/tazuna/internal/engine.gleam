@@ -1,81 +1,58 @@
 import gleam/bool
-import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import simplifile
+import tazuna/internal/agreed
+import tazuna/internal/digest
 import tazuna/internal/dir
 import tazuna/internal/engine_pin
-import tazuna/internal/protocol
+import tazuna/internal/system
 
-/// The engine to run: `TAZUNA_ENGINE`'s, or the one fetched for the
-/// platform. Either runs only if it is of this package's version, `version`,
-/// so an engine of another version never reads the IR.
-pub fn locate(version: String) -> Result(String, String) {
+/// The engine for this package, and the root module that the command line
+/// `args` speaks of, as the engine reads it; none for a line that speaks of no
+/// spec or that is wrong, which the engine then says.
+pub type Engine {
+  Engine(path: String, root: Option(String))
+}
+
+/// The one at `TAZUNA_ENGINE`, or the one fetched for this platform. Either is
+/// run only if it is of this package's version, so an engine of another version
+/// never reads a program.
+pub fn find(args: List(String)) -> Result(Engine, String) {
+  use version <- result.try(
+    result.map_error(version(), fn(e) {
+      "could not read this package's version from its application file: " <> e
+    }),
+  )
   use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
-    Error(Nil) -> fetch(dir.system_name(), version)
+    Error(Nil) -> fetch(system.name(), version)
   })
-  check_version(path, version)
-}
-
-/// The root module the command line `args` reads, as the engine at `path`
-/// parses it: none for a line that reads no spec, and for a line no command
-/// takes, whose `Usage.arguments` line the engine prints when run on it.
-pub fn root(
-  path: String,
-  args: List(String),
-) -> Result(Option(String), String) {
   use #(status, out) <- result.try(
-    result.map_error(capture(path, [protocol.parse_flag, ..args]), fn(e) {
+    result.map_error(capture(path, [agreed.ask_flag, ..args]), fn(e) {
       "could not run " <> path <> ": " <> e
     }),
   )
-  let root = case string.ends_with(out, "\n") {
-    True -> string.drop_end(out, 1)
-    False -> out
+  case status, string.split(string.replace(out, "\r\n", "\n"), "\n") {
+    0, [printed, "", ..] if printed == version -> Ok(Engine(path, None))
+    0, [printed, root, ..] if printed == version -> Ok(Engine(path, Some(root)))
+    _, _ ->
+      Error(
+        path
+        <> " is not the tazuna-engine "
+        <> version
+        <> " that this package runs. Let TAZUNA_ENGINE name that one, or unset it, and the engine is fetched.",
+      )
   }
-  Ok(case status, root {
-    0, "" -> None
-    0, _ -> Some(root)
-    _, _ -> None
-  })
 }
 
-fn check_version(path: String, version: String) -> Result(String, String) {
-  use #(status, out) <- result.try(
-    result.map_error(capture(path, [protocol.version_flag]), fn(e) {
-      "could not run " <> path <> ": " <> e
-    }),
-  )
-  let printed = string.trim_end(out)
-  use <- bool.guard(status == 0 && printed == version, Ok(path))
-  let first = case string.split_once(printed, "\n") {
-    Ok(#(first, _)) -> first
-    Error(Nil) -> printed
-  }
-  Error(
-    path
-    <> " is not the tazuna-engine "
-    <> version
-    <> " this package runs: with "
-    <> protocol.version_flag
-    <> ", it exited "
-    <> int.to_string(status)
-    <> " and printed "
-    <> case first {
-      "" -> "nothing"
-      _ -> first
-    },
-  )
-}
-
-fn fetch(system: String, version: String) -> Result(String, String) {
-  let os = dir.system()
+fn fetch(name: String, version: String) -> Result(String, String) {
+  let os = system.this()
   case
-    list.find(engine_pin.pins, fn(pin) { pin.system == system }),
+    list.find(engine_pin.pins, fn(pin) { pin.system == name }),
     cache_root(os)
   {
     Error(Nil), _ ->
@@ -83,7 +60,7 @@ fn fetch(system: String, version: String) -> Result(String, String) {
         "tazuna "
         <> version
         <> " has no engine for "
-        <> system
+        <> name
         <> ", as Erlang names this system; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
       )
     _, Error(Nil) ->
@@ -93,8 +70,8 @@ fn fetch(system: String, version: String) -> Result(String, String) {
     Ok(pin), Ok(root) -> {
       let place = [version, pin.platform]
       let exe = case os {
-        dir.Windows -> ".exe"
-        dir.Macos | dir.Other -> ""
+        system.Windows -> ".exe"
+        system.Macos | system.Other -> ""
       }
       let cache = dir.UserCache(root)
       let z3 = list.append(place, ["z3" <> exe])
@@ -121,13 +98,13 @@ fn fetch(system: String, version: String) -> Result(String, String) {
   }
 }
 
-fn cache_root(os: dir.System) -> Result(String, Nil) {
+fn cache_root(os: system.System) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
   case os, getenv("XDG_CACHE_HOME") {
-    dir.Macos, _ -> home("/Library/Caches")
-    dir.Windows, _ -> getenv("LOCALAPPDATA")
-    dir.Other, Ok(xdg) if xdg != "" -> Ok(xdg)
-    dir.Other, _ -> home("/.cache")
+    system.Macos, _ -> home("/Library/Caches")
+    system.Windows, _ -> getenv("LOCALAPPDATA")
+    system.Other, Ok(xdg) if xdg != "" -> Ok(xdg)
+    system.Other, _ -> home("/.cache")
   }
 }
 
@@ -179,7 +156,7 @@ fn pinned(
   sha256: String,
   advice: String,
 ) -> Result(Nil, String) {
-  let sha = dir.sha256(bits)
+  let sha = digest.sha256(bits)
   use <- bool.guard(sha == sha256, Ok(Nil))
   Error(
     what
@@ -213,14 +190,8 @@ fn getenv(name: String) -> Result(String, Nil)
 @external(erlang, "tazuna_launch_ffi", "capture")
 fn capture(path: String, args: List(String)) -> Result(#(Int, String), String)
 
-pub fn version() -> Result(String, String) {
-  result.map_error(application_version(), fn(e) {
-    "could not read this package's version from its application file: " <> e
-  })
-}
-
 @external(erlang, "tazuna_launch_ffi", "version")
-fn application_version() -> Result(String, String)
+fn version() -> Result(String, String)
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)

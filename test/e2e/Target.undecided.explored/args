@@ -1,3 +1,0 @@
-explore m --model model --only counter/properties/invariant
-explore m --model model --only counter/properties/deadline.overshoot_undone
-explore cubes --model model --only cubes/properties/command.measure

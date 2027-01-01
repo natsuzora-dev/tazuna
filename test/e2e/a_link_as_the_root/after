@@ -1,0 +1,2 @@
+[ -L examples/generated ] && [ -L examples/generated_runs ] && [ ! -e elsewhere/explored/old.jsonl ] &&
+  [ -f elsewhere/explored/todo.events.Added.jsonl ] && [ "$(ls elsewhere/generated/todo | grep -c jsonl)" = 50 ]

@@ -1,6 +1,0 @@
-{"format":1,"service":"ledger"}
-{"caller":{"Clerk":{}},"id":"1","in":"request","name":"put","payload":0}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Put":{"amount":0}}}
-{"out":"event","value":{"Written":{"amount":0}}}
-{"out":"event","value":{"Written":{"amount":1}}}

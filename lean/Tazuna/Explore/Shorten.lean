@@ -1,110 +1,165 @@
-import Tazuna.Explore.Choose
+import Tazuna.Explore.Name
+import Tazuna.Explore.Walk
+import Tazuna.Plain.Small
 
-/-! Drops from a run the inputs its last step does not need. -/
+/-! A found run as short as it gets: turns that it does not need are left out, and the values in it are made
+small. What is left is there because the run needs it, so a party that speaks in it is one that the finding
+rests on. -/
 
 namespace Tazuna.Explore
 
-variable {T : Ir.Program}
+open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 
-open Tazuna.Ir Tazuna.Ir.Step
+variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-/-! A fresh id holds the number of the step that made it, and a response the number of its request. Dropping a part of a
-run moves the numbers of what comes after it, so the inputs after it are written with the moved numbers. -/
+/-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
+def reaches (now : Int) (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
+  | none => false
+  | some last =>
+    match turns.dropLast.foldlM next (start s now) with
+    | none => false
+    | some v => (match aim with
+      | .breaks what => what ∈ brokenBy s others now turns.dropLast last
+      | aim => (next v last).isSome && (Turn.shows v last).contains aim) &&
+      (runFrom s others now turns.dropLast).any (·.mine.isEmpty)
 
-/-- `n` where the numbers from `lo` up to `hi` are taken out, unless it is one of them. -/
-def closeGap (lo hi n : Nat) : Option Nat :=
-  if n < lo then some n else if n < hi then none else some (n - (hi - lo))
+/-- Nothing is broken in it. -/
+def isClean (now : Int) (turns : List (Turn s others)) : Bool := (runFrom s others now turns).any (·.mine.isEmpty)
 
-#guard [0, 1, 2, 3, 4, 5].map (closeGap 2 4) == [some 0, some 1, none, none, some 2, some 3]
+/-- The same of the turns that go on from this state, asked only of what each act can have changed. -/
+private def holdsUp (always : Always s) (aim : Aim s) (clean : Bool) (v : View ts) (turns : List (Turn s others)) : Bool :=
+  turns.getLast?.any fun last => (follow always v turns.dropLast false).any fun v' =>
+    let d := Drawn.of v' 0 last
+    (d.play always).any fun (_, mine) => (match aim with
+      -- the instant at which a wait breaks it is a turn of its own
+      | .breaks what => (Turn.move last).isSome && mine.contains what
+      | aim => d.shows.contains aim) && (!clean || mine.isEmpty) && (follow always v turns.dropLast true).isSome
 
-def mapTuple : (ts : List Ty) → ((t : Ty) → t ∈ ts → t.den0 T → Option (t.den0 T)) → (Ty.tuple ts).den0 T →
-    Option ((Ty.tuple ts).den0 T)
-  | [], _, _ => some ()
-  | t :: ts, f, (x, xs) => return (← f t List.mem_cons_self x, ← mapTuple ts (fun t h => f t (List.mem_cons_of_mem _ h)) xs)
+/-- The states before each turn. What a change leaves as it was is not played again. -/
+private def statesOf (v : View ts) (turns : List (Turn s others)) : Array (View ts) :=
+  (turns.foldl (init := (#[v], v)) fun (vs, v) t => (next v t).elim (vs, v) fun v' => (vs.push v', v')).1
 
-/-- The value with each id read by `f`; none where `f` gives none for one. -/
-def mapIds (f : IdV → Option IdV) : (t : Ty) → t.den0 T → Option (t.den0 T)
-  | .id, x => f x
-  | .list t, xs | .bag t, xs => List.mapM (mapIds f t) xs
-  | .tuple ts, x => mapTuple ts (fun t _ y => mapIds f t y) x
-  | .adt _ _, x => do
-    let ⟨k, y⟩ := Alts.view (Adt.toAlts x)
-    return Adt.ofAlts (Alts.inj k (← mapTuple _ (fun t _ z => mapIds f t z) y))
-  | .table k v, x => do
-    let xs ← x.1.mapM fun e => return (← mapIds f k e.1, ← mapIds f v e.2)
-    if h : KeysUnique (Ty.semWith Dsl.base T k).2 xs then some ⟨xs, h⟩ else none
-  | .int, x | .str, x | .bool, x | .fn .., x | .param _, x | .point _, x | .span, x | .dsl .., x => some x
-termination_by t => t.size T
+/-! ## Smaller values -/
 
-section
-variable {v : ServiceV T} [Runnable v] (l : Limits)
+mutual
 
-/-- The input as a run takes it that goes from `lo` on without the steps up to `hi`; none where it needs one of them. -/
-def Input.without (lo hi : State v) (x : Input v) : Option (Input v) :=
-  let id : IdV → Option IdV
-    | .fresh n label => (closeGap lo.fresh hi.fresh n).map (.fresh · label)
-    | .named n => some (.named n)
-  match x with
-  | .command k caller payload => return .command k (← mapIds id _ caller) (← mapIds id _ payload)
-  | .query k caller payload => return .query k (← mapIds id _ caller) (← mapIds id _ payload)
-  | .response to ⟨t, value⟩ => return .response (← closeGap lo.nextId hi.nextId to) ⟨t, ← mapIds id t value⟩
-  | .event k value => return .event k (← mapIds id _ value)
-  | .clock n => some (.clock n)
-  | .timer ⟨k, key⟩ => return .timer ⟨k, ← mapIds id _ key⟩
+/-- One value for two that differ in their whole numbers only, with the sums of those. -/
+private def sum : Ty → Val → Val → Option Val
+  | .atom .int, .n a, .n b => some (.n (a + b))
+  | .data _ cs, .con k xs, .con j ys => if k == j then (sumCtor cs k xs ys).map (.con k) else none
+  | t, v, w => if Val.eqvAt t v w then some v else none
+  termination_by t _ _ => sizeOf t
 
-/-- The step of the input at the node, where a run may take it there: a response answers a request that waits, and a
-fresh id was shown. -/
-def attemptAt (n : Node v) (x : Input v) : Option (Attempt v) :=
-  if (inputKind v n.state x).isSome && (Input.ids x).all fun id => IdV.isNamed id || n.shown.contains id then some ⟨x, move l n x⟩
-  else none
+private def sumCtor : Ctors → Nat → List Val → List Val → Option (List Val)
+  | .nil, _, _, _ => none
+  | .cons _ fs _, 0, xs, ys => sumFields fs xs ys
+  | .cons _ _ r, k + 1, xs, ys => sumCtor r k xs ys
+  termination_by cs _ _ _ => sizeOf cs
 
-abbrev TakenAt (v : ServiceV T) := Node v × Input v
-
-/-- The last step of the inputs from the node, where every step before it takes place within the limits. -/
-def lastAttempt (n : Node v) : List (Input v) → Option (Attempt v)
-  | [] => none
-  | [x] => attemptAt l n x
-  | x :: xs => do
-    let next ← (← attemptAt l n x).choice
-    lastAttempt next.next xs
-
-/-- The inputs from the node with their nodes, last first. -/
-def nodesAlong (n : Node v) (before : List (TakenAt v)) : List (Input v) → List (TakenAt v)
-  | [] => before
-  | x :: xs => match (move l n x).next with
-    | some next => nodesAlong next ((n, x) :: before) xs
-    | none => (n, x) :: before
-
-variable (keeps : Attempt v → Bool)
-
-/-- Drops parts of `size` inputs from `before`, last first, where `kept`, the inputs from the node `at_` on, still ends
-as `keeps` says. The nodes of `before` stand whatever is dropped after them, so only `kept` runs again. -/
-def dropParts (size : { n : Nat // 0 < n }) (before : List (TakenAt v)) (at_ : Node v) (kept : List (Input v)) : List (Input v) :=
-  match before with
-  | [] => kept
-  | last :: earlier =>
-    let part := last :: earlier.take (size - 1)
-    let start := (part.getLast (List.cons_ne_nil _ _)).1
-    let dropped := do
-      let xs ← kept.mapM (Input.without start.state at_.state)
-      guard ((← lastAttempt l start xs) |> keeps)
-      return xs
-    dropParts size (earlier.drop (size - 1)) start (match dropped with
-      | some xs => xs
-      | none => part.reverse.map (·.2) ++ kept)
-termination_by before.length
-decreasing_by simp only [List.length_drop, List.length_cons]; omega
-
-/-- The inputs taken from the node on, last first, without every part that the last step does not need: parts of `size`
-inputs, then of half as many, down to single ones, as delta debugging does. -/
-def shorten (start : Node v) (size : Nat) (path : List (TakenAt v)) : List (TakenAt v) :=
-  if h : 0 < size then
-    shorten start (size / 2) <| match path with
-      | [] => []
-      | (n, x) :: before => nodesAlong l start [] (dropParts l keeps ⟨size, h⟩ before n [x])
-  else path
-termination_by size
+private def sumFields : Fields → List Val → List Val → Option (List Val)
+  | .cons _ t r, x :: xs, y :: ys => do return (← sum t x y) :: (← sumFields r xs ys)
+  | _, [], [] => some []
+  | _, _, _ => none
+  termination_by fs _ _ => sizeOf fs
 
 end
+
+/-- The run with turn `i` left out and what it adds given to a later turn `j`: a sum that must be hit takes
+as many turns as were found, and one is enough. -/
+private def summed (run : List (Turn s others)) (i j : Nat) : Option (List (Turn s others)) := do
+  match run[i]?, run[j]? with
+  | some (.own (.command c a)), some (.own (.command d b)) =>
+    if c != d then none else
+    let ask ← sum (.ask s.commands[c].caller s.commands[c].payload) a b
+    some (without (run.set j (.own (.command c ask))) i 1)
+  | _, _ => none
+
+private def smallerTurn : Turn s others → List (Turn s others)
+  | .own (.command c ask) => (smaller plainAtom (.ask s.commands[c].caller s.commands[c].payload) ask).map fun x => .own (.command c x)
+  | .other p ms =>
+    (if ms.length > 1 then (List.range ms.length).map fun i => .other p (ms.eraseIdx i) else []) ++
+      ms.zipIdx.flatMap fun ((t, m), i) => (smaller plainAtom (ts.message t) m).map fun x => .other p (ms.set i (t, x))
+  | .wait n => (plainer n).filterMap fun m => if 0 < m then some (.wait m.toNat) else none
+  | _ => []
+
+/-- One id for each word that an id from outside stands under, where the run is still good: that a book and
+a member are the same would only puzzle who reads it. -/
+private def split (good : List (Turn s others) → Bool) (run : List (Turn s others)) : List (Turn s others) :=
+  let all := (run.flatMap Turn.called).eraseDups
+  let words := (all.map (·.2)).eraseDups
+  let apart (n : Nat) (word : String) (run : List (Turn s others)) := run.map (Turn.renamed fun w i => match i with
+    | .outside k => if w == word then .outside (100000 * (n + 1) + k) else i
+    | i => i)
+  words.zipIdx.foldl (fun run (word, n) =>
+    let mine := (all.filter (·.2 == word)).map (·.1)
+    if all.any fun x => x.2 != word && mine.contains x.1 then
+      let run' := apart n word run
+      if good run' then run' else run
+    else run) run
+
+/-- Waits after each other as one. -/
+private def joined : List (Turn s others) → List (Turn s others)
+  | .wait a :: .wait b :: rest => joined (.wait (a + b) :: rest)
+  | t :: rest => t :: joined rest
+  | [] => []
+  termination_by turns => turns.length
+
+private def drops (good : View ts → List (Turn s others) → Bool) (first : View ts) (run : List (Turn s others)) :
+    List (Turn s others) := Id.run do
+  let mut run := run
+  let mut size := run.length / 2
+  while size > 0 do
+    let states := statesOf first run
+    let mut i := run.length
+    while i > 0 do
+      i := i - (size + 1) / 2
+      let shorter := without run i size
+      let some v := states[i]? | continue
+      if run.length ≤ i + size then continue
+      if good v (shorter.drop i) then run := shorter
+    size := size / 2
+  for i in (List.range run.length).reverse do
+    for j in [i + 1, i + 2] do
+      if let some shorter := summed run i j then
+        if good first shorter then
+          run := shorter
+          break
+  return run
+
+/-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
+def shorten (always : Always s) (now : Int) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
+  let clean := isClean now run
+  let first := start s now
+  let goodFrom := holdsUp always aim clean
+  let good := goodFrom first
+  let mut run := run
+  -- the waits before a last one stay apart where it is the one that breaks a rule
+  let whole := match aim with
+    | .breaks _ => joined run.dropLast ++ run.getLast?.toList
+    | _ => joined run
+  if good whole then run := whole
+  for _ in [0:4] do
+    let before := run.length
+    run := split good (drops goodFrom first run)
+    let mut changed := false
+    for i in [0:run.length] do
+      let some v := follow always first (run.take i) false | break
+      for _ in [0:12] do
+        let some t := run[i]? | break
+        let some smaller := (smallerTurn t).find? fun t => goodFrom v (t :: run.drop (i + 1)) | break
+        run := run.set i smaller
+        changed := true
+    -- two of one kind that need not be two are one
+    let ids := (run.flatMap Turn.called).eraseDups
+    for ((n, word), k) in ids.zipIdx do
+      for (m, word') in ids.take k do
+        if word == word' && m != n then
+          let one := run.map (Turn.map (fun i => if i = .outside n then .outside m else i) id)
+          if one.any (fun t => (Turn.called t).any (·.1 == n)) || !good one then continue
+          if run.any fun t => (Turn.called t).any (·.1 == n) then
+            run := one
+            changed := true
+    if !changed && run.length = before then break
+  return run
 
 end Tazuna.Explore

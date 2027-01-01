@@ -1,0 +1,8 @@
+name = "wrong"
+version = "0.0.0"
+description = "Small specs, each with something in it that has no meaning or cannot be a spec, and what tazuna says of them."
+target = "erlang"
+
+[dependencies]
+tazuna = { path = "../../gleam" }
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"

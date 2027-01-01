@@ -1,5 +1,5 @@
 name = "tazuna"
-defaultTargets = ["Tazuna", "Next", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning", "next-engine", "next-tables", "next-prove", "next-check", "next-verify", "next-explore"]
+defaultTargets = ["Tazuna", "Trust", "tazuna-engine", "tables", "engine-check"]
 
 [leanOptions]
 autoImplicit = false
@@ -9,12 +9,6 @@ linter.extra = true
 name = "Tazuna"
 globs = ["Tazuna.+"]
 
-# The engine of 0.10.0, beside the one it replaces. What they share knows nothing of either (scripts/layers says which
-# modules), and each has its own trusted-base check.
-[[lean_lib]]
-name = "Next"
-globs = ["Next.+"]
-
 [[lean_exe]]
 name = "tazuna-engine"
 root = "Main"
@@ -23,7 +17,7 @@ root = "Main"
 # imports Main and Trust/<root>.lean each other root, to check its trusted base.
 [[lean_lib]]
 name = "Roots"
-roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck", "NextEngine", "NextTables", "NextProve", "NextCheck", "NextVerify", "NextExplore"]
+roots = ["Main", "Tables", "EngineCheck"]
 
 # One module per developer tool's root, since two roots each declare main and so no module imports both.
 [[lean_lib]]
@@ -31,45 +25,9 @@ name = "Trust"
 globs = ["Trust.+"]
 
 [[lean_exe]]
-name = "next-engine"
-root = "NextEngine"
+name = "tables"
+root = "Tables"
 
 [[lean_exe]]
-name = "next-tables"
-root = "NextTables"
-
-[[lean_exe]]
-name = "next-prove"
-root = "NextProve"
-
-[[lean_exe]]
-name = "next-check"
-root = "NextCheck"
-
-[[lean_exe]]
-name = "next-verify"
-root = "NextVerify"
-
-[[lean_exe]]
-name = "next-explore"
-root = "NextExplore"
-
-[[lean_exe]]
-name = "gen-dsl"
-root = "GenDsl"
-
-[[lean_exe]]
-name = "kinds"
-root = "Kinds"
-
-[[lean_exe]]
-name = "gleam-meaning"
-root = "GleamMeaning"
-
-[[lean_lib]]
-name = "SmtCheckParts"
-globs = ["SmtCheck.+"]
-
-[[lean_exe]]
-name = "smt-check"
-root = "SmtCheck"
+name = "engine-check"
+root = "EngineCheck"

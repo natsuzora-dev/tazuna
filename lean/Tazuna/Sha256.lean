@@ -1,6 +1,6 @@
 import Tazuna.Linter
 
-/-! SHA-256 (FIPS 180-4), for keys that name a whole text: the answer cache's keys and the IR's content digests. -/
+/-! SHA-256 (FIPS 180-4), for keys that name a whole text, as those of the kept answers do. -/
 
 namespace Tazuna.Sha256
 

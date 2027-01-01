@@ -1,28 +1,25 @@
-//// The carrier, an external that sells shipping labels and reports what
-//// happens to each parcel.
+//// The carrier sells shipping labels and reports what happens to each
+//// parcel.
 
-import shop/orders
-import tazuna
-import tazuna/bag
+import shop/shared.{type Address, type Line, type ShippingMethod}
+import tazuna.{type Id, type Past, type Rule, type Topic}
+import tazuna/bag.{type Bag}
+import tazuna/instant.{type Instant}
 
 /// A label for a parcel to the customer. The carrier echoes `order` as the
 /// shipper's reference on every tracking event.
 pub type LabelRequest {
   LabelRequest(
-    order: tazuna.Id,
-    address: orders.Address,
-    method: orders.ShippingMethod,
-    lines: bag.Bag(orders.Line),
+    order: Id,
+    address: Address,
+    method: ShippingMethod,
+    lines: Bag(Line),
   )
 }
 
 /// A label for a parcel the customer sends back.
 pub type ReturnLabelRequest {
-  ReturnLabelRequest(order: tazuna.Id, from: orders.Address)
-}
-
-pub type Label {
-  Label(tracking: String)
+  ReturnLabelRequest(order: Id, from: Address)
 }
 
 pub type LabelRefusal {
@@ -30,36 +27,75 @@ pub type LabelRefusal {
   ServiceUnavailable
 }
 
-pub fn tracking_events() -> tazuna.Topic(TrackingEvent) {
-  tazuna.topic()
+pub type LabelReply {
+  LabelSold(asked: LabelRequest, tracking: String)
+  LabelRefused(asked: LabelRequest, why: LabelRefusal)
+}
+
+pub type ReturnLabelReply {
+  ReturnLabelSold(asked: ReturnLabelRequest, tracking: String)
+  ReturnLabelRefused(asked: ReturnLabelRequest, why: LabelRefusal)
 }
 
 pub type TrackingEvent {
-  ParcelDelivered(order: tazuna.Id, tracking: String)
-  ParcelLost(order: tazuna.Id, tracking: String)
-  ReturnParcelArrived(order: tazuna.Id, tracking: String)
+  ParcelDelivered(order: Id, tracking: String)
+  ParcelLost(order: Id, tracking: String)
+  ReturnParcelArrived(order: Id, tracking: String)
 }
 
+pub fn label_requests() -> Topic(LabelRequest) {
+  tazuna.topic()
+}
+
+pub fn label_replies() -> Topic(LabelReply) {
+  tazuna.topic()
+}
+
+pub fn return_label_requests() -> Topic(ReturnLabelRequest) {
+  tazuna.topic()
+}
+
+pub fn return_label_replies() -> Topic(ReturnLabelReply) {
+  tazuna.topic()
+}
+
+pub fn tracking_events() -> Topic(TrackingEvent) {
+  tazuna.topic()
+}
+
+/// It may never answer and never scan, so it owes no deadline.
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "carrier", declarations: [
-    tazuna.declare_external_command(create_label()),
-    tazuna.declare_external_command(create_return_label()),
-    tazuna.declare_topic(tracking_events()),
-  ])
+  tazuna.external(
+    "carrier",
+    inputs: [
+      tazuna.receives(from: label_requests()),
+      tazuna.receives(from: return_label_requests()),
+    ],
+    outputs: [
+      tazuna.sends(to: label_replies(), promises: [only_asked_labels()]),
+      tazuna.sends(to: return_label_replies(), promises: [
+        only_asked_return_labels(),
+      ]),
+      tazuna.sends(to: tracking_events(), promises: []),
+    ],
+    deadlines: [],
+  )
 }
 
-pub fn create_label() -> tazuna.ExternalCommand(
-  LabelRequest,
-  Label,
-  LabelRefusal,
-) {
-  tazuna.external_command()
+fn only_asked_labels() -> Rule(fn(LabelReply, Instant, Past) -> Bool) {
+  tazuna.rule(fn(reply: LabelReply, _sent_at, past) {
+    bag.any(tazuna.history(past, label_requests()), satisfying: fn(sent) {
+      sent.message == reply.asked
+    })
+  })
 }
 
-pub fn create_return_label() -> tazuna.ExternalCommand(
-  ReturnLabelRequest,
-  Label,
-  LabelRefusal,
+fn only_asked_return_labels() -> Rule(
+  fn(ReturnLabelReply, Instant, Past) -> Bool,
 ) {
-  tazuna.external_command()
+  tazuna.rule(fn(reply: ReturnLabelReply, _sent_at, past) {
+    bag.any(tazuna.history(past, return_label_requests()), satisfying: fn(sent) {
+      sent.message == reply.asked
+    })
+  })
 }

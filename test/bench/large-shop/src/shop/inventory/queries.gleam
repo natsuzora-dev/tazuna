@@ -1,55 +1,42 @@
 //// Inventory's queries.
 
-import gleam/option
-import shop/caller
-import shop/inventory
-import shop/inventory/state
-import tazuna
+import gleam/option.{type Option, None, Some}
+import shop/inventory/state.{type Data, type Event, type StockItem, Ordered}
+import shop/shared.{type Caller, Customer, Staff, Warehouse}
+import tazuna.{type Ask, type Id, type Input}
 import tazuna/bag
 import tazuna/table
 
-pub fn stock_level() -> tazuna.Query(inventory.Data, caller.Caller, String, Int) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(inventory.Data, caller.Caller, String)) {
-      state.on_hand(ctx.data.stock, ctx.payload)
+pub fn stock_level() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Int {
+      state.on_hand(data, ask.what)
     },
   )
 }
 
-pub fn stock_item() -> tazuna.Query(
-  inventory.Data,
-  caller.Caller,
-  String,
-  option.Option(inventory.StockItem),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(inventory.Data, caller.Caller, String)) {
-      case table.get(ctx.data.stock, ctx.payload) {
-        Ok(item) -> option.Some(item)
-        Error(Nil) -> option.None
+pub fn stock_item() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Option(StockItem) {
+      case table.get(data.stock, ask.what) {
+        Ok(item) -> Some(item)
+        Error(Nil) -> None
       }
     },
   )
 }
 
 /// The units held for an order, 0 for an order with no hold.
-pub fn held_units() -> tazuna.Query(
-  inventory.Data,
-  caller.Caller,
-  tazuna.Id,
-  Int,
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(inventory.Data, caller.Caller, tazuna.Id),
-    ) {
-      case table.get(ctx.data.holds, ctx.payload) {
+pub fn held_units() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Int {
+      case table.get(data.holds, ask.what) {
         Ok(lines) -> bag.sum(lines, of: fn(line) { line.quantity })
         Error(Nil) -> 0
       }
@@ -57,18 +44,13 @@ pub fn held_units() -> tazuna.Query(
   )
 }
 
-pub fn open_reorders() -> tazuna.Query(
-  inventory.Data,
-  caller.Caller,
-  String,
-  Int,
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, []),
-    validates: [],
-    resolve: fn(ctx: tazuna.QueryContext(inventory.Data, caller.Caller, String)) {
-      table.count(ctx.data.reorders, where: fn(_reorder, found) {
-        found.sku == ctx.payload && found.status == inventory.Ordered
+pub fn open_reorders() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, String), _now) -> Int {
+      table.count(data.reorders, where: fn(_reorder, found) {
+        found.sku == ask.what && found.status == Ordered
       })
     },
   )

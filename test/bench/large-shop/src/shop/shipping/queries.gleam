@@ -1,94 +1,61 @@
 //// Shipping's queries.
 
-import gleam/option
-import shop/caller
-import shop/orders
-import shop/shipping
-import tazuna
+import gleam/option.{type Option, None, Some}
+import shop/shared.{type Caller, type ShippingMethod, Customer, Staff, Warehouse}
+import shop/shipping/state.{
+  type Data, type Event, type ShipmentStatus, Dispatched,
+}
+import tazuna.{type Ask, type Id, type Input}
 import tazuna/table
 
-pub fn shipment_status() -> tazuna.Query(
-  shipping.Data,
-  caller.Caller,
-  tazuna.Id,
-  option.Option(shipping.ShipmentStatus),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(shipping.Data, caller.Caller, tazuna.Id),
-    ) {
-      case table.get(ctx.data.shipments, ctx.payload) {
-        Ok(found) -> option.Some(found.status)
-        Error(Nil) -> option.None
+pub fn shipment_status() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Option(ShipmentStatus) {
+      case table.get(data.shipments, ask.what) {
+        Ok(found) -> Some(found.status)
+        Error(Nil) -> None
       }
     },
   )
 }
 
-pub fn tracking_number() -> tazuna.Query(
-  shipping.Data,
-  caller.Caller,
-  tazuna.Id,
-  option.Option(String),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    validates: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(shipping.Data, caller.Caller, tazuna.Id),
-    ) {
-      case table.get(ctx.data.shipments, ctx.payload) {
+pub fn tracking_number() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, Id), _now) -> Option(String) {
+      case table.get(data.shipments, ask.what) {
         Ok(found) -> found.tracking
-        Error(Nil) -> option.None
+        Error(Nil) -> None
       }
     },
   )
 }
 
-pub fn rate_for() -> tazuna.Query(
-  shipping.Data,
-  caller.Caller,
-  orders.ShippingMethod,
-  option.Option(Int),
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    validates: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(
-        shipping.Data,
-        caller.Caller,
-        orders.ShippingMethod,
-      ),
+pub fn rate_for() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Customer || ask.who == Staff },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, ShippingMethod), _now) -> Option(
+      Int,
     ) {
-      case table.get(ctx.data.rates, ctx.payload) {
-        Ok(fee) -> option.Some(fee)
-        Error(Nil) -> option.None
+      case table.get(data.rates, ask.what) {
+        Ok(fee) -> Some(fee)
+        Error(Nil) -> None
       }
     },
   )
 }
 
-pub fn parcels_in_transit() -> tazuna.Query(
-  shipping.Data,
-  caller.Caller,
-  orders.ShippingMethod,
-  Int,
-) {
-  tazuna.query(
-    callers: tazuna.outside(caller.Staff, [caller.Warehouse]),
-    validates: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(
-        shipping.Data,
-        caller.Caller,
-        orders.ShippingMethod,
-      ),
-    ) {
-      table.count(ctx.data.shipments, where: fn(_order, found) {
-        found.method == ctx.payload && found.status == shipping.Dispatched
+pub fn parcels_in_transit() -> Input(Data, Event) {
+  tazuna.on_query(
+    allows: fn(ask) { ask.who == Staff || ask.who == Warehouse },
+    requires: [],
+    result: fn(data: Data, ask: Ask(Caller, ShippingMethod), _now) -> Int {
+      table.count(data.shipments, where: fn(_order, found) {
+        found.method == ask.what && found.status == Dispatched
       })
     },
   )

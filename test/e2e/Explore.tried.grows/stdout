@@ -1,5 +1,0 @@
-{"kind":"Explore.tried","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"garden","turns":0,"values":{"dates":[],"ints":[],"outsideIds":1000000002,"stringLengths":[],"strings":[]}}
-{"id":"garden/outputs/command.grow/accepted","kind":"Target.reached","service":"garden","steps":1,"target":{"command":"grow","tag":"accepted"},"trace":"examples/generated/garden/outputs/command.grow/accepted.jsonl"}
-{"id":"garden/outputs/command.grow/rejected.Odd","kind":"Target.notFound","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"garden","target":{"command":"grow","tag":"rejected","variant":"Odd"},"turns":0}
-{"id":"garden/outputs/event.Grown","kind":"Target.reached","service":"garden","steps":1,"target":{"tag":"event","variant":"Grown"},"trace":"examples/generated/garden/outputs/event.Grown.jsonl"}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"garden/properties/cascade","kind":"Target.holds","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"garden","target":{"tag":"cascade"}}

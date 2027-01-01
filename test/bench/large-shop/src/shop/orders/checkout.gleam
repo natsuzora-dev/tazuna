@@ -1,369 +1,307 @@
 //// Orders' checkout commands: a customer fills a draft order, then places it.
 
-import gleam/option
-import shop/caller
-import shop/orders
-import shop/orders/commands
-import shop/orders/state
-import tazuna
+import gleam/option.{type Option, None, Some}
+import shop/orders/state.{
+  type AppliedCoupon, type Data, type Event, type Order, AppliedCoupon,
+  AwaitingStock, BillingAddressSet, CheckoutAbandoned, CheckoutStarted,
+  CouponApplied, CouponRemoved, Draft, EmailChanged, LineAdded, LineRemoved,
+  Order, OrderPlaced, QuantityChanged, ShippingAddressSet, ShippingMethodChosen,
+  TaxAsked, is_cancellable, max_quantity, time_to_pay,
+}
+import shop/shared.{
+  type Address, type Caller, type ShippingMethod, Customer, Line, is_complete,
+  refuse,
+}
+import tazuna.{type Ask, type Change, type Id, type Input, type Rule, type Step}
 import tazuna/bag
+import tazuna/instant
 import tazuna/table
 
+pub type Refusal {
+  NoSuchOrder
+  NoSuchProduct
+  ProductNotListed
+  OutOfStock
+  NotADraft
+  LineExists
+  NoSuchLine
+  NoSuchCoupon
+  CouponInactive
+  CouponUsedUp
+  CouponAlreadyApplied
+  BelowCouponMinimum
+  NoCoupon
+  NoRate
+  NoLines
+  MissingShippingAddress
+  MissingBillingAddress
+  MissingShippingMethod
+  TaxNotQuoted
+  PricesChanged
+  NothingToPay
+  AlreadyShipped
+}
+
 pub type LineChange {
-  LineChange(order: tazuna.Id, sku: String, quantity: Int)
+  LineChange(order: Id, sku: String, quantity: Int)
 }
 
 pub type LineRef {
-  LineRef(order: tazuna.Id, sku: String)
+  LineRef(order: Id, sku: String)
 }
 
 pub type CouponUse {
-  CouponUse(order: tazuna.Id, code: String)
+  CouponUse(order: Id, code: String)
 }
 
 pub type EmailChange {
-  EmailChange(order: tazuna.Id, email: String)
+  EmailChange(order: Id, email: String)
 }
 
 pub type AddressChange {
-  AddressChange(order: tazuna.Id, address: orders.Address)
+  AddressChange(order: Id, address: Address)
 }
 
 pub type MethodChoice {
-  MethodChoice(order: tazuna.Id, method: orders.ShippingMethod)
+  MethodChoice(order: Id, method: ShippingMethod)
 }
 
 /// The app parses `email` as an address at its boundary and refuses a
 /// request that does not parse, so the spec sees only parsed addresses.
-pub fn start_checkout() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  String,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("email_is_not_empty", fn(email: String) { email != "" }),
-    ],
-    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, String)) {
+pub fn start_checkout() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [email_is_not_empty()],
+    events: fn(_data: Data, ask: Ask(Caller, String), step: Step) -> Result(
+      List(Event),
+      Refusal,
+    ) {
       Ok([
-        state.CheckoutStarted(order: new_order(ctx.fresh), email: ctx.payload),
+        CheckoutStarted(
+          order: tazuna.new_id(step, "order"),
+          email: ask.what,
+          at: step.now,
+        ),
       ])
     },
-    ensures: [
-      tazuna.rule(
-        "a_new_checkout_is_an_empty_draft",
-        fn(after: tazuna.After(orders.Data, caller.Caller, String)) {
-          case table.get(after.data.orders, new_order(after.ctx.fresh)) {
-            Ok(found) ->
-              found.status == orders.Draft && bag.size(found.lines) == 0
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    ensures: [a_new_checkout_is_an_empty_draft()],
   )
 }
 
-/// The order a run of `start_checkout` makes, from its source of new ids.
-pub fn new_order(fresh: tazuna.Fresh) -> tazuna.Id {
-  tazuna.fresh(fresh, "order")
+fn email_is_not_empty() -> Rule(fn(String) -> Bool) {
+  tazuna.rule(fn(email: String) { email != "" })
+}
+
+fn a_new_checkout_is_an_empty_draft() -> Rule(
+  fn(Change(Data), Ask(Caller, String), Step) -> Bool,
+) {
+  tazuna.rule(fn(data: Change(Data), _ask: Ask(Caller, String), step: Step) {
+    case table.get(data.after.orders, tazuna.new_id(step, "order")) {
+      Ok(found) -> found.status == Draft && bag.size(found.lines) == 0
+      Error(Nil) -> False
+    }
+  })
 }
 
 fn draft_of(
-  data: orders.Data,
-  order: tazuna.Id,
-  then: fn(orders.Order) -> Result(List(state.Event), commands.Rejection),
-) -> Result(List(state.Event), commands.Rejection) {
-  use found <- table.lookup(data.orders, order, or: commands.NoSuchOrder)
-  use <- tazuna.require(found.status == orders.Draft, or: commands.NotADraft)
+  data: Data,
+  order: Id,
+  then: fn(Order) -> Result(List(Event), Refusal),
+) -> Result(List(Event), Refusal) {
+  use found <- table.lookup(data.orders, order, or: NoSuchOrder)
+  use <- refuse(unless: found.status == Draft, with: NotADraft)
   then(found)
 }
 
-fn has_line(found: orders.Order, sku: String) -> Bool {
+fn has_line(found: Order, sku: String) -> Bool {
   bag.any(found.lines, satisfying: fn(line) { line.sku == sku })
 }
 
-fn address_is_complete(address: orders.Address) -> Bool {
-  address.name != "" && address.street != "" && address.city != ""
+/// The event, and the question for the tax on the checkout as it leaves it,
+/// once the checkout has a shipping address.
+fn repriced(data: Data, order: Id, event: Event) -> List(Event) {
+  case table.get(state.apply(data, event).orders, order) {
+    Ok(Order(shipping_address: Some(address), ..) as found) -> [
+      event,
+      TaxAsked(
+        order:,
+        country: address.country,
+        goods: found.subtotal - found.discount,
+        shipping: found.shipping_fee,
+      ),
+    ]
+    _ -> [event]
+  }
 }
 
-pub fn add_line() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  LineChange,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("sku_is_not_empty", fn(payload: LineChange) {
-        payload.sku != ""
-      }),
-      tazuna.rule("quantity_is_1_to_10", fn(payload: LineChange) {
-        payload.quantity >= 1 && payload.quantity <= state.max_quantity
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, LineChange),
-    ) {
-      let LineChange(order:, sku:, quantity:) = ctx.payload
-      use found <- draft_of(ctx.data, order)
-      use listing <- table.lookup(
-        ctx.data.listings,
-        sku,
-        or: commands.NoSuchProduct,
-      )
-      use <- tazuna.require(listing.listed, or: commands.ProductNotListed)
-      use <- tazuna.require(listing.in_stock, or: commands.OutOfStock)
-      use <- tazuna.require(!has_line(found, sku), or: commands.LineExists)
-      Ok([
-        state.LineAdded(
-          order:,
-          line: orders.Line(sku:, quantity:, unit_price: listing.price),
-        ),
-      ])
+pub fn add_line() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [sku_is_not_empty(), quantity_is_1_to_10()],
+    events: fn(data: Data, ask: Ask(Caller, LineChange), _step) {
+      let LineChange(order:, sku:, quantity:) = ask.what
+      use found <- draft_of(data, order)
+      use listing <- table.lookup(data.listings, sku, or: NoSuchProduct)
+      use <- refuse(unless: listing.listed, with: ProductNotListed)
+      use <- refuse(unless: listing.in_stock, with: OutOfStock)
+      use <- refuse(unless: !has_line(found, sku), with: LineExists)
+      let line = Line(sku:, quantity:, unit_price: listing.price)
+      Ok(repriced(data, order, LineAdded(order:, line:)))
     },
     ensures: [],
   )
 }
 
-pub fn remove_line() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  LineRef,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, LineRef)) {
-      let LineRef(order:, sku:) = ctx.payload
-      use found <- draft_of(ctx.data, order)
-      use <- tazuna.require(has_line(found, sku), or: commands.NoSuchLine)
-      Ok([state.LineRemoved(order:, sku:)])
+fn sku_is_not_empty() -> Rule(fn(LineChange) -> Bool) {
+  tazuna.rule(fn(new: LineChange) { new.sku != "" })
+}
+
+fn quantity_is_1_to_10() -> Rule(fn(LineChange) -> Bool) {
+  tazuna.rule(fn(new: LineChange) {
+    new.quantity >= 1 && new.quantity <= max_quantity
+  })
+}
+
+pub fn remove_line() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, LineRef), _step) {
+      let LineRef(order:, sku:) = ask.what
+      use found <- draft_of(data, order)
+      use <- refuse(unless: has_line(found, sku), with: NoSuchLine)
+      Ok(repriced(data, order, LineRemoved(order:, sku:)))
     },
     ensures: [],
   )
 }
 
-pub fn change_quantity() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  LineChange,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("quantity_is_1_to_10", fn(payload: LineChange) {
-        payload.quantity >= 1 && payload.quantity <= state.max_quantity
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, LineChange),
-    ) {
-      let LineChange(order:, sku:, quantity:) = ctx.payload
-      use found <- draft_of(ctx.data, order)
-      use <- tazuna.require(has_line(found, sku), or: commands.NoSuchLine)
-      Ok([state.QuantityChanged(order:, sku:, quantity:)])
+pub fn change_quantity() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [quantity_is_1_to_10()],
+    events: fn(data: Data, ask: Ask(Caller, LineChange), _step) {
+      let LineChange(order:, sku:, quantity:) = ask.what
+      use found <- draft_of(data, order)
+      use <- refuse(unless: has_line(found, sku), with: NoSuchLine)
+      Ok(repriced(data, order, QuantityChanged(order:, sku:, quantity:)))
     },
     ensures: [],
   )
 }
 
-pub fn apply_coupon() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  CouponUse,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("code_is_not_empty", fn(payload: CouponUse) {
-        payload.code != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, CouponUse),
-    ) {
-      let CouponUse(order:, code:) = ctx.payload
-      use found <- draft_of(ctx.data, order)
-      use <- tazuna.require(
-        found.coupon == option.None,
-        or: commands.CouponAlreadyApplied,
+pub fn apply_coupon() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [code_is_not_empty()],
+    events: fn(data: Data, ask: Ask(Caller, CouponUse), _step) {
+      let CouponUse(order:, code:) = ask.what
+      use found <- draft_of(data, order)
+      use <- refuse(unless: found.coupon == None, with: CouponAlreadyApplied)
+      use coupon <- table.lookup(data.coupons, code, or: NoSuchCoupon)
+      use <- refuse(unless: coupon.active, with: CouponInactive)
+      use <- refuse(unless: coupon.uses_left > 0, with: CouponUsedUp)
+      use <- refuse(
+        unless: found.subtotal >= coupon.min_subtotal,
+        with: BelowCouponMinimum,
       )
-      use coupon <- table.lookup(
-        ctx.data.coupons,
-        code,
-        or: commands.NoSuchCoupon,
-      )
-      use <- tazuna.require(coupon.active, or: commands.CouponInactive)
-      use <- tazuna.require(coupon.uses_left > 0, or: commands.CouponUsedUp)
-      use <- tazuna.require(
-        found.subtotal >= coupon.min_subtotal,
-        or: commands.BelowCouponMinimum,
-      )
-      Ok([
-        state.CouponApplied(
-          order:,
-          coupon: orders.AppliedCoupon(code:, amount_off: coupon.amount_off),
-        ),
-      ])
+      let applied = AppliedCoupon(code:, amount_off: coupon.amount_off)
+      Ok(repriced(data, order, CouponApplied(order:, coupon: applied)))
     },
     ensures: [],
   )
 }
 
-pub fn remove_coupon() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use found <- draft_of(ctx.data, ctx.payload)
-      use <- tazuna.require(found.coupon != option.None, or: commands.NoCoupon)
-      Ok([state.CouponRemoved(order: ctx.payload)])
+fn code_is_not_empty() -> Rule(fn(CouponUse) -> Bool) {
+  tazuna.rule(fn(new: CouponUse) { new.code != "" })
+}
+
+pub fn remove_coupon() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use found <- draft_of(data, ask.what)
+      use <- refuse(unless: found.coupon != None, with: NoCoupon)
+      Ok(repriced(data, ask.what, CouponRemoved(order: ask.what)))
     },
     ensures: [],
   )
 }
 
 /// A customer may correct their email until the order is shipped.
-pub fn set_email() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  EmailChange,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("email_is_not_empty", fn(payload: EmailChange) {
-        payload.email != ""
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, EmailChange),
-    ) {
-      let EmailChange(order:, email:) = ctx.payload
-      use found <- table.lookup(
-        ctx.data.orders,
-        order,
-        or: commands.NoSuchOrder,
+pub fn set_email() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [new_email_is_not_empty()],
+    events: fn(data: Data, ask: Ask(Caller, EmailChange), _step) {
+      let EmailChange(order:, email:) = ask.what
+      use found <- table.lookup(data.orders, order, or: NoSuchOrder)
+      use <- refuse(
+        unless: found.status == Draft || is_cancellable(found.status),
+        with: AlreadyShipped,
       )
-      use <- tazuna.require(
-        found.status == orders.Draft || state.is_cancellable(found.status),
-        or: commands.AlreadyShipped,
-      )
-      Ok([state.EmailChanged(order:, email:)])
+      Ok([EmailChanged(order:, email:)])
     },
     ensures: [],
   )
 }
 
-pub fn set_shipping_address() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  AddressChange,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("address_is_complete", fn(payload: AddressChange) {
-        address_is_complete(payload.address)
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, AddressChange),
-    ) {
-      let AddressChange(order:, address:) = ctx.payload
-      use _found <- draft_of(ctx.data, order)
-      Ok([state.ShippingAddressSet(order:, address:)])
+fn new_email_is_not_empty() -> Rule(fn(EmailChange) -> Bool) {
+  tazuna.rule(fn(new: EmailChange) { new.email != "" })
+}
+
+pub fn set_shipping_address() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [address_is_complete()],
+    events: fn(data: Data, ask: Ask(Caller, AddressChange), _step) {
+      let AddressChange(order:, address:) = ask.what
+      use _found <- draft_of(data, order)
+      Ok(repriced(data, order, ShippingAddressSet(order:, address:)))
     },
     ensures: [],
   )
 }
 
-pub fn set_billing_address() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  AddressChange,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [
-      tazuna.rule("address_is_complete", fn(payload: AddressChange) {
-        address_is_complete(payload.address)
-      }),
-    ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, AddressChange),
-    ) {
-      let AddressChange(order:, address:) = ctx.payload
-      use _found <- draft_of(ctx.data, order)
-      Ok([state.BillingAddressSet(order:, address:)])
+fn address_is_complete() -> Rule(fn(AddressChange) -> Bool) {
+  tazuna.rule(fn(new: AddressChange) { is_complete(new.address) })
+}
+
+pub fn set_billing_address() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [address_is_complete()],
+    events: fn(data: Data, ask: Ask(Caller, AddressChange), _step) {
+      let AddressChange(order:, address:) = ask.what
+      use _found <- draft_of(data, order)
+      Ok([BillingAddressSet(order:, address:)])
     },
     ensures: [],
   )
 }
 
-pub fn choose_shipping_method() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  MethodChoice,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, MethodChoice),
-    ) {
-      let MethodChoice(order:, method:) = ctx.payload
-      use _found <- draft_of(ctx.data, order)
-      use fee <- table.lookup(ctx.data.rates, method, or: commands.NoRate)
-      Ok([state.ShippingMethodChosen(order:, method:, fee:)])
+pub fn choose_shipping_method() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, MethodChoice), _step) {
+      let MethodChoice(order:, method:) = ask.what
+      use _found <- draft_of(data, order)
+      use fee <- table.lookup(data.rates, method, or: NoRate)
+      Ok(repriced(data, order, ShippingMethodChosen(order:, method:, fee:)))
     },
     ensures: [],
   )
 }
 
-pub fn abandon_checkout() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      use _found <- draft_of(ctx.data, ctx.payload)
-      Ok([state.CheckoutAbandoned(order: ctx.payload)])
+pub fn abandon_checkout() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), _step) {
+      use _found <- draft_of(data, ask.what)
+      Ok([CheckoutAbandoned(order: ask.what)])
     },
     ensures: [],
   )
@@ -372,38 +310,30 @@ pub fn abandon_checkout() -> tazuna.Command(
 /// Places a draft that is ready: it has lines at the prices the catalog
 /// still lists, both addresses, a shipping method, a tax quote for the
 /// checkout as it stands, a coupon that is still usable, and money to pay.
-pub fn place_order() -> tazuna.Command(
-  orders.Data,
-  state.Event,
-  caller.Caller,
-  tazuna.Id,
-  commands.Rejection,
-) {
-  tazuna.command(
-    callers: tazuna.outside(caller.Customer, []),
-    validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
-    ) {
-      let order = ctx.payload
-      use found <- draft_of(ctx.data, order)
-      use <- tazuna.require(bag.size(found.lines) >= 1, or: commands.NoLines)
-      use <- tazuna.require(
-        found.shipping_address != option.None,
-        or: commands.MissingShippingAddress,
+pub fn place_order() -> Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(ask) { ask.who == Customer },
+    requires: [],
+    events: fn(data: Data, ask: Ask(Caller, Id), step: Step) {
+      let order = ask.what
+      use found <- draft_of(data, order)
+      use <- refuse(unless: bag.size(found.lines) >= 1, with: NoLines)
+      use <- refuse(
+        unless: found.shipping_address != None,
+        with: MissingShippingAddress,
       )
-      use <- tazuna.require(
-        found.billing_address != option.None,
-        or: commands.MissingBillingAddress,
+      use <- refuse(
+        unless: found.billing_address != None,
+        with: MissingBillingAddress,
       )
-      use <- tazuna.require(
-        found.shipping_method != option.None,
-        or: commands.MissingShippingMethod,
+      use <- refuse(
+        unless: found.shipping_method != None,
+        with: MissingShippingMethod,
       )
-      use <- tazuna.require(found.tax != option.None, or: commands.TaxNotQuoted)
-      use <- tazuna.require(
-        bag.all(found.lines, satisfying: fn(line) {
-          case table.get(ctx.data.listings, line.sku) {
+      use <- refuse(unless: found.tax != None, with: TaxNotQuoted)
+      use <- refuse(
+        unless: bag.all(found.lines, satisfying: fn(line) {
+          case table.get(data.listings, line.sku) {
             Ok(listing) ->
               listing.listed
               && listing.in_stock
@@ -411,46 +341,45 @@ pub fn place_order() -> tazuna.Command(
             Error(Nil) -> False
           }
         }),
-        or: commands.PricesChanged,
+        with: PricesChanged,
       )
-      use <- tazuna.require(
-        coupon_still_usable(ctx.data, found.coupon),
-        or: commands.CouponUsedUp,
+      use <- refuse(
+        unless: is_still_usable(data, found.coupon),
+        with: CouponUsedUp,
       )
-      use <- tazuna.require(found.total > 0, or: commands.NothingToPay)
+      use <- refuse(unless: found.total > 0, with: NothingToPay)
       Ok([
-        state.OrderPlaced(
+        OrderPlaced(
           order:,
           email: found.email,
           lines: found.lines,
           total: found.total,
+          pay_by: instant.add(step.now, time_to_pay()),
         ),
       ])
     },
-    ensures: [
-      tazuna.rule(
-        "the_placed_order_waits_for_stock",
-        fn(after: tazuna.After(orders.Data, caller.Caller, tazuna.Id)) {
-          case table.get(after.data.orders, after.ctx.payload) {
-            Ok(found) -> found.status == orders.AwaitingStock
-            Error(Nil) -> False
-          }
-        },
-      ),
-    ],
+    ensures: [the_placed_order_waits_for_stock()],
   )
 }
 
-fn coupon_still_usable(
-  data: orders.Data,
-  coupon: option.Option(orders.AppliedCoupon),
-) -> Bool {
+fn is_still_usable(data: Data, coupon: Option(AppliedCoupon)) -> Bool {
   case coupon {
-    option.Some(applied) ->
+    Some(applied) ->
       case table.get(data.coupons, applied.code) {
         Ok(found) -> found.active && found.uses_left > 0
         Error(Nil) -> False
       }
-    option.None -> True
+    None -> True
   }
+}
+
+fn the_placed_order_waits_for_stock() -> Rule(
+  fn(Change(Data), Ask(Caller, Id), Step) -> Bool,
+) {
+  tazuna.rule(fn(data: Change(Data), ask: Ask(Caller, Id), _step) {
+    case table.get(data.after.orders, ask.what) {
+      Ok(found) -> found.status == AwaitingStock
+      Error(Nil) -> False
+    }
+  })
 }

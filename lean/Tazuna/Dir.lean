@@ -12,8 +12,8 @@ the same line:
   none longer than 4095. No name may be longer than 255 bytes of UTF-8 on any platform, so a spec's names are taken or
   refused alike everywhere; Windows counts a name in UTF-16 units, and a character never has more of those than of
   bytes. `fits` refuses a longer one before the file system sees it or a directory is created for it, as no other check
-  does, and the launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants
-  gen-dsl writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
+  does, and the launcher, which writes the spec's program below `build/tazuna`, applies the same limits and line, which
+  `tables launcher` gives it. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
   `buildLongest` characters below the root; the two directories below `examples` are named by the spec's names.
 - No name is created twice, by this process or another: on Windows a deleted file keeps its name while any process
   still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
@@ -29,7 +29,8 @@ inductive WriteTarget where
   /-- `examples/generated_runs` in the Gleam project, which holds the runs generate writes, a directory a service, and
   nothing else: tazuna owns all of it. -/
   | generatedRuns
-  /-- `build/tazuna` in the Gleam project, which holds the answer cache, the scripts z3 reads and what `replace` makes. -/
+  /-- `build/tazuna` in the Gleam project, which holds the program of each spec, the answer cache and what `replace`
+  makes. -/
   | build
 
 def WriteTarget.root : WriteTarget → System.FilePath
@@ -50,9 +51,6 @@ def generatedRuns (names : List String) : Place := ⟨.generatedRuns, names⟩
 
 def generatedFile (names : List String) : Place := ⟨.generated, names⟩
 
-/-- The place `rel` names below `examples/generated`, its names parted by `/`. -/
-def generatedAt (rel : String) : Place := generatedFile (rel.splitOn "/")
-
 /-- A content digest as a file name: 32 hex digits, 128 bits, enough to keep apart every content a cache holds. Its
 fixed length bounds the paths below `build/tazuna`. -/
 abbrev digestDigits : Nat := 32
@@ -71,18 +69,15 @@ theorem Digest.name_length (d : Digest) : d.name.length = 32 := by simp [Digest.
 
 /-- What tazuna keeps below `build/tazuna`. -/
 inductive BuildFile where
-  /-- The IR the launcher converts the root module whose name has the digest `root` to, and the engine reads. -/
-  | ir (root : Digest)
-  /-- The directory of the scripts z3 reads, each a scratch file. -/
-  | scripts
+  /-- The program that the launcher writes of the root module whose name has the digest `root`, and the engine reads. -/
+  | program (root : Digest)
   /-- The answer of the z3 build `z3` to the script `key`. -/
   | answer (z3 key : Digest)
 
-def irSuffix : String := ".ir.json"
+def programSuffix : String := ".json"
 
 def BuildFile.names : BuildFile → List String
-  | .ir r => [r.name ++ irSuffix]
-  | .scripts => ["scripts"]
+  | .program r => [r.name ++ programSuffix]
   | .answer z k => ["prove-cache", z.name, k.name ++ ".answer"]
 
 def BuildFile.place (f : BuildFile) : Place := ⟨.build, f.names⟩
@@ -96,32 +91,27 @@ def claimLength : Nat := 16
 /-- The longest path below `build/tazuna`, a cache answer. -/
 def buildLongest : Nat := 85
 
-private theorem fixedNames : "scripts".length = 7 ∧ "prove-cache".length = 11 ∧
-    ".answer".length = 7 ∧ irSuffix.length = 8 := by decide
+private theorem fixedNames : "prove-cache".length = 11 ∧ ".answer".length = 7 ∧ programSuffix.length = 5 := by decide
 
 theorem BuildFile.below_le (f : BuildFile) : belowRoot f.names ≤ buildLongest := by
-  obtain ⟨h1, h2, h3, h4⟩ := fixedNames
-  cases f <;> simp [BuildFile.names, belowRoot, buildLongest, Digest.name_length, h1, h2, h3, h4]
+  obtain ⟨h1, h2, h3⟩ := fixedNames
+  cases f <;> simp [BuildFile.names, belowRoot, buildLongest, Digest.name_length, h1, h2, h3]
 
-/-- The directory a build file's own claimed files go in: the scripts, or the part file a cache file is written
-through. -/
-def BuildFile.dir : BuildFile → List String
-  | .scripts => ["scripts"]
-  | .ir _ => []
-  | f => f.names.dropLast
+/-- The directory of the part file that a build file is written through. -/
+def BuildFile.dir (f : BuildFile) : List String := f.names.dropLast
 
 theorem BuildFile.claimed_le (f : BuildFile) (name : String) (h : name.length ≤ claimLength + 5) :
     belowRoot (f.dir ++ [name]) ≤ buildLongest := by
-  obtain ⟨h1, h2, -⟩ := fixedNames
-  cases f <;> simp [BuildFile.dir, BuildFile.names, belowRoot, buildLongest, claimLength, Digest.name_length, h1, h2] at h ⊢ <;> omega
+  obtain ⟨h1, -⟩ := fixedNames
+  cases f <;> simp [BuildFile.dir, BuildFile.names, belowRoot, buildLongest, claimLength, Digest.name_length, h1] at h ⊢ <;> omega
 
 /-- A name that stays where it is: no `..` or `.`, and no separator. -/
 def fileName? (n : String) : Bool :=
   !n.isEmpty && n != "." && n != ".." && !n.contains '/' && !n.contains '\\'
 
 #guard (BuildFile.answer (.of "") (.of "")).names.all fileName?
-#guard !(generatedAt "a/../../x").names.all fileName?
-#guard !(generatedAt "s//x.jsonl").names.all fileName?
+#guard !["a", "..", "..", "x"].all fileName?
+#guard !["s", "", "x.jsonl"].all fileName?
 
 /-- A path's length as the platform counts it: UTF-16 units on Windows, bytes elsewhere. -/
 def units (s : String) : Nat :=
@@ -218,14 +208,6 @@ def Place.write (p : Place) (text : String) : IO Unit := do
     IO.FS.removeFile part
     throw e
 
-/-- Runs `f` on a new file in the directory `p` that holds `text`, its name ending in `suffix`, and deletes it after. -/
-def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.FilePath → IO α) : IO α := do
-  p.guard
-  claimFits p suffix p.names
-  IO.FS.createDirAll p.path
-  let file ← claim p suffix text
-  try f file finally IO.FS.removeFile file
-
 def Place.remove (p : Place) : IO Unit := do
   p.guard
   if (← p.path.symlinkMetadata.toBaseIO) matches .ok _ then IO.FS.removeFile p.path
@@ -288,11 +270,5 @@ where
   inPlace : IO Unit := do
     Place.clear ⟨t, []⟩
     for (names, text) in files do Place.write ⟨t, names⟩ text
-
-/-- Starts `cmd` with no input, its standard output piped to the engine and its standard error dropped, so the engine
-hands it no file to write. The engine starts only z3, on a script that names no output file. -/
-def spawn (cmd : String) (args : Array String) :
-    IO (IO.Process.Child { stdin := .null, stdout := .piped, stderr := .null }) :=
-  IO.Process.spawn { cmd, args, stdin := .null, stdout := .piped, stderr := .null }
 
 end Tazuna.Dir

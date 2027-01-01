@@ -1,44 +1,14 @@
-//// What other services see of payments: its data, and the source `payment
-//// outcome` with the events it carries. `payments/service.gleam` defines the
-//// service.
+//// What payments tells the others.
 
-import gleam/option
-import tazuna
-import tazuna/instant
-import tazuna/table
-
-pub type PayState {
-  Awaiting
-  Screening
-  Charging
-  Captured
-  Failed
-  Voided
-  Refunding
-  Refunded
-}
-
-pub type Payment {
-  Payment(
-    customer: String,
-    amount: Int,
-    state: PayState,
-    transaction: option.Option(String),
-    call_by: instant.Instant,
-  )
-}
-
-pub type Data {
-  Data(payments: table.Table(tazuna.Id, Payment))
-}
-
-pub fn payment_outcome_events() -> tazuna.Topic(PaymentOutcome) {
-  tazuna.topic()
-}
+import tazuna.{type Id, type Topic}
 
 /// The outcome of charging an order.
 pub type PaymentOutcome {
-  ChargeCaptured(order: tazuna.Id, amount: Int)
-  ChargeDeclined(order: tazuna.Id, reason: String)
-  ChargeRefunded(order: tazuna.Id, amount: Int)
+  ChargeCaptured(order: Id, amount: Int)
+  ChargeDeclined(order: Id, reason: String)
+  ChargeRefunded(order: Id, amount: Int)
+}
+
+pub fn outcomes() -> Topic(PaymentOutcome) {
+  tazuna.topic()
 }

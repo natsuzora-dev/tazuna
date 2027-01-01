@@ -1,30 +1,12 @@
-//// What other services see of the catalog: its data, and the source `price
-//// changed` with the events it carries. `catalog/service.gleam` defines the
-//// service.
+//// What the catalog tells the others.
 
-import tazuna
-import tazuna/instant
-import tazuna/table
-
-pub type Product {
-  Product(name: String, price: Int, active: Bool)
-}
-
-/// A sale: the percentage off, and when it ends.
-pub type Sale {
-  Sale(percent: Int, ends: instant.Instant)
-}
-
-/// Products by SKU, and the sales by SKU.
-pub type Data {
-  Data(products: table.Table(String, Product), sales: table.Table(String, Sale))
-}
-
-pub fn price_changed_events() -> tazuna.Topic(PriceChanged) {
-  tazuna.topic()
-}
+import tazuna.{type Topic}
 
 /// A product's new price.
 pub type PriceChanged {
   PriceChanged(sku: String, price: Int)
+}
+
+pub fn price_changes() -> Topic(PriceChanged) {
+  tazuna.topic()
 }
