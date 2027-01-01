@@ -84,6 +84,24 @@ An answer that another version of tazuna kept is not used.
 `explore` first tries the run that it kept for each thing, and keeps it if it still shows the same.
 If you commit `examples/generated/`, your CI starts from the same runs as you.
 
+In CI, each run may start on an empty machine.
+To keep the answers, the engine and z3 from one run to the next, save their two directories.
+On GitHub Actions with Linux:
+
+```yaml
+- uses: actions/cache@v6
+  with:
+    path: |
+      build/tazuna/prove-cache
+      ~/.cache/tazuna
+    key: tazuna-${{ runner.os }}-${{ github.run_id }}
+    restore-keys: tazuna-${{ runner.os }}-
+- run: gleam run -m tazuna -- prove todo_spec
+```
+
+GitHub does not overwrite a saved cache, so each run saves one under a new `key`.
+`restore-keys` brings back the newest one.
+
 ## What the lines depend on
 
 | Command | Its lines depend on |
