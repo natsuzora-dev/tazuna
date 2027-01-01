@@ -14,6 +14,7 @@ How one question is answered. Nothing of it has to be believed:
 
 - `Talk` and `Answer`: what a solver is told, and what it says. `Run`: the same with a z3 that runs.
 - `Model`, `Told` and `State`: what its values make of a formula, what it was told so far, and the state they are.
-- `Search`: round after round, until it is proved, a state breaks it, or it is given up.
+- `Search`: what it knows, and how it reads those values. `Sums`: what it says of sums.
+- `Rounds`: round after round, until it is proved, a state breaks it, or it is given up.
 - `Sound`: **what an answer says**, whatever the search did: `Proof.none_breaks`.
 - `Small` and `Shown`: a state that breaks a rule, made small, and the step from it that a person is shown. -/

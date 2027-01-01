@@ -1,2 +1,9 @@
 # A link is taken away or refused, and what it names stays.
-[ "$(cat outside/kept)" = kept ] && [ "$(ls outside)" = kept ] && [ ! -L examples/generated_runs/todo ]
+kept() { [ "$(cat outside/kept)" = kept ] && [ "$(ls outside)" = kept ]; }
+kept && [ ! -L examples/generated_runs/todo ] || exit 1
+# So is one in place of the directory of the answers.
+rm -r build/tazuna/prove-cache
+ln -s ../../outside build/tazuna/prove-cache
+code=0
+tazuna prove specs/to_do/spec >.refused 2>/dev/null || code=$?
+[ $code = 3 ] && grep -q 'build/tazuna/prove-cache is a symbolic link' .refused && kept

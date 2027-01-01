@@ -5,7 +5,7 @@ import Tazuna.Toolchain
 an official build of the one version that tazuna is checked with, and always with the same arguments: z3 then reads
 what it is sent and prints its answers, both through a pipe. Nothing here knows what is said.
 
-`Tazuna.Trust` lists this module and lets no other start or write to a process. -/
+`Tazuna.Trust` lets no other module start a process. -/
 
 namespace Tazuna
 

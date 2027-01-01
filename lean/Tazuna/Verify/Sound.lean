@@ -50,20 +50,20 @@ private theorem nil_judges {told broken : List Target} (h : Judges s others told
   · exact h
 
 /-- What the judged rules said of a turn is so. -/
-private theorem ask_judges (rules : Rules s others) (w : Way s others) (t : Turn s others) :
+private theorem ask_judges (rules : Judged s others) (w : Way s others) (t : Turn s others) :
     Judges s others (w.ask rules t).broken (t.mine w.view) := by
   cases t with
   | own a =>
-    have h := own_judges rules w.holds a
-    rwa [← w.kept.val_eq, ← (w.kept.next (own_grows a)).val_eq] at h
+    have h := own_judges w.holds a
+    rwa [← w.kept.val_eq, ← (w.kept.next (own_grows a)).val_eq, ← rules.2] at h
   | other p ms =>
-    have h := other_judges rules w.holds others[p] ms
-    rwa [← w.kept.val_eq, ← (w.kept.next (other_grows (s := s) others[p] ms)).val_eq] at h
+    have h := other_judges w.holds others[p] ms
+    rwa [← w.kept.val_eq, ← (w.kept.next (other_grows (s := s) others[p] ms)).val_eq, ← rules.2] at h
   | wait n =>
-    have h := wait_judges rules w.holds n
-    rwa [← w.kept.val_eq] at h
+    have h := wait_judges w.holds n
+    rwa [← w.kept.val_eq, ← rules.2] at h
 
-private theorem take_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
+private theorem take_goesOn {rules : Judged s others} {w w' : Way s others} {i : Item} {is : List Item}
     {t : Turn s others} {e : Expected ts s.event} {ws : List (Way s others)} {g : Bool}
     (hm : meansOf w.names.made s others w.seen w.view i.what = .ok (some t, e))
     (h : w.take rules i t e = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) : GoesOn w (i :: is) := by
@@ -83,7 +83,7 @@ private theorem take_goesOn {rules : Rules s others} {w w' : Way s others} {i : 
       · cases h
   · cases h
 
-private theorem step_goesOn {rules : Rules s others} {w w' : Way s others} {i : Item} {is : List Item}
+private theorem step_goesOn {rules : Judged s others} {w w' : Way s others} {i : Item} {is : List Item}
     {ws : List (Way s others)} {g : Bool} (h : w.step rules i = .ok (ws, g)) (hw : w' ∈ ws) (on : GoesOn w' is) :
     GoesOn w (i :: is) := by
   unfold Way.step at h
@@ -102,7 +102,7 @@ private theorem step_goesOn {rules : Rules s others} {w w' : Way s others} {i : 
   · rename_i hm
     exact take_goesOn hm h hw on
 
-private theorem mem_stepAll {rules : Rules s others} {i : Item} {w' : Way s others} : ∀ {ws : List (Way s others)},
+private theorem mem_stepAll {rules : Judged s others} {i : Item} {w' : Way s others} : ∀ {ws : List (Way s others)},
     w' ∈ (stepAll rules i ws).1 → ∃ w, w ∈ ws ∧ ∃ on g, w.step rules i = .ok (on, g) ∧ w' ∈ on
   | [], h => by cases h
   | w :: ws, h => by
@@ -139,7 +139,7 @@ private theorem mem_distinct {n : Nat} {ws : List (Way s others)} {w : Way s oth
     · exact h
     · cases h
 
-private theorem follow_goesOn {rules : Rules s others} : ∀ {items : List Item} {lost : Bool}
+private theorem follow_goesOn {rules : Judged s others} : ∀ {items : List Item} {lost : Bool}
     {ws : List (Way s others)}, ws ≠ [] → follow rules lost ws items = none → ∃ w, w ∈ ws ∧ GoesOn w items
   | [], _, w :: _, _, _ => ⟨w, .head _, .refl _, [], rfl, fun a _ => ⟨a, rfl, fun _ => .inl⟩⟩
   | [], _, [], h, _ => absurd rfl h
@@ -173,7 +173,7 @@ theorem followAll_passed {now : Int} {items : List Item} (h : followAll s others
     refine ⟨m.1.made, turns, b, fun _ _ _ => m.1.one_to_one, tells, hp, fun x hxb => ?_⟩
     rcases hx x hxb with h | h
     · rw [Pasts.val_eq] at hb
-      exact nil_judges (start_judges {}) hb x h
+      exact nil_judges (start_judges) hb x h
     · exact h
   · cases h
 

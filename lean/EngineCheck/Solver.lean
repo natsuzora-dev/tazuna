@@ -117,9 +117,9 @@ private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO P
 /-- How the question that holds ends, by this solver. -/
 private def outcomeOf (z : Prove.Solver) : IO String := do
   let some c := Small.cases.head? | throw (.userError "no sample")
-  let (r, _) ← try z.run {} (prove {} _ _ (c.question.asked (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
+  let (r, _) ← try z.run {} (prove {} _ _ ((c.question.ways none).2.said (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
   return match r.1 with
-    | .proved => "proved"
+    | .proved _ => "proved"
     | .noProof (.gaveUp why) => s!"{(repr why).pretty}"
     | .noProof _ => "open"
 
@@ -149,7 +149,8 @@ private def hangs (z : Z3.Running) : IO Bool := do
   if got != "stops: z3 stopped: " then IO.println s!"A z3 that hangs: {got}"
   return got == "stops: z3 stopped: "
 
-def main (_ : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
+  unless args.isEmpty do IO.eprintln "engine-check solver"; return 2
   let agree ← (← Tazuna.Z3.beside).run 2 fun zs => match zs.toList with
     | [z, other] => return (← operatorsAgree (← Keep.Worker.of z).solver) && (← hangs other)
     | _ => return false

@@ -4,5 +4,5 @@ import Tazuna.Z3
 
 def bad : IO Unit := do discard <| IO.Process.spawn { cmd := "sh" }
 
--- refused bad reaches IO.Process.spawn
+-- refused bad calls IO.Process.spawn
 #check_tazuna_writes

@@ -160,7 +160,7 @@ private def equal (G : Graph) (i j : Nat) (hi : i < G.size) (hj : j < G.size)
   let r := G.put (.app .eq [i, j]) (by simp [Node.kids, hi, hj])
   ⟨r.graph, r.ext, r.place, r.lt, fun I ρ => by
     rw [r.worth]
-    simp only [Node.worth, List.map_cons, List.map_nil, sop, toBool_tf, SVal.eqv_iff, h]⟩
+    simp only [Node.worth, List.map_cons, List.map_nil, sop, toBool_tf, SVal.eqv_iff, h], [i, j]⟩
 
 /-- What is summed second, where the condition on what is summed first holds. -/
 private structure Inner (G : Graph) (s : Srt) (c d b e : Nat) where

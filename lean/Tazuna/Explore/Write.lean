@@ -77,8 +77,7 @@ def written (steps : List (Step s others)) : Option (WrittenRun s others) := do
   let mut turns := []
   for st in nameIds steps do
     let (i, w') ← w.line st
-    let (t, _) ← (meansOf w.base.names.made s others w.base.seen w.base.view i).toOption
-    let (outs, r) ← (w.base.play s others i).toOption
+    let (t, outs, r) ← (w.base.play s others i).toOption
     w := { w' with base := r }
     lines := (outs.map Line.out).reverse ++ .in_ i :: lines
     turns := t.toList ++ turns
@@ -97,8 +96,7 @@ def reread (s : Service ts) (others : List (Party ts)) (text : String) : Option 
   let mut turns := []
   for (_, l) in lines do
     if let .in_ i := l then
-      let (t, _) ← (meansOf r.names.made s others r.seen r.view i).toOption
-      let (_, next) ← (r.play s others i).toOption
+      let (t, _, next) ← (r.play s others i).toOption
       r := next
       turns := t.toList ++ turns
   return turns.reverse

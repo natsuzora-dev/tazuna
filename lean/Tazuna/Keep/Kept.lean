@@ -152,8 +152,8 @@ private def envOf : (ts : List Ty) → List Val → Option (Env Run ts)
   | _, _ => none
 
 /-- What is kept of an answer. `script` is what was said to z3 last, of which it said `unsat`. -/
-def keep (o : Outcome us breaks) (picks : List Pick) (script : String) : Kept := match o with
-  | .proved => .proof picks (hash script)
+def keep (o : Outcome us breaks) (script : String) : Kept := match o with
+  | .proved picks => .proof picks (hash script)
   | .noProof (.open e _) => .state (values e)
   | .noProof (.gaveUp why) => .gaveUp why
 
@@ -162,14 +162,14 @@ none of it. -/
 def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (q.us.question q.breaks)) :
     Option (Outcome q.us q.breaks) := match k with
   | .proof picks script => (Smt.text (picks.foldl Said.pick said).script).bind fun t =>
-      if hash t == script then some .proved else none
+      if hash t == script then some (.proved picks) else none
   | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.breaks e).map fun h => .noProof <| .open e h.down
   | .gaveUp why => some (.noProof <| .gaveUp why)
 
 /-- **What is read again as proved is a proof**, where z3 said `unsat` only of scripts that no model satisfies,
 and said it of the script of this hash. -/
 theorem Kept.recall_proof {k : Kept} {q : Questions.Question} {said : Said (q.us.question q.breaks)}
-    (h : k.recall q said = some .proved)
+    {picks : List Pick} (h : k.recall q said = some (.proved picks))
     (told : ∀ picks script, k = .proof picks script →
       ∀ cs t, Smt.text cs = some t → hash t = script → Unsat cs) : Proof q.us q.breaks := by
   unfold Kept.recall at h

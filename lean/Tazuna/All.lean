@@ -1,5 +1,4 @@
 import Tazuna.Core
-import Tazuna.Core.Examples
 import Tazuna.Meaning
 import Tazuna.Meaning.Samples.Odd
 import Tazuna.Smt

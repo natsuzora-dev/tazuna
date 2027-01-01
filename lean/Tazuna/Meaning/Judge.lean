@@ -114,14 +114,11 @@ def goesOn (s : Service ts) (before after : Val) (now : Int) (fired : Fin s.time
 def brokenNow (s : Service ts) (v : View ts) : List Target :=
   (fail s.always (v.data, v.ownPast, ())).map .always ++ tooLate s v
 
-def brokenEnsures (s : Service ts) (v v' : View ts) : Act s → List Target
-  | .command c ask =>
-      match (Act.command c ask).outcome v with
-      | .refused _ => []
-      | .done _ =>
-          let c := s.commands[c]
-          (fail c.ensures (.con 0 [v.data, v'.data], ask, v.stepVal, ())).map (.ensures c.name)
-  | _ => []
+def brokenEnsures (s : Service ts) (v v' : View ts) : Act s → Outcome → List Target
+  | .command c ask, .done _ =>
+      let c := s.commands[c]
+      (fail c.ensures (.con 0 [v.data, v'.data], ask, v.stepVal, ())).map (.ensures c.name)
+  | _, _ => []
 
 def brokenTime (s : Service ts) (v v' : View ts) : Act s → List Target
   | .timer t key =>
@@ -138,7 +135,7 @@ about the clock, `always` is about every step. -/
 def broken (s : Service ts) (v : View ts) : Move s → List Target
   | .own a =>
       let v' := after v (.own a)
-      brokenNow s v' ++ (brokenBySaying s.party v.toShared (a.says v) ++ brokenEnsures s v v' a ++
+      brokenNow s v' ++ (brokenBySaying s.party v.toShared (a.says v) ++ brokenEnsures s v v' a (a.outcome v) ++
         brokenTime s v v' a)
   | .other p messages => brokenNow s (after (s := s) v (.other p messages))
   | .clock => brokenByWaiting s v 1

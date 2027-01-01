@@ -1,3 +1,4 @@
+explore specs/to_do/spec --model small --only todo.events.Added
 explore specs/to_do/spec --model small
 explore specs/to_do/spec --model small --only todo.events.Added
 generate specs/to_do/spec --model small

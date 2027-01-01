@@ -33,9 +33,9 @@ def Recorder.name (r : Recorder ts) (ids : List MadeId) : Recorder ts :=
       | some m => { r with names := m.1, last := r.last.insert label n }
       | none => r) r
 
-/-- What comes out after this line. -/
+/-- The turn that this line is, where it is one, and what comes out after it. -/
 def Recorder.play (s : Service ts) (others : List (Party ts)) (r : Recorder ts) (i : InLine) :
-    Except (Option Bad) (List OutLine × Recorder ts) :=
+    Except (Option Bad) (Option (Turn s others) × List OutLine × Recorder ts) :=
   match meansOf r.names.made s others r.seen r.view i with
   | .error b => .error (some b)
   | .ok (turn, e) =>
@@ -45,9 +45,9 @@ def Recorder.play (s : Service ts) (others : List (Party ts)) (r : Recorder ts) 
     let r' := r.name ids
     let outs := e.lines (r'.names.show (Reader.of r'.names []))
     match turn with
-    | none => .ok (outs, r')
+    | none => .ok (none, outs, r')
     | some t => match Turn.next r.view t with
-      | some v => .ok (outs, { r' with seen := seeing r.seen r.view i t, view := v })
+      | some v => .ok (some t, outs, { r' with seen := seeing r.seen r.view i t, view := v })
       | none => .error none
 
 /-- The lines of a trace whose `in` lines are these; the number of the `in` line where one cannot happen. -/
@@ -56,7 +56,7 @@ def record (s : Service ts) (others : List (Party ts)) (ins : List InLine) : Exc
     | [] => .ok acc.reverse
     | i :: is => match r.play s others i with
       | .error b => .error (n, b)
-      | .ok (outs, r) => go r (n + 1) ((outs.map Line.out).reverse ++ .in_ i :: acc) is
+      | .ok (_, outs, r) => go r (n + 1) ((outs.map Line.out).reverse ++ .in_ i :: acc) is
   go { view := start s 0 } 1 [] ins
 
 /-- As the text of a file. -/

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Runs a command on the root module m of a bench spec as a user runs it, in <run directory>, which is made. It keeps
 # what prove and generate leave there, and the lines in <command>.jsonl; a later run in it is given `again` for the
 # spec. Prints the seconds, and exits with the command's code, or with 1 where it said nothing.
@@ -17,12 +17,13 @@ if [ "$spec" != again ]; then
   "$repo/test/spec-package" "$run"
   cp -R "$here/$spec/src" "$run/"
   # So that no time is of compiling the spec.
-  (cd "$run" && gleam build >/dev/null 2>&1)
+  built=$(cd "$run" && gleam build 2>&1) || { printf '%s\n' "$built"; exit 1; }
 fi
 cd "$run"
 code=0
-TAZUNA_ENGINE="$engine" /usr/bin/time -p erl -noshell -pa build/dev/erlang/*/ebin -eval 'tazuna:main()' \
-  -extra "$command" m "$@" >"$command.jsonl" 2>"$command.err" || code=$?
+# bash's own `time`, since Git's bash on Windows has no /usr/bin/time.
+{ time -p TAZUNA_ENGINE="$engine" erl -noshell -pa build/dev/erlang/*/ebin -eval 'tazuna:main()' \
+  -extra "$command" m "$@" >"$command.jsonl" 2>"$command.err" </dev/null; } 2>"$command.time" || code=$?
 [ -s "$command.jsonl" ] || { cat "$command.err"; echo "bench: $command said nothing (exit $code)"; exit 1; }
-sed -n 's/^real //p' "$command.err"
+sed -n 's/^real //p' "$command.time"
 exit "$code"

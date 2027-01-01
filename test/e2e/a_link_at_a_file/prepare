@@ -1,5 +1,0 @@
-mkdir -p src/specs
-cp -R "$root/gleam/test/specs/to_do" src/specs/
-mkdir -p outside examples/generated
-echo kept >outside/kept
-ln -s ../../outside/kept examples/generated/todo.events.Added.jsonl

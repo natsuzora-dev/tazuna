@@ -1,6 +1,20 @@
 #!/bin/sh
-# All that is checked before each commit, in this order: the repository, the package and the engine as they are built,
-# what the engine says where no theorem does, and what the real commands say. scripts/check-ci has the rest.
+# All that is checked before each commit, in the order of this script. scripts/check-ci has the rest.
+#
+# What to guard                            where it goes            how what is expected is written
+# a statement about all specs              a theorem in lean/       its statement
+# what a module of ours may do             lean/Tazuna/Trust.lean,  the lists there; a planted case in
+#                                          gleam/test/dir_test      test/compile-fail/cases
+# a mistake that the types refuse          test/compile-fail/cases  the line after the one marked as wrong
+# what Gleam means                         gleam/dev/corpus         what Erlang gives
+# what z3 means, and how it is read        lean/EngineCheck/Solver  what the engine computes, and a list
+# a question, a search or a run: proved,   gleam/dev/tries.gleam    the rules that a run breaks, and those that are true
+#   broken, kept, found                                             and not proved
+# a mistake in a spec, and its line        test/wrong/src           test/wrong/expected.jsonl
+# a mistake in a trace, and its line       test/traces              test/traces/expected.jsonl
+# a long trace                             test/traces/played       test/traces/played/expected.txt
+# a command as a user runs it              test/e2e                 stdout, exit and after of the case
+# the speed, and each platform's answers   test/bench               instructions.<command>; linux-x64's answers
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
@@ -12,7 +26,7 @@ fail() { echo "$*"; exit 1; }
 # A tag can be moved to other code after review; a commit cannot. The release runs these actions with write access.
 unpinned=$(grep -rn 'uses: [^.]' .github | grep -v -E '@[0-9a-f]{40}( |$)' || true)
 [ -z "$unpinned" ] || fail "Pin each action by its commit, not a tag: $unpinned"
-scripts/check-toolchain
+scripts/toolchain generate
 scripts/check-release
 scripts/check-doc-names
 scripts/layers
@@ -26,13 +40,10 @@ gleam format --check $(git ls-files '*.gleam')
 (cd gleam && gleam build --warnings-as-errors && gleam test)
 (cd lean && lake build --wfail)
 scripts/z3
-# Asked of the built checker, not its source, so a check that does not run (commented out, or under another root) fails.
-for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lean/lakefile.toml); do
-  checker=Trust.$root
-  [ "$root" = Main ] && checker=Tazuna.Axioms
-  printf 'import Tazuna.Trust\nimport %s\n#tazuna_writes_checked %s\n' "$checker" "$root" |
-    (cd lean && lake env lean --stdin) >/dev/null 2>&1 ||
-    fail "No module checks the trusted base of $root. Add #check_tazuna_writes $root to $checker."
+# Tazuna.Axioms looks at the engine, and each developer tool has such a module too.
+for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lean/lakefile.toml | grep -v -x Main); do
+  sed "s/Tables/$root/" lean/Trust/Tables.lean | cmp - "lean/Trust/$root.lean" ||
+    fail "lean/Trust/$root.lean is not lean/Trust/Tables.lean with the name of its root."
 done
 
 rm -rf "$out"
@@ -47,7 +58,7 @@ done
 test/meaning "$bin/engine-check"
 "$bin/engine-check" solver || fail "z3 does not mean what the engine does, or the engine believes what is no answer."
 
-# The questions about the sample services, right and with each mistake. How many z3 there are changes no word.
+# The questions about the sample services, right and with each mistake.
 (cd gleam && gleam run -m tries -- build/tries.jsonl && gleam run -m tries -- kept build/kept.jsonl &&
   gleam run -m tries -- deep build/deep.jsonl)
 prove() { "$bin/engine-check" prove "$@" 2>/dev/null; }
@@ -55,9 +66,6 @@ prove texts=gleam/build/tries.jsonl jobs=4 >"$out/prove.txt" || {
   grep -E '^[a-z0-9]|^  NOT' "$out/prove.txt"
   fail "The engine did not answer its sample questions as foreseen."
 }
-for jobs in 1 3 4; do prove texts=gleam/build/tries.jsonl charge: jobs=$jobs >"$out/prove.$jobs.txt"; done
-cmp "$out/prove.1.txt" "$out/prove.4.txt" && cmp "$out/prove.3.txt" "$out/prove.4.txt" ||
-  fail "The number of z3 changes what the engine says."
 
 # Answers that it keeps. An edit asks only what it changes. A file that is cut off, that is of another question, or
 # that says of an open one that it is proved, counts as none. (One that says that the engine gave up is believed, since
@@ -103,7 +111,7 @@ kept: another amount: 65 2 asked
 # The runs: for each planted mistake that a run can show, one is found, also where it sits many steps deep; none is
 # claimed for a right spec; and `verify` says the same of each.
 cat gleam/build/deep.jsonl gleam/build/tries.jsonl >"$out/explore.jsonl"
-"$bin/engine-check" explore "$out/explore.jsonl" check quick >"$out/explore.txt" 2>/dev/null || {
+"$bin/engine-check" explore "$out/explore.jsonl" quick >"$out/explore.txt" 2>/dev/null || {
   grep -B1 '^  \|^NO' "$out/explore.txt"
   fail "The runs that were found are not those foreseen in gleam/dev/tries.gleam."
 }
@@ -135,4 +143,3 @@ for spec in shop large-shop; do
 done
 
 test/compile-fail/check
-test/scripts/check

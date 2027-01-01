@@ -1,4 +1,4 @@
-import Tazuna.Prove.Search
+import Tazuna.Prove.Rounds
 
 /-! Talking to a z3 process, given its two ends. Nothing here starts one.
 

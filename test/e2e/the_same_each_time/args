@@ -1,1 +1,2 @@
+prove specs/library/spec --jobs 1
 explore specs/library/spec --model small --jobs 1

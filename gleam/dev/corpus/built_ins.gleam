@@ -185,7 +185,10 @@ pub fn table_equality() {
 
 pub fn table_of_tables() {
   let t = table.from_list([#(#(1, "a"), ages()), #(#(1, "b"), table.new())])
-  table.map_values(t, fn(key, inner) { #(key.1, table.size(inner)) })
+  #(
+    table.map_values(t, fn(key, inner) { #(key.1, table.size(inner)) }),
+    table.get(table.insert(t, #(1, "a"), table.new()), #(1, "a")),
+  )
 }
 
 // Bags
@@ -201,6 +204,7 @@ pub fn bag_built() {
     bag.size(throws()),
     bag.from_list([1, 2, 2]) == bag.from_list([2, 1, 2]),
     bag.from_list([1, 2]) == bag.from_list([2, 1, 2]),
+    bag.from_list([1, 2, 2]) == bag.from_list([2, 1, 1]),
   )
 }
 
@@ -215,6 +219,15 @@ pub fn bag_asked() {
     bag.all(throws(), satisfying: fn(n) { n > -5 }),
     bag.contains(throws(), 9),
     bag.contains(throws(), 10),
+  )
+}
+
+pub fn bag_of_nothing() {
+  let empty: Bag(Int) = bag.from_list([])
+  #(
+    empty == bag.filter(throws(), keeping: fn(n) { n > 9 }),
+    bag.any(empty, satisfying: fn(_) { True }),
+    bag.all(empty, satisfying: fn(_) { False }),
   )
 }
 
@@ -307,6 +320,14 @@ pub fn dates() {
       date.days_between(later, d),
     )
   })
+}
+
+pub fn dates_equal() {
+  let d = date.from_epoch_day(2)
+  #(
+    date.add_days(d, 3) == date.from_epoch_day(5),
+    date.add_days(d, 2) == date.from_epoch_day(5),
+  )
 }
 
 pub fn dates_by_name() {

@@ -142,6 +142,8 @@ structure Written (us : Unknowns) (premises : List (Given us.tys)) where
   /-- none where all of it is said, for then nobody has to look at each -/
   keep : Option (Given us.tys → Bool) := none
   sub : ∀ p, p ∈ whole () → keep.all (· p) = true → p ∈ premises
+  /-- something of it is aside: a proof is looked for without that first -/
+  hasAside : Thunk Bool := .mk fun _ => (whole ()).any (·.aside)
   rules : Thunk (RulesOf premises) := .mk fun _ => .of _
 
 namespace Written
@@ -160,6 +162,12 @@ def of (premises : Unit → List (Given us.tys)) : Written us (premises ()) :=
 /-- The same where what is given is written in another way. -/
 def as {others : List (Given us.tys)} (h : premises = others) (w : Written us premises) : Written us others := h ▸ w
 
+/-- Of this only what is wanted. -/
+def only (w : Written us premises) (wanted : Given us.tys → Bool) : Written us premises :=
+  { w with
+    keep := some fun p => w.keep.all (· p) && wanted p
+    sub := fun p hp h => w.sub p hp (by simp only [Option.all, Bool.and_eq_true] at h; exact h.1) }
+
 /-- Without what these rules say. -/
 def without (w : Written us premises) (leftOut : RuleOf → Bool) :
     Written us (premises.filter fun p => !p.rule.any leftOut) :=
@@ -167,6 +175,7 @@ def without (w : Written us premises) (leftOut : RuleOf → Bool) :
     keep := some fun p => w.keep.all (· p) && !p.rule.any leftOut
     sub := fun p hp h => List.mem_filter.2 (by
       simp only [Option.all, Bool.and_eq_true] at h; exact ⟨w.sub p hp h.1, h.2⟩)
+    hasAside := w.hasAside
     rules := .mk fun _ => ⟨w.rules.get.1.filter (!leftOut ·), fun p hp r hr => by
       obtain ⟨hp, h⟩ := List.mem_filter.1 hp
       rw [hr] at h; exact List.mem_filter.2 ⟨w.rules.get.2 p hp r hr, h⟩⟩ }
@@ -179,8 +188,6 @@ structure Setup where
   /-- made each time: only a state is run on them -/
   given : Unit → List (Given us.tys)
   written : Written us (given ()) := Written.of _
-  /-- all but what is aside, where something is: a proof is looked for in this first -/
-  less : Option (Written us (given ())) := none
 
 namespace Setup
 
@@ -190,8 +197,7 @@ abbrev premises (b : Setup) : List (Given b.us.tys) := b.given ()
 def without (b : Setup) (leftOut : RuleOf → Bool) : Setup :=
   { us := b.us
     given := fun _ => b.premises.filter fun p => !p.rule.any leftOut
-    written := b.written.without leftOut
-    less := b.less.map (·.without leftOut) }
+    written := b.written.without leftOut }
 
 end Setup
 
@@ -296,11 +302,11 @@ def Claim.of {us : Unknowns} (says : Unit → Term us.tys .bool) : Claim us :=
 theorem Claim.of_holds {us : Unknowns} {says : Unit → Term us.tys .bool} {e : Env Run us.tys}
     (h : (Claim.of says).holds e = true) : (says ()).Is e := h
 
-/-- What was picked for a proof of the same question with more given: most often it is enough here too. -/
+/-- What a proof of a question needed: most often it is enough with less given too. -/
 structure Lead where
-  /-- that proof did without what is aside -/
-  less : Bool := false
-  picks : List Smt.Pick := []
+  /-- it did without what is aside -/
+  less : Bool
+  picks : List Smt.Pick
 
 structure Question where
   cause : Cause
@@ -310,7 +316,6 @@ structure Question where
   rule : RuleOf
   setup : Setup
   claim : Claim setup.us
-  lead : Option Lead := none
 
 namespace Question
 
@@ -346,19 +351,22 @@ private def with_ (q : Question) (w : Written q.us q.premises) (no : q.Denied) :
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
       exact (formula_iff he hs p.says).2 ((is_iff he).1 ((breaks_iff.1 hb).2 p hp)), no.2 I ρ e he hs (breaks_iff.1 hb).1⟩
 
-/-- All that is said to the solver: what is given, and that the goal does not hold; and what the lead picked. -/
-def asked (q : Question) (no : q.Denied) : Smt.Said (q.us.question q.breaks) :=
-  let said := q.with_ q.setup.written no
-  match q.lead with
-  | some { less := false, picks } => picks.foldl Smt.Said.pick said
-  | _ => said
+/-- One way to try a question. -/
+structure Way (q : Question) where
+  /-- without what is aside -/
+  less : Bool := false
+  /-- what a proof with more given picked -/
+  lead : Option (List Smt.Pick) := none
 
-/-- The same without what is aside. -/
-def askedLess (q : Question) (no : q.Denied) : Option (Smt.Said (q.us.question q.breaks)) :=
-  match q.lead with
-  | none => q.setup.less.map (q.with_ · no)
-  | some { less := true, picks } => q.setup.less.map fun w => picks.foldl Smt.Said.pick (q.with_ w no)
-  | some { less := false, .. } => none
+/-- All that is said to the solver: what is given, and that the goal does not hold; and what the lead picked. -/
+def Way.said {q : Question} (w : Way q) (no : q.Denied) : Smt.Said (q.us.question q.breaks) :=
+  (w.lead.elim [] id).foldl Smt.Said.pick (q.with_ (if w.less then q.setup.written.only (!·.aside) else q.setup.written) no)
+
+/-- The ways to try it, the last with all that it is given. A proof that needed what is aside needs it with less given. -/
+def ways (q : Question) : Option Lead → List (Way q) × Way q
+  | none => (if q.setup.written.hasAside.get then [{ less := true }] else [], {})
+  | some { less := true, picks } => ([{ less := true, lead := picks }], {})
+  | some { less := false, picks } => ([], { lead := picks })
 
 /-- **The question is true**: on every state, of values of the unknowns' types, on which all that is given
 runs to true, what should follow holds. -/

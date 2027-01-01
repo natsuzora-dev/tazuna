@@ -87,7 +87,7 @@ where
       rw [e.worth, equalTm]
       simp only [Tm.worth, s.worth, s.ext.worth h.1.1, indexTm_worth fun v => (h.1.any ρ).trans hn, hn]
       simp only [sop, toBool_tf, SVal.eqv_iff, toInt_num]
-      by_cases h₀ : 0 ≤ n <;> simp [h₀]⟩
+      by_cases h₀ : 0 ≤ n <;> simp [h₀], [s.place]⟩
 
 end Work
 

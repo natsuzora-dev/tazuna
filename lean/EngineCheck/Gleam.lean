@@ -228,7 +228,9 @@ def tellAll (p : Program) (fs : Array Finding) : IO Unit := do
   for f in fs do IO.println s!"  {f.show p}"
 
 def main (args : List String) : IO UInt32 := do
-  let [path, what] := args | IO.eprintln "engine-check gleam <programs.jsonl> values | unlike=<file>"; return 2
+  let usage := do IO.eprintln "engine-check gleam <programs.jsonl> values | unlike=<file>"; return 2
+  let [path, what] := args | usage
+  if what != "values" && !what.startsWith "unlike=" then return ← usage
   let ps ← programs path
   if what == "values" then
     for p in ps do

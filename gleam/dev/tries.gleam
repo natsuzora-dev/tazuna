@@ -1,5 +1,5 @@
-//// The sample specs as they are and each with one mistake, and which rules
-//// have to break by it, a line for each as `engine-check prove` and
+//// The sample specs as they are and each with one mistake, which rules a run
+//// has to break by it and which are true and not proved, a line for each as `engine-check prove` and
 //// `engine-check explore` read it:
 ////
 ////     gleam run -m tries -- build/tries.jsonl
@@ -27,10 +27,11 @@ type Try {
     at: String,
     root: String,
     changes: List(Change),
+    /// What a run breaks.
     breaks: List(String),
-    /// Those of them that should hold all the same: no run is foreseen to break
-    /// one, and what is missing is another rule to prove it with.
-    holds: List(String),
+    /// What is true and is not proved alone: another rule is missing to prove it
+    /// with, and no run breaks it.
+    unproved: List(String),
     /// What no run shows, as the spec gives it to nobody.
     unshown: List(String),
     /// Which rules hold only if one that breaks does, as `engine-check prove` says it.
@@ -60,7 +61,7 @@ fn planted(
     root: "spec",
     changes:,
     breaks:,
-    holds: [],
+    unproved: [],
     unshown: [],
     rests: [],
   )
@@ -73,8 +74,8 @@ fn resting(try: Try, rests: List(#(String, List(String)))) -> Try {
   Try(..try, rests:)
 }
 
-fn but_true(try: Try, holds: List(String)) -> Try {
-  Try(..try, holds:)
+fn unproved(try: Try, unproved: List(String)) -> Try {
+  Try(..try, unproved:)
 }
 
 fn without(module: String, rule: String) -> Change {
@@ -113,9 +114,9 @@ fn to_do() -> List(Try) {
       "tasks, as it was written",
       "tasks",
       [Change("todo_list", ", an_added_task_waits_or_is_settled()]", "]")],
-      [in_time],
+      [],
     )
-      |> but_true([in_time]),
+      |> unproved([in_time]),
     change(
       "the reminder is two hours ahead",
       due_in,
@@ -254,17 +255,17 @@ fn charge() -> List(Try) {
     try(
       "no rule says that a charge waits",
       [without("payments", "a_charge_heard_is_answered_or_waits_in_time")],
-      [in_time],
+      [],
     )
-      |> but_true([in_time]),
+      |> unproved([in_time]),
     // Wrong first: a reply heard for an order that is not known settles
     // nothing, which was not seen.
     try(
       "no rule says that an order told of is known",
       [without("payments", "each_order_told_of_is_known")],
-      [once, stands, heard],
+      [],
     )
-      |> but_true([once, stands, heard])
+      |> unproved([once, stands, heard])
       |> resting([
         #("payments.always.a_charge_heard_is_answered_or_waits_in_time", [
           "payments.always.each_order_stands_as_was_told",
@@ -421,15 +422,15 @@ fn was_lent(",
     try(
       "no rule says that a loan is out",
       without("lending", "a_loan_told_and_not_over_is_out"),
-      [in_time],
+      [],
     )
-      |> but_true([in_time]),
+      |> unproved([in_time]),
     try(
       "no rule says that a loan is of one book",
       without("lending", "a_loan_is_of_one_book"),
-      [told_as_lent],
+      [],
     )
-      |> but_true([told_as_lent])
+      |> unproved([told_as_lent])
       |> resting([
         #("lending.promises.news.returned_only_after_lent", [
           "lending.always.a_book_that_is_out_was_told_as_lent",
@@ -488,8 +489,8 @@ fn sign() -> List(Try) {
   let count = "no_number_told_is_above_the_count"
   [
     right("sign"),
-    change(", as it was written", "[" <> count <> "()]", "[]", [goes_up])
-      |> but_true([goes_up]),
+    change(", as it was written", "[" <> count <> "()]", "[]", [])
+      |> unproved([goes_up]),
     change(": the number stays", "last + 1", "last", [goes_up]),
     change(
       ": the number is not kept",
@@ -609,9 +610,9 @@ fn numbers_go_up() ->",
       "lease: no rule says that what was heard is known",
       "lease",
       [without("leases", known)],
-      [waits],
+      [],
     )
-      |> but_true([waits])
+      |> unproved([waits])
       |> resting([
         #("leases.promises.endings.no_renewed_lease_ends", [
           "leases.always.a_renewal_heard_is_over_or_ends_in_time",
@@ -858,15 +859,9 @@ fn clinic() -> List(Try) {
         without("reminders", "a_missed_one_heard_is_settled"),
         without("reminders", "an_appointment_seen_is_settled"),
       ],
-      [
-        after,
-        once,
-        "appointments.promises.signs.numbers_go_up",
-        settled,
-        texted,
-      ],
+      [],
     )
-      |> but_true([
+      |> unproved([
         after,
         once,
         "appointments.promises.signs.numbers_go_up",
@@ -910,9 +905,9 @@ fn clinic() -> List(Try) {
     try(
       ": no rule says that a booking is known",
       [without("appointments", "each_booking_told_is_known")],
-      [settled],
+      [],
     )
-      |> but_true([settled]),
+      |> unproved([settled]),
     reminders(
       ": four minutes to text",
       "duration.minutes(10)",
@@ -934,9 +929,9 @@ fn clinic() -> List(Try) {
     try(
       ": no rule says that one seen is settled",
       [without("reminders", "an_appointment_seen_is_settled")],
-      ["reminders.always.a_missed_one_heard_is_settled"],
+      [],
     )
-      |> but_true(["reminders.always.a_missed_one_heard_is_settled"])
+      |> unproved(["reminders.always.a_missed_one_heard_is_settled"])
       |> resting([
         #(
           "reminders.own_deadlines.a_missed_patient_is_texted_or_skipped_in_time",
@@ -960,9 +955,9 @@ fn ledger() -> List(Try) {
       "ledger: no rule says that an amount is above nothing",
       "ledger",
       [without("spec", "each_transfer_moves_something")],
-      ["ledger.always.no_balance_is_negative"],
+      [],
     )
-      |> but_true(["ledger.always.no_balance_is_negative"]),
+      |> unproved(["ledger.always.no_balance_is_negative"]),
     planted(
       "ledger: an amount below nothing is let in",
       "ledger",
@@ -993,7 +988,7 @@ fn deep() -> List(Try) {
       root: name,
       changes: [],
       breaks: [],
-      holds: [],
+      unproved: [],
       unshown: [],
       rests: [],
     )
@@ -1173,8 +1168,8 @@ fn written(try: Try) -> String {
       <> try.name
       <> "\",\"breaks\":"
       <> texts(try.breaks)
-      <> ",\"holds\":"
-      <> texts(try.holds)
+      <> ",\"unproved\":"
+      <> texts(try.unproved)
       <> ",\"unshown\":"
       <> texts(try.unshown)
       <> ",\"rests\":"

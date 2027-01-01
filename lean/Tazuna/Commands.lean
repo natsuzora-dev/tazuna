@@ -36,10 +36,8 @@ def proved (stop : Halt) (jobs : Nat) (spec : Spec) : IO (List (RuleOf × Prove.
   let (judged, asked) ← Keep.withCrew jobs true {} fun c => do
     stop.set (c.workers.forM (·.stop))
     Keep.runPlan c (Prove.whole spec)
-  -- To free all that was asked takes long and nobody waits for it, so this holds it until the process ends.
-  let _ ← IO.asTask (prio := .dedicated) do
-    IO.sleep 4294967295
-    return asked.length
+  -- To free all that was asked takes long, and the process ends soon.
+  Runtime.forget asked
   return judged
 
 def prove (stop : Halt) (jobs : Nat) (c : Check.Checked) : Out Unit := do

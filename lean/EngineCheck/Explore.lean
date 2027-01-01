@@ -1,3 +1,4 @@
+import EngineCheck.Args
 import Tazuna.Check
 import Tazuna.Explore
 import Tazuna.Questions.Rules
@@ -5,13 +6,11 @@ import Lean.Data.Json.Parser
 
 /-! Whether `explore` and `generate` do on the specs in `gleam/test` what is foreseen, each spec with its first model.
 
-    engine-check explore <programs.jsonl> check [quick] [seed=<n>] [rules=no] <part>..
-        what `explore` finds against what the file foresees and what `verify` says of each run, for the specs with
-        these parts in their names
+    engine-check explore <programs.jsonl> [quick] [seed=<n>] [<part of a name>..]
+        what `explore` finds against what the file foresees and what `verify` says of each run
 
 With `quick`, it looks in a spec with a mistake for the rules only that have to break by it, and in a right one less
-long for a broken rule. The time for each spec goes to the standard error output. `rules=no` looks for no broken rule,
-as where all are proved. -/
+long for a broken rule. The time for each spec goes to the standard error output. -/
 
 namespace EngineCheck.Explore
 
@@ -21,10 +20,10 @@ structure Entry where
   name : String
   spec : Spec
   model : Model
-  /-- Rules with this mistake in the spec, one of which has to break. -/
+  /-- what a run has to break -/
   breaks : List String
-  /-- those of them that hold all the same -/
-  holds : List String
+  /-- It has a mistake, by which a run breaks a rule or one is not proved. -/
+  planted : Bool
   unshown : List String
 
 def entries (path : String) : IO (List Entry) := do
@@ -38,11 +37,10 @@ def entries (path : String) : IO (List Entry) := do
     | .error _ => throw (.userError s!"{name}: not a spec")
     | .ok c => return some {
         name, spec := c.spec, model := (c.models.head?).elim { name := "", atMost := 3 } id
-        breaks := list "breaks", holds := list "holds", unshown := list "unshown" }
+        breaks := list "breaks", planted := !(list "breaks" ++ list "unproved").isEmpty
+        unshown := list "unshown" }
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
-
-def foreseen (e : Entry) : List String := e.breaks.filter fun b => !e.holds.contains b
 
 def said {s : Service ts} (a : Aim s) : String := a.parts.text
 
@@ -52,10 +50,10 @@ def differences (e : Entry) (fs : List (Finding s others)) : List String :=
   fs.filterMap fun f =>
     let what := said f.aim
     match f with
-    | .broken .. => if (foreseen e).contains what then none else some s!"BROKEN {what}"
-    | .shown .. => if e.breaks.isEmpty && e.unshown.contains what then some s!"SHOWN {what}" else none
-    | .notFound (.breaks _) .. => if (foreseen e).contains what then some s!"NOT FOUND {what}" else none
-    | .notFound .. => if e.breaks.isEmpty && !e.unshown.contains what then some s!"NOT SHOWN {what}" else none
+    | .broken .. => if e.breaks.contains what then none else some s!"BROKEN {what}"
+    | .shown .. => if !e.planted && e.unshown.contains what then some s!"SHOWN {what}" else none
+    | .notFound (.breaks _) .. => if e.breaks.contains what then some s!"NOT FOUND {what}" else none
+    | .notFound .. => if !e.planted && !e.unshown.contains what then some s!"NOT SHOWN {what}" else none
     | .notWritten _ => some s!"NOT WRITTEN {what}"
 
 /-- What `verify` has to say of the run: that this rule is broken, where a log can show it, or that all is well. -/
@@ -87,13 +85,11 @@ def ruleKind : Target → String
   | .timeStands => "timeStands"
 
 def main (args : List String) : IO UInt32 := do
-  let some path := args.head? | return 2
-  let seed := ((args.find? (·.startsWith "seed=")).bind fun a => (a.drop 5).toString.toNat?).elim 1 id
-  let quick := args.contains "quick"
-  let parts := (args.drop 2).filter fun a => a != "quick" && !(a.splitOn "=").length > 1
-  let all := (← entries path).filter fun e => parts.all fun p => (e.name.splitOn p).length > 1
-  let wanted {ts : Topics} (s : Service ts) (rules : List (Aim s)) : List (Aim s) :=
-    if args.contains "rules=no" then shows s else rules ++ shows s
+  let path :: args := args | IO.eprintln "engine-check explore <programs.jsonl> .."; return 2
+  let args ← Args.read ["quick"] ["seed"] args
+  let seed ← args.number "seed" 1
+  let quick := args.flags.contains "quick"
+  let all ← args.meant Entry.name (← entries path)
   let mut bad := false
   let mut kinds : List String := []
   for e in all do
@@ -101,9 +97,9 @@ def main (args : List String) : IO UInt32 := do
     for i in List.finRange e.spec.services.length do
       let rules := rulesOf e.spec i
       let (s, others) := (e.spec.services[i], e.spec.others i)
-      let foreseen := rules |>.filter fun a => (foreseen e).contains (said a)
-      let fs := if !quick then found e.model _ others (wanted _ rules) seed
-        else if e.breaks.isEmpty then
+      let foreseen := rules |>.filter fun a => e.breaks.contains (said a)
+      let fs := if !quick then found e.model _ others (rules ++ shows e.spec.services[i]) seed
+        else if !e.planted then
           found e.model _ others rules seed { quiet := 200 } ++
             found e.model _ others (shows e.spec.services[i]) seed
         else found e.model _ others foreseen seed

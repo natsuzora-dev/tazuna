@@ -62,10 +62,24 @@ def Act.heardKey : Act s → Option (Key ts)
   | .arrival _ key => some key
   | _ => none
 
-def addedOwn (v : View ts) (a : Act s) : Added ts :=
-  let new := v.leaving (a.says v)
+/-- What an act does, worked out once for all that is asked of it. -/
+structure Did (ts : Topics) where
+  outcome : Outcome
+  says : List (ts.One × Val)
+  view : View ts
+
+def Did.of (v : View ts) (a : Act s) : Did ts :=
+  let outcome := a.outcome v
+  let says := Act.told s outcome.events
+  { outcome, says, view := ⟨v.toShared.say says, a.left v outcome.events⟩ }
+
+/-- It is what `Meaning` says of the act. -/
+theorem Did.of_eq (v : View ts) (a : Act s) : Did.of v a = ⟨a.outcome v, a.says v, after v (.own a)⟩ := rfl
+
+def addedOwn (v : View ts) (a : Act s) (did : Did ts) : Added ts :=
+  let new := v.leaving did.says
   { sent := new, heard := newlyHeard new v.sent v.heard (Act.heardKey a)
-    events := (a.outcome v).events.map (⟨·, v.now⟩) }
+    events := did.outcome.events.map (⟨·, v.now⟩) }
 
 def addedOther (v : View ts) (messages : List (ts.One × Val)) : Added ts :=
   let new := v.leaving messages
@@ -122,7 +136,7 @@ structure Grows (a : Added ts) (v v' : View ts) : Prop where
     ((v'.sent.filter fun e => v'.heard.contains e.key).filter sel)
   events : v'.events = a.events ++ v.events
 
-theorem own_grows (a : Act s) : Grows (addedOwn v a) v (after v (.own a)) :=
+theorem own_grows (a : Act s) : Grows (addedOwn v a (.of v a)) v (after v (.own a)) :=
   ⟨rfl, fun sel => by
     have h := got_heard (new := v.leaving (a.says v)) (old := v.sent) (heard := v.heard) (key := Act.heardKey a) sel
     cases a <;> exact h, rfl⟩
@@ -204,42 +218,71 @@ def Holds (s : Service ts) (others : List (Party ts)) (v : View ts) : Prop :=
 private def nowBroken {takes : List Ty} (rules : List (Rule takes)) (looks : Env Looks takes) (before after : Env Run takes) :
     List String := (rules.filter fun r => !still r.holds looks before after).map (·.name)
 
-/-- The `always` rules that a step broke, all of them having held before. -/
+/-- The `always` rules that a step broke, all of them having held before. The pasts are made where there is a rule. -/
 def alwaysBroken (rules : List (Rule [s.data, .ownPast ts s.event])) (data : Look) (a : Added ts)
-    (d d' past past' : Val) : List Target :=
-  let looks : Env Looks [s.data, .ownPast ts s.event] := (data, a.look, ())
-  (nowBroken rules looks (d, past, ()) (d', past', ())).map .always
+    (d d' : Val) (past past' : Unit → Val) : List Target :=
+  if rules.isEmpty then [] else
+    let looks : Env Looks [s.data, .ownPast ts s.event] := (data, a.look, ())
+    (nowBroken rules looks (d, past (), ()) (d', past' (), ())).map .always
 
 theorem alwaysBroken_eq {a : Added ts} {v' : View ts} (g : Grows a v v') {data : Look}
     (hd : ∀ x, Is x data v.data v'.data) (h : Holds s others v) :
-    alwaysBroken (s := s) (judgedAlways s others) data a v.data v'.data v.ownPast v'.ownPast =
+    alwaysBroken (s := s) (judgedAlways s others) data a v.data v'.data (fun _ => v.ownPast) (fun _ => v'.ownPast) =
       (fail (judgedAlways s others) (v'.data, v'.ownPast, ())).map .always := by
-  unfold alwaysBroken nowBroken fail
+  unfold alwaysBroken
+  split
+  · rename_i h0; rw [List.isEmpty_iff.1 h0]; rfl
+  unfold nowBroken fail
   refine congrArg (List.map _ <| List.map _ ·) (List.filter_congr fun r hr => ?_)
   have looks : Always (ctx := [s.data, .ownPast ts s.event]) (data, a.look, PUnit.unit)
       (v.data, v.ownPast, PUnit.unit) (v'.data, v'.ownPast, PUnit.unit) := fun x => ⟨hd x, grows_past g, trivial⟩
   exact congrArg (!·) (still_iff r.holds looks (h r hr))
 
-/-- What of a service is judged, chosen once for a whole log. -/
-structure Rules (s : Service ts) (others : List (Party ts)) where
-  party : Party ts := judgedParty s others
-  always : List (Rule [s.data, .ownPast ts s.event]) := judgedAlways s others
-  own : List (OwnDeadline ts s.event) := judgedOwn s others
-  party_eq : party = judgedParty s others := by rfl
-  always_eq : always = judgedAlways s others := by rfl
-  own_eq : own = judgedOwn s others := by rfl
+/-- What a party breaks as it says this. The past is made only where a promise is about one of these messages. -/
+def brokenWord (p : Party ts) (sh : Shared ts) (ms : List (ts.One × Val)) : List Target :=
+  if p.sends.all fun x => x.promises.isEmpty || ms.all (·.1 != x.topic) then [] else brokenBySaying p sh ms
 
-/-- The judged rules that an act breaks, where they held before it. -/
-def brokenOwn (rules : Rules s others) (a : Act s) (v v' : View ts) (past past' : Val) : List Target :=
-  (alwaysBroken rules.always (.between s.data v.data v'.data) (addedOwn v a) v.data v'.data past past' ++ tooLate s v') ++
-    (brokenBySaying rules.party v.toShared (a.says v) ++ brokenEnsures s v v' a ++ brokenTime s v v' a)
+theorem brokenWord_eq (p : Party ts) (sh : Shared ts) (ms : List (ts.One × Val)) :
+    brokenWord p sh ms = brokenBySaying p sh ms := by
+  unfold brokenWord
+  split
+  · rename_i h
+    refine (List.flatMap_eq_nil_iff.2 fun e he => List.flatMap_eq_nil_iff.2 fun x hx => ?_).symm
+    obtain ⟨⟨m, i⟩, hm, rfl⟩ := List.mem_map.1 he
+    have hm := List.fst_mem_of_mem_zipIdx hm
+    obtain ⟨hx, ht⟩ := List.mem_filter.1 hx
+    rcases Bool.or_eq_true_iff.1 (List.all_eq_true.1 h x hx) with h | h
+    · simp [fail, List.isEmpty_iff.1 h]
+    · have := List.all_eq_true.1 h m hm
+      simp_all
+  · rfl
 
-def brokenOther (rules : Rules s others) (ms : List (ts.One × Val)) (v v' : View ts) (past past' : Val) : List Target :=
+/-- Rules of a service, chosen once for all that is asked of them. -/
+structure Rules (s : Service ts) where
+  party : Party ts
+  always : List (Rule [s.data, .ownPast ts s.event])
+  own : List (OwnDeadline ts s.event)
+
+/-- Those that a log can judge. -/
+def judgedRules (s : Service ts) (others : List (Party ts)) : Rules s :=
+  ⟨judgedParty s others, judgedAlways s others, judgedOwn s others⟩
+
+/-- The same once they are chosen. -/
+abbrev Judged (s : Service ts) (others : List (Party ts)) := { rules : Rules s // rules = judgedRules s others }
+
+/-- Those of the rules that an act breaks, where they held before it. -/
+def brokenOwn (rules : Rules s) (a : Act s) (v : View ts) (did : Did ts) (past past' : Unit → Val) : List Target :=
+  let v' := did.view
+  (alwaysBroken rules.always (.between s.data v.data v'.data) (addedOwn v a did) v.data v'.data past past' ++ tooLate s v') ++
+    (brokenWord rules.party v.toShared did.says ++ brokenEnsures s v v' a did.outcome ++ brokenTime s v v' a)
+
+/-- The same where others say this. -/
+def brokenOther (rules : Rules s) (ms : List (ts.One × Val)) (v v' : View ts) (past past' : Unit → Val) : List Target :=
   alwaysBroken rules.always (.val v.data) (addedOther v ms) v.data v'.data past past' ++ tooLate s v'
 
-/-- No `always` rule is asked, since none can see that only time went by. -/
-def brokenWait (rules : Rules s others) (n : Nat) (v : View ts) (past : Val) : List Target :=
-  tooLate s (v.wait n) ++ (missed rules.party v.toShared n ++ missedAmong rules.own v past n)
+/-- The same where time goes by. No `always` rule is asked, since none can see that. -/
+def brokenWait (rules : Rules s) (n : Nat) (v : View ts) (past : Unit → Val) : List Target :=
+  tooLate s (v.wait n) ++ (missed rules.party v.toShared n ++ missedAmong rules.own v (past ()) n)
 
 /-! ## It is what the meaning says of the judged rules -/
 
@@ -312,24 +355,32 @@ private theorem missedOwn_judges {n : Nat} :
     | true => exact .inl ⟨d, ⟨⟨h, hj⟩, hf⟩, rfl⟩
     | false => exact .inr (mem_notJudged.2 (.inr (.inr (.inr ⟨d, h, hj, rfl⟩))))
 
-theorem own_judges (rules : Rules s others) (h : Holds s others v) (a : Act s) :
-    Judges s others (brokenOwn rules a v (after v (.own a)) v.ownPast (after v (.own a)).ownPast)
+private theorem own_always (h : Holds s others v) (a : Act s) :
+    alwaysBroken (judgedAlways s others) (.between s.data v.data (after v (.own a)).data)
+      (addedOwn v a ⟨a.outcome v, a.says v, after v (.own a)⟩) v.data (after v (.own a)).data (fun _ => v.ownPast)
+      (fun _ => (after v (.own a)).ownPast) =
+    (fail (judgedAlways s others) ((after v (.own a)).data, (after v (.own a)).ownPast, ())).map .always :=
+  alwaysBroken_eq (own_grows a) (fun _ => between_sound ..) h
+
+theorem own_judges (h : Holds s others v) (a : Act s) :
+    Judges s others (brokenOwn (judgedRules s others) a v (.of v a) (fun _ => v.ownPast) fun _ => (after v (.own a)).ownPast)
       (broken s v (.own a)) := by
-  unfold brokenOwn broken brokenNow
-  rw [rules.always_eq, rules.party_eq, alwaysBroken_eq (own_grows a) (fun _ => between_sound ..) h]
+  unfold brokenOwn broken brokenNow judgedRules
+  dsimp only [Did.of_eq]
+  rw [own_always h, brokenWord_eq]
   exact (always_judges.append (.refl _)).append ((saying_judges.append (.refl _)).append (.refl _))
 
-theorem other_judges (rules : Rules s others) (h : Holds s others v) (p : Party ts) (ms : List (ts.One × Val)) :
-    Judges s others (brokenOther rules ms v (after (s := s) v (.other p ms)) v.ownPast
-      (after (s := s) v (.other p ms)).ownPast) (broken s v (.other p ms)) := by
-  unfold brokenOther broken brokenNow
-  rw [rules.always_eq, alwaysBroken_eq (other_grows p ms) (data := .val v.data) (fun _ => by rw [Is]; exact ⟨rfl, rfl⟩) h]
+theorem other_judges (h : Holds s others v) (p : Party ts) (ms : List (ts.One × Val)) :
+    Judges s others (brokenOther (judgedRules s others) ms v (after (s := s) v (.other p ms)) (fun _ => v.ownPast)
+      fun _ => (after (s := s) v (.other p ms)).ownPast) (broken s v (.other p ms)) := by
+  unfold brokenOther broken brokenNow judgedRules
+  dsimp only
+  rw [alwaysBroken_eq (other_grows p ms) (data := .val v.data) (fun _ => by rw [Is]; exact ⟨rfl, rfl⟩) h]
   exact always_judges.append (.refl _)
 
-theorem wait_judges (rules : Rules s others) (h : Holds s others v) (n : Nat) :
-    Judges s others (brokenWait rules n v v.ownPast) (brokenByWaiting s v n) := by
-  unfold brokenWait brokenByWaiting brokenNow
-  rw [rules.party_eq, rules.own_eq]
+theorem wait_judges (h : Holds s others v) (n : Nat) :
+    Judges s others (brokenWait (judgedRules s others) n v fun _ => v.ownPast) (brokenByWaiting s v n) := by
+  unfold brokenWait brokenByWaiting brokenNow judgedRules
   refine .append ?_ (missed_judges.append missedOwn_judges)
   have := (always_judges (s := s) (others := others) (e := (v.data, v.ownPast, ()))).append (.refl (tooLate s (v.wait n)))
   have none : (fail (judgedAlways s others) (v.data, v.ownPast, ())).map Target.always = [] := by
@@ -346,32 +397,30 @@ private theorem holds_of_nil {e : View ts}
   simp only [fail, List.map_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false] at h
   exact h r hr
 
-theorem own_holds (rules : Rules s others) (h : Holds s others v) (a : Act s)
-    (hb : brokenOwn rules a v (after v (.own a)) v.ownPast (after v (.own a)).ownPast = []) :
+theorem own_holds (h : Holds s others v) (a : Act s)
+    (hb : brokenOwn (judgedRules s others) a v (.of v a) (fun _ => v.ownPast) (fun _ => (after v (.own a)).ownPast) = []) :
     Holds s others (after v (.own a)) := by
-  unfold brokenOwn at hb
-  rw [rules.always_eq, alwaysBroken_eq (own_grows a) (fun _ => between_sound ..) h] at hb
+  unfold brokenOwn judgedRules at hb
+  dsimp only [Did.of_eq] at hb
+  rw [own_always h] at hb
   exact holds_of_nil (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hb).1).1
 
-theorem other_holds (rules : Rules s others) (h : Holds s others v) (p : Party ts) (ms : List (ts.One × Val))
-    (hb : brokenOther rules ms v (after (s := s) v (.other p ms)) v.ownPast
-      (after (s := s) v (.other p ms)).ownPast = []) : Holds s others (after (s := s) v (.other p ms)) := by
-  unfold brokenOther at hb
-  rw [rules.always_eq, alwaysBroken_eq (other_grows p ms) (data := .val v.data) (fun _ => by rw [Is]; exact ⟨rfl, rfl⟩) h] at hb
+theorem other_holds (h : Holds s others v) (p : Party ts) (ms : List (ts.One × Val))
+    (hb : brokenOther (judgedRules s others) ms v (after (s := s) v (.other p ms)) (fun _ => v.ownPast)
+      (fun _ => (after (s := s) v (.other p ms)).ownPast) = []) : Holds s others (after (s := s) v (.other p ms)) := by
+  unfold brokenOther judgedRules at hb
+  dsimp only at hb
+  rw [alwaysBroken_eq (other_grows p ms) (data := .val v.data) (fun _ => by rw [Is]; exact ⟨rfl, rfl⟩) h] at hb
   exact holds_of_nil (List.append_eq_nil_iff.1 hb).1
 
 /-- At the start each rule is asked in whole. -/
-def brokenStart (rules : Rules s others) (v : View ts) (past : Val) : List Target :=
+def brokenStart (rules : Rules s) (v : View ts) (past : Val) : List Target :=
   (fail rules.always (v.data, past, ())).map .always ++ tooLate s v
 
-theorem start_judges (rules : Rules s others) : Judges s others (brokenStart rules v v.ownPast) (brokenNow s v) := by
-  unfold brokenStart brokenNow
-  rw [rules.always_eq]
-  exact always_judges.append (.refl _)
+theorem start_judges : Judges s others (brokenStart (judgedRules s others) v v.ownPast) (brokenNow s v) :=
+  always_judges.append (.refl _)
 
-theorem start_holds (rules : Rules s others) (hb : brokenStart rules v v.ownPast = []) : Holds s others v := by
-  unfold brokenStart at hb
-  rw [rules.always_eq] at hb
-  exact holds_of_nil (List.append_eq_nil_iff.1 hb).1
+theorem start_holds (hb : brokenStart (judgedRules s others) v v.ownPast = []) : Holds s others v :=
+  holds_of_nil (List.append_eq_nil_iff.1 hb).1
 
 end Tazuna.Verify

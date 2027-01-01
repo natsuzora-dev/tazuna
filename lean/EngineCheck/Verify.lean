@@ -9,8 +9,6 @@ import Lean.Data.Json.Parser
     engine-check verify <programs.jsonl> long=<n> <root> <trace>..
         whether `verify` passes the trace's lines after each other until there are about `n`, recorded by the spec,
         and the time
-    engine-check verify <programs.jsonl> plain=<n> <root> <trace>..
-        the same with each rule asked as `Meaning` says
 
 `@` in a line is the number of the round, and `task%<k>` the `k`th id made in it under the label `task`. A round makes
 equally many under each label. A first round of lines that stand
@@ -71,41 +69,21 @@ def long (spec : Spec) (n : Nat) (text : String) : Except String String := do
   let all := header ++ once ++ (List.range rounds).flatMap fun k => body.map (roundOf k made)
   recorded spec ("\n".intercalate all)
 
-/-- All that is broken in the trace that the spec leaves for these `in` lines, each rule asked as `Meaning` says. -/
-def plainly (s : Service ts) (others : List (Party ts)) (r : Recorder ts) : List InLine → List Target → List Target
-  | [], broken => broken
-  | i :: is, broken => match meansOf r.names.made s others r.seen r.view i, r.play s others i with
-    | .ok (some t, _), .ok (_, r') => match t.play r.view with
-      | some a => plainly s others r' is (broken ++ a.mine)
-      | none => broken
-    | _, .ok (_, r') => plainly s others r' is broken
-    | _, _ => broken
-
 def main (args : List String) : IO UInt32 := do
-  let usage := do IO.eprintln "engine-check verify <programs.jsonl> (long=<n> | plain=<n>) <root> <trace>.."; return 2
+  let usage := do IO.eprintln "engine-check verify <programs.jsonl> long=<n> <root> <trace>.."; return 2
   let path :: what :: root :: files := args | usage
-  let some n := ((what.splitOn "=")[1]?).bind (·.toNat?) | usage
+  let some n := (what.dropPrefix? "long=").bind (·.toString.toNat?) | usage
   let some (_, spec) := (← specs path).find? (·.1 == root) | IO.eprintln s!"no spec {root}"; return 2
   for file in files do
     let text ← IO.FS.readFile file
-    if what.startsWith "plain=" then
-      match (long spec n text).bind (inLines spec) with
-      | .error e => IO.println s!"{nameOf file}: {e}"
-      | .ok (i, ins) =>
-        let t0 ← IO.monoNanosNow
-        let v := start spec.services[i] 0
-        IO.println s!"{root}, {(plainly spec.services[i] (spec.others i) { view := v } ins []).length} broken"
-        let t1 ← IO.monoNanosNow
-        IO.eprintln s!"  {ms (t1 - t0)}"
-    else
-      match long spec n text with
-      | .error e => IO.println s!"{nameOf file}: {e}"
-      | .ok t =>
-        let t0 ← IO.monoNanosNow
-        let a := (Lines.judgedTrace spec (nameOf file) (verify spec t)).json.text
-        IO.println s!"{root}, {(t.splitOn "\n").length - 1} lines: {a}"
-        let t1 ← IO.monoNanosNow
-        IO.eprintln s!"  {ms (t1 - t0)}"
+    match long spec n text with
+    | .error e => IO.println s!"{nameOf file}: {e}"
+    | .ok t =>
+      let t0 ← IO.monoNanosNow
+      let a := (Lines.judgedTrace spec (nameOf file) (verify spec t)).json.text
+      IO.println s!"{root}, {(t.splitOn "\n").length - 1} lines: {a}"
+      let t1 ← IO.monoNanosNow
+      IO.eprintln s!"  {ms (t1 - t0)}"
   return 0
 
 end EngineCheck.Verify

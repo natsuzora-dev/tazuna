@@ -293,6 +293,11 @@ private theorem of_zip {g h : Nat → SVal} : ∀ {ts rs : List Nat}, rs.map g =
       · exact e.1
       · exact ih.2 u hu
 
+/-- Of what is said where a condition holds, the condition. -/
+private def condition {G : Graph} (f : Fact G) : List Nat := match f.graph.nodes[f.place]? with
+  | some (.app .imp [x, _]) => [x]
+  | _ => []
+
 def differPick (W : Work) (sums : List (Int × Nat)) (ts : List Nat) : Option (Fact W.graph) := do
   let (_, i) ← sums.head?
   let .fold _ _ s pool _ _ ← W.graph.nodes[i]? | none
@@ -340,7 +345,7 @@ def differPick (W : Work) (sums : List (Int × Nat)) (ts : List Nat) : Option (F
         rw [← hρ]
         refine that_spec (P := fun v => (other.worth (V.graph.worth I) (ρ.set 0 v)).toBool = true)
           ⟨v, hs, (other_worth (val ρ v hs)).2 ⟨?_, e' ▸ hlt⟩⟩
-        rw [Asn.set_self, fixed _ ρ']; exact hn).map (·.before (k.ext.trans r.ext))
+        rw [Asn.set_self, fixed _ ρ']; exact hn).map fun f => { f.before (k.ext.trans r.ext) with parts := condition f }
     else none
   else none
 

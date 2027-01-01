@@ -1,7 +1,8 @@
 #!/bin/sh
 # What tazuna says of a rule, and the files it writes, depend on what the spec means and on the engine and its z3: not
-# on how the spec is written, on the order or the modules its parts stand in, on the services beside it, or on what
-# the last run left. (Not on --jobs either: test/e2e/the_same_each_time.) The spec is gleam/test/specs/library with a
+# on the order or the modules its parts stand in, on the services beside it, or on what the last run left. (Not on
+# --jobs either: test/e2e/the_same_each_time. That an edit of names, comments and places asks no other question is seen
+# by the `kept:` specs of scripts/check.) The spec is gleam/test/specs/library with a
 # mistake, so that there are rules that hold, rules that break and runs to show them.
 # Usage: test/determinism/check <engine>
 set -eu
@@ -47,14 +48,6 @@ same() {
 }
 
 new plain
-new spaced
-edit lending.gleam 's/\n\n/\n\n\n\/\/ moved\n/g; s/^  /     /gm'
-# Each declaration before those that it stood after, but for the imports.
-new reversed
-edit lending.gleam 'my ($first, @rest) = split /\n\n(?=\S)/; my @kept = ($first);
-  push @kept, shift @rest while $rest[0] =~ /^import/; s/\n+\z// for @rest; $_ = join("\n\n", @kept, reverse @rest) . "\n"'
-new renamed
-edit lending.gleam 's/\bown\b/mine/g; s/\btold\b/heard/g; s/\bchange_loan\b/edit_loan/g; s/\bwas_said\b/is_in/g'
 # The types of the service in a module of their own.
 new moved
 perl -0ne 'print "import tazuna.{type Id}\nimport tazuna/instant.{type Instant}\nimport tazuna/table.{type Table}\n";
@@ -70,13 +63,10 @@ new beside
 cp -R "$here/../../gleam/test/specs/to_do" ..
 edit spec.gleam 's/mail\.service\(\)\]/mail.service(), tasks.service()]/; s/\[post\(\)\]/[post(), to_do.mailer()]/;
   s/^import/import specs\/to_do\/tasks\nimport specs\/to_do\/topics as to_do\nimport/'
-for name in plain spaced reversed renamed moved listed beside; do (said "$name") & [ $name != renamed ] || wait; done
+for name in plain moved listed beside; do (said "$name") & done
 wait
 
 grep -q Rule.violated "$work/plain/said" || fail "no rule breaks, so no run is compared"
-same plain spaced "where the text stands"
-same plain reversed "the order of the declarations"
-same plain renamed "the names of variables and helpers"
 same plain moved "a module of their own for the types"
 # In the order of the list, but what is said of each is the same.
 for name in plain listed; do

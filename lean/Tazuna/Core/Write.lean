@@ -1,8 +1,7 @@
 import Tazuna.Core.Term
 
-/-! Renaming and substitution, so that a helper a spec writes once can stand under any binder, and
-short ways of writing the terms a spec is made of. Nothing here adds to the language: each is a term
-of the forms above. -/
+/-! Renaming, so that a term can stand under any binder, and short ways of writing the terms a spec is made of. Nothing
+here adds to the language: each is a term of the forms above. -/
 
 namespace Tazuna.Core
 
@@ -71,59 +70,6 @@ def Term.wk {ctx t u} (x : Term ctx t) : Term (u :: ctx) t := Term.ren (fun v =>
 
 def Term.wk2 {ctx t u w} (x : Term ctx t) : Term (u :: w :: ctx) t := x.wk.wk
 def Term.wk3 {ctx t u w y} (x : Term ctx t) : Term (u :: w :: y :: ctx) t := x.wk.wk.wk
-
-/-! ## Putting a term in for a variable -/
-
-def Sub (ctx ctx' : List Ty) : Type := {t : Ty} → Var ctx t → Term ctx' t
-
-def Sub.lift {ctx ctx'} (σ : Sub ctx ctx') {u : Ty} : Sub (u :: ctx) (u :: ctx') :=
-  fun v => match v with
-    | .here => .var .here
-    | .there v => Term.wk (σ v)
-
-def Sub.lifts {ctx ctx'} : (bs : List Ty) → Sub ctx ctx' → Sub (bs ++ ctx) (bs ++ ctx')
-  | [], σ => σ
-  | _ :: bs, σ => Sub.lift (Sub.lifts bs σ)
-
-mutual
-
-def Term.sub : {ctx ctx' : List Ty} → {t : Ty} → Sub ctx ctx' → Term ctx t → Term ctx' t
-  | _, _, _, σ, .var v => σ v
-  | _, _, _, _, .int n => .int n
-  | _, _, _, _, .bool x => .bool x
-  | _, _, _, _, .str s => .str s
-  | _, _, _, σ, .bi b args fs => .bi b (Terms.sub σ args) (Lams.sub σ fs)
-  | _, _, _, σ, .con k h args => .con k h (Terms.sub σ args)
-  | _, _, _, σ, .case scr bs => .case (Term.sub σ scr) (Branches.sub σ bs)
-  | _, _, _, σ, .ite c a b => .ite (Term.sub σ c) (Term.sub σ a) (Term.sub σ b)
-  | _, _, _, σ, .let_ x b => .let_ (Term.sub σ x) (Term.sub (Sub.lift σ) b)
-
-def Terms.sub : {ctx ctx' : List Ty} → {ts : List Ty} → Sub ctx ctx' → Terms ctx ts → Terms ctx' ts
-  | _, _, _, _, .nil => .nil
-  | _, _, _, σ, .cons x xs => .cons (Term.sub σ x) (Terms.sub σ xs)
-
-def Branches.sub : {ctx ctx' : List Ty} → {cs : Ctors} → {t : Ty} → Sub ctx ctx' →
-    Branches ctx cs t → Branches ctx' cs t
-  | _, _, _, _, _, .nil => .nil
-  | _, _, _, _, σ, .cons (fs := fs) b bs =>
-      .cons (Term.sub (Sub.lifts fs.tys σ) b) (Branches.sub σ bs)
-
-def Lams.sub : {ctx ctx' : List Ty} → {as : List Arg} → Sub ctx ctx' → Lams ctx as → Lams ctx' as
-  | _, _, _, _, .nil => .nil
-  | _, _, _, σ, .cons (a := a) f fs => .cons (Term.sub (Sub.lifts a.under σ) f) (Lams.sub σ fs)
-
-end
-
-/-- A function of one argument, used at an argument of the context it is wanted in. -/
-def Sub.one {a ctx} (x : Term ctx a) : Sub [a] ctx :=
-  fun v => match v with
-    | .here => x
-    | .there v => nomatch v
-
-/-- Every handler and every rule takes one record and gives one value. -/
-abbrev Fn (a b : Ty) : Type := Term [a] b
-
-def Term.at1 {a b ctx} (f : Fn a b) (x : Term ctx a) : Term ctx b := Term.sub (Sub.one x) f
 
 /-! ## Writing terms -/
 
@@ -199,8 +145,6 @@ def listOf {ctx a} : List (Term ctx a) → Term ctx (.list a)
 /-- `instant.add(t, d)`. -/
 @[inline] def later {ctx} (t : Term ctx .instant) (d : Term ctx .duration) : Term ctx .instant :=
   op .instantAdd (args2 t d)
-@[inline] def minutes {ctx} (n : Int) : Term ctx .duration := op .durationMinutes (args1 (.int n))
-@[inline] def hours {ctx} (n : Int) : Term ctx .duration := op .durationHours (args1 (.int n))
 
 /-- `bag.any` and `bag.all`: the body sees the item first. -/
 @[inline] def anyOf {ctx a} (b : Term ctx (.bag a)) (f : Term (a :: ctx) .bool) : Term ctx .bool :=

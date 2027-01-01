@@ -14,20 +14,25 @@ def Proved (q : Questions.Question) : Prop := Proof q.us q.breaks
 structure Answered where
   q : Questions.Question
   how : Outcome q.us q.breaks
-  /-- where it is proved, for whoever asks it with less given -/
-  lead : Questions.Lead := {}
+  /-- without what is aside -/
+  less : Bool := false
+
+/-- A question to ask, and what a proof of it with more given needed. -/
+structure Ask where
+  q : Questions.Question
+  lead : Option Questions.Lead := none
 
 /-- A question of a spec that has no proof, and what was found instead. -/
 structure Unproved where
   q : Questions.Question
   how : NoProof q.us q.breaks
 
-/-- Where the answer is that it is proved, there is a proof: see `proof_of_proved`. -/
-def Answered.Given (a : Answered) : Prop := a.how matches .proved → Proved a.q
+/-- Where the answer is that it is proved, there is a proof. `Keep` says where that is met. -/
+def Answered.Given (a : Answered) : Prop := a.how matches .proved _ → Proved a.q
 
 inductive Plan (α : Type) : Type 1 where
   | done (a : α)
-  | ask (qs : List Questions.Question) (next : List Answered → Plan α)
+  | ask (asks : List Ask) (next : List Answered → Plan α)
 
 namespace Plan
 
@@ -42,7 +47,7 @@ instance : Monad Plan where
 /-- What it may end with. -/
 def Gives {α : Type} : Plan α → α → Prop
   | done a, b => a = b
-  | ask qs k, b => ∃ as : List Answered, as.map (·.q) = qs ∧ (∀ a, a ∈ as → a.Given) ∧ (k as).Gives b
+  | ask asks k, b => ∃ as : List Answered, as.map (·.q) = asks.map (·.q) ∧ (∀ a, a ∈ as → a.Given) ∧ (k as).Gives b
 
 theorem gives_bind {α β : Type} {f : α → Plan β} {b : β} : ∀ {t : Plan α}, (t.bind f).Gives b →
     ∃ a, t.Gives a ∧ (f a).Gives b

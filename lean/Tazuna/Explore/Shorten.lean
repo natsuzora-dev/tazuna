@@ -13,27 +13,29 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
 /-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
-def reaches (now : Int) (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
+def reaches (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
   | none => false
   | some last =>
-    match turns.dropLast.foldlM next (start s now) with
+    match turns.dropLast.foldlM next (start s 0) with
     | none => false
     | some v => (match aim with
-      | .breaks what => what ∈ brokenBy s others now turns.dropLast last
-      | aim => (next v last).isSome && (Turn.shows v last).contains aim) &&
-      (runFrom s others now turns.dropLast).any (·.mine.isEmpty)
+      | .breaks what => what ∈ brokenBy s others 0 turns.dropLast last
+      | aim => (next v last).isSome && ((Taken.of v last).shows v).contains aim) &&
+      (runFrom s others 0 turns.dropLast).any (·.mine.isEmpty)
 
 /-- Nothing is broken in it. -/
-def isClean (now : Int) (turns : List (Turn s others)) : Bool := (runFrom s others now turns).any (·.mine.isEmpty)
+def isClean (turns : List (Turn s others)) : Bool := (runFrom s others 0 turns).any (·.mine.isEmpty)
 
 /-- The same of the turns that go on from this state, asked only of what each act can have changed. -/
-private def holdsUp (always : Always s) (aim : Aim s) (clean : Bool) (v : View ts) (turns : List (Turn s others)) : Bool :=
-  turns.getLast?.any fun last => (follow always v turns.dropLast false).any fun v' =>
-    let d := Drawn.of v' 0 last
-    (d.play always).any fun (_, mine) => (match aim with
+private def holdsUp (rules : Verify.Rules s) (aim : Aim s) (clean : Bool) (v : View ts) (turns : List (Turn s others)) : Bool :=
+  turns.getLast?.any fun last => (follow rules v turns.dropLast false).any fun v' =>
+    let t := Taken.of v' last
+    (t.view v').any fun v'' =>
+      let mine := t.broken rules v' v''
+      (match aim with
       -- the instant at which a wait breaks it is a turn of its own
       | .breaks what => (Turn.move last).isSome && mine.contains what
-      | aim => d.shows.contains aim) && (!clean || mine.isEmpty) && (follow always v turns.dropLast true).isSome
+      | aim => (t.shows v').contains aim) && (!clean || mine.isEmpty) && (follow rules v turns.dropLast true).isSome
 
 /-- The states before each turn. What a change leaves as it was is not played again. -/
 private def statesOf (v : View ts) (turns : List (Turn s others)) : Array (View ts) :=
@@ -127,10 +129,10 @@ private def drops (good : View ts → List (Turn s others) → Bool) (first : Vi
   return run
 
 /-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
-def shorten (always : Always s) (now : Int) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
-  let clean := isClean now run
-  let first := start s now
-  let goodFrom := holdsUp always aim clean
+def shorten (rules : Verify.Rules s) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
+  let clean := isClean run
+  let first := start s 0
+  let goodFrom := holdsUp rules aim clean
   let good := goodFrom first
   let mut run := run
   -- the waits before a last one stay apart where it is the one that breaks a rule
@@ -143,7 +145,7 @@ def shorten (always : Always s) (now : Int) (aim : Aim s) (run : List (Turn s ot
     run := split good (drops goodFrom first run)
     let mut changed := false
     for i in [0:run.length] do
-      let some v := follow always first (run.take i) false | break
+      let some v := follow rules first (run.take i) false | break
       for _ in [0:12] do
         let some t := run[i]? | break
         let some smaller := (smallerTurn t).find? fun t => goodFrom v (t :: run.drop (i + 1)) | break

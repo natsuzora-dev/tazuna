@@ -50,7 +50,7 @@ def happenings (s : Service ts) : List (Happening s) :=
   (List.finRange s.hears.length).map .copy ++ (List.finRange s.queries.length).map .query
 
 private def Step.happenings (v : View ts) : Step s others → List (Happening s)
-  | .turn t => (Turn.shows v t).map .shows ++ match t with
+  | .turn t => ((Taken.of v t).shows v).map .shows ++ match t with
     | .own (.arrival h key) => if v.heard.contains key then [.copy h] else []
     | _ => []
   | .turnedAway c _ => [.turnedAway c]
@@ -76,27 +76,24 @@ private def StepKind.draw (S : Setting s others) (n : Node s others) (late : Boo
 
 structure Long (s : Service ts) (others : List (Party ts)) where
   runs : List (WrittenRun s others) := []
-  /-- how often each kind was tried after each -/
-  after : Array Nat
   happened : List (Happening s) := []
-  known : Tally := { after := #[] }
+  known : Tally
 
 private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (steps : Nat) (l : Long s others) :
     Draw (Long s others) := do
-  let count := kinds.size
   let mut l := l
-  let mut n := S.start 0
-  let mut last := count
+  let mut n := S.start
+  let mut last := kinds.size
   let mut run : List (Step s others) := []
   let mut taken := 0
   let mut happened := l.happened
   let late ← Draw.often 25
   for _ in [0:4 * steps] do
     if steps ≤ taken then break
-    let after := l.after
-    let kind ← takenLeast kinds (·.isOpen n.view) fun i => (after[last * count + i]?).elim 0 id
+    let after := l.known.after
+    let kind ← takenLeast kinds (·.isOpen n.view) (after.of last)
     let some k := kinds[kind]? | break
-    l := { l with after := l.after.modify (last * count + kind) (· + 1) }
+    l := { l with known.after := l.known.after.add last kind }
     let some (steps, o) ← k.draw S n late l.known kind | continue
     for step in steps do
       let new := (step.happenings n.view).filter (!happened.contains ·)
@@ -110,8 +107,7 @@ private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (
       run := step :: run
       last := kind
       taken := taken + 1
-    l := { l with
-      known := { l.known with outcomes := l.known.outcomes.insert o ((l.known.outcomes[o]?).elim 0 id + 1) } }
+    l := { l with known := l.known.came o }
   return match written run.reverse with
     | some w => { l with runs := w :: l.runs, happened }
     | none => l
@@ -128,8 +124,7 @@ def generate (model : Model) (s : Service ts) (others : List (Party ts)) (seed :
     S.kinds.map .turn ++ (((List.finRange s.commands.length).filter fun c =>
       !letsAllIn s.commands[c].allows s.commands[c].requires).map .turnedAway).toArray ++
       ((List.finRange s.queries.length).map .query).toArray
-  let count := kinds.size
-  let mut l : Long s others := { after := .replicate ((count + 1) * count) 0 }
+  let mut l : Long s others := { known := { after := .none_ kinds.size } }
   for i in [0:runs] do l := ((longRun S kinds steps l).run (seedOf seed.toUInt64 i)).1
   return { runs := l.runs.reverse, notTaken := (happenings s).filter (!l.happened.contains ·) }
 

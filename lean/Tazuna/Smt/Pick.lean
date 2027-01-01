@@ -33,9 +33,12 @@ structure Fact (G : Graph) where
   place : Nat
   lt : place < graph.size
   holds : ∀ I ρ, (graph.worth I place ρ).toBool = true
+  /-- The parts that it is about, for who goes on from it: of `outermost`, `count` and `shift` what the part picked is
+  equal to, of `swap` the two sums, of `differ` the condition that the sums come to less. -/
+  parts : List Nat := []
 
 def Fact.before {G H : Graph} (f : Fact H) (h : G.Ext H) : Fact G :=
-  ⟨f.graph, h.trans f.ext, f.place, f.lt, f.holds⟩
+  ⟨f.graph, h.trans f.ext, f.place, f.lt, f.holds, f.parts⟩
 
 /-! ## Finitely many values -/
 
@@ -124,7 +127,7 @@ def say (W : Work) (e : Tm) (l t : Nat) (h : t < W.graph.size → ∀ (I : Inter
       ⟨r.graph, x.ext.trans r.ext, r.place, r.lt, fun I ρ => by
         rw [r.worth]
         show (x.graph.worth I x.place (ρ.set l (x.graph.worth I t ρ))).toBool = true
-        rw [x.worth, x.ext.worth hf.2]; exact h hf.2 I ρ⟩
+        rw [x.worth, x.ext.worth hf.2]; exact h hf.2 I ρ, []⟩
   else none
 
 /-- A term said at the value another term holds for, where it holds for one. -/
@@ -281,7 +284,7 @@ def sameAs (W : Work) {G : Graph} (h : W.graph.Ext G) (i : Nat) (hi : i < W.grap
   ⟨e.graph, (h.trans x.ext).trans e.ext, e.place, e.lt, fun I ρ => by
     rw [e.worth]
     simp only [Node.worth, List.map_cons, List.map_nil, sop, toBool_tf, SVal.eqv_iff]
-    rw [(h.trans x.ext).worth hi, x.worth, hm]⟩
+    rw [(h.trans x.ext).worth hi, x.worth, hm], [x.place]⟩
 
 /-- The binder with its variable at the outermost level. -/
 def outermostPick (W : Work) (i : Nat) : Option (Fact W.graph) :=

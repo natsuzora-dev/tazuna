@@ -154,22 +154,23 @@ def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
         rw [c.ext.worth (s.lt i hi)]
         exact s.holds I ρ h.1 i hi }
 
-/-- What one pick adds. One that does not fit adds nothing. -/
-def pick (s : Said T) (p : Pick) : Said T :=
-  match s.work.fact p with
-  | none => s
-  | some f =>
-    { work := s.work.onto f.ext
-      said := f.place :: s.said
-      lt := fun i hi => by
-        rcases List.mem_cons.1 hi with rfl | hi
-        · exact f.lt
-        · exact f.ext.size (s.lt i hi)
-      holds := fun I ρ h i hi => by
-        rcases List.mem_cons.1 hi with rfl | hi
-        · exact f.holds I ρ
-        · show (f.graph.worth I i ρ).toBool = true
-          rw [f.ext.worth (s.lt i hi)]; exact s.holds I ρ h i hi }
+/-- What one pick adds, and the parts that it is about. None where it does not fit. -/
+def picked (s : Said T) (p : Pick) : Option (Said T × List Nat) :=
+  (s.work.fact p).map fun f =>
+    ({ work := s.work.onto f.ext
+       said := f.place :: s.said
+       lt := fun i hi => by
+         rcases List.mem_cons.1 hi with rfl | hi
+         · exact f.lt
+         · exact f.ext.size (s.lt i hi)
+       holds := fun I ρ h i hi => by
+         rcases List.mem_cons.1 hi with rfl | hi
+         · exact f.holds I ρ
+         · show (f.graph.worth I i ρ).toBool = true
+           rw [f.ext.worth (s.lt i hi)]; exact s.holds I ρ h i hi }, f.parts)
+
+/-- One that does not fit adds nothing. -/
+def pick (s : Said T) (p : Pick) : Said T := (s.picked p).elim s (·.1)
 
 end Said
 

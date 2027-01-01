@@ -33,7 +33,6 @@ structure Binder where
   node : Nat
   kind : BinderKind
   level : Nat
-  srt : Srt
   /-- the condition, or what a quantifier is over -/
   body : Nat
   /-- its variable, among the places a value may stand -/
@@ -222,13 +221,13 @@ where
     if t.live[i]? == some true then (t, false)
     else
       let t := { t with live := t.live.setIfInBounds i true }
-      let bind := fun (kind : BinderKind) (l : Nat) (s : Srt) (b : Nat) =>
+      let bind := fun (kind : BinderKind) (l : Nat) (b : Nat) =>
         let (p, t) := t.place
-        { t with binders := t.binders.push ⟨i, kind, l, s, b, p⟩ }
+        { t with binders := t.binders.push ⟨i, kind, l, b, p⟩ }
       (match n with
         | .at f _ => (t.needFunction f).2
-        | .quant q l s _ b => bind (.quant q) l s b
-        | .fold g l s _ c a => bind (.fold g a) l s c
+        | .quant q l _ _ b => bind (.quant q) l b
+        | .fold g l _ _ c a => bind (.fold g a) l c
         | _ => t, true)
 
 /-! ## Writing -/

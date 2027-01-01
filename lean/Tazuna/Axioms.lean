@@ -4,12 +4,12 @@ import Main
 import Tazuna.Trust
 import Tazuna.All
 
-/-! The whole-program checks of the engine, in the one module that reaches all of it, `Main` included: its trusted
-base is Lean's kernel, compiler and library, nothing that it declares adds to that, and each theorem has a use. -/
+/-! The whole-program checks of the engine, in the one module that reaches all of it, `Main` included: the checks of
+`Tazuna.Trust`, and that each theorem has a use. -/
 
 #check_tazuna_axioms
-#check_tazuna_links Tazuna.All
-#check_tazuna_writes Main
+#check_tazuna_links
+#check_tazuna_writes
 
 open Lean Elab Command
 
@@ -40,7 +40,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Meaning.Parts.text_inj, ``Tazuna.Meaning.Target.parts_inj,
     ``Tazuna.Meaning.mayWait_iff, ``Tazuna.Meaning.waiting_at_once,
     ``Tazuna.Meaning.Reached.fits, ``Tazuna.Meaning.new_id_is_new,
-    ``Tazuna.Prove.proof_of_proved,
+    ``Tazuna.Prove.proof_of_glance, ``Tazuna.Prove.proof_of_proved,
     ``Tazuna.Prove.all_alone, ``Tazuna.Prove.holds_alone, ``Tazuna.Prove.word_alone,
     ``Tazuna.Say.anyOf_some,
     ``Tazuna.Sha256.space_not_mem_hex,

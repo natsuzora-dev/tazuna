@@ -15,7 +15,7 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Questions
 /-- What is known of a question so far. -/
 inductive State (q : Questions.Question) where
   /-- it was proved, the last time without these rules -/
-  | proved (left : List RuleOf)
+  | proved (left : List RuleOf) (lead : Questions.Lead)
   /-- it was not proved with all that it is given -/
   | noProof (how : NoProof q.us q.breaks)
 
@@ -23,34 +23,33 @@ inductive State (q : Questions.Question) where
 structure Cell where
   q : Questions.Question
   state : State q
-  /-- of the last proof -/
-  lead : Questions.Lead
 
 namespace Cell
 
 /-- What the first answer says, to the question with all that it is given. -/
 def first (a : Answered) : Cell := ⟨a.q, match a.how with
-  | .proved => .proved []
-  | .noProof how => .noProof how, a.lead⟩
+  | .proved picks => .proved [] ⟨a.less, picks⟩
+  | .noProof how => .noProof how⟩
 
-def asked (c : Cell) (left : List RuleOf) : Questions.Question :=
-  if left.isEmpty then c.q else { c.q.without left.contains with lead := some c.lead }
+def asked (c : Cell) (left : List RuleOf) : Questions.Question := if left.isEmpty then c.q else c.q.without left.contains
 
-/-- The rules that it is given, where these are left out. -/
-def given (c : Cell) (left : List RuleOf) : List RuleOf := (c.asked left).setup.written.rules.get.1
+/-- To ask it again with these rules left out. None where it was not proved with them. -/
+def without (c : Cell) (left : List RuleOf) : Ask := ⟨c.asked left, match c.state with
+  | .proved _ lead => some lead
+  | .noProof _ => none⟩
 
 /-- What the proof of it is given. -/
 def takes (c : Cell) : List RuleOf := match c.state with
-  | .proved left => c.given left
+  | .proved left _ => (c.asked left).setup.written.rules.get.1
   | .noProof _ => []
 
 /-- Where there is no proof without these, the one there was, with more of them given, stays what is known. -/
 def answer (c : Cell) (left : List RuleOf) (a : Answered) : Cell := match a.how with
-  | .proved => { c with state := .proved left, lead := a.lead }
+  | .proved picks => { c with state := .proved left ⟨a.less, picks⟩ }
   | .noProof _ => c
 
 def unproved (c : Cell) : Option Unproved := match c.state with
-  | .proved _ => none
+  | .proved .. => none
   | .noProof how => some ⟨c.q, how⟩
 
 end Cell
@@ -65,8 +64,8 @@ def merge : List (Cell × Option (List RuleOf)) → List Answered → List Cell
 /-- One round: `pick` says which are asked, and without which rules. -/
 def round (pick : Cell → Option (List RuleOf)) (cells : List Cell) : Plan (List Cell) :=
   let tries := cells.map fun c => (c, pick c)
-  let qs := tries.filterMap fun x => x.2.map x.1.asked
-  if qs.isEmpty then .done cells else .ask qs fun as => .done (merge tries as)
+  let asks := tries.filterMap fun x => x.2.map x.1.without
+  if asks.isEmpty then .done cells else .ask asks fun as => .done (merge tries as)
 
 /-- What a service breaks as it starts. -/
 def atStart (spec : Spec) : List RuleOf :=
@@ -95,20 +94,15 @@ def spread (order : List RuleOf) : Nat → List RuleOf → List Cell → Plan (L
       spread order n (bad ++ order.filter more.contains) cells
 
 /-- Leaves out one of these after another, wherever a proof was still given it. -/
-def leaveOut (open_ bad : List RuleOf) : List RuleOf → List Cell → Plan (List Cell)
+def leaveOut (open_ : List RuleOf) : List RuleOf → List Cell → Plan (List Cell)
   | [], cells => .done cells
   | b :: bs, cells => do
       let cells ← round (fun c => match c.state with
-        | .proved left => if bad.contains c.q.rule && !open_.contains c.q.rule && (c.given left).contains b
-            then some (left ++ [b]) else none
+        | .proved left _ => if !open_.contains c.q.rule && c.takes.contains b then some (left ++ [b]) else none
         | .noProof _ => none) cells
-      leaveOut open_ bad bs cells
+      leaveOut open_ bs cells
 
 /-! ## The verdicts -/
-
-/-- What the proofs of a rule are given. -/
-def takesOf (cells : List Cell) (r : RuleOf) : List RuleOf :=
-  (cells.filter (·.q.rule == r)).flatMap Cell.takes
 
 private theorem fewer {α : Type} {p q : α → Bool} : ∀ {l : List α} {a : α}, a ∈ l → q a = true → p a = false →
     (∀ x, p x = true → q x = true) → (l.filter p).length < (l.filter q).length
@@ -125,18 +119,35 @@ private theorem fewer {α : Type} {p q : α → Bool} : ∀ {l : List α} {a : �
         | true => simp only [sub x hx, ↓reduceIte, List.length_cons]; omega
         | false => cases q x <;> simp <;> omega
 
-/-- Of these rules, those that one rests on, and those that they rest on. An open one rests on nothing. -/
-def reach (takes : RuleOf → List RuleOf) (open_ bad set : List RuleOf) : List RuleOf :=
-  match _h : bad.find? fun b => !set.contains b && set.any fun x => !open_.contains x && (takes x).contains b with
+/-- Whether a proof about a rule that is not in the set was given one of it. An open rule rests on nothing. -/
+def Cell.joins (open_ : List RuleOf) (c : Cell) (set : List RuleOf) : Bool :=
+  !set.contains c.q.rule && !open_.contains c.q.rule && c.takes.any set.contains
+
+/-- With the rules that join it as the cells are gone through once. -/
+def joined (open_ : List RuleOf) (cells : List Cell) (set : List RuleOf) : List RuleOf :=
+  cells.foldl (fun set c => if c.joins open_ set then c.q.rule :: set else set) set
+
+theorem sub_joined {open_ : List RuleOf} {r : RuleOf} : ∀ {cells : List Cell} {set : List RuleOf}, r ∈ set →
+    r ∈ joined open_ cells set
+  | [], _, h => h
+  | c :: cells, set, h => by
+      show r ∈ joined open_ cells (if c.joins open_ set then c.q.rule :: set else set)
+      split
+      · exact sub_joined (List.mem_cons_of_mem _ h)
+      · exact sub_joined h
+
+/-- These rules, with all that rest on one of them, or on what does. -/
+def restingOn (open_ : List RuleOf) (cells : List Cell) (set : List RuleOf) : List RuleOf :=
+  match _h : cells.find? (·.joins open_ set) with
   | none => set
-  | some b => reach takes open_ bad (b :: set)
-termination_by (bad.filter fun b => !set.contains b).length
+  | some c => restingOn open_ cells (joined open_ cells (c.q.rule :: set))
+termination_by (cells.filter fun c => !set.contains c.q.rule).length
 decreasing_by
   have hs := List.find?_some _h
-  simp only [Bool.and_eq_true] at hs
-  refine fewer (List.mem_of_find?_eq_some _h) hs.1 (by simp) fun x hx => ?_
-  simp only [List.contains_cons, Bool.not_or, Bool.and_eq_true] at hx
-  exact hx.2
+  simp only [Cell.joins, Bool.and_eq_true] at hs
+  refine fewer (List.mem_of_find?_eq_some _h) hs.1.1 (by simpa using sub_joined (List.mem_cons_self ..)) fun x hx => ?_
+  simp only [Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at hx ⊢
+  exact fun h => hx (sub_joined (List.mem_cons_of_mem _ h))
 
 inductive Judged where
   /-- it holds, if these do -/
@@ -145,29 +156,26 @@ inductive Judged where
   /-- these questions about it have no proof -/
   | «open» (one : Unproved) (others : List Unproved)
 
-/-- Whether what is not in `bad` rests on nothing that is. -/
-def apartFrom (bad open_ : List RuleOf) (cells : List Cell) : Bool :=
-  open_.all bad.contains && (bad.isEmpty || cells.all fun c => bad.contains c.q.rule || c.takes.all (!bad.contains ·))
-
-def judge (spec : Spec) (bad : List RuleOf) (cells : List Cell) : List (RuleOf × Judged) :=
+/-- What is said of each rule. It rests on the open ones that it comes to through what its proofs were given. -/
+def judge (spec : Spec) (cells : List Cell) : List (RuleOf × Judged) :=
   let open_ := openRules spec cells
-  let order := ruleOrder spec cells
-  let bad := if apartFrom bad open_ cells then bad else order
   let start := atStart spec
-  order.map fun r =>
+  let missing := cells.filterMap Cell.unproved
+  let resting := open_.map fun o => (o, restingOn open_ cells [o])
+  (ruleOrder spec cells).map fun r =>
     (r, if start.contains r then .brokenAtStart
-      else match (cells.filterMap Cell.unproved).filter (·.q.rule == r) with
+      else match missing.filter (·.q.rule == r) with
         | a :: as => .open a as
-        | [] => if bad.contains r then .holds (open_.filter (reach (takesOf cells) open_ bad [r]).contains) else .holds [])
+        | [] => .holds ((resting.filter (·.2.contains r)).map (·.1)))
 
 /-- **All questions of a spec, and what is said of each rule.** -/
 def whole (spec : Spec) : Plan (List (RuleOf × Judged)) := do
-  let cells ← Plan.ask (allOf spec) fun as => .done (as.map Cell.first)
+  let cells ← Plan.ask ((allOf spec).map ({ q := · })) fun as => .done (as.map Cell.first)
   let open_ := openRules spec cells
-  if open_.isEmpty then return judge spec [] cells
+  if open_.isEmpty then return judge spec cells
   let order := ruleOrder spec cells
   let (bad, cells) ← spread order (order.length + 1) open_ cells
-  let cells ← leaveOut open_ bad bad cells
-  return judge spec bad cells
+  let cells ← leaveOut open_ bad cells
+  return judge spec cells
 
 end Tazuna.Prove

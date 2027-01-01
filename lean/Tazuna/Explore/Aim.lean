@@ -1,6 +1,7 @@
 import Tazuna.Explore.Sight
 import Tazuna.Meaning.Name
 import Tazuna.Meaning.Run
+import Tazuna.Verify.Judge
 
 /-! What `explore` looks for: a run that breaks a rule, for each rule, and a run that shows each kind of
 answer, event and message, each kind of message acted on, each timer, and each deadline owed once and met. The last ones
@@ -8,7 +9,7 @@ are for a spec whose rules hold because nothing ever happens. -/
 
 namespace Tazuna.Explore
 
-open Tazuna.Core Tazuna.Meaning
+open Tazuna.Core Tazuna.Meaning Tazuna.Verify
 
 /-- What a run of a service can be wanted for. A kind of an answer, an event or a message is the number of its
 constructor. -/
@@ -151,27 +152,57 @@ def Aim.parts {s : Service ts} (a : Aim s) : Parts := match a with
   | .meets d => [s.name, "met", s.deadlines[d].name]
   | .meetsOwn d => [s.name, "met", s.ownDeadlines[d].name]
 
-/-! ## What a turn shows -/
+/-! ## A turn that is taken -/
 
 /-- Something was owed at an instant that the clock leaves in the next `n` milliseconds, and is done. -/
 private def met {m past : Ty} (due : Term [m, .instant] (.opt .instant)) (done : Term [m, past] .bool)
     (after : List Timed) (pastVal : Val) (now : Int) (n : Nat) : Bool :=
   after.any fun e => (dueTime due e).any (fun t => now ≤ t && t < now + n) && holds done (e.message, pastVal, ())
 
-def Act.showsBy {s : Service ts} (v : View ts) (a : Act s) (out : Outcome) (says : List (ts.One × Val)) : List (Aim s) :=
-  (match a, out with
-    | .command c _, .refused why => [.refuses c (ctorOf why)]
-    | .command c _, .done _ => [.accepts c]
-    | .arrival h key, .done (_ :: _) => (v.find key).toList.map fun e => .acts h (ctorOf e.message)
-    | .timer t _, .done _ => [.fires t]
-    | _, _ => []) ++
-  out.events.map (.event <| ctorOf ·) ++ says.map fun (t, m) => .says t (ctorOf m)
+/-- A turn with what it does, worked out once for all that is asked of it. -/
+inductive Taken (s : Service ts) (others : List (Party ts)) where
+  | own (a : Act s) (did : Did ts)
+  | other (p : Fin others.length) (messages : List (ts.One × Val))
+  | wait (n : Nat)
 
-def Act.shows {s : Service ts} (v : View ts) (a : Act s) : List (Aim s) := Act.showsBy v a (a.outcome v) (a.says v)
+namespace Taken
 
-/-- What is shown by a turn that is taken in this state. -/
-def Turn.shows {s : Service ts} {others : List (Party ts)} (v : View ts) : Turn s others → List (Aim s)
-  | .own a => Act.shows v a
+variable {s : Service ts} {others : List (Party ts)}
+
+/-- In this state. -/
+def of (v : View ts) : Turn s others → Taken s others
+  | .own a => .own a (.of v a)
+  | .other p messages => .other p messages
+  | .wait n => .wait n
+
+def turn : Taken s others → Turn s others
+  | .own a _ => .own a
+  | .other p messages => .other p messages
+  | .wait n => .wait n
+
+/-- Where it leads, if it can happen and the others keep their word in it, whatever the service breaks. -/
+def view (v : View ts) (t : Taken s others) : Option (View ts) :=
+  if !t.turn.can v then none else match t with
+    | .own _ did => some did.view
+    | .other p messages => if (brokenWord others[p] v.toShared messages).isEmpty then some (t.turn.after v) else none
+    | .wait _ => if (t.turn.theirs v).isEmpty then some (t.turn.after v) else none
+
+/-- What the service breaks in it, asked only of what it can have changed, since nothing was broken before it. A run that
+is told is played as `Meaning` says. -/
+def broken (rules : Rules s) (v v' : View ts) : Taken s others → List Target
+  | .own a did => brokenOwn rules a v did (fun _ => v.ownPast) fun _ => v'.ownPast
+  | .other _ messages => brokenOther rules messages v v' (fun _ => v.ownPast) fun _ => v'.ownPast
+  | .wait n => brokenWait rules n v fun _ => v.ownPast
+
+def shows (v : View ts) : Taken s others → List (Aim s)
+  | .own a did =>
+    (match a, did.outcome with
+      | .command c _, .refused why => [.refuses c (ctorOf why)]
+      | .command c _, .done _ => [.accepts c]
+      | .arrival h key, .done (_ :: _) => (v.find key).toList.map fun e => .acts h (ctorOf e.message)
+      | .timer t _, .done _ => [.fires t]
+      | _, _ => []) ++
+    did.outcome.events.map (.event <| ctorOf ·) ++ did.says.map fun (t, m) => .says t (ctorOf m)
   | .other .. => []
   | .wait n =>
     let sh := v.toShared
@@ -181,5 +212,11 @@ def Turn.shows {s : Service ts} {others : List (Party ts)} (v : View ts) : Turn 
     ((List.finRange s.ownDeadlines.length).filter fun i =>
       let d := s.ownDeadlines[i]
       met d.due d.done (v.about d.after) v.ownPast v.now n).map .meetsOwn
+
+end Taken
+
+/-- What a turn leaves where the others keep their word in it, whatever the service breaks. -/
+def next {s : Service ts} {others : List (Party ts)} (v : View ts) (t : Turn s others) : Option (View ts) :=
+  (Taken.of v t).view v
 
 end Tazuna.Explore

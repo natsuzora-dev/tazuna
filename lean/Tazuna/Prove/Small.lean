@@ -1,6 +1,6 @@
 import Tazuna.Plain.Name
 import Tazuna.Plain.Small
-import Tazuna.Prove.Search
+import Tazuna.Prove.Rounds
 
 /-! A state that a solver found, made small enough to read. What it needs not is left out: rows, past messages,
 copies. Its numbers are made small, its time starts near 0, and its ids are named by what they stand for. Each try

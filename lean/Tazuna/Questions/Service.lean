@@ -149,21 +149,6 @@ def Input.said {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam
     stated := .mk fun _ => based.with_ around a.unknown extra fun _ => a.own around labels extra
     sub := fun _ h _ => h }
 
-/-- What is given and is not aside. -/
-private def Input.near {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam.Str) (extra : Option Ty) (_ : Unit) :
-    List (Given (with_ s extra a.unknown).tys) := (a.own around labels extra).filter (!·.aside)
-
-/-- The same without what is aside, where something is. -/
-def Input.saidLess {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam.Str)
-    (based : Based s around) (extra : Option Ty) : Option (Written _ (a.known around labels extra)) :=
-  if a.premises.any (·.aside) then
-    some {
-      whole := fun _ => a.near around labels extra () ++ (baseFacts s around).map fun p => p.ren (inFront s a.unknown extra)
-      stated := .mk fun _ => based.with_ around a.unknown extra (a.near around labels extra)
-      sub := fun _ hp _ => (List.mem_append.1 hp).elim
-        (fun hp => List.mem_append_left _ (List.mem_filter.1 hp).1) (List.mem_append_right _) }
-  else none
-
 /-- What the goals at a leaf read is made once where nothing is singled out, as for most. -/
 def Input.outcomeOf {leaf : List Ty → Type} (a : Input s leaf) (n : Nat) (plain : Thunk (Option (Outcome s (with_ s none a.unknown)))) :
     (extra : Option Ty) → Thunk (Option (Outcome s (with_ s extra a.unknown)))
@@ -177,16 +162,13 @@ def Input.questions {leaf : List Ty → Type} (a : Input s leaf) (what : Happens
     a.own around labels extra ++ based.facts.get.map fun p => p.ren (inFront s a.unknown extra)
   have same (extra : Option Ty) : a.known around labels extra = given extra () := by simp only [given, based.same]; rfl
   let written := fun (extra : Option Ty) => (a.said around labels based extra).as (same extra)
-  let less := fun (extra : Option Ty) => (a.saidLess around labels based extra).map (·.as (same extra))
   let plain := written none
-  let plainLess := less none
   let root := Thunk.mk fun _ => a.root none
   let ns := (leavesWhere (fun l => (a.events l).isSome) a.tree).map fun n => (n, Thunk.mk fun _ => a.outcome root.get n)
   a.goals.flatMap fun g =>
     let setup : Setup :=
       { us := with_ s g.extra a.unknown, given := given g.extra
-        written := match g.extra with | none => plain | some m => written (some m)
-        less := match g.extra with | none => plainLess | some m => less (some m) }
+        written := match g.extra with | none => plain | some m => written (some m) }
     ns.map fun (n, plain) =>
       { cause := .step s (around.others.map (·.party)) what, branch := if leaves a.tree == 1 then none else some (n + 1)
         rule := ⟨around.me, g.target⟩

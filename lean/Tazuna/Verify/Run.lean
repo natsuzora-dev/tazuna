@@ -167,19 +167,22 @@ structure Asked (s : Service ts) (others : List (Party ts)) (v : View ts) where
   broken : List Target
   holds : broken = [] → Holds s others v
 
-def Way.ask (rules : Rules s others) (w : Way s others) : (t : Turn s others) → Asked s others (t.after w.view)
+def Way.ask (rules : Judged s others) (w : Way s others) : (t : Turn s others) → Asked s others (t.after w.view)
   | .own a =>
-    let kept := w.kept.next (own_grows a)
-    { kept, broken := brokenOwn rules a w.view _ w.kept.val kept.val
-      holds := fun h => own_holds rules w.holds a (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h) }
+    let did := Did.of w.view a
+    let kept : Pasts did.view := w.kept.next (a := addedOwn w.view a did) (own_grows a)
+    { kept, broken := brokenOwn rules.1 a w.view did (fun _ => w.kept.val) fun _ => kept.val
+      holds := fun h => own_holds w.holds a (by
+        change brokenOwn _ a w.view did _ (fun _ => did.view.ownPast) = []
+        rw [← w.kept.val_eq, ← kept.val_eq, ← rules.2]; exact h) }
   | .other p ms =>
     let kept := w.kept.next (other_grows (s := s) others[p] ms)
-    { kept, broken := brokenOther rules ms w.view _ w.kept.val kept.val
-      holds := fun h => other_holds rules w.holds others[p] ms (by rw [← w.kept.val_eq, ← kept.val_eq]; exact h) }
-  | .wait n => { kept := w.kept.wait n, broken := brokenWait rules n w.view w.kept.val, holds := fun _ => w.holds }
+    { kept, broken := brokenOther rules.1 ms w.view _ (fun _ => w.kept.val) fun _ => kept.val
+      holds := fun h => other_holds w.holds others[p] ms (by rw [← w.kept.val_eq, ← kept.val_eq, ← rules.2]; exact h) }
+  | .wait n => { kept := w.kept.wait n, broken := brokenWait rules.1 n w.view fun _ => w.kept.val, holds := fun _ => w.holds }
 
 /-- The turn is taken, and the judged rules are asked. -/
-def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s others) (e : Expected ts s.event) :
+def Way.take (rules : Judged s others) (w : Way s others) (i : Item) (t : Turn s others) (e : Expected ts s.event) :
     Except Stop (List (Way s others) × Bool) :=
   if t.can w.view then
     let v := t.after w.view
@@ -193,7 +196,7 @@ def Way.take (rules : Rules s others) (w : Way s others) (i : Item) (t : Turn s 
   else .error (.differs (.of w.view.now i) (whyNotNow w t))
 
 /-- One line. The `Bool` says that there may be more ways. -/
-def Way.step (rules : Rules s others) (w : Way s others) (i : Item) : Except Stop (List (Way s others) × Bool) :=
+def Way.step (rules : Judged s others) (w : Way s others) (i : Item) : Except Stop (List (Way s others) × Bool) :=
   match meansOf w.names.made s others w.seen w.view i.what with
   | .error b => .error (.bad i.line b)
   | .ok (none, e) => match fits (s := s) w.names w.view.now i e fun _ => w.view.data with
@@ -221,7 +224,7 @@ def distinct (n : Nat) (ws : List (Way s others)) : List (Way s others) :=
       (([], []) : List (Way s others) × List (List String))).1.reverse
 
 /-- Each way that goes on, whether some were left out, and why the first of the others does not. -/
-def stepAll (rules : Rules s others) (i : Item) : List (Way s others) →
+def stepAll (rules : Judged s others) (i : Item) : List (Way s others) →
     List (Way s others) × Bool × Option Stop
   | [] => ([], false, none)
   | w :: ws =>
@@ -231,7 +234,7 @@ def stepAll (rules : Rules s others) (i : Item) : List (Way s others) →
       | .ok (ws, gaveUp) => (ws ++ on, more || gaveUp, why)
 
 /-- `none` where the trace passes. `lost` says that some way was not followed: then nothing is found to be wrong. -/
-def follow (rules : Rules s others) (lost : Bool) (ws : List (Way s others)) : List Item → Option Stop
+def follow (rules : Judged s others) (lost : Bool) (ws : List (Way s others)) : List Item → Option Stop
   | [] => none
   | i :: is =>
       let (on, more, why) := stepAll rules i ws
@@ -245,11 +248,11 @@ def follow (rules : Rules s others) (lost : Bool) (ws : List (Way s others)) : L
 
 /-- The whole trace, the service starting at `now`. -/
 def followAll (s : Service ts) (others : List (Party ts)) (now : Int) (items : List Item) : Option Stop :=
-  let rules : Rules s others := {}
+  let rules : Judged s others := ⟨judgedRules s others, rfl⟩
   let v := start s now
   let kept := Pasts.of v
-  match h : brokenStart rules v kept.val with
-  | [] => follow rules false [⟨.none_, {}, v, kept, start_holds rules (by rw [← kept.val_eq]; exact h)⟩] items
+  match h : brokenStart rules.1 v kept.val with
+  | [] => follow rules false [⟨.none_, {}, v, kept, start_holds (by rw [← kept.val_eq]; exact h)⟩] items
   | broken => some (match items with
       | i :: _ => .broken (.of now i) broken []
       | [] => .undecided 1)
