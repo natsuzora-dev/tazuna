@@ -62,16 +62,17 @@ private def StepKind.isOpen (v : View ts) : StepKind s others → Bool
   | .turn k => k.isOpen v
   | _ => true
 
-/-- A step of the kind, where one is found at once. -/
+/-- A step of the kind, where one is found at once, and before it the one that says what arrives in it. -/
 private def StepKind.draw (S : Setting s others) (n : Node s others) (late : Bool) (outcomes : Tally) (i : Nat) :
-    StepKind s others → Draw (Option (Step s others × UInt64))
-  | .turn k => do return (← best S outcomes {} n late i k).map fun d => (.turn d.turn, d.class_)
+    StepKind s others → Draw (Option (List (Step s others) × UInt64))
+  | .turn k => do return (rarest (← drawn S outcomes {} n late i k (← Draw.often 80))).map fun d =>
+      ((d.onto []).reverse.map .turn, d.class_)
   | .turnedAway c => do
     for _ in [0:8] do
       let ask ← n.around.one (.ask s.commands[c].caller s.commands[c].payload)
-      if !letsIn s.commands[c].allows s.commands[c].requires ask then return some (.turnedAway c ask, hash i)
+      if !letsIn s.commands[c].allows s.commands[c].requires ask then return some ([.turnedAway c ask], hash i)
     return none
-  | .query q => do return some (.query q (← n.around.one (.ask s.queries[q].caller s.queries[q].payload)), hash i)
+  | .query q => do return some ([.query q (← n.around.one (.ask s.queries[q].caller s.queries[q].payload))], hash i)
 
 structure Long (s : Service ts) (others : List (Party ts)) where
   runs : List (WrittenRun s others) := []
@@ -91,25 +92,26 @@ private def longRun (S : Setting s others) (kinds : Array (StepKind s others)) (
   let mut happened := l.happened
   let late ← Draw.often 25
   for _ in [0:4 * steps] do
-    if taken = steps then break
+    if steps ≤ taken then break
     let after := l.after
     let kind ← takenLeast kinds (·.isOpen n.view) fun i => (after[last * count + i]?).elim 0 id
     let some k := kinds[kind]? | break
     l := { l with after := l.after.modify (last * count + kind) (· + 1) }
-    let some (step, o) ← k.draw S n late l.known kind | continue
-    let new := (step.happenings n.view).filter (!happened.contains ·)
-    if let .turn t := step then
-      let some a := t.play n.view | continue
-      if !a.theirs.isEmpty || !a.mine.isEmpty || !S.model.fits s.name a.view.data then continue
-      let next := S.goOn n t a.view
-      if !next.around.held.all (isSmall · S) then continue
-      n := next
-    happened := new ++ happened
+    let some (steps, o) ← k.draw S n late l.known kind | continue
+    for step in steps do
+      let new := (step.happenings n.view).filter (!happened.contains ·)
+      if let .turn t := step then
+        let some a := t.play n.view | break
+        if !a.theirs.isEmpty || !a.mine.isEmpty || !S.model.fits s.name a.view.data then break
+        let next := S.goOn n t a.view
+        if !areSmall next.around.rows S then break
+        n := next
+      happened := new ++ happened
+      run := step :: run
+      last := kind
+      taken := taken + 1
     l := { l with
       known := { l.known with outcomes := l.known.outcomes.insert o ((l.known.outcomes[o]?).elim 0 id + 1) } }
-    run := step :: run
-    last := kind
-    taken := taken + 1
   return match written run.reverse with
     | some w => { l with runs := w :: l.runs, happened }
     | none => l

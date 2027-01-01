@@ -200,19 +200,22 @@ def Pasts.wait (k : Pasts v) (n : Nat) : Pasts (v.wait n) := ⟨k.sent, k.heard,
 def Holds (s : Service ts) (others : List (Party ts)) (v : View ts) : Prop :=
   ∀ r, r ∈ judgedAlways s others → holds r.holds (v.data, v.ownPast, ()) = true
 
+/-- Those of the rules that no longer hold. The types they take are made once for all of them. -/
+private def nowBroken {takes : List Ty} (rules : List (Rule takes)) (looks : Env Looks takes) (before after : Env Run takes) :
+    List String := (rules.filter fun r => !still r.holds looks before after).map (·.name)
+
 /-- The `always` rules that a step broke, all of them having held before. -/
 def alwaysBroken (rules : List (Rule [s.data, .ownPast ts s.event])) (data : Look) (a : Added ts)
     (d d' past past' : Val) : List Target :=
   let looks : Env Looks [s.data, .ownPast ts s.event] := (data, a.look, ())
-  (rules.filter fun r => !still r.holds looks (d, past, ()) (d', past', ())).map (.always ·.name)
+  (nowBroken rules looks (d, past, ()) (d', past', ())).map .always
 
 theorem alwaysBroken_eq {a : Added ts} {v' : View ts} (g : Grows a v v') {data : Look}
     (hd : ∀ x, Is x data v.data v'.data) (h : Holds s others v) :
     alwaysBroken (s := s) (judgedAlways s others) data a v.data v'.data v.ownPast v'.ownPast =
       (fail (judgedAlways s others) (v'.data, v'.ownPast, ())).map .always := by
-  unfold alwaysBroken fail
-  rw [List.map_map]
-  refine congrArg (List.map _) (List.filter_congr fun r hr => ?_)
+  unfold alwaysBroken nowBroken fail
+  refine congrArg (List.map _ <| List.map _ ·) (List.filter_congr fun r hr => ?_)
   have looks : Always (ctx := [s.data, .ownPast ts s.event]) (data, a.look, PUnit.unit)
       (v.data, v.ownPast, PUnit.unit) (v'.data, v'.ownPast, PUnit.unit) := fun x => ⟨hd x, grows_past g, trivial⟩
   exact congrArg (!·) (still_iff r.holds looks (h r hr))

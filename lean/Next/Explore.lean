@@ -58,18 +58,21 @@ structure Explored (s : Service ts) (others : List (Party ts)) where
   runs : Nat
   steps : Nat
 
-/-- Looks for these, each with the run that an earlier `explore` kept for it. -/
+/-- Looks for these, each with the run that an earlier `explore` kept for it. A rule that `mayBreak` leaves out is not
+held against a run on the way: where all that may break are in it, one of those breaks first. -/
 def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted : List (Aim s × Option String))
-    (seed : Nat := 1) (effort : Effort := {}) : Explored s others :=
+    (mayBreak : Target → Bool := fun _ => true) (seed : Nat := 1) (effort : Effort := {}) : Explored s others :=
   let known := (wanted.map fun (a, before) => (a, Task.spawn fun _ => before.bind (again model s others a))).map
     fun (a, t) => (a, t.get)
   let missing := known.filterMap fun (a, f) => if f.isNone then some a else none
-  let found := search (.of model s others) effort 0 missing seed.toUInt64
+  let S : Setting s others := .of model s others mayBreak
+  let found := search S effort 0 missing seed.toUInt64
   let tasks := known.map fun (a, f) => match f with
     | some f => Task.pure f
-    | none => Task.spawn fun _ => match found.path a with
-      | some path => told a (shorten 0 a path.reverse)
-      | none => .notFound a
+    | none => Task.spawn fun _ =>
+      match (found.paths a).map fun path => shorten S.always 0 a path.reverse with
+      | run :: runs => told a (runs.foldl (fun least run => if run.length < least.length then run else least) run)
+      | [] => .notFound a
   { findings := tasks.map Task.get, runs := found.walks, steps := found.steps }
 
 /-- The last step of a run that breaks a rule, as `prove` shows the step from a state. `none` is a mistake of tazuna. -/

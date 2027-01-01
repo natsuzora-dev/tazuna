@@ -1,2 +1,2 @@
 {"kind":"Rule.undecided","rule":"cubes.always.three_cubes_are_never_114","gaveUp":[{"input":{"in":"command","name":"choose"},"why":"z3 gave no answer within its limit of 10000000"}],"noRunFound":true}
-{"kind":"Explore.tried","service":"cubes","model":"small","newRuns":800,"steps":16000,"seen":["cubes.on_command.choose.Ok","cubes.events.Chosen"],"notSeen":[]}
+{"kind":"Explore.tried","service":"cubes","model":"small","newRuns":1216,"steps":24320,"seen":["cubes.on_command.choose.Ok","cubes.events.Chosen"],"notSeen":[]}

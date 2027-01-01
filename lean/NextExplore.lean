@@ -59,7 +59,8 @@ def differences (e : Entry) (fs : List (Finding s others)) : List String :=
 /-- What `verify` has to say of the run: that this rule is broken, where a log can show it, or that all is well. -/
 def verifyAgrees (spec : Spec) : Finding s others → Bool
   | .broken b w => match Verify.verify spec w.text with
-    | .stopped _ (.broken _ rules _) => rules.contains b.what
+    -- it stops at a rule that it can judge, and leaves out what else breaks there
+    | .stopped _ (.broken _ rules _) => rules.contains b.what || (Verify.notJudged s others).contains b.what
     | .passed p => p.notJudged.contains b.what
     | _ => false
   | .shown _ _ _ w => match Verify.verify spec w.text with
@@ -73,7 +74,7 @@ def rulesOf (spec : Spec) (i : Fin spec.services.length) : List (Aim spec.servic
 
 /-- What is found of these. -/
 def found (model : Model) (s : Service ts) (others : List (Party ts)) (wanted : List (Aim s)) (seed : Nat)
-    (effort : Effort := {}) : List (Finding s others) := (explore model s others (wanted.map (·, none)) seed effort).findings
+    (effort : Effort := {}) : List (Finding s others) := (explore model s others (wanted.map (·, none)) (seed := seed) (effort := effort)).findings
 
 def ruleKind : Target → String
   | .promise .. => "promise"
@@ -101,7 +102,7 @@ def main (args : List String) : IO UInt32 := do
       let foreseen := rules |>.filter fun a => (foreseen e).contains (said a)
       let fs := if !quick then found e.model _ others (wanted _ rules) seed
         else if e.breaks.isEmpty then
-          found e.model _ others rules seed { walks := 200, walksForKind := 0 } ++
+          found e.model _ others rules seed { quiet := 200 } ++
             found e.model _ others (shows e.spec.services[i]) seed
         else found e.model _ others foreseen seed
       let broken := fs.countP fun | .broken .. => true | _ => false

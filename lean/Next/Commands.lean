@@ -62,10 +62,13 @@ def explore (stop : Halt) (root model : String) (only : Option String) (jobs : N
   if !names.any isAsked then return ← say (Lines.noName root (only.elim "" id) names)
   -- Refused before anything is asked, and not only once an edit lets a run be found.
   for n in names do (fileOf n).fitsWhole
-  let judged := (← proved stop jobs spec).filter fun (r, _) => isAsked (r.parts spec)
-  let looked : List (Lines.Looked spec) ← (List.finRange spec.services.length).mapM fun i => do
+  let all ← proved stop jobs spec
+  let judged := all.filter fun (r, _) => isAsked (r.parts spec)
+  let tasks : List (Task (Lines.Looked spec)) ← (List.finRange spec.services.length).mapM fun i => do
     let wanted ← (Lines.wanted spec isAsked judged i).mapM fun a => return (a, ← textAt (fileOf a.parts).path)
-    return ⟨i, Explore.explore model spec.services[i] (spec.others i) wanted⟩
+    let mayBreak (t : Target) : Bool := !all.any fun | (⟨.service j, t'⟩, .holds _) => j == i.1 && t' == t | _ => false
+    return Task.spawn (prio := .dedicated) fun _ => ⟨i, Explore.explore model spec.services[i] (spec.others i) wanted mayBreak⟩
+  let looked := tasks.map Task.get
   let files := looked.flatMap fun l => l.found.findings.map fun f => (fileOf f.aim.parts, f.lines.map (·.text))
   if only.isNone then
     Dir.WriteTarget.generated.replace (files.filterMap fun (p, text) => text.map (p.names, ·))

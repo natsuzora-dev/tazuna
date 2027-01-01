@@ -16,6 +16,8 @@ structure Held where
   ids : Array Ident := #[]
   /-- each value of a custom type that has parts, with the name of the type -/
   wholes : Array (String × Val) := #[]
+  /-- what stands in each field that has a name -/
+  fields : Array (String × Val) := #[]
   deriving Inhabited
 
 namespace Held
@@ -29,6 +31,7 @@ def once (h : Held) : Held where
   instants := h.instants.toList.eraseDups.toArray
   ids := h.ids.toList.eraseDups.toArray
   wholes := h.wholes
+  fields := h.fields
 
 mutual
 
@@ -54,7 +57,9 @@ def addCtor (h : Held) : Ctors → Nat → List Val → Held
   termination_by cs _ _ => sizeOf cs
 
 def addFields (h : Held) : Fields → List Val → Held
-  | .cons _ t r, x :: xs => (h.add t x).addFields r xs
+  | .cons name t r, x :: xs =>
+    let h := h.add t x
+    (name.elim h fun n => { h with fields := h.fields.push (n, x) }).addFields r xs
   | _, _ => h
   termination_by fs _ => sizeOf fs
 
@@ -64,22 +69,23 @@ end Held
 
 mutual
 
-/-- Each item of a collection in it, a row of a table as one record. -/
-def itemsIn : Ty → Val → List (Ty × Val)
-  | .data _ cs, .con k xs => itemsInCtor cs k xs
-  | .list a, .lst xs | .bag a, .bag xs => xs.flatMap fun x => (a, x) :: itemsIn a x
-  | .table k v, .tbl rows => rows.flatMap fun r => (.row k v, .con 0 [r.1, r.2]) :: itemsIn v r.2
+/-- What each item of a collection in it holds. A row of a table has its key, and so have the items inside the row:
+which order a line stands in is half of what an ask about it says. -/
+def itemsIn (under : Held) : Ty → Val → List Held
+  | .data _ cs, .con k xs => itemsInCtor under cs k xs
+  | .list a, .lst xs | .bag a, .bag xs => xs.flatMap fun x => under.add a x :: itemsIn under a x
+  | .table k v, .tbl rows => rows.flatMap fun r => (under.add k r.1).add v r.2 :: itemsIn (under.add k r.1) v r.2
   | _, _ => []
   termination_by t _ => sizeOf t
 
-def itemsInCtor : Ctors → Nat → List Val → List (Ty × Val)
+def itemsInCtor (under : Held) : Ctors → Nat → List Val → List Held
   | .nil, _, _ => []
-  | .cons _ fs _, 0, xs => itemsInFields fs xs
-  | .cons _ _ r, k + 1, xs => itemsInCtor r k xs
+  | .cons _ fs _, 0, xs => itemsInFields under fs xs
+  | .cons _ _ r, k + 1, xs => itemsInCtor under r k xs
   termination_by cs _ _ => sizeOf cs
 
-def itemsInFields : Fields → List Val → List (Ty × Val)
-  | .cons _ t r, x :: xs => itemsIn t x ++ itemsInFields r xs
+def itemsInFields (under : Held) : Fields → List Val → List Held
+  | .cons _ t r, x :: xs => itemsIn under t x ++ itemsInFields under r xs
   | _, _ => []
   termination_by fs _ => sizeOf fs
 

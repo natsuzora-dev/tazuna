@@ -12,21 +12,6 @@ open Tazuna.Core Tazuna.Meaning Tazuna.Plain
 
 variable {ts : Topics} {s : Service ts} {others : List (Party ts)}
 
-private def isStep : Turn s others → Bool
-  | .wait _ => false
-  | _ => true
-
-/-- The turns without `n` of them from place `i` on. What was made in one of those becomes an id from outside. -/
-private def without (turns : List (Turn s others)) (i n : Nat) : List (Turn s others) :=
-  let before := turns.take i
-  let first : Int := (before.filter isStep).length
-  let count : Int := ((turns.drop i).take n |>.filter isStep).length
-  let id : Ident → Ident
-    | .made step l => if step < first then .made step l else if step < first + count then .outside (1000 + step) else .made (step - count) l
-    | i => i
-  let step (k : Int) : Int := if k < first then k else if k < first + count then -1 else k - count
-  before ++ (turns.drop (i + n)).map (Turn.map id step)
-
 /-- The last turn of the run breaks this rule, or shows this, and nothing breaks before it. -/
 def reaches (now : Int) (aim : Aim s) (turns : List (Turn s others)) : Bool := match turns.getLast? with
   | none => false
@@ -40,6 +25,19 @@ def reaches (now : Int) (aim : Aim s) (turns : List (Turn s others)) : Bool := m
 
 /-- Nothing is broken in it. -/
 def isClean (now : Int) (turns : List (Turn s others)) : Bool := (runFrom s others now turns).any (·.mine.isEmpty)
+
+/-- The same of the turns that go on from this state, asked only of what each act can have changed. -/
+private def holdsUp (always : Always s) (aim : Aim s) (clean : Bool) (v : View ts) (turns : List (Turn s others)) : Bool :=
+  turns.getLast?.any fun last => (follow always v turns.dropLast false).any fun v' =>
+    let d := Drawn.of v' 0 last
+    (d.play always).any fun (_, mine) => (match aim with
+      -- the instant at which a wait breaks it is a turn of its own
+      | .breaks what => (Turn.move last).isSome && mine.contains what
+      | aim => d.shows.contains aim) && (!clean || mine.isEmpty) && (follow always v turns.dropLast true).isSome
+
+/-- The states before each turn. What a change leaves as it was is not played again. -/
+private def statesOf (v : View ts) (turns : List (Turn s others)) : Array (View ts) :=
+  (turns.foldl (init := (#[v], v)) fun (vs, v) t => (next v t).elim (vs, v) fun v' => (vs.push v', v')).1
 
 /-! ## Smaller values -/
 
@@ -106,50 +104,50 @@ private def joined : List (Turn s others) → List (Turn s others)
   | [] => []
   termination_by turns => turns.length
 
-/-- The first of these that will do, or what there was. -/
-private def better (good : List (Turn s others) → Bool) (run : List (Turn s others))
-    (tries : List (List (Turn s others))) : List (Turn s others) × Bool :=
-  (tries.find? good).elim (run, false) (·, true)
-
-private def drops (good : List (Turn s others) → Bool) (run : List (Turn s others)) : List (Turn s others) := Id.run do
+private def drops (good : View ts → List (Turn s others) → Bool) (first : View ts) (run : List (Turn s others)) :
+    List (Turn s others) := Id.run do
   let mut run := run
   let mut size := run.length / 2
   while size > 0 do
+    let states := statesOf first run
     let mut i := run.length
     while i > 0 do
-      i := i - 1
+      i := i - (size + 1) / 2
       let shorter := without run i size
-      if i + size < run.length && good shorter then run := shorter
+      let some v := states[i]? | continue
+      if run.length ≤ i + size then continue
+      if good v (shorter.drop i) then run := shorter
     size := size / 2
   for i in (List.range run.length).reverse do
     for j in [i + 1, i + 2] do
       if let some shorter := summed run i j then
-        if good shorter then
+        if good first shorter then
           run := shorter
           break
   return run
 
 /-- Nothing can be left out of what is given back, and no value in it made smaller, without losing the aim. -/
-def shorten (now : Int) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
+def shorten (always : Always s) (now : Int) (aim : Aim s) (run : List (Turn s others)) : List (Turn s others) := Id.run do
   let clean := isClean now run
-  let good := fun turns => reaches now aim turns && (!clean || isClean now turns)
+  let first := start s now
+  let goodFrom := holdsUp always aim clean
+  let good := goodFrom first
   let mut run := run
   -- the waits before a last one stay apart where it is the one that breaks a rule
   let whole := match aim with
     | .breaks _ => joined run.dropLast ++ run.getLast?.toList
     | _ => joined run
   if good whole then run := whole
-  run := split good run
   for _ in [0:4] do
     let before := run.length
-    run := drops good run
+    run := split good (drops goodFrom first run)
     let mut changed := false
     for i in [0:run.length] do
+      let some v := follow always first (run.take i) false | break
       for _ in [0:12] do
         let some t := run[i]? | break
-        let (r, did) := better good run ((smallerTurn t).map (run.set i))
-        if !did then break
-        run := r
+        let some smaller := (smallerTurn t).find? fun t => goodFrom v (t :: run.drop (i + 1)) | break
+        run := run.set i smaller
         changed := true
     -- two of one kind that need not be two are one
     let ids := (run.flatMap Turn.called).eraseDups

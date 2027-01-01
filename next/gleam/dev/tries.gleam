@@ -1087,6 +1087,14 @@ fn deep() -> List(Try) {
       "True, True -> Ok([Agreed(pair)])",
       "friends.always.nobody_is_a_friend_twice",
     ),
+    right("cars"),
+    wrong(
+      "cars",
+      "each damage is looked at alone",
+      "case damage + cents <= deposit {",
+      "case cents <= deposit {",
+      "cars.always.no_damage_above_the_deposit",
+    ),
   ]
 }
 
