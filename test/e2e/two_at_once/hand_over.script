@@ -1,10 +1,10 @@
 %% What `after` runs: the launcher's last step, by 8 processes at once. Each writes the spec for the engine and starts it,
-%% 100 times, and then has it print its many lines about no spec, 100 times.
+%% 100 times, and then has it print its many lines about no spec, 500 times.
 [Engine, Root] = tazuna_launch_ffi:argv(),
 {ok, Program} = tazuna@internal@syntax:read(tazuna@internal@project:find([<<"src">>]), Root),
 Check = fun(_) -> tazuna@internal@launch:hand_over(Engine, [<<"check">>, Root], Program) end,
 Explain = fun(_) -> tazuna@internal@launch:start(Engine, [<<"explain">>]) end,
 [begin
-     Runs = [spawn_monitor(fun() -> lists:foreach(Run, lists:seq(1, 100)) end) || _ <- lists:seq(1, 8)],
+     Runs = [spawn_monitor(fun() -> lists:foreach(Run, lists:seq(1, Times)) end) || _ <- lists:seq(1, 8)],
      [receive {_, Ref, _, _, _} -> ok end || {_, Ref} <- Runs]
- end || Run <- [Check, Explain]].
+ end || {Run, Times} <- [{Check, 100}, {Explain, 500}]].
