@@ -1,4 +1,4 @@
 /build
-/traces
-/found
+/examples/generated
 /examples/generated_runs
+/traces

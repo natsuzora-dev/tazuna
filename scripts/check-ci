@@ -1,6 +1,6 @@
 #!/bin/sh
 # What CI checks besides scripts/check on the same machine: what only a change to the launcher, to how z3 is run, or to
-# an order in the engine can break.
+# an order in the engine can break, and what the READMEs tell a reader to run.
 # Usage: scripts/check-ci, after scripts/check
 set -eu
 cd "$(dirname "$0")/.."
@@ -8,3 +8,5 @@ engine=$PWD/lean/.lake/build/bin/tazuna-engine
 test/fetch/check "$engine"
 test/stopped/check "$engine" "$PWD/gleam/build/dev"
 test/determinism/check "$engine"
+TAZUNA_ENGINE=$engine scripts/check-readme README.md
+TAZUNA_ENGINE=$engine scripts/check-readme samples/todo/README.md

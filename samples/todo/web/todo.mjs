@@ -1,60 +1,50 @@
+// The program: a list of tasks in memory. It tells `record` each thing it does,
+// as a line of a trace.
+
 const hour = 3_600_000;
-const rejected = (variant) => ({ outcome: "rejected", rejection: { [variant]: {} } });
 
-export function createTodo(record) {
-  const tasks = new Map();
-  let now = 0;
-  let taskCount = 0;
-  let mailCount = 0;
+export function createTodo({ now, record }) {
+  const tasks = new Set();
+  const reminders = new Map();
+  let added = 0;
 
-  const respond = (to, outcome) => record({ out: "response", to, ...outcome });
-  const event = (value) => record({ out: "event", value });
-
-  const remind = (task) => {
-    const { title } = tasks.get(task);
-    event({ Reminded: { task, title } });
-    record({
-      out: "request",
-      external: "mailer",
-      name: "send",
-      id: `mail-${++mailCount}`,
-      payload: { Mail: { subject: title } },
-    });
-  };
+  const answer = (ask, outcome) => record({ out: "response", to: ask, ...outcome });
 
   return {
-    request({ id: to, name, payload }) {
-      switch (name) {
-        case "add": {
-          if (payload === "") return respond(to, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
-          const task = `task-${++taskCount}`;
-          tasks.set(task, { title: payload, dueAt: now + hour });
-          respond(to, { outcome: "accepted" });
-          return event({ Added: { task, title: payload } });
-        }
-        case "complete":
-          if (!tasks.delete(payload)) return respond(to, rejected("NoSuchTask"));
-          respond(to, { outcome: "accepted" });
-          return event({ Completed: { task: payload } });
-        case "open_tasks":
-          return respond(to, { outcome: "resolved", result: tasks.size });
-        default:
-          throw new Error(`no route for ${name}`);
+    add(ask, title) {
+      if (title === "") {
+        answer(ask, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
+        return;
+      }
+      added += 1;
+      const task = `task-${added}`;
+      const remindAt = now() + hour;
+      tasks.add(task);
+      reminders.set(task, { title, remindAt });
+      answer(ask, { outcome: "accepted" });
+      record({ out: "event", value: { Added: { task: { made: task }, title, remind_at: remindAt } } });
+      return task;
+    },
+
+    complete(ask, task) {
+      if (!tasks.has(task)) {
+        answer(ask, { outcome: "rejected", rejection: { NoSuchTask: {} } });
+        return;
+      }
+      tasks.delete(task);
+      reminders.delete(task);
+      answer(ask, { outcome: "accepted" });
+      record({ out: "event", value: { Completed: { task: { made: task } } } });
+    },
+
+    sendDueReminders() {
+      for (const [task, { title, remindAt }] of reminders) {
+        if (remindAt > now()) continue;
+        reminders.delete(task);
+        record({ in: "timer", name: "remind", key: { made: task } });
+        record({ out: "event", value: { Reminded: { task: { made: task }, title } } });
+        record({ out: "message", topic: "mails", value: { Mail: { subject: title } } });
       }
     },
-
-    clock(advance) {
-      now += advance;
-    },
-
-    timer(task) {
-      const state = tasks.get(task);
-      if (state?.dueAt !== undefined && state.dueAt <= now) {
-        state.dueAt = undefined;
-        remind(task);
-      }
-    },
-
-    response() {},
   };
 }

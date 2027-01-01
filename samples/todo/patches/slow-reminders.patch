@@ -1,0 +1,11 @@
+--- a/src/todo_spec.gleam
++++ b/src/todo_spec.gleam
+@@ -126,7 +126,7 @@
+         Sent -> None
+       }
+     },
+-    late_by: AtMost(duration.minutes(1)),
++    late_by: AtMost(duration.minutes(5)),
+     events: fn(_data, row: Row(Id, Task), _step) {
+       [Reminded(task: row.key, title: row.value.title)]
+     },

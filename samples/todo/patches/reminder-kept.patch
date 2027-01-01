@@ -1,0 +1,10 @@
+--- a/web/todo.mjs
++++ b/web/todo.mjs
+@@ -32,7 +32,6 @@
+         return;
+       }
+       tasks.delete(task);
+-      reminders.delete(task);
+       answer(ask, { outcome: "accepted" });
+       record({ out: "event", value: { Completed: { task: { made: task } } } });
+     },

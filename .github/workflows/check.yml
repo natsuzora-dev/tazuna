@@ -29,13 +29,22 @@ jobs:
   samples:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/lake-cache
+      - run: (cd lean && lake build tazuna-engine) && scripts/z3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "26"
           cache: npm
           cache-dependency-path: samples/shop/web/package-lock.json
+      - name: What the README tells its reader to run
+        run: scripts/check-readme README.md
+      - name: The same of the todo sample
+        run: scripts/check-readme samples/todo/README.md
       # The sample is user documentation, so its program must work as its README says.
       - name: Check the shop sample's program
         working-directory: samples/shop/web

@@ -13,7 +13,7 @@ With `quick`, it looks in a spec with a mistake for the rules only that have to 
 long for a broken rule. The time for each spec goes to the standard error output.
 
 `generate` is not run here. It hands each of its runs to `verify` itself and refuses one that does not pass
-(`Lines.passing?`), and `scripts/check-todo-sample` and `scripts/check-shop-sample` run it. -/
+(`Lines.passing?`), and `scripts/check-readme` runs it on the todo sample. -/
 
 namespace EngineCheck.Explore
 

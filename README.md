@@ -35,8 +35,8 @@ You need Gleam 1.19.2 or later and Erlang/OTP 28 or later.
 Every release covers five platforms, on each of which its engine and z3 gave the same answers as on Linux x64: macOS arm64 and x64 (macOS 13.3 or later), Linux x64 (glibc 2.27 or later), Linux arm64 (glibc 2.38 or later), and Windows x64.
 <!-- scripts/toolchain: end -->
 
-<!-- scripts/check-get-started runs the blocks between these comments in CI and compares the json blocks with what they print. -->
-<!-- get-started -->
+<!-- scripts/check-readme runs what stands between these comments, and compares each json block with what was printed. -->
+<!-- run -->
 
 A spec lives in a Gleam project that depends on tazuna:
 
@@ -46,125 +46,119 @@ cd my_spec
 gleam add tazuna
 ```
 
-The first spec is a counter to which a user adds positive amounts, so it is never negative.
+The first spec counts free seats.
 Replace `src/my_spec.gleam` with this:
 
 ```gleam
-//// A counter that users raise by a positive amount.
+//// Counts the free seats of a room with two. Each visitor takes one.
 
 import tazuna
 
 pub type Data {
-  Data(count: Int)
+  Data(free: Int)
 }
 
 pub type Event {
-  Added(amount: Int)
+  Taken
 }
 
-pub type Caller {
-  User
+pub type Refusal {
+  SoldOut
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
+  tazuna.spec(services: [seats()], externals: [])
 }
 
-pub fn model() -> tazuna.Model {
-  tazuna.model([
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(max_items: 1, except: []),
-      values: [],
-    ),
-  ])
+pub fn small() -> tazuna.Model {
+  tazuna.model(at_most: 1, except: [], values: [])
 }
 
-fn counter() -> tazuna.Service(Data) {
+fn seats() -> tazuna.Service {
   tazuna.service(
-    name: "counter",
-    initial: Data(count: 0),
-    apply: fn(ctx: tazuna.ApplyContext(Data), event) {
+    "seats",
+    start: Data(free: 2),
+    apply: fn(data: Data, event: Event) {
       case event {
-        Added(amount) -> Data(count: ctx.data.count + amount)
+        Taken -> Data(free: data.free - 1)
       }
     },
-    declarations: [tazuna.declare_command(add())],
-    subscriptions: [],
-    machines: [],
-    reactions: [],
-    invariants: [
-      tazuna.rule("the_count_is_never_negative", fn(data: Data) {
-        data.count >= 0
-      }),
-    ],
+    inputs: [take()],
+    outputs: [],
+    always: [free_is_never_negative()],
     deadlines: [],
-    cascade_limit: 1,
+    own_deadlines: [],
   )
 }
 
-fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
-  tazuna.command(
-    callers: tazuna.outside(User, []),
-    validates: [
-      tazuna.rule("the_amount_is_positive", fn(amount) { amount > 0 }),
-    ],
-    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
-      Ok([Added(ctx.payload)])
+fn take() -> tazuna.Input(Data, Event) {
+  tazuna.on_command(
+    allows: fn(_ask: tazuna.Ask(Nil, Nil)) { True },
+    requires: [],
+    events: fn(data: Data, _ask, _step) {
+      case data.free >= 0 {
+        True -> Ok([Taken])
+        False -> Error(SoldOut)
+      }
     },
     ensures: [],
   )
 }
+
+fn free_is_never_negative() -> tazuna.Rule(
+  fn(Data, tazuna.OwnPast(Event)) -> Bool,
+) {
+  tazuna.rule(fn(data: Data, _past) { data.free >= 0 })
+}
 ```
 
-`spec()` returns what the service means: its data is a count, which the event `Added` changes.
-A `User` sends the command `add`, named by the function that defines it, and the invariant is the promise.
-`model()` says how far `prove` and `explore` look, here at most one item in a collection.
-The empty lists are parts of a service that this counter does not have, such as machines, which hold timers, and reactions.
+`Data` is what the service keeps, and `apply` says how an event changes it.
+A visitor asks with the command `take`, which gives an event or refuses.
+`always` holds what must be true after each step: the count is never negative.
 
-`check` reads the spec and refuses one that breaks a rule of the language.
-It prints one line for each service it accepts:
+`check` says whether the spec can be read:
 
 ```sh
 gleam run -m tazuna -- check my_spec
 ```
 
 ```json
-{"kind":"Check.passed","service":"counter"}
+{"kind":"Check.passed","root":"my_spec","services":["seats"],"externals":[],"models":["small"]}
 ```
 
 Your first command fetches tazuna's engine and z3 for your platform from the GitHub release of this version.
 [The command reference](docs/commands.md#each-run-checks-the-engine-and-z3) says how tazuna makes sure that it runs exactly those files.
 
-Now prove the invariant, with `--model model` to select the model that `model()` returns.
+`explore` looks for a run that breaks a rule, and finds one:
 
+<!-- exits 1 -->
 ```sh
-gleam run -m tazuna -- prove my_spec --model model
+gleam run -m tazuna -- explore my_spec --model small
 ```
-
-`prove` prints one line for each target.
-A target is a property, such as an invariant, or an output kind.
-An output kind is one kind of thing that the service can answer or send, such as `add` accepted, the event `Added` or a request to a mailer.
-The invariant's line:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant.the_count_is_never_negative","kind":"Target.holds","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"rule":"the_count_is_never_negative","tag":"invariant"}}
+{"kind":"Rule.violated","rule":"seats.always.free_is_never_negative","trace":"examples/generated/seats.always.free_is_never_negative.jsonl","lastStep":{"state":{"now":0,"data":{"Data":{"free":0}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Taken":{}}},{"id":"event2","at":0,"value":{"Taken":{}}}]},"input":{"in":"command","name":"take","id":"ask3","caller":null,"payload":null},"outputs":[{"out":"event","value":{"Taken":{}}}],"dataAfter":{"Data":{"free":-1}}}}
 ```
 
-`Target.holds` says that no run within the model's bounds breaks the invariant.
-`assumes` lists what this verdict rests on: ids that the service makes are used only after a line has shown them.
+No seat is free (`state`), a visitor takes one, and then -1 are free (`dataAfter`).
+`take` must ask for more than 0 free seats:
 
-`prove` shows the invariant by two facts:
+```diff
+-      case data.free >= 0 {
++      case data.free > 0 {
+```
 
-- The starting data keeps it, or `check` would have refused the spec.
-- Every kind of step keeps it, from any state that keeps it. Here the kinds of step are a request for `add` and a clock line, which moves time on.
+`prove` shows that the rule holds now, however many visitors come:
 
-So no number of steps can break it.
+```sh
+gleam run -m tazuna -- prove my_spec
+```
 
-The other lines are about output kinds, such as `counter/outputs/command.add/accepted`.
-They read `Target.notFound`, since `prove` looks for no run, but `explore` writes one for each kind it reaches.
+```json
+{"kind":"Rule.holds","rule":"seats.always.free_is_never_negative"}
+```
 
-<!-- /get-started -->
+<!-- /run -->
 
 ## Which command to run
 

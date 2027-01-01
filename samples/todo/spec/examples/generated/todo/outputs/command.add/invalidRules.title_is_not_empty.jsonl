@@ -1,3 +1,0 @@
-{"format":1,"service":"todo"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":""}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["title_is_not_empty"],"to":"1"}

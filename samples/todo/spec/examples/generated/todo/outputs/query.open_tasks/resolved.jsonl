@@ -1,3 +1,0 @@
-{"format":1,"service":"todo"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"open_tasks","payload":null}
-{"out":"response","outcome":"resolved","result":0,"to":"1"}

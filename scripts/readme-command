@@ -1,8 +1,0 @@
-#!/bin/sh
-# Prints the one command of a README's sh blocks that <pattern> matches whole, a basic regular expression, and fails
-# where none does or more than one.
-# Usage: scripts/readme-command <README> <pattern>
-set -eu
-lines=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$1" | sed 's/^ *//' | grep -x "$2" || true)
-[ "$(printf '%s\n' "$lines" | grep -c .)" = 1 ] || { echo "$1 runs no single command $2" >&2; exit 1; }
-echo "$lines"

@@ -1,0 +1,11 @@
+--- a/src/todo_spec.gleam
++++ b/src/todo_spec.gleam
+@@ -59,7 +59,7 @@
+     apply: apply,
+     inputs: [add(), complete(), remind()],
+     outputs: [send_mail()],
+-    always: [no_title_is_empty(), a_task_waits_until_completed_or_reminded()],
++    always: [no_title_is_empty()],
+     deadlines: [],
+     own_deadlines: [a_task_is_completed_or_reminded_in_time()],
+   )

@@ -1,0 +1,81 @@
+#!/bin/sh
+# Does what a README tells its reader to do, in a new directory, and fails where that does not go as the README says.
+# A sample's README starts from a copy of the sample. Of the text between `<!-- run -->` and `<!-- /run -->`:
+#   a sh block      is run. Each line exits 0, or n where `<!-- exits n -->` stands before the block
+#   a json block    has only lines that the sh block before it printed; `...` stands for a part left out
+#   a gleam block   becomes src/my_spec.gleam
+#   a diff block    replaces lines in src/my_spec.gleam, each `-` line by the `+` line after it
+# tazuna is this tree's gleam/, or the given version from Hex.
+# Usage: scripts/check-readme <README.md> [<version>], with TAZUNA_ENGINE set to a built engine unless one is fetched
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+readme=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+export README_TAZUNA="${2-}" README_ROOT="$root"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/start"
+cat >"$work/run.sh" <<'E1'
+add_tazuna() {
+  if [ -n "$README_TAZUNA" ]; then gleam add "tazuna@$README_TAZUNA"; return; fi
+  # gleam add takes no path.
+  awk -v path="$README_ROOT/gleam" '{ print } $0 == "[dependencies]" { print "tazuna = { path = \"" path "\" }" }' \
+    gleam.toml >gleam.toml.new
+  mv gleam.toml.new gleam.toml
+}
+expect() {
+  [ "$1" = "$2" ] && return
+  cat "$work/out" "$work/err"
+  echo "$readme: \`$3\` exits $2, not $1"
+  exit 1
+}
+quoted() {
+  pattern=$(printf '%s\n' "$1" | sed 's/[][\.*^$]/\\&/g; s/\\\.\\\.\\\./.*/g')
+  grep -qx -e "$pattern" "$work/out" && return
+  cat "$work/out"
+  echo "$readme quotes a line that \`$2\` does not print:"
+  printf '%s\n' "$1"
+  exit 1
+}
+replace() {
+  grep -qxF -e "$1" src/my_spec.gleam || { echo "$readme replaces a line that its spec does not have: $1"; exit 1; }
+  FROM=$1 TO=$2 awk '$0 == ENVIRON["FROM"] { print ENVIRON["TO"]; next } { print }' src/my_spec.gleam >my_spec.new
+  mv my_spec.new src/my_spec.gleam
+}
+E1
+if [ -f "$(dirname "$readme")/gleam.toml" ]; then
+  # Without what is ignored: what an earlier run left is not there for a new reader.
+  (cd "$(dirname "$readme")" && git ls-files --cached --others --exclude-standard | tar -cf - -T -) |
+    tar -xf - -C "$work/start"
+  (cd "$work/start" && sed '/^tazuna = /d' gleam.toml >gleam.toml.new && mv gleam.toml.new gleam.toml)
+  # It locks tazuna at a path that is not there, seen from the copy.
+  rm "$work/start/manifest.toml"
+  echo add_tazuna >>"$work/run.sh"
+fi
+awk -v q="'" '
+  function word(s) { gsub(q, q "\\" q q, s); return q s q }
+  /^<!-- run -->$/ { on = 1; runs++; next }
+  /^<!-- \/run -->$/ { on = 0 }
+  !on { next }
+  /^<!-- exits [0-9] -->$/ { code = $3; next }
+  /^ *```sh$/ { block = "sh"; print ": >\"$work/out\""; next }
+  /^ *```(json|diff)$/ { block = substr($1, 4); next }
+  /^ *```gleam$/ { block = "gleam"; print "cat >src/my_spec.gleam <<" q "END_OF_SPEC" q; next }
+  /^ *```/ { if (block == "gleam") print "END_OF_SPEC"; if (block == "sh") code = 0; block = ""; next }
+  block == "gleam" { print; next }
+  block == "diff" && /^-/ { from = substr($0, 2); next }
+  block == "diff" && /^\+/ { print "replace " word(from) " " word(substr($0, 2)); next }
+  { sub(/^ */, "") }
+  block == "sh" && $0 != "" {
+    last = $0
+    print "code=0"
+    print "{ " ($0 == "gleam add tazuna" ? "add_tazuna" : $0)
+    print "} >>\"$work/out\" 2>\"$work/err\" || code=$?"
+    print "expect " code + 0 " $code " word($0)
+    lines++
+  }
+  block == "json" && $0 != "" { print "quoted " word($0) " " word(last); lines++ }
+  END { if (on || !runs || !lines) print "echo \"$readme has no text between <!-- run --> and <!-- /run -->\"; exit 1" }
+' "$readme" >>"$work/run.sh"
+cd "$work/start"
+export work readme
+sh -eu "$work/run.sh"

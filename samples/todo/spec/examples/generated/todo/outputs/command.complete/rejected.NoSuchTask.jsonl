@@ -1,3 +1,0 @@
-{"format":1,"service":"todo"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"complete","payload":"0"}
-{"out":"response","outcome":"rejected","rejection":{"NoSuchTask":{}},"to":"1"}
