@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/natsuzora-dev/tazuna/v0.10.0/docs/logo/logo.svg" alt="tazuna logo" width="128"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/natsuzora-dev/tazuna/v0.10.1/docs/logo/logo.svg" alt="tazuna logo" width="128"></p>
 
 # tazuna
 
@@ -24,7 +24,7 @@ Your program can be in any language that can write a trace.
 gleam add tazuna
 ```
 
-The [README](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/README.md) writes a first spec and checks it.
+The [README](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/README.md) writes a first spec and checks it.
 The first command fetches tazuna's engine, which does the checks, and z3 for your platform from the GitHub release of this version.
 
 ## Use it with a coding agent
@@ -34,10 +34,10 @@ Copy it to your agent's skills directory.
 
 ## Where to read on
 
-- [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/samples/todo/README.md): one small spec, step by step.
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/docs/concepts.md): read it before your own spec.
+- [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/samples/todo/README.md): one small spec, step by step.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/concepts.md): read it before your own spec.
 - [HexDocs](https://hexdocs.pm/tazuna/tazuna.html): what each function takes.
-- [Shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/samples/shop/README.md): several services.
-- [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/docs/commands.md): flags, files and exit codes.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/docs/traces.md): what your program must record.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/docs/guarantees.md): what each verdict claims.
+- [Shop sample](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/samples/shop/README.md): several services.
+- [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/commands.md): flags, files and exit codes.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/traces.md): what your program must record.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/guarantees.md): what each verdict claims.

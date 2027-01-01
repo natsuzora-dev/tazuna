@@ -47,7 +47,7 @@ You need what the [todo sample](../todo/README.md#before-you-start) needs.
 The sample is in the same repository:
 
 ```sh
-git clone --branch v0.10.0 https://github.com/natsuzora-dev/tazuna.git
+git clone --branch v0.10.1 https://github.com/natsuzora-dev/tazuna.git
 cd tazuna/samples/shop
 ```
 
