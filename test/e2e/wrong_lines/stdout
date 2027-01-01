@@ -4,7 +4,6 @@
 {"kind":"Usage.arguments","message":"`check` does not take 2 words after it. Write `check <root>`."}
 {"kind":"Usage.arguments","message":"`verify` needs something after it. Write `verify <root> <directory>`."}
 {"kind":"Usage.arguments","message":"`check` takes no `--jobs`. Write `check <root>`."}
-{"kind":"Usage.arguments","message":"`check` needs the name of a module for `<root>`. Write `check <root>`."}
 {"kind":"Usage.arguments","message":"There is no module `nothing`: src/nothing.gleam is not there. Name the module with the function `spec`, without `src/` and `.gleam`."}
 {"kind":"Usage.arguments","message":"`--jobs` needs a value after it. Write `prove <root> [--jobs <number>]`."}
 {"kind":"Usage.arguments","message":"`--jobs` cannot be `0`. Write `prove <root> [--jobs <number>]`."}

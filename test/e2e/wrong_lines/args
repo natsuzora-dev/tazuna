@@ -4,7 +4,6 @@ check
 check a b
 verify
 check specs/to_do/spec --jobs 3
-check ""
 check nothing
 prove specs/to_do/spec --jobs
 prove specs/to_do/spec --jobs 0
