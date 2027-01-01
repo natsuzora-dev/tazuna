@@ -2,7 +2,7 @@
 # Fails (exit 1) when the engine retires more than 10% more or fewer instructions on a command of a bench spec than the
 # reference, so a commit that makes the engine slower fails even though wall time on a shared runner is too noisy to
 # show it. The counted run is the engine's own run of the command in the run directory test/bench/run left, whose run
-# through the launcher wrote the spec's program and kept each answer of z3. The files that run wrote are deleted, since
+# through the launcher kept each answer of z3. The files that run wrote are deleted, since
 # explore would take its runs from them. The counted run asks z3 nothing, so the count is the engine's work alone: for
 # prove, to make every question, where a part that is made twice instead of shared shows. It must print what that run
 # printed, so it is the same work. valgrind counts, as many CI runners have no counter of their own; it
@@ -20,14 +20,15 @@ reference=$here/$1/instructions.$command
 shift 4
 [ "$(uname -sm)" = "Linux x86_64" ] ||
   { echo "engine-instructions: $reference counts linux-x64's instructions, and this is $(uname -sm)"; exit 3; }
-program=$(find "$run/build/tazuna" -maxdepth 1 -name '*.json')
-[ -n "$program" ] || { echo "engine-instructions: $run holds no program, so test/bench/run did not run there"; exit 3; }
+[ -f "$run/$command.jsonl" ] || { echo "engine-instructions: test/bench/run did not run $command in $run"; exit 3; }
 cache=$run/build/tazuna/prove-cache
 answers() { find "$cache" -name '*.answer' 2>/dev/null | wc -l | tr -d ' '; }
 before=$(answers)
 rm -rf "$run/examples"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+program=$work/program.json
+(cd "$run" && "$here/../spec-program" "$engine" build/dev m "$program")
 
 code=0
 (cd "$run" && valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null \

@@ -21,4 +21,4 @@ erl -noshell -pa "$E2E_WORK"/.dev/erlang/*/ebin -eval "{ok, _} = file:script('ha
   -extra "$engine" specs/to_do/spec </dev/null >.handed 2>.err || ok=
 sort .handed | uniq -c >.kinds
 [ "$(wc -l <.handed)" -eq 800 ] && sort -u .handed | diff .checked - || { ok=; echo "^ 800 at once, and how many said what:"; cat .kinds .err; }
-[ -n "$ok" ] && [ -z "$(find build/tazuna -name '*.part')" ]
+[ -n "$ok" ] && [ -z "$(find build/tazuna -name '*.part' -o -name '*.json')" ]

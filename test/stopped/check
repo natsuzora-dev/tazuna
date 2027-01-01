@@ -54,11 +54,10 @@ stopped z3 KILL 3
 tail -1 "$work/out" | grep -q '^{"kind":"System.error","message":"z3 stopped' ||
   { echo "stopped: with z3 killed, the run said:"; cat "$work/out"; exit 1; }
 
-# The launcher writes the program, and the engine is run alone from there on.
+# The engine is run alone from there on.
 rm -rf build/tazuna
-erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra check specs/to_do/spec </dev/null >"$work/out" 2>&1 ||
-  { cat "$work/out"; exit 1; }
-program=$(ls "$PWD"/build/tazuna/*.json)
+program=$work/program.json
+"$here/../spec-program" "$TAZUNA_ENGINE" "$dev" specs/to_do/spec "$program"
 runs() { "$work/bin/engine" --program "$program" "$1" specs/to_do/spec --model small >/dev/null 2>&1; }
 sums() { find examples -name '*.jsonl' -exec cksum {} + | LC_ALL=C sort -k 3; }
 both() { runs explore; runs generate; }

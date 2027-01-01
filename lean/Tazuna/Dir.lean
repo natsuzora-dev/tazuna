@@ -60,8 +60,8 @@ def Digest.name (d : Digest) : String := String.ofList d.chars
 theorem Digest.name_length (d : Digest) : d.name.length = 32 := by simp [Digest.name, d.length]
 
 inductive BuildFile where
-  /-- the spec in the root module whose name has this digest, as the launcher wrote it -/
-  | program (root : Digest)
+  /-- the spec, as the launcher wrote it for one run, which alone uses this name -/
+  | program (run : Digest)
   | answer (z3 key : Digest)
 
 def programSuffix : String := ".json"

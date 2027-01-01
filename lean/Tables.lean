@@ -83,7 +83,7 @@ pub const other_path_limit = {Dir.limits.other}
 /// The longest name of a file, in bytes of UTF-8.
 pub const name_limit = {Dir.limits.name}
 
-/// How many hex digits of a digest name a file.
+/// How many hex digits name a program.
 pub const digest_length = {Dir.digestDigits}
 
 /// How many random hex digits name a file that is not whole yet.

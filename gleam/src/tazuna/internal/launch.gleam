@@ -12,7 +12,6 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/agreed.{type Line}
-import tazuna/internal/digest
 import tazuna/internal/dir
 import tazuna/internal/engine
 import tazuna/internal/project
@@ -56,7 +55,7 @@ fn on_spec(engine: String, args: List(String), root: String) -> Int {
           case guard(fn() { syntax.read(find, root) }) {
             Error(crash) -> crashed(crash)
             Ok(Error(findings)) -> print(list.map(findings, finding))
-            Ok(Ok(program)) -> hand_over(engine, args, root, program)
+            Ok(Ok(program)) -> hand_over(engine, args, program)
           }
         Ok(_) -> print([agreed.build_failed()])
       }
@@ -74,37 +73,31 @@ fn on_spec(engine: String, args: List(String), root: String) -> Int {
 }
 
 /// Public for the test that hands over many at once.
-pub fn hand_over(
-  engine: String,
-  args: List(String),
-  root: String,
-  program: String,
-) -> Int {
-  let names = program_file(root)
+pub fn hand_over(engine: String, args: List(String), program: String) -> Int {
+  let names = program_file()
   let bits = bit_array.from_string(program)
   case dir.write(dir.Build, names, bits, executable: False) {
     Error(message) -> print([agreed.system(message)])
-    Ok(Nil) ->
-      start(engine, [
-        agreed.program_flag,
-        dir.path(dir.Build, names),
-        agreed.watch_flag,
-        ..args
-      ])
+    Ok(Nil) -> {
+      let code =
+        start(engine, [
+          agreed.program_flag,
+          dir.path(dir.Build, names),
+          agreed.watch_flag,
+          ..args
+        ])
+      dir.remove(dir.Build, names)
+      code
+    }
   }
 }
 
-/// The names, below `Build`, of the program of the spec in this module: made
-/// of a digest, so they are of one length however long the module's name is.
-pub fn program_file(root: String) -> List(String) {
-  [
-    string.slice(
-      digest.sha256(bit_array.from_string(root)),
-      0,
-      agreed.digest_length,
-    )
-    <> agreed.program_suffix,
-  ]
+/// The names, below `Build`, of the program of this run alone. Under one name
+/// for every run, two at once took it from each other: on Windows a file that
+/// is being replaced is gone for a moment, and one that is being read is not
+/// replaced.
+pub fn program_file() -> List(String) {
+  [dir.own_name(agreed.digest_length) <> agreed.program_suffix]
 }
 
 fn finding(f: syntax.Finding) -> Line {

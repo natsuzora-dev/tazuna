@@ -21,11 +21,11 @@ def new (files : Option String) : BaseIO Store := return ⟨files, ← Std.Mutex
 
 private def place (z3 key : String) : Dir.Place := (Dir.BuildFile.answer (.of z3) (.of key)).place
 
+/-- What cannot be read is not known: on Windows, a file that another run is just leaving opens for nobody. -/
 def left (s : Store) (key : String) : IO (Option Kept) := do
   let some z3 := s.files | return none
-  let path := (place z3 key).path
-  unless ← path.pathExists do return none
-  return (String.fromUTF8? (← IO.FS.readBinFile path)).bind Kept.read
+  try return (String.fromUTF8? (← IO.FS.readBinFile (place z3 key).path)).bind Kept.read
+  catch _ => return none
 
 /-- Leaves it for the next run. Another run may read or write the same file, and Windows replaces no file that
 someone reads: then the answer that is there stays. -/

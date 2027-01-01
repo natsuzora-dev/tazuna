@@ -106,11 +106,17 @@ pub fn a_name_of_250_characters_is_written_test() {
   let assert Ok("x") = simplifile.read(dir.path(target, names))
 }
 
-pub fn the_program_name_is_as_long_for_any_root_test() {
-  let assert [short] = launch.program_file("m")
-  let assert [long] = launch.program_file(string.repeat("m", 240))
-  let assert True = string.length(short) == string.length(long)
-  let assert True = short != long
+pub fn two_runs_write_two_programs_test() {
+  let assert True = launch.program_file() != launch.program_file()
+}
+
+pub fn a_file_is_removed_but_not_through_a_link_test() {
+  let #(target, outside) = linked()
+  let assert Ok(Nil) = dir.write(target, ["a"], text("x"), executable: False)
+  dir.remove(target, ["a"])
+  let assert Ok(False) = simplifile.is_file(dir.path(target, ["a"]))
+  dir.remove(target, ["link", "kept"])
+  let assert [#(_, "kept")] = outside_files(outside)
 }
 
 /// What Erlang's own modules, outside of `erlang`, give the launcher that

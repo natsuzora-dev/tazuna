@@ -80,7 +80,7 @@ pub const other_path_limit = 4095
 /// The longest name of a file, in bytes of UTF-8.
 pub const name_limit = 255
 
-/// How many hex digits of a digest name a file.
+/// How many hex digits name a program.
 pub const digest_length = 32
 
 /// How many random hex digits name a file that is not whole yet.

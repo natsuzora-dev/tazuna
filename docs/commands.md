@@ -74,7 +74,8 @@ Both directories belong to tazuna, so put your own files elsewhere: they are del
 
 The user cache directory is `~/Library/Caches` on macOS and `%LOCALAPPDATA%` on Windows.
 Elsewhere it is `$XDG_CACHE_HOME`, or `~/.cache` where that is not set.
-`build/tazuna/` also holds the spec as the launcher, the part of tazuna that is written in Gleam, hands it to the engine.
+While a command runs, `build/tazuna/` also holds a `.json` file of its own with the spec, which the launcher, the part of tazuna that is written in Gleam, hands to the engine.
+A command that is killed may leave it there, and you may delete it.
 
 With the kept answers, `prove` asks z3 only what an edit changed.
 A new comment, a moved function or a new variable name changes no question.

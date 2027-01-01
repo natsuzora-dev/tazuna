@@ -3,6 +3,12 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.10.0/README.md#versions) says what a version may break.
 
+## [Unreleased]
+
+### Fixed
+
+- On Windows, one of several commands that ran at once in one project could end in `System.error` instead of its answer.
+
 ## [0.10.0] - 2027-01-01
 
 Services and externals now rest on each other's promises and deadlines.

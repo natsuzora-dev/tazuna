@@ -55,7 +55,7 @@ pub fn write(
   let part =
     path(
       target,
-      list.append(parent, [random_hex(agreed.claim_length) <> ".part"]),
+      list.append(parent, [own_name(agreed.claim_length) <> ".part"]),
     )
   {
     use _ <- result.try(
@@ -72,6 +72,19 @@ pub fn write(
     simplifile.rename(part, file) |> result.map_error(simplifile.describe_error)
   }
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
+}
+
+/// Deletes the file, where the system lets it: a file that stays does no harm.
+pub fn remove(target: WriteTarget, names: List(String)) -> Nil {
+  let _ =
+    guard(target, names)
+    |> result.map(fn(_) { simplifile.delete_file(path(target, names)) })
+  Nil
+}
+
+/// A name that no other run uses.
+pub fn own_name(digits: Int) -> String {
+  random_hex(digits)
 }
 
 fn utf8_bytes(s: String) -> Int {

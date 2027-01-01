@@ -1,0 +1,12 @@
+#!/bin/sh
+# Keeps in <out> the program that the launcher hands to the engine for a spec of the package it is run in. The launcher
+# takes it away after the run, so an engine that is run alone needs this copy. Not on Windows, which runs no shell
+# script as a program.
+# Usage: test/spec-program <engine> <build/dev directory with the launcher> <root module> <out>
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf '#!/bin/sh\n[ "$1" != --program ] || cp "$2" "%s"\nexec "%s" "$@"\n' "$4" "$1" >"$work/engine"
+chmod +x "$work/engine"
+TAZUNA_ENGINE="$work/engine" erl -noshell -pa "$2"/erlang/*/ebin -eval 'tazuna:main()' -extra check "$3" \
+  </dev/null >"$work/out" 2>&1 || { cat "$work/out"; exit 1; }
