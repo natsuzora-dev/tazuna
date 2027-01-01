@@ -63,20 +63,20 @@
 
 | Field | What it says |
 | --- | --- |
-| `rule` | the name of the rule |
+| `rule` | the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. `can_keep.<deadline>`: the external can meet this deadline and keep its promises |
 
 ## `Rule.holdsIf`
 
 | Field | What it says |
 | --- | --- |
-| `rule` | the name of the rule |
+| `rule` | the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. `can_keep.<deadline>`: the external can meet this deadline and keep its promises |
 | `theseHold` | the names of the rules that it needs |
 
 ## `Rule.undecided`
 
 | Field | What it says |
 | --- | --- |
-| `rule` | the name of the rule |
+| `rule` | the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. `can_keep.<deadline>`: the external can meet this deadline and keep its promises |
 | `brokenFrom` | states in which every rule holds, and from which a step breaks this one. An id with `made` is one that this step makes. Any other is a text, also where the service made it before |
 | `brokenFrom.state` | all that the service has before the step |
 | `brokenFrom.state.now` | the time, in milliseconds as all times are |
@@ -120,7 +120,7 @@
 
 | Field | What it says |
 | --- | --- |
-| `rule` | the name of the rule |
+| `rule` | the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. `can_keep.<deadline>`: the external can meet this deadline and keep its promises |
 | `trace` | the file with the run |
 | `lastStep` | the step that breaks the rule |
 | `lastStep.state` | all that the service has before the step |
@@ -161,7 +161,7 @@
 | `model` | the name of the model |
 | `newRuns` | how many runs were tried, beside those of an earlier `explore` that still serve |
 | `steps` | how many steps they had in all |
-| `seen` | what happened in a run |
+| `seen` | what happened in a run. `met.<deadline>`: the time of this deadline came, and it was met |
 | `notSeen` | what happened in none |
 | `stoppedBy` | rules that a run broke; no run goes on after that, so more may be in `notSeen` than should be |
 

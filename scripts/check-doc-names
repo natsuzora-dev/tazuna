@@ -1,12 +1,40 @@
 #!/bin/sh
 # Fails where a Markdown file names what is not there: a file, a heading, another release than the last one in a link
 # to GitHub, or another version in its text than that, the Gleam floor or 0.6.1, the last TypeScript release. The
-# changelog's first entry with a version is the last release.
+# changelog's first entry with a version is the last release. In backticks: a command, a flag that its command does not
+# take, a kind of line or a group of them, a function of a module, or another name of several words that no other file
+# holds.
 # Usage: scripts/check-doc-names
 set -eu
 cd "$(dirname "$0")/.."
 docs=$(git ls-files '*.md')
+# The changelog names what a version took away.
+current=$(git ls-files '*.md' ':!gleam/CHANGELOG.md')
 bad=""
+
+called=$(grep -ohE '(tazuna -- |`)[a-z]+ (<[a-z]|--)[^`]*|tazuna -- [a-z][^`]*' $current | sed 's/^`//; s/^tazuna -- //' | sort -u)
+while read -r command words; do
+  usage=$(grep "^$command\( \|$\)" docs/tables/commands.md) || { bad="$bad
+command $command $words"; continue; }
+  for flag in $(printf '%s\n' "$words" | grep -oE -e '--[a-z-]+'); do
+    case $usage in *"$flag "*) ;; *) bad="$bad
+flag $command $flag" ;; esac
+  done
+done <<EOF
+$called
+EOF
+for name in $(grep -ohE '`(--[a-z-]+|[A-Za-z][A-Za-z0-9]*([._A-Z][A-Za-z0-9]+)+|[A-Z][a-z]+\.\*)(\(\))?`' $current | tr -d '`()' | sort -u); do
+  first=${name%%.*}
+  case $name in
+    *.\*) sought="| \`${name%\*}" ;;
+    --* | [A-Z]*.*) sought=$name ;;
+    *.*) sought=${name##*.}
+      [ -f "gleam/src/tazuna/$first.gleam" ] && ! grep -q "^pub fn $sought(" "gleam/src/tazuna/$first.gleam" && sought=$name ;;
+    *) sought=$name ;;
+  esac
+  git grep -qwF -e "$sought" -- ':!*.md' || grep -qF -e "$sought" docs/tables/*.md || bad="$bad
+name $name: $(grep -lF -e "\`$name" $current | paste -sd' ' -)"
+done
 
 # A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
 anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }
@@ -16,7 +44,9 @@ raw=https://raw.githubusercontent.com/${repo#https://github.com/}
 links=0
 for doc in $docs; do
   dir=$(dirname "$doc")
-  for link in $(grep -o '\]([^) ]*)' "$doc" | sed 's/^](//; s/)$//') $(grep -o 'src="[^"]*"' "$doc" | sed 's/^src="//; s/"$//'); do
+  # The links of a released changelog entry stay at a release's tag, where they keep what they name.
+  text=$(if [ "$doc" = gleam/CHANGELOG.md ]; then sed '/^## \[[0-9]/,$d' "$doc"; else cat "$doc"; fi)
+  for link in $(printf '%s\n' "$text" | grep -o -e '\]([^) ]*)' -e 'src="[^"]*"' | sed 's/^](//; s/)$//; s/^src="//; s/"$//'); do
     links=$((links + 1))
     case $link in
       "$repo"/blob/*/* | "$raw"/*/*)

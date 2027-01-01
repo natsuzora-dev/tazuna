@@ -1,8 +1,7 @@
 #!/bin/sh
 # Moves the package to another version in the release commit: gleam.toml, the engine's copy scripts/toolchain generate
-# writes from it, the links to the tag, and the changelog entry, dated today. The hook then proves no copy was missed.
-# A version in prose is left to the writer, since only they know whether the sentence speaks of the release or of
-# history; scripts/check-doc-names names each stale one.
+# writes from it, the links to the tag and the clones of it, and the changelog entry, dated today.
+# scripts/check-doc-names then fails on each old version that is left in the text.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."
@@ -19,11 +18,13 @@ scripts/toolchain generate --write
 for f in $(git ls-files '*/manifest.toml'); do
   in_place "$f" -e "s/^\(  { name = \"tazuna\", version = \"\)$o\"/\1$new\"/"
 done
-for f in $(git ls-files '*.md'); do
-  in_place "$f" -e "s|/v$o/|/v$new/|g"
+for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
+  in_place "$f" -e "s|/v$o/|/v$new/|g" -e "s/--branch v$o /--branch v$new /"
 done
 
 log=gleam/CHANGELOG.md
+# The links of an older entry stay at the release whose documents it speaks of.
+in_place "$log" -e "1,/^## \[$o\]/s|/v$o/|/v$new/|g"
 repo=$(sed -n 's|^\[[^]]*\]: \(https://.*/releases/tag/\)v.*|\1|p' "$log" | head -1)
 link="[$new]: ${repo}v$new"
 heading="## [$new] - $(date +%Y-%m-%d)"

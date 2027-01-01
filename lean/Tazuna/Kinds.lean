@@ -79,7 +79,9 @@ inductive Kind where
 def ruleName : Shape Parts := .of Parts.text .text
 def ruleNames : Shape (List Parts) := .list ruleName
 
-private def rule := field "rule" "the name of the rule" ruleName
+private def rule := field "rule" "the name of the rule. tazuna itself adds three. `late_by.<timer>`: no row is ever \
+  overdue by more than the timer may be late. `time_goes_on`: a timer that fires does not leave its row due at once again. \
+  `can_keep.<deadline>`: the external can meet this deadline and keep its promises" ruleName
 private def service := field "service" "the name of the service" .text
 private def model := field "model" "the name of the model" .text
 private def trace := field "trace" "the file that was read" .text
@@ -114,7 +116,7 @@ private def everyRun := "In every run in which the externals keep their promises
   come within their `late_by`,"
 
 private def believed := "That z3 is right where it finds no way to break a rule is believed, not proved. That tazuna reads a \
-  spec as Gleam runs it is tested, not proved."
+  spec as Gleam runs it is tested, not proved. `docs/guarantees.md` in tazuna's repository lists all that is trusted."
 
 private def read := "The code was looked at, and no theorem says that this is so."
 
@@ -241,7 +243,8 @@ def info : Kind → Info
         happens at its end was found by running it."
       fields := [service, model, field "newRuns" "how many runs were tried, beside those of an earlier `explore` that still serve" .count,
         field "steps" "how many steps they had in all" .count,
-        field "seen" "what happened in a run" ruleNames, field "notSeen" "what happened in none" ruleNames,
+        field "seen" "what happened in a run. `met.<deadline>`: the time of this deadline came, and it was met" ruleNames,
+        field "notSeen" "what happened in none" ruleNames,
         some? "stoppedBy" "rules that a run broke; no run goes on after that, so more may be in `notSeen` than should be" ruleName] }
   | .written => {
       name := "Generate.written", exit := .ok, about := .service

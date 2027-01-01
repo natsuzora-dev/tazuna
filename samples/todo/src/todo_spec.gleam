@@ -116,7 +116,7 @@ fn the_task_is_gone() -> Rule(fn(Change(Data), Ask(Caller, Id), Step) -> Bool) {
   })
 }
 
-/// The program looks for due reminders once a minute, so one may be that late.
+/// A reminder may be sent up to a minute late.
 fn remind() -> Input(Data, Event) {
   tazuna.on_timer(
     rows: fn(data: Data) { data.tasks },

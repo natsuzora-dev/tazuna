@@ -117,8 +117,8 @@ def ticked (s : String) : List String :=
 /-- Names that the texts may use and that are no kind, field or command: from the specs' language, a trace, what a field
 may hold, and the file system. -/
 def elsewhere : List String :=
-  ["late_by", "can_keep", "always", "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible", "made",
-   "examples/generated", "gleam build"]
+  ["late_by", "can_keep", "late_by.<timer>", "time_goes_on", "can_keep.<deadline>", "met.<deadline>", "always",
+   "values", "spec", "--model", "sent", "id", "true", "outputs", "notDue", "notPossible", "made", "examples/generated", "gleam build"]
 
 def unknownNames : Kind → List String
   | .refused .. => []

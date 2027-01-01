@@ -1,260 +1,158 @@
 # Commands
 
-This page says what each command does, what it takes, what it writes and how it ends.
-[Guarantees](guarantees.md) says what a verdict claims.
+This page is for whoever runs tazuna or sets it up in CI: the flags, the exit codes, the files, and what a stopped command leaves.
+[Guarantees](guarantees.md) says what a line claims.
 
-## The commands and their flags
+## Running a command
 
-Run every command in the Gleam project of the spec, as `gleam run -m tazuna -- <command> ...`.
-`<root>` is the name of the module that has `spec()`, which is `src/<root>.gleam`.
+Run each command in the Gleam project of your spec:
+
+```sh
+gleam run -m tazuna -- prove todo_spec
+```
+
+`todo_spec` is the `<root>`: the module with the function `spec`, without `src/` and `.gleam`.
+[The list of commands](tables/commands.md) shows what each one takes.
 
 | Command | What it does |
 | --- | --- |
-| `check <root>` | Checks that the spec and its models follow the rules of the language. |
-| `verify <root> <traces-dir>` | Compares every `.jsonl` file below the directory with the spec. |
-| `prove <root> --model <name> [--only <prefix>] [--jobs <n>]` | Shows which targets no run reaches. |
-| `explore <root> --model <name> [--only <prefix>] [--jobs <n>]` | Looks for runs that reach targets. |
-| `generate <root> --model <name> [--seed <n>]` | Writes long runs as test inputs. |
-| `explain [<kind>]` | Says what a kind of line means and what to do next. Without a kind, it says so for every kind. |
+| `check` | Says whether tazuna can read the spec and its models. |
+| `prove` | Looks for a proof of each rule. |
+| `explore` | Runs `prove`, then looks for runs, also runs that break a rule. |
+| `generate` | Writes 50 long runs of each service, as inputs for your tests. |
+| `verify` | Compares every `.jsonl` file below a directory with the spec. |
+| `explain` | Says what a kind of line means and what to do next. |
 
-Every command but `explain` first runs `gleam build` and `check`, and stops at a finding.
-`explore` runs `prove` first.
-`generate` runs only `check` before its own work.
+Each command but `explain` first runs `gleam build` and then `check`, and stops if either finds something.
 
-### `--model` picks the model
+Each line that tazuna prints is one JSON object with a `kind`, on the standard output.
+What `gleam build` says goes to the standard error output.
+[Every kind is listed](tables/kinds.md), and `explain <kind>` says the same about one.
 
-`--model <name>` names the function of the root module that returns the model.
-There is no default, even with one model.
-`check` takes no `--model`, because it checks every model of the root module.
-`verify` takes none, because the bounds do not concern it.
+## Flags
 
-### `--only` picks targets
+| Flag | Of | What it does |
+| --- | --- | --- |
+| `--model <name>` | `explore`, `generate` | Names the function of the root module that returns the model. It must be given. |
+| `--only <name>` | `explore` | Looks only at one rule, or one thing that can happen. The whole name, or its first parts up to a dot, such as `todo.always`. |
+| `--jobs <number>` | `prove`, `explore` | How many z3 run at once. Without it, 4. No line depends on it. |
+| `--seed <number>` | `generate` | Another number gives other runs. Without it, 1. |
 
-`--only <prefix>` judges only the targets whose `id` starts with the prefix.
-It changes nothing in their lines, but `turns` of `Explore.tried` counts only what was done for them.
-With `explore`, the files of other targets stay.
-Run once without it before you rely on the whole.
+A command with a flag given twice, or one that it does not take, ends in `Usage.arguments`.
 
-### `--jobs` and `--seed`
+## Exit codes
 
-`--jobs <n>` says how many questions go to z3 at once, and how many workers `explore` uses.
-The default is 4, and no verdict depends on it.
+A command ends with the code of its worst line.
 
-`--seed <n>` gives other runs for another number.
-The default is 1.
-
-A flag that a command does not take ends in `Usage.arguments`, which names it.
-A flag given twice ends in `Usage.arguments` too, which does not name it.
-
-## What prove does
-
-For each target, `prove` asks z3 one question for each group of steps.
-A group is the steps of one of these:
-
-- a command
-- a response to one kind of request
-- an event topic
-- a clock line
-- a timer of a machine
-
-Each question asks for a state in which every invariant holds, and an input whose step breaks the property or shows the output kind.
-
-`prove` first sends a short version of the question, with only the facts that speak of the values that the target reads.
-If z3 finds no counterexample there, there is none.
-If it finds one, `prove` checks it against the full question.
-When it does not fit, `prove` asks again with more facts, and at last sends the full question itself.
-This is why most questions are small.
-
-Every question has the same resource limit of 50,000,000, on every machine.
-A question that reaches it gets no answer, and a target that needs the answer is left `Target.undecided`.
-
-## What explore does
-
-`explore` looks for a run for each target that `prove` did not settle for runs of any length.
-It runs the spec from the start on inputs that it picks.
-
-It keeps a state that holds something that no kept state held at the same place.
-A place is a field of the data, of a machine's state or of a waiting request, such as the status of an order.
-What is new can be an order in a new phase, another number, text or date, a time at another distance from now, or one more item.
-It goes on from kept states for a few inputs at a time.
-Most often it picks states from the places that it went on from least, and it takes the kinds of input and the outcomes that it saw least.
-So it gets far without trying every run, which would take time that doubles again and again with length.
-
-### When explore stops
-
-For each service, `explore` stops once every target has a run.
-It also stops after 8,000 steps in a row that showed no output kind, broken property or late deadline for the first time.
-Such a step is one turn of a run, for which `explore` tries several inputs.
-It never stops by the clock.
-It makes each run that it found shorter, though not always the shortest.
-
-### Runs from the last time
-
-Before it looks, `explore` runs the files that the last run left in `examples/generated/`.
-A file stays as it is if it still shows its target, and every input and every state before the last step is within the bounds.
-So an edit elsewhere does not lose a run, and a repository that holds the directory has the same run in CI.
-A file that does not read, or no longer shows its target, counts as none.
-
-### Where inputs take their values
-
-Values come from the state, from the service's code and from the model's `values`.
-[`scope`](https://hexdocs.pm/tazuna/tazuna.html#scope) on HexDocs describes them.
-
-`explore` goes on from no state past the bounds.
-It also goes on from none with a number past 2^53 or a text above 10,000 characters, unless the service or the model writes one as large.
-Without this, a service that squares a number would make numbers without end.
-
-## What generate does
-
-`generate` writes 50 runs of each service, 40 inputs each.
-Each input is one that `explore` would try there.
-Each time, it takes the kind of input that came least after the one before, so many kinds come right after many others.
-
-A run takes only what is possible at that moment: a timer must be due, and a response needs a waiting request.
-So a pair that needs a rare state may be in no run.
-
-Its line tells what the runs hold:
-
-| Field | What it lists |
-| --- | --- |
-| `taken` | What the files hold. |
-| `left` | What was tried and stands in no run. |
-| `kindsNotTaken` | The kinds of input that no run has. |
-
-A pair in neither `taken` nor `left` never came up, and no line names it.
-
-## Exit codes and lines
-
-Each kind of line has one exit code, and a run exits with the code of its worst line.
-From worst to best, the order is `internal`, `cannotRun`, `failure`, `undecided`, `ok`.
-
-<!-- gen-dsl: exit codes -->
 | Code | Meaning |
 | --- | --- |
-| 0 | ok: every line is a success. |
-| 1 | failure: a line is a failure. |
-| 2 | undecided: a line is not settled and none is a failure. |
-| 3 | cannotRun: the command could not run as asked, or it had nothing to judge. The spec is not judged. |
-| 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
-<!-- gen-dsl: end -->
+| 0 | Every line is fine. |
+| 2 | Something is not settled, and nothing failed. |
+| 1 | Something failed, such as a broken rule or a trace that differs. |
+| 3 | The command could not run as asked. |
+| 4 | tazuna has a bug. Please report it. |
 
-A line is about one thing, its `unit`, which `explain <kind>` gives.
-Lines about one kind of thing have the same fields that name it.
+The table goes from best to worst.
+In CI, take each code but 0 as a failed step, or let 2 pass if you accept rules that are not settled.
 
-<!-- gen-dsl: line units -->
-| `unit` | A line is about | Kinds |
+## The files that `explore` and `generate` write
+
+| Directory | Who writes it | What the command does with it |
 | --- | --- | --- |
-| `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `System.error`, `Build.failed` |
-| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Restricted.typeAlias`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.nameNotLiteral`, `Illegal.notFunctionBody`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notPlain`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.pastBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateBound`, `Illegal.boundField` |
-| `service` | one service, `service` | `Check.passed`, `Explore.tried`, `Generate.written` |
-| `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
-| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.malformed`, `Verify.undecided` |
-| `kind` | one kind of line, `explained` | `Explain.kind` |
-<!-- gen-dsl: end -->
+| `examples/generated/` | `explore` | Replaces everything in it. With `--only`, it writes or deletes only the files of what it looks at. |
+| `examples/generated_runs/` | `generate` | Replaces everything in it. |
 
-## What decides a line, and what does not
+Both directories belong to tazuna, so put your own files elsewhere: they are deleted there.
 
-| Command | What its lines depend on |
-| --- | --- |
-| `prove` | The spec, the model, the engine and the version of z3. |
-| `explore` | The same, and the files in `examples/generated/`. |
-| `generate` | The spec, the model, `--seed` and the engine. It starts no z3. |
+## What is kept between runs
 
-For lines of `explore` that depend on nothing earlier, delete `examples/generated/` first.
-
-No verdict depends on `--jobs`, on how fast the machine is, or on the cache.
-Whether a run gives verdicts at all can depend on them: a question that takes z3 ten minutes ends the run in `System.error`, and that depends on the machine and `--jobs`.
-A line about a service depends on that service, the externals it calls and its scope, not on other services.
-It names a type with its module, so moving a type can change a line.
-
-### No flag limits the time
-
-If a flag limited the time, which targets end in time would depend on the machine.
-When a question runs into the ten minutes, fewer `--jobs` or smaller bounds help.
-
-`generate` has no limit of time either.
-A spec whose numbers grow very large with each input can keep it busy for long.
-
-## Each run checks the engine and z3
-
-The first run fetches the engine and z3 for your platform from the GitHub release of the package's version, into the user cache directory.
-The engine runs only the z3 beside it.
-These checks follow:
-
-| What is checked | By whom | When | Against what |
-| --- | --- | --- | --- |
-| The engine's SHA-256 | The launcher | Every run | The value in the package. |
-| The version that the engine prints | The launcher | Every run | The package's version. |
-| z3's SHA-256 | The engine | Every `prove` and `explore` | The official build of the Z3 release that the engine was checked with, one for each platform. |
-
-If a fetch or a check fails, or z3 is missing, the run ends in `System.error` and judges nothing.
-
-`TAZUNA_ENGINE` set to a path makes the launcher run that engine and skip the check of its SHA-256.
-The launcher and the engine must belong to one release, because the engine reads only what the launcher of that release wrote for that run.
-
-## tazuna writes only its write targets
-
-tazuna makes, changes and deletes files only in these four places:
-
-| Place | Who writes there | What happens |
+| What | Where | May you delete it? |
 | --- | --- | --- |
-| `examples/generated/` of the project | `explore` | Without `--only`, it replaces everything there, your own files too. It removes a symbolic link there, but not what the link points to. With `--only`, it writes or deletes only the file of each target that it judges, and stops with `System.error` at a symbolic link. |
-| `examples/generated_runs/` | `generate` | It replaces everything there, your own files too. It removes a symbolic link there, but not what the link points to. |
-| `build/tazuna/` | A run | It holds what the launcher hands to the engine, the answers of z3 in `prove-cache/`, each script for z3 in `scripts/`, deleted once answered, and new files for `examples/` in `staged/` until they are complete. |
-| `tazuna/` in the user cache directory | A run | It holds the engine and z3 that were fetched, in `<version>/<platform>/`. |
+| The answers of z3 | `build/tazuna/prove-cache/` in the project | Yes. The next `prove` asks again. |
+| The runs that `explore` found | `examples/generated/` | Yes. The next `explore` searches from nothing, and may not find a run that it had. |
+| The engine and z3 | `tazuna/<version>/<platform>/` in the user cache directory | Yes. The next command fetches them again. |
 
 The user cache directory is `~/Library/Caches` on macOS and `%LOCALAPPDATA%` on Windows.
-Elsewhere it is `$XDG_CACHE_HOME`, or `~/.cache` where that is unset or empty.
+Elsewhere it is `$XDG_CACHE_HOME`, or `~/.cache` where that is not set.
+`build/tazuna/` also holds the spec as the launcher, the part of tazuna that is written in Gleam, hands it to the engine.
 
-Of the programs that tazuna starts, `gleam build` writes `build/` as always, and z3 writes no file.
+With the kept answers, `prove` asks z3 only what an edit changed.
+A new comment, a moved function or a new variable name changes no question.
+An answer that another version of tazuna kept is not used.
 
-### The cache of z3's answers
+`explore` first tries the run that it kept for each thing, and keeps it if it still shows the same.
+If you commit `examples/generated/`, your CI starts from the same runs as you.
 
-The cache keeps z3's answer to each script under the SHA-256 of the script, apart for each build of z3.
-So after an edit, `prove` asks z3 only the scripts that changed.
-Moving code or editing a comment changes none.
+## What the lines depend on
 
-An answer `unknown` is kept only where z3 stopped at its resource limit, or at a theory that it does not decide completely.
-An unreadable file counts as missing.
-You may keep the cache over releases, and delete it at any time.
-
-### What a stopped run leaves
-
-`explore` and `generate` change the directories in `examples/` only when every run is made.
-`generate`, and `explore` without `--only`, write to `build/tazuna/staged/` and then rename the directory into place.
-So a run that is stopped, even killed, leaves the old directory or the complete new one.
-In the moment between two renames there may be none, and the old files are then in `staged/`.
-What is left in `staged/` stays until you delete it or run `gleam clean`.
-`explore --only` writes each file whole, one target after another.
-
-In these cases files are written in place, and a run killed at that moment can leave only some of them:
-
-- The directory is a symbolic link or a mount.
-- `build/` is on another file system than `examples/`.
-- On Windows, another program has the directory or a file in it open, or the path in `staged/` is too long.
-
-### Stopping a run
-
-These end the launcher, the engine and every z3: Ctrl-C twice, a closed terminal, or a SIGTERM to Erlang.
-`gleam run` itself ignores a SIGTERM sent to it alone.
-After Ctrl-C twice the exit code is 0, as Erlang and Gleam set it.
-So read a run without its lines as no result.
-
-If only the engine is killed, the launcher ends the rest and prints `Internal.error`.
-On Windows, or if the launcher is killed too, a z3 may go on for up to eleven minutes.
-
-### Links and paths
-
-If one of the four places is itself a symbolic link, tazuna follows it, as `gleam build` does for `build/`, because you made the link.
-Below the four places it follows no link, and stops with `System.error` where it would have to.
-
-A file name made from the spec's names may have at most 255 bytes of UTF-8.
-A whole path may have at most this length:
-
-| System | Most |
+| Command | Its lines depend on |
 | --- | --- |
-| Windows | 259 UTF-16 units |
-| macOS | 1,023 bytes |
-| Elsewhere | 4,095 bytes |
+| `check` | The spec. |
+| `prove` | The spec and the engine with its z3. |
+| `explore` | The same, the model, and the files in `examples/generated/`. |
+| `generate` | The spec, the model, `--seed` and the engine. It starts no z3. |
+| `verify` | The spec, the traces and the engine. |
 
-A longer one ends in `System.error` before any directory is made.
+They do not depend on the machine, on `--jobs`, on the order of the parts of a spec, or on the kept answers.
+One thing can differ between machines: if z3 takes ten minutes for one question, the command ends in `System.error`.
+
+`prove`, `explore` and `generate` judge or run one service at a time.
+They do not run the code of the other services: they take from them only their topics, promises and deadlines.
+So a change to the code of one service leaves the runs of the others as they were.
+The line about a rule may still change, when it rests on a promise of another service that is no longer proved.
+
+## How long a command takes
+
+No flag limits the time, since what ends in time would then depend on the machine.
+z3 has a limit on each question that counts its work, not its time.
+`explore` stops when it has a run of each thing it looks for, or after a long stretch that found nothing more.
+
+## What a stopped command leaves
+
+| Command | What is left |
+| --- | --- |
+| `prove` | The answers that z3 gave so far are kept, so the next run does not ask them again. |
+| `explore`, `generate` | Each of the two directories is as it was before, or complete and new. In the short moment between two renames it may be missing, and the old files are then in `build/tazuna/staged/`. |
+
+`explore --only` writes each file whole, one after the other.
+Files are written in place, and a command that is killed can leave only some of them, when:
+
+- the directory is a symbolic link or a mount,
+- `build/` is on another file system than `examples/`,
+- on Windows, another program holds the directory or a file in it open, or the path in `staged/` is too long.
+
+To stop a run in a terminal, press Ctrl-C twice: after the first, Erlang shows a menu.
+The engine and z3 stop with it.
+The exit code is then 0, so take a command that printed no lines as no result.
+A script must send its signal to the whole process group: a SIGTERM sent to `gleam` alone does not stop the command.
+
+If the engine is killed, the command ends in `Internal.error`.
+If z3 is killed, it ends in `System.error`.
+
+## How the engine and z3 are checked
+
+The first command fetches the engine and z3 for your platform from the GitHub release of the package's version.
+The engine runs only the z3 that stands beside it.
+
+| What is checked | Who checks | When | Against what |
+| --- | --- | --- | --- |
+| The engine's SHA-256 | the launcher | every command | the value in the package |
+| The version that the engine prints | the launcher | every command | the package's version |
+| z3's SHA-256 | the engine | every time it starts z3 | the official build of the same z3 version |
+
+If a fetch or a check fails, the command ends in `System.error`, and its `message` says what to do.
+
+`TAZUNA_ENGINE=<path>` runs that engine, with the z3 beside it, and fetches nothing.
+Its SHA-256 is not checked, but its version must be the package's.
+
+## Where tazuna writes
+
+tazuna creates, changes and deletes files only in `examples/generated/`, `examples/generated_runs/`, `build/tazuna/` and its directory in the user cache.
+`gleam build` writes `build/` as it always does.
+
+If one of these four is itself a symbolic link, tazuna follows it.
+Below them it follows no link.
+
+A file name made from names of your spec may have at most 255 bytes of UTF-8.
+A whole path may have at most 259 UTF-16 units on Windows, 1,023 bytes on macOS and 4,095 bytes elsewhere.
+A longer one ends the command in `System.error`.

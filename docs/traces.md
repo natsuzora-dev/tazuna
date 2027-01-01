@@ -1,232 +1,161 @@
 # Traces
 
-A trace is a run of one service, written as JSON lines.
-Three sources write traces:
+This page is for whoever writes a recorder: the part of your program, or of its tests, that writes down what the program did.
+`verify` compares what it wrote with the spec.
+The spec language is on the [concepts](concepts.md) page.
 
-- `explore` and `generate` write them as inputs for tests.
-- The recorder of the implementation writes what the implementation did.
-- You write them by hand, as examples of what a service must do.
+## A trace
 
-`verify` compares each trace with the spec.
+A trace is one run of one service, from its start, as a file of JSON lines.
+The first line names the service and the number of the format.
+Each later line is an input (`"in"`) or an output (`"out"`).
 
-## A trace is a header, then in and out lines
-
-This is a trace that `explore` wrote for the [todo tutorial](../samples/todo/README.md), `samples/todo/spec/examples/generated/todo/outputs/request.mailer.send.jsonl`:
+In this trace of the [todo sample](../samples/todo/README.md), a task is added, an hour goes by, the reminder is sent, and the task is completed:
 
 ```json
-{"format":1,"service":"todo"}
-{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"b"}
-{"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"b"}}}
-{"advance":3600001,"in":"clock"}
-{"in":"timer","key":{"fresh":"id1"},"machine":"reminder"}
-{"out":"event","value":{"Reminded":{"task":{"fresh":"id1"},"title":"b"}}}
-{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"subject":"b"}}}
+{"format":2,"service":"todo"}
+{"in":"command","name":"add","id":"a1","caller":{"User":{}},"payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"a1"}
+{"out":"event","value":{"Added":{"task":{"made":"t-7"},"title":"Buy milk","remind_at":3600000}}}
+{"in":"clock","advance":3600000}
+{"in":"timer","name":"remind","key":{"made":"t-7"}}
+{"out":"event","value":{"Reminded":{"task":{"made":"t-7"},"title":"Buy milk"}}}
+{"out":"message","topic":"mails","value":{"Mail":{"subject":"Buy milk"}}}
+{"in":"command","name":"complete","id":"a2","caller":{"User":{}},"payload":{"made":"t-7"}}
+{"out":"response","outcome":"accepted","to":"a2"}
+{"out":"event","value":{"Completed":{"task":{"made":"t-7"}}}}
 ```
 
-The first line is the header.
-It names the service, and `format` holds the number of the trace format, which is 1 for what this page describes.
-Another number gives `Verify.malformed` with the cause `otherFormat`, which names both numbers.
-The number changes only when a trace would be read differently.
-So a trace that an earlier release of the same number wrote or verified still verifies.
+[The list of lines](tables/trace.md) shows each kind of line and its keys.
+A line has exactly those keys.
 
-Each later line is an input (`in`) or an output (`out`).
-The inputs are requests, responses to the service's requests, events of subscribed topics, clock lines and timer lines.
+## What to write
 
-### Responses
+Write an `in` line, then let your program work, then write what it did as `out` lines, before the next `in` line.
+The `out` lines of one input may stand in any order.
+Each `id` that you give names one command, query or message, and no other.
 
-A response names in `to` the request that it answers.
-This line answers the mail request of the trace above:
+| What happens | `in` line | `out` lines after it |
+| --- | --- | --- |
+| A caller asks a command | `command`, with an `id` of your own | one `response`, then one `event` for each event and one `message` for each message sent |
+| A caller asks a query | `query` | one `response`: `resolved` with the result, or `invalid` |
+| Others send messages | `sent` | none: the service does not see them yet |
+| One of them reaches the service | `arrival` | its events and messages |
+| A timer fires | `timer`, with the name of its function and the key of the row | its events and messages |
+| Time goes by | `clock` | none |
 
-```text
-{"in":"response","ok":null,"to":"r1"}
-```
+`name` of a command or query is the name of its function in the spec.
+`topic` is the name of the topic.
 
-### Events
+Your program must say what it did in the terms of the spec, its events too, even if it stores no events itself.
+A command that is turned away has the outcome `invalid`, and one that is refused has `rejected` with the reason.
 
-An event input has the topic in `name`, the service or external that lists the topic in `declaredBy`, and the event in `value`.
-This one is from the [shop sample](../samples/shop/README.md):
+Write a `timer` line each time your program acts on a due row, also when nothing comes of it.
 
-```text
-{"declaredBy":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}
-```
+## How values are written
 
-`declaredBy` is always there, however many topics share a name.
-The same holds for `external` on every request to an external.
-
-A subscription's `wrap` turns the event into an event of the service.
-That event is on no line, since it follows from the spec and this line.
-The `out` lines after it are the rest of what the service did.
-
-### Time
-
-A trace starts at time 0.
-A clock line moves time on by `advance`, in milliseconds.
-No other line moves time or holds a time.
-A timer line fires the timer of the instance that `machine` and `key` name, at the time that the clock lines have brought.
-
-## Values
-
-| Value | How a line writes it |
+| In Gleam | In a trace |
 | --- | --- |
-| A custom type | An object with one key, the variant's name, which holds an object of exactly its fields. |
-| A variant without fields | The same, and its object is `{}`. |
-| Bool or String | Plain JSON. |
-| `Nil` | `null`. |
-| A tuple, a list or a bag | An array. |
-| A table | An array of `[key, value]` pairs. |
-| A duration | A number of milliseconds. |
-| An instant | A number of milliseconds, counted from the start of the trace. |
-| A field without a label | Its position is the key, as in `{"Some":{"0":3}}`. |
-| A date | Its day number. |
-| A number | An integer of any length. |
+| A variant of a custom type | `{"Added":{...}}`: its name, with its fields. Without fields, `{"User":{}}`. |
+| A field without a label | Its position is the key: `{"Some":{"0":3}}`. |
+| `Bool`, `String`, `Int` | Plain JSON. A number is whole. |
+| `Nil` | `null` |
+| A tuple, a list, a `Bag` | An array |
+| A table | An array of `[key, value]` pairs |
+| An instant | Milliseconds from the start of the trace |
+| A duration | Milliseconds |
+| A date | Days from 1970-01-01 |
 
-`Option` and `Result` inside a value are custom types like any other.
-A value with fields and one without look like this:
-
-```text
-{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}
-{"User":{}}
-```
-
-Day 0 is 1970-01-01, and earlier days are negative.
-It is the day at which JavaScript's `Date.now` starts, so a recorder writes a date and reads it back like this:
-
-```js
-const day = Date.UTC(y, m - 1, d) / 86_400_000;
-const date = new Date(day * 86_400_000);
-```
-
-Day 0 is fixed because a spec names days with `date.from_epoch_day`, and `tazuna/calendar` reads weekdays from them.
-Time 0 of a trace may be any instant of the recorder's clock, since no outcome depends on where time starts.
-A trace holds no calendar text.
-
-Numbers are read and written exactly, past 2^53 too.
-So a JavaScript recorder needs a JSON parser that keeps big integers.
-
-## The keys of each line
-
-The header has exactly the keys `format` and `service`.
-Every other line has exactly the keys of its kind:
-
-<!-- gen-dsl: line kinds -->
-| Kind | Other keys |
-| --- | --- |
-| `"in":"clock"` | `advance` |
-| `"in":"timer"` | `key`, `machine` |
-| `"in":"request"` | `caller`, `id`, `name`, `payload` |
-| `"in":"response"` | `ok`, `to` |
-| `"in":"response"` | `error`, `to` |
-| `"in":"event"` | `declaredBy`, `name`, `value` |
-| `"out":"response"`, `"outcome":"accepted"` | `to` |
-| `"out":"response"`, `"outcome":"resolved"` | `result`, `to` |
-| `"out":"response"`, `"outcome":"rejected"` | `rejection`, `to` |
-| `"out":"response"`, `"outcome":"invalid"`, `"cause":"callers"` | `to` |
-| `"out":"response"`, `"outcome":"invalid"`, `"cause":"rules"` | `rules`, `to` |
-| `"out":"event"` | `value` |
-| `"out":"request"` | `external`, `id`, `name`, `payload` |
-<!-- gen-dsl: end -->
-
-No object has a key twice.
-Any other key, a missing key or a value of another JSON type gives `Verify.malformed`.
-So do a negative `advance` and an empty line.
+Numbers can be large, and are read exactly.
+Make sure that your JSON library does not round them.
+A text may hold characters up to U+2FFFF.
 
 ## Ids
 
-An id from outside the service is a string, such as `"0"` for an order that another service made.
-An id that the service made is written as `{"fresh":"id1"}`.
-The key `fresh` is there so that nobody has to guess, because both kinds can have the same text, such as ticket `1` opened for user `1`.
+An id that this service made, with `new_id` in the spec, is written as `{"made":"t-7"}`, where `t-7` is the id that your program gave it.
+Any other id is a plain text, such as `"o1"` for an order that another service made.
 
-In the traces that tazuna writes, fresh ids are `id1`, `id2` and so on, and requests are `r1`, `r2` and so on, in the order in which they first appear.
-The implementation uses its own names, and `verify` matches them with the spec's.
+Use the ids that your program has.
+`verify` matches them with the ids of the spec, one to one.
+An id that the service made must show up in an event or a message of the service before any `in` line uses it.
 
-## How verify compares
+## Time
 
-The `out` lines from one `in` line to the next are the window of that input.
-`verify` gives each `in` line to the spec, and compares the window with the spec's `out` lines, in any order.
+A trace starts at time 0.
+Only a `clock` line moves time, by `advance` milliseconds.
+Write one before an `in` line when time has gone by since the last one.
+Any instant of your program's clock can be time 0.
 
-It matches each fresh id and request id of the spec with one name of the trace, one to one, from the first `out` line that has it.
-It compares an id from outside as text.
-An id such as `"?r1"` in a `Verify.differs` line is one that the spec made and that no line of the trace has matched yet.
+`verify` can tell that something is late only when `clock` lines pass its time.
+So let time go on at the end of a trace, as far as your latest deadline.
 
-Names can sometimes match in several ways, and then the trace passes if one way fits every window.
-Otherwise the line speaks of the way that got furthest, and at the same line a fault counts before a difference.
-`verify` tries at most 100,000 times for each trace, and past that it prints `Verify.undecided`.
+## Messages: late, twice, never
 
-Two kinds of line say that a trace is wrong:
+A `sent` line says that another service or an external sent messages.
+`by` is its name in the spec, and `ago` says how many milliseconds before this line it sent them.
+Messages that were sent together, in one step of the sender, stand in one line.
+Each message has an `id` that you give it, its `topic` and its `value`.
 
-- `Verify.malformed`: the trace alone shows the mistake. Such mistakes are a name that the service does not list, a fresh id or request id that no `out` line has shown yet, and a trace with no line after the header, which would compare nothing.
-- `Verify.differs`: only the spec shows the mistake. A window differs, or the state does not allow the `in` line, such as a response to a request that no longer waits, or a timer that is not due.
+An `arrival` line names one message by its `id`.
+For example, a library's mail service hears that a loan is overdue and sends a letter (made up):
 
-If a run breaks a property at a request, the file that `explore` writes ends with that request and no response, and `verify` prints `Verify.fault` for it.
+```json
+{"format":2,"service":"mail"}
+{"in":"sent","by":"lending","ago":0,"messages":[{"id":"n2","topic":"news","value":{"BookOverdue":{"loan":"L","book":"b","member":"m"}}}]}
+{"in":"arrival","of":"n2"}
+{"out":"message","topic":"letters","value":{"Letter":{"loan":"L","book":"b","member":"m"}}}
+{"out":"event","value":{"LetterNeeded":{"loan":"L","book":"b","member":"m"}}}
+{"in":"arrival","of":"n2"}
+```
 
-## What a recorder must keep
+- A message that comes late: write `clock` lines as time goes by, and `arrival` when it comes. Messages may arrive in any order.
+- A message that comes twice: write a second `arrival` with the same `id`. Here the service does nothing the second time.
+- A message that never comes: write no `arrival`. If the spec says that it comes within a time, `verify` reports it as late once `clock` lines pass that time.
 
-To start a recorder, write the header.
-Then do this for each input:
+If you do not know when a message was sent, write `"ago":null`.
+`verify` then cannot tell whether it came in time, and counts the time from the `sent` line.
+The line lists these in `delayNotKnown`.
 
-1. Write its `in` line, with your own ids.
-2. Move your clock, or call the code that takes the input.
-3. Write what came out.
+## Two services in one program
 
-The small version of a recorder is [the todo's `replay.mjs`](../samples/todo/web/replay.mjs), and the full one is [the shop's](../samples/shop/web/README.md).
+Each service has its own traces.
+What `lending` sends is a `message` line in the trace of `lending`, and a `sent` line with an `arrival` line in the trace of `mail`.
+An id that `lending` made is `{"made":...}` in its own trace, and a plain text in the trace of `mail`.
 
-A run in the spec asks four things of the implementation that no trace can show.
-Every `Verify.passed` and `Verify.differs` line lists them in `assumes`, with `checkedBy` `recorder`.
-No command can check them, so your recorder has to keep them.
+## What verify compares
 
-### `traceFaithful`
+For each `in` line, `verify` asks the spec what happens, and compares it with your `out` lines: the responses, the events and the messages.
+It stops at the first line of a file where they differ, or where a rule of the service is broken.
 
-The trace is true to what crossed the service's boundary.
-It has an `in` line for every input received, none left out, in the order received.
-Each line says in the spec's terms what was received or sent.
-If you leave out an input together with its outputs, or a line says something else than what happened, the trace can still pass.
+It does not compare:
 
-### `inputsOneAtATime`
+- The data that your program stores. Only what comes out of it counts.
+- Whether others keep their promises.
+- What happens after the last line.
 
-The implementation finishes an input before the next `in` line, so all the `out` lines of the input come before that line.
-If the implementation works concurrently, its recorder lets one input at a time into each service.
+Some rules ask about messages that the trace of one service may lack.
+`Verify.passed` lists these in `notJudged`, and the deadlines that it judged only for the messages in the trace in `judgedOnlyForLoggedMessages`.
 
-### `timeOnClockLines`
+## What your recorder must keep
 
-Time moves only on clock lines, and a timer fires only on its own timer line.
-The recorder writes how far its clock moved since the last clock line.
-Timers that are due at the same instant get a line each.
+A passing trace speaks of your program only if the trace is true.
+`verify` cannot check this.
 
-### `stateDurable`
+- Every input and every output is there, in the order in which it happened.
+- The service takes one input at a time: all the `out` lines of an input come before the next `in` line. If your program works on several at once, let your recorder take one at a time.
+- `clock` lines say how much time went by.
+- The run starts from the start state of the spec, and no data is lost on the way.
 
-The run starts in the spec's initial state, and the service keeps its state to the end.
-So there is no data from before the first line, and no restart.
-To specify a restart that loses state, write the loss as an event of an external that the spec declares.
+## Examples of recorders
 
-## Examples by hand
+[`replay.mjs` of the todo](../samples/todo/web/replay.mjs) is a small one.
+It gives the inputs of a trace to the program and writes what the program did.
+The [shop](../samples/shop/web/README.md) has one too.
 
-An example is a trace that shows what the service must do.
-Write it in a directory of `examples/`, such as `examples/handwritten/`, and give that directory to `verify`.
-Do not use `examples/generated/` or `examples/generated_runs/`, which belong to tazuna.
-Do not give `verify` the whole of `examples/`, because it reads every `.jsonl` file below the directory that you give it.
-The [todo tutorial](../samples/todo/README.md) shows an example.
+The inputs for such a test come from `explore`, which writes them to `examples/generated/`, and from `generate`, which writes them to `examples/generated_runs/<service>/`.
 
-## The traces that tazuna writes
+## Traces written by hand
 
-| What the trace is | Its file | Where a line names it |
-| --- | --- | --- |
-| A run that breaks a property or reaches an output kind | `examples/generated/<target id>.jsonl` | `trace` of the `Target.violated` or `Target.reached` line |
-| A long run of a service | `examples/generated_runs/<service>/<number>.jsonl`, with numbers from `01` to `50` | Below the `directory` of the `Generate.written` line |
-
-A target id has the kind of target under `outputs/` or `properties/`, as in `todo/outputs/command.add/accepted`.
-A kind and its names are joined by `.`, and an owner stands a level above what it owns.
-Names stand as the spec writes them.
-No two targets share a file: `check` refuses two variants that differ only by case, and other names have only lower-case letters, digits and `_`.
-
-tazuna owns both directories whole and [deletes what is in them](commands.md#tazuna-writes-only-its-write-targets).
-
-### What verify says about them
-
-Each run of `generate` passes, if `verify` can read it within its limit of tries.
-
-The file of a run that breaks a property other than a deadline gives `Verify.fault` if the run ends in a request.
-If it ends in another input, no line is promised.
-
-A run that meets a deadline late gives `Verify.passed`, because `verify` checks no deadline.
-[Guarantees](guarantees.md#limits) lists what else is not checked.
+You can also write a trace by hand, as an example of what your service must do, and check the spec with it.
+Put it in a directory of its own, such as `examples/by_hand/`, and give that directory to `verify`.
+`verify` reads every `.jsonl` file below the directory.

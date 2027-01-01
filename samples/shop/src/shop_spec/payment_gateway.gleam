@@ -33,7 +33,7 @@ pub fn external() -> External {
     outputs: [
       tazuna.sends(to: gateway_replies(), promises: [
         only_what_was_asked_is_answered(),
-        every_charge_is_answered_once(),
+        no_order_is_answered_twice(),
       ]),
     ],
     deadlines: [every_charge_is_answered_in_5_minutes()],
@@ -46,7 +46,7 @@ fn only_what_was_asked_is_answered() -> Rule(fn(Reply, Instant, Past) -> Bool) {
   })
 }
 
-fn every_charge_is_answered_once() -> Rule(fn(Reply, Instant, Past) -> Bool) {
+fn no_order_is_answered_twice() -> Rule(fn(Reply, Instant, Past) -> Bool) {
   tazuna.rule(fn(reply: Reply, _sent_at, past) {
     !bag.any(tazuna.history(past, gateway_replies()), satisfying: fn(sent) {
       sent.message.order == reply.order

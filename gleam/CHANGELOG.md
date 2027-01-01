@@ -3,6 +3,111 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md#versions) says what a version may break.
 
+## [Unreleased]
+
+Services and externals now rest on each other's promises and deadlines.
+A proof is now for every size, no longer within a bound.
+A spec says which ids are new, and what happens when a message comes late, twice or never.
+The language is a new one, so a spec and its traces from 0.9.0 have to be written anew.
+
+### Added
+
+- A topic carries messages between services. `send` and `sends` say what is promised of each message, and `on_message` and `receives` hear it.
+- `deadlines` of a service or an external are what others may rest on. `own_deadlines` are the service's own.
+- An external states promises and deadlines, which are assumed and listed in `External.assumed`. `prove` checks that each of its deadlines can be met with its promises kept.
+- A rule can ask what was sent, with `history` and `heard`, and what the service did, with `own_events`.
+- `Rule.holdsIf` names the rules that a proof rests on.
+- `verify` judges deadlines, and reports a message or a timer that came after its `late_by`.
+- A spec may use type aliases, unqualified imports, list spreads, field access on variants and record updates of types with several variants.
+- `table.merge` and `duration.days`.
+
+### Changed
+
+- `prove` gives one verdict for each rule: `Rule.holds`, `Rule.holdsIf` or `Rule.undecided`, and `explore` also `Rule.violated`. An undecided line shows a state from which a step breaks the rule, or says that a limit was reached.
+- `prove` takes no `--model` and no `--only`, since a proof needs no bounds and judges every rule.
+- `explore --only` takes the name of a rule or of something that can happen, or its first parts up to a dot.
+- A message comes after it was sent, in any order and perhaps more than once. In 0.9.0, a subscribed event could hold any value at any time.
+- A rule, an input and a deadline are named by the function that returns them.
+- A rule only judges a step. In 0.9.0, a step that broke an invariant faulted and changed nothing.
+- Two ids are equal or not, and neither is earlier. An id is one in the whole spec.
+- `model` says how much each collection may hold while `explore` and `generate` look, and changes no proof.
+- The files of `explore` stand directly in `examples/generated/`, each named after what it shows.
+- The trace format is 2. Record each trace again.
+
+### Removed
+
+- Machines: the state of a thing is a row of the data, and `on_timer` fires for the rows that are due.
+- Reactions, own commands, own queries and `cascade_limit`: what one step does is the list of events that its input gives.
+- Commands and queries of externals, and their responses: a request and its answer are messages on two topics, and what you count on from the answer is written as a promise.
+- Subscriptions and `wrap`: `on_message` takes a message and gives events.
+- `callers` and `outside`: `allows` is a function that says who may ask.
+- `validates`, `decide` and the context types: a command has `requires` and `events`, which get plain arguments.
+- `Never` and `require`: a refusal is the `Error` of a `Result`, as anywhere in Gleam.
+- `scope`, `bounds`, `bound` and `instances_bound`: a proof needs no bounds.
+- `outside_id`: an id is made with `new_id` or comes from outside.
+- `any_service`: services with different data types stand in one list as they are.
+- The lines `Target.*`: rules have `Rule.*` lines, and `Explore.tried` lists what was seen.
+
+### 0.9.0 and now
+
+| | 0.9.0 | 0.10.0 |
+| --- | --- | --- |
+| A service | `service`, `any_service` | `service` |
+| A command or query | `command`, `query`, `validates`, `decide` | `on_command`, `on_query`, `requires`, `events` |
+| What a service does by itself | `own_command`, `own_query`, `reaction` | the events of an input, or a later `on_timer` |
+| Time | `machine`, `timers`, `late_by_at_most`, `unbounded` | `on_timer`, `AtMost`, `NoLimit` |
+| Hearing others | `topic`, `subscribe` | `topic`, `send`, `on_message` |
+| Someone outside | `external_command`, `external_query` | `external`, `sends`, `receives` |
+| Rules | `rule("name", ...)`, `invariants`, `ensures` | `rule`, `always`, `ensures`, `promises` |
+| Deadlines | `deadlines`: one event after another | `deadlines`, `own_deadlines`, with `by` and `done` |
+| The past, for rules | none | `history`, `heard`, `own_events` |
+| New ids | `fresh` | `new_id` |
+| The model | `model`, `scope`, `bounds` | `model`, `limit` |
+| `check`, `verify`, `explain` | the same flags | the same flags |
+| `prove` | `--model`, `--only`, `--jobs` | `--jobs` |
+| `explore` | `--model`, `--only`, `--jobs` | `--model`, `--only`, `--jobs` |
+| `generate` | `--model`, `--seed` | `--model`, `--seed` |
+| Trace format | 1 | 2 |
+| Inputs in a trace | `request`, `response`, `event`, `timer`, `clock` | `command`, `query`, `sent`, `arrival`, `timer`, `clock` |
+| What goes to others in a trace | `"out":"request"` | `"out":"message"` |
+| An id that the service made | `{"fresh":"id1"}` | `{"made":"id1"}` |
+
+### Times
+
+`test/bench/shop`: 5 services with 12 commands
+
+| | 0.9.0 | 0.10.0 |
+| --- | --- | --- |
+| `check` | 0.77 s | 0.63 s |
+| `prove`, the first run | 3.8 s | 2.1 s |
+| `prove`, nothing changed | 1.1 s | 1.0 s |
+| `prove`, after an edit that breaks no rule | 1.2 s | 1.1 s |
+| `prove`, after an edit that breaks a rule | 1.3 s | 1.2 s |
+| `explore` after `prove` | 5.0 s | 1.5 s |
+| `explore` after `prove`, after an edit that breaks a rule | 4.8 s | 1.1 s |
+| `generate` | 3.8 s | 1.1 s |
+| What can happen, and how much of it `explore` shows | 105 of 105 | 164 of 164 |
+
+`test/bench/large-shop`: 5 services with 52 commands
+
+| | 0.9.0 | 0.10.0 |
+| --- | --- | --- |
+| `check` | 1.2 s | 0.86 s |
+| `prove`, the first run | 13 s | 12 s |
+| `prove`, nothing changed | 3.0 s | 2.7 s |
+| `prove`, after an edit that breaks no rule | 3.2 s | 3.0 s |
+| `prove`, after an edit that breaks a rule | 3.6 s | 11 s |
+| `explore` after `prove` | 12 s | 11 s |
+| `explore` after `prove`, after an edit that breaks a rule | 12 s | 9.2 s |
+| `generate` | 4.0 s | 1.4 s |
+| What can happen, and how much of it `explore` shows | 398 of 403 | 481 of 486 |
+
+Each time is the median of three runs, to two digits.
+The specs are the same services written in each language, and the edits are the same.
+The edit that breaks a rule changes that rule. The other rules of its service rest on it, so in `large-shop` `prove` asks about most of that service again.
+0.10.0 names more of what can happen, so the counts in the last row differ.
+All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon, 2.30 GHz) and 16 GB of memory.
+
 ## [0.9.0] - 2026-12-30
 
 `explore` now finds runs that need many inputs, `generate` is new, `search` is gone, and a model holds much less.

@@ -2,33 +2,52 @@
 
 # tazuna
 
-tazuna checks the design of a service, and then whether your program follows it.
-You describe the service in Gleam: its commands and queries, the events that change its data, its timers, and what must always hold (invariants) or happen in time (deadlines).
-This is the spec.
+tazuna checks the design of your services, and then whether your program follows it.
+You write the design in Gleam. This is the spec.
+
+## What you write
+
+- A service: the data it keeps, what it reacts to (commands, queries, messages, timers), and the events that change the data.
+- An external: a company or a system outside, such as a mail provider. You write what you count on from it.
+- Rules: what must always be true, what a service promises about the messages it sends, and what must be done by a certain time.
 
 ## What tazuna answers
 
-**Does what I promise always hold?**
-`prove` shows it for runs of any length, or leaves it undecided.
-A run is a series of steps from the start, and a step is one input and all that it causes.
-`prove` uses a proof by induction and the Z3 solver, not tests.
-The proof stays within the bounds, the most items a collection may hold, which your spec's model sets.
+**Do my rules always hold?**
+`prove` answers for each rule: it holds, it holds as long as some other rules do, or `prove` could not decide.
+`holds` means that no run breaks the rule: however long it is, however much data there is, and in whatever order messages arrive.
+A run is what happens from the start, one step after another.
+It holds as long as externals keep their promises and deadlines, and messages and timers come no later than the spec says.
 
 **If not, how does it break?**
-`explore` looks for a run that breaks it, and prints that run as a file of inputs and outputs.
+`explore` looks for a run that breaks the rule, and writes that run down.
 It tries many runs but not all, so finding none shows nothing.
+Some mistakes show only when several values meet just so.
+`explore` finds such a mistake only by luck.
 
 **Does my program do what the spec says?**
-Your tests feed your program the inputs that `explore` and `generate` write.
-The program's log of what it did is a trace, and `verify` compares each trace with the spec.
-The other pages call your program the implementation.
+Your program writes a log of what it did, called a trace.
+`verify` compares each trace with the spec.
+Your tests can feed the program the inputs that `explore` and `generate` write.
 
-Lean 4, a language with machine-checked proofs, defines what a spec means, and what a verdict claims is a theorem there.
+## Does it fit you?
 
-tazuna checks each service alone, says nothing about speed or load, and judges only what a trace holds.
+tazuna fits services that keep data, react to commands, messages and timers, and have rules that must not break.
+It matters most where several services or an external rely on each other, and a message can come late or twice.
+Your program can be in any language that can write a trace.
+
+tazuna does not see these:
+
+- A rule that nobody wrote. Runs from `explore` and examples that you write by hand help you find it.
+- Speed and load.
+- What a trace does not hold.
+
+Parts of the answers are trusted and not proved: the solver z3, and that tazuna reads your Gleam as Gleam runs it.
 See [its limits](docs/guarantees.md#limits).
 
 ## Get started
+
+tazuna's checks are done by a program of its own, the engine, which uses z3.
 
 <!-- scripts/toolchain: requirements -->
 You need Gleam 1.19.2 or later and Erlang/OTP 28 or later.
@@ -46,7 +65,7 @@ cd my_spec
 gleam add tazuna
 ```
 
-The first spec counts free seats.
+The first spec counts the free seats of a room with two.
 Replace `src/my_spec.gleam` with this:
 
 ```gleam
@@ -114,7 +133,7 @@ fn free_is_never_negative() -> tazuna.Rule(
 
 `Data` is what the service keeps, and `apply` says how an event changes it.
 A visitor asks with the command `take`, which gives an event or refuses.
-`always` holds what must be true after each step: the count is never negative.
+The rule under `always` must hold after each step: the count is never negative.
 
 `check` says whether the spec can be read:
 
@@ -126,10 +145,11 @@ gleam run -m tazuna -- check my_spec
 {"kind":"Check.passed","root":"my_spec","services":["seats"],"externals":[],"models":["small"]}
 ```
 
-Your first command fetches tazuna's engine and z3 for your platform from the GitHub release of this version.
-[The command reference](docs/commands.md#each-run-checks-the-engine-and-z3) says how tazuna makes sure that it runs exactly those files.
+The first command also fetches tazuna's engine and z3 for your platform from the GitHub release of this version.
+[The command reference](docs/commands.md#how-the-engine-and-z3-are-checked) says how tazuna makes sure that it runs exactly those files.
 
-`explore` looks for a run that breaks a rule, and finds one:
+`explore` looks for a run that breaks a rule.
+`--model small` names the function `small`, which says how far to look.
 
 <!-- exits 1 -->
 ```sh
@@ -140,15 +160,15 @@ gleam run -m tazuna -- explore my_spec --model small
 {"kind":"Rule.violated","rule":"seats.always.free_is_never_negative","trace":"examples/generated/seats.always.free_is_never_negative.jsonl","lastStep":{"state":{"now":0,"data":{"Data":{"free":0}},"sent":{},"events":[{"id":"event1","at":0,"value":{"Taken":{}}},{"id":"event2","at":0,"value":{"Taken":{}}}]},"input":{"in":"command","name":"take","id":"ask3","caller":null,"payload":null},"outputs":[{"out":"response","outcome":"accepted","to":"ask3"},{"out":"event","value":{"Taken":{}}}],"dataAfter":{"Data":{"free":-1}}}}
 ```
 
-No seat is free (`state`), a visitor takes one, and then -1 are free (`dataAfter`).
-`take` must ask for more than 0 free seats:
+No seat is free (`state`), a visitor takes one, and then -1 seats are free (`dataAfter`).
+So `take` must ask for more than 0 free seats:
 
 ```diff
 -      case data.free >= 0 {
 +      case data.free > 0 {
 ```
 
-`prove` shows that the rule holds now, however many visitors come:
+`prove` now shows that the rule holds, however many visitors come:
 
 ```sh
 gleam run -m tazuna -- prove my_spec
@@ -162,23 +182,21 @@ gleam run -m tazuna -- prove my_spec
 
 ## Which command to run
 
-Every command starts with `gleam run -m tazuna --`, prints JSON lines, and exits with the code of its worst line.
-For the counter, `<root>` is `my_spec` and `<name>` is `model`.
-An example is a trace you write by hand to show what a service must do.
+Every command starts with `gleam run -m tazuna --`.
+It prints one JSON object on each line, and its exit code is that of the worst line.
+`<root>` is the module that has `spec()`, here `my_spec`.
+`<name>` is a function that returns a model, here `small`.
 
-| Command, in the usual order | What it is for |
-| --- | --- |
-| `check <root>` | Are the spec and its models well formed? Run it after each edit. |
-| `verify <root> examples/<dir>` | Do your examples match the spec? Nothing has to be proved first. |
-| `prove <root> --model <name>` | Which properties hold at any run length, and which output kinds can no run show? |
-| `explore <root> --model <name>` | For each target that `prove` did not settle for runs of any length, is there a run that breaks or reaches it? It writes those runs to `examples/generated/`. |
-| `generate <root> --model <name>` | Writes 50 long runs of each service, 40 inputs each, to `examples/generated_runs/`, and judges nothing. |
-| Your own tests | They record your program's traces from those inputs. |
-| `verify <root> <traces-dir>` | Does each trace match the spec, step by step? |
+| When | Command | What it answers |
+| --- | --- | --- |
+| After each edit of the spec | `check <root>` | Can the spec be read? |
+| When you have written examples: runs, by hand, of what a service must do | `verify <root> examples/<dir>` | Does the spec do what the examples say? |
+| Then | `prove <root>` | Does each rule hold? |
+| When a rule is not settled, or you want test inputs | `explore <root> --model <name>` | Is there a run that breaks it? It runs `prove` first and prints its lines too, and writes runs to `examples/generated/`. |
+| When you test your program | `generate <root> --model <name>` | Nothing. It writes long runs to `examples/generated_runs/`. |
+| After your tests recorded traces | `verify <root> <traces-dir>` | Does each trace match the spec? |
 
-`explore` runs `prove` first and prints its verdicts too.
-
-What a kind of line means, and what to do next:
+To learn what a line means and what to do next:
 
 ```sh
 gleam run -m tazuna -- explain <kind>
@@ -187,23 +205,24 @@ gleam run -m tazuna -- explain <kind>
 ## Where to read on
 
 - [Todo tutorial](samples/todo/README.md): start here. One small spec, every command.
-- [Concepts](docs/concepts.md): before your own spec. What a service, step and state are, and why the rules are so.
-- [Shop sample](samples/shop/README.md): how to decide what to fix from four lines that a larger spec and its implementation printed.
+- [Concepts](docs/concepts.md): before you write your own spec. The parts and how they fit.
+- [Shop sample](samples/shop/README.md): several services that rely on each other's promises.
 - [Traces](docs/traces.md): the trace format, and what your program must record.
-- [Web recorder](samples/shop/web/README.md): code that writes traces, in a real web app.
+- [Web recorder](samples/shop/web/README.md): code that writes traces, in a web app.
 - [Commands](docs/commands.md): each command, its flags, files and exit codes.
-- [Guarantees](docs/guarantees.md): what each verdict claims and rests on, and what tazuna does not check.
+- [Guarantees](docs/guarantees.md): what each answer claims and rests on.
 - [HexDocs](https://hexdocs.pm/tazuna/): the language, function by function.
 
 ## Use it with a coding agent
 
 A spec project holds a skill for coding agents at `build/packages/tazuna/priv/skills/tazuna/SKILL.md`.
-Copy it to your agent's skills directory, and it gives the order of work and what to do on each line.
+Copy it to your agent's skills directory.
+It gives the order of work and what to do on each line.
 
 ## Versions
 
-The package version covers the language, the commands and flags, the kinds of line and their fields, the exit codes, and the target ids that `--only` matches.
+The package version covers the language, the commands and flags, the kinds of line and their fields, the exit codes, and the names that `--only` takes.
 Before 1.0, a minor version may break any of these, but a patch version breaks none.
 
-[A trace has a format number of its own](docs/traces.md#a-trace-is-a-header-then-in-and-out-lines).
+[A trace has a format number of its own](docs/traces.md).
 [The changelog](gleam/CHANGELOG.md) lists the changes of each version.

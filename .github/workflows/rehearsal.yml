@@ -45,6 +45,10 @@ jobs:
         with:
           otp-version: ${{ steps.floor.outputs.otp }}
           gleam-version: ${{ steps.floor.outputs.gleam }}
+      # The oldest that the todo sample accepts.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
       - name: Nothing of the toolchain is on PATH
         run: |
           for tool in lean lake z3; do
@@ -56,7 +60,10 @@ jobs:
           (cd served && gleam add "tazuna@$VERSION")
           served=served/build/packages/tazuna/src
           pin=$served/tazuna/internal/engine_pin.gleam
-          diff -r -x engine_pin.gleam tag/gleam/src "$served"
+          # Hex also holds what gleam compiles from the sources.
+          other=$(diff -r -x engine_pin.gleam tag/gleam/src "$served" |
+            grep -v -E "^Only in $served: tazuna[a-z_@]*\.(erl|app\.src)$" || true)
+          [ -z "$other" ] || { echo "$other"; exit 1; }
           grep -qF "\"https://github.com/${{ github.repository }}/releases/download\"" "$pin"
           [ "$(grep -c '^  Pin($' "$pin")" -eq "$(tag/scripts/toolchain platforms | wc -l)" ]
       - name: What the README tells its reader to run, with the version from Hex and the engine from the release
