@@ -17,17 +17,18 @@ structure SomeBi where
 
 /-- The forms that write a list out. -/
 inductive OfList where
-  | nil
-  | cons
-  | map (a : Ty)
+  | nil (a : Ty)
+  | cons (a : Ty)
+  | map (a b : Ty)
 
 def SomeBi.ofList (b : SomeBi) : Option OfList := match b with
-  | ⟨.listNil _⟩ => some .nil
-  | ⟨.listCons _⟩ => some .cons
-  | ⟨.listMap a _⟩ => some (.map a)
+  | ⟨.listNil a⟩ => some (.nil a)
+  | ⟨.listCons a⟩ => some (.cons a)
+  | ⟨.listMap a b⟩ => some (.map a b)
   | _ => none
 
-/-- One number names one variable. It may be bound in two arms of one `case`, never within itself. -/
+/-- One number names one variable. It may be bound in two places beside one another, never within itself, or what
+stands in for a name would be taken for another: so a copy is made with `renamed`, and `term` refuses what is not so. -/
 inductive Rough where
   | var (n : Nat)
   | int (n : Int)
@@ -115,6 +116,62 @@ def looseArm : List (List Nat × Rough) → Bool
 
 end
 
+/-! ### New numbers -/
+
+/-- The next free number. -/
+abbrev Fresh := StateM Nat
+
+abbrev Names := Std.HashMap Nat Nat
+
+def Names.of (s : Names) (n : Nat) : Nat := (s[n]?).elim n id
+
+def freshNat : Fresh Nat := modifyGet fun n => (n, n + 1)
+
+/-- With a new number for each of these. -/
+def Names.bind (s : Names) (ns : List Nat) : Fresh (Names × List Nat) := do
+  let news ← ns.mapM fun _ => freshNat
+  return (s.insertMany (ns.zip news), news)
+
+mutual
+
+/-- The same with a new number for each name that is bound in it; the others are called as `s` says. -/
+def renamed (s : Names) : Rough → Fresh Rough
+  | .var n => return .var (s.of n)
+  | .int n => return .int n
+  | .bool b => return .bool b
+  | .str x => return .str x
+  | .bi b args fs => return .bi b (← renamedAll s args) (← renamedArms s fs)
+  | .con name cs k args => return .con name cs k (← renamedAll s args)
+  | .case name cs of arms => return .case name cs (← renamed s of) (← renamedArms s arms)
+  | .ite c a b => return .ite (← renamed s c) (← renamed s a) (← renamed s b)
+  | .let_ n t e body => do
+    let m ← freshNat
+    return .let_ m t (← renamed s e) (← renamed (s.insert n m) body)
+  | .newId p x l => return .newId p (← renamed s x) (← renamed s l)
+  | .field p l by_ of => return .field p l by_ (← renamed s of)
+  | .known n k fields body => return .known (s.of n) k (fields.map (·.map s.of)) (← renamed s body)
+  | .here p x => return .here p (← renamed s x)
+  | .append p a x y => return .append p a (← renamed s x) (← renamed s y)
+  | .filter p a x n q => do
+    let m ← freshNat
+    return .filter p a (← renamed s x) m (← renamed (s.insert n m) q)
+  | .flat p a b x n f => do
+    let m ← freshNat
+    return .flat p a b (← renamed s x) m (← renamed (s.insert n m) f)
+  | .reverse p a x => return .reverse p a (← renamed s x)
+
+def renamedAll (s : Names) : List Rough → Fresh (List Rough)
+  | [] => return []
+  | x :: xs => return (← renamed s x) :: (← renamedAll s xs)
+
+def renamedArms (s : Names) : List (List Nat × Rough) → Fresh (List (List Nat × Rough))
+  | [] => return []
+  | (ns, x) :: xs => do
+    let (inside, ns) ← s.bind ns
+    return (ns, ← renamed inside x) :: (← renamedArms s xs)
+
+end
+
 /-! ### What looks at each item of a list -/
 
 inductive Look where
@@ -196,10 +253,8 @@ structure Seen where
   /-- the constructor of a value, by its path, with those of its fields that have a name -/
   known : Std.HashMap (Nat × List Nat) (Nat × List (Option Rough)) := {}
 
-/-- The next free number. -/
-abbrev Fresh := StateM Nat
-
-private def freshNat : Fresh Nat := modifyGet fun n => (n, n + 1)
+/-- To be written in one more place. -/
+private def again (r : Rough) : Fresh Rough := if r.loose then r.renamed {} else return r
 
 mutual
 
@@ -267,7 +322,7 @@ private def ofBi (b : SomeBi) (args : List Rough) (fs : List (List Nat × Rough)
 mutual
 
 def tidy (s : Seen) : Rough → Fresh Rough
-  | .var n => return (s.is[n]?).elim (.var n) id
+  | .var n => (s.is[n]?).elim (return .var n) again
   | .int n => return .int n
   | .bool b => return .bool b
   | .str x => return .str x
@@ -294,7 +349,7 @@ def tidy (s : Seen) : Rough → Fresh Rough
       | .con _ _ k args => some (k, args.map some)
       | x => x.path.bind (s.known[·]?)
     match known with
-    | some (k, args) => return front ((((by_.lookup k).bind (args[·]?)).bind id).elim (.field p l by_ x) id)
+    | some (k, args) => front <$> (((by_.lookup k).bind (args[·]?)).bind id).elim (return .field p l by_ x) again
     | none => return front (.field p l by_ x)
   | .known n k fields body => do
     let named (n : Nat) : Rough := (s.is[n]?).elim (.var n) id
@@ -407,6 +462,12 @@ private def varOf (n : Nat) : List Nat → (tys : List Ty) → Option ((t : Ty) 
   | m :: ns, t :: tys => if m == n then some ⟨t, .here⟩ else (varOf n ns tys).map fun v => ⟨v.1, .there v.2⟩
   | _, _ => none
 
+/-- With these bound too. -/
+def under (ns ids : List Nat) : Found (List Nat) :=
+  match ns.find? ids.contains with
+  | some n => bug s!"variable {n} is bound within itself"
+  | none => return ns ++ ids
+
 private def as (tys : List Ty) (t : Ty) : (u : Ty) × Term tys u → Found (Term tys t)
   | ⟨u, x⟩ => if h : u = t then return h ▸ x else bug s!"a {u.key} stands where a {t.key} is wanted"
 
@@ -432,7 +493,7 @@ def term (ids : List Nat) (tys : List Ty) : Rough → Found ((t : Ty) × Term ty
     | [] => bug s!"a case of {name} has no arm"
     | (ns, x) :: xs => match cs, of with
       | .cons _ fs rest, of =>
-        let ⟨t, x⟩ ← term (ns ++ ids) (fs.tys ++ tys) x
+        let ⟨t, x⟩ ← term (← under ns ids) (fs.tys ++ tys) x
         return ⟨t, .case of (.cons x (← branches ids tys t xs rest))⟩
       | .nil, _ => bug s!"a case of {name} has no arm"
   | .ite c a b => do
@@ -442,7 +503,7 @@ def term (ids : List Nat) (tys : List Ty) : Rough → Found ((t : Ty) × Term ty
     return ⟨t, .ite (← as tys .bool c) a (← as tys t b)⟩
   | .let_ n t e body => do
     let e ← term ids tys e
-    let ⟨u, body⟩ ← term (n :: ids) (t :: tys) body
+    let ⟨u, body⟩ ← term (← under [n] ids) (t :: tys) body
     return ⟨u, .let_ (← as tys t e) body⟩
   | .newId p fresh label => do
     match label with
@@ -466,21 +527,21 @@ def terms (ids : List Nat) (tys : List Ty) : List Rough → (ts : List Ty) → F
 def branches (ids : List Nat) (tys : List Ty) (t : Ty) : List (List Nat × Rough) → (cs : Ctors) → Found (Branches tys cs t)
   | [], .nil => return .nil
   | (ns, x) :: xs, .cons _ fs rest => do
-    let x ← term (ns ++ ids) (fs.tys ++ tys) x
+    let x ← term (← under ns ids) (fs.tys ++ tys) x
     return .cons (← as _ t x) (← branches ids tys t xs rest)
   | _, _ => bug "a case has another number of arms"
 
 def lams (ids : List Nat) (tys : List Ty) : List (List Nat × Rough) → (as : List Arg) → Found (Lams tys as)
   | [], [] => return .nil
   | (ns, x) :: xs, a :: rest => do
-    let x ← term (ns ++ ids) (a.under ++ tys) x
+    let x ← term (← under ns ids) (a.under ++ tys) x
     return .cons (← as _ a.ty x) (← lams ids tys xs rest)
   | _, _ => bug "a form has another number of functions"
 
 end
 
 /-- Tidied, with the numbers from `next` on still free. -/
-def clean (r : Rough) (next : Nat) : Rough := ((prune ((tidy {} r).run next).1).run {}).1
+def clean (r : Rough) : Fresh Rough := return ((prune (← tidy {} (← r.renamed {}))).run {}).1
 
 def termAs (ids : List Nat) (tys : List Ty) (r : Rough) (t : Ty) : Found (Term tys t) := do
   as tys t (← term ids tys r)

@@ -160,7 +160,7 @@ where
     fs.mergeSort fun a b => let (x, y) := (key a, key b); x.1 < y.1 || (x.1 == y.1 && x.2 ≤ y.2)
 
 private def Body.anyTerm (free : Nat) (b : Body) : Found ((ctx : List Ty) × (t : Ty) × Term ctx t) := do
-  let e ← (b.body.clean free).term (b.params.map (·.1)) (b.params.map (·.2))
+  let e ← (b.body.clean.run free).1.term (b.params.map (·.1)) (b.params.map (·.2))
   return ⟨_, e⟩
 
 private def bodyOf (w : Walked) (n : Name) : B Body := do

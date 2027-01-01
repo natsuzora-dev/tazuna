@@ -85,9 +85,12 @@ for name in plain listed; do
   cp -R "$work/$name/examples" "$work/$name.sorted/"
 done
 same plain.sorted listed.sorted "the order of a list of rules"
-# What is said of a rule, that is: the runs that are looked at on the way are others.
-for name in plain beside; do grep '"kind":"Rule' "$work/$name/said" | grep -v '"rule":"todo' >"$work/$name.rules"; done
-diff "$work/plain.rules" "$work/beside.rules" || fail "a service that has nothing to do with the others changes what is said of their rules"
+# But for what is said of that service itself.
+mkdir "$work/beside.others"
+grep -v '"rule":"todo\|"service":"todo"\|"external":"mailer"' "$work/beside/said" >"$work/beside.others/said"
+cp -R "$work/beside/examples" "$work/beside.others/"
+rm -r "$work"/beside.others/examples/generated/todo.* "$work/beside.others/examples/generated_runs/todo"
+same plain beside.others "a service that has nothing to do with the others"
 
 # The runs of before are looked at first, and one that cannot be read counts as none.
 cp -R "$work/plain" "$work/again"

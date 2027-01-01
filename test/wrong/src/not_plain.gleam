@@ -1,3 +1,4 @@
+import base
 import tazuna.{type Step}
 import topics.{type Count, Count}
 
@@ -7,20 +8,17 @@ pub type Data {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(
-    services: [
-      tazuna.service(
-        "keeps",
-        start: Nothing,
-        apply: fn(_data, step: Step) { Data(step) },
-        inputs: [count()],
-        outputs: [],
-        always: [],
-        deadlines: [],
-        own_deadlines: [],
-      ),
-    ],
-    externals: [],
+  base.told(
+    tazuna.service(
+      "keeps",
+      start: Nothing,
+      apply: fn(_data, step: Step) { Data(step) },
+      inputs: [count()],
+      outputs: [],
+      always: [],
+      deadlines: [],
+      own_deadlines: [],
+    ),
   )
 }
 

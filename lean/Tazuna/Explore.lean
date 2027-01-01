@@ -1,3 +1,4 @@
+import Tazuna.Explore.Near
 import Tazuna.Explore.Search
 import Tazuna.Explore.Write
 
@@ -65,13 +66,16 @@ def explore (model : Model) (s : Service ts) (others : List (Party ts)) (wanted 
   let known := (wanted.map fun (a, before) => (a, Task.spawn fun _ => before.bind (again model s others a))).map
     fun (a, t) => (a, t.get)
   let missing := known.filterMap fun (a, f) => if f.isNone then some a else none
-  let S : Setting s others := .of model s others mayBreak
+  let S : Setting s (near s others) := .of model s (near s others) mayBreak
   let found := search S effort 0 missing seed.toUInt64
   let tasks := known.map fun (a, f) => match f with
     | some f => Task.pure f
     | none => Task.spawn fun _ =>
       match (found.paths a).map fun path => shorten S.always 0 a path.reverse with
-      | run :: runs => told a (runs.foldl (fun least run => if run.length < least.length then run else least) run)
+      | run :: runs =>
+        let least := runs.foldl (fun least run => if run.length < least.length then run else least) run
+        -- its lines are read again as a run beside all the others
+        ((written (least.map .turn)).bind (reread s others ·.text)).elim (.notWritten a) (told a)
       | [] => .notFound a
   { findings := tasks.map Task.get, runs := found.walks, steps := found.steps }
 

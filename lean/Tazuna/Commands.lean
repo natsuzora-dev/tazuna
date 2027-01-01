@@ -36,8 +36,10 @@ def proved (stop : Halt) (jobs : Nat) (spec : Spec) : IO (List (RuleOf × Prove.
   let (judged, asked) ← Keep.withCrew jobs true {} fun c => do
     stop.set (c.workers.forM (·.stop))
     Keep.runPlan c (Prove.whole spec)
-  -- To free all that was asked takes long, so it is freed beside what follows, which may end the process before.
-  let _ ← IO.asTask (prio := .dedicated) (IO.lazyPure fun _ => asked.length)
+  -- To free all that was asked takes long and nobody waits for it, so this holds it until the process ends.
+  let _ ← IO.asTask (prio := .dedicated) do
+    IO.sleep 4294967295
+    return asked.length
   return judged
 
 def prove (stop : Halt) (jobs : Nat) (c : Check.Checked) : Out Unit := do
@@ -69,11 +71,13 @@ def explore (stop : Halt) (root model : String) (only : Option String) (jobs : N
     let mayBreak (t : Target) : Bool := !all.any fun | (⟨.service j, t'⟩, .holds _) => j == i.1 && t' == t | _ => false
     return Task.spawn (prio := .dedicated) fun _ => ⟨i, Explore.explore model spec.services[i] (spec.others i) wanted mayBreak⟩
   let looked := tasks.map Task.get
-  let files := looked.flatMap fun l => l.found.findings.map fun f => (fileOf f.aim.parts, f.lines.map (·.text))
-  if only.isNone then
-    Dir.WriteTarget.generated.replace (files.filterMap fun (p, text) => text.map (p.names, ·))
-  else for (p, text) in files do
-    match text with
+  let files := looked.flatMap fun l => l.found.findings.filterMap fun f =>
+    f.lines.map fun w => ((fileOf f.aim.parts).names, w.text)
+  if only.isNone then Dir.WriteTarget.generated.replace files
+  else for n in names.filter isAsked do
+    -- also of a rule that is proved by now
+    let p := fileOf n
+    match files.lookup p.names with
     | some t => p.write t
     | none => p.remove
   (Lines.explored spec model (fun p => shownPath (fileOf p).path) judged looked).forM say

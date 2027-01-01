@@ -9,12 +9,12 @@ open Tazuna.Smt
 inductive Verdict where
   | sat | unsat | unknown
 
-/-- The verdict, where it printed one and nothing else. -/
+/-- The verdict, where it printed one and nothing beside it. -/
 def verdict? (printed : String) : Option Verdict :=
-  match printed.trimAscii.toString with
-  | "sat" => some .sat
-  | "unsat" => some .unsat
-  | "unknown" => some .unknown
+  match printed with
+  | "sat\n" => some .sat
+  | "unsat\n" => some .unsat
+  | "unknown\n" => some .unknown
   | _ => none
 
 mutual

@@ -37,11 +37,18 @@ inductive Why where
   | things (most : Nat)
   /-- every state has a list or a bag with more items than this -/
   | items (most : Nat)
-  /-- the solver gives no verdict within so much work of its own, or complains -/
+  /-- the solver says that it does not know, which it does after so much work of its own -/
   | noAnswer (work : Nat)
+  /-- the solver says something else than it was asked -/
+  | unread
   /-- the solver has a state in which nothing is broken, and run it is none -/
   | unconfirmed
   deriving Repr, BEq
+
+/-- Where this is no answer to go on with. -/
+def Why.of (limits : Limits) : Option Verdict → Why
+  | some .unknown => .noAnswer limits.work
+  | _ => .unread
 
 /-- What is guessed so that a state is small, and never part of a proof: that these sums, each so many
 times, are together what they add at these values. With no sums it is that the lists of these lengths are short. -/
@@ -672,7 +679,7 @@ def rounds : Nat → Search (us.question breaks) → Talk (Ended us breaks)
           let names := " ".intercalate (s.told.shown.toList.map fun i => s!"s{i}")
           let printed ← .ask (if names.isEmpty then "" else s!"(get-value ({names}))\n") .done
           let some vals := if names.isEmpty then some [] else values? printed
-            | return ended s (.noProof <| .gaveUp (.noAnswer limits.work))
+            | return ended s (.noProof <| .gaveUp .unread)
           let T := s.things vals
           let state := stateOf s.told.number T.found limits.items us
           match state.bind fun e =>
@@ -681,7 +688,7 @@ def rounds : Nat → Search (us.question breaks) → Talk (Ended us breaks)
           | none => match next s T with
             | some s' => rounds fuel s'
             | none => return ended s (.noProof <| .gaveUp (if state.isSome then .unconfirmed else .items limits.items))
-      | _ => return ended s (.noProof <| .gaveUp (.noAnswer limits.work))
+      | v => return ended s (.noProof <| .gaveUp (.of limits v))
 where
   ended (s : Search (us.question breaks)) (how : End us breaks) : Ended us breaks :=
     ⟨how, s.said, ⟨s.rounds, s.picks.toList, s.work.graph.size⟩⟩
@@ -695,18 +702,20 @@ inductive Outcome (us : Unknowns) (breaks : Env Run us.tys → Bool) where
 
 /-- Asks the script of all that is said, alone. -/
 @[irreducible] def settle {us : Unknowns} {breaks : Env Run us.tys → Bool} (said : Said (us.question breaks)) (cost : Cost)
-    (otherwise : Unit → Talk (Outcome us breaks × Cost)) :
+    (otherwise : Option Verdict → Talk (Outcome us breaks × Cost)) :
     Talk (Outcome us breaks × Cost) :=
   match h : text said.script with
-  | none => otherwise ()
-  | some t => .settle _ t h fun yes => if yes then return (.proved, cost) else otherwise ()
+  | none => otherwise none
+  | some t => .settle _ t h fun
+    | some .unsat => return (.proved, cost)
+    | v => otherwise v
 
 def looked (limits : Limits) (us : Unknowns) (breaks : Env Run us.tys → Bool) (said : Said (us.question breaks)) :
     Talk (Outcome us breaks × Cost) := do
   let e ← rounds limits us breaks limits.rounds (Search.start said)
   match e.how with
   | .noProof how => return (.noProof how, e.cost)
-  | .unsat => settle e.said e.cost fun _ => return (.noProof <| .gaveUp (.noAnswer limits.work), e.cost)
+  | .unsat => settle e.said e.cost fun v => return (.noProof <| .gaveUp (.of limits v), e.cost)
 
 /-- **The answer to a question**, as a function of what the solver says. Where it is `led`, what is said is most often
 enough, and is settled before anything is looked for. -/

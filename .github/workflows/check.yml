@@ -55,8 +55,8 @@ jobs:
             { git status --porcelain -- src/server; echo "A schema changed without its migration. Run: npm run db:generate"; exit 1; }
 
   # A user resolves the package with any Gleam, OTP and dependencies in the ranges the README and gleam/gleam.toml
-  # accept, so both ends of the ranges run the package's tests and the launcher's fetch. The other jobs run the floor
-  # of Gleam, the newest OTP and the locked dependencies.
+  # accept, so both ends of the ranges run the package's tests, the comparison of Gleam with the engine, and the
+  # launcher's fetch. The other jobs run the floor of Gleam, the newest OTP and the locked dependencies.
   ranges:
     strategy:
       fail-fast: false
@@ -85,7 +85,8 @@ jobs:
       - name: Every dependency at the newest version gleam.toml accepts
         if: matrix.end == 'newest'
         run: cd gleam && gleam update
-      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build && gleam test)
+      - run: (cd lean && lake build tazuna-engine engine-check) && scripts/z3 && (cd gleam && gleam build && gleam test)
+      - run: test/meaning "$PWD/lean/.lake/build/bin/engine-check"
       - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
       - run: test/e2e/check "$PWD/lean/.lake/build/bin/tazuna-engine"
 

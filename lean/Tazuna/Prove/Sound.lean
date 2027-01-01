@@ -19,15 +19,16 @@ theorem Proof.none_breaks (hn : us.Named) : Proof us breaks → ∀ e : Env Run 
   | ⟨s, .inr h⟩ => unsat_none_breaks hn s h
 
 private theorem proof_of_settle {said : Said (us.question breaks)} {cost cost' : Cost}
-    (otherwise : Unit → Talk (Outcome us breaks × Cost)) (h : (settle said cost otherwise).Gives (.proved, cost')) :
-    Proof us breaks ∨ (otherwise ()).Gives (.proved, cost') := by
+    (otherwise : Option Verdict → Talk (Outcome us breaks × Cost)) (h : (settle said cost otherwise).Gives (.proved, cost')) :
+    Proof us breaks ∨ ∃ v, (otherwise v).Gives (.proved, cost') := by
   unfold settle at h
   split at h
-  · exact .inr h
-  · obtain ⟨yes, hu, h⟩ := h
-    cases yes with
-    | false => exact .inr h
-    | true => exact .inl ⟨_, .inr (hu rfl)⟩
+  · exact .inr ⟨_, h⟩
+  · obtain ⟨v, hu, h⟩ := h
+    dsimp only at h
+    split at h
+    · exact .inl ⟨_, .inr (hu rfl)⟩
+    · exact .inr ⟨_, h⟩
 
 private theorem proof_of_looked {limits : Limits} {cost : Cost} {said : Said (us.question breaks)}
     (h : (looked limits us breaks said).Gives (.proved, cost)) : Proof us breaks := by
@@ -35,7 +36,7 @@ private theorem proof_of_looked {limits : Limits} {cost : Cost} {said : Said (us
   have no {how : NoProof us breaks} {c : Cost} (h : (Outcome.noProof how, c) = (Outcome.proved, cost)) : False := nomatch h
   split at h
   · exact (no h).elim
-  · exact (proof_of_settle _ h).elim id fun h => (no h).elim
+  · exact (proof_of_settle _ h).elim id fun ⟨_, h⟩ => (no h).elim
 
 /-- **`proved` is a proof**, where the solver says `unsat` only of a script that no model satisfies. -/
 theorem proof_of_proved {limits : Limits} {cost : Cost} {said : Said (us.question breaks)} {led : Bool}
@@ -44,7 +45,7 @@ theorem proof_of_proved {limits : Limits} {cost : Cost} {said : Said (us.questio
   split at h
   · rename_i hc; exact ⟨said, .inl hc⟩
   · split at h
-    · exact (proof_of_settle _ h).elim id proof_of_looked
+    · exact (proof_of_settle _ h).elim id fun ⟨_, h⟩ => proof_of_looked h
     · exact proof_of_looked h
 
 end Tazuna.Prove

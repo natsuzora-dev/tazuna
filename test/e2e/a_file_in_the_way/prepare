@@ -1,0 +1,4 @@
+mkdir -p src/specs
+cp -R "$root/gleam/test/specs/to_do" src/specs/
+# A file where the directory of the runs has to be.
+echo kept >examples

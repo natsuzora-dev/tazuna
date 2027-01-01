@@ -18,7 +18,7 @@ inductive FindingKind where
   | annotationNeeded | unwrittenEvents
   -- a spec that is not one
   | noSpec | notFunctionBody | nameNotLiteral | nameCharacters | duplicateName | tableKey | notPlain
-  | duplicateSender | heardTwice | hearsItself | nobodyHears | unheard | otherEvent | noDelay | minimum | startBreaks | limit | pastBounds
+  | duplicateSender | heardTwice | hearsItself | nobodyHears | nobodySends | unheard | otherEvent | noDelay | minimum | startBreaks | limit | pastBounds
   deriving DecidableEq, Repr, Inhabited
 
 namespace FindingKind
@@ -56,6 +56,7 @@ def name : FindingKind → String
   | .heardTwice => "Illegal.heardTwice"
   | .hearsItself => "Illegal.hearsItself"
   | .nobodyHears => "Illegal.nobodyHears"
+  | .nobodySends => "Illegal.nobodySends"
   | .unheard => "Illegal.unheard"
   | .otherEvent => "Illegal.otherEvent"
   | .noDelay => "Illegal.noDelay"
@@ -72,7 +73,7 @@ def all : List { k : FindingKind // k ≠ .bug } :=
     ⟨.incomparable, nofun⟩, ⟨.functionInData, nofun⟩, ⟨.structureValue, nofun⟩, ⟨.annotationNeeded, nofun⟩, ⟨.unwrittenEvents, nofun⟩,
     ⟨.noSpec, nofun⟩, ⟨.notFunctionBody, nofun⟩, ⟨.nameNotLiteral, nofun⟩, ⟨.nameCharacters, nofun⟩, ⟨.duplicateName, nofun⟩,
     ⟨.tableKey, nofun⟩, ⟨.notPlain, nofun⟩, ⟨.duplicateSender, nofun⟩, ⟨.heardTwice, nofun⟩, ⟨.hearsItself, nofun⟩,
-    ⟨.nobodyHears, nofun⟩, ⟨.unheard, nofun⟩, ⟨.otherEvent, nofun⟩, ⟨.noDelay, nofun⟩, ⟨.minimum, nofun⟩, ⟨.startBreaks, nofun⟩, ⟨.limit, nofun⟩,
+    ⟨.nobodyHears, nofun⟩, ⟨.nobodySends, nofun⟩, ⟨.unheard, nofun⟩, ⟨.otherEvent, nofun⟩, ⟨.noDelay, nofun⟩, ⟨.minimum, nofun⟩, ⟨.startBreaks, nofun⟩, ⟨.limit, nofun⟩,
     ⟨.pastBounds, nofun⟩]
 
 theorem mem_all (k : FindingKind) (h : k ≠ .bug) : ⟨k, h⟩ ∈ all := by

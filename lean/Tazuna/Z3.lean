@@ -57,6 +57,9 @@ def send (z : Running) (text : String) : IO Unit := do
   z.child.stdin.putStr text
   z.child.stdin.flush
 
+/-- What each line that it prints ends with. -/
+def lineEnd : String := if System.Platform.isWindows then "\r\n" else "\n"
+
 /-- The next line that it prints, and nothing once it has ended. -/
 def line (z : Running) : IO String := z.child.stdout.getLine
 

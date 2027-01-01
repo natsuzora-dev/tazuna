@@ -11,3 +11,7 @@ pub fn counts() -> Topic(Count) {
 pub fn replies() -> Topic(Count) {
   tazuna.topic()
 }
+
+pub fn late_replies() -> Topic(Count) {
+  tazuna.topic()
+}

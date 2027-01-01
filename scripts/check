@@ -44,14 +44,7 @@ for table in kinds trace commands; do
   "$bin/tables" $table | diff docs/tables/$table.md - || fail "Run: lean/.lake/build/bin/tables $table >docs/tables/$table.md"
 done
 
-# What the engine reads of Gleam is not proved to mean what Gleam means: Erlang and the engine run the functions of
-# gleam/dev/corpus, and each planted wrong translation has to give something else.
-(cd gleam && gleam run -m meaning && cd build/meaning && gleam run >"$out/meaning.gleam.txt")
-"$bin/engine-check" gleam gleam/build/meaning.jsonl values | diff "$out/meaning.gleam.txt" - ||
-  fail "A function of gleam/dev/corpus means something else in Lean than in Gleam (<: Gleam, >: Lean)."
-"$bin/engine-check" gleam gleam/build/meaning.wrong.jsonl unlike="$out/meaning.gleam.txt" |
-  diff gleam/build/meaning.wrong.txt - ||
-  fail "The comparison with Gleam does not see a planted wrong translation (<: planted, >: seen)."
+test/meaning "$bin/engine-check"
 "$bin/engine-check" solver || fail "z3 does not mean what the engine does, or the engine believes what is no answer."
 
 # The questions about the sample services, right and with each mistake. How many z3 there are changes no word.

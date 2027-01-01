@@ -11,7 +11,7 @@
 {"kind":"Restricted.bitArray","file":"bit_array.gleam","line":11,"column":48,"message":"A bit array has no meaning in a spec. Hold the value as an Int, a String or a custom type."}
 == duplicate_name
 {"kind":"Illegal.duplicateName","file":"duplicate_name.gleam","line":11,"column":3,"message":"Two rules in `always` of `counts` are called `at_least`. A verdict names a rule by it, so nobody could tell which of them it speaks of. Rename one of them."}
-{"kind":"Illegal.duplicateName","file":"base.gleam","line":48,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
+{"kind":"Illegal.duplicateName","file":"base.gleam","line":49,"column":3,"message":"Two parties are called `counts`. A verdict names a party by it, so nobody could tell which of them it speaks of. Rename one of them."}
 == duplicate_sender
 {"kind":"Illegal.duplicateSender","file":"duplicate_sender.gleam","line":17,"column":17,"message":"`counts` is sent by more than one output. Who hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic of its own."}
 == echo_
@@ -69,13 +69,17 @@
 == nobody_hears
 {"kind":"Illegal.nobodyHears","file":"nobody_hears.gleam","line":11,"column":17,"message":"`replies` is sent, and nobody hears it. If a service has to act on it, give that service an input with `tazuna.on_message(from: replies(), ..)`. If it is for someone outside, add `tazuna.receives(from: replies())` to the `inputs` of that external."}
 {"kind":"Illegal.nobodyHears","file":"nobody_hears.gleam","line":18,"column":3,"message":"`counts` is sent, and nobody hears it. If a service has to act on it, give that service an input with `tazuna.on_message(from: counts(), ..)`. If it is for someone outside, add `tazuna.receives(from: counts())` to the `inputs` of that external."}
+== nobody_sends
+{"kind":"Illegal.nobodySends","file":"nobody_sends.gleam","line":10,"column":5,"message":"This waits for `replies`, and nobody sends it, so what is said here of such a message holds for none. If a service tells it, give that service an output with `tazuna.send(to: replies(), ..)`. If it comes from someone outside, add `tazuna.sends(to: replies(), ..)` to the `outputs` of that external."}
+{"kind":"Illegal.nobodySends","file":"nobody_sends.gleam","line":20,"column":3,"message":"This waits for `counts`, and nobody sends it, so what is said here of such a message holds for none. If a service tells it, give that service an output with `tazuna.send(to: counts(), ..)`. If it comes from someone outside, add `tazuna.sends(to: counts(), ..)` to the `outputs` of that external."}
+{"kind":"Illegal.nobodySends","file":"nobody_sends.gleam","line":28,"column":3,"message":"This waits for `late_replies`, and nobody sends it, so what is said here of such a message holds for none. If a service tells it, give that service an output with `tazuna.send(to: late_replies(), ..)`. If it comes from someone outside, add `tazuna.sends(to: late_replies(), ..)` to the `outputs` of that external."}
 == not_function_body
 {"kind":"Illegal.notFunctionBody","file":"not_function_body.gleam","line":7,"column":5,"message":"A rule is written in place here, so it has no name. Write a function that returns it, such as `fn no_total_below_zero() { tazuna.rule(fn(..) { .. }) }`, and call that function here: the function's name is what a finding and a verdict call it."}
 == not_function_body_topic
 {"kind":"Illegal.notFunctionBody","file":"not_function_body_topic.gleam","line":17,"column":3,"message":"A topic is written in place here, so it has no name. Write a function that returns it, such as `pub fn orders() -> tazuna.Topic(Order) { tazuna.topic() }`, and call that function here: the function's name is what a finding and a verdict call it. The function takes nothing."}
 == not_plain
-{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in the data here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
-{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":7,"message":"A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
+{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":5,"message":"A `Step` is kept in the data here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
+{"kind":"Illegal.notPlain","file":"not_plain.gleam","line":12,"column":5,"message":"A `Step` is kept in an event here. Ids made from it later would be those of the step it came from, and not new. Keep the id itself, made with `new_id` in the step, or the instant `step.now`."}
 == other_event
 {"kind":"Illegal.otherEvent","file":"other_event.gleam","line":25,"column":3,"message":"The events of this service are of the type `base.Event`, and this deadline takes them for `topics.Count`. Let `by` and `done` take a `base.Event`, or let `after` be a topic with such messages."}
 {"kind":"Restricted.annotationNeeded","file":"other_event.gleam","line":33,"column":3,"message":"Nothing says what type the event of this deadline has. Write the type of the parameter in one of the functions that are given it."}

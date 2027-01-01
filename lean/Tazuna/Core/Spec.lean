@@ -216,7 +216,7 @@ structure Party (ts : Topics) where
   sends : List (Sends ts)
   deadlines : List (Deadline ts)
 
-/-- `receives` are the topics that it hears, so that one which nobody hears can be told. No step reads it. -/
+/-- `receives` are the topics that it hears, so that one which nobody hears or nobody sends can be told. No step reads it. -/
 structure External (ts : Topics) extends Party ts where
   receives : List ts.One
 

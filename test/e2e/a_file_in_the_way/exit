@@ -1,0 +1,2 @@
+3 explore specs/to_do/spec --model small
+3 generate specs/to_do/spec --model small

@@ -20,6 +20,7 @@ def Why.text : Why → String
   | .things most => s!"neither a proof nor a state after {most} facts were given to z3, the most that tazuna gives for one question"
   | .items most => s!"a state here has a list or a bag of more than {most} items, the most that tazuna looks at"
   | .noAnswer work => s!"z3 gave no answer within its limit of {work}"
+  | .unread => "z3 said something that is no answer to what it was asked. This is a fault of tazuna; please report it"
   | .unconfirmed => "z3 gave a state, and from it the step breaks nothing"
 
 inductive ShownStep where

@@ -24,6 +24,7 @@ const modules = [
   "corpus/everyday",
   "corpus/deep",
   "corpus/built_ins",
+  "corpus/parts",
 ]
 
 /// In the corpus's `module` the one place that reads `old`, and the functions
@@ -34,6 +35,7 @@ type Wrong {
 
 fn wrongs() -> List(Wrong) {
   let syntax = fn(old, new, seen) { Wrong("corpus/syntax", old, new, seen) }
+  let parts = fn(old, new, seen) { Wrong("corpus/parts", old, new, seen) }
   [
     // An argument in the place of another.
     syntax("fn(a, b) { a - b })", "fn(a, b) { b - a })", ["minus"]),
@@ -79,6 +81,48 @@ fn wrongs() -> List(Wrong) {
       "table.merge(over, ages()), table.merge(ages(), over)",
       ["table_merged"],
     ),
+    // The last item of a list for each.
+    parts(
+      "Ok(\n        list.flat_map([ask.what.a, ask.what.b], fn(n) { [Moved(n), Moved(-n)] }),",
+      "Ok(\n        list.flat_map([ask.what.b, ask.what.b], fn(n) { [Moved(n), Moved(-n)] }),",
+      ["desk.each_twice.events"],
+    ),
+    parts("[told.other, told.n]", "[told.n, told.n]", ["desk.hear_order.events"]),
+    // One part, or what it is given, in the place of another.
+    parts("#(4, 1)", "#(1, 4)", ["desk.start"]),
+    parts("n, data.low))", "data.low, n))", ["desk.apply"]),
+    parts(
+      "data.after.low == data.before.low +",
+      "data.before.low == data.after.low +",
+      [
+        "desk.in_steps.ensures.low_goes_up_by_one",
+      ],
+    ),
+    parts("level > ask.what.b", "level > ask.what.a", ["desk.in_steps.allows"]),
+    parts("row.key * 10 + row.value.n", "row.value.n * 10 + row.key", [
+      "desk.wait_is_over.events",
+    ]),
+    parts("Told(other: n, n: 7)", "Told(n, 7)", ["desk.bills.messages"]),
+    parts(
+      "bag.size(tazuna.heard(own, orders()))",
+      "bag.size(tazuna.history(own.shared, orders()))",
+      [
+        "desk.always.all_is_as_told",
+      ],
+    ),
+    parts("duration.hours(told.other)", "duration.hours(told.n)", [
+      "desk.deadlines.ordered_is_told.by",
+    ]),
+    parts("said(past, answers(), told) },", "said(past, news(), told) },", [
+      "office.deadlines.news_is_answered.done",
+    ]),
+    parts(
+      "data.seen }, at_most: 4),
+      tazuna.limit(of: fn(data: Data) { data.counts }",
+      "data.counts }, at_most: 4),
+      tazuna.limit(of: fn(data: Data) { data.seen }",
+      ["small.limits"],
+    ),
   ]
 }
 
@@ -118,6 +162,40 @@ fn running(module: String, text: String) -> String {
   })
   |> string.concat
   |> string.drop_start(string.length("\npub fn "))
+}
+
+/// The module with each function that returns a part of a spec saying its own
+/// name, as the engine names the part.
+fn naming(text: String) -> String {
+  let in = fn(text, before) {
+    let assert [first, ..rest] = string.split(text, before)
+    list.map(rest, fn(function) {
+      let assert Ok(#(name, _)) = string.split_once(function, "(")
+      let assert Ok(#(says, body)) = string.split_once(function, " {\n")
+      let assert Ok(#(body, rest)) = string.split_once(body, "\n}")
+      let is_part =
+        list.any(["Topic", "Rule", "Deadline", "Input", "Model"], fn(part) {
+          string.starts_with(says, name <> "() -> " <> part)
+        })
+      case is_part {
+        True ->
+          says
+          <> " {\n  named(\""
+          <> name
+          <> "\", {\n"
+          <> body
+          <> "\n  })\n}"
+          <> rest
+        False -> function
+      }
+    })
+    |> list.prepend(first)
+    |> string.join(before)
+  }
+  let named =
+    "\n@external(erlang, \"runs\", \"named\")
+fn named(name: String, part: a) -> a\n"
+  text |> in("\npub fn ") |> in("\nfn ") <> named
 }
 
 const toml =
@@ -160,10 +238,12 @@ fn write_project() -> Nil {
     write(path, running(m, read(path)))
   })
   list.each(["corpus/other", ..modules], fn(m) {
-    write(
-      "src/" <> m <> ".gleam",
-      with_deprecated(m, read("dev/" <> m <> ".gleam")),
-    )
+    let text = with_deprecated(m, read("dev/" <> m <> ".gleam"))
+    let text = case m {
+      "corpus/parts" -> naming(text)
+      _ -> text
+    }
+    write("src/" <> m <> ".gleam", text)
   })
   write("src/runs.erl", read("dev/runs.erl"))
   write("src/meaning.gleam", main_of(modules))

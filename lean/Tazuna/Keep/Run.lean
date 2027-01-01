@@ -43,10 +43,6 @@ structure Worker where
   waited : IO.Ref Nat
   stop : IO Unit
 
-/-- Wall time depends on the machine, so no answer may: a z3 that works for this long on one of its answers, far
-past its own limit, ends the run. -/
-def longest : Nat := 600000
-
 def Worker.of (z : Z3.Running) : IO Worker := do
   let since ← IO.mkRef none
   let waited ← IO.mkRef 0
@@ -57,7 +53,8 @@ def Worker.of (z : Z3.Running) : IO Worker := do
                          let l ← z.line
                          let took := (← IO.monoNanosNow) - start
                          waited.modify (· + took)
-                         return l } }
+                         return l
+                       lineEnd := Z3.Running.lineEnd } }
 
 structure Crew where
   workers : Array Worker
@@ -157,15 +154,19 @@ private def work (c : Crew) (w : Worker) (qs : Array (Nat × Question)) (next : 
     done := done.push (i, leading q false a k)
   return done
 
-/-- Ends each z3 that works for too long, until told that all is done. Nobody waits for it: from then on it ends
-nothing. -/
-private def watch (c : Crew) (over : IO.Ref Bool) : IO Unit := do
-  repeat
-    if ← over.get then return
-    let now ← IO.monoMsNow
-    for w in c.workers do
-      if (← w.since.get).any (· + longest < now) then w.stop
-    IO.sleep 100
+/-- With each z3 ended that works for longer than this on one of its answers, in milliseconds: then the run ends too.
+Wall time depends on the machine, so no answer may, and this has to be far past z3's own limit. -/
+def watched {α : Type} (longest : Nat) (workers : Array Worker) (f : IO α) : IO α := do
+  let over ← IO.mkRef false
+  -- nobody waits for it: once all is done it ends nothing
+  let _ ← IO.asTask (prio := .dedicated) do
+    repeat
+      if ← over.get then return
+      let now ← IO.monoMsNow
+      for w in workers do
+        if (← w.since.get).any (· + longest < now) then w.stop
+      IO.sleep 100
+  try f finally over.set true
 
 /-- All of these, answered, in their order. -/
 def answers (c : Crew) (qs : List Question) : IO (List Settled) := do
@@ -200,8 +201,6 @@ def withCrew {α : Type} (jobs : Nat) (files : Bool) (limits : Limits) (f : Crew
     let c : Crew :=
       { workers := ← zs.mapM Worker.of, limits, store
         under := s!"{version} {z3.digest} {repr limits} {Solver.header limits}" }
-    let over ← IO.mkRef false
-    let _ ← IO.asTask (prio := .dedicated) (watch c over)
-    try f c finally over.set true
+    watched 600000 c.workers (f c)
 
 end Tazuna.Keep

@@ -7,10 +7,11 @@ and the one answer that is believed is to a script that was sent alone. -/
 
 namespace Tazuna.Prove
 
-/-- z3 at work: where to write to it, and a line of what it prints. -/
+/-- z3 at work: where to write to it, and a line of what it prints, which ends with `lineEnd`. -/
 structure Solver where
   send : String → IO Unit
   line : IO String
+  lineEnd : String := "\n"
 
 namespace Solver
 
@@ -30,7 +31,7 @@ def header (limits : Limits) : String := s!"\
 /-- No line z3 prints of itself is this one. -/
 private def mark : String := "tazuna: answered"
 
-/-- Sends these lines and gives all that z3 prints to them. -/
+/-- Sends these lines and gives all that z3 prints to them, each line with `\n` at its end. -/
 def answer (z : Solver) (lines : String) : IO String := do
   z.send s!"{lines}(echo \"{mark}\")\n"
   let rec go : Nat → String → IO String
@@ -38,7 +39,8 @@ def answer (z : Solver) (lines : String) : IO String := do
     | fuel + 1, acc => do
         let l ← z.line
         if l.isEmpty then throw (.userError s!"z3 stopped: {acc}")
-        if l.trimAscii.toString == mark then return acc
+        let l := (l.dropSuffix? z.lineEnd).elim l fun l => l.toString ++ "\n"
+        if l == mark ++ "\n" then return acc
         go fuel (acc ++ l)
   go 1000000 ""
 
@@ -51,9 +53,9 @@ where
     | .done a, script => return (a, script)
     | .ask lines k, script => do go (k (← z.answer lines)) script
     | .settle _ t _ k, _ => do
-      let yes := (← z.answer (header limits ++ t)) == "unsat\n"
+      let says := verdict? (← z.answer (header limits ++ t))
       z.send (header limits)
-      go (k yes) t
+      go (k says) t
 
 end Solver
 

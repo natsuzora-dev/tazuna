@@ -116,6 +116,7 @@ def write : Kept → String
       | .things n => ["things", toString n]
       | .items n => ["items", toString n]
       | .noAnswer n => ["no-answer", toString n]
+      | .unread => ["unread"]
       | .unconfirmed => ["unconfirmed"]) ++ "\n"
 
 /-- None where it does not read as something that `write` wrote. -/
@@ -123,6 +124,7 @@ def read (t : String) : Option Kept :=
   match (Smt.Text.tokens (.word []) [] t.toList).bind (Smt.Text.parse [] []) with
   | some [.list [.word "proof", .list picks, .word script]] => (picks.mapM pick?).map (.proof · script)
   | some [.list (.word "state" :: vs)] => (vals? vs).map .state
+  | some [.list [.word "gave-up", .word "unread"]] => some (.gaveUp .unread)
   | some [.list [.word "gave-up", .word "unconfirmed"]] => some (.gaveUp .unconfirmed)
   | some [.list [.word "gave-up", .word why, .word n]] => do match why, ← nat? n.toList with
       | "rounds", n => return .gaveUp (.rounds n)

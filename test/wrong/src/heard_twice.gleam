@@ -3,7 +3,7 @@ import tazuna.{NoLimit}
 import topics.{type Count}
 
 pub fn spec() -> tazuna.Spec {
-  base.alone(base.counts([hear_big(), hear_small()], [], []))
+  base.told(base.counts([hear_big(), hear_small()], [], []))
 }
 
 fn hear_big() -> In {

@@ -3,6 +3,7 @@
 //// find, and every finding but the ones here.
 
 import glance as g
+import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -81,7 +82,7 @@ fn gather(
 fn parse(source: Source) -> Result(g.Module, Finding) {
   case g.module(source.text) {
     Error(g.UnexpectedEndOfInput) ->
-      Error(Unread(source.path, string.byte_size(source.text)))
+      Error(Unread(source.path, bit_array.byte_size(<<source.text:utf8>>)))
     Error(g.UnexpectedToken(_, at)) ->
       Error(Unread(source.path, at.byte_offset))
     Ok(tree) ->

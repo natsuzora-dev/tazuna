@@ -183,6 +183,9 @@ private def ofRefused : Check.FindingKind → String × String
   | .hearsItself => ("A service hears a topic that it sends on.", "Do it in the step that sends, or later by a timer.")
   | .nobodyHears => ("Messages are sent on a topic, and no service and no external hears them.",
       "Add the missing `on_message` to a service, or write in an external that it `receives` them.")
+  | .nobodySends => ("A topic is heard, received by an external or waited for by a deadline, and no service and no external sends on it. \
+      What is said of its messages holds for none.",
+      "Add the missing `send` to a service, or write in an external that it `sends` them. Or take away what waits for them.")
   | .otherEvent => ("An own deadline after `own_events` takes them for events of another type than those of its service.",
       "Take the type of the service's events, or let the deadline be after a topic.")
   | .unheard => ("A rule asks what was heard on a topic that the service has no `on_message` for.", "Add the input, or ask `history`.")

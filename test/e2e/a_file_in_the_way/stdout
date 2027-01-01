@@ -1,0 +1,2 @@
+{"kind":"System.error","message":"inappropriate type (error code: 20, not a directory)\n  file: examples/generated/todo.on_command.add.Ok.jsonl"}
+{"kind":"System.error","message":"inappropriate type (error code: 20, not a directory)\n  file: examples/generated_runs/todo"}

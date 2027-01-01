@@ -1,0 +1,5 @@
+# A rule that is proved has no run any more, and the runs of others stay.
+ls examples/generated >.runs
+echo {} >examples/generated/mail.always.overdue_heard_means_a_letter.jsonl
+tazuna explore specs/library/spec --model small --only mail >/dev/null 2>&1
+ls examples/generated | cmp .runs -

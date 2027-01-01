@@ -51,6 +51,9 @@ inductive Unfit where
   /-- A topic is sent on, and no service and no company outside hears it. No step shows that: most often an
   `on_message` was forgotten, and what it had to do is never done. -/
   | nobodyHears (topic : String)
+  /-- A topic is heard, received or what a deadline is after, and nobody sends on it. That input never acts, and each
+  rule about such a message holds for nothing: most often a `send` was forgotten. -/
+  | nobodySends (topic : String)
   /-- Two outputs send on one topic. The others may rest on what is promised of a topic's messages, and
   with two senders a message would have only the promises of the one it came from. -/
   | twoSenders (topic : String)
@@ -115,8 +118,11 @@ def unfit (spec : Spec) : List Unfit :=
   let parties := spec.parties
   let sent := parties.flatMap fun p => p.sends.map (·.topic)
   let heard := spec.services.flatMap (·.hears.map (·.topic)) ++ spec.externals.flatMap (·.receives)
+  let owed := parties.flatMap (·.deadlines.map (·.after)) ++ spec.services.flatMap (·.ownDeadlines.filterMap (·.after))
   ((List.finRange spec.topics.length).filter fun t => sent.contains t && !heard.contains t).map
     (fun t => .nobodyHears (spec.topics.get t).name) ++
+  ((List.finRange spec.topics.length).filter fun t => (heard ++ owed).contains t && !sent.contains t).map
+    (fun t => .nobodySends (spec.topics.get t).name) ++
   (topicsTwice spec.topics sent).map .twoSenders ++
   (spec.topics.filter (·.message.hasFresh)).map (fun t => .keepsStep (.message t.name)) ++
   sameNames .topics (spec.topics.map (·.name)) ++ spec.topics.flatMap (fun t => alikeNames (.message t.name) t.message) ++ sameNames .parties (parties.map (·.name)) ++

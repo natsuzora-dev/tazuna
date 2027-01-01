@@ -1,5 +1,5 @@
 import Tazuna.Prove.Samples.Small
-import Tazuna.Prove.Run
+import Tazuna.Keep.Run
 import Tazuna.Z3
 
 /-! Whether z3 and the engine mean the same by a script, which no theorem can say: each operator, given values, has
@@ -102,40 +102,57 @@ private def operatorsAgree (z : Prove.Solver) : IO Bool := do
   return ok
 
 /-- A solver that prints these lines to each question, and then what it is told to print. -/
-private def player (lines : List String) (ends : Bool) : IO Prove.Solver := do
+private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO Prove.Solver := do
   let left ← IO.mkRef ([] : List String)
   return {
     send := fun s => do
       for l in s.splitOn "\n" do
         if l.startsWith "(echo \"" then
-          left.modify (· ++ lines ++ if ends then [] else [((l.drop 7).dropEnd 2).toString ++ "\n"])
+          left.modify (· ++ lines ++ if ends then [] else [((l.drop 7).dropEnd 2).toString ++ lineEnd])
     line := left.modifyGet fun
       | [] => ("", [])
-      | l :: ls => (l, ls) }
+      | l :: ls => (l, ls)
+    lineEnd }
 
-/-- What a question that holds ends with, by a solver that prints these lines. -/
-private def outcome (lines : List String) (ends : Bool := false) : IO String := do
-  let z ← player lines ends
+/-- How the question that holds ends, by this solver. -/
+private def outcomeOf (z : Prove.Solver) : IO String := do
   let some c := Small.cases.head? | throw (.userError "no sample")
   let (r, _) ← try z.run {} (prove {} _ _ (c.question.asked (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
-  return match r.1 with | .proved => "proved" | _ => "not proved"
+  return match r.1 with
+    | .proved => "proved"
+    | .noProof (.gaveUp why) => s!"{(repr why).pretty}"
+    | .noProof _ => "open"
 
 /-- Only `unsat`, and nothing beside it, is a proof, and a z3 that ends stops the run. -/
 private def onlyUnsatProves : IO Bool := do
   let mut ok := true
-  for (lines, ends, want) in [(["unsat\n"], false, "proved"), (["sat\n"], false, "not proved"), (["unknown\n"], false, "not proved"),
-      (["unsat\n", "(error \"line 1\")\n"], false, "not proved"), (["(error \"unsat\")\n"], false, "not proved"),
-      ([], false, "not proved"), (["unsat\n"], true, "stops: z3 stopped: unsat\n"), ([], true, "stops: z3 stopped: ")] do
-    let got ← outcome lines ends
+  let unread := "Tazuna.Prove.Why.unread"
+  let limit := "Tazuna.Prove.Why.noAnswer 10000000"
+  for (lines, ends, lineEnd, want) in [(["unsat\n"], false, "\n", "proved"), (["sat\n"], false, "\n", unread),
+      (["unknown\n"], false, "\n", limit), (["unsat\n", "(error \"line 1\")\n"], false, "\n", unread),
+      (["(error \"unsat\")\n"], false, "\n", unread), ([], false, "\n", unread),
+      (["unsat\n"], true, "\n", "stops: z3 stopped: unsat\n"), ([], true, "\n", "stops: z3 stopped: "),
+      -- as z3 ends its lines on Windows, and on no other platform
+      (["unsat\r\n"], false, "\r\n", "proved"), (["unknown\r\n"], false, "\r\n", limit),
+      (["unsat \r\n"], false, "\r\n", unread), (["unsat\r\n"], false, "\n", unread)] do
+    let got ← outcomeOf (← player lines ends lineEnd)
     if got != want then
-      IO.println s!"A z3 that prints {lines}{if ends then " and ends" else ""}: {got}, not {want}"
+      IO.println s!"A z3 that prints {repr lines}{if ends then " and ends" else ""}: {got}, not {want}"
       ok := false
   return ok
 
+/-- A z3 that never answers is ended, and the run with it. This one is not told what it is asked. -/
+private def hangs (z : Z3.Running) : IO Bool := do
+  let w ← Keep.Worker.of z
+  let deaf := { w.solver with send := fun _ => do w.since.set (some (← IO.monoMsNow)) }
+  let got ← Keep.watched 300 #[w] (outcomeOf deaf)
+  if got != "stops: z3 stopped: " then IO.println s!"A z3 that hangs: {got}"
+  return got == "stops: z3 stopped: "
+
 def main (_ : List String) : IO UInt32 := do
-  let agree ← (← Tazuna.Z3.beside).run 1 fun zs => match zs[0]? with
-    | some z => operatorsAgree { send := z.send, line := z.line }
-    | none => return false
+  let agree ← (← Tazuna.Z3.beside).run 2 fun zs => match zs.toList with
+    | [z, other] => return (← operatorsAgree (← Keep.Worker.of z).solver) && (← hangs other)
+    | _ => return false
   return if (← onlyUnsatProves) && agree then 0 else 1
 
 end EngineCheck.Solver

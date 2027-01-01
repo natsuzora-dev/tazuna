@@ -82,7 +82,9 @@ private def violated (file : String) (b : Explore.Broken s others) (w : Explore.
 
 private def tried (model : Model) (found : Explore.Explored s others) : OutputLine :=
   let stoppedBy := found.findings.filterMap fun | .broken b _ => some (ruleOf s b.what) | _ => none
-  let aims := (found.findings.map fun f => (f.aim, f.lines.isSome)).filter fun (a, _) => !(a matches .breaks _)
+  let aims := found.findings.filterMap fun
+    | .broken .. | .notFound (.breaks _) | .notWritten _ => none
+    | f => some (f.aim, f.lines.isSome)
   ⟨.tried, "service" .= s.name, "model" .= model.name, "newRuns" .= found.runs, "steps" .= found.steps,
     "seen" .= (aims.filter (·.2)).map (·.1.parts), "notSeen" .= (aims.filter (!·.2)).map (·.1.parts),
     "stoppedBy" .= stoppedBy, ()⟩
@@ -111,8 +113,13 @@ def explored (spec : Spec) (model : Model) (fileOf : Parts → String) (judged :
   let broken : List (RuleOf × OutputLine) := looked.flatMap fun l => l.found.findings.filterMap fun
     | .broken b w => some (⟨.service l.service, b.what⟩, violated (fileOf (ruleOf spec.services[l.service] b.what)) b w)
     | _ => none
+  -- a run was found for these, and is told as a mistake below
+  let notWritten : List RuleOf := looked.flatMap fun l => l.found.findings.filterMap fun
+    | .notWritten (.breaks t) => some ⟨.service l.service, t⟩
+    | _ => none
   assumed spec ++
-  judged.map (fun (r, j) => (broken.lookup r).elim (verdict spec (r.who matches .service _) r j) id) ++
+  judged.map (fun (r, j) =>
+    (broken.lookup r).elim (verdict spec (r.who matches .service _ && !notWritten.contains r) r j) id) ++
   looked.flatMap fun l =>
     l.found.findings.filterMap (fun
       | .notWritten a => some (internal s!"a run was found for `{a.parts.text}`, and its lines are not that run")
@@ -174,7 +181,7 @@ def runFile (i : Nat) : String :=
 /-- The long runs of a service, or what tazuna did wrong. -/
 def long (spec : Spec) (model : Model) (seed : Nat) (i : Fin spec.services.length) : Except String (Long spec) :=
   let s := spec.services[i]
-  let made := Explore.generate model s (spec.others i) seed (runs := runCount)
+  let made := Explore.generate model s (Explore.near s (spec.others i)) seed (runs := runCount)
   let tasks := made.runs.map fun r => Task.spawn fun _ => passing? spec r.text
   let runs := tasks.filterMap Task.get
   if runs.length != runCount then .error s!"of {runCount} runs of `{s.name}`, {runs.length} were written and pass `verify`"

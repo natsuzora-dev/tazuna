@@ -15,11 +15,12 @@ private def castCtx {tys ctx : List Ty} {t : Ty} (x : Term tys t) : Found (Term 
   if h : tys = ctx then return h ▸ x else Rough.bug "a function of the spec takes something else"
 
 def Body.term (free : Free) (b : Body) (ctx : List Ty) (t : Ty) : Found (Term ctx t) := do
-  castCtx (← Rough.termAs (b.params.map (·.1)) (b.params.map (·.2)) (b.body.clean free) t)
+  castCtx (← Rough.termAs (b.params.map (·.1)) (b.params.map (·.2)) (b.body.clean.run free).1 t)
 
 private def Body.tree {leaf : List Ty → Type} (free : Free) (b : Body) (ctx : List Ty)
-    (of : List Nat → (tys : List Ty) → Rough → Found (Tree leaf tys)) : Found (Tree leaf ctx) := do
-  let x ← of (b.params.map (·.1)) (b.params.map (·.2)) (b.body.clean free)
+    (of : (next : Nat) → List Nat → (tys : List Ty) → Rough → Found (Tree leaf tys)) : Found (Tree leaf ctx) := do
+  let (body, next) := b.body.clean.run free
+  let x ← of next (b.params.map (·.1)) (b.params.map (·.2)) body
   if h : b.params.map (·.2) = ctx then return h ▸ x else Rough.bug "a function of the spec takes something else"
 
 /-- What a value that depends on nothing is. -/
@@ -180,6 +181,14 @@ private def findingOf (names : List (Name × Option Place)) (services : List (St
   | .nobodyHears t => ⟨.nobodyHears, sentAt t, s!"`{t}` is sent, and nobody hears it. If a service has to act on it, give that \
       service an input with `tazuna.on_message(from: {t}(), ..)`. If it is for someone outside, add `tazuna.receives(from: {t}())` \
       to the `inputs` of that external."⟩
+  | .nobodySends t =>
+    let hears := services.findSome? fun s => last s.2.inputs (fun i => match i.2.2 with | .message _ n _ _ => n.name == t | _ => false) (·.2.1)
+    let receives := externals.findSome? fun x => if x.2.hears.any (·.name == t) then x.2.at_ else none
+    let owes := (services.flatMap (fun s => s.2.deadlines ++ s.2.ownDeadlines) ++ externals.flatMap (·.2.deadlines)).findSome?
+      fun d => match d.2.2.after with | .topic n => if n.name == t then d.2.1 else none | .ownEvents _ => none
+    ⟨.nobodySends, hears.or (receives.or owes), s!"This waits for `{t}`, and nobody sends it, so what is said here of such a message \
+      holds for none. If a service tells it, give that service an output with `tazuna.send(to: {t}(), ..)`. If it comes from \
+      someone outside, add `tazuna.sends(to: {t}(), ..)` to the `outputs` of that external."⟩
   | .twoSenders t => ⟨.duplicateSender, sentAt t, s!"`{t}` is sent by more than one output. Who \
       hears a message rests on what is promised of its topic, and would not know whose promise that is. Give each sender a topic \
       of its own."⟩
@@ -261,7 +270,7 @@ private def isCollection : Ty → Bool
 /-- One for each service that keeps such data. -/
 private def limits (free : Free) (services : List (String × ServicePart)) (x : LimitPart) : Found (List Limit) := do
   let c := x.collection
-  let read := (c.body.clean free).bare
+  let read := (c.body.clean.run free).1.bare
   let ⟨t, _⟩ ← read.term (c.params.map (·.1)) (c.params.map (·.2))
   let some (_, place) := read.path | no
   unless isCollection t do no
