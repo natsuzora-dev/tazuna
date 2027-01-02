@@ -49,11 +49,11 @@ def values? (printed : String) : Option (List (Nat × SVal)) := do
     | .list [.word n, v] => do return (← Text.named? 's' n, ← sval? v)
     | _ => none
 
-/-- `(g1 g4)`: the guesses that cannot all be so. -/
-def guesses? (printed : String) : Option (List Nat) := do
+/-- `(g1 g4)`: what cannot all be so, by the numbers after this letter. -/
+def names? (letter : Char) (printed : String) : Option (List Nat) := do
   let .list xs ← expression? printed | none
   xs.mapM fun
-    | .word n => Text.named? 'g' n
+    | .word n => Text.named? letter n
     | _ => none
 
 end Tazuna.Prove

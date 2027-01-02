@@ -25,7 +25,7 @@ def atReached (W : Work) : List Pick := (binders W).flatMap fun
     | _ => none
   | _ => []
 
-def after (fs : List Exp) (steps : List (Work → List Pick)) : Said (All fs) :=
+def after (fs : List Exp) (steps : List (Work → List Pick)) : Said fun _ : Empty → Bool => All fs :=
   steps.foldl (fun s step => (step s.work).foldl Said.pick s) (.start fs)
 
 def find (fs : List Exp) (ps : List Pick) (p : Node → Bool) : List Nat :=
@@ -145,7 +145,7 @@ private def innerPicks : List Pick := (find inner [] isSum).map .outermost
 #guard asserts (script between betweenPicks) == 2
 #guard asserts (script other otherPicks) == 2
 #guard asserts (script below belowPicks) == 3
-#guard asserts (after nothing nothingPicks).script == 5
+#guard asserts ((after nothing nothingPicks).script) == 5
 #guard asserts (script inner innerPicks) == 3
 
 /-- Nothing is known of a binder without its picks, and with them each of these is a contradiction. -/

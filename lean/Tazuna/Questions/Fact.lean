@@ -153,13 +153,21 @@ def noneNew (labels : List Gleam.Str) (fresh : Term ctx .fresh) {t : Ty} (x : Te
     List (Term ctx .bool) :=
   if t.hasId then labels.map fun l => absent t x (Term.op (.newId l) (Term.args1 fresh)) else []
 
-/-- What a question is given, and the rule that says it: `none` for what is so in every run, whatever is broken. So a
-question can be asked again without what one rule says. -/
+/-- What of a question may be left out: what a rule says, so that a proof is known to rest on it, and what a proof can
+most often do without and is long to look into. -/
+inductive Label where
+  | rule (r : RuleOf)
+  | aside
+  deriving DecidableEq
+
+def Label.rule? : Label → Option RuleOf
+  | .rule r => some r
+  | .aside => none
+
+/-- What a question is given. What has no label is so in every run, whatever is broken, and is never left out. -/
 structure Given (ctx : List Ty) where
-  rule : Option RuleOf
+  label : Option Label
   term : Unit → Term ctx .bool
-  /-- a proof can most often do without it, and it is long to look into -/
-  aside : Bool := false
   runs : (e : Env Run ctx) → { b // b = (run (term ()) e).toBool } := by exact fun _ => ⟨_, rfl⟩
 
 abbrev Given.says (g : Given ctx) : Term ctx .bool := g.term ()
@@ -175,7 +183,7 @@ theorem follows_along {V : Ty → Type} : ∀ {ctx ctx' : List Ty} (r : Ren ctx 
 
 /-- It is run where it was made, so that no more than one term of it is. -/
 def Given.ren {ctx' : List Ty} (g : Given ctx) (r : Ren ctx ctx') : Given ctx' :=
-  { rule := g.rule, aside := g.aside, term := fun _ => g.says.ren r
+  { label := g.label, term := fun _ => g.says.ren r
     runs := fun e => ⟨(g.runs (Env.along r e)).1, by
       rw [(g.runs _).2]; exact congrArg Val.toBool (run_ren (follows_along r e) g.says).symm⟩ }
 
@@ -190,15 +198,15 @@ theorem map_kept (gs : List (Given ctx)) : gs.map Given.kept = gs := by
     cases g; exact congrArg _ this
   rw [funext this]; exact List.map_id gs
 
-def Given.of (g : Given ctx) (kept : RuleOf → Prop) : Prop := ∀ r, g.rule = some r → kept r
+def Given.of (g : Given ctx) (kept : RuleOf → Prop) : Prop := ∀ r, g.label = some (.rule r) → kept r
 
-def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => { rule := none, term := fun _ => p }
+def inEveryRun (ps : List (Term ctx .bool)) : List (Given ctx) := ps.map fun p => { label := none, term := fun _ => p }
 
 def inEveryRunAside (ps : List (Term ctx .bool)) : List (Given ctx) :=
-  ps.map fun p => { rule := none, term := fun _ => p, aside := true }
+  ps.map fun p => { label := some .aside, term := fun _ => p }
 
 def ruleSays (who : Who) (target : Target) (later : Unit → Term ctx .bool) : List (Given ctx) :=
-  [{ rule := some ⟨who, target⟩, term := later }]
+  [{ label := some (.rule ⟨who, target⟩), term := later }]
 
 def promisesKept (peers : List (Peer ts)) (p : Peer ts) (sent : Term ctx (EntriesTy ts)) : List (Given ctx) :=
   p.party.sends.flatMap fun s =>

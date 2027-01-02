@@ -7,7 +7,7 @@ namespace Tazuna.Prove.Search
 
 open Tazuna.Smt
 
-variable {C : Interp → Asn → Prop}
+variable {L : Type} {C : (L → Bool) → Interp → Asn → Prop}
 
 structure Reads where
   fns : List FSym := []

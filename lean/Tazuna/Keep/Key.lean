@@ -1,8 +1,9 @@
 import Tazuna.Smt.Script
 import Tazuna.Sha256
 
-/-! What a question is, in bytes: the graph of its formulas and which parts of it are said. No name of the spec is in
-it, nor where anything stands, so a question whose formulas are the same is the same question. -/
+/-! What a question is, in bytes: the graph of its formulas, which parts of it are said, and which of these share a
+label. No name of the spec is in it, nor where anything stands, so a question whose formulas are the same is the same
+question. -/
 
 namespace Tazuna.Keep
 
@@ -78,14 +79,15 @@ def node (b : Bytes) : Node → Bytes
   | .fold g l s _ c a =>
       (((((b.byte 7).byte (match g with | .sum => 0 | .least => 1)).nat l).srt s).nat c).nat a
 
-def said {T : Interp → Asn → Prop} (b : Bytes) (s : Said T) : Bytes :=
+def said {L : Type} [BEq L] {T : (L → Bool) → Interp → Asn → Prop} (b : Bytes) (s : Said T) : Bytes :=
   let ns := s.work.graph.nodes
-  (ns.foldl node (b.nat ns.size)).list s.said nat
+  let labels := s.labels
+  (ns.foldl node (b.nat ns.size)).list s.said fun b (i, l) => (b.nat i).nat (l.elim 0 (labels.idxOf · + 1))
 
 end Bytes
 
 /-- `under` says who answers, and within which limits. -/
-def key {T : Interp → Asn → Prop} (under : String) (s : Said T) : String :=
+def key {L : Type} [BEq L] {T : (L → Bool) → Interp → Asn → Prop} (under : String) (s : Said T) : String :=
   Sha256.hex (((({} : Bytes).text under).said s).bytes)
 
 end Tazuna.Keep

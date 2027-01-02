@@ -14,5 +14,6 @@ How one question is answered. Nothing of it has to be believed:
 - `Model`, `Told` and `State`: what its values make of a formula, what it was told so far, and the state they are.
 - `Search`: what it knows, and how it reads those values. `Sums`: what it says of sums.
 - `Rounds`: round after round, until it is proved, a state breaks it, or it is given up.
-- `Sound`: **what an answer says**, whatever the search did: `Proof.none_breaks`.
+- `Prove`: a search, then which rules its proof used, and the script of these, which is settled.
+- `Sound`: **what an answer says**, whatever the search did: `Proof.is_true`.
 - `Small` and `Shown`: a state that breaks a rule, made small, and the step from it that a person is shown. -/

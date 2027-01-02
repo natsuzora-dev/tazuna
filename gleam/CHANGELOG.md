@@ -3,6 +3,12 @@
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/README.md#versions) says what a version may break.
 
+## [Unreleased]
+
+### Changed
+
+- While a rule is broken, `prove` asks again only what was proved with that rule. In a large spec, an edit that breaks a rule is answered in a few seconds, where it took as long as the first run. The answers are the same.
+
 ## [0.10.1] - 2027-01-02
 
 ### Fixed

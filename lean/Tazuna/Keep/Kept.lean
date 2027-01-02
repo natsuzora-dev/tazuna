@@ -1,20 +1,22 @@
 import Tazuna.Prove.Sound
-import Tazuna.Questions.Question
 import Tazuna.Sha256
 
 /-! What is kept of the answer to a question, and what it is worth when it is read again.
 
-A proof is kept as what was picked and the hash of the script that z3 said `unsat` to: the script is made again from the
-question and those picks, and is the one that was asked where its hash is that one. A state is run again. So what a file
-says is believed in one thing only: that z3 said `unsat` to the script of that hash. That there was no answer proves
-nothing. -/
+A proof is kept as what it used and picked, and the hash of the script that z3 said `unsat` to: the script is made again
+from these and the question, and is the one that was asked where its hash is that one. A state is run again. So what a
+file says is believed in one thing only: that z3 said `unsat` to the script of that hash. That there was no answer
+proves nothing. -/
 
 namespace Tazuna.Keep
 
 open Tazuna.Core Tazuna.Smt Tazuna.Ask Tazuna.Prove
+open Tazuna.Questions (Question)
+open Tazuna.Meaning (RuleOf)
 
 inductive Kept where
-  | proof (picks : List Pick) (script : String)
+  /-- `uses` are places in `Said.labels` -/
+  | proof (uses : List Nat) (picks : List Pick) (script : String)
   | state (values : List Val)
   | gaveUp (why : Why)
 
@@ -107,7 +109,7 @@ def pick? : SExp → Option Pick
   | _ => none
 
 def write : Kept → String
-  | proof picks script => group ["proof", group (picks.map showPick), script] ++ "\n"
+  | proof uses picks script => group ["proof", group (uses.map toString), group (picks.map showPick), script] ++ "\n"
   | state vs => group ("state" :: vs.map showVal) ++ "\n"
   | gaveUp why => group ("gave-up" :: match why with
       | .rounds n => ["rounds", toString n]
@@ -119,7 +121,8 @@ def write : Kept → String
 
 def read (t : String) : Option Kept :=
   match (Smt.Text.tokens (.word []) [] t.toList).bind (Smt.Text.parse [] []) with
-  | some [.list [.word "proof", .list picks, .word script]] => (picks.mapM pick?).map (.proof · script)
+  | some [.list [.word "proof", .list uses, .list picks, .word script]] => do
+      return .proof (← nats? uses) (← picks.mapM pick?) script
   | some [.list (.word "state" :: vs)] => (vals? vs).map .state
   | some [.list [.word "gave-up", .word "unread"]] => some (.gaveUp .unread)
   | some [.list [.word "gave-up", .word "unconfirmed"]] => some (.gaveUp .unconfirmed)
@@ -135,8 +138,6 @@ end Kept
 
 def hash (script : String) : String := Sha256.hex script.toUTF8
 
-variable {us : Unknowns} {breaks : Env Run us.tys → Bool}
-
 private def values : {ts : List Ty} → Env Run ts → List Val
   | [], _ => []
   | _ :: _, e => e.1 :: values e.2
@@ -146,28 +147,32 @@ private def envOf : (ts : List Ty) → List Val → Option (Env Run ts)
   | _ :: ts, v :: vs => (envOf ts vs).map (v, ·)
   | _, _ => none
 
-def keep (o : Outcome us breaks) (script : String) : Kept := match o with
-  | .proved picks => .proof picks (hash script)
+variable {q : Question} {left : List RuleOf}
+
+def keep (said : SaidOf q) (o : Outcome q left) (script : String) : Kept := match o with
+  | .proved uses picks => .proof (uses.map said.labels.idxOf) picks (hash script)
   | .noProof (.open e _) => .state (values e)
   | .noProof (.gaveUp why) => .gaveUp why
 
-def Kept.recall (k : Kept) (q : Questions.Question) (said : Said (q.us.question q.breaks)) :
-    Option (Outcome q.us q.breaks) := match k with
-  | .proof picks script => (Smt.text (picks.foldl Said.pick said).script).bind fun t =>
-      if hash t == script then some (.proved picks) else none
-  | .state vs => (envOf q.us.tys vs).bind fun e => (breaks? q.us q.breaks e).map fun h => .noProof <| .open e h.down
+def Kept.recall (k : Kept) (left : List RuleOf) (said : SaidOf q) : Option (Outcome q left) := match k with
+  | .proof uses picks script => (uses.mapM (said.labels[·]?)).bind fun uses =>
+      (Smt.text ((picks.foldl Said.pick said).only uses).script).bind fun t =>
+        if hash t == script then some (.proved uses picks) else none
+  | .state vs => (envOf q.us.tys vs).bind fun e =>
+      (breaks? q.us (q.breaks (keeps left)) e).map fun h => .noProof <| .open e h.down
   | .gaveUp why => some (.noProof <| .gaveUp why)
 
-theorem Kept.recall_proof {k : Kept} {q : Questions.Question} {said : Said (q.us.question q.breaks)}
-    {picks : List Pick} (h : k.recall q said = some (.proved picks))
-    (told : ∀ picks script, k = .proof picks script →
-      ∀ cs t, Smt.text cs = some t → hash t = script → Unsat cs) : Proof q.us q.breaks := by
+theorem Kept.recall_proof {k : Kept} {said : SaidOf q} {uses : List Questions.Label} {picks : List Pick}
+    (h : k.recall left said = some (.proved uses picks))
+    (told : ∀ uses picks script, k = .proof uses picks script →
+      ∀ cs t, Smt.text cs = some t → hash t = script → Unsat cs) : Proof q uses := by
   unfold Kept.recall at h
   split at h
-  · rename_i picks script
+  · rename_i uses picks script
+    obtain ⟨uses, _, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨t, ht, h⟩ := Option.bind_eq_some_iff.1 h
     split at h
-    · rename_i hs; exact ⟨_, .inr (told picks script rfl _ t ht (eq_of_beq hs))⟩
+    · rename_i hs; cases h; exact ⟨_, .inr (told _ picks script rfl _ t ht (eq_of_beq hs))⟩
     · cases h
   · obtain ⟨e, _, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨h, _, h'⟩ := Option.map_eq_some_iff.1 h

@@ -249,6 +249,15 @@ def say (t : Told) (i : Nat) : Told :=
   | some c => t.line (Text.writeCommand t.dts c)
   | none => t
 
+/-- Says all again, of parts that are named already, so that what has a label is so only where the solver takes the
+label to be. -/
+def sayAgain {L : Type} [BEq L] (t : Told) (said : List (Nat × Option L)) (labels : List L) : Told :=
+  let t := (List.range labels.length).foldl (init := t.line "(reset-assertions)") fun t n => t.line s!"(declare-const a{n} Bool)"
+  said.foldl (init := t) fun t (i, label) => match W.assertion i, label with
+    | some c, none => t.line (Text.writeCommand t.dts c)
+    | some _, some l => t.line s!"(assert (=> a{labels.idxOf l} {Text.writeArg (W.arg i)}))"
+    | none, _ => t
+
 def flush (t : Told) : String × Told :=
   (t.lines.foldl (init := "") fun s l => s ++ l ++ "\n", { t with lines := #[] })
 

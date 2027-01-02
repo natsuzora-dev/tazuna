@@ -101,62 +101,76 @@ def Work.with_ (W : Work) : (es : List Exp) → W.With es
 
 def All (fs : List Exp) (I : Interp) (ρ : Asn) : Prop := ∀ f, f ∈ fs → Holds I ρ f
 
-/-- What is said, `T`, and the picks so far, in one graph, and which parts of it are said. `T` is a proposition, so that
-a run carries no formula beside the graph. -/
-structure Said (T : Interp → Asn → Prop) where
+/-- What is said, `T`, and the picks so far, in one graph, and which parts of it are said. A part with a label may be
+left out: `T` tells what is said where these labels are kept. It is a proposition, so that a run carries no formula
+beside the graph. -/
+structure Said {L : Type} (T : (L → Bool) → Interp → Asn → Prop) where
   work : Work
-  said : List Nat
-  lt : ∀ i, i ∈ said → i < work.graph.size
-  holds : ∀ I ρ, T I ρ → ∀ i, i ∈ said → (work.graph.worth I i ρ).toBool = true
+  said : List (Nat × Option L)
+  lt : ∀ x, x ∈ said → x.1 < work.graph.size
+  holds : ∀ K I ρ, T K I ρ → ∀ x, x ∈ said → x.2.all K = true → (work.graph.worth I x.1 ρ).toBool = true
 
 namespace Said
 
-variable {T : Interp → Asn → Prop}
+variable {L : Type} {T : (L → Bool) → Interp → Asn → Prop}
 
-def start (fs : List Exp) : Said (All fs) :=
+def start (fs : List Exp) : Said fun _ : Empty → Bool => All fs :=
   let j := join fs
   { work := ⟨j.graph, .of j.graph⟩
-    said := j.roots
-    lt := j.lt
-    holds := fun I ρ h i hi => by
+    said := j.roots.map (·, none)
+    lt := fun _ hx => by obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx; exact j.lt i hi
+    holds := fun _ I ρ h _ hx _ => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx
       have := List.mem_map_of_mem (f := fun r => j.graph.worth I r ρ) hi
       rw [j.eval I ρ] at this
       obtain ⟨f, hf, he⟩ := List.mem_map.1 this
       exact he ▸ h f hf }
 
-def of {T' : Interp → Asn → Prop} (s : Said T) (h : ∀ I ρ, T' I ρ → T I ρ) : Said T' :=
-  { s with holds := fun I ρ t => s.holds I ρ (h I ρ t) }
+def of {T' : (L → Bool) → Interp → Asn → Prop} (s : Said T) (h : ∀ K I ρ, T' K I ρ → T K I ρ) : Said T' :=
+  { s with holds := fun K I ρ t => s.holds K I ρ (h K I ρ t) }
 
-def also (s : Said T) (e : Exp) : Said fun I ρ => T I ρ ∧ Holds I ρ e :=
+def without (s : Said T) (leftOut : L → Bool) : Said T :=
+  { s with
+    said := s.said.filter fun x => !x.2.any leftOut
+    lt := fun x hx => s.lt x (List.mem_filter.1 hx).1
+    holds := fun K I ρ t x hx => s.holds K I ρ t x (List.mem_filter.1 hx).1 }
+
+/-- What has no label, or one of these. -/
+def only [BEq L] (s : Said T) (uses : List L) : Said T := s.without (!uses.contains ·)
+
+/-- The order counts: a label is written as its place here. -/
+def labels [BEq L] (s : Said T) : List L := (s.said.filterMap (·.2)).eraseDups
+
+def also (s : Said T) (e : Exp) : Said fun K I ρ => T K I ρ ∧ Holds I ρ e :=
   let c := e.graph.copyTo s.work.graph
   { work := s.work.onto c.ext
-    said := c.at_ e.root :: s.said
-    lt := fun i hi => by
-      rcases List.mem_cons.1 hi with rfl | hi
+    said := (c.at_ e.root, none) :: s.said
+    lt := fun x hx => by
+      rcases List.mem_cons.1 hx with rfl | hx
       · exact c.lt e.inside
-      · exact c.ext.size (s.lt i hi)
-    holds := fun I ρ h i hi => by
-      rcases List.mem_cons.1 hi with rfl | hi
+      · exact c.ext.size (s.lt x hx)
+    holds := fun K I ρ h x hx hk => by
+      rcases List.mem_cons.1 hx with rfl | hx
       · show (c.graph.worth I _ ρ).toBool = true
         rw [c.worth e.inside]; exact h.2
-      · show (c.graph.worth I i ρ).toBool = true
-        rw [c.ext.worth (s.lt i hi)]
-        exact s.holds I ρ h.1 i hi }
+      · show (c.graph.worth I x.1 ρ).toBool = true
+        rw [c.ext.worth (s.lt x hx)]
+        exact s.holds K I ρ h.1 x hx hk }
 
 /-- What one pick adds, and the parts that it is about. `none` where it does not fit. -/
 def picked (s : Said T) (p : Pick) : Option (Said T × List Nat) :=
   (s.work.fact p).map fun f =>
     ({ work := s.work.onto f.ext
-       said := f.place :: s.said
-       lt := fun i hi => by
-         rcases List.mem_cons.1 hi with rfl | hi
+       said := (f.place, none) :: s.said
+       lt := fun x hx => by
+         rcases List.mem_cons.1 hx with rfl | hx
          · exact f.lt
-         · exact f.ext.size (s.lt i hi)
-       holds := fun I ρ h i hi => by
-         rcases List.mem_cons.1 hi with rfl | hi
+         · exact f.ext.size (s.lt x hx)
+       holds := fun K I ρ h x hx hk => by
+         rcases List.mem_cons.1 hx with rfl | hx
          · exact f.holds I ρ
-         · show (f.graph.worth I i ρ).toBool = true
-           rw [f.ext.worth (s.lt i hi)]; exact s.holds I ρ h i hi }, f.parts)
+         · show (f.graph.worth I x.1 ρ).toBool = true
+           rw [f.ext.worth (s.lt x hx)]; exact s.holds K I ρ h x hx hk }, f.parts)
 
 def pick (s : Said T) (p : Pick) : Said T := (s.picked p).elim s (·.1)
 
@@ -225,11 +239,14 @@ def Work.functions (W : Work) (is : List Nat) : Array FSym × Std.HashMap FSym N
         if acc.2.contains f then acc else (acc.1.push f, acc.2.insert f acc.1.size)
     | _ => acc
 
-def Said.script {T : Interp → Asn → Prop} (s : Said T) : List Command :=
+variable {L : Type} {T : (L → Bool) → Interp → Asn → Prop}
+
+def Said.script (s : Said T) : List Command :=
   let W := s.work
-  let is := W.written s.said
+  let parts := s.said.map (·.1)
+  let is := W.written parts
   let (fns, number) := W.functions is
-  let said := Std.HashSet.ofList s.said
+  let said := Std.HashSet.ofList parts
   let sorts := is.filterMap fun i => (W.infos.look i).srt
   ((sorts.foldl Srt.datatypes []).reverse.map .datatype)
     ++ fns.toList.zipIdx.map (fun (f, n) => .function n f.dom f.cod)
@@ -283,10 +300,11 @@ theorem command_ok {fs : Array FSym} {number : Std.HashMap FSym Nat} {i : Nat} {
 
 end Work
 
-/-- **A solver's `unsat` on the script is so of what is said**: whatever the picks, in no reading is it true. -/
-theorem Said.script_sound {T : Interp → Asn → Prop} (s : Said T) (h : Unsat s.script) (I : Interp) (ρ : Asn) :
-    ¬ T I ρ := fun hf => by
-  refine h ⟨s.work.model (s.work.functions (s.work.written s.said)).1 I ρ, fun c hc => ?_⟩
+/-- **A solver's `unsat` on the script is so of what is said**: whatever the picks, in no reading is it true, where all
+the labels are kept. -/
+theorem Said.script_sound (s : Said T) (h : Unsat s.script) {K : L → Bool} (kept : ∀ x, x ∈ s.said → x.2.all K = true)
+    (I : Interp) (ρ : Asn) : ¬ T K I ρ := fun hf => by
+  refine h ⟨s.work.model (s.work.functions (s.work.written (s.said.map (·.1)))).1 I ρ, fun c hc => ?_⟩
   simp only [script, List.mem_append] at hc
   rcases hc with ((hc | hc) | hc) | hc
   · obtain ⟨_, _, rfl⟩ := List.mem_map.1 hc; trivial
@@ -300,10 +318,19 @@ theorem Said.script_sound {T : Interp → Asn → Prop} (s : Said T) (h : Unsat 
     unfold Work.assertion at h
     split at h <;> cases h
     show ((s.work.arg i).worth _).toBool = true
-    rw [Work.arg_worth]; exact s.holds I ρ hf i (by
-      simpa [Std.HashSet.contains_ofList] using (List.mem_filter.1 hi).2)
+    have hi : i ∈ s.said.map (·.1) := by simpa [Std.HashSet.contains_ofList] using (List.mem_filter.1 hi).2
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hi
+    rw [Work.arg_worth]; exact s.holds _ I ρ hf x hx (kept x hx)
+
+theorem Said.only_sound [BEq L] (s : Said T) {uses : List L} (h : Unsat (s.only uses).script) (I : Interp) (ρ : Asn) :
+    ¬ T uses.contains I ρ :=
+  (s.only uses).script_sound h (fun x hx => by
+    have := (List.mem_filter.1 hx).2
+    cases hl : x.2 <;> simp_all) I ρ
 
 theorem script_sound (fs : List Exp) (ps : List Pick) (h : Unsat (script fs ps)) (I : Interp)
-    (ρ : Asn) : ¬ ∀ f, f ∈ fs → Holds I ρ f := Said.script_sound _ h I ρ
+    (ρ : Asn) : ¬ ∀ f, f ∈ fs → Holds I ρ f := by
+  refine Said.script_sound (T := fun _ : Empty → Bool => All fs) _ h (K := fun _ => true) (fun x _ => ?_) I ρ
+  cases x.2 <;> rfl
 
 end Tazuna.Smt

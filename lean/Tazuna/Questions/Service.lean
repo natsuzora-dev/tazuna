@@ -107,10 +107,6 @@ def Input.own {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam.
   (a.premises ++ factsNew s around labels (state s a.unknown) (clock s a.unknown)).map
     fun p => p.ren (past s a.unknown extra)
 
-def Input.known {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam.Str) (extra : Option Ty) :
-    List (Given (with_ s extra a.unknown).tys) :=
-  a.own around labels extra ++ (baseFacts s around).map fun p => p.ren (inFront s a.unknown extra)
-
 def front (extra : Option Ty) (x : String × Ty) : Unknowns := match extra with
   | none => [x]
   | some m => [("message", m), ("before", .bag m), ("after", .bag m), x]
@@ -118,15 +114,9 @@ def front (extra : Option Ty) (x : String × Ty) : Unknowns := match extra with
 /-- A function of its own, called where it is asked for: what is written out in a thunk may be made before it. -/
 private def Based.with_ (based : Based s around) (x : String × Ty) (extra : Option Ty)
     (own : Unit → List (Given (with_ s extra x).tys)) :
-    Stated _ (own () ++ (baseFacts s around).map fun p => p.ren (inFront s x extra)) :=
+    Smt.Said (GivenTo _ (own () ++ (baseFacts s around).map fun p => p.ren (inFront s x extra))) :=
   (based.stated.get.over (r := inFront s x extra) (by cases extra <;> exact fun _ => rfl) (front extra x).eachFacts
-    (by cases extra <;> exact fun _ _ h => facts_append (us := base s) (front := front _ x) h) (own ())).asShared
-
-def Input.said {leaf : List Ty → Type} (a : Input s leaf) (labels : List Gleam.Str)
-    (based : Based s around) (extra : Option Ty) : Written _ (a.known around labels extra) :=
-  { whole := fun _ => a.known around labels extra
-    stated := .mk fun _ => based.with_ around a.unknown extra fun _ => a.own around labels extra
-    sub := fun _ h _ => h }
+    (by cases extra <;> exact fun _ _ h => facts_append (us := base s) (front := front _ x) h) (own ())).asShared.said
 
 def Input.outcomeOf {leaf : List Ty → Type} (a : Input s leaf) (n : Nat) (plain : Thunk (Option (Outcome s (with_ s none a.unknown)))) :
     (extra : Option Ty) → Thunk (Option (Outcome s (with_ s extra a.unknown)))
@@ -138,15 +128,17 @@ def Input.questions {leaf : List Ty → Type} (a : Input s leaf) (what : Happens
     (based : Based s around) : List Question :=
   let given := fun (extra : Option Ty) (_ : Unit) =>
     a.own around labels extra ++ based.facts.get.map fun p => p.ren (inFront s a.unknown extra)
-  have same (extra : Option Ty) : a.known around labels extra = given extra () := by simp only [given, based.same]; rfl
-  let written := fun (extra : Option Ty) => (a.said around labels based extra).as (same extra)
-  let plain := written none
+  have same (extra : Option Ty) : a.own around labels extra ++ (baseFacts s around).map (fun p => p.ren (inFront s a.unknown extra)) =
+    given extra () := by simp only [given, based.same]
+  let said (extra : Option Ty) : Thunk (Smt.Said (GivenTo (with_ s extra a.unknown) (given extra ()))) :=
+    same extra ▸ .mk fun _ => based.with_ around a.unknown extra fun _ => a.own around labels extra
+  let plain := said none
   let root := Thunk.mk fun _ => a.root none
   let ns := (leavesWhere (fun l => (a.events l).isSome) a.tree).map fun n => (n, Thunk.mk fun _ => a.outcome root.get n)
   a.goals.flatMap fun g =>
     let setup : Setup :=
       { us := with_ s g.extra a.unknown, given := given g.extra
-        written := match g.extra with | none => plain | some m => written (some m) }
+        said := match g.extra with | none => plain | some m => said (some m) }
     ns.map fun (n, plain) =>
       { cause := .step s (around.others.map (·.party)) what, branch := if leaves a.tree == 1 then none else some (n + 1)
         rule := ⟨around.me, g.target⟩
@@ -284,9 +276,9 @@ def other (based : Based s around) (p : Peer ts) : List Question :=
   let us := with_ s none (saying s)
   let st := state s (saying s)
   let given := fun u => saidOwn (s := s) around p u ++ based.facts.get.map fun g => g.ren (inFront s (saying s) none)
-  let written : Written us (saidOwn (s := s) around p () ++ (baseFacts s around).map fun g => g.ren (inFront s (saying s) none)) :=
-    { whole := fun _ => _, stated := .mk fun _ => based.with_ around (saying s) none (saidOwn around p), sub := fun _ h _ => h }
-  let setup : Setup := { us, given, written := written.as (by simp only [given, based.same]) }
+  have same : saidOwn (s := s) around p () ++ (baseFacts s around).map (fun g => g.ren (inFront s (saying s) none)) = given () := by
+    simp only [given, based.same]
+  let setup : Setup := { us, given, said := same ▸ .mk fun _ => based.with_ around (saying s) none (saidOwn around p) }
   let place := Thunk.mk fun _ => (Place.start us).give (Term.args2 (State.data st) (State.ownPast (afterSaid p st Term.v0)))
   if p.party.sends.isEmpty then [] else s.always.map fun r =>
     { cause := .step s (around.others.map (·.party)) (.says p.party), rule := ⟨around.me, .always r.name⟩, setup
@@ -310,11 +302,8 @@ def waited : List (Given (base s).tys) :=
 def tick (based : Based s around) : List Question :=
   let st := baseState s
   let setup : Setup := { us := base s, given := fun _ => waited ++ (baseFacts s around).map (·.ren fun v => v)
-                         written := {
-                           whole := fun _ => _
-                           stated := .mk fun _ => (based.stated.get.over (fun _ => rfl) []
-                             (fun _ _ h => ⟨h, fun _ hf => nomatch hf⟩) waited).asShared
-                           sub := fun _ h _ => h } }
+                         said := .mk fun _ => (based.stated.get.over (fun _ => rfl) []
+                           (fun _ _ h => ⟨h, fun _ hf => nomatch hf⟩) waited).asShared.said }
   s.deadlines.map (fun d =>
     { cause := .step s (around.others.map (·.party)) .clock, rule := ⟨around.me, .deadline d.name⟩, setup
       claim := .of fun _ => eachDue (State.sent st) d (Term.imp (Term.same Term.v0 (baseClock s).now.wk2)

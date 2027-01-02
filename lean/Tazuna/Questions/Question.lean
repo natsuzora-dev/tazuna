@@ -7,6 +7,9 @@ namespace Tazuna.Questions
 
 open Tazuna.Core Tazuna.Meaning Tazuna.Ask
 
+def GivenTo (us : Unknowns) (premises : List (Given us.tys)) (K : Label → Bool) : Smt.Interp → Smt.Asn → Prop :=
+  Smt.All (us.facts :: ((premises.filter (·.label.all K)).map (·.says)).map us.formula)
+
 structure Stated (us : Unknowns) (premises : List (Given us.tys)) where
   work : Smt.Work
   known : List Nat
@@ -85,106 +88,32 @@ private theorem same_place {α β γ : Type} {f : α → γ} {g : β → γ} : �
       · cases h; exact he.1
       · exact same_place he.2 _ _ h
 
-def all (s : Stated us premises) {wanted : List (Given us.tys)} (sub : ∀ p, p ∈ premises → p ∈ wanted) :
-    Smt.Said (Smt.All (us.facts :: (wanted.map (·.says)).map us.formula)) where
+def said (s : Stated us premises) : Smt.Said (GivenTo us premises) where
   work := s.work
-  said := s.known ++ s.parts
-  lt i hi := (List.mem_append.1 hi).elim (s.known_lt i) (s.parts_lt i)
-  holds I ρ all i hi := (List.mem_append.1 hi).elim (s.known_holds I ρ (all _ (List.mem_cons_self ..)) i) fun hi => by
-    have := List.mem_map_of_mem (f := fun i => s.work.graph.worth I i ρ) hi
-    rw [s.parts_eval I ρ] at this
-    obtain ⟨_, hf, he⟩ := List.mem_map.1 this
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hf
-    exact he ▸ all _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_map_of_mem (sub p hp))))
-
-def only (s : Stated us premises) (keep : Given us.tys → Bool) {wanted : List (Given us.tys)}
-    (sub : ∀ p, p ∈ premises → keep p = true → p ∈ wanted) :
-    Smt.Said (Smt.All (us.facts :: (wanted.map (·.says)).map us.formula)) where
-  work := s.work
-  said := s.known ++ (premises.zip s.parts).filterMap fun (p, i) => if keep p then some i else none
-  lt i hi := (List.mem_append.1 hi).elim (s.known_lt i) fun hi => by
-    obtain ⟨⟨p, j⟩, hj, h⟩ := List.mem_filterMap.1 hi
-    dsimp only at h
-    split at h <;> cases h
-    exact s.parts_lt _ (List.of_mem_zip hj).2
-  holds I ρ all i hi := (List.mem_append.1 hi).elim (s.known_holds I ρ (all _ (List.mem_cons_self ..)) i) fun hi => by
-    obtain ⟨⟨p, j⟩, hj, h⟩ := List.mem_filterMap.1 hi
-    dsimp only at h
-    split at h <;> cases h
-    rename_i hk
-    have := s.parts_eval I ρ
-    rw [Smt.evalEL, List.map_map] at this
-    rw [same_place this _ _ hj]
-    exact all _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_map_of_mem (sub p (List.of_mem_zip hj).1 hk))))
+  said := s.known.map (·, none) ++ (premises.zip s.parts).map fun (p, i) => (i, p.label)
+  lt x hx := by
+    rcases List.mem_append.1 hx with hx | hx
+    · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx; exact s.known_lt i hi
+    · obtain ⟨⟨p, i⟩, hi, rfl⟩ := List.mem_map.1 hx; exact s.parts_lt i (List.of_mem_zip hi).2
+  holds K I ρ all x hx hk := by
+    rcases List.mem_append.1 hx with hx | hx
+    · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx
+      exact s.known_holds I ρ (all _ (List.mem_cons_self ..)) i hi
+    · obtain ⟨⟨p, i⟩, hi, rfl⟩ := List.mem_map.1 hx
+      have this := s.parts_eval I ρ
+      rw [Smt.evalEL, List.map_map] at this
+      rw [same_place this _ _ hi]
+      exact all _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_map_of_mem (List.mem_filter.2
+        ⟨(List.of_mem_zip hi).1, hk⟩))))
 
 end Stated
-
-def RulesOf {ctx : List Ty} (premises : List (Given ctx)) : Type :=
-  { rs : List RuleOf // ∀ p, p ∈ premises → ∀ r, p.rule = some r → r ∈ rs }
-
-def RulesOf.of {ctx : List Ty} (premises : List (Given ctx)) : RulesOf premises :=
-  ⟨(premises.filterMap (·.rule)).eraseDups, fun p hp _ hr => List.mem_eraseDups.2 (List.mem_filterMap.2 ⟨p, hp, hr⟩)⟩
-
-/-- Of all that a graph has, some is said. Questions without some rules share the graph of the one with them. -/
-structure Written (us : Unknowns) (premises : List (Given us.tys)) where
-  whole : Unit → List (Given us.tys)
-  stated : Thunk (Stated us (whole ()))
-  /-- `none` where all of it is said, for then nobody has to look at each -/
-  keep : Option (Given us.tys → Bool) := none
-  sub : ∀ p, p ∈ whole () → keep.all (· p) = true → p ∈ premises
-  /-- something of it is aside: a proof is looked for without that first -/
-  hasAside : Thunk Bool := .mk fun _ => (whole ()).any (·.aside)
-  rules : Thunk (RulesOf premises) := .mk fun _ => .of _
-
-namespace Written
-
-variable {us : Unknowns} {premises : List (Given us.tys)}
-
-def get : Written us premises → Smt.Said (Smt.All (us.facts :: (premises.map (·.says)).map us.formula))
-  | { stated, keep := none, sub, .. } => stated.get.all fun p hp => sub p hp rfl
-  | { stated, keep := some keep, sub, .. } => stated.get.only keep fun p hp h => sub p hp h
-
-private def start {us : Unknowns} (premises : Unit → List (Given us.tys)) : Stated us (premises ()) := (Stated.start _).asShared
-
-def of (premises : Unit → List (Given us.tys)) : Written us (premises ()) :=
-  { whole := premises, stated := ⟨fun _ => start premises⟩, sub := fun _ h _ => h }
-
-def as {others : List (Given us.tys)} (h : premises = others) (w : Written us premises) : Written us others := h ▸ w
-
-def only (w : Written us premises) (wanted : Given us.tys → Bool) : Written us premises :=
-  { w with
-    keep := some fun p => w.keep.all (· p) && wanted p
-    sub := fun p hp h => w.sub p hp (by simp only [Option.all, Bool.and_eq_true] at h; exact h.1) }
-
-def without (w : Written us premises) (leftOut : RuleOf → Bool) :
-    Written us (premises.filter fun p => !p.rule.any leftOut) :=
-  { whole := w.whole, stated := w.stated
-    keep := some fun p => w.keep.all (· p) && !p.rule.any leftOut
-    sub := fun p hp h => List.mem_filter.2 (by
-      simp only [Option.all, Bool.and_eq_true] at h; exact ⟨w.sub p hp h.1, h.2⟩)
-    hasAside := w.hasAside
-    rules := .mk fun _ => ⟨w.rules.get.1.filter (!leftOut ·), fun p hp r hr => by
-      obtain ⟨hp, h⟩ := List.mem_filter.1 hp
-      rw [hr] at h; exact List.mem_filter.2 ⟨w.rules.get.2 p hp r hr, h⟩⟩ }
-
-end Written
 
 structure Setup where
   us : Unknowns
   /-- made each time: only a state is run on them -/
   given : Unit → List (Given us.tys)
-  written : Written us (given ()) := Written.of _
-
-namespace Setup
-
-abbrev premises (b : Setup) : List (Given b.us.tys) := b.given ()
-
-def without (b : Setup) (leftOut : RuleOf → Bool) : Setup :=
-  { us := b.us
-    given := fun _ => b.premises.filter fun p => !p.rule.any leftOut
-    written := b.written.without leftOut }
-
-end Setup
+  /-- made once for all the questions that are given the same -/
+  said : Thunk (Smt.Said (GivenTo us (given ()))) := .mk fun _ => (Stated.start _).asShared.said
 
 inductive Happens {ts : Topics} (s : Service ts) where
   | command (c : Fin s.commands.length)
@@ -278,10 +207,6 @@ def Claim.of {us : Unknowns} (says : Unit → Term us.tys .bool) : Claim us :=
 theorem Claim.of_holds {us : Unknowns} {says : Unit → Term us.tys .bool} {e : Env Run us.tys}
     (h : (Claim.of says).holds e = true) : (says ()).Is e := h
 
-structure Lead where
-  withoutAside : Bool
-  picks : List Smt.Pick
-
 structure Question where
   cause : Cause
   /-- which answer of the input, where it has more than one -/
@@ -295,60 +220,50 @@ namespace Question
 def move (q : Question) : String := q.cause.text ++ q.branch.elim "" (s!", branch {·}")
 
 abbrev us (q : Question) : Unknowns := q.setup.us
-abbrev premises (q : Question) : List (Given q.us.tys) := q.setup.premises
 
-def breaks (q : Question) (e : Env Run q.us.tys) : Bool := !q.claim.holds e && q.premises.all fun p => (p.runs e).1
+abbrev premises (q : Question) : List (Given q.us.tys) := q.setup.given ()
 
-theorem breaks_iff {q : Question} {e : Env Run q.us.tys} :
-    q.breaks e = true ↔ q.claim.holds e = false ∧ ∀ p, p ∈ q.premises → (run p.says e).toBool = true := by
-  simp only [breaks, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true]
-  exact and_congr_right fun _ => forall_congr' fun p => forall_congr' fun _ => by rw [(p.runs e).2]
+def breaks (q : Question) (K : Label → Bool) (e : Env Run q.us.tys) : Bool :=
+  !q.claim.holds e && q.premises.all fun p => !p.label.all K || (p.runs e).1
 
-def without (q : Question) (leftOut : RuleOf → Bool) : Question := { q with setup := q.setup.without leftOut }
+theorem breaks_iff {q : Question} {K : Label → Bool} {e : Env Run q.us.tys} : q.breaks K e = true ↔
+    q.claim.holds e = false ∧ ∀ p, p ∈ q.premises → p.label.all K = true → (run p.says e).toBool = true := by
+  simp only [breaks, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, Bool.or_eq_true, ← Bool.not_eq_true]
+  refine and_congr_right fun _ => forall_congr' fun p => forall_congr' fun _ => ?_
+  rw [(p.runs e).2]
+  cases p.label.all K <;> simp
 
-abbrev Denied (q : Question) : Type := { fs // Denies q.us q.claim.holds fs }
-
-private def also {T : Smt.Interp → Smt.Asn → Prop} (s : Smt.Said T) : (fs : List Smt.Exp) →
-    Smt.Said fun I ρ => T I ρ ∧ Smt.All fs I ρ
-  | [] => s.of fun _ _ h => h.1
-  | f :: fs => ((also s fs).also f).of fun _ _ h =>
+private def also {T : (Label → Bool) → Smt.Interp → Smt.Asn → Prop} (s : Smt.Said T) : (fs : List Smt.Exp) →
+    Smt.Said fun K I ρ => T K I ρ ∧ Smt.All fs I ρ
+  | [] => s.of fun _ _ _ h => h.1
+  | f :: fs => ((also s fs).also f).of fun _ _ _ h =>
       ⟨⟨h.1, fun x hx => h.2 x (List.mem_cons_of_mem _ hx)⟩, h.2 f (List.mem_cons_self ..)⟩
 
-private def with_ (q : Question) (w : Written q.us q.premises) (no : q.Denied) : Smt.Said (q.us.question q.breaks) :=
-  (also w.get no.1).of fun I ρ ⟨e, he, hs, hb⟩ =>
+def said (q : Question) : Smt.Said fun K => q.us.question (q.breaks K) :=
+  let no := q.claim.denied ()
+  (also q.setup.said.get no.1).of fun K I ρ ⟨e, he, hs, hb⟩ =>
     ⟨fun f hf => (List.mem_cons.1 hf).elim (fun h => h ▸ by unfold Smt.Holds; rw [(unknowns_true hs).here]; rfl) fun hf => by
       obtain ⟨p, hm, rfl⟩ := List.mem_map.1 hf
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
-      exact (formula_iff he hs p.says).2 ((is_iff he).1 ((breaks_iff.1 hb).2 p hp)), no.2 I ρ e he hs (breaks_iff.1 hb).1⟩
-
-structure Way (q : Question) where
-  withoutAside : Bool := false
-  lead : Option (List Smt.Pick) := none
-
-def Way.said {q : Question} (w : Way q) (no : q.Denied) : Smt.Said (q.us.question q.breaks) :=
-  (w.lead.elim [] id).foldl Smt.Said.pick (q.with_ (if w.withoutAside then q.setup.written.only (!·.aside) else q.setup.written) no)
-
-/-- The ways to try it, the last with all that it is given. A proof that needed what is aside needs it with less
-given. -/
-def ways (q : Question) : Option Lead → List (Way q) × Way q
-  | none => (if q.setup.written.hasAside.get then [{ withoutAside := true }] else [], {})
-  | some { withoutAside := true, picks } => ([{ withoutAside := true, lead := picks }], {})
-  | some { withoutAside := false, picks } => ([], { lead := picks })
+      obtain ⟨hp, hk⟩ := List.mem_filter.1 hp
+      exact (formula_iff he hs p.says).2 ((is_iff he).1 ((breaks_iff.1 hb).2 p hp hk)), no.2 I ρ e he hs (breaks_iff.1 hb).1⟩
 
 /-- **The question is true**: on every state, of values of the unknowns' types, on which all that is given runs to true,
 what should follow holds. -/
 def True (q : Question) : Prop :=
   ∀ e : Env Run q.us.tys, EnvHas e → (∀ p, p ∈ q.premises → run p.says e = .b true) → q.claim.holds e = true
 
-theorem true_iff {q : Question} : q.True ↔ ∀ e : Env Run q.us.tys, EnvHas e → q.breaks e = false := by
-  refine forall_congr' fun e => forall_congr' fun he => ?_
-  rw [← Bool.not_eq_true, breaks_iff, not_and, ← Bool.not_eq_true]
-  refine ⟨fun h g hp => g (h fun p hm => (is_iff he).1 (hp p hm)), fun h hp => Classical.byContradiction fun g =>
-    h g fun p hm => (is_iff he).2 (hp p hm)⟩
-
 /-- It is true where of what is given only that is taken which these rules say, or none. -/
 def TrueOf (kept : RuleOf → Prop) (q : Question) : Prop :=
   ∀ e : Env Run q.us.tys, EnvHas e → (∀ p, p ∈ q.premises → p.of kept → run p.says e = .b true) → q.claim.holds e = true
+
+theorem true_of_none_breaks {q : Question} {uses : List Label}
+    (h : ∀ e : Env Run q.us.tys, EnvHas e → q.breaks uses.contains e = false) :
+    q.TrueOf (.rule · ∈ uses) := fun e he hp => Classical.byContradiction fun hn => by
+  have := h e he
+  rw [← Bool.not_eq_true, breaks_iff] at this
+  exact this ⟨Bool.eq_false_iff.2 hn, fun p hm hk => (is_iff he).2 (hp p hm fun r hr => by
+    rw [hr] at hk; exact List.contains_iff_mem.1 hk)⟩
 
 end Question
 

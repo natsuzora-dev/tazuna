@@ -84,7 +84,7 @@ private def script (o : SOp Alts) (xs : List SVal) (value : SVal) (is : Bool) : 
 
 private def asked (z : Prove.Solver) (cs : List Command) : IO String := do
   let some t := Smt.text cs | throw (.userError "a script that is no text")
-  return (← z.answer (Prove.Solver.header {} ++ t)).trimAscii.toString
+  return (← z.answer (Prove.header {} ++ t)).trimAscii.toString
 
 private def operatorsAgree (z : Prove.Solver) : IO Bool := do
   let mut ok := true
@@ -106,13 +106,19 @@ private def examplesAgree (z : Prove.Solver) : IO Bool := do
       ok := false
   return ok
 
+/-- A solver whose search finds no state, and that prints these lines to the script that it is then asked alone. -/
 private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO Prove.Solver := do
   let left ← IO.mkRef ([] : List String)
   return {
     send := fun s => do
+      let mut says := []
+      let mut stops := false
       for l in s.splitOn "\n" do
+        if l == "(check-sat)" then (says, stops) := (lines, ends)
+        if l.startsWith "(check-sat-assuming" then (says, stops) := (["unsat" ++ lineEnd], false)
+        if l.startsWith "(get-unsat-assumptions" then (says, stops) := (["()" ++ lineEnd], false)
         if l.startsWith "(echo \"" then
-          left.modify (· ++ lines ++ if ends then [] else [((l.drop 7).dropEnd 2).toString ++ lineEnd])
+          left.modify (· ++ says ++ if stops then [] else [((l.drop 7).dropEnd 2).toString ++ lineEnd])
     line := left.modifyGet fun
       | [] => ("", [])
       | l :: ls => (l, ls)
@@ -120,9 +126,9 @@ private def player (lines : List String) (ends : Bool) (lineEnd : String) : IO P
 
 private def outcomeOf (z : Prove.Solver) : IO String := do
   let some c := Small.cases.head? | throw (.userError "no sample")
-  let (r, _) ← try z.run {} (prove {} _ _ ((c.question.ways none).2.said (c.question.claim.denied ()))) catch e => return s!"stops: {e}"
+  let (r, _) ← try z.run {} (prove (left := []) {} c.question.said) catch e => return s!"stops: {e}"
   return match r.1 with
-    | .proved _ => "proved"
+    | .proved .. => "proved"
     | .noProof (.gaveUp why) => s!"{(repr why).pretty}"
     | .noProof _ => "open"
 

@@ -59,13 +59,12 @@ def ms (ns : Nat) : String := s!"{ns / 1000000}.{(ns / 100000) % 10}"
 
 def pad (n : Nat) (s : String) : String := s ++ "".pushn ' ' (n - s.length)
 
-def Outcome.word {us : Unknowns} {breaks : Core.Env Core.Run us.tys → Bool} :
-    Outcome us breaks → String
-  | .proved _ => "proved"
+def Outcome.word {q : Questions.Question} {left : List RuleOf} : Outcome q left → String
+  | .proved .. => "proved"
   | .noProof (.open ..) => "open"
   | .noProof (.gaveUp why) => s!"gave up: {why.text}"
 
-def showNote (rule : String) (a : Settled) : String :=
+def showNote {left : List RuleOf} (rule : String) (a : Settled left) : String :=
   let source := match a.note.source with | .glance => "glance" | .kept => "kept" | .asked => "asked"
   s!"  {pad 28 a.q.move}{pad 44 rule} {pad 7 source}{pad 8 (Outcome.word a.how)} {a.note.cost.rounds} rounds, {a.note.cost.picks} picks, {a.note.cost.parts} parts"
 
@@ -76,7 +75,7 @@ def premisesAlone (qs : List Questions.Question) : List Questions.Question :=
     if seen.any (fun s => s.move == q.move && s.rule.who == q.rule.who) then seen else
       { q with claim := .of fun _ => .bool false } :: seen).reverse
 
-def vacuous (as : List Settled) : List String := as.filterMap fun a => match a.how with
+def vacuous (as : List (Settled [])) : List String := as.filterMap fun a => match a.how with
   | .noProof (.open ..) => none
   | how => some s!"{a.q.move}: whether what is given has a state: {Outcome.word how}"
 
@@ -91,7 +90,7 @@ def showIn (rule : String) (a : Unproved) : List String × List String := match 
   | .gaveUp why => ([s!"  {a.q.move}: {rule}: {why.text}"], [])
 
 def Suite.run (c : Crew) (premises : Bool) :
-    Suite → IO (List (List Settled) × (RuleOf → String) × List String × List String)
+    Suite → IO (List ((left : List RuleOf) × List (Settled left)) × (RuleOf → String) × List String × List String)
   | .spec of open_ atStart rests => do
       let (judged, rounds) ← Keep.runPlan c (whole of)
       let name := fun (r : RuleOf) => (r.parts of).text
@@ -121,22 +120,22 @@ def Suite.run (c : Crew) (premises : Bool) :
         (broken.filter (!open_.contains ·)).map ("NOT FORESEEN " ++ ·)
       if started != atStart then wrong := wrong ++ [s!"NOT FORESEEN at the start: {started}"]
       if resting != rests then wrong := wrong ++ [s!"NOT FORESEEN: {resting}"]
-      let alone ← if premises && open_.isEmpty then Keep.answers c ((premisesAlone (allOf of)).map ({ q := · })) else pure []
-      return (rounds ++ [alone], name, says, wrong ++ vacuous alone)
+      let alone ← if premises && open_.isEmpty then Keep.answers c [] (premisesAlone (allOf of)) else pure []
+      return (rounds ++ [⟨[], alone⟩], name, says, wrong ++ vacuous alone)
   | .small cases => do
-      let as ← Keep.answers c (cases.map ({ q := ·.question }))
+      let as ← Keep.answers c [] (cases.map (·.question))
       let name := fun (r : RuleOf) => (r.target.parts "" []).text
       let mut says := []
       let mut wrong := []
       for (x, a) in cases.zip as do
         match a.how with
-        | .proved _ => pure ()
+        | .proved .. => pure ()
         | how => says := says ++ [s!"  {x.name}: {Outcome.word how}"]
         let ok := match x.must, a.how with
-          | .hold, .proved _ | .vacuous, .proved _ | .break, .noProof (.open ..) | .giveUp, .noProof (.gaveUp _) => true
+          | .hold, .proved .. | .vacuous, .proved .. | .break, .noProof (.open ..) | .giveUp, .noProof (.gaveUp _) => true
           | _, _ => false
         if !ok then wrong := wrong ++ [s!"NOT FORESEEN {x.name}: {Outcome.word a.how}"]
-      return ([as], name, says, wrong)
+      return ([⟨[], as⟩], name, says, wrong)
 
 def timed (waited : IO.Ref Nat) (w : Keep.Worker) : Keep.Worker :=
   { w with solver.line := do
@@ -162,15 +161,15 @@ def main (args : List String) : IO UInt32 := do
       let t0 ← IO.monoNanosNow
       let (rounds, ruleName, says, bad) ← (make ()).run c (!args.flags.contains "no-premises")
       let took := (← IO.monoNanosNow) - t0
-      let all := rounds.flatten
-      let new := all.countP (·.note.source == .asked)
+      let all := rounds.flatMap fun r => r.2.map (·.note.source)
+      let new := all.count .asked
       asked := asked + new
       if args.flags.contains "-v" then
-        for as in rounds do
+        for ⟨_, as⟩ in rounds do
           for a in as do IO.eprintln (showNote (ruleName a.q.rule) a)
           IO.eprintln "  --"
       for s in says do IO.println s
-      IO.println s!"{name}: {all.length} questions, {new} asked, {all.countP (·.note.source == .kept)} known"
+      IO.println s!"{name}: {all.length} questions, {new} asked, {all.count .kept} known"
       IO.eprintln s!"{name}: {ms took} ms, and {ms (← waited.modifyGet (·, 0))} of waiting for z3 in all workers"
       for b in bad do IO.println s!"  {b}"
       if !bad.isEmpty then wrong := wrong + 1

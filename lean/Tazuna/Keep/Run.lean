@@ -17,7 +17,6 @@ namespace Tazuna.Keep
 
 open Tazuna.Prove
 open Tazuna.Questions (Question)
-open Tazuna.Questions.Question (Way)
 open Tazuna.Meaning (RuleOf)
 
 inductive Source where
@@ -31,7 +30,7 @@ structure Note where
   source : Source
   cost : Cost := {}
 
-structure Settled extends Answered where
+structure Settled (left : List RuleOf) extends Answered left where
   note : Note
 
 structure Worker where
@@ -53,82 +52,57 @@ structure Crew where
   /-- all that an answer depends on, but for the question -/
   under : String
 
-def ask (c : Crew) (w : Worker) (q : Question) (said : Smt.Said (q.us.question q.breaks)) (led : Bool := false) :
-    IO (Outcome q.us q.breaks × Note × Kept) := do
-  let ((how, cost), script) ← try w.solver.run c.limits (prove c.limits q.us q.breaks said led) finally w.since.set none
-  return (how, { source := .asked, cost }, keep how script)
+variable (c : Crew) (w : Worker) {q : Question} {left : List RuleOf}
 
-private def answer (c : Crew) (w : Worker) (q : Question) (way : Way q) (said : Smt.Said (q.us.question q.breaks))
-    (kept : Option Kept) : IO (Outcome q.us q.breaks × Note × Kept) := do
+private def answer (said : SaidOf q) (kept : Option Kept) : IO (Outcome q left × Note × Kept) := do
   if let some k := kept then
-    if let some how := k.recall q said then return (how, { source := .kept }, k)
-  ask c w q said way.lead.isSome
+    if let some how := k.recall left said then return (how, { source := .kept }, k)
+  let ((how, cost), script) ← try w.solver.run c.limits (prove c.limits said) finally w.since.set none
+  return (how, { source := .asked, cost }, keep said how script)
 
-private def fresh (c : Crew) (w : Worker) (q : Question) (way : Way q) (said : Smt.Said (q.us.question q.breaks))
-    (key : String) (promise : IO.Promise (Option Kept)) : IO (Outcome q.us q.breaks × Note) := do
-  let (how, note, k) ← try answer c w q way said (← c.store.left key) catch e =>
+private def fresh (said : SaidOf q) (key : String) (promise : IO.Promise (Option Kept)) : IO (Settled left) := do
+  let (how, note, k) ← try answer c w said (← c.store.left key) catch e =>
     promise.resolve none
     throw e
   promise.resolve (some k)
   if note.source == .asked then c.store.leave key k
-  return (how, note)
+  return { q, how, note }
 
-private def try_ (c : Crew) (w : Worker) (q : Question) (way : Way q) (no : q.Denied) :
-    IO ((Outcome q.us q.breaks × Note) ⊕ (Smt.Said (q.us.question q.breaks) × Task (Option Kept))) := do
-  let said := way.said no
-  if let some how := glance? said then return .inl (how, { source := .glance })
+/-- Answers it, or says who does. -/
+private def settle (q : Question) (left : List RuleOf) : IO (Settled left ⊕ Task (Option Kept)) := do
+  let said := saidWithout q left
+  if let some how := glance? said then return .inl { q, how, note := { source := .glance } }
   let key := key c.under said
   match ← c.store.turn key with
-  | .another t => return .inr (said, t)
-  | .mine promise => return .inl (← fresh c w q way said key promise)
-
-private def settled {q : Question} (way : Way q) (how : Outcome q.us q.breaks) (note : Note) : Settled :=
-  { q, note, withoutAside := way.withoutAside
-    how := match how with
-      | .proved picks => .proved (way.lead.elim [] id ++ picks)
-      | .noProof how => .noProof how }
-
-/-- Answers it, or says who does. Where less than all that is given is tried, whoever has the same formulas waits here:
-the one who answers waits for nobody. -/
-private def settle (c : Crew) (w : Worker) (q : Question) (lead : Option Questions.Lead) :
-    IO (Settled ⊕ Task (Option Kept)) := do
-  let no := q.claim.denied ()
-  let (before, last) := q.ways lead
-  for way in before do
-    let (how, note) ← match ← try_ c w q way no with
-      | .inl a => pure a
-      | .inr (said, t) => answer c w q way said (← IO.wait t) >>= fun (how, note, _) => pure (how, note)
-    unless how matches .noProof (.gaveUp _) do return .inl (settled way how note)
-  match ← try_ c w q last no with
-  | .inl (how, note) => return .inl (settled last how note)
-  | .inr (_, t) => return .inr t
+  | .another t => return .inr t
+  | .mine promise => return .inl (← fresh c w said key promise)
 
 /-- The order in which they are taken: the first about each move, then the second about each. Those about one move share
 what is made for them, and who came next would wait while it is made. -/
-private def turns (qs : Array Ask) : Array (Nat × Ask) := Id.run do
+private def turns (qs : Array Question) : Array (Nat × Question) := Id.run do
   let mut turns := #[]
   let mut before : Option (RuleOf × String) := none
   let mut nth := 0
   for h : i in [0:qs.size] do
-    let q := qs[i].q
+    let q := qs[i]
     let move := (q.rule, q.cause.text)
     nth := if before.any (fun b => b.1.who == move.1.who && b.2 == move.2) then nth + 1 else 0
     before := some move
-    turns := turns.push (nth, i, qs[i])
+    turns := turns.push (nth, i, q)
   return (turns.toList.mergeSort (·.1 ≤ ·.1)).toArray.map (·.2)
 
-private def work (c : Crew) (w : Worker) (qs : Array (Nat × Ask)) (next : IO.Ref Nat) : IO (Array (Nat × Settled)) := do
+private def work (left : List RuleOf) (qs : Array (Nat × Question)) (next : IO.Ref Nat) :
+    IO (Array (Nat × Settled left)) := do
   let mut done := #[]
   let mut later := #[]
   for _ in qs do
-    let some (i, ask) := qs[← next.modifyGet fun n => (n, n + 1)]? | break
-    match ← settle c w ask.q ask.lead with
+    let some (i, q) := qs[← next.modifyGet fun n => (n, n + 1)]? | break
+    match ← settle c w q left with
     | .inl a => done := done.push (i, a)
-    | .inr t => later := later.push (i, ask, t)
-  for (i, ⟨q, lead⟩, t) in later do
-    let way := (q.ways lead).2
-    let (how, note, _) ← answer c w q way (way.said (q.claim.denied ())) (← IO.wait t)
-    done := done.push (i, settled way how note)
+    | .inr t => later := later.push (i, q, t)
+  for (i, q, t) in later do
+    let (how, note, _) ← answer c w (saidWithout q left) (← IO.wait t)
+    done := done.push (i, { q, how, note })
   return done
 
 /-- In milliseconds. Wall time depends on the machine, so no answer may depend on this, and it has to be far past z3's own
@@ -148,15 +122,15 @@ def watched {α : Type} (most : Nat) (workers : Array Worker) (f : IO α) : IO �
       IO.sleep 100
   try f finally over.set true
 
-def answers (c : Crew) (qs : List Ask) : IO (List Settled) := do
+def answers (c : Crew) (left : List RuleOf) (qs : List Question) : IO (List (Settled left)) := do
   let qs := turns qs.toArray
   let next ← IO.mkRef 0
   let tasks ← c.workers.mapM fun w => IO.asTask (prio := .dedicated) do
-    try work c w qs next catch e =>
+    try work c w left qs next catch e =>
       -- so the others take no more
       next.set qs.size
       throw e
-  let mut all : Array (Option Settled) := .replicate qs.size none
+  let mut all : Array (Option (Settled left)) := .replicate qs.size none
   let ended ← tasks.mapM fun t => IO.wait t
   for e in ended do
     for (i, a) in ← IO.ofExcept e do all := all.setIfInBounds i (some a)
@@ -164,12 +138,12 @@ def answers (c : Crew) (qs : List Ask) : IO (List Settled) := do
     | some a => return a
     | none => throw (.userError "a question was not answered")
 
-def runPlan {α : Type} (c : Crew) : Plan α → IO (α × List (List Settled))
+def runPlan {α : Type} (c : Crew) : Plan α → IO (α × List ((left : List RuleOf) × List (Settled left)))
   | .done a => return (a, [])
-  | .ask qs k => do
-      let as ← answers c qs
+  | .ask left qs k => do
+      let as ← answers c left qs
       let (a, rest) ← runPlan c (k (as.map (·.toAnswered)))
-      return (a, as :: rest)
+      return (a, ⟨left, as⟩ :: rest)
 
 def withCrew {α : Type} (jobs : Nat) (files : Bool) (limits : Limits) (f : Crew → IO α) : IO α := do
   let z3 ← Z3.beside
@@ -177,7 +151,7 @@ def withCrew {α : Type} (jobs : Nat) (files : Bool) (limits : Limits) (f : Crew
   z3.run (max jobs 1) fun zs => do
     let c : Crew :=
       { workers := ← zs.mapM Worker.of, limits, store
-        under := s!"{version} {z3.digest} {repr limits} {Solver.header limits}" }
+        under := s!"{version} {z3.digest} {repr limits} {header limits}" }
     watched longest c.workers (f c)
 
 end Tazuna.Keep

@@ -14,19 +14,6 @@ structure Solver where
 
 namespace Solver
 
-/-- z3's own limit counts its work and not its time, and its seeds are fixed, so a question has one
-answer on every machine. Values are printed whole, without names for their parts. -/
-def header (limits : Limits) : String := s!"\
-(reset)
-(set-option :rlimit {limits.work})
-(set-option :smt.random_seed 0)
-(set-option :sat.random_seed 0)
-(set-option :pp.max_depth 4294967295)
-(set-option :pp.min_alias_size 4294967295)
-(set-option :tactic.default_tactic smt)
-(set-option :produce-unsat-assumptions true)
-"
-
 /-- No line z3 prints of itself is this one. -/
 private def mark : String := "tazuna: answered"
 
@@ -43,16 +30,13 @@ def answer (z : Solver) (lines : String) : IO String := do
   go 1000000 ""
 
 def run {α : Type} (z : Solver) (limits : Limits) (t : Talk α) : IO (α × String) := do
-  z.send (header limits)
   go t ""
 where
   go : Talk α → String → IO (α × String)
     | .done a, script => return (a, script)
     | .ask lines k, script => do go (k (← z.answer lines)) script
     | .settle _ t _ k, _ => do
-      let says := verdict? (← z.answer (header limits ++ t))
-      z.send (header limits)
-      go (k says) t
+      go (k (verdict? (← z.answer (header limits ++ t)))) t
 
 end Solver
 

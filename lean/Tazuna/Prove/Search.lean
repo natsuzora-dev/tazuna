@@ -26,7 +26,7 @@ structure Swapped where
   one : Nat
   two : Nat
 
-structure Search (C : Interp → Asn → Prop) where
+structure Search {L : Type} (C : (L → Bool) → Interp → Asn → Prop) where
   said : Said C
   picks : Array Pick := #[]
   told : Told := {}
@@ -47,7 +47,7 @@ structure Search (C : Interp → Asn → Prop) where
 
 namespace Search
 
-variable {C : Interp → Asn → Prop}
+variable {L : Type} {C : (L → Bool) → Interp → Asn → Prop}
 
 def work (s : Search C) : Work := s.said.work
 
@@ -65,7 +65,8 @@ where
       let W := s.work
       let bs := s.told.binders.size
       let new := s.said.said.take (s.said.said.length - old)
-      let s := { s with told := new.reverse.foldl (·.say W) s.told }
+      let told := new.reverse.foldl (init := s.told) fun t (i, _) => t.say W i
+      let s := { s with told }
       let inner := (s.told.binders.extract bs s.told.binders.size).toList.filterMap fun b =>
         if b.level != 0 && (W.infos.look b.node).free.isEmpty &&
           !(b.kind matches .quant .that) then some b.node else none
@@ -110,7 +111,7 @@ def things (s : Search C) (vals : List (Nat × SVal)) : Things :=
   let t := s.told
   let W := s.work
   let N := s.said.said.reverse.foldl (init := { found := { given := .ofList vals } })
-    fun N i => need W t.number i N
+    fun N (i, _) => need W t.number i N
   let given := N.parts.foldl (init := (∅ : Std.HashMap Nat SVal)) fun m i =>
     match N.found.given[i]? with | some v => m.insert i v | none => m
   let valueOf := fun (i : Nat) (m : Found) => worth W t.number i [] m
@@ -175,7 +176,7 @@ def at1 (s : Search C) (level body : Nat) (thing : SVal × List Nat) (m : Found)
   | some i => worth s.work s.told.number i [] m
   | none => worth s.work s.told.number body [(level, thing.1)] m
 
-structure Review (C : Interp → Asn → Prop) where
+structure Review {L : Type} (C : (L → Bool) → Interp → Asn → Prop) where
   search : Search C
   found : Found
   /-- the last first -/
