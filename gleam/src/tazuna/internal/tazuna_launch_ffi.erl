@@ -1,7 +1,7 @@
 -module(tazuna_launch_ffi).
 -behaviour(gen_event).
 -export([init/1, handle_event/2, handle_call/2]).
--export([exit_on_sigterm/0, unicode_stdout/0, argv/0, getenv/1, spawn/5, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, gunzip/1, sha256_hex/1]).
+-export([exit_on_sigterm/0, unicode_stdout/0, argv/0, getenv/1, spawn/5, gleam_build/0, exit/1, guard/1, at_once/2, system_name/0, version/0, read_url/1, gunzip/1, sha256_hex/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -118,6 +118,21 @@ guard(F) ->
     catch
         Class:Reason -> {error, unicode:characters_to_binary(io_lib:format("~tw: ~tw", [Class, Reason]))}
     end.
+
+%% What F raises is raised here: left to its process, Erlang would print a report of it among the launcher's lines.
+at_once(Xs, F) ->
+    Runs = [spawn_monitor(fun() ->
+                try F(X) of
+                    Value -> erlang:exit({returned, Value})
+                catch
+                    Class:Reason -> erlang:exit({raised, Class, Reason})
+                end
+            end) || X <- Xs],
+    [receive
+         {'DOWN', Ref, process, Pid, {returned, Value}} -> Value;
+         {'DOWN', Ref, process, Pid, {raised, Class, Reason}} -> erlang:raise(Class, Reason, []);
+         {'DOWN', Ref, process, Pid, Reason} -> error(Reason)
+     end || {Pid, Ref} <- Runs].
 
 %% The system as Erlang names it, as the toolchain file writes it for each platform: os:type()'s name and the first
 %% word of the architecture, such as darwin/aarch64.

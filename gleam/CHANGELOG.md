@@ -8,6 +8,7 @@ This file lists the changes a user of tazuna can see, in the form of [Keep a Cha
 ### Changed
 
 - While a rule is broken, `prove` asks again only what was proved with that rule. In a large spec, an edit that breaks a rule is answered in a few seconds, where it took as long as the first run. The answers are the same.
+- Every command reads a spec of many modules in less time.
 
 ## [0.10.1] - 2027-01-02
 

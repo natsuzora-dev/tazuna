@@ -43,40 +43,42 @@ pub fn read(
   }
 }
 
+/// Reads the modules in rounds, each round at once: the root, what it imports,
+/// what those import.
 fn gather(
   find: fn(String) -> Result(Source, Nil),
-  queue: List(String),
+  names: List(String),
   done: Dict(String, Result(StringTree, Finding)),
 ) -> Dict(String, Result(StringTree, Finding)) {
-  case queue {
-    [] -> done
-    [name, ..rest] -> {
-      use <- bool.lazy_guard(dict.has_key(done, name), fn() {
-        gather(find, rest, done)
-      })
-      case find(name) {
-        // What gleam build found and this did not is Lean's to say, where a
-        // spec uses it.
-        Error(Nil) -> gather(find, rest, done)
-        Ok(source) ->
-          case parse(source) {
-            Error(finding) ->
-              gather(find, rest, dict.insert(done, name, Error(finding)))
-            Ok(tree) -> {
-              let imported =
-                list.map(tree.imports, fn(d) { d.definition.module })
-              let written = Ok(module(source, tree))
-              gather(
-                find,
-                list.append(imported, rest),
-                dict.insert(done, name, written),
-              )
-            }
-          }
-      }
-    }
+  let new =
+    list.filter(list.unique(names), fn(name) { !dict.has_key(done, name) })
+  use <- bool.guard(new == [], done)
+  // What gleam build found and this did not is Lean's to say, where a spec
+  // uses it.
+  let round =
+    at_once(new, fn(name) { result.map(find(name), written) })
+    |> list.zip(new, _)
+    |> list.filter_map(fn(one) {
+      result.map(one.1, fn(read) { #(one.0, read) })
+    })
+  let imported = list.flat_map(round, fn(one) { one.1.1 })
+  let done =
+    list.fold(round, done, fn(done, one) { dict.insert(done, one.0, one.1.0) })
+  gather(find, imported, done)
+}
+
+fn written(source: Source) -> #(Result(StringTree, Finding), List(String)) {
+  case parse(source) {
+    Error(finding) -> #(Error(finding), [])
+    Ok(tree) -> #(
+      Ok(module(source, tree)),
+      list.map(tree.imports, fn(d) { d.definition.module }),
+    )
   }
 }
+
+@external(erlang, "tazuna_launch_ffi", "at_once")
+fn at_once(each: List(a), do: fn(a) -> b) -> List(b)
 
 fn parse(source: Source) -> Result(g.Module, Finding) {
   case g.module(source.text) {
