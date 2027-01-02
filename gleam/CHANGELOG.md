@@ -1,9 +1,9 @@
 # Changelog
 
 This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/README.md#versions) says what a version may break.
+[Versions](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/README.md#versions) says what a version may break.
 
-## [Unreleased]
+## [0.10.2] - 2027-01-02
 
 ### Changed
 
@@ -358,6 +358,7 @@ All runs used `--jobs 4` on one Linux x64 cloud machine with 4 cores (Intel Xeon
 - Rewrite the spec in Gleam. [The README](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/README.md) shows how to start a spec, and [the todo sample](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/samples/todo/README.md) takes one through every step.
 - [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.9.0/docs/guarantees.md) lists what each line claims and what tazuna does not check.
 
+[0.10.2]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.10.2
 [0.10.1]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.10.1
 [0.10.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.10.0
 [0.9.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.9.0

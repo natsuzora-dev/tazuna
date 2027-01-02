@@ -10,12 +10,12 @@ When you need more, read the source below instead of guessing:
 
 | Source | What it answers |
 | --- | --- |
-| [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/concepts.md) | The parts of a spec, how they fit, and which rule to write. |
-| [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/samples/todo/README.md) | One spec through every step, and [its source](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/samples/todo/src/todo_spec.gleam). |
+| [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/docs/concepts.md) | The parts of a spec, how they fit, and which rule to write. |
+| [Todo tutorial](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/samples/todo/README.md) | One spec through every step, and [its source](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/samples/todo/src/todo_spec.gleam). |
 | `build/packages/tazuna/src/tazuna.gleam` and `tazuna/` beside it | What each function takes. |
-| [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/traces.md) | The trace format and the recorder. |
-| [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/commands.md) | Flags, files and exit codes. |
-| [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.10.1/docs/guarantees.md) | What a verdict claims. |
+| [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/docs/traces.md) | The trace format and the recorder. |
+| [Commands](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/docs/commands.md) | Flags, files and exit codes. |
+| [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.10.2/docs/guarantees.md) | What a verdict claims. |
 | `gleam run -m tazuna -- explain <kind>` | One kind of line, and what to do about it. |
 
 ## Ask before you write
